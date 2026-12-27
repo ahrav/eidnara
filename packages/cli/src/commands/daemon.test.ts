@@ -334,6 +334,45 @@ describe("daemon command contract", () => {
         expect(thrown).toBeUndefined();
     });
 
+    test("status and doctor call no daemon of another build healthy, and name the step", async () => {
+        const storage = {
+            id: "readiness.storage",
+            status: "pass",
+            reason: "healthy",
+            remediation: null,
+        } as const;
+        for (const command of ["status", "doctor"] as const) {
+            const another = result(command, {
+                ok: false,
+                reason: "native_payload_invalid",
+                remediation: "reinstall_eidnara",
+                checks: [storage],
+            });
+            const text = renderDaemonHuman(another);
+            expect(text).toStartWith(
+                `Daemon ${command}: running (native_payload_invalid)\nThe daemon `,
+            );
+            expect(text).toContain("run `eidnara daemon stop`");
+            const check = await daemonStorageCheck(async () => another);
+            expect(check?.status).toBe("fail");
+            expect(check?.message).toContain("run `eidnara daemon stop`");
+        }
+    });
+
+    test("status calls the state unknown where this build has not run yet, and names no restart", () => {
+        const unread = result("status", {
+            ok: false,
+            state: "wedged",
+            reason: "native_probe_unavailable",
+            remediation: "run_daemon_restart",
+        });
+        const text = renderDaemonHuman(unread, "It has not run here yet.");
+        expect(text).toStartWith(
+            "Daemon status: unknown (native_probe_unavailable)\nIt has not run here yet.",
+        );
+        expect(text).not.toContain("restart");
+    });
+
     test("doctor fails where no daemon can start, and one that merely does not run is no fault", async () => {
         const line = (state: DaemonResultV1["state"], reason: DaemonReason, obstacle?: string) => {
             const failing = hostRelease.cli.reasons.failing_by_precedence;
@@ -389,6 +428,8 @@ describe("daemon command contract", () => {
         expect(unread?.message).not.toContain("wedged");
         // A daemon that the user starts by hand serves no harness, so doctor does not advise to start one by hand.
         expect(unread?.message).not.toContain("run_daemon_restart");
+        const notRun = await line("wedged", "native_probe_unavailable", "It has not run here yet.");
+        expect(notRun).toMatchObject({ status: "warn", message: "It has not run here yet." });
         expect(await line("starting", "starting")).toEqual({
             status: "info",
             reason: "starting",

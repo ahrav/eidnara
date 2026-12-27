@@ -325,9 +325,8 @@ To update Eidnara, Pi or OpenCode, with either harness:
    apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
    turned OpenCode's own compaction off, and without the package nothing folds a long session.
 5. Behind a new build of Eidnara, run `eidnara daemon stop` once more. A harness that was still open can have started
-   the old daemon again: close it first. Do not go by `eidnara daemon status` ahead of it: that says `wedged` until the
-   new build has started or stopped a daemon here, whether the old daemon runs or not, and later `running (healthy)` for
-   the old one as well.
+   the old daemon again: close it first. Until the new build has started or stopped a daemon here, `eidnara daemon status`
+   cannot tell whether the old one runs, and says so.
 6. Do the steps of your harness below, with two harnesses those of both, and only then open it, which starts the new
    daemon.
 

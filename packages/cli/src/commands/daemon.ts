@@ -224,10 +224,13 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
         return {
             status: "warn",
             reason,
-            message: `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness, run \`eidnara daemon stop\`, and open the harness again.`,
+            message:
+                obstacle ??
+                `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness, run \`eidnara daemon stop\`, and open the harness again.`,
         };
     const advice = remediation === null ? "" : `Remediation: ${remediation}.`;
-    if (obstacle === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))
+    const known = obstacle ?? unconfirmedDaemon(state, reason);
+    if (known === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))
         return {
             status: "warn",
             reason,
@@ -235,7 +238,6 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
             ofPackage: true,
         };
     const refused = `No daemon can start (${reason}).`;
-    const known = obstacle ?? unconfirmedDaemon(state, reason);
     const message = [refused, known, advice].filter(Boolean).join(" ");
     return { status: "fail", reason, message };
 }
@@ -258,6 +260,9 @@ export async function daemonStorageCheck(
     const check =
         result.checks.find((entry) => entry.id === "readiness.storage") ??
         result.checks.find(isMissingReport);
+    // What another build's daemon says of its store is no answer for a harness of this install, which that daemon keeps out.
+    const isAnother = !result.ok && unconfirmedDaemon(result.state, result.reason) !== undefined;
+    if (isAnother) return unreportedDaemon(result);
     if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
     const certificates = result.network?.left_out[EXTRA_CA_VARIABLE];
@@ -334,10 +339,12 @@ export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): st
         result.reason === "healthy" && result.checks.some(isMissingReport)
             ? "no report"
             : result.reason;
-    const lines = [`Daemon ${result.command}: ${result.state} (${reason})`];
+    // The state of a daemon at which nobody could look is a guess from the directories that exist.
+    const isGuess = result.reason === "native_probe_unavailable" && obstacle !== undefined;
+    const lines = [`Daemon ${result.command}: ${isGuess ? "unknown" : result.state} (${reason})`];
     // A restart with a damaged package gives the same state and reason, and leaves the running daemon in service.
     const unconfirmed =
-        result.command === "start" && !result.ok
+        result.command !== "restart" && !result.ok
             ? unconfirmedDaemon(result.state, result.reason)
             : undefined;
     const known = unconfirmed ?? obstacle;

@@ -391,7 +391,9 @@ enum Command {
     BuildProfile,
     Status,
     /// The lifecycle observation alone, with no connection; the plugins' policy launches it and asks `host.status` itself.
-    Probe,
+    Probe {
+        payload_manifest_digest: Option<String>,
+    },
     Start {
         payload_dir: Option<PathBuf>,
         payload_manifest_digest: Option<String>,
@@ -1071,8 +1073,8 @@ usage: eidnara-host <command>
       (start and restart: a release build takes --payload-dir only with the digest)
   status
       (the lifecycle observation; also asks a running daemon's host.status once)
-  probe
-      (the lifecycle observation alone)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
   release-info
   input-lock-digest
   build-profile
@@ -1209,6 +1211,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     let mut payload_dir: Option<PathBuf> = None;
     let mut payload_manifest_digest: Option<String> = None;
     let takes_payload = matches!(first, "start" | "restart");
+    let takes_digest = takes_payload || first == "probe";
     while let Some(arg) = iter.next() {
         let Some(arg) = arg.to_str() else {
             return Err("argument is not valid UTF-8".to_owned());
@@ -1224,7 +1227,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
                 return Err("--payload-dir requires a nonempty value".to_owned());
             }
             payload_dir = Some(PathBuf::from(value));
-        } else if takes_payload && arg == "--payload-manifest-digest" {
+        } else if takes_digest && arg == "--payload-manifest-digest" {
             if payload_manifest_digest.is_some() {
                 return Err("duplicate --payload-manifest-digest".to_owned());
             }
@@ -1253,7 +1256,9 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         "input-lock-digest" => Ok(Command::InputLockDigest),
         "build-profile" => Ok(Command::BuildProfile),
         "status" => Ok(Command::Status),
-        "probe" => Ok(Command::Probe),
+        "probe" => Ok(Command::Probe {
+            payload_manifest_digest,
+        }),
         "start" => Ok(Command::Start {
             payload_dir,
             payload_manifest_digest,
@@ -1757,14 +1762,15 @@ fn daemon_version_compatible(daemon_ver: &str) -> bool {
 ///
 /// `running` with a contract-conforming publication that names this build's wire word and a version inside `supported_daemon_range` is `healthy` with `ok:true`.
 /// Any other running incarnation is `incompatible_daemon`.
+/// With `payload_manifest_digest`, a daemon that is otherwise healthy has the reason for which a start of that payload would refuse it: `native_payload_invalid` where it runs another one, and where its own staged payload is gone or damaged.
 /// Proof stays null and the result carries no readiness object. `versions.daemon` is unauthenticated publication diagnostics.
-fn cmd_probe() -> DaemonResult {
-    probed().0
+fn cmd_probe(payload_manifest_digest: Option<&str>) -> DaemonResult {
+    probed(payload_manifest_digest).0
 }
 
 /// [`cmd_probe`]'s result, and the id of the daemon whose publication it judged. A start refuses a managed directory that
 /// [`NamespaceAnchor::capture`] does not take, so where no daemon runs the look answers what a start would.
-fn probed() -> (DaemonResult, Option<String>) {
+fn probed(payload_manifest_digest: Option<&str>) -> (DaemonResult, Option<String>) {
     let command = "status";
     let looked = probe().and_then(|observed| {
         if observed.state == LifecycleState::Stopped {
@@ -1790,7 +1796,14 @@ fn probed() -> (DaemonResult, Option<String>) {
         );
     }
     let (ok, reason) = probe_verdict(&observed);
+    let refusal = payload_manifest_digest
+        .filter(|_| ok)
+        .and_then(|expected| running_generation_matches(&observed, expected).err());
+    let (ok, reason) = refusal.map_or((ok, reason), |refusal| (false, refusal));
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
+    if refusal.is_some() {
+        result.checks.push(failed_generation(reason));
+    }
     result
         .versions
         .set_daemon(DaemonBuild::published(&observed));
@@ -1840,7 +1853,7 @@ const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 /// the verdict stays the probe's.
 /// A reply with a mismatched or absent `wire_digest` fails the result with `incompatible_daemon`.
 fn cmd_status() -> DaemonResult {
-    let (mut result, id) = probed();
+    let (mut result, id) = probed(None);
     if !result.ok || result.state != "running" {
         return result;
     }
@@ -2644,6 +2657,16 @@ fn running_generation_matches(
     generation_staged_from(&store, running, expected)
 }
 
+/// The check of a running generation that [`running_generation_matches`] refused.
+fn failed_generation(reason: &'static str) -> Check {
+    Check {
+        id: "artifact.current_generation",
+        status: "fail",
+        reason,
+        remediation: remediation_for(reason),
+    }
+}
+
 /// Whether the running daemon that `observed` names runs a generation of this launcher's production inputs lock.
 ///
 /// That lock fixes the harness closures a build qualifies. A daemon of another one can refuse the digest of a harness
@@ -3075,12 +3098,7 @@ fn cmd_start(
             {
                 let mut result = DaemonResult::new(command, false, "running", reason);
                 result.versions.set_daemon(Some(daemon));
-                result.checks.push(Check {
-                    id: "artifact.current_generation",
-                    status: "fail",
-                    reason,
-                    remediation: remediation_for(reason),
-                });
+                result.checks.push(failed_generation(reason));
                 return result;
             }
             let (credential_identity_key, key_of) =
@@ -3650,7 +3668,9 @@ fn real_main() -> i32 {
             0
         }
         Command::Status => emit(cmd_status()),
-        Command::Probe => emit(cmd_probe()),
+        Command::Probe {
+            payload_manifest_digest,
+        } => emit(cmd_probe(payload_manifest_digest.as_deref())),
         Command::Start {
             payload_dir,
             payload_manifest_digest,
@@ -4734,7 +4754,23 @@ mod tests {
             })
         ));
         assert!(matches!(parse_args(&os(&["status"])), Ok(Command::Status)));
-        assert!(matches!(parse_args(&os(&["probe"])), Ok(Command::Probe)));
+        assert!(matches!(
+            parse_args(&os(&["probe"])),
+            Ok(Command::Probe {
+                payload_manifest_digest: None
+            })
+        ));
+        assert!(matches!(
+            parse_args(&os(&[
+                "probe",
+                "--payload-manifest-digest",
+                &"a".repeat(64),
+            ])),
+            Ok(Command::Probe {
+                payload_manifest_digest: Some(_)
+            })
+        ));
+        assert!(parse_args(&os(&["probe", "--payload-dir", "a"])).is_err());
         assert!(matches!(
             parse_args(&os(&["--version"])),
             Ok(Command::Version)

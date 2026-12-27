@@ -83,6 +83,7 @@ import {
     runtimeDirPath,
 } from "./paths";
 import { startingEnvironment } from "./starting-environment";
+import { STOP_THE_DAEMON } from "./unconfirmed-daemon";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
@@ -494,6 +495,9 @@ export function configLocationEnv(
     return forwarded;
 }
 
+/** For a status or a doctor behind an upgrade: neither puts the launcher in place that could look, and a stop does. */
+const NOT_RUN_HERE = `This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. ${STOP_THE_DAEMON}`;
+
 /**
  * What stands in the way of a start, as the step that refused it knew it: how the directories are right, and a
  * command that shows where one is not. This function reads no file. The text holds paths as they are, so
@@ -690,6 +694,12 @@ export class HostLifecyclePolicy {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (result.ok) return undefined;
         if (!data.ok) return refusedRootObstacle(data);
+        if (
+            result.reason === "native_probe_unavailable" &&
+            this.launchTarget === null &&
+            this.bootstrapFailure === undefined
+        )
+            return NOT_RUN_HERE;
         const copy = copyBeside(result.reason, data.root);
         if (copy !== undefined) return copy;
         return startObstacle(
@@ -1228,10 +1238,17 @@ export class HostLifecyclePolicy {
                 deadlineMs: preflight.deadlineMs,
                 dataRoot: preflight.root,
                 env: configLocationEnv(this.env, this.startedEnvironment()),
+                ...(this.payloadManifestDigest !== undefined
+                    ? { payloadManifestDigest: this.payloadManifestDigest }
+                    : {}),
             });
             const relabeled = this.relabel(native, "status", command);
+            // A daemon of another build can still give its report.
+            const isAnother = ["incompatible_daemon", "native_payload_invalid"].includes(
+                relabeled.reason,
+            );
             if (
-                !(relabeled.ok || relabeled.reason === "incompatible_daemon") ||
+                !(relabeled.ok || isAnother) ||
                 relabeled.state !== "running" ||
                 this.readinessProbe === undefined
             ) {

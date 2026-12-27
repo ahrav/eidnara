@@ -415,6 +415,15 @@ describe("observational commands without a trusted bootstrap (U3 scenario 21)", 
             expect(status.reason).toBe("native_probe_unavailable");
             expect(status.remediation).toBe("run_daemon_restart");
             expect(readFileSync(path.join(coordination, "transaction.lock"))).toEqual(before);
+            // Nothing is wrong with the package: this build has only not run here, and the text names the step.
+            const known = policy.obstacle(status) ?? "";
+            expect(known).toContain("has not started or stopped a daemon here yet");
+            expect(known).toContain("run `eidnara daemon stop`");
+            const damaged = policyFor({
+                env: { XDG_DATA_HOME: root },
+                bootstrapFailure: "native_payload_invalid",
+            });
+            expect(damaged.obstacle(await damaged.status())).toBeUndefined();
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -691,6 +700,52 @@ describe("native invocation mapping", () => {
                 expect(status.versions.wire).toBe(wire);
                 const ids = status.checks.map((check) => check.id);
                 expect(ids.includes("readiness.transport")).toBe(isRead);
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("status and doctor ask for the payload of their own build, and tell another one's report beside the refusal", async () => {
+        const root = tempDir("eidnara-policy-another-payload-");
+        const { binary } = fakeBinary(root);
+        const own = "a".repeat(64);
+        const healthy = startResultJson("status");
+        const check = {
+            id: "artifact.current_generation",
+            status: "fail",
+            reason: "native_payload_invalid",
+            remediation: "reinstall_eidnara",
+        } as const;
+        const refused = JSON.stringify({
+            ...JSON.parse(healthy),
+            ok: false,
+            reason: check.reason,
+            remediation: check.remediation,
+            checks: [check],
+        });
+        writeFileSync(
+            binary,
+            `#!/bin/sh\ncase "$*" in\n*" --payload-manifest-digest ${own}") echo '${refused}'; exit 1 ;;\nesac\necho '${healthy}'\n`,
+        );
+        const readiness = { storage: { state: "ready", reason: "healthy" } } as const;
+        try {
+            for (const payloadManifestDigest of [own, undefined]) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => ({ ...compatibleObservation(), readiness }),
+                    ...(payloadManifestDigest === undefined ? {} : { payloadManifestDigest }),
+                });
+                const isAnother = payloadManifestDigest !== undefined;
+                for (const result of [await policy.status(), await policy.doctor()]) {
+                    expect(result.state).toBe("running");
+                    expect(result.ok).toBe(!isAnother);
+                    expect(result.reason).toBe(isAnother ? check.reason : "healthy");
+                    const ids = result.checks.map(({ id }) => id);
+                    expect(ids.includes(check.id)).toBe(isAnother);
+                    expect(ids).toContain("readiness.storage");
+                }
             }
         } finally {
             rmSync(root, { recursive: true, force: true });

@@ -1111,6 +1111,13 @@ async fn full_dev_mode_lifecycle_roundtrip() {
             }),
         "the generation check names the mismatch: {value}"
     );
+    let named = run(
+        &data,
+        &["probe", "--payload-manifest-digest", &"a".repeat(64)],
+    );
+    let value = named.json();
+    assert_result(&value, "status", false, "running", "native_payload_invalid");
+    assert_eq!(value["checks"], mismatched.json()["checks"], "{value}");
     assert_result(
         &run(&data, &["status"]).json(),
         "status",
@@ -5228,6 +5235,11 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
     );
     assert_result(&retained.json(), "start", true, "running", "started");
     let daemon = daemon_id(&data);
+    let own = run(
+        &data,
+        &["probe", "--payload-manifest-digest", &source_digest],
+    );
+    assert_result(&own.json(), "status", true, "running", "healthy");
     let generation =
         host_runtime::probe_lifecycle(Some(&data), &host_runtime::ProbeFreshness::default())
             .expect("probe")
@@ -5279,6 +5291,10 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
     let aside = root_path.join("aside");
     std::fs::rename(&generations, &aside).expect("the staged payloads go");
     let unstaged = run(&data, &another);
+    let asked = run(
+        &data,
+        &["probe", "--payload-manifest-digest", &source_digest],
+    );
     std::fs::rename(&aside, &generations).expect("the staged payloads are back");
     assert_result(
         &unstaged.json(),
@@ -5288,6 +5304,13 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         "native_payload_invalid",
     );
     assert_ne!(cause_of(&unstaged, store.root()), told_of_running);
+    assert_result(
+        &asked.json(),
+        "status",
+        false,
+        "running",
+        "native_payload_invalid",
+    );
     // Same size and mode, so the change is in content alone.
     std::fs::write(&notices, b"BOUND NOTICES").expect("change the staged notices in place");
     warm("after a staged file changed");

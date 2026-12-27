@@ -120,9 +120,10 @@ export function harnessHint(env: Readonly<Record<string, string | undefined>>): 
     return `${subject} supplies credentials through credential_process. The daemon accepts SSO profiles, role profiles, including a role whose source profile holds static keys, or the AWS_* environment credentials when AWS_PROFILE is unset.`;
 }
 
-/** The advice that stands beside an obstacle. A launcher that its directory keeps out has the reason of a damaged package, and a new install meets the same directory. */
+/** The advice that stands beside an obstacle. A launcher that its directory keeps out has the reason of a damaged package, and a new install meets the same directory. Where this build has not run yet, a restart is no step. */
 export function adviceBeside<T>(reason: string, advice: T, obstacle?: string): T | null {
-    return reason === "native_payload_invalid" && obstacle !== undefined ? null : advice;
+    const isAnswered = ["native_payload_invalid", "native_probe_unavailable"].includes(reason);
+    return isAnswered && obstacle !== undefined ? null : advice;
 }
 
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
