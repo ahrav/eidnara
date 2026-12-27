@@ -2083,7 +2083,7 @@ hold no frozen plan: those that `waiting_messages` of `session.status` counts,
 or with `all` those of every project of the route's harness. The booleans `all`
 and `preview` are both required, and `preview` counts and writes nothing. Its
 answer names as `through` the last source that it counted, where it counted any: a whole number from 1 to
-9,223,372,036,854,775,807 without a leading zero, `-`, and four lower-case hexadecimal digits. A client
+9,223,372,036,854,775,807 without a leading zero, `-`, and sixteen lower-case hexadecimal digits. A client
 changes nothing in it, and any other text is `invalid_params`. A drop that sends it back takes nothing
 that was queued behind the count; a drop without it takes all that waits. A
 `preview` that sends it is `invalid_params`. A
@@ -2096,7 +2096,7 @@ read it there, send it and change a memory by it. What `memory.capture.next` iss
 still reach a provider. What it issues behind the drop holds no dropped source,
 also where the call began ahead of it. It keeps `dropped_by_user` as its error, counts as neither failed nor given
 up, and the capture switches are not asked. The answer is
-`{"state":"waiting","count":3,"elsewhere":5,"through":"812-9f3c"}`, and behind a
+`{"state":"waiting","count":3,"elsewhere":5,"through":"812-9f3c5a7e1b2d4068"}`, and behind a
 drop `{"state":"dropped","count":3,"since":1,"elsewhere":5}`: `count` is what was
 counted or dropped, `since` what the request covers and was queued behind `through`,
 which still waits, and `elsewhere` what waits in the other projects of the harness,
@@ -2107,8 +2107,8 @@ It is `"unanswered"` where that file gave no answer within two seconds. There is
 otherwise. A client says then, in its question and in its receipt, that this review can still read the
 messages, or that nobody could tell whether one is on. A `through` belongs to the count that gave it: the
 order of two sources is known within one process of the daemon alone, and a drop covers what its own question
-counted. One of an earlier process, of another project or harness, or of a count with another `all` drops nothing
-and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
+counted. One of an earlier process, of another project or harness, or of a count with another `all`, and one whose
+number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
 is `store_failed`. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 

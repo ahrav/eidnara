@@ -1180,7 +1180,7 @@ describe("createEidnaraCommandHandler", () => {
                     state: body.preview ? "waiting" : "dropped",
                     count: 2,
                     elsewhere: 1,
-                    ...(body.preview ? { through: "812-9f3c" } : { since: 0 }),
+                    ...(body.preview ? { through: "812-9f3c5a7e1b2d4068" } : { since: 0 }),
                 }),
                 {
                     resolveProjectRoot: () => "/launch",
@@ -1189,7 +1189,7 @@ describe("createEidnaraCommandHandler", () => {
             );
             const asked = await answerOf(run(COMMAND, "ses-drop", "drop-waiting"));
             expect(asked).toContain("Confirmation Needed");
-            const yes = "drop-waiting up-to-812-9f3c --yes";
+            const yes = "drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes";
             expect(asked).toContain(`/eidnara-memory-mark ${yes}`);
             const dropped = await answerOf(run(COMMAND, "ses-drop", yes));
             expect(dropped).toContain(
@@ -1206,7 +1206,7 @@ describe("createEidnaraCommandHandler", () => {
                     session_id: "ses-drop",
                     all: false,
                     preview,
-                    ...(preview ? {} : { through: "812-9f3c" }),
+                    ...(preview ? {} : { through: "812-9f3c5a7e1b2d4068" }),
                 },
             });
             expect(calls).toMatchObject([sent(true), sent(false)]);

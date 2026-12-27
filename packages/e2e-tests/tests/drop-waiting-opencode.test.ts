@@ -132,7 +132,7 @@ describe.skipIf(!prereqs.ok)("the messages that wait for memory in OpenCode", ()
         );
         expect(asked).not.toContain("review");
         const [, yes = ""] =
-            /^\/eidnara-memory-mark (drop-waiting up-to-\d+-[0-9a-f]{4} --yes)$/m.exec(asked) ?? [];
+            /^\/eidnara-memory-mark (drop-waiting up-to-\d+-[0-9a-f]{16} --yes)$/m.exec(asked) ?? [];
         expect(yes, asked).not.toBe("");
         expect(waiting()).toHaveLength(4);
 

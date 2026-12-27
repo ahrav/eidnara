@@ -11,7 +11,7 @@ import { MEMORY_MARK_COMMAND, MEMORY_MARK_CONFIRM_FLAG } from "./memory-mark-com
 
 const DROP_WORD = "drop-waiting";
 const ALL_WORD = "all";
-const THROUGH_WORD = /^up-to-([1-9][0-9]{0,18}-[0-9a-f]{4})$/;
+const THROUGH_WORD = /^up-to-([1-9][0-9]{0,18}-[0-9a-f]{16})$/;
 
 const USAGE = `Usage: /${MEMORY_MARK_COMMAND} ${DROP_WORD} [${ALL_WORD}] [${MEMORY_MARK_CONFIRM_FLAG}]. Without ${ALL_WORD} it drops the messages of this project alone.`;
 

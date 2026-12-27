@@ -7,7 +7,7 @@ import {
 } from "./drop-waiting";
 import { parseMemoryListArgs } from "./memory-list";
 
-const THROUGH = "812-9f3c";
+const THROUGH = "812-9f3c5a7e1b2d4068";
 
 /** A daemon in whose queues `here` and `elsewhere` messages wait, and `later` ones once it has counted. */
 function daemon(here: number, elsewhere: number, later = 0) {
@@ -67,7 +67,8 @@ describe("drop-waiting", () => {
             `drop-waiting up-to-${THROUGH}`,
             `drop-waiting up-to-${THROUGH} up-to-${THROUGH} --yes`,
             "drop-waiting up-to-812 --yes",
-            "drop-waiting up-to-0812-9f3c --yes",
+            "drop-waiting up-to-812-9f3c --yes",
+            "drop-waiting up-to-0812-9f3c5a7e1b2d4068 --yes",
         ]) {
             expect(parseDropWaitingArgs(line)).toMatchObject({ ok: false });
         }
@@ -81,12 +82,12 @@ describe("drop-waiting", () => {
         const asked = await answerTo("drop-waiting", { call });
         expect(asked).toEqual({
             kind: "needs_confirmation",
-            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. No memory is made of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c --yes',
+            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. No memory is made of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes',
         });
         const everywhere = await answerTo("drop-waiting all", { call });
         expect(everywhere?.text).toContain("Drop 8 messages of all your projects in Pi that wait");
         expect(everywhere?.text).toEndWith(
-            "\n/eidnara-memory-mark drop-waiting all up-to-812-9f3c --yes",
+            "\n/eidnara-memory-mark drop-waiting all up-to-812-9f3c5a7e1b2d4068 --yes",
         );
         const declined = await answerTo("drop-waiting", { call, confirm: async () => false });
         expect(declined?.kind).toBe("declined");

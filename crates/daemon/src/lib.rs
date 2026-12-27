@@ -46265,16 +46265,17 @@ mod tests {
         for wrong in [
             json!({"all": null, "preview": true}),
             json!({"all": true, "preview": "no"}),
-            json!({"all": true, "preview": true, "through": "1-0000"}),
+            json!({"all": true, "preview": true, "through": "1-0000000000000000"}),
             json!({"all": true, "preview": false, "through": 1}),
-            json!({"all": true, "preview": false, "through": "+1-0000"}),
-            json!({"all": true, "preview": false, "through": "01-0000"}),
-            json!({"all": true, "preview": false, "through": "0-0000"}),
-            json!({"all": true, "preview": false, "through": "1-000A"}),
-            json!({"all": true, "preview": false, "through": "1-000"}),
-            json!({"all": true, "preview": false, "through": "1-+000"}),
-            json!({"all": true, "preview": false, "through": "-1-0000"}),
-            json!({"all": true, "preview": false, "through": "9223372036854775808-0000"}),
+            json!({"all": true, "preview": false, "through": "+1-0000000000000000"}),
+            json!({"all": true, "preview": false, "through": "01-0000000000000000"}),
+            json!({"all": true, "preview": false, "through": "0-0000000000000000"}),
+            json!({"all": true, "preview": false, "through": "1-000000000000000A"}),
+            json!({"all": true, "preview": false, "through": "1-000000000000000"}),
+            json!({"all": true, "preview": false, "through": "1-00000000000000000"}),
+            json!({"all": true, "preview": false, "through": "1-+000000000000000"}),
+            json!({"all": true, "preview": false, "through": "-1-0000000000000000"}),
+            json!({"all": true, "preview": false, "through": "9223372036854775808-0000000000000000"}),
         ] {
             let refused = ask(wrong.clone()).await;
             assert!(
@@ -46322,9 +46323,9 @@ mod tests {
         assert_eq!(store.unprepared_in_queue(&key, "opencode").unwrap().0, 1);
     }
 
-    /// A yes covers what its question counted. The user can copy its line into another project or the other harness, or
-    /// put an "all" on it or take it off, and nothing is dropped by that. Another session of the same project asks the
-    /// same question.
+    /// A yes covers what its question counted. The user can copy its line into another project or the other harness, put an
+    /// "all" on it or take it off, or change a digit of its row, and nothing is dropped by that. Another session of the same
+    /// project asks the same question.
     #[tokio::test]
     async fn a_yes_to_a_drop_answers_the_question_that_counted_alone() {
         let (handler, store, _dir, project) =
@@ -46368,24 +46369,18 @@ mod tests {
         let (here, everywhere) = (count(0, false).await, count(0, true).await);
         let yes =
             |all: bool, through: &str| json!({"all": all, "preview": false, "through": through});
-        let signs = |through: &str| through.split_once('-').unwrap().1.to_owned();
-        for (differs_in, cases) in [
-            ("all", [(0, true, &here), (0, false, &everywhere)]),
-            ("project", [(2, false, &here), (4, false, &here)]),
-            ("harness", [(3, false, &here), (3, true, &everywhere)]),
+        let (row, signs) = here.split_once('-').unwrap();
+        let higher = format!("{}-{signs}", row.parse::<i64>().unwrap() + 1);
+        for (differs_in, route, all, through) in [
+            ("all", 0, true, &here),
+            ("all", 0, false, &everywhere),
+            ("project", 2, false, &here),
+            ("harness", 3, false, &here),
+            ("harness", 3, true, &everywhere),
+            ("row", 0, false, &higher),
         ] {
-            let mut told_apart = 0;
-            for (route, all, through) in cases {
-                // One process in 65,536 gives two questions the same four signs, and would drop. That is no fault where it is
-                // one case alone, so each difference has two.
-                if signs(&count(route, all).await) == signs(through) {
-                    continue;
-                }
-                let answer = ask(route, yes(all, through)).await;
-                assert_eq!(answer, json!({"state": "outdated"}), "{route} {all}");
-                told_apart += 1;
-            }
-            assert_ne!(told_apart, 0, "the signs know nothing of the {differs_in}");
+            let answer = ask(route, yes(all, through)).await;
+            assert_eq!(answer, json!({"state": "outdated"}), "another {differs_in}");
         }
         let dropped = ask(1, yes(false, &here)).await;
         assert_eq!(dropped["count"], 2, "{dropped}");

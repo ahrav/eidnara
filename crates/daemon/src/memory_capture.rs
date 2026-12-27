@@ -88,22 +88,23 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER
     + reading::RETAINED_BYTES_BOUND
     + native::RETAINED_BYTES_BOUND;
 
-/// The `through` of a count of what waits: the highest row that it holds, and signs of the question that was counted for.
-/// Within one process a later message always stands above it.
+/// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
+/// was counted for. Within one process a later message always stands above it.
 struct CountedThrough {
     row: i64,
-    signs: u16,
+    signs: u64,
 }
 
 impl CountedThrough {
     /// The count of what waits from `harness` in `project`, or in every project without one. The signs differ from one
-    /// process to the next, which can give the number of a row out again, and from one question to another: a yes covers
-    /// what its own question counted, also where the user takes its line into another project or changes it.
+    /// process to the next, which can give the number of a row out again, from one row to another, and from one question to
+    /// another: a yes covers what its own question counted, also where the user takes its line into another project or
+    /// changes it.
     fn new(row: i64, harness: &str, project: Option<&str>) -> Self {
         static KEYED: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
         Self {
             row,
-            signs: KEYED.hash_one((harness, project)) as u16,
+            signs: KEYED.hash_one((harness, project, row)),
         }
     }
 
@@ -112,7 +113,7 @@ impl CountedThrough {
         let (row, signs) = text.split_once('-')?;
         let read = Self {
             row: row.parse().ok()?,
-            signs: u16::from_str_radix(signs, 16).ok()?,
+            signs: u64::from_str_radix(signs, 16).ok()?,
         };
         (read.row > 0 && read.to_string() == text).then_some(read)
     }
@@ -124,7 +125,7 @@ impl CountedThrough {
 
 impl std::fmt::Display for CountedThrough {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{}-{:04x}", self.row, self.signs)
+        write!(formatter, "{}-{:016x}", self.row, self.signs)
     }
 }
 

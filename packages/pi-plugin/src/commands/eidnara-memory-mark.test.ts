@@ -20,7 +20,7 @@ import {
 
 const PROJECT = "/projects/pi";
 /** Up to where the daemon counted. */
-const THROUGH = "812-9f3c";
+const THROUGH = "812-9f3c5a7e1b2d4068";
 /** A session can start below its project's root. */
 const CWD = "/projects/pi/nested";
 
