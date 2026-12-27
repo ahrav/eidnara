@@ -2994,6 +2994,9 @@ pub struct HandlerCore {
     tasks: TaskTracker,
     producer_factory: Arc<dyn HistorySummarizerProducerFactory>,
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
+    /// Set while a read of the capture queue for the health report is out, so a read that a slow store holds
+    /// past its wait has no second one beside it.
+    capture_queue_read_out: Arc<AtomicBool>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
@@ -4142,6 +4145,7 @@ impl Handler {
             )),
             producer_factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            capture_queue_read_out: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
@@ -4749,6 +4753,7 @@ impl Handler {
             )),
             producer_factory: factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            capture_queue_read_out: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
@@ -5233,6 +5238,55 @@ impl HandlerCore {
         }
     }
 
+    /// How long the health report waits for its read of the capture queue.
+    const CAPTURE_QUEUE_READ: Duration = Duration::from_secs(1);
+
+    /// The `memory_capture` block of the health report: the capture queue of every project as counts, ages and
+    /// waits, read on the blocking pool. It holds no text, no error code and no name of a project, a session or a
+    /// message. `None` with no open store, where the read fails, and where it takes longer than
+    /// [`Self::CAPTURE_QUEUE_READ`]; such a read goes on alone, and no other one starts beside it.
+    async fn memory_capture_queue(&self) -> Option<serde_json::Value> {
+        struct Out(Arc<AtomicBool>);
+        impl Drop for Out {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::Release);
+            }
+        }
+        let store = self.store()?;
+        if self.capture_queue_read_out.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        let out = Out(Arc::clone(&self.capture_queue_read_out));
+        let leased = self
+            .native_capture
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .leased_rows();
+        let now = now_ms();
+        let read = kernel_routes::blocking(move || {
+            let _out = out;
+            store.memory_capture_overview(now, &leased)
+        });
+        let queue = tokio::time::timeout(Self::CAPTURE_QUEUE_READ, read)
+            .await
+            .ok()?
+            .ok()?
+            .ok()?;
+        Some(json!({
+            "waiting": queue.waiting,
+            "leased": queue.leased,
+            "retrying": queue.retrying,
+            "paused": queue.paused,
+            "prepared": queue.prepared,
+            "oldest_pending_age_ms": queue.oldest_pending_age_ms,
+            "next_pause_end_in_ms": queue.next_pause_end_in_ms,
+            "stored": queue.stored_since_open,
+            "given_up": queue.given_up_since_open,
+            "ended": queue.ended_since_open,
+            "refused": queue.refused_since_open,
+            "sampled_at_ms": now.max(0),
+        }))
+    }
     fn release_c_heap_when_due(&self) {
         if tokio::runtime::Handle::try_current().is_err() {
             return;
@@ -14727,6 +14781,9 @@ impl CompositeComponent for Handler {
             self.source_capture
                 .report(self.cancel.is_cancelled(), now_ms()),
         );
+        if let Some(queue) = self.memory_capture_queue().await {
+            metrics.insert("memory_capture".to_owned(), queue);
+        }
         metrics.insert(
             "contradiction_candidates".to_owned(),
             self.contradiction_candidates.report(),

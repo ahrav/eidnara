@@ -77,6 +77,17 @@ impl NativeCaptureState {
             }
         }
     }
+
+    /// The rows of the sources under a lease that holds issued work and has not run out, for the health report.
+    pub(crate) fn leased_rows(&self) -> std::collections::HashSet<i64> {
+        let now = Instant::now();
+        self.leases
+            .values()
+            .filter(|lease| lease.expires > now)
+            .filter_map(|lease| lease.plan.as_ref())
+            .flat_map(|plan| plan.jobs.iter().map(|job| job.rowid))
+            .collect()
+    }
 }
 
 #[cfg(test)]

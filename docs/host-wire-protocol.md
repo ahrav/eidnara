@@ -835,6 +835,35 @@ is outside the shape below, and a consumer reads such an object as absent.
 | `model_chain_digest` | string | the SHA-256, in lowercase hexadecimal, of the chain's model references as one JSON array of strings without spaces. A consumer names a model from the chain that it is configured with only where that chain has this digest |
 | `models` | array | one to four objects, each with exactly `position`, an integer from 1 to 2^53 - 1 that is the model's place in the chain and larger than the one before it, and `cause`, one of the causes of `history_summarizer.model_failures` above |
 
+The `context` component MAY also carry a sanitized `metrics.memory_capture`
+object: the memory capture queue of the whole daemon, read from its store at
+the health probe that the response serves. Every field is a count or
+milliseconds; no field carries a text, an error code, a digest, or the name of
+a project, a session or a message. The block is sanitized field by field under
+the `kernel` integer rules: a non-object drops the block whole, unknown fields
+are dropped, and fields are additive. A consumer that does not know the block
+ignores it, and an absent block says that the queue was not read: the store is
+not open, or the read failed or took longer than one second. The first five
+fields name one state each, and their sum is the count of pending sources: a
+source is counted under the first of `leased`, `prepared`, `paused`,
+`retrying` and `waiting` that holds of it. The four counts behind them start
+at zero when the daemon opens its store.
+
+| field | type | rule |
+| --- | --- | --- |
+| `waiting` | unsigned integer | pending sources for which no extraction was dispatched yet |
+| `leased` | unsigned integer | pending sources under a capture lease of this daemon that holds issued work and has not run out |
+| `retrying` | unsigned integer | pending sources that were dispatched and given back: the next try is due, or waits out a retry of at most 128 seconds |
+| `paused` | unsigned integer | pending sources that rest behind recorded failures or behind extractions that got no answer |
+| `prepared` | unsigned integer | pending sources whose frozen plan awaits its kernel commit |
+| `oldest_pending_age_ms` | unsigned integer | the time since the first enqueue of the oldest pending source, by the daemon's clock; 0 with none pending |
+| `next_pause_end_in_ms` | unsigned integer | the time until the first pause of a `paused` source ends; 0 with none paused |
+| `stored` | unsigned integer | sources completed by a kernel commit |
+| `given_up` | unsigned integer | sources abandoned: by their last recorded failure, by a plan refused or in conflict at its last dispatch, or unread for seven days |
+| `ended` | unsigned integer | pending sources deleted with their session |
+| `refused` | unsigned integer | enqueues that a full queue refused; a `memory.capture` request ends at its first such source, so a refused request of several sources counts once |
+| `sampled_at_ms` | unsigned integer | the daemon's clock at the read, in Unix milliseconds |
+
 The `model_execution` component MAY carry a sanitized `metrics.network` object
 that says by name which nonempty network settings of the user the host's children get
 (Section 13.7): `taken`, an array of names, and `left_out`, an object from a

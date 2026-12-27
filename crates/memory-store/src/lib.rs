@@ -8096,6 +8096,8 @@ pub struct MemoryStore {
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
     /// table's own highest and not this one, so no rowid names two rows.
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
+    /// What left the capture queue, and what it refused, since the store opened.
+    pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -8573,6 +8575,7 @@ impl MemoryStore {
             memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
             memory_capture_last_prune_ms: Mutex::new(None),
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
+            memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -9390,7 +9393,7 @@ impl MemoryStore {
         session_id: &str,
         project_path: &str,
     ) -> Result<usize, MemoryStoreError> {
-        self.with_note_conn_fenced(project_path, |tx| {
+        let (deleted, pending_sources) = self.with_note_conn_fenced(project_path, |tx| {
             // A recreated row restarts at version 1; clearing the memo keeps a deleted row's
             // state from answering for it.
             *self.lock_row_memo() = RowMemo::default();
@@ -9414,6 +9417,9 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
+            let pending_sources: u32 = tx
+                .prepare_cached(crate::memory_capture::PENDING_OF_SESSION_SQL)?
+                .query_row(params![session_id], |row| row.get(0))?;
             crate::memory_capture::retire_capture_scans_for_session(tx, session_id)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
@@ -9460,8 +9466,11 @@ impl MemoryStore {
                     });
                 }
             }
-            Ok(deleted)
-        })
+            Ok((deleted, pending_sources))
+        })?;
+        self.memory_capture_since_open
+            .ended_with_session(pending_sources);
+        Ok(deleted)
     }
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
