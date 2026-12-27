@@ -39,6 +39,7 @@ use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
+use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
 use crate::kernel_routes::ProjectBinding;
 use crate::memory_capture::switch::CaptureWord;
@@ -1716,6 +1717,8 @@ pub struct PassSettings<'a> {
     pub moment: Moment,
     /// The user's consent to capture, asked ahead of each request and of what the pass writes.
     pub(crate) consent: &'a UserConsent<CaptureWord>,
+    /// The user's switch of the review, asked behind `consent` each time.
+    pub(crate) review_reads: &'a UserConsent<ReviewReads>,
     pub memory_budget_tokens: f64,
     /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
     pub numbered_block: bool,
@@ -1849,7 +1852,8 @@ pub async fn pass(
             return outcome;
         }
     };
-    let consent_holds = || consents() == Ok(read_from);
+    let consent_holds =
+        || consents() == Ok(read_from) && settings.review_reads.word() == ReviewReads::Sessions;
     read.messages.retain(|message| {
         read_from.is_some_and(|read_from| read_from.takes(Some(message.written_ms)))
     });
@@ -1929,7 +1933,7 @@ pub async fn pass(
             let gate = || {
                 let recheck = tokio::task::block_in_place(|| {
                     if !consent_holds() {
-                        return Recheck::Refused("the user's consent to capture");
+                        return Recheck::Refused("the user's consent to capture or to this review");
                     }
                     still_allowed(
                         store,
@@ -2027,7 +2031,7 @@ pub async fn pass(
     // The model can have taken its time, and nothing of its answer is kept behind a no.
     if complete && !findings.is_empty() && !tokio::task::block_in_place(consent_holds) {
         reportln!(
-            "daemon: memory_reviewer change detection dropped an answer: the user's consent to capture changed since the read"
+            "daemon: memory_reviewer change detection dropped an answer: the user's consent to capture or to this review changed since the read"
         );
         complete = false;
     }

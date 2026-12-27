@@ -413,6 +413,22 @@
             ]
         },
         {
+            "path": "tests/drop-waiting-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what waits for memory in a session of the installed OpenCode with the built plugin and no summarizer model: the status counts it, the question names the row up to which its yes holds and says where the review of sessions is on, the yes drops those rows alone, and the first turn behind a restart of OpenCode, which offers the whole session anew, queues none of them again",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/drop-waiting-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "what waits for memory from a session of the Pi process with the built extension: `pi -p` asks and drops on standard error, sends nothing to a model, exits, and leaves what came behind the question to the next question",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/untyped-prompt-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "capture offers only what a person typed (#1425): an `opencode run` of the installed OpenCode with the built plugin yields no user capture source for its prompt and a file piped on standard input beside it, which OpenCode joins in one text part that is neither synthetic nor ignored, and the stored part carries the not-typed mark for a later process",

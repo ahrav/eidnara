@@ -140,7 +140,12 @@ describe("Pi /eidnara-status", () => {
         history_segment_count: 4,
         tail_hygiene: { u: 6_510, t: 10_000, severity: 0.651, evaluable: true },
     };
-    function dialogUi() {
+    interface OpenDialog {
+        dispose?: () => void;
+        refresh: () => Promise<void>;
+        render: (width: number) => string[];
+    }
+    function dialogUi(use: (dialog: OpenDialog) => Promise<void> = async () => undefined) {
         let opened = 0;
         const ui = {
             notify: () => undefined,
@@ -152,13 +157,14 @@ describe("Pi /eidnara-status", () => {
                         theme: unknown,
                         keybindings: unknown,
                         done: () => void,
-                    ) => { dispose?: () => void }
+                    ) => OpenDialog
                 )(
                     { requestRender: () => undefined },
                     { fg: (_name: string, text: string) => text, bold: (text: string) => text },
                     undefined,
                     () => undefined,
                 );
+                await use(component);
                 // Disposing clears the dialog's refresh interval so the test process exits cleanly.
                 component.dispose?.();
                 return undefined;
@@ -180,6 +186,82 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("says in the text how many messages wait for a model", async () => {
+        const { pi, run } = harness();
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, waiting_messages } }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "**Memory:** 2 messages wait to be read for memory, the oldest",
+        );
+    });
+
+    it("says in the text that capture is on, ahead of what waits", async () => {
+        const { pi, run } = harness();
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const module = fakeModuleClient(() => ({
+            result: { ...DAEMON_STATUS, waiting_messages, capture: "on" },
+        }));
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(module.client),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", offersCapture: true }),
+        });
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait",
+        );
+    });
+
+    it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
+        const on = "Capture is on";
+        const off = "Automatic capture is off";
+        // What the look of the opening finds, what the answer to each refresh says, and what the dialog says behind each.
+        for (const [first, later, shown] of [
+            ["on", [undefined, undefined], [on, on, on]],
+            ["on", ["off", undefined], [on, off, undefined]],
+            ["off", ["off", undefined], [off, off, undefined]],
+            ["on", ["another connection", undefined], [on, undefined, undefined]],
+            ["on", ["no answer"], [on, undefined]],
+        ] as const) {
+            const { pi, run } = harness();
+            let generation = 1;
+            const answers = [...later];
+            const module = fakeModuleClient(({ body }) => {
+                const said = body.looks === true ? first : answers.shift();
+                if (said === "no answer") throw new Error("the daemon is gone");
+                if (said === "another connection") generation += 1;
+                const capture = said === "on" || said === "off" ? { capture: said } : {};
+                return { result: { ...DAEMON_STATUS, ...capture } };
+            });
+            registerCtxStatusCommand(pi, {
+                ...statusDeps({ ...module.client, generation: () => generation }),
+                resolveProjectSettings: () => ({ projectIdentity: "proj", offersCapture: true }),
+            });
+            const said: string[][] = [];
+            const { ui } = dialogUi(async (dialog) => {
+                const says = () => {
+                    const text = dialog.render(100).join("\n");
+                    return [on, off].filter((word) => text.includes(word));
+                };
+                said.push(says());
+                for (const _answer of later) {
+                    await dialog.refresh();
+                    said.push(says());
+                }
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            // Asked here, since the command answers a throw inside of the dialog with a text of its own.
+            expect([first, later, said]).toEqual([
+                first,
+                later,
+                shown.map((word) => (word === undefined ? [] : [word])),
+            ]);
+            const looks = module.calls.map(({ body }) => body.looks);
+            expect(looks).toEqual([true, ...later.map(() => undefined)]);
+        }
+    });
+
     it("renders the daemon status fields as text when no TUI is available", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
@@ -190,6 +272,7 @@ describe("Pi /eidnara-status", () => {
         expect(module.calls[0]?.body).toEqual({
             method: "session.status",
             session_id: "ses-1",
+            looks: true,
         });
         expect(entry?.text).toContain("### Module Cache");
         expect(entry?.text).toContain(

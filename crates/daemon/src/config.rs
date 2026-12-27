@@ -159,6 +159,19 @@ impl ReviewScope {
     }
 }
 
+/// Which review reads what a user said from the store of sources, by the settings of the worker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReviewReads {
+    /// The user's file gave no answer in time.
+    #[default]
+    Unanswered,
+    Nothing,
+    /// Each session that ended.
+    Sessions,
+    /// Later messages that bear on a stored memory.
+    Memories,
+}
+
 /// The user tier's MemoryReviewer switch and its settings.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MemoryReviewerConfig {
@@ -457,6 +470,18 @@ impl DaemonConfig {
             .model
             .as_deref()
             .or_else(|| self.model_chain.first().map(String::as_str))
+    }
+
+    /// What the worker reads from the store of sources and sends to its models.
+    pub fn review_reads(&self) -> ReviewReads {
+        let reviewer = &self.memory_reviewer;
+        let of_sessions =
+            reviewer.review == ReviewScope::Session && reviewer.apply != ReviewApply::Propose;
+        match self.memory_reviewer_model() {
+            None => ReviewReads::Nothing,
+            Some(_) if of_sessions => ReviewReads::Sessions,
+            Some(_) => ReviewReads::Memories,
+        }
     }
 
     /// The chat model that decides stage 1 while the switch is on: the one the user tier names, or the default derived from the review model.
@@ -1164,6 +1189,16 @@ impl ConfigCache {
         ));
         let effective = self.user_tier(xdg_config_home, home);
         effective.admission == ConfigAdmission::Admitted && effective.memory_pasted_text
+    }
+
+    /// [`DaemonConfig::review_reads`] by the user tier as it stands at this call, as the worker goes by it. A tier that the
+    /// merge cannot resolve reviews nothing.
+    pub fn review_reads(
+        &mut self,
+        xdg_config_home: Option<&str>,
+        home: Option<&str>,
+    ) -> ReviewReads {
+        self.user_tier(xdg_config_home, home).review_reads()
     }
 
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
@@ -8324,6 +8359,40 @@ mod tier_cache_consent {
         std::fs::write(&user, off).unwrap();
         filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(mtime)).unwrap();
         assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
+    }
+
+    #[test]
+    fn what_a_review_reads_goes_by_its_settings_and_follows_the_file() {
+        let home = tempfile::tempdir().unwrap();
+        let user = home.path().join("eidnara").join("eidnara.jsonc");
+        std::fs::create_dir_all(user.parent().unwrap()).unwrap();
+        let mut cache = ConfigCache::default();
+        let mut reviewed = |reviewer: &str| {
+            let document = format!(
+                r#"{{ "history_summarizer": {{ "model": "one/a" }}, "memory_reviewer": {reviewer} }}"#
+            );
+            std::fs::write(&user, document).unwrap();
+            cache.review_reads(home.path().to_str(), None)
+        };
+        for (reviewer, reads) in [
+            (r#"{ "enabled": true }"#, ReviewReads::Sessions),
+            (
+                r#"{ "enabled": true, "review": "memory" }"#,
+                ReviewReads::Memories,
+            ),
+            (
+                r#"{ "enabled": true, "apply": "propose" }"#,
+                ReviewReads::Memories,
+            ),
+            (
+                r#"{ "enabled": true, "apply": "apply" }"#,
+                ReviewReads::Sessions,
+            ),
+            (r#"{ "enabled": false }"#, ReviewReads::Nothing),
+            ("{", ReviewReads::Nothing),
+        ] {
+            assert_eq!(reviewed(reviewer), reads, "{reviewer}");
+        }
     }
 
     /// Whether a read may serve later lookups is decided when the bytes are read: a file

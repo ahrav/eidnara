@@ -800,7 +800,40 @@ attempt. The effect counters `attestation_committed`, `attestation_replayed`, `s
 | `bytes_read` | unsigned integer | blob content bytes read |
 | `passes`, `last_pass_ms` | unsigned integer | passes whose flag check found a project enabled, and the wall time of the last one |
 
-`session.status` of the `context` component reports the models of a session's
+`session.status` of the `context` component reports what waits for a model as
+`waiting_messages`, with `count` and `oldest_at_ms`: how many pending
+sources without a frozen plan stand in the capture queue of the session's
+project and harness, and when the oldest was first queued. A part of a long
+message counts as one. The next session of that queue sends them, under the
+credentials that it has. `in_other_sessions` is how many of them waited when the daemon was
+started and are of other sessions, so that this one does not get them: it shows
+a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
+own session gets them, and so does one that shows no such credential. The member
+is absent where there is none.
+`waiting_messages` is absent where none waits.
+
+`capture` stands beside it, also where nothing waits. It is `"off"` where capture
+takes nothing of this session and the session gives nothing that waits to a model:
+the daemon's last look at the user's own file found no yes, which a file without a
+JSON object is as well (Section 7.9), or the configuration turned `memory.enabled` or
+`memory.auto_promote` off when the route was bound. It is `"on"` where the file says
+yes now and the configuration of the bind did too. The daemon looks at the file for
+this answer where the request holds `"looks": true`, as a consumer sends it for a user
+who asks, and waits two seconds at the most. Where the file gives none in that
+time, it goes by a no of its last look, and answers `"unanswered"` without one. A
+request without that member brings no look and no write: its answer goes by the last
+no, and says nothing of a yes. A
+project that turns memory off behind the bind stops no call of an open session, so
+the member says nothing of it. It is absent for a session whose keys are not the
+daemon's, which has capture off by no wish of the user, for one that was bound with
+`memory.auto_capture` off and whose file says yes since, for one that the daemon knows as
+deleted, unless the member says `"off"` of it, and where the store does not
+keep the user's word. A consumer that does not hand in what is said, as in a
+subagent's session, says nothing of `"on"` and `"unanswered"`. While
+the user's file says no, nothing is queued and so nothing expires; behind a no of
+the project alone, an enqueue of another one can still expire what waits.
+
+It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
 one to four objects in the order of the model chain, each with exactly `model`
 and `cause`. It is present from the end of a run that gave no summary until a
@@ -988,8 +1021,8 @@ Receipt state, which here excludes the Kernel's stored `kernel.commit` receipts 
 
 ### 7.9 Native automatic memory capture
 
-`memory.capture`, `memory.capture.next`, `memory.capture.submit`, and
-`memory.capture.status` use the Context route. These are harness lifecycle
+`memory.capture`, `memory.capture.next`, `memory.capture.submit`,
+`memory.capture.status`, and `memory.capture.drop` use the Context route. These are harness lifecycle
 calls, not model tools. The route supplies project, harness, and session
 identity. Unknown fields, including a field named `v`, are refused with
 `invalid_params`. Optional `project_root` must be an absolute path matching the route,
@@ -1121,7 +1154,7 @@ refused at its submit. The line of a subtask command, above, asks for no name, s
 an agent submits no command; it waits only for what was typed ahead of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
-a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open and also a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` alone asks for these ids; what a transform stores of a session does not.
+a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open and also a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` asks for these ids, and so does what a transform stores of a session for capture; what else a transform stores of it does not.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
@@ -1418,13 +1451,26 @@ words.
 
 Other `next` states are `ready`, `pending`, `stale`, `disabled`,
 `store_failed`, and `unavailable`. `ready` means the project has no pending
-sources and no checkpoint admitted by a transform still waiting to reach the
-store. It does not count saved memories. Retry backoff, exhausted failures,
+source that this session can get, and no checkpoint admitted by a transform still
+waiting to reach the store. A session gets none of the other harness. Where it
+gets, of what waited when the daemon was started, its own sources alone
+(`absent_on_host`, Section 7.2), it gets none of these of other sessions either.
+`pending` beside `ready` counts what is left to the others. It does not count
+saved memories. Retry backoff, exhausted failures,
 another claimant, missing model selection, or unavailable preparation can
 produce `pending`. A lease that expired or was replaced while its work was
 being prepared produces `stale`. Clients treat `pending` and `stale` as work
 left for a later drain, not as failures; a bound in a `work` response above
 the documented ceiling is refused by releasing the lease with `cancelled`.
+
+A `ready` reply, and a `pending` one that read the queue, hold the
+project-level counts `pending`, `failed`, and `completed`. Where the
+history-summarizer model chain is empty, such a reply also holds
+`oldest_unread_at_ms`: when the oldest source that can expire
+(`memory.capture`, above) was first queued. It is the oldest over all projects
+of the store, since the expiry runs over all of them, and it names none. It is
+absent where no such source waits. A plugin tells the user once in a process
+when that was four days ago or longer.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the project's unjudged lasting memories (the
@@ -1591,6 +1637,14 @@ decisions alone; those further decisions count toward the document's byte bound 
 bound of one decision for each source nor its bound of 64 proposals. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
 and `store_failed`; mismatched models and malformed envelopes are errors.
+
+The `pending` reply to an extraction that ended in `provider_unavailable` holds
+`oldest_unread_at_ms`: when the oldest source without a frozen plan of this
+project and harness was first queued. Such a failure abandons no source, so what
+waits expires by its age alone (`memory.capture`, above). The replies to every
+other error and to a reading hold no such field. A plugin names the model of the
+lease to the user, once in a process with the notice of `next` (above), when
+that was four days ago or longer.
 
 Before freezing, each memory's text begins with its exact supporting quotation,
 prefixed with `User stated:` for a user source whose quotation's speaker, once
@@ -2000,7 +2054,22 @@ plan the allowance does not reach stays frozen for the next call. An
 abandoned source keeps
 its replay identity and its last error, releases its text and frozen plan, no longer counts
 toward the pending quota or the `pending` status count, is never returned as
-work, and is not revived by a new store owner. The native drain processes at
+work, and is not revived by a new store owner. The answer to `memory.capture.next`
+or `memory.capture.submit` can carry `given_up`, a whole number above zero: how
+many sources, of any project and harness, were abandoned or expired since the
+last answer that carried it. A part of a split message is one source. The host
+gives out each number once, and one in 24 hours at most; what is given up in
+between counts toward the next. It keeps the count in the memory of its process,
+so a restart forgets what no answer has carried, and an error carries none.
+`given_up_unopened` stands beside it with how many of these expired while they
+waited for their own session: they waited when the daemon was started, a session
+of their harness asked for work that does not get those of others
+(`in_other_sessions` of `session.status`), and the daemon saw no such request of
+their own. It keeps the first 256 sessions that ask so and sees no session that
+only opens, so the number is no word on what the user opened. It is absent where
+there is none. The harness tells its user of
+each number: OpenCode in a toast, Pi in a notification where it has a UI and on
+stderr in print and JSON mode, and both in the plugin log. The native drain processes at
 most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
 harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above). Where capture is
 on and a summarizer model is configured, Pi tries the queue a quarter of a second and two and a half seconds after a
@@ -2009,11 +2078,49 @@ The normal drains at each prompt and after each run still apply. A judging run t
 `next` started (above) is the daemon's own and can outlive the harness that
 called.
 
+`memory.capture.drop` drops, at the wish of the user, the pending sources that
+hold no frozen plan: those that `waiting_messages` of `session.status` counts,
+or with `all` those of every project of the route's harness. The booleans `all`
+and `preview` are both required, and `preview` counts and writes nothing. Its
+answer names as `through` the last source that it counted, where it counted any: a whole number from 1 to
+9,223,372,036,854,775,807 without a leading zero, `-`, and sixteen lower-case hexadecimal digits. A client
+changes nothing in it, and any other text is `invalid_params`. A drop that sends it back takes nothing
+that was queued behind the count; a drop without it takes all that waits. A
+`preview` that sends it is `invalid_params`. A
+source is dropped as one that expires (`memory.capture`, above): its text is
+released, its identity is retained for 30 days or until its session is deleted, and an extraction that is out
+stores nothing for it. That identity holds the id of its session, so what a fork
+offers of the same message is a new source. The store of sources is not touched and keeps the
+message for 30 days. With `memory_reviewer.enabled` at any time in these the reviews can
+read it there, send it and change a memory by it. A review asks the user's own file ahead of each
+request of a session review, ahead of what that writes, and ahead of each memory that it reviews by
+itself. So behind a switch that is turned off, only what is at a model, and the review of the one
+memory that is under way, can still send it. What `memory.capture.next` issued ahead of the drop can
+still reach a provider. What it issues behind the drop holds no dropped source,
+also where the call began ahead of it. It keeps `dropped_by_user` as its error, counts as neither failed nor given
+up, and the capture switches are not asked. The answer is
+`{"state":"waiting","count":3,"elsewhere":5,"through":"812-9f3c5a7e1b2d4068"}`, and behind a
+drop `{"state":"dropped","count":3,"since":1,"elsewhere":5}`: `count` is what was
+counted or dropped, `since` what the request covers and was queued behind `through`,
+which still waits, and `elsewhere` what waits in the other projects of the harness,
+always 0 with `all`. Beside them `review_of` stands where the user's own file, as it reads
+at the call, has `memory_reviewer.enabled` on with a model: `"sessions"` under `review`
+`session` and an `apply` other than `propose`, and `"memories"` under any other setting.
+It is `"unanswered"` where that file gave no answer within two seconds. There is no such member
+otherwise. A client says then, in its question and in its receipt, that this review can still send the
+messages to its model and change a memory by them, or that nobody could tell whether one is on. A `through` belongs to the count that gave it: the
+order of two sources is known within one process of the daemon alone, and a drop covers what its own question
+counted. One of an earlier process, of another project or harness, or of a count with another `all`, and one whose
+number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
+is `store_failed`. No model tool sends this call; both plugins send it for
+`/eidnara-memory-mark drop-waiting`.
+
 `memory.capture.status` returns `available` with project-level `pending`,
 `prepared`, `completed`, and `failed` source counts, or `store_failed`. On a
 route whose memory is off (Section 7.12) it reads no store and returns
 `available` with `0` for each count, whatever the project's queue holds.
-Abandoned sources count as `failed`, not `pending`. Completed sources may
+Abandoned sources count as `failed`, not `pending`, but for those that the
+user dropped, which count as neither. Completed sources may
 contain zero facts. `memory.auto_capture` is user-only and defaults to true.
 `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all
 permit capture. A project tier may only turn `memory.enabled` or `memory.auto_promote` off: over a user-tier
@@ -3403,8 +3510,11 @@ the drain before disconnecting: a batch still being claimed or run is
 cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
 claimed. Pi's status line shows pending or unconfirmed capture; OpenCode warns
-only when a checkpoint or drain fails. Notification failure never discards the
-answer.
+only when a checkpoint or drain fails, and of a failed extraction, whose
+sources the daemon gives out again, at the third since a drain of the project
+last ended with no work left. Both tell of sources given up (`given_up`,
+above), and leave the age of what still waits to a later pass where one pass
+has told of a loss. Notification failure never discards the answer.
 
 A later session is asked what went wrong the last time a command failed, and
 the error a command printed stands in its tool result, which capture's

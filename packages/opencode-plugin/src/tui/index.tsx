@@ -340,6 +340,7 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
         ...authorityLines()
             .filter(isWarning)
             .map((line) => ({ text: line.replace(/^- /, ""), fg: t().warning })),
+        ...(s().captureStatus ? [{ text: s().captureStatus, fg: t().text }] : []),
         ...(s().memoryNotice ? [{ text: s().memoryNotice, fg: t().warning }] : []),
     ];
 

@@ -751,6 +751,40 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         });
     });
 
+    it("says that messages wait for a model and can expire where the proposed file names none", async () => {
+        const warning =
+            "warn:The proposed user configuration names no summarizer model. Until it names one, memory extraction waits. " +
+            "Messages that wait can expire after seven days; memories already saved are unaffected.";
+        for (const [existing, selections, warned] of [
+            [{}, ["remove"], true],
+            [{}, ["keep"], true],
+            [{ history_summarizer: { model: MODEL } }, ["remove"], true],
+            [{ history_summarizer: { model: MODEL } }, ["keep"], false],
+            [{}, ["model", MODEL], false],
+            [{ memory: { enabled: false } }, ["remove"], false],
+            [{ enabled: false }, ["remove"], false],
+        ] as const) {
+            writeFileSync(eidnaraConfig, JSON.stringify(existing));
+            const prompts = new ScriptedPrompts([false, false], [...selections]);
+            expect(await runSetup(true, { io: prompts })).toBe(0);
+            expect([existing, selections, prompts.messages.includes(warning)]).toEqual([
+                existing,
+                selections,
+                warned,
+            ]);
+        }
+
+        // A setup that a project file stops writes nothing, so the model that is configured stays.
+        const configured = JSON.stringify({ history_summarizer: { model: MODEL } });
+        writeFileSync(eidnaraConfig, configured);
+        mkdirSync(".eidnara");
+        writeFileSync(join(".eidnara", "eidnara.jsonc"), JSON.stringify({ no_such_key: true }));
+        const stopped = new ScriptedPrompts([false, false], ["remove"]);
+        expect(await runSetup(false, { io: stopped })).toBe(1);
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(configured);
+        expect(stopped.messages).not.toContain(warning);
+    });
+
     it("a dry run prints the proposed document itself", async () => {
         const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
         expect(await runSetup(true, { io: prompts })).toBe(0);
