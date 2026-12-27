@@ -107,7 +107,7 @@ describe("summarizerNotice", () => {
 
     it("names the access to a model beside its name where the call was refused", () => {
         expect(text("OpenCode", ["amazon-bedrock/a", "refused"])).toContain(
-            "Check the model's name in eidnara.jsonc, which is written `provider/model`, and that your account has access to it.",
+            "Check the model's name in eidnara.jsonc, which is written `provider/model`, that your account has access to it, and that it has credit left and is under its spending limit.",
         );
     });
 

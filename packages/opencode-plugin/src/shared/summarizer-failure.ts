@@ -140,9 +140,9 @@ const WORDS: Readonly<Record<string, Words>> = {
     refused: {
         short: (model) => `the call to ${model} was refused`,
         fact: (model) =>
-            `The call to ${model} was refused, and the same call would be refused again.`,
+            `The call to ${model} was refused, and so is each further one until the cause is gone.`,
         step: () =>
-            "Check the model's name in eidnara.jsonc, which is written `provider/model`, and that your account has access to it",
+            "Check the model's name in eidnara.jsonc, which is written `provider/model`, that your account has access to it, and that it has credit left and is under its spending limit",
         otherModel: true,
     },
     harness_unavailable: {

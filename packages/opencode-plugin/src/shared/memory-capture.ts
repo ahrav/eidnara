@@ -339,7 +339,7 @@ export function noticeUnreadText(
     const ways =
         model === undefined
             ? `If you want no memories, set memory.auto_capture to false in eidnara.jsonc. ${way}`
-            : `Check your key or sign-in for that model. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
+            : `Check your key or sign-in for that model, and that its account has credit left. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
     const settle = (isShown: boolean) => {
         shown[UNREAD_NOTICE_SHOWN] = isShown;
     };
