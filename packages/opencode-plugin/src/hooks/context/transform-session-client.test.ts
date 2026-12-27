@@ -3644,6 +3644,7 @@ const CLIENT_MODULES = [
     "hooks/context/window-cap.ts",
     "shared/atomic-file.ts",
     "shared/bedrock.ts",
+    "shared/capture-queue.ts",
     "shared/context-limit-provenance.ts",
     "shared/data-path.ts",
     "shared/error-message.ts",
