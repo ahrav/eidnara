@@ -1156,7 +1156,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 
 /// A launcher that records each command line, and for `start` its standard input, its data root and whether the
 /// payload manifest stands in the directory it names, and answers as the lifecycle commands do. `START` and `STOP`
-/// list the answers of successive starts and stops (`refused`, `adopted` or `fail`; any other word answers as the
+/// list the answers of successive starts and stops (`refused`, `adopted`, `fail`, `ended` for a daemon that had ended
+/// by itself, or `unsaid` for a stop with no reason; any other word answers as the
 /// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for the head `o-1` at
 /// revision 1, `ok2` for `o-2` at revision 2, `o-<n>/<r>` for `o-<n>` at revision `<r>`, and any other word for the
 /// standard error line `SAY_<word>` holds. A
@@ -1204,7 +1205,9 @@ case "$1" in
   stop)
     case "$(next STOP stops)" in
       fail) echo '{"ok":false,"state":"running","reason":"shutdown_timeout"}'; exit 1 ;;
-      *) echo '{"ok":true,"state":"stopped"}' ;;
+      ended) echo '{"ok":true,"state":"stopped","reason":"already_stopped"}' ;;
+      unsaid) echo '{"ok":true,"state":"stopped"}' ;;
+      *) echo '{"ok":true,"state":"stopped","reason":"stopped"}' ;;
     esac ;;
   search)
     [ "$SEARCH" = flood ] && head -c 2000000 /dev/zero | tr '\0' x
@@ -2129,10 +2132,12 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
 
 /// A restart of the store closes the gateway that stands open, then runs the launcher's `stop` and then its `start`, and
 /// waits for the store as the first start does; the close behind it, of the gateway it ended, passes, the next Bind starts
-/// another gateway, and a memory put ahead of it is retired. A gateway that does not end cleanly, a `stop` that fails and
-/// a `start` that fails each fail the restart, the first two ahead of any start. Rejects a provider that takes the step
-/// and leaves its daemon in place, also behind a `stop` whose failure it drops, which passes every case file; one that
-/// leaves the gateway open or closes it behind the `stop`; and one that drops what it knows of the case's memories.
+/// another gateway, and a memory put ahead of it is retired. A gateway that does not end cleanly, a `stop` that fails or
+/// does not say that it ended a running daemon, both of the two together, a daemon never started and a `start` that fails
+/// each fail the restart, all but the last ahead of any start. Rejects a provider that takes the step and leaves its
+/// daemon in place, also behind a `stop` whose failure it drops, which passes every case file; one that takes a daemon's
+/// crash for its stop; one that leaves the gateway open or closes it behind the `stop`; one that keeps the daemon where a
+/// gateway fails; and one that drops what it knows of the case's memories.
 #[test]
 fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemon() {
     let recorded = Recorded::new();
@@ -2194,8 +2199,23 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
     for (env, said, starts) in [
         (&[("GATEWAY", "exit3")][..], "status: 3", 1),
         (
+            &[("GATEWAY", "exit3"), ("STOP", "fail")],
+            "status: 3; and `stop` ended with",
+            1,
+        ),
+        (
             &[("GATEWAY", "again"), ("STOP", "fail")],
             "shutdown_timeout",
+            1,
+        ),
+        (
+            &[("GATEWAY", "again"), ("STOP", "ended")],
+            "ended no running daemon",
+            1,
+        ),
+        (
+            &[("GATEWAY", "again"), ("STOP", "unsaid")],
+            "ended no running daemon",
             1,
         ),
         (
@@ -2206,6 +2226,8 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
     ] {
         let recorded = Recorded::new();
         let mut provider = recorded.provider(env);
+        let unstarted = provider.set_store(&StoreState::Restarted);
+        assert!(unstarted.is_err(), "no daemon runs to restart");
         provider.open(None).expect("the launcher starts");
         provider.bind("g", &request).expect("the gateway answers");
         let failed = provider.set_store(&StoreState::Restarted).err();

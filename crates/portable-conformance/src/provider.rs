@@ -3,8 +3,8 @@
 //! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
 //! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
 //! Find and Read through named gateways. A gateway starts at the first call that names it, holds at most one
-//! binding, and ends at `close` or at a restart of the store; closing a gateway and binding it again is how a case
-//! restarts one.
+//! binding, and ends at `close`, and may end at a restart of the store; closing a gateway and binding it again is how a
+//! case restarts one.
 //!
 //! The interface has no write of the contract: `seed` is a test path of the provider, and no call carries a
 //! daemon key or any other authority beyond what the request itself holds.

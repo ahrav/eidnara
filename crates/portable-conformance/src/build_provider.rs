@@ -10,7 +10,8 @@
 //! when `search status` leaves `store_starting` with its status record and status 0, or the terminal record
 //! `unavailable` and status 1. Each case gets its own directory and fresh
 //! workspace IDs. If a case stops the daemon, the next `open` restarts it; a case's restart of the store closes each
-//! gateway that stands open, stops the daemon and starts it again. A daemon that `start` reports
+//! gateway that stands open, stops the daemon, which fails where it had ended by itself, and starts it again. A daemon
+//! that `start` reports
 //! `already_running` at the provider's first start stays running. [`BuildProvider::stop`] and the provider's `Drop`
 //! implementation both run `stop`, the latter also while a panic unwinds; a process that ends without unwinding
 //! leaves the daemon running, which `eidnara-host stop` under the data root ends.
@@ -370,6 +371,12 @@ impl BuildProvider {
     /// or the daemon did not stop, naming both where both failed; the provider's drop does the same, and says so on
     /// standard error.
     pub fn stop(&mut self) -> Result<(), ProviderError> {
+        self.stopped().map(drop)
+    }
+
+    /// Does what [`BuildProvider::stop`] does, and returns the record that the host command's `stop` printed, or null where
+    /// no stop was owed.
+    fn stopped(&mut self) -> Result<Value, ProviderError> {
         match (self.end_case(), self.stop_daemon()) {
             (Err(ProviderError(closed)), Err(ProviderError(stopped))) => {
                 Err(error(format!("{closed}; and {stopped}")))
@@ -378,14 +385,14 @@ impl BuildProvider {
         }
     }
 
-    fn stop_daemon(&mut self) -> Result<(), ProviderError> {
+    fn stop_daemon(&mut self) -> Result<Value, ProviderError> {
         if !self.running {
-            return Ok(());
+            return Ok(Value::Null);
         }
         self.ready = false;
-        self.lifecycle(&["stop"], "stopped")?;
+        let stopped = self.lifecycle(&["stop"], "stopped")?;
         self.running = false;
-        Ok(())
+        Ok(stopped)
     }
 }
 
@@ -737,9 +744,11 @@ impl Provider for BuildProvider {
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
-            StoreState::Unavailable => self.stop_daemon(),
+            StoreState::Unavailable => self.stop_daemon().map(drop),
             StoreState::Restarted => {
-                self.stop()?;
+                if self.stopped()?["reason"] != "stopped" {
+                    return Err(error("the restart's `stop` ended no running daemon"));
+                }
                 self.start()
             }
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),

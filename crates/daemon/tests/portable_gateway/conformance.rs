@@ -6,6 +6,7 @@
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
 use std::collections::{HashMap, HashSet};
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -225,7 +226,7 @@ impl Library {
     }
 
     /// Ends every gateway of the open store and kills its daemon, and starts another daemon on the state it left.
-    /// The store is one that no statement made unavailable.
+    /// The store is one that no statement made unavailable, and its daemon has not ended by itself.
     pub(super) fn restart(&mut self) {
         let (runtime, store) = self.standing();
         let held = store.daemon.as_mut().expect("the store's daemon");
@@ -234,7 +235,8 @@ impl Library {
             for (_, gateway) in gateways {
                 gateway.close().await;
             }
-            held.fixture.kill();
+            let ended = held.fixture.kill();
+            assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
             held.fixture = open_stores(held.state.path(), held.scratch.path()).await.0;
         });
     }
