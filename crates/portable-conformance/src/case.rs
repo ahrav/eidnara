@@ -853,12 +853,16 @@ impl Declared {
         self.classed && self.needed.contains(needed)
     }
 
-    /// Whether one build can serve the versions of the case: some version that each Bind expected bound states or
-    /// offers is none the case shows unserved.
-    fn one_build(&self) -> bool {
+    /// Refuses versions that no one build serves: each Bind expected bound needs the version it states, or one it
+    /// offers, among those the case does not show unserved.
+    fn one_build(&self) -> Result<(), String> {
         let served = |version: &u32| !self.unserved_versions.contains(version);
-        (self.bound_versions.iter()).all(|(offered, version)| {
+        let one = (self.bound_versions.iter()).all(|(offered, version)| {
             version.map_or(offered.iter().any(served), |version| served(&version))
+        });
+        one.then_some(()).ok_or_else(|| {
+            "a build serves one set of versions, and the case shows a version it needs unserved"
+                .into()
         })
     }
 
@@ -2080,10 +2084,7 @@ impl BindCall {
         } else if self.expect == BindExpect::Refused(Refusal::UnsupportedVersion) {
             declared.unserved_versions.extend(&self.versions);
         }
-        if !declared.one_build() {
-            return Err("a build serves one set of versions, so no Bind is refused with unsupported_version for every \
-                        version a bound Bind offers or for the version it states".into());
-        }
+        declared.one_build()?;
         declared.gateways.insert(self.gateway.clone());
         Ok(())
     }
@@ -2155,12 +2156,7 @@ impl ReachCall {
             let serves = (vec![CONTRACT_VERSION_2], Some(CONTRACT_VERSION_2));
             declared.bound_versions.push(serves);
         }
-        if !declared.one_build() {
-            return Err(
-                "a build that serves version 2 refuses no well-formed `reach` for its version"
-                    .into(),
-            );
-        }
+        declared.one_build()?;
         if self.expect == ReachExpect::Reached {
             let grant = declared.bound.get_mut(&self.gateway);
             (grant.expect("the binding allows it")).set_aliases(&self.sources);
@@ -2399,7 +2395,7 @@ impl FindExpect {
 
 /// Whether a source of the Find can give a result behind the loss of the store: one other than `memory` that the
 /// binding allows and the case states neither `denied` nor `unavailable`, or such a source, `memory` among them,
-/// that an entry of its candidates names.
+/// that an entry of its candidates names. An alias that a `reach` mapped passes here, and `bounds` refuses it.
 fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
     let shut = |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
     let open = |source: &String| {

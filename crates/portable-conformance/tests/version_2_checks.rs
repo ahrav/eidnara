@@ -307,11 +307,11 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
         ),
         (
             ("version 1 of 2", vec![reach("north b", "denied")]),
-            Some("a build that serves version 2"),
+            Some("one set of versions"),
         ),
         (
             ("nothing", vec![unserved, reach("north b", "denied")]),
-            Some("a build that serves version 2"),
+            Some("one set of versions"),
         ),
         (
             (
@@ -345,6 +345,7 @@ fn joined_reads_are_held_to_the_records_of_their_source() {
         calls[1]["read"]["expect"] = json!({"equal_to": "r"});
         calls.insert(1, between);
         let mut steps = ahead(of);
+        // Without `memory`: the rule asks each Read whether its own source is allowed.
         steps[0]["bind"]["sources"] = json!(["north", "south"]);
         if of == "version 1" {
             steps[0]["bind"]["workspace"] = "b".into();
