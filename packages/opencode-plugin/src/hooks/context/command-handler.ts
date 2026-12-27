@@ -466,7 +466,7 @@ export const MEMORY_MARK_ACTOR = "user:opencode";
 
 /** Behind a bare `--`, `opencode run` takes no word for an option of its own. */
 const RUN_FORM = `opencode run --command ${MEMORY_MARK_COMMAND} --`;
-/** Words that a shell passes through unquoted. zsh replaces a word that begins with `=`. */
+/** Words that a POSIX shell and zsh pass through unquoted. zsh replaces a word that begins with `=`. */
 const SHELL_WORD = /^(?!=)[\w@%+=:,./-]+$/;
 
 /** The `opencode run` command must parse to the same mark as the flagged command. */
