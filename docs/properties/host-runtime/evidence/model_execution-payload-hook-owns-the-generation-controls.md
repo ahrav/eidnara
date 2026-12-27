@@ -102,23 +102,37 @@ fields; the Gemini-style payload carries the rewritten `config` with
 `max_tokens` has both rewritten. It then
 drops the tampering handler: an OpenAI-style, a Bedrock-style, and a Google-style
 payload without a temperature come back with the rewritten bound and none
-(`crates/host-runtime/tests/model_execution_subprocess.rs:2557-2576`). The binary is `harness = false`.
+(`crates/host-runtime/tests/model_execution_subprocess.rs:2562-2581`). A Bedrock-style
+payload whose `inferenceConfig` is empty comes back with the bound in it. Pi's
+Responses payload with a bound of its own, under `openai-responses`, comes back
+whole with the admitted bound. An `openai-completions` payload with `max_tokens`
+and a larger bound in `max_output_tokens` and in `maxOutputTokens`, which that API
+does not read, has all three rewritten. The binary is `harness = false`.
 
 `crates/host-runtime/tests/model_execution_subprocess.rs#pi_model_execution_hook_refuses_before_any_request`
 drives each refusal under a driver that catches a handler's throw as Pi's
 runner does. Each ends the process with a failing status and its line alone on
 standard error, nothing is sent, and `hook_refusal` names the reason, so a
 driven reason that the host's list lacks fails there; a new one needs a case.
+An absent, an empty, a non-numeric and an infinite output-token variable are
+refused among them, and so is a Responses payload whose bound stands in
+`max_tokens`.
 `crates/host-runtime/tests/model_execution_subprocess.rs#pi_run_that_the_hook_refused_leaves_the_reason_in_the_log`
-reads the whole standard error of a process that makes five runs with a
+reads the whole standard error of a process that makes six runs with a
 fixture child, and each run's error: a missing bound, among other lines, and another model leave
-their lines, and a
-secret-shaped text, alone and behind the hook's prefix, and a refusal's line
-behind a clean exit leave none.
+their lines, each behind the time of a report, and a
+secret-shaped text, alone and behind the hook's prefix, a refusal's line
+behind a clean exit, and one in the output of a child that the host stopped at
+the bound of its standard error leave none. The test also gives `hook_refusal`
+lines that only resemble a reason (one with more text behind it, one behind a
+second blank, one with a blank behind it, one cut short, and the head of another
+model without its colon), and it names none.
 `crates/host-runtime/tests/harness_closure.rs#pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer`
 runs the hook inside a real Pi process. It is ignored by default and CI runs it
 by name. An extension of the test moves each provider's address to a local
-peer, so its Responses requests carry a bound of Pi's own.
+peer, so its Responses requests carry a bound of Pi's own. The runs stand in a
+child of the test binary, whose standard error the test reads: each of the four
+refused runs leaves its reason line there, and no other run leaves one.
 
 `pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt`
 (`crates/host-runtime/tests/model_execution_subprocess.rs#pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt`) drives the hook with a Bedrock
@@ -189,10 +203,14 @@ run.
 ## What a test must construct
 
 - Present: a tampering handler ahead of the hook; OpenAI-style, Gemini-style,
-  Bedrock-style, and two-spelling payloads; one unrecognized shape; a bound in a
+  Bedrock-style, and two-spelling payloads; a generation object without a bound;
+  Pi's Responses payload with a bound under `openai-responses`; top-level bounds
+  in spellings that the request's API does not read beside the one it reads; one
+  unrecognized shape; a bound in a
   place that the request's API does not read; Pi's Responses payload without a
   bound under both Responses APIs; a
-  non-object `inferenceConfig`, `generationConfig`, and `config`; a payload that carries a `temperature` and one
+  non-object `inferenceConfig`, `generationConfig`, and `config`; an absent, an
+  empty, a non-numeric and an infinite environment value; a payload that carries a `temperature` and one
   that carries none in each
   owned place; user messages and system prompts that carry a cache marker in
   the Bedrock Converse, Anthropic Messages, and OpenAI-completions shapes; a
@@ -201,8 +219,8 @@ run.
   inside a real Pi process at a moved provider address; a child's standard
   error with a refusal behind another one and among other lines, another model's
   id, and a text that the host does not know; a refusal's line behind a clean
-  exit.
-- Missing: an empty and a non-numeric environment value; in the repository's
+  exit, and one in the output of a child that the host stopped.
+- Missing: in the repository's
   tests, a real Pi process that sends an OpenAI Responses request to OpenAI's own
   address, with the bound under an `sk-` key and the refusal under another
   credential.
@@ -226,12 +244,14 @@ run.
   `crates/host-runtime/assets/pi-model_execution-extension.mjs#requiredNumber`;
   `crates/host-runtime/src/model_execution/pi.rs:566-569`;
   `crates/host-runtime/src/model_execution/protocol.rs:246-258`; Pi 1.10.0's
-  `dist/core/extensions/runner.js`.
+  `dist/core/extensions/runner.js`;
+  `crates/host-runtime/tests/model_execution_subprocess.rs#pi_model_execution_hook_refuses_before_any_request`.
 - Findings: the bound is formatted from the admitted request. The hook ends the
-  process rather than defaulting when it is absent or
-  present but not finite, so no request goes out.
-- Missing evidence: no test drives the empty or the non-numeric path.
-- Conclusion: resolved; under a missing or non-finite value no request leaves.
+  process rather than defaulting when it is absent, empty, or
+  not finite, so no request goes out.
+- Missing evidence: none; `pi_model_execution_hook_refuses_before_any_request`
+  drives an absent, an empty, a non-numeric and an infinite value.
+- Conclusion: resolved; under a missing, empty, or non-finite value no request leaves.
 
 ### Q: Does a request carry a temperature that the model's API refuses?
 
