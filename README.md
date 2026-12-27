@@ -1239,8 +1239,9 @@ summarizer for Eidnara, nothing makes room, and a session meets the end of the w
 
 If a short message is refused as too long as well in OpenCode, send it again: Eidnara tries to make room ahead of your
 next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message. Where
-the daemon can make no summary for the session, as with another key or address than yours, type `/compact` instead:
-OpenCode then makes room with a summary of its own. The notice at the refusal says which of the two helps.
+the daemon can make no summary for the session, as with another key or address than yours, or where no daemon could be
+started, type `/compact` instead: OpenCode then makes room with a summary of its own. The notice at the refusal says
+which of the two helps.
 
 ## Model calls Eidnara adds
 
