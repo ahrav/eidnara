@@ -51,6 +51,8 @@ export const PASS_DECLINE_REASONS = [
     "publication_failed",
     "deleted",
     "internal_child",
+    "subagent_summary",
+    "parent_learned",
     "daemon_session_busy",
     "daemon_status_unrecognized",
     "boundary_unknown",

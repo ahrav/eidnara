@@ -1320,6 +1320,12 @@ describe("createEidnaraCommandHandler", () => {
                 async () => undefined,
                 "Use Bun for commands",
             );
+            let researchedAt = 0;
+            session.prompt.mockImplementation(async () => {
+                await Bun.sleep(5);
+                researchedAt = Date.now();
+            });
+            const TYPED_AT = { "eidnara-typed-at": expect.any(Number) };
 
             await expectSentinel(
                 run("eidnara-aug", "ses-aug", "Implement context_researcher migration", {
@@ -1347,7 +1353,11 @@ describe("createEidnaraCommandHandler", () => {
                     model: { providerID: "anthropic", modelID: "claude-opus-4-8" },
                     variant: "thinking",
                     parts: [
-                        { type: "text", text: "Implement context_researcher migration" },
+                        {
+                            type: "text",
+                            text: "Implement context_researcher migration",
+                            metadata: TYPED_AT,
+                        },
                         {
                             type: "text",
                             text: "<context_researcher-augmentation>\nUse Bun for commands\n</context_researcher-augmentation>",
@@ -1357,12 +1367,21 @@ describe("createEidnaraCommandHandler", () => {
                 },
             });
 
-            // The plugin's capture reader, given the stored user message of the sent parts, offers the prompt alone.
+            // The plugin's capture reader, given the stored user message of the sent parts, offers the prompt alone,
+            // as of the time ahead of the researcher at which it was typed.
             const [sent] = session.promptAsync.mock.calls[0] ?? [];
-            const stored = { info: { id: "msg-aug", role: "user" }, parts: sent?.body.parts };
-            expect([...openCodeCaptureMessages([stored])]).toEqual([
-                { id: "msg-aug", role: "user", text: "Implement context_researcher migration" },
+            const info = { id: "msg-aug", role: "user", time: { created: Date.now() } };
+            const [offer, ...others] = openCodeCaptureMessages([{ info, parts: sent?.body.parts }]);
+            expect([offer, others]).toEqual([
+                {
+                    id: "msg-aug",
+                    role: "user",
+                    text: "Implement context_researcher migration",
+                    created_at_ms: expect.any(Number),
+                },
+                [],
             ]);
+            expect(offer?.created_at_ms).toBeLessThan(researchedAt);
         });
 
         it("sends the prompt alone when context_researcher returns nothing", async () => {
@@ -1380,7 +1399,15 @@ describe("createEidnaraCommandHandler", () => {
             expect(session.promptAsync).toHaveBeenCalledWith({
                 path: { id: "ses-aug-empty" },
                 signal: expect.any(AbortSignal),
-                body: { parts: [{ type: "text", text: "Plain prompt" }] },
+                body: {
+                    parts: [
+                        {
+                            type: "text",
+                            text: "Plain prompt",
+                            metadata: { "eidnara-typed-at": expect.any(Number) },
+                        },
+                    ],
+                },
             });
         });
 

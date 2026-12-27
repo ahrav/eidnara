@@ -789,6 +789,19 @@ impl MemoryStore {
         })
     }
 
+    /// Takes back the dispatch that [`Self::begin_memory_capture_attempts`]
+    /// recorded for a source of a batch that then went to no model, so that it
+    /// counts for nothing where a source is given up, and is due again at once.
+    pub fn withdraw_memory_capture_attempt(
+        &self,
+        row: CaptureRow<'_>,
+    ) -> Result<(), MemoryStoreError> {
+        prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+            tx.tx().execute("UPDATE memory_capture_jobs SET attempts=attempts-1,retry_at_ms=0 WHERE project=?1 AND job_id=?2 AND rowid=?3 AND attempts>0 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL", params![row.project,row.job_id,row.rowid])?;
+            Ok(WriteDisposition::Applied(()))
+        })
+    }
+
     /// Freezes accepted output. Replays return the first frozen bytes, never
     /// replacing a possibly committed plan with a stochastic new response.
     pub fn prepare_memory_capture(

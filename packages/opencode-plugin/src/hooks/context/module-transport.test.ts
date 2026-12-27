@@ -3494,8 +3494,8 @@ describe("possibly sent bodies fence the session lane", () => {
 });
 
 describe("capture work has a lane of its own", () => {
-    /** A transport over a client that opens a route when told to and holds each answer to a capture call until it is told. */
-    function capturing() {
+    /** A transport over a client that opens a route when told to and holds the answer to each call of `held` until it is told. */
+    function capturing(held = "memory.capture.") {
         const transport = internals(
             new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json")),
         );
@@ -3512,7 +3512,7 @@ describe("capture work has a lane of its own", () => {
             closeRoute: async () => {},
             request: async (_route: RouteHandle, { method }: { method: string }) => {
                 sent.push(method);
-                if (!method.startsWith("memory.capture.")) return { method };
+                if (!method.startsWith(held)) return { method };
                 const answer = Promise.withResolvers<unknown>();
                 answers.push(answer.resolve);
                 return await answer.promise;
@@ -3566,17 +3566,45 @@ describe("capture work has a lane of its own", () => {
         expect(opens()).toBe(1);
     });
 
-    test("a close of the session ends the capture work that waits, and none is sent behind it", async () => {
-        const { transport, call, sent, open, answer } = capturing();
-        const first = call("memory.capture.submit");
+    test("an offer of messages holds neither the prompt nor capture work back, and the next offer waits for it", async () => {
+        const { call, sent, open, answer } = capturing("memory.capture");
+        const first = call("memory.capture");
         open();
         await Bun.sleep(0);
-        const queued = call("memory.capture.next");
+        const work = call("memory.capture.next");
+        const second = call("memory.capture");
+        for (const method of ["transform.boundary", "transform"] as const)
+            await expect(call(method)).resolves.toEqual({ method });
+        expect(sent).toEqual([
+            "memory.capture",
+            "memory.capture.next",
+            "transform.boundary",
+            "transform",
+        ]);
+        answer("first");
+        await expect(first).resolves.toBe("first");
+        await Bun.sleep(0);
+        expect(sent.slice(4)).toEqual(["memory.capture"]);
+        answer("work");
+        answer("second");
+        await expect(work).resolves.toBe("work");
+        await expect(second).resolves.toBe("second");
+    });
+
+    test.each([
+        ["memory.capture.submit", "memory.capture.next"],
+        ["memory.capture", "memory.capture"],
+    ] as const)("a close of the session ends the %s behind which a %s waits, and none is sent behind it", async (held, waiting) => {
+        const { transport, call, sent, open, answer } = capturing("memory.capture");
+        const first = call(held);
+        open();
+        await Bun.sleep(0);
+        const queued = call(waiting);
         transport.closeSession("s");
         answer("stored");
         await expect(first).resolves.toBe("stored");
         await expect(queued).rejects.toMatchObject({ code: "session_closed" });
-        expect(sent).toEqual(["memory.capture.submit"]);
+        expect(sent).toEqual([held]);
     });
 
     test("a close of the session lets go of a dial that only its capture work waits for", async () => {

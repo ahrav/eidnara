@@ -8,7 +8,6 @@ use crate::chunk_text::{
 use std::collections::BTreeMap;
 
 use chrono::{Local, TimeZone};
-use context_core::redaction::redact_durable_text;
 use memory_store::{
     BlockIdentity, HistorySegmentSetGeneration, HistorySummarizerChunkRetry,
     HistorySummarizerRetryKey, HistorySummarizerSelectedMessageIdentity, MemoryStore,
@@ -544,36 +543,17 @@ pub fn build_history_summarizer_chunk(
         token_budget,
         eligible_end_ordinal,
         None,
-        PRESENTED,
+        format_answered_call,
     )
     .0
 }
 
-/// The text of `chunk` with each tool result rendered by [`crate::tool_outcome::stored_output_outcome`]. `messages` and `blocks` must be the inputs used to build `chunk`. Commands and addresses are left out where the text would not fit the store's bound with them: the store refuses a longer text once the model has answered.
-pub fn stored_chunk_transcript(
-    messages: &[Arc<IngressMessage>],
-    blocks: &[FlatBlock],
-    chunk: &HistorySummarizerChunk,
-) -> String {
-    let text = whole_range(messages, blocks, chunk, STORED).text;
-    if fits_the_store(&text) {
-        return text;
-    }
-    whole_range(messages, blocks, chunk, STORED.without_commands()).text
-}
-
-/// Whether the store takes `text` as one field. It scans the text once more, and a placeholder can be several times as long as what it replaces.
-fn fits_the_store(text: &str) -> bool {
-    let bound = memory_store::MAX_DURABLE_TEXT_BYTES;
-    text.len() <= bound && redact_durable_text(text).text.len() <= bound
-}
-
-/// The messages of `chunk` rendered in `form`, whatever their size.
+/// The messages of `chunk` rendered with `digest_call`, whatever their size.
 fn whole_range(
     messages: &[Arc<IngressMessage>],
     blocks: &[FlatBlock],
     chunk: &HistorySummarizerChunk,
-    form: DigestForm,
+    digest_call: CallDigest,
 ) -> HistorySummarizerBuiltChunk {
     let end = chunk.end_index.saturating_add(1);
     build_chunk(
@@ -583,35 +563,13 @@ fn whole_range(
         usize::MAX,
         end,
         None,
-        form,
+        digest_call,
     )
     .0
 }
 
-/// How a chunk renders the call and the outcome of a tool result.
-#[derive(Clone, Copy)]
-struct DigestForm {
-    call: fn(&str, &Value) -> String,
-    outcome: fn(&memory_store::ToolOutput) -> String,
-}
-
-const PRESENTED: DigestForm = DigestForm {
-    call: format_answered_call,
-    outcome: crate::tool_outcome::output_outcome,
-};
-const STORED: DigestForm = DigestForm {
-    call: format_answered_call,
-    outcome: crate::tool_outcome::stored_output_outcome,
-};
-
-impl DigestForm {
-    fn without_commands(self) -> Self {
-        Self {
-            call: format_tool_summary,
-            ..self
-        }
-    }
-}
+/// How a chunk renders the call of a tool result.
+type CallDigest = fn(&str, &Value) -> String;
 
 fn build_chunk<'a>(
     messages: &'a [Arc<IngressMessage>],
@@ -620,7 +578,7 @@ fn build_chunk<'a>(
     token_budget: usize,
     eligible_end_ordinal: u64,
     identities: Option<IdentitySelection<'a>>,
-    form: DigestForm,
+    digest_call: CallDigest,
 ) -> (HistorySummarizerBuiltChunk, Option<IdentitySelection<'a>>) {
     let total_count = messages
         .iter()
@@ -669,7 +627,7 @@ fn build_chunk<'a>(
         |(), message| {
             (
                 message_meta(&message),
-                message_part(&message, &tool_pairs, form),
+                message_part(&message, &tool_pairs, digest_call),
             )
         },
         |(meta, part)| {
@@ -751,7 +709,7 @@ fn build_chunk<'a>(
             token_budget,
             end,
             anew,
-            form,
+            digest_call,
         );
         ahead.has_more = true;
         return (ahead, identities);
@@ -822,9 +780,6 @@ pub struct AssembledHistorySummarizerFiring {
     /// The budget the prompt was presented under: the chunk budget after the retry shrink, the configured one for a message that has to be read whole, or twice that for a chunk that holds a host summary message.
     pub token_budget: usize,
     pub chunk: HistorySummarizerBuiltChunk,
-    /// The transcript the store keeps for `chunk`, built by [`stored_chunk_transcript`].
-    pub chunk_transcript: String,
-
     pub chunk_fingerprint: String,
     pub selected_range_identities: Vec<HistorySummarizerSelectedMessageIdentity>,
     pub expected_revert_epoch: u64,
@@ -1054,8 +1009,6 @@ impl AssembledHistorySummarizerFiring {
             history_segment_set_generation: self.history_segment_set_generation,
             observed_chunk_fingerprint: &self.chunk_fingerprint,
             validation_chunk: &self.chunk.chunk,
-            chunk_transcript: &self.chunk_transcript,
-
             boundary_dates: &self.boundary_dates,
             prior_history_segments: &self.prior_history_segments,
             validate_options: self.validate_options,
@@ -1151,7 +1104,7 @@ pub fn assemble_history_summarizer_firing(
         token_budget,
         eligible_end,
         Some(IdentitySelection::new(block_identities_by_mid)),
-        PRESENTED,
+        format_answered_call,
     );
     // The head cap or the live prompt can end the head behind a host summary message, or right ahead of one. The chunk then goes on to the first later message ahead of the protected tail that a segment can end on, else it stops at its own last such message.
     if !ends_on_anchor(&chunk) && messages.iter().any(|message| message.ck.meta.summary) {
@@ -1163,7 +1116,7 @@ pub fn assemble_history_summarizer_firing(
                 token_budget,
                 end,
                 Some(IdentitySelection::new(block_identities_by_mid)),
-                PRESENTED,
+                format_answered_call,
             )
         };
         let (ahead_of_tail, _) = build_to(config.boundary.protected_start_ordinal);
@@ -1323,7 +1276,6 @@ pub fn assemble_history_summarizer_firing(
             placeholder_output: is_placeholder
                 .then(|| placeholder_output(&chunk.chunk, chunk_failures)),
             chunk_failures,
-            chunk_transcript: stored_chunk_transcript(messages, live, &chunk.chunk),
             chunk,
             project_memory: project_memory.map(CanonicalMemoryRead::composition),
         },
@@ -1435,7 +1387,7 @@ fn message_meta(message: &FlatMessage<'_>) -> MessageMeta {
 fn message_part(
     message: &FlatMessage<'_>,
     pairs: &crate::tool_outcome::ToolPairs<'_>,
-    form: DigestForm,
+    digest_call: CallDigest,
 ) -> MessagePart {
     if message.role == "system" {
         return MessagePart::Noise;
@@ -1443,7 +1395,7 @@ fn message_part(
     if (message.role == "tool" && !has_text_parts(message))
         || (message.role == "user" && !has_meaningful_user_text(message))
     {
-        let summaries = tool_parts(message, pairs, true, form)
+        let summaries = tool_parts(message, pairs, true, digest_call)
             .into_iter()
             .map(|(part, _)| part)
             .collect::<Vec<_>>();
@@ -1457,9 +1409,10 @@ fn message_part(
     let narrative_parts = text_parts.len();
     let user_text = user_text_ranges(message.role, message.mid, &text_parts);
     // A message with narrative shows the digests of the tool results it holds; one without also shows its calls that have no result here. Digests follow the compacted narrative and bare calls.
-    let (calls, digests): (Vec<_>, Vec<_>) = tool_parts(message, pairs, narrative_parts == 0, form)
-        .into_iter()
-        .partition(|(_, digest)| !digest);
+    let (calls, digests): (Vec<_>, Vec<_>) =
+        tool_parts(message, pairs, narrative_parts == 0, digest_call)
+            .into_iter()
+            .partition(|(_, digest)| !digest);
     let mut all_parts: Vec<String> = text_parts.into_iter().map(|(part, _)| part).collect();
     all_parts.extend(calls.into_iter().map(|(part, _)| part));
     let mut compacted = compact_text_for_summary(all_parts.join(" / "), message.role);
@@ -1539,12 +1492,12 @@ fn has_meaningful_user_text(message: &FlatMessage<'_>) -> bool {
         .any(|(text, _)| !text.is_empty() && !is_system_directive(text))
 }
 
-/// `tool_parts` returns summaries and result digests in block order; each tuple's boolean marks a result digest ([`crate::tool_outcome::digest`]). A result's call comes from `pairs`, and `form` renders both halves. With `bare_calls`, a call paired with no result in its own message contributes its summary.
+/// `tool_parts` returns summaries and result digests in block order; each tuple's boolean marks a result digest ([`crate::tool_outcome::digest`]). A result's call comes from `pairs`, and `digest_call` renders it. With `bare_calls`, a call paired with no result in its own message contributes its summary.
 fn tool_parts(
     message: &FlatMessage<'_>,
     pairs: &crate::tool_outcome::ToolPairs<'_>,
     bare_calls: bool,
-    form: DigestForm,
+    digest_call: CallDigest,
 ) -> Vec<(String, bool)> {
     let mut parts = Vec::new();
     for block in &message.blocks {
@@ -1558,7 +1511,10 @@ fn tool_parts(
                 tool_name, output, ..
             } => {
                 let (name, input) = crate::tool_outcome::answered_call(pairs, &block.id, tool_name);
-                let (call, outcome) = ((form.call)(name, input), (form.outcome)(output));
+                let (call, outcome) = (
+                    digest_call(name, input),
+                    crate::tool_outcome::output_outcome(output),
+                );
                 parts.push((crate::tool_outcome::digest(&call, &outcome), true));
             }
             _ => {}
@@ -1676,7 +1632,7 @@ fn leave_commands_out(
     blocks: &[FlatBlock],
     built: &mut HistorySummarizerBuiltChunk,
 ) {
-    let shorter = whole_range(messages, blocks, &built.chunk, PRESENTED.without_commands());
+    let shorter = whole_range(messages, blocks, &built.chunk, format_tool_summary);
     built.text = shorter.text;
     built.chunk.aliases = shorter.chunk.aliases;
 }
@@ -3467,171 +3423,6 @@ mod tests {
         assert_eq!(validated.unprocessed_from, placeholder.to_ordinal + 1);
     }
 
-    /// The trailing user text makes the session exceed the assembler's minimum chunk size.
-    fn session_reading(output: &str) -> Vec<Arc<IngressMessage>> {
-        vec![
-            msg("m0", 0, "user", vec![text("Read the configuration.")]),
-            msg(
-                "m1",
-                1,
-                "assistant",
-                vec![
-                    BlockKind::ToolCall {
-                        id: "call".to_string(),
-                        name: "read".to_string(),
-                        input: json!({"filePath":"app.config"}),
-                        provider_executed: false,
-                    },
-                    BlockKind::ToolResult {
-                        id: "call".to_string(),
-                        tool_name: "read".to_string(),
-                        output: memory_store::ToolOutput::bare(memory_store::OutputKind::Text {
-                            text: output.to_string(),
-                        }),
-                        provider_executed: false,
-                    },
-                    text("I read the configuration."),
-                ],
-            ),
-            msg(
-                "m2",
-                2,
-                "user",
-                vec![text(&format!("Continue. {}", "word ".repeat(2_500)))],
-            ),
-        ]
-    }
-
-    fn fire_request_transcript(firing: &AssembledHistorySummarizerFiring) -> String {
-        let (_dir, store) = store_for_tests();
-        firing
-            .as_fire_request(
-                &store,
-                "ses-retry",
-                "/proj",
-                "proj",
-                "opencode",
-                memory_store::summarizer_timeline::FiringTrigger::default(),
-            )
-            .chunk_transcript
-            .to_string()
-    }
-
-    #[test]
-    fn the_stored_transcript_holds_no_credential_the_scan_removes_from_a_tool_output() {
-        let filler = "plain line\n".repeat(crate::tool_outcome::WHOLE_OUTPUT_MAX_BYTES / 11 + 1);
-        for (output, secret, presented) in [
-            (
-                "<configuration>\n  <add key=\"Username\" value=\"ci\" />\n  <add key=\"ClearTextPassword\" value=\"Q7m9Pv2Lr8Wk4Zd6\" />\n</configuration>\n".to_string(),
-                "Q7m9Pv2Lr8Wk4Zd6",
-                "output=\"<configuration> <add key='Username' value='ci' /> <add key='ClearTextPassword' value='Q7m9Pv2Lr8Wk4Zd6' /> </configuration>\"".to_string(),
-            ),
-            (
-                "first\nDB_PASSWORD=\"Xk7'Qm2Lr8Wv4Zd6Pn9\"\nlast\n".to_string(),
-                "Qm2Lr8Wv4Zd6Pn9",
-                "output=\"first DB_PASSWORD='Xk7'Qm2Lr8Wv4Zd6Pn9' last\"".to_string(),
-            ),
-            (
-                "first\napi_token='Xk7\"Qm2!Lr8#Wv4'\nlast\n".to_string(),
-                "Qm2!Lr8#Wv4",
-                "output=\"first api_token='Xk7'Qm2!Lr8#Wv4' last\"".to_string(),
-            ),
-            (
-                format!("DB_PASSWORD=\"Xk7'Qm2Lr8Wv4Zd6Pn9\"\n{filler}"),
-                "Qm2Lr8Wv4Zd6Pn9",
-                "head=\"DB_PASSWORD='Xk7'Qm2Lr8Wv4Zd6Pn9'\"; tail=\"plain line\"".to_string(),
-            ),
-            (
-                format!("{filler}DB_PASSWORD=\"Xk7'Qm2Lr8Wv4Zd6Pn9\"\n"),
-                "Qm2Lr8Wv4Zd6Pn9",
-                "head=\"plain line\"; tail=\"DB_PASSWORD='Xk7'Qm2Lr8Wv4Zd6Pn9'\"".to_string(),
-            ),
-            (
-                format!(
-                    "{} DB_PASSWORD=\"Xk7Qm2Lr8Wv4Zd6Pn9Aa1Bb2Cc3Dd4Ee5\"\n{filler}",
-                    "x".repeat(100)
-                ),
-                "Xk7Qm2Lr8Wv",
-                format!(
-                    "head=\"{} DB_PASSWORD='Xk7Qm2Lr8Wv…\"; tail=\"plain line\"",
-                    "x".repeat(100)
-                ),
-            ),
-        ] {
-            assert!(
-                !context_core::redaction::redact_durable_text(&output)
-                    .text
-                    .contains(secret),
-                "the scan removes the credential from the output as printed: {output}"
-            );
-            let firing = assemble_messages_after_failures(session_reading(&output), 0);
-            assert!(
-                firing.chunk.text.contains(&presented),
-                "{}",
-                firing.chunk.text
-            );
-            let transcript = fire_request_transcript(&firing);
-            assert!(!transcript.contains(secret), "{transcript}");
-            assert!(transcript.contains("<REDACTED:"), "{transcript}");
-            let stored = context_core::redaction::redact_durable_text(&transcript).text;
-            assert!(!stored.contains(secret), "{stored}");
-        }
-    }
-
-    #[test]
-    fn the_stored_transcript_is_the_chunk_text_when_the_scan_finds_nothing() {
-        let messages: Vec<_> = (0..40)
-            .map(|ordinal| {
-                if ordinal % 2 == 0 {
-                    return msg(
-                        &format!("m{ordinal}"),
-                        ordinal,
-                        "user",
-                        vec![text(&format!("Read \"file {}\".", ordinal + 1))],
-                    );
-                }
-                let small = format!(
-                    "{{\"ordinal\": {ordinal}, \"note\": \"it's «quoted»\"}}\n{}",
-                    "word ".repeat(300)
-                );
-                let large = format!("{small}{}", "more words\n".repeat(400));
-                msg(
-                    &format!("m{ordinal}"),
-                    ordinal,
-                    "assistant",
-                    vec![
-                        BlockKind::ToolCall {
-                            id: format!("call{ordinal}"),
-                            name: "read".to_string(),
-                            input: json!({"filePath": format!("file \"{ordinal}\".json")}),
-                            provider_executed: false,
-                        },
-                        BlockKind::ToolResult {
-                            id: format!("call{ordinal}"),
-                            tool_name: "read".to_string(),
-                            output: memory_store::ToolOutput::bare(
-                                memory_store::OutputKind::Text {
-                                    text: if ordinal % 4 == 1 { small } else { large },
-                                },
-                            ),
-                            provider_executed: false,
-                        },
-                        text(&format!("I read it. {}", "word ".repeat(300))),
-                    ],
-                )
-            })
-            .collect();
-        let firing = assemble_messages_after_failures(messages, 0);
-        assert!(
-            (3..39).contains(&firing.to_ordinal),
-            "the chunk holds a whole output and an excerpted one and stops at its budget: {}",
-            firing.to_ordinal
-        );
-        assert!(firing.chunk.text.contains("; output=\"{'ordinal': 1,"));
-        assert!(firing.chunk.text.contains("; head=\"{'ordinal': 3,"));
-        assert_eq!(fire_request_transcript(&firing), firing.chunk.text);
-    }
-
     /// No placeholder that stops between a call and its result is taken, so the chunk goes on to a result that even the full budget cannot hold. Its text is cut to the budget.
     #[test]
     fn placeholder_reaches_a_result_past_the_configured_budget() {
@@ -4526,14 +4317,9 @@ mod digest_chunk_tests {
         let shown = &built.text;
         assert!(shown.contains("TC: Read the selected file."), "{shown}");
         assert!(!shown.contains("Read the protected file."), "{shown}");
-
-        let before = calls();
-        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
-        assert_eq!(calls() - before, 1, "stored transcript");
-        assert_eq!(stored, built.text);
     }
 
-    /// Pi's shell call has no description. Its command stands once, beside its outcome, in the text that the summarizer reads and in the one that the store keeps.
+    /// Pi's shell call has no description. Its command stands once, beside its outcome, in the text that the summarizer reads.
     #[test]
     fn a_shell_call_shows_its_command_beside_its_outcome() {
         let rows = [
@@ -4563,9 +4349,6 @@ mod digest_chunk_tests {
         let shown = "TC: bash(cd web && npm start &); completed; bytes=8; output=\"[1] 4242\"";
         assert!(built.text.ends_with(shown), "{}", built.text);
         assert_eq!(built.text.matches("npm start").count(), 1, "{}", built.text);
-        let projection = project_messages(&messages).unwrap();
-        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
-        assert!(stored.ends_with(shown), "{stored}");
     }
 
     /// A longer command shows its start. A cut of the typed command would halve a token that only its last characters give away. The value of the lines is found by the end of its own.
@@ -4752,48 +4535,6 @@ mod digest_chunk_tests {
         );
     }
 
-    /// The store refuses a text over its bound, and it is asked once the model has answered.
-    #[test]
-    fn the_stored_transcript_leaves_the_commands_out_where_it_does_not_fit_with_them() {
-        let bound = memory_store::MAX_DURABLE_TEXT_BYTES;
-        let input = json!({ "command": "run this ".repeat(20) });
-        let output = "word ".repeat(398);
-        let stored = |count: usize, input: &Value| {
-            let messages = many_calls(count, input, &output);
-            let (built, blocks) = project_and_build_from(&messages, 2, usize::MAX);
-            stored_chunk_transcript(&messages, &blocks, &built.chunk)
-        };
-        let one = stored(1, &input);
-        assert_eq!(one.matches("bash(run this").count(), 1, "{one}");
-
-        let count = 255;
-        let bare = stored(count, &json!({}));
-        assert!(bare.len() <= bound, "{}", bare.len());
-        assert!(bare.len() + count * 140 > bound, "{}", bare.len());
-        assert!(stored(count, &input) == bare, "the commands stay out");
-    }
-
-    /// Each mark is longer than the assignment that it stands for, so a text of less than half the bound grows past it.
-    #[test]
-    fn the_stored_transcript_is_measured_behind_its_scan() {
-        let bound = memory_store::MAX_DURABLE_TEXT_BYTES;
-        let scanned = |text: &str| redact_durable_text(text).text.len();
-        let stored = |input: &Value| {
-            let [_, calls] = many_calls(70, input, "result ");
-            let said = "key=x ".repeat(27_000);
-            let messages = [msg("u1", 1, "user", vec![text(&said)]), calls];
-            let (built, blocks) = project_and_build_from(&messages, 1, usize::MAX);
-            let whole = whole_range(&messages, &blocks, &built.chunk, STORED).text;
-            let stored = stored_chunk_transcript(&messages, &blocks, &built.chunk);
-            (whole, stored)
-        };
-        let (bare, kept) = stored(&json!({}));
-        assert!(scanned(&bare) <= bound && kept == bare);
-        let (whole, kept) = stored(&json!({ "command": "run this ".repeat(20) }));
-        assert!(whole.len() <= bound / 2 && scanned(&whole) > bound);
-        assert!(kept == bare, "the commands stay out");
-    }
-
     fn project_and_build_from(
         messages: &[Arc<IngressMessage>],
         start: u64,
@@ -4929,25 +4670,22 @@ mod digest_chunk_tests {
             ));
         }
         let built = build(&messages, 10_000);
-        let projection = project_messages(&messages).unwrap();
-        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
-        for shown in [&built.text, &stored] {
-            for call in [
-                "TC: fetch(https://example.com/a.pdf); completed",
-                "TC: fetch; completed",
-                "TC: fetch(curl 'https://…); completed",
-                "TC: fetch(https://…); completed",
-                "TC: fetch(a query http://…); completed",
-                "TC: fetch(a pattern https://…); completed",
-                "TC: fetch(a module https://…); completed",
-                "TC: Get HTTPS://…; completed",
-                "TC: fetch(https://example.com…); completed",
-            ] {
-                assert_eq!(shown.matches(call).count(), 1, "{call} in {shown}");
-            }
-            assert!(!shown.contains("canary"), "{shown}");
-            assert!(!shown.contains("A1b2"), "{shown}");
+        let shown = &built.text;
+        for call in [
+            "TC: fetch(https://example.com/a.pdf); completed",
+            "TC: fetch; completed",
+            "TC: fetch(curl 'https://…); completed",
+            "TC: fetch(https://…); completed",
+            "TC: fetch(a query http://…); completed",
+            "TC: fetch(a pattern https://…); completed",
+            "TC: fetch(a module https://…); completed",
+            "TC: Get HTTPS://…; completed",
+            "TC: fetch(https://example.com…); completed",
+        ] {
+            assert_eq!(shown.matches(call).count(), 1, "{call} in {shown}");
         }
+        assert!(!shown.contains("canary"), "{shown}");
+        assert!(!shown.contains("A1b2"), "{shown}");
     }
 
     #[test]
@@ -5335,47 +5073,5 @@ mod digest_chunk_tests {
             "{}",
             built.text
         );
-    }
-
-    #[test]
-    fn the_stored_transcript_of_a_later_chunk_starts_at_the_chunk() {
-        let messages = [
-            msg(
-                "u0",
-                0,
-                "user",
-                vec![BlockKind::Text {
-                    text: "EARLIER".to_owned(),
-                }],
-            ),
-            msg(
-                "u1",
-                1,
-                "user",
-                vec![BlockKind::Text {
-                    text: "go".to_owned(),
-                }],
-            ),
-            msg(
-                "a2",
-                2,
-                "assistant",
-                vec![
-                    call("c1"),
-                    result(
-                        "c1",
-                        OutputKind::Text {
-                            text: "built\n".to_owned(),
-                        },
-                    ),
-                ],
-            ),
-        ];
-        let projection = project_messages(&messages).unwrap();
-        let built = build(&messages, 10_000);
-        assert_eq!(built.chunk.start_index, 1);
-        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
-        assert_eq!(stored, built.text);
-        assert!(!stored.contains("EARLIER"), "{stored}");
     }
 }

@@ -15,10 +15,10 @@ revision.
   digest binds the ids, the harness, and the role (`request_digest`
   (`crates/daemon/src/use_outcome_writer.rs:479`)).
 - Call sites: `record_use_outcome` runs after the commit bookkeeping, at the
-  call in `first_transform` (`crates/daemon/src/lib.rs:10097`) and the call in
-  `rerun_transform` (`crates/daemon/src/lib.rs:10024`), and at the call in
+  call in `first_transform` (`crates/daemon/src/lib.rs:10090`) and the call in
+  `rerun_transform` (`crates/daemon/src/lib.rs:10017`), and at the call in
   `run_transform` when a committed pass fails its boundary read
-  (`crates/daemon/src/lib.rs:9814`).
+  (`crates/daemon/src/lib.rs:9807`).
 - The slug keeps `revision`; the key is the served-set digest (OQ3-12).
 
 - Guarantee under test: For one (project digest, harness, session, served-set
@@ -31,23 +31,24 @@ revision.
   `an_equal_digest_replays_and_another_harness_or_role_conflicts`
   (`crates/daemon/src/use_outcome_writer_tests.rs:131`);
   `an_equal_served_set_at_a_later_known_as_of_replays`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:487`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs#an_equal_served_set_at_a_later_known_as_of_replays`);
   `a_discarded_attempt_leaves_no_serve_and_the_retry_records_one`
   (`crates/daemon/src/use_outcome_writer_tests.rs:343`);
   `the_real_failure_paths_count_their_outcomes_and_bound_the_wait`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:769`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs#the_real_failure_paths_count_their_outcomes_and_bound_the_wait`);
   `a_recorded_served_set_replays_while_another_writer_holds_the_writer`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:869`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs#a_recorded_served_set_replays_while_another_writer_holds_the_writer`);
   `every_kernel_error_maps_to_a_closed_outcome`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:997`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs#every_kernel_error_maps_to_a_closed_outcome`);
   `an_emergency_pass_that_reruns_records_one_serve`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:1016`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs#an_emergency_pass_that_reruns_records_one_serve`);
   `only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:1044`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs#only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`);
   `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:1131`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs#a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`);
   `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:1167`); Kernel half:
+  (`crates/daemon/src/use_outcome_writer_tests.rs#a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`);
+  Kernel half:
   `duplicate_and_malformed_serves_are_refused_without_rows`
   (`crates/kernel/tests/kernel_use_outcome.rs:215`),
   `a_repeated_serve_intent_replays_and_a_rebound_key_conflicts`

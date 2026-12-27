@@ -1,4 +1,4 @@
-import { lstatSync, statSync } from "node:fs";
+import { lstatSync } from "node:fs";
 
 import { visit } from "jsonc-parser";
 
@@ -7,6 +7,8 @@ import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileBytesSync } from "../shared/regular-file";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import { redactConfigIssuePath } from "./schema/issue-path";
+
+export { findTierFile, isMissingTier, leadsNowhere } from "./config-paths";
 
 export type ConfigAdmission = { status: "admitted" } | { status: "unresolved"; reason: string };
 
@@ -161,24 +163,6 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
         },
     });
     return spans;
-}
-
-/**
- * The file of a tier that a loader has to read, `.jsonc` ahead of `.json`, or `undefined` where neither is there. As in
- * the daemon (`discover` in `crates/daemon/src/config.rs`), a path that cannot be looked at, such as one below a
- * directory that nobody may search, is no missing file: the read of it fails and names the cause.
- */
-export function findTierFile(basePath: string): string | undefined {
-    const unseen: string[] = [];
-    for (const path of [`${basePath}.jsonc`, `${basePath}.json`]) {
-        try {
-            statSync(path);
-            return path;
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT") unseen.push(path);
-        }
-    }
-    return unseen[0];
 }
 
 /**

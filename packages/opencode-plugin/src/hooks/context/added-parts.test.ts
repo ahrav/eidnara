@@ -26,11 +26,12 @@ const M0 = row(undefined, "user", { type: "text", text: "the history" });
 /** OpenCode's database: the data of each part under its id, which the data itself does not have. */
 const storing =
     (...parts: Part[]) =>
-    (messageId: string, partId: string): string | undefined => {
-        const part = parts.find(({ id }) => id === partId);
-        if (messageId !== "m1" || !part) return undefined;
-        const { type, text, url } = part;
-        return partDigest(JSON.parse(JSON.stringify({ url, text, type })));
+    (messageId: string, shared: readonly string[]): Map<string, string> => {
+        const digests = new Map<string, string>();
+        for (const { id, type, text, url } of messageId === "m1" ? parts : [])
+            if (id !== undefined && shared.includes(id))
+                digests.set(id, partDigest(JSON.parse(JSON.stringify({ url, text, type }))));
+        return digests;
     };
 
 describe("what another plugin put into the first prompt", () => {
@@ -110,9 +111,9 @@ describe("what another plugin put into the first prompt", () => {
 
     it("asks OpenCode's database for a part whose id two have, and for no other", () => {
         const asked: string[] = [];
-        const ask = (messageId: string, partId: string) => {
-            asked.push(`${messageId}/${partId}`);
-            return storing(PROMPT)(messageId, partId);
+        const ask = (messageId: string, shared: readonly string[]) => {
+            asked.push(`${messageId}/${shared}`);
+            return storing(PROMPT)(messageId, shared);
         };
         findAddedParts([row("m1", "user", PROMPT, FILE)], ask);
         expect(asked).toEqual([]);

@@ -849,8 +849,6 @@ pub struct ValidatedPublishRequest<'a> {
     /// User observations are stored only when the privacy collection gate is enabled.
     pub collect_user_memory_candidates: bool,
     pub publication_floor_ordinal: u64,
-    pub chunk_transcript: &'a str,
-
     /// When the publication was first attempted; every row it publishes is dated by it, and a republication keeps it.
     pub created_at_ms: i64,
     /// The present, for the reservation's deadline and the job's activation; a republication supplies its own.
@@ -957,7 +955,6 @@ pub fn publish_validated_chunk(
         primer_candidates: &primer_candidates,
         user_memory_candidates: &user_memory_candidates,
         publication_floor_ordinal: request.publication_floor_ordinal,
-        chunk_transcript: Some(request.chunk_transcript),
         memory_reviewer_nonadmission: request.memory_reviewer_nonadmission,
         memory_reviewer_activation: request.memory_reviewer_activation.map(|prepared| {
             MemoryReviewerActivation {
@@ -1394,7 +1391,6 @@ pub fn republish_reserved(
             collect_user_memory_candidates: pending.collect_user_memory_candidates
                 && collect_user_memory_candidates,
             publication_floor_ordinal: pending.publication_floor_ordinal,
-            chunk_transcript: &pending.chunk_transcript,
             boundary_dates: &pending.boundary_dates,
             created_at_ms: pending.created_at_ms,
             now_ms,
@@ -1815,8 +1811,6 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub history_segment_set_generation: HistorySegmentSetGeneration,
     pub observed_chunk_fingerprint: &'a str,
     pub validation_chunk: &'a HistorySummarizerChunk,
-    pub chunk_transcript: &'a str,
-
     pub boundary_dates: &'a BTreeMap<String, String>,
     pub prior_history_segments: &'a [StoredHistorySegmentRange],
     pub validate_options: ValidateOptions,
@@ -1844,8 +1838,6 @@ pub struct HistorySummarizerReattachRequest<'a> {
     pub project_path: &'a str,
     pub observed_chunk_fingerprint: &'a str,
     pub validation_chunk: &'a HistorySummarizerChunk,
-    pub chunk_transcript: &'a str,
-
     pub boundary_dates: &'a BTreeMap<String, String>,
     pub prior_history_segments: &'a [StoredHistorySegmentRange],
     pub validate_options: ValidateOptions,
@@ -2846,8 +2838,6 @@ where
             falls_back,
             observed_chunk_fingerprint: request.observed_chunk_fingerprint,
             validation_chunk: request.validation_chunk,
-            chunk_transcript: request.chunk_transcript,
-
             boundary_dates: request.boundary_dates,
             prior_history_segments: request.prior_history_segments,
             validate_options: request.validate_options,
@@ -3052,8 +3042,6 @@ where
         falls_back: false,
         observed_chunk_fingerprint: request.observed_chunk_fingerprint,
         validation_chunk: request.validation_chunk,
-        chunk_transcript: request.chunk_transcript,
-
         boundary_dates: request.boundary_dates,
         prior_history_segments: request.prior_history_segments,
         validate_options: request.validate_options,
@@ -3097,8 +3085,6 @@ struct PublishOutputRequest<'a> {
     falls_back: bool,
     observed_chunk_fingerprint: &'a str,
     validation_chunk: &'a HistorySummarizerChunk,
-    chunk_transcript: &'a str,
-
     boundary_dates: &'a BTreeMap<String, String>,
     prior_history_segments: &'a [StoredHistorySegmentRange],
     validate_options: ValidateOptions,
@@ -3149,8 +3135,6 @@ fn publish_output_from_awaiting(
         falls_back,
         observed_chunk_fingerprint,
         validation_chunk,
-        chunk_transcript,
-
         boundary_dates,
         prior_history_segments,
         validate_options,
@@ -3241,7 +3225,6 @@ fn publish_output_from_awaiting(
             aliases_json: serde_json::to_string(&retained_aliases).map_err(|error| {
                 HistorySummarizerStateError::Store(MemoryStoreError::Serde(error.to_string()))
             })?,
-            chunk_transcript: chunk_transcript.to_string(),
             boundary_dates: retained_boundary_dates(&validated, boundary_dates),
             publication_floor_ordinal: validated.unprocessed_from,
             collect_user_memory_candidates: validate_options.user_memory_collection_enabled,
@@ -3269,8 +3252,6 @@ fn publish_output_from_awaiting(
             validated: &validated,
             collect_user_memory_candidates: validate_options.user_memory_collection_enabled,
             publication_floor_ordinal: validated.unprocessed_from,
-            chunk_transcript,
-
             boundary_dates,
             created_at_ms,
             now_ms: created_at_ms,
@@ -4431,8 +4412,6 @@ mod tests {
             history_segment_set_generation,
             observed_chunk_fingerprint: "fp",
             validation_chunk: chunk,
-            chunk_transcript: "U: transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: prior,
             validate_options: validate_options(),
@@ -4460,8 +4439,6 @@ mod tests {
             project_path: "git:proj",
             observed_chunk_fingerprint: "fp",
             validation_chunk: chunk,
-            chunk_transcript: "U: transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: prior,
             validate_options: validate_options(),
@@ -4688,7 +4665,6 @@ mod tests {
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 4,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 30,
@@ -5128,12 +5104,6 @@ mod tests {
         assert_eq!(loaded.meta.history_summarizer.failure_backoff_at_ms, None);
         assert_eq!(loaded.meta.publication_floor_ordinal, None);
         assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
-        assert!(
-            store
-                .load_chunk_transcripts_for_range("ses", 2, 4)
-                .unwrap()
-                .is_empty()
-        );
     }
 
     /// Commits the session's row as a pass does, with nothing of the firing changed.
@@ -8350,8 +8320,6 @@ mod tests {
             project_path: "git:proj",
             observed_chunk_fingerprint: "fp",
             validation_chunk: &chunk,
-            chunk_transcript: "U: left transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: &prior,
             validate_options: validate_options(),
@@ -8369,8 +8337,6 @@ mod tests {
             project_path: "git:proj",
             observed_chunk_fingerprint: "fp",
             validation_chunk: &chunk,
-            chunk_transcript: "U: right transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: &prior,
             validate_options: validate_options(),
@@ -8985,8 +8951,6 @@ mod tests {
             project_path: "git:proj",
             observed_chunk_fingerprint: "fp-changed",
             validation_chunk: &chunk,
-            chunk_transcript: "U: transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: &prior,
             validate_options: validate_options(),
@@ -9438,8 +9402,6 @@ mod tests {
                 validated: &validated,
                 collect_user_memory_candidates: true,
                 publication_floor_ordinal: 4,
-                chunk_transcript: "U: transcript",
-
                 boundary_dates: empty_boundary_dates(),
                 created_at_ms: 123,
                 now_ms: 123,
@@ -9602,7 +9564,6 @@ mod tests {
                 output,
                 observed_chunk_fingerprint: "fp",
                 validation_chunk,
-                chunk_transcript: "U: transcript",
                 boundary_dates: empty_boundary_dates(),
                 prior_history_segments: &prior(&store),
                 validate_options,
@@ -9923,8 +9884,6 @@ mod tests {
                 validated: &ValidatedChunk::default(),
                 collect_user_memory_candidates: false,
                 publication_floor_ordinal: 5,
-                chunk_transcript: "U: transcript",
-
                 boundary_dates: empty_boundary_dates(),
                 created_at_ms: 0,
                 now_ms: 0,
@@ -10029,8 +9988,6 @@ mod tests {
                 validated: &ValidatedChunk::default(),
                 collect_user_memory_candidates: false,
                 publication_floor_ordinal: 5,
-                chunk_transcript: "U: transcript",
-
                 boundary_dates: empty_boundary_dates(),
                 created_at_ms: 0,
                 now_ms: 0,
@@ -10125,8 +10082,6 @@ mod tests {
                 validated: &validated,
                 collect_user_memory_candidates: false,
                 publication_floor_ordinal: 5,
-                chunk_transcript: "U: transcript",
-
                 boundary_dates: empty_boundary_dates(),
                 created_at_ms: 0,
                 now_ms: 0,
@@ -10378,7 +10333,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 5,
-                chunk_transcript: Some("U: transcript"),
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,

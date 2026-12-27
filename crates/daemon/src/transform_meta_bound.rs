@@ -789,6 +789,11 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         shadow_quarantined_pass_count => int;
         shadow_acked_watermarks => memory_store::MAX_ACKED_WATERMARKS_BYTES;
         eidnara_folds => boolean;
+        capture_mark => object(&inventory!(memory_store::CaptureMark {
+            off_ms => int;
+            off_by_jsonc => boolean;
+            on_since_ms => int;
+        }));
     })
 }
 
@@ -1052,6 +1057,11 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         shadow_quarantined_pass_count: u64::MAX,
         shadow_acked_watermarks: acked_watermarks_near_bound(),
         eidnara_folds: Some(true),
+        capture_mark: Some(memory_store::CaptureMark {
+            off_ms: Some(i64::MIN),
+            off_by_jsonc: true,
+            on_since_ms: Some(i64::MIN),
+        }),
     }
 }
 

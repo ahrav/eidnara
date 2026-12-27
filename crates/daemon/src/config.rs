@@ -28,7 +28,8 @@
 //! where two lookups at least [`REMOVAL_WAIT`] apart found none.
 //!
 //! A symbolic link in the place of the user's file is followed, as the plugins follow it. One in the place of a
-//! project's file is refused ([`FinalLink`]).
+//! project's file is refused ([`FinalLink`]). A link without a target, there or above, is no missing file but one that
+//! gives no object.
 
 use std::fs;
 use std::io;
@@ -754,8 +755,8 @@ enum FinalLink {
 pub struct SourceIdentity {
     path: PathBuf,
     stamp: Option<FileStamp>,
-    /// The status call of the file, or of a link's target, failed for another reason than a missing file, so this shows
-    /// no absence.
+    /// The status call failed and shows no absence: for another reason than a missing file, or at a link that
+    /// [`leads_nowhere`]. A link that is not followed counts as such a failure.
     error: bool,
 }
 
@@ -764,31 +765,34 @@ impl SourceIdentity {
         Self::lstat(path.to_path_buf()).0
     }
 
-    /// The identity of `path` and whether `path` exists as [`Path::exists`]
-    /// reports it, following a final symlink; only a symlink costs a second
-    /// `stat`. The stamp is the symlink's own.
+    /// The identity of `path` and whether a file stands there to be read. A symlink is not, since the read refuses it: it
+    /// counts as a file whose lookup failed, and nothing asks for its target, which can be on a disk that does not
+    /// answer. The stamp is the symlink's own.
     fn lstat(path: PathBuf) -> (Self, bool) {
         match fs::symlink_metadata(&path) {
             Ok(link) if link.is_symlink() => {
-                let (target, exists) = Self::stat(path);
                 let stamp = Some(FileStamp::of(&link));
-                (Self { stamp, ..target }, exists)
+                let error = true;
+                (Self { path, stamp, error }, false)
             }
             metadata => Self::shown(path, metadata),
         }
     }
 
-    /// [`Self::lstat`] of the file behind a final symlink.
+    /// [`Self::lstat`] of the file behind a final symlink. A link without a target stands as well, and one whose target
+    /// cannot be looked up does not.
     fn stat(path: PathBuf) -> (Self, bool) {
         let metadata = fs::metadata(&path);
         Self::shown(path, metadata)
     }
 
     fn shown(path: PathBuf, metadata: io::Result<fs::Metadata>) -> (Self, bool) {
-        let error = (metadata.as_ref()).is_err_and(|error| error.kind() != io::ErrorKind::NotFound);
+        let failed = metadata.as_ref().err().map(io::Error::kind);
+        let nowhere = failed == Some(io::ErrorKind::NotFound) && leads_nowhere(&path);
+        let error = nowhere || failed.is_some_and(|kind| kind != io::ErrorKind::NotFound);
+        let stands = failed.is_none() || (nowhere && fs::symlink_metadata(&path).is_ok());
         let stamp = metadata.ok().as_ref().map(FileStamp::of);
-        let exists = stamp.is_some();
-        (Self { path, stamp, error }, exists)
+        (Self { path, stamp, error }, stands)
     }
 
     fn looked_up(path: PathBuf, link: FinalLink) -> (Self, bool) {
@@ -1092,7 +1096,7 @@ impl ConfigCache {
 
     /// The user's `memory.pasted_text.enabled` as the user tier stands at this call, for capture,
     /// which asks when it freezes plans and when it publishes one
-    /// (`memory_capture::PastedTextKey`). No user file gives the key's default. A user tier the
+    /// (`memory_capture::UserConsent`). No user file gives the key's default. A user tier the
     /// merge cannot resolve, such as a file that cannot be read or parsed or one it rejects,
     /// gives `false`: the merge keeps the last admitted document in effect for such a tier, and
     /// consent to store verbatim text is not carried over from a file the daemon can no longer
@@ -1423,18 +1427,193 @@ fn discover_user_tier(base: PathBuf) -> SourceIdentity {
     discover(base, FinalLink::Followed)
 }
 
-/// `base` ends in a name without an extension, so appending `.jsonc` names the
-/// same path as `with_extension("jsonc")`.
+/// How far the time that a file system puts on a change can lie behind the clock. The kernel stamps by its last tick.
+const STAMPED_BEHIND_MS: i64 = 20;
+
+/// The last change of what a look has read, in milliseconds of the clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Changed {
+    /// The time that the file system put on it.
+    pub stamped_ms: i64,
+    /// By when it was over: a stamp lies up to [`STAMPED_BEHIND_MS`] behind the clock, and one of whole seconds alone up to
+    /// a second more.
+    pub over_by_ms: i64,
+}
+
+impl Changed {
+    pub(crate) const NEVER: Self = Self {
+        stamped_ms: i64::MIN,
+        over_by_ms: i64::MIN,
+    };
+
+    /// By the seconds and the nanoseconds of a stamp.
+    pub(crate) fn at((seconds, nanoseconds): (i64, i64)) -> Self {
+        let stamped_ms = seconds * 1_000 + nanoseconds / 1_000_000;
+        let cut_off_ms = if nanoseconds == 0 { 1_000 } else { 0 };
+        Self {
+            stamped_ms,
+            over_by_ms: stamped_ms + cut_off_ms + STAMPED_BEHIND_MS,
+        }
+    }
+
+    fn max(self, other: Self) -> Self {
+        Self {
+            stamped_ms: self.stamped_ms.max(other.stamped_ms),
+            over_by_ms: self.over_by_ms.max(other.over_by_ms),
+        }
+    }
+}
+
+/// What the user's own file says of capture when it is asked. `in_jsonc` tells `eidnara.jsonc` from `eidnara.json`, which
+/// counts only where the other does not stand.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CaptureSetting {
+    /// `changed` is the last change of what says so ([`last_change`]), and `models` are those that the same reading names.
+    Yes {
+        in_jsonc: bool,
+        changed: Changed,
+        models: CaptureModels,
+    },
+    /// `unread` says that the file gives no object, or holds a key that nobody knows where a no would stand, so that nobody
+    /// can know what the user wants.
+    No { in_jsonc: bool, unread: bool },
+}
+
+/// The last change of what was read at `path`: of the file, whose `stamp` it is, or of a link on the way to it, whichever
+/// is the later. A file that is renamed gets a new time by that. What shows nothing: a file that is gone, a directory or
+/// a disk that takes the place of another, and a link that another link leads through.
+fn last_change(path: &Path, stamp: Option<&FileStamp>) -> Changed {
+    let links = path.ancestors().filter_map(|entry| {
+        let found = fs::symlink_metadata(entry).ok()?;
+        found.is_symlink().then(|| FileStamp::of(&found).ctime)
+    });
+    links
+        .chain(stamp.map(|stamp| stamp.ctime))
+        .map(Changed::at)
+        .fold(Changed::NEVER, Changed::max)
+}
+
+/// The user's consent to capture as the user's own file says it at the moment, for a session that is open: a route
+/// keeps the configuration of its bind, and the user can have turned capture off or taken a provider out since. It reads
+/// that file alone. No document that was admitted earlier stands in for it, no project's file is looked for, and what the
+/// route's project restricts holds by its bind.
+#[derive(Default)]
+pub struct CaptureConsent {
+    held: Arc<TierConfig>,
+}
+
+impl CaptureConsent {
+    /// No file is a yes, by the defaults. A file that gives no object is a no, and so is one that holds `enabled`,
+    /// `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` as anything but a literal true, whatever else is
+    /// wrong with it. A file whose top or whose `memory` holds a key that Eidnara does not know can be a misspelled no, so it
+    /// says no more than one that gives no object. A plugin reads `enabled` as it starts, so one that runs asks on behind
+    /// it. A yes holds the models that the same reading of the file names, whatever else is wrong with it, and no file names
+    /// none. An unchanged file costs status calls and no read.
+    pub fn says(&mut self, xdg_config_home: Option<&str>, home: Option<&str>) -> CaptureSetting {
+        const KEYS: [ConfigKey; 3] = [
+            ConfigKey::MemoryEnabled,
+            ConfigKey::MemoryAutoPromote,
+            ConfigKey::MemoryAutoCapture,
+        ];
+        let Some(base) = user_config_base_from(xdg_config_home, home) else {
+            // With no place for a file there was never another answer.
+            return CaptureSetting::Yes {
+                in_jsonc: true,
+                changed: Changed::NEVER,
+                models: CaptureModels::of(&DaemonConfig::default()),
+            };
+        };
+        let read;
+        (read, self.held) = read_discovered(None, discover_user_tier(base), &self.held);
+        let in_jsonc = read.path.extension() == Some("jsonc".as_ref());
+        let is_yes = |value: &Value| value.as_bool() == Some(true);
+        let tier = self.held.value.as_ref();
+        let holds_a_no = tier.is_some_and(|tier| {
+            let mut keys = KEYS.iter().map(|key| tier.pointer(key.pointer()));
+            !(tier.get("enabled").is_none_or(is_yes)
+                && tier.get("memory").is_none_or(Value::is_object)
+                && keys.all(|value| value.is_none_or(is_yes)))
+        });
+        let is_understood = match tier {
+            Some(tier) => tier.is_object() && holds_known_keys(tier),
+            None => self.held.warning.is_none(),
+        };
+        if holds_a_no || !is_understood {
+            let unread = !holds_a_no;
+            return CaptureSetting::No { in_jsonc, unread };
+        }
+        // The stamp of the bytes that say yes, and not one that the path shows by now. A file that is gone has none.
+        let changed = last_change(&read.path, self.held.stamp.as_ref());
+        let models = CaptureModels::of(&merge_tiers_with_warnings(tier, None).0);
+        CaptureSetting::Yes {
+            in_jsonc,
+            changed,
+            models,
+        }
+    }
+}
+
+/// The models that the user's own file names at the moment, by what capture may give them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CaptureModels {
+    /// The summarizer chain, and the model of the statement reading where that is on.
+    Named {
+        chain: Arc<[String]>,
+        reader: Option<String>,
+    },
+    /// Each one, for a handler whose configuration a test fixes.
+    #[cfg(test)]
+    Any,
+}
+
+impl CaptureModels {
+    fn of(config: &DaemonConfig) -> Self {
+        let reading = &config.statement_reading;
+        Self::Named {
+            chain: config.model_chain.clone().into(),
+            reader: reading.model.clone().filter(|_| reading.enabled),
+        }
+    }
+
+    /// Whether `model` may take the memories out of messages and judge the stored ones.
+    pub(crate) fn permits(&self, model: &str) -> bool {
+        match self {
+            Self::Named { chain, .. } => chain.iter().any(|named| named == model),
+            #[cfg(test)]
+            Self::Any => true,
+        }
+    }
+
+    /// Whether `model` may be asked what a message states and what that changes. The user can have named one for this alone.
+    pub(crate) fn permits_reading(&self, model: &str) -> bool {
+        let is_reader =
+            matches!(self, Self::Named { reader, .. } if reader.as_deref() == Some(model));
+        is_reader || self.permits(model)
+    }
+}
+
+/// The first of `.jsonc` and `.json` at which a file or a link without a target stands, whether or not it reads. A
+/// `.jsonc` whose lookup fails otherwise, as a project's link, is passed by, and [`read_discovered`] looks at it again.
+/// `base` ends in a name without an extension, so appending `.jsonc` names the same path as `with_extension("jsonc")`.
 fn discover(base: PathBuf, link: FinalLink) -> SourceIdentity {
     let mut jsonc = base.into_os_string();
     jsonc.push(".jsonc");
-    let (jsonc, exists) = SourceIdentity::looked_up(jsonc.into(), link);
-    if exists {
+    let (jsonc, stands) = SourceIdentity::looked_up(jsonc.into(), link);
+    if stands {
         return jsonc;
     }
-    let (json, exists) = SourceIdentity::looked_up(jsonc.path.with_extension("json"), link);
-    let chosen = exists || (json.error && !jsonc.error);
+    let (json, stands) = SourceIdentity::looked_up(jsonc.path.with_extension("json"), link);
+    let chosen = stands || (json.error && !jsonc.error);
     if chosen { json } else { jsonc }
+}
+
+/// Whether a look that found nothing at `path` ended at a link without a target: at `path` itself, or at a directory
+/// above it. An opt-out can lie behind that link, on a disk that is not mounted for one, so the file does not count as
+/// missing.
+fn leads_nowhere(path: &Path) -> bool {
+    path.ancestors()
+        .find_map(|entry| Some((entry, fs::symlink_metadata(entry).ok()?)))
+        .is_some_and(|(entry, found)| found.is_symlink() && fs::metadata(entry).is_err())
 }
 
 /// Largest config tier file read. A project controls its own `.eidnara`
@@ -1501,10 +1680,13 @@ fn read_bounded_file(path: &Path, limit: u64, link: FinalLink) -> io::Result<(Ve
     Ok((raw, FileStamp::of(&metadata)))
 }
 
-/// Whether a failed tier read reads as a missing tier: the read reports `NotFound`, or the `NOFOLLOW` open reports `ELOOP` and `fs::exists` then finds no file at the final link's target, as tier discovery reads a dangling link, and a link removed between that open and `fs::exists` reads the same. Every other failure sets `warning`, and a tier holding a warning is read again at each lookup.
+/// Whether a failed tier read reads as a missing tier: the open reports `NotFound` at no link that [`leads_nowhere`], or the `NOFOLLOW` open reports `ELOOP` for a link that is gone by now. Every other failure sets `warning`, and a tier holding a warning is read again at each lookup.
 fn reads_as_missing(error: &io::Error, path: &Path) -> bool {
-    error.kind() == io::ErrorKind::NotFound
-        || (error.raw_os_error() == Some(libc::ELOOP) && fs::exists(path).ok() == Some(false))
+    let is_link_gone = || {
+        error.raw_os_error() == Some(libc::ELOOP)
+            && fs::symlink_metadata(path).is_err_and(|gone| gone.kind() == io::ErrorKind::NotFound)
+    };
+    (error.kind() == io::ErrorKind::NotFound || is_link_gone()) && !leads_nowhere(path)
 }
 
 /// The daemon's [`TierReader`].
@@ -1519,7 +1701,7 @@ pub fn read_tier(project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<
     Some(read_discovered(project_root, identity, held))
 }
 
-/// The tier for a route whose file discovery found at `identity`. [`discover_tier`] or [`discover_user_tier`] takes a file it cannot look up for absent, and looks at the `eidnara.json` only where it finds no `eidnara.jsonc`. So the file it did not name is the tier's where that file is the `eidnara.jsonc`, or where the named one is gone at its read, unless it is known to be absent; its read then reports a failed lookup. Of the `eidnara.json` beside an `eidnara.jsonc` that could not be looked up, a `false` of `memory.enabled` still holds and nothing else, so that no route loses the opt-out.
+/// The tier for a route whose file discovery found at `identity`. [`discover_tier`] or [`discover_user_tier`] takes a file it cannot look up for absent, and looks at the `eidnara.json` only where it finds no `eidnara.jsonc`. So the file it did not name is the tier's where that file is the `eidnara.jsonc`, or where the named one is gone at its read, unless it is known to be absent, which a link without a target is not; its read then reports a failed lookup. Of the `eidnara.json` beside an `eidnara.jsonc` that could not be looked up, a `false` of `memory.enabled` still holds and nothing else, so that no route loses the opt-out.
 fn read_discovered(
     project_root: Option<&Path>,
     identity: SourceIdentity,
@@ -1528,10 +1710,11 @@ fn read_discovered(
     let mut read = read_source(project_root, identity, held);
     let named = read.0.path.extension() == Some("jsonc".as_ref());
     let other = (read.0.path).with_extension(if named { "json" } else { "jsonc" });
-    if (!named || read.1.is_absent()) && fs::exists(&other).unwrap_or(true) {
+    if !named || read.1.is_absent() {
         let link = project_root.map_or(FinalLink::Followed, |_| FinalLink::Refused);
-        let other = read_source(project_root, SourceIdentity::looked_up(other, link).0, held);
-        if !other.1.is_absent() {
+        let (other, stands) = SourceIdentity::looked_up(other, link);
+        let other = (stands || other.error).then(|| read_source(project_root, other, held));
+        if let Some(other) = other.filter(|other| !other.1.is_absent()) {
             let off = read.1.turns_memory_off();
             read = other;
             if off && read.1.value.is_none() {
@@ -2405,16 +2588,37 @@ fn without_authority_blocks(tier: &Value) -> Option<Value> {
 
 const PLUGIN_CONFIG_SCHEMA: &str = include_str!("../../../assets/eidnara.schema.json");
 
-fn known_block_key(block: &str, key: &str) -> bool {
+/// The keys that the plugins know at the top of a configuration file, by their schema.
+fn known_keys() -> &'static serde_json::Map<String, Value> {
     static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
     let schema = SCHEMA.get_or_init(|| {
         serde_json::from_str(PLUGIN_CONFIG_SCHEMA).expect("the plugin config schema asset parses")
     });
-    schema
-        .get("properties")
-        .and_then(|properties| properties.get(block))
+    let keys = schema.get("properties").and_then(Value::as_object);
+    keys.expect("the plugin config schema declares its keys")
+}
+
+fn known_block_key(block: &str, key: &str) -> bool {
+    known_keys()
+        .get(block)
         .and_then(|block| block.get("properties"))
         .is_some_and(|properties| properties.get(key).is_some())
+}
+
+/// Keys that the plugins knew once. They drop one with a warning and admit the file. `removed-keys.json` in
+/// `packages/opencode-plugin/src/config/__fixtures__` holds this list to their `REMOVED_CONFIG_KEYS`.
+const REMOVED_KEYS: [&str; 1] = ["transform_mode"];
+
+/// Whether the plugins know each key at the top of `tier` and in its `memory`, or knew it once. They refuse a file with
+/// another one.
+fn holds_known_keys(tier: &Value) -> bool {
+    fn keys(block: Option<&Value>) -> impl Iterator<Item = &String> {
+        let block = block.and_then(Value::as_object);
+        block.into_iter().flat_map(serde_json::Map::keys)
+    }
+    keys(Some(tier))
+        .all(|key| known_keys().contains_key(key) || REMOVED_KEYS.contains(&key.as_str()))
+        && keys(tier.get("memory")).all(|key| known_block_key("memory", key))
 }
 
 fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<String>) {
@@ -4371,7 +4575,7 @@ mod tests {
     }
 
     #[test]
-    fn tier_discovery_follows_a_final_symlink_as_path_exists_does_and_stamps_the_link() {
+    fn tier_discovery_takes_the_first_file_that_stands_and_asks_for_no_target_of_a_projects_link() {
         let dir = tempfile::tempdir().unwrap();
         let base = dir.path().join("eidnara");
         let jsonc = dir.path().join("eidnara.jsonc");
@@ -4379,16 +4583,23 @@ mod tests {
         let target = dir.path().join("target.jsonc");
         std::fs::write(&json, "{}").unwrap();
         std::fs::write(&target, "{}").unwrap();
-        std::os::unix::fs::symlink(dir.path().join("missing"), &jsonc).unwrap();
         assert_eq!(discover_tier(base.clone()), SourceIdentity::of(&json));
-
-        std::fs::remove_file(&jsonc).unwrap();
-        std::os::unix::fs::symlink(&target, &jsonc).unwrap();
-        let linked = discover_tier(base.clone());
-        assert_eq!(linked, SourceIdentity::of(&jsonc));
-        assert_ne!(linked.stamp, SourceIdentity::of(&target).stamp);
-
-        std::fs::remove_file(&jsonc).unwrap();
+        for leads_to in [&dir.path().join("missing"), &target] {
+            std::os::unix::fs::symlink(leads_to, &jsonc).unwrap();
+            assert_eq!(discover_user_tier(base.clone()).path, jsonc);
+            let named = discover_tier(base.clone());
+            assert_eq!(named, SourceIdentity::of(&json));
+            let (read, tier) = read_discovered(Some(dir.path()), named, &Arc::default());
+            assert_eq!(
+                read,
+                SourceIdentity::of(&jsonc),
+                "the link is the tier's file"
+            );
+            assert!(read.error, "one that leads to a file counts as any other");
+            assert_ne!(read.stamp, SourceIdentity::of(&target).stamp);
+            assert!(tier.value.is_none() && tier.warning.is_some());
+            std::fs::remove_file(&jsonc).unwrap();
+        }
         std::fs::remove_file(&json).unwrap();
         let absent = discover_tier(base);
         assert_eq!(absent.path, jsonc);
@@ -4413,24 +4624,27 @@ mod tests {
         assert!(load().0.eidnara_folds(), "without a project's file");
 
         symlink("eidnara.json", &json).unwrap();
-        for beside in [None, Some("a dangling link")] {
-            if beside.is_some() {
-                symlink("gone", &jsonc).unwrap();
+        for (beside, chosen) in [
+            (None, &json),
+            (Some("gone"), &jsonc),
+            (Some("eidnara.jsonc"), &jsonc),
+        ] {
+            if let Some(target) = beside {
+                let _ = std::fs::remove_file(&jsonc);
+                symlink(target, &jsonc).unwrap();
             }
-            assert_eq!(discover_tier(base.clone()).path, json, "{beside:?}");
+            assert_eq!(discover_tier(base.clone()).path, *chosen, "{beside:?}");
             let (effective, warnings) = load();
             assert!(!effective.eidnara_folds(), "{beside:?}");
-            let refusal =
-                "config file .eidnara/eidnara.json of the bound project could not be read (";
+            let refusal = format!(
+                "config file .eidnara/{} of the bound project could not be read (",
+                chosen.file_name().unwrap().display()
+            );
             assert!(
-                (warnings.iter()).any(|warning| warning.starts_with(refusal)),
+                (warnings.iter()).any(|warning| warning.starts_with(&refusal)),
                 "{warnings:?}"
             );
         }
-
-        std::fs::remove_file(&jsonc).unwrap();
-        symlink("eidnara.jsonc", &jsonc).unwrap();
-        assert_eq!(discover_tier(base).path, jsonc, "the first of two");
     }
 
     /// The four built-in guidance assets must each carry exactly one section marker,
@@ -4781,34 +4995,28 @@ mod tests {
         let mut cache = ConfigCache::default();
         cache.effective_with_warnings(Some(&user), &project);
 
-        // `lstat` stamps the dangling link itself, while the tier cache's
-        // `stat` follows it and returns `ENOENT`.
+        // The read refuses a final symlink, with a target and without, so each load warns and is
+        // unresolved. Creating the target keeps the link's own stamp.
         std::os::unix::fs::symlink("generated.jsonc", &tier).unwrap();
         settle();
-        let (dangling, dangling_warnings) = cache.effective_with_warnings(Some(&user), &project);
-        assert!(matches!(dangling.admission, ConfigAdmission::Admitted));
-        assert!(dangling_warnings.is_empty(), "{dangling_warnings:?}");
-        assert!(cache.merged.is_none(), "the link's stamp describes no read");
-
-        // Creating the target keeps the link's own stamp; the read refuses the
-        // final symlink, so the load warns and is unresolved.
-        std::fs::write(
-            project.join(".eidnara/generated.jsonc"),
-            r#"{ "memory": { "enabled": false } }"#,
-        )
-        .unwrap();
-        let (linked, linked_warnings) = cache.effective_with_warnings(Some(&user), &project);
-        assert!(
-            matches!(linked.admission, ConfigAdmission::Unresolved { .. }),
-            "{linked_warnings:?}"
-        );
-        assert!(
-            linked_warnings
-                .iter()
-                .any(|warning| warning.contains("could not be read")),
-            "{linked_warnings:?}"
-        );
-        assert!(cache.merged.is_none());
+        for target in [None, Some(r#"{ "memory": { "enabled": true } }"#)] {
+            if let Some(text) = target {
+                std::fs::write(project.join(".eidnara/generated.jsonc"), text).unwrap();
+            }
+            let (linked, warnings) = cache.effective_with_warnings(Some(&user), &project);
+            assert!(
+                matches!(linked.admission, ConfigAdmission::Unresolved { .. }),
+                "{target:?}: {warnings:?}"
+            );
+            assert!(!linked.memory_enabled, "{target:?}");
+            assert!(
+                warnings
+                    .iter()
+                    .any(|warning| warning.contains("could not be read")),
+                "{target:?}: {warnings:?}"
+            );
+            assert!(cache.merged.is_none(), "the link's stamp describes no read");
+        }
     }
 
     #[test]
@@ -4894,12 +5102,19 @@ mod tests {
         assert_eq!(models(&mut cache), ["model-c"], "an edit behind the link");
         turn(&second);
         assert_eq!(models(&mut cache), ["model-b"], "another target");
+
+        // A link to nothing is a file that does not read, so the settings that were admitted last stay.
         std::fs::remove_file(&second).unwrap();
+        let (effective, warnings) = cache.effective_for_env(Some(xdg), None, &project);
+        assert_eq!(effective.model_chain, ["model-b"]);
+        let refusal = format!("config file {} could not be read (", link.display());
         assert!(
-            models(&mut cache).is_empty(),
-            "a link to nothing is no file"
+            warnings.iter().any(|warning| warning.starts_with(&refusal)),
+            "{warnings:?}"
         );
         assert!(!cache.pasted_text_enabled(Some(xdg), None));
+        std::fs::write(&second, settings("model-d")).unwrap();
+        assert_eq!(models(&mut cache), ["model-d"], "the target is back");
     }
 
     /// What a file is and how large it is counts behind the user's link too. The load runs on a thread of its own, so one
@@ -6678,7 +6893,7 @@ mod memory_switch {
         }
     }
 
-    /// The target lies below a regular file, so its lookup fails for every user, and not for absence. The link stays the tier's file: with nothing held memory is off, and a held opt-out stands at every load, with no second look. A link whose target is absent is the control: it is no file of the tier, and the opt-out waits for a second look.
+    /// The target lies below a regular file, so its lookup fails for every user, and not for absence. The link stays the tier's file: with nothing held memory is off, and a held opt-out stands at every load, with no second look. A link whose target is absent is the same, since the opt-out can be behind it on a disk that is not mounted. The control has no link: there is no file of the tier, and the opt-out waits for a second look.
     #[test]
     fn a_link_whose_target_cannot_be_looked_up_is_no_missing_file() {
         for (name, held) in [
@@ -6706,17 +6921,18 @@ mod memory_switch {
                     std::fs::write(dir.join("eidnara.json"), "{}").unwrap();
                 }
                 std::fs::write(dir.join("plain"), "").unwrap();
-                std::os::unix::fs::symlink(dir.join("plain/target"), &file).unwrap();
-                assert!(std::fs::exists(&file).is_err(), "{row}");
-                let config = load();
-                assert!(!config.memory_enabled, "{row}");
-                assert!(!config.opt_out_missing, "{row}");
+                for target in ["plain/target", "absent"] {
+                    std::os::unix::fs::symlink(dir.join(target), &file).unwrap();
+                    assert_ne!(std::fs::exists(&file).ok(), Some(true), "{row}");
+                    let config = load();
+                    assert!(!config.memory_enabled, "{row}, target: {target}");
+                    assert!(!config.opt_out_missing, "{row}, target: {target}");
+                    std::fs::remove_file(&file).unwrap();
+                }
 
-                std::fs::remove_file(&file).unwrap();
-                std::os::unix::fs::symlink(dir.join("absent"), &file).unwrap();
                 let config = load();
-                assert_eq!(config.memory_enabled, !held, "{row}: the target is absent");
-                assert_eq!(config.opt_out_missing, held, "{row}: the target is absent");
+                assert_eq!(config.memory_enabled, !held, "{row}: no link");
+                assert_eq!(config.opt_out_missing, held, "{row}: no link");
             }
         }
     }
@@ -6729,7 +6945,7 @@ mod memory_switch {
         }
     }
 
-    /// Discovery names the `eidnara.jsonc`, which is gone when it is read, so the `eidnara.json` beside it was not looked at. Where that file turns memory off it answers at the first load, and two such looks are no two misses of it once it is held. A loader that takes the failed read for an absence of both turns memory on. In the linked rows the `eidnara.jsonc` is a link whose target cannot be looked up at discovery and is absent behind it: discovery passes it by, and one that names it loses the `eidnara.json` as well. An `eidnara.json` that is empty, or that cannot be looked up, is a file not read whole, and memory is off: a loader that takes either for absent there turns memory on. One that is a link to a whole file that leaves memory on is read for the user's tier and refused for a project's: a loader that reads it by the user's rule in a project turns memory on.
+    /// Discovery names the `eidnara.jsonc`, which is gone when it is read, so the `eidnara.json` beside it was not looked at. Where that file turns memory off it answers at the first load, and two such looks are no two misses of it once it is held. A loader that takes the failed read for an absence of both turns memory on. In the linked rows the `eidnara.jsonc` is a link whose target cannot be looked up at discovery and is absent behind it: it is a link without a target then, so memory is off whatever the `eidnara.json` says, and a loader that takes the link for absent there turns memory on. An `eidnara.json` that is empty, or that cannot be looked up, is a file not read whole, and memory is off: a loader that takes either for absent there turns memory on. One that is a link to a whole file that leaves memory on is read for the user's tier and refused for a project's: a loader that reads it by the user's rule in a project turns memory on.
     #[test]
     fn a_jsonc_that_is_gone_at_its_read_hides_no_json() {
         const ON: &str = r#"{ "execute_threshold_percentage": 70 }"#;
@@ -6756,7 +6972,7 @@ mod memory_switch {
                     std::os::unix::fs::symlink(&file, &json).unwrap();
                 }
             }
-            let on = user_tier && beside == "a link";
+            let on = user_tier && beside == "a link" && !linked;
             let (jsonc, plain) = (dir.join("eidnara.jsonc"), dir.join("plain"));
             if linked {
                 std::os::unix::fs::symlink(plain.join("target"), &jsonc).unwrap();
@@ -6815,7 +7031,7 @@ mod memory_switch {
         }
     }
 
-    /// The `eidnara.jsonc` is a link whose target cannot be looked up, so it is the tier's file and is not read whole. Of the `eidnara.json` beside it a `false` counts and nothing else, whatever document is held: also over a held `eidnara.jsonc` that leaves memory on. A loader that never looks at the `eidnara.json` turns memory on over a held `eidnara.jsonc`, and one that takes it for the tier's file turns memory on with nothing held.
+    /// The `eidnara.jsonc` is a link whose target cannot be looked up, or a project's link to a file, so it is the tier's file and is not read whole. Of the `eidnara.json` beside it a `false` counts and nothing else, whatever document is held: also over a held `eidnara.jsonc` that leaves memory on. A loader that never looks at the `eidnara.json` turns memory on over a held `eidnara.jsonc`, and one that takes it for the tier's file turns memory on with nothing held.
     #[test]
     fn of_a_json_beside_a_jsonc_that_cannot_be_looked_up_an_opt_out_alone_counts() {
         const JSON_OFF: &str =
@@ -6829,8 +7045,13 @@ mod memory_switch {
             (Some(("eidnara.jsonc", "{}")), JSON_ON, true, true),
             (Some(("eidnara.jsonc", OFF)), JSON_ON, false, true),
         ] {
-            for user_tier in [true, false] {
-                let row = format!("held: {held:?}, beside: {json}, user tier: {user_tier}");
+            for (user_tier, target) in [
+                (true, "plain/target"),
+                (false, "plain/target"),
+                (false, "plain"),
+            ] {
+                let row =
+                    format!("held: {held:?}, beside: {json}, user tier: {user_tier}, {target}");
                 let home = tempfile::tempdir().unwrap();
                 let project = tempfile::tempdir().unwrap();
                 let dir = tier_dir(user_tier, home.path(), project.path());
@@ -6846,8 +7067,8 @@ mod memory_switch {
                 std::fs::write(dir.join("eidnara.json"), json).unwrap();
                 std::fs::write(dir.join("plain"), "").unwrap();
                 let jsonc = dir.join("eidnara.jsonc");
-                std::os::unix::fs::symlink(dir.join("plain/target"), &jsonc).unwrap();
-                assert!(std::fs::exists(&jsonc).is_err(), "{row}");
+                std::os::unix::fs::symlink(dir.join(target), &jsonc).unwrap();
+                assert_eq!(std::fs::exists(&jsonc).is_ok(), target == "plain", "{row}");
                 let config = load();
                 assert_eq!(config.memory_enabled, on, "{row}");
                 assert_eq!(config.auto_promote, promotes, "{row}");
@@ -7130,13 +7351,14 @@ mod memory_switch {
         }
     }
 
-    /// The ways in which a file is there and gives no object. Each one but the array holds an opt-out.
-    const GIVES_NO_OBJECT: [&str; 5] = [
+    /// The ways in which a file is there and gives no object. Each one that is written as text holds an opt-out, but for the array.
+    const GIVES_NO_OBJECT: [&str; 6] = [
         "cut short",
         "an array",
         "Latin-1",
         "over the limit",
         "a directory",
+        "a link to nothing",
     ];
 
     fn put_without_object(file: &Path, how: &str) {
@@ -7149,6 +7371,7 @@ mod memory_switch {
                 [OFF.as_bytes(), &vec![b' '; MAX_CONFIG_TIER_BYTES as usize]].concat()
             }
             "a directory" => return std::fs::create_dir(file).unwrap(),
+            "a link to nothing" => return std::os::unix::fs::symlink("gone", file).unwrap(),
             other => panic!("no such file: {other}"),
         };
         std::fs::write(file, text).unwrap();
@@ -7186,6 +7409,8 @@ mod memory_switch {
                 }
                 if how == "a directory" {
                     std::fs::remove_dir(&file).unwrap();
+                } else {
+                    std::fs::remove_file(&file).unwrap();
                 }
                 std::fs::write(&file, r#"{ "memory": { "auto_promote": false } }"#).unwrap();
                 assert_eq!(load(&mut found_none), ((true, false), 0), "{tier}, read");
@@ -7199,6 +7424,302 @@ mod memory_switch {
                 );
             }
         }
+    }
+
+    /// The directory of a file is the link here, as a tool that keeps settings in a repository can make one, and the repository is on a disk that is not mounted. A daemon that found no file ahead of that sees the link, and the settings count when they are back.
+    #[test]
+    fn a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back() {
+        for tier in ["user", "project"] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = dir.path().join("project");
+            let config = dir.path().join("config");
+            for path in [&project, &config] {
+                std::fs::create_dir(path).unwrap();
+            }
+            let (link, shown) = if tier == "user" {
+                let link = config.join("eidnara");
+                let shown = link.join("eidnara.jsonc").display().to_string();
+                (link, shown)
+            } else {
+                let shown = ".eidnara/eidnara.jsonc of the bound project".to_string();
+                (project.join(".eidnara"), shown)
+            };
+            let load =
+                |cache: &mut ConfigCache| cache.effective_for_env(config.to_str(), None, &project);
+            let mut found_none = ConfigCache::default();
+            let (config, warnings) = load(&mut found_none);
+            assert!(config.memory_enabled && warnings.is_empty(), "{warnings:?}");
+
+            let unmounted = dir.path().join("unmounted");
+            std::os::unix::fs::symlink(&unmounted, &link).unwrap();
+            for cache in [&mut found_none, &mut ConfigCache::default()] {
+                let (config, warnings) = load(cache);
+                assert!(!config.memory_enabled && !config.auto_promote, "{tier}");
+                let refusal = format!("config file {shown} could not be read (");
+                assert!(
+                    warnings.iter().any(|warning| warning.starts_with(&refusal)),
+                    "{tier}: {warnings:?}"
+                );
+            }
+
+            std::fs::create_dir(&unmounted).unwrap();
+            let (config, warnings) = load(&mut found_none);
+            assert!(config.memory_enabled && warnings.is_empty(), "{warnings:?}");
+            std::fs::write(unmounted.join("eidnara.jsonc"), OFF).unwrap();
+            assert!(!load(&mut found_none).0.memory_enabled, "{tier}");
+        }
+    }
+
+    /// Each file follows one that said yes, and is the first that another one reads. What the user's file says of capture holds at the next question, also where the file is rejected for another key. One that gives no object says no.
+    #[test]
+    fn consent_to_capture_is_what_the_users_file_says_now() {
+        // A no under another name. A session that starts now is refused for it, and one that is open is not told.
+        const AT_THE_TOP: &str = r#"{ "memory.auto_capture": false }"#;
+        const IN_MEMORY: &str = r#"{ "memory": { "autoCapture": false } }"#;
+        for (document, holds) in [
+            (None, true),
+            (Some("{}"), true),
+            (Some(r#"{ "memory": { "auto_capture": true } }"#), true),
+            (Some(r#"{ "compaction": { "nope": 1 } }"#), true),
+            (Some(r#"{ "memory": { "auto_capture": false } }"#), false),
+            (Some(r#"{ "memory": { "auto_promote": false } }"#), false),
+            (Some(OFF), false),
+            (Some(r#"{ "memory": { "auto_capture": "false" } }"#), false),
+            (Some(r#"{ "memory": "off" }"#), false),
+            (Some(r#"{ "enabled": true }"#), true),
+            (Some(r#"{ "enabled": false }"#), false),
+            (Some(r#"{ "enabled": "no" }"#), false),
+            (
+                Some(r#"{ "memory": { "auto_capture": false }, "compaction": { "nope": 1 } }"#),
+                false,
+            ),
+            (
+                Some(
+                    r#"{ "$schema": "x", "toast_duration_ms": 1, "memory": { "auto_inject": {} } }"#,
+                ),
+                true,
+            ),
+            (
+                Some(r#"{ "autoCapture": 1, "memory": { "auto_capture": false } }"#),
+                false,
+            ),
+            (Some(r#"{ "transform_mode": "rust" }"#), true),
+            (Some(AT_THE_TOP), false),
+            (Some(IN_MEMORY), false),
+            (Some("[]"), false),
+            (Some("{"), false),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let user_dir = home.path().join("eidnara");
+            let mut open = CaptureConsent::default();
+            let on = r#"{ "memory": { "auto_capture": true } }"#;
+            write_tier(user_dir.clone(), Some(on), 1_000);
+            let says = |consent: &mut CaptureConsent| consent.says(home.path().to_str(), None);
+            assert!(matches!(says(&mut open), CaptureSetting::Yes { .. }));
+
+            std::fs::remove_dir_all(&user_dir).unwrap();
+            write_tier(user_dir, document, 2_000);
+            for consent in [&mut open, &mut CaptureConsent::default()] {
+                let word = says(consent);
+                assert_eq!(
+                    matches!(word, CaptureSetting::Yes { .. }),
+                    holds,
+                    "{document:?}"
+                );
+                let unread = matches!(document, Some("[]" | "{" | AT_THE_TOP | IN_MEMORY));
+                assert_eq!(
+                    word == CaptureSetting::No {
+                        in_jsonc: true,
+                        unread
+                    },
+                    !holds,
+                    "{document:?}: {word:?}"
+                );
+            }
+        }
+    }
+
+    /// The plugins admit a file with a key that they have removed, so capture goes on for it.
+    #[test]
+    fn the_removed_keys_are_those_that_the_plugins_drop() {
+        let keys: Vec<String> = serde_json::from_str(include_str!(
+            "../../../packages/opencode-plugin/src/config/__fixtures__/removed-keys.json"
+        ))
+        .unwrap();
+        assert_eq!(keys, REMOVED_KEYS);
+    }
+
+    /// A look finds the models that the user's file names now, whatever it named when the session was opened. A file that
+    /// is wrong over another key still names them. The one that is named to read statements alone may do nothing else.
+    #[test]
+    fn the_models_of_capture_are_those_the_users_file_names_now() {
+        let chain = r#""history_summarizer": { "model": "one/a", "fallback_models": ["two/b"] }"#;
+        let reading = |on| {
+            format!(
+                r#"{{ {chain}, "memory": {{ "statement_reading": {{ "enabled": {on}, "model": "three/c" }} }} }}"#
+            )
+        };
+        for (document, chained, reads) in [
+            (None, false, false),
+            (Some("{}".to_owned()), false, false),
+            (Some(format!("{{ {chain} }}")), true, false),
+            (
+                Some(format!(r#"{{ {chain}, "compaction": {{ "nope": 1 }} }}"#)),
+                true,
+                false,
+            ),
+            (Some(reading(true)), true, true),
+            (Some(reading(false)), true, false),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let user_dir = home.path().join("eidnara");
+            let named =
+                |consent: &mut CaptureConsent| match consent.says(home.path().to_str(), None) {
+                    CaptureSetting::Yes { models, .. } => models,
+                    setting => panic!("{document:?}: {setting:?}"),
+                };
+            let mut open = CaptureConsent::default();
+            let ahead = r#"{ "history_summarizer": { "model": "gone/z" } }"#;
+            write_tier(user_dir.clone(), Some(ahead), 1_000);
+            assert!(named(&mut open).permits("gone/z"));
+
+            std::fs::remove_dir_all(&user_dir).unwrap();
+            write_tier(user_dir, document.as_deref(), 2_000);
+            for consent in [&mut open, &mut CaptureConsent::default()] {
+                let now = named(consent);
+                let may = |model: &str| (now.permits(model), now.permits_reading(model));
+                let models = ["one/a", "two/b", "three/c", "gone/z"].map(may);
+                let of_chain = (chained, chained);
+                let expected = [of_chain, of_chain, (false, reads), (false, false)];
+                assert_eq!(models, expected, "{document:?}: {now:?}");
+            }
+        }
+    }
+
+    /// An `eidnara.json` that says yes stands beside an `eidnara.jsonc` that no look reaches, or that is a link to nothing. The user's no can be in that one, so there is no yes until it is gone.
+    #[test]
+    fn consent_to_capture_is_a_no_beside_an_eidnara_jsonc_that_cannot_be_read() {
+        for target in ["plain/target", "absent"] {
+            let home = tempfile::tempdir().unwrap();
+            let user_dir = home.path().join("eidnara");
+            std::fs::create_dir(&user_dir).unwrap();
+            std::fs::write(user_dir.join("eidnara.json"), "{}").unwrap();
+            std::fs::write(user_dir.join("plain"), "").unwrap();
+            let mut consent = CaptureConsent::default();
+            let mut says = || consent.says(home.path().to_str(), None);
+            assert!(matches!(says(), CaptureSetting::Yes { .. }), "{target}");
+
+            let jsonc = user_dir.join("eidnara.jsonc");
+            std::os::unix::fs::symlink(user_dir.join(target), &jsonc).unwrap();
+            let word = says();
+            assert!(
+                word == CaptureSetting::No {
+                    in_jsonc: true,
+                    unread: true
+                },
+                "{target}: {word:?}"
+            );
+            std::fs::remove_file(&jsonc).unwrap();
+            assert!(matches!(says(), CaptureSetting::Yes { .. }), "{target}");
+        }
+    }
+
+    /// The time of a yes is that of the last change of what says it, however much later it is asked: of the file, or of a
+    /// link on the way to it. The document that is read stays the same in each case but the first and the last. Another
+    /// file that comes or goes beside it is no change of it, and neither is a directory that takes the place of another
+    /// or a file that is gone: nobody knows when that was.
+    #[test]
+    fn consent_to_capture_dates_from_the_last_change_on_the_way_to_the_users_file() {
+        use std::os::unix::fs::symlink;
+        type Change = fn(&Path, &Path);
+        let changes: [(&str, bool, Change); 8] = [
+            ("edit", true, |at, _| {
+                fs::write(at.join("eidnara.jsonc"), "{ }").unwrap()
+            }),
+            ("touch", true, |at, _| {
+                let file = fs::File::open(at.join("eidnara.jsonc")).unwrap();
+                file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+            }),
+            ("rename", true, |at, other| {
+                fs::rename(other.join("eidnara.jsonc"), at.join("eidnara.jsonc")).unwrap();
+            }),
+            ("link to the file", true, |at, other| {
+                fs::remove_file(at.join("eidnara.jsonc")).unwrap();
+                symlink(other.join("eidnara.jsonc"), at.join("eidnara.jsonc")).unwrap();
+            }),
+            ("link to the directory", true, |at, other| {
+                fs::rename(at, at.with_extension("away")).unwrap();
+                symlink(other, at).unwrap();
+            }),
+            ("another file beside it", false, |at, _| {
+                fs::write(at.join("notes.txt"), "").unwrap()
+            }),
+            ("another directory", false, |at, other| {
+                fs::rename(at, at.with_extension("away")).unwrap();
+                fs::rename(other, at).unwrap();
+            }),
+            ("no file", false, |at, _| {
+                fs::remove_file(at.join("eidnara.jsonc")).unwrap()
+            }),
+        ];
+        for (name, is_dated, change) in changes {
+            let home = tempfile::tempdir().unwrap();
+            let (at, other) = (home.path().join("eidnara"), home.path().join("other"));
+            for directory in [&at, &other] {
+                fs::create_dir(directory).unwrap();
+                fs::write(directory.join("eidnara.jsonc"), "{}").unwrap();
+            }
+            let mut consent = CaptureConsent::default();
+            let mut changed = || match consent.says(home.path().to_str(), None) {
+                CaptureSetting::Yes { changed, .. } => changed.stamped_ms,
+                setting => panic!("{name}: {setting:?}"),
+            };
+            // The kernel stamps from a clock that can stand some milliseconds behind.
+            let a_moment = || std::thread::sleep(Duration::from_millis(60));
+            a_moment();
+            let ahead = crate::now_ms();
+            let first = changed();
+            assert!(first < ahead, "{name}: {first} {ahead}");
+            assert_eq!(changed(), first, "{name}");
+
+            change(&at, &other);
+            let behind = crate::now_ms();
+            a_moment();
+            let second = changed();
+            let is_new = (ahead - STAMPED_BEHIND_MS..=behind).contains(&second);
+            assert_eq!(is_new, is_dated, "{name}: {ahead} {second} {behind}");
+            assert_eq!(changed(), second, "{name}");
+        }
+    }
+
+    /// A file system that keeps whole seconds alone cuts the rest off, so the change can have come up to a second later.
+    #[test]
+    fn a_change_is_over_a_moment_behind_its_stamp_and_a_second_behind_one_of_whole_seconds() {
+        for (ctime, stamped_ms, over_by_ms) in
+            [((7, 250_900_000), 7_250, 7_270), ((7, 0), 7_000, 8_020)]
+        {
+            let changed = Changed::at(ctime);
+            assert_eq!(
+                (changed.stamped_ms, changed.over_by_ms),
+                (stamped_ms, over_by_ms)
+            );
+        }
+        let (fine, whole) = (Changed::at((7, 500_000_000)), Changed::at((7, 0)));
+        let latest = Changed {
+            stamped_ms: 7_500,
+            over_by_ms: 8_020,
+        };
+        assert_eq!(fine.max(whole), latest);
+    }
+
+    /// With no place for a file there was never another answer than the yes of the defaults.
+    #[test]
+    fn consent_to_capture_without_a_home_never_changed() {
+        let says = CaptureConsent::default().says(None, None);
+        assert!(
+            matches!(&says, CaptureSetting::Yes { changed, .. } if *changed == Changed::NEVER),
+            "{says:?}"
+        );
     }
 
     /// A project's file that is a link is not followed, so its opt-out is not read either.
