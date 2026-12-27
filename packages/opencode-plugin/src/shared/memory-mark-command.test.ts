@@ -153,6 +153,9 @@ describe("parseMemoryMarkArgs", () => {
             );
             expect(lines).toEqual([expect.stringContaining(effect)]);
         }
+        expect(MEMORY_MARK_USAGE).toContain(
+            "\nFor a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list and to search without a question, but not into the block.\n",
+        );
     });
 });
 

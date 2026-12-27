@@ -65,6 +65,7 @@ export const MEMORY_MARK_USAGE = [
     `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
     `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that no model has read for memory yet.`,
     ...DISPOSITION_EVENTS.map((event) => `${event}: ${MARK_MEANINGS[event]}`),
+    "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list and to search without a question, but not into the block.",
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,
     `${MEMORY_MARK_EVIDENCE_FLAG} names a live evidence id of this project; ${MEMORY_MARK_PATH_FLAG} names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.`,
     "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the daemon has memory off for this project), class_over_declared, operation_key_reused.",
@@ -148,6 +149,7 @@ export function parseMemoryMarkArgs(raw: string): ParsedMemoryMarkArgs {
         .trim()
         .split(/\s+/)
         .filter((word) => word.length > 0);
+    // Only the first word asks for help: `mark_stale help` marks the object `help`.
     if (words[0]?.toLowerCase() === "help") {
         return { ok: false, message: MEMORY_MARK_USAGE, help: true };
     }
