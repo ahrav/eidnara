@@ -1,6 +1,7 @@
 import { parse } from "node:path";
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import { bedrockEndpointReport, NOT_SHOWN } from "@eidnara/opencode/shared/bedrock";
+import { captureQueueLines } from "@eidnara/opencode/shared/capture-queue";
 import {
     createManagedLifecyclePolicy,
     type DaemonReason,
@@ -360,6 +361,9 @@ export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): st
             );
         }
         if (result.open_files !== undefined) lines.push(openFilesText(result.open_files));
+        if (result.memory_capture !== undefined) {
+            lines.push(...captureQueueLines(result.memory_capture));
+        }
         // Unobserved kernel readiness renders as `unknown` so the line is never omitted.
         const kernel = result.readiness.kernel;
         lines.push(

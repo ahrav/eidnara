@@ -288,6 +288,35 @@ describe("daemon command contract", () => {
         expect(renderDaemonHuman(result("doctor", { readiness }))).not.toContain("files at once");
     });
 
+    test("human output tells the capture queue by state, and what left it since the daemon started", () => {
+        const readiness = { transport: { state: "ready" as const, reason: "healthy" as const } };
+        const rendered = renderDaemonHuman(
+            result("status", {
+                readiness,
+                memory_capture: {
+                    waiting: 3,
+                    leased: 1,
+                    retrying: 2,
+                    paused: 1,
+                    prepared: 0,
+                    oldest_pending_age_ms: 93_600_000,
+                    next_pause_end_in_ms: 1_767_000,
+                    stored: 12,
+                    given_up: 1,
+                    ended: 0,
+                    refused: 16,
+                },
+            }),
+        ).split("\n");
+        expect(rendered).toContain(
+            "Capture queue: waiting 3, leased 1, retrying 2, paused 1 (next pause ends in 29 min), prepared 0; oldest 26 h",
+        );
+        expect(rendered).toContain(
+            "Capture since the daemon started: stored 12, given up 1, ended with their session 0, offers refused by a full queue 16",
+        );
+        expect(renderDaemonHuman(result("status", { readiness }))).not.toContain("Capture");
+    });
+
     test("human output always renders a kernel readiness line", () => {
         const withoutKernel = renderDaemonHuman(
             result("status", {
