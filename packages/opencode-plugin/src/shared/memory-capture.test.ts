@@ -1,18 +1,29 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { shownFilePath } from "../config/schema/eidnara";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     captureFragments,
+    captureStatusText,
     createMemoryCaptureCheckpoint,
+    givenUpNotice,
     MEMORY_EXTRACTION_WAITS_NOTICE,
+    MEMORY_EXTRACTION_WAITS_STATUS,
     markOpenCodeCommandParts,
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryStatusText,
+    noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     piCaptureMessages,
+    piUserOffer,
+    tellingOfUnreadConfiguration,
+    WAITING_MESSAGES_EXPIRE,
 } from "./memory-capture";
 
 const message: CaptureMessage = {
@@ -33,10 +44,113 @@ describe("memory auto-capture gate", () => {
     });
 });
 
+describe("a configuration file that the daemon cannot read", () => {
+    const unread = { state: "disabled", unread: true };
+    const request = {
+        sessionId: "session",
+        projectRoot: "/project",
+        method: "memory.capture",
+        body: {},
+    } as const;
+    /** How many notices were shown behind each of `answers`, what they said, and which of the tries was a first one.
+     * `tries` says what comes of the first of them. */
+    async function told(
+        answers: unknown[],
+        connectionFile?: string,
+        tries: (() => boolean | Promise<boolean>)[] = [],
+    ) {
+        const shown: string[] = [];
+        const firsts: boolean[] = [];
+        const queue = [...answers];
+        const client = tellingOfUnreadConfiguration(
+            { call: async () => queue.shift() },
+            connectionFile,
+            async (notice, isFirst) => {
+                firsts.push(isFirst);
+                const isShown = (await tries.shift()?.()) ?? true;
+                if (isShown) shown.push(notice);
+                return isShown;
+            },
+        );
+        const counts: number[] = [];
+        for (const answer of answers) {
+            expect(await client.call(request)).toBe(answer);
+            await Bun.sleep(0);
+            counts.push(shown.length);
+        }
+        return { counts, shown, firsts };
+    }
+
+    it("is told once, and once more where the file was read in between", async () => {
+        const { counts, shown } = await told([
+            { state: "disabled" },
+            unread,
+            unread,
+            { state: "pending" },
+            unread,
+            { state: "accepted" },
+            unread,
+            { state: "disabled" },
+            unread,
+        ]);
+        // The last `disabled` does not say that the file was read.
+        expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
+        expect(shown[0]).toContain("Run `eidnara doctor`");
+    });
+
+    it("names the likely file, and says where another one can be", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(tmpdir(), "a\u0007b");
+        try {
+            const { shown } = await told([unread]);
+            const file = shownFilePath(join(tmpdir(), "a\u0007b", "eidnara", "eidnara.jsonc"));
+            expect(file).not.toContain("\u0007");
+            expect(shown[0]).toContain(`your configuration file (most likely ${file})`);
+            expect(shown[0]).toContain("another `XDG_CONFIG_HOME` or `HOME`");
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+        }
+    });
+
+    it("is told behind the next answer where nobody was shown it, and is another daemon's own", async () => {
+        const gone = () => {
+            throw new Error("the interface is gone");
+        };
+        const answers = [unread, unread, unread, unread];
+        const { counts, shown, firsts } = await told(answers, "/run/host.json", [
+            gone,
+            () => false,
+        ]);
+        expect(counts).toEqual([0, 0, 1, 1]);
+        expect(firsts).toEqual([true, false, false]);
+        expect(shown[0]).toContain("of the daemon that `host.connection_file` names");
+        expect(shown[0]).toContain("`HOME` of that daemon");
+        expect(shown[0]).not.toContain("your configuration file");
+    });
+
+    it("is not told twice at a time, and an answer to an earlier one takes nothing from a later one", async () => {
+        const slow = Promise.withResolvers<boolean>();
+        const answers = [unread, unread, { state: "ready" }, unread, unread];
+        const settling = told(answers, undefined, [() => slow.promise]);
+        const { counts, firsts } = await settling;
+        expect(counts).toEqual([0, 0, 0, 1, 1]);
+        slow.resolve(false);
+        await Bun.sleep(0);
+        expect(firsts).toEqual([true, true]);
+    });
+});
+
 describe("memory extraction notice", () => {
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain("summarizer model");
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(" run: eidnara setup");
+        for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, MEMORY_EXTRACTION_WAITS_STATUS]) {
+            expect(text).toStartWith("Memory extraction waits for a summarizer model. ");
+            expect(text).toEndWith(" run: eidnara setup");
+        }
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
+        expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
+        // A footer shows one line of 80 columns or so.
+        expect(MEMORY_EXTRACTION_WAITS_STATUS.length).toBeLessThan(90);
         for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
             expect(memoryExtractionNotice({ history_summarizer })).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -54,6 +168,150 @@ describe("memory extraction notice", () => {
         }
         expect(memoryExtractionNotice({ memory: { enabled: false } })).toBeUndefined();
         expect(memoryExtractionNotice({ memory: { auto_capture: false } })).toBeUndefined();
+    });
+});
+
+describe("the notice of text that no model reads", () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const SHOWN = Symbol.for("eidnara.unread-notice-shown");
+    const kept = globalThis as Record<symbol, unknown>;
+    beforeEach(() => {
+        delete kept[SHOWN];
+    });
+    afterEach(() => {
+        delete kept[SHOWN];
+    });
+
+    it("comes once in a process, from the fourth day on, and names both ways out", () => {
+        const notices: string[] = [];
+        const show = (notice: string) => notices.push(notice) > 0;
+        noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS + 60_000 }, show);
+        expect(notices).toEqual([]);
+        noticeUnreadText({ oldestAtMs: Date.now() - 5 * DAY_MS }, show);
+        noticeUnreadText({ oldestAtMs: Date.now() - 6 * DAY_MS }, show);
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toContain(
+            "The oldest message has waited 5 days; after seven it is not kept.",
+        );
+        expect(notices[0]).toContain("set memory.auto_capture to false in eidnara.jsonc");
+        expect(notices[0]).toEndWith(" run: eidnara setup");
+    });
+
+    it("names the model that gives no answer, and the way to another one", () => {
+        const notices: string[] = [];
+        noticeUnreadText(
+            { oldestAtMs: Date.now() - 5 * DAY_MS, model: "openai/gpt-6" },
+            (notice) => notices.push(notice) > 0,
+        );
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toStartWith(
+            "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days; after seven it is not kept. ",
+        );
+        expect(notices[0]).not.toContain("no model is set");
+        expect(notices[0]).toEndWith("To set another one, run: eidnara setup");
+    });
+
+    it("comes again where the user could not see it", () => {
+        let asked = 0;
+        const unseen = () => {
+            asked += 1;
+            return false;
+        };
+        noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, unseen);
+        noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, unseen);
+        expect(asked).toBe(2);
+    });
+
+    it("waits for the answer whether it was shown, and comes again behind a no or an error", async () => {
+        const answers = [() => false, () => Promise.reject(new Error("no terminal")), () => true];
+        let asked = 0;
+        const show = async () => (answers[asked++] ?? (() => true))();
+        for (const count of [1, 2, 3, 3]) {
+            noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, show);
+            // Another pass comes ahead of the answer.
+            noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, show);
+            await Bun.sleep(0);
+            expect(asked).toBe(count);
+        }
+    });
+});
+
+describe("what is told of messages that were given up", () => {
+    it("names those that waited for their own session, and no others", () => {
+        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 1)];
+        const why =
+            " own session, since another one that asked shows a key that Eidnara's daemon was started without. ";
+        expect(plain).not.toContain("own session");
+        expect(named).toContain(`1 of 2 waited for its${why}`);
+        expect(named.replace(`1 of 2 waited for its${why}`, "")).toBe(plain);
+        expect(givenUpNotice(3, 2)).toContain(`2 of 3 waited for their${why}`);
+    });
+});
+
+describe("what a status says of memory", () => {
+    it("counts what waits and since when, ahead of a notice, and says nothing of an empty queue", () => {
+        const oldest = Date.UTC(2026, 11, 23, 12, 5);
+        const status = (count: unknown, oldest_at_ms: unknown = oldest) => ({
+            waiting_messages: { count, oldest_at_ms },
+        });
+        const waiting = memoryStatusText(status(3), undefined);
+        expect(waiting).toStartWith("3 messages wait to be read for memory, the oldest since ");
+        expect(waiting).toContain("2026");
+        expect(waiting).toEndWith(". A long one counts as several.");
+        const one = memoryStatusText(status(1), undefined);
+        expect(one).toStartWith("1 message waits to be read");
+        expect(one).toEndWith(". It can be a part of a longer one.");
+        expect(memoryStatusText(status(3), "A notice, run: this")).toBe(
+            `${waiting} A notice, run: this`,
+        );
+        const others = (in_other_sessions: unknown) =>
+            memoryStatusText(
+                { waiting_messages: { count: 3, oldest_at_ms: oldest, in_other_sessions } },
+                undefined,
+            );
+        expect(others(2)).toBe(
+            `${waiting} 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without.`,
+        );
+        expect(others(1)).toContain(" 1 of 3 waits for its own session, since this one ");
+        for (const none of [undefined, 0, "2"]) expect(others(none)).toBe(waiting as string);
+        for (const other of [undefined, {}, status(0), status("3"), status(3, null)])
+            expect(memoryStatusText(other, "A notice")).toBe("A notice");
+        expect(memoryStatusText({}, undefined)).toBeUndefined();
+    });
+
+    it("names the way to drop what waits while capture is off, and no missing model", () => {
+        const oldest = Date.UTC(2026, 11, 24, 9);
+        const status = (count: number, capture: unknown, others = {}) => ({
+            waiting_messages: { count, oldest_at_ms: oldest, ...others },
+            capture,
+        });
+        const since = new Date(oldest).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        // The usual case: nothing waits, and nothing else tells the user that their no was heard.
+        expect(memoryStatusText({ capture: "off" }, "A notice, run: this")).toBe(off);
+        expect(memoryStatusText(status(2, "off"), "A notice, run: this")).toBe(
+            `${off} 2 earlier messages are still stored for it, the oldest since ${since}. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting`,
+        );
+        expect(memoryStatusText(status(3, "off", { in_other_sessions: 2 }), undefined)).toContain(
+            `the oldest since ${since}. A long one counts as several. 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without. This session gives them to no model for it`,
+        );
+        expect(memoryStatusText(status(1, "off"), undefined)).toContain(
+            `1 earlier message is still stored for it, the oldest since ${since}. It can be a part of a longer one. This session gives it to no model`,
+        );
+        expect(memoryStatusText(status(2, "on"), undefined)).toContain("2 messages wait");
+    });
+
+    it("calls capture on only where the daemon says so and this process hands in what is said", () => {
+        expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
+        expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
+        for (const capture of ["off", undefined, true])
+            expect(captureStatusText({ capture }, true)).toBeUndefined();
+        for (const capture of ["on", "unanswered"])
+            expect(captureStatusText({ capture }, false)).toBeUndefined();
     });
 });
 
@@ -310,7 +568,7 @@ describe("capture native source adapters", () => {
         };
         const summary = { ...answer, info: { ...answer.info, id: "s", summary: true } };
         expect([...openCodeCaptureMessages([summary, answer])]).toEqual([
-            { id: "a", role: "assistant", text: "A decision" },
+            { id: "a", role: "assistant", text: "A decision", created_at_ms: 1 },
         ]);
     });
 
@@ -407,6 +665,100 @@ describe("capture native source adapters", () => {
         expect(CAPTURE_MAX_AGE_MS).toBe(48 * 60 * 60 * 1000);
     });
 
+    it("dates each message by its start, and leaves a time that the daemon refuses out", () => {
+        const at = Date.parse("2026-09-20T12:00:00.000Z");
+        const pi = (timestamp: unknown, message: Record<string, unknown> = {}) =>
+            [
+                ...piCaptureMessages([
+                    {
+                        type: "message",
+                        id: "m",
+                        timestamp,
+                        message: { role: "assistant", content: "Done.", ...message },
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        // Pi writes the entry of an answer at its end, and its message holds the start.
+        expect(pi(new Date(at + 60_000).toISOString(), { timestamp: at })).toEqual([at]);
+        expect(pi(new Date(at).toISOString())).toEqual([at]);
+        const openCode = (time: Record<string, unknown>) =>
+            [
+                ...openCodeCaptureMessages([
+                    {
+                        info: { id: "m", role: "assistant", time },
+                        parts: [{ type: "text", text: "Done." }],
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        expect(openCode({ created: at, completed: at + 60_000 })).toEqual([at]);
+        for (const refused of [-1, 1.5, 2 ** 53, "soon", null]) {
+            expect(pi(undefined, { timestamp: refused }), String(refused)).toEqual([undefined]);
+            expect(openCode({ created: refused, completed: at })).toEqual([undefined]);
+        }
+        const large = { ...message, text: "abc\n".repeat(20_000), created_at_ms: at };
+        const dates = [...captureFragments(large)].map((fragment) => fragment.created_at_ms);
+        expect(dates.length).toBeGreaterThan(1);
+        expect(new Set(dates)).toEqual(new Set([at]));
+    });
+
+    it("dates a message of more parts than a call takes arguments", () => {
+        const part = (at: number) => ({
+            type: "text",
+            text: "",
+            metadata: { "eidnara-typed-at": at },
+        });
+        const parts = new Array(1_200_000).fill(part(4_000));
+        parts.push(part(0), { type: "text", text: "Go." });
+        const info = (id: string) => ({ id, role: "user", time: { created: 5_000 } });
+        const next = { info: info("next"), parts: [{ type: "text", text: "And test." }] };
+        const offered = [...openCodeCaptureMessages([{ info: info("m"), parts }, next])];
+        expect(offered.map((message) => message.created_at_ms)).toEqual([0, 5_000]);
+
+        const records = new Array(1_200_000).fill({ text: "Go.", at: 4_000 });
+        records.push({ text: "Go.", at: 0 });
+        expect(piUserOffer("Go.", undefined, records)).toEqual({ text: "Go.", at: 0 });
+    });
+
+    it("dates what /eidnara-aug sent by the time at which it was typed", () => {
+        const made = 5_000;
+        const openCode = (at: unknown, role = "user") =>
+            [
+                ...openCodeCaptureMessages([
+                    {
+                        info: { id: "m", role, time: { created: made, completed: made } },
+                        parts: [
+                            { type: "text", text: "Go.", metadata: { "eidnara-typed-at": at } },
+                        ],
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        const pi = (at: unknown, paired?: number) =>
+            [
+                ...piCaptureMessages(
+                    [
+                        {
+                            type: "message",
+                            id: "m",
+                            message: { role: "user", content: "Go.", timestamp: made },
+                        },
+                        {
+                            type: "custom",
+                            customType: "eidnara-typed",
+                            data: { entry: "m", text: "Go.", at },
+                        },
+                    ],
+                    paired === undefined ? {} : { typed: () => ({ text: "Go.", at: paired }) },
+                ),
+            ].map((message) => message.created_at_ms);
+        expect([openCode(4_000), pi(4_000), pi(undefined, 4_000), pi(4_500, 4_000)]).toEqual(
+            Array.from({ length: 4 }, () => [4_000]),
+        );
+        // A later time, and a value that is no time, leave the message its own.
+        for (const other of [6_000, -1, 1.5, "4000", null, undefined])
+            expect([openCode(other), pi(other)], String(other)).toEqual([[made], [made]]);
+        expect(openCode(4_000, "assistant")).toEqual([made]);
+    });
+
     it("offers a Pi user entry's pairing, else its record, else its stored text", () => {
         const user = (id: string) => ({
             type: "message",
@@ -449,7 +801,11 @@ describe("capture native source adapters", () => {
             },
         ];
         const typed = (id: string) =>
-            id === "paired-none" ? null : id === "paired-text" ? "/release v3" : undefined;
+            id === "paired-none"
+                ? { text: null }
+                : id === "paired-text"
+                  ? { text: "/release v3" }
+                  : undefined;
         expect([...piCaptureMessages(entries, { typed })]).toEqual([
             { id: "paired-text", role: "user", text: "/release v3" },
             { id: "recorded", role: "user", text: "/release v2" },

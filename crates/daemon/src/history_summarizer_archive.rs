@@ -973,7 +973,6 @@ mod tests {
                 &PendingPublication {
                     validated_json: "{}".to_string(),
                     aliases_json: "{}".to_string(),
-                    chunk_transcript: "U: retained".to_string(),
                     boundary_dates: BTreeMap::new(),
                     publication_floor_ordinal: 41,
                     collect_user_memory_candidates: false,

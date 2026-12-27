@@ -205,6 +205,20 @@ describe("loadPluginConfig — removed configuration keys", () => {
     });
 });
 
+describe("loadPluginConfigDetailed: the home directory", () => {
+    it.each([
+        ["{}", "{}", false],
+        ['{ "allow_home_project": true }', "{}", false],
+        ['{ "allow_home_project": "false" }', "{}", false],
+        ['{ "allow_home_project": false', "{}", false],
+        ["{}", '{ "allow_home_project": false }', false],
+        ['{ "allow_home_project": false, } // no memory at home', "{}", true],
+    ])("reads of a user's file %s and a project's %s whether the user declines it: %p", (user, project, isDeclined) => {
+        const loaded = loadDetailedWithUserAndProjectConfig(user, project);
+        expect(loaded.isHomeDeclined).toBe(isDeclined);
+    });
+});
+
 describe("loadPluginConfig — secret redaction", () => {
     it("does NOT leak resolved env values through Zod validation warnings", () => {
         const secret = "sk-live-CARDINAL-SIN-IF-THIS-APPEARS-IN-LOGS";
@@ -941,6 +955,34 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
+    it("a link without a target is no missing file, at the file and at the directory above it, as in the daemon", () => {
+        withTierDir((dir) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const user = join(dir, "eidnara.json");
+            fs.symlinkSync("gone", user);
+            const above = join(dir, ".eidnara");
+            fs.symlinkSync("unmounted", above);
+            const project = join(above, "eidnara.jsonc");
+            expect(findTierFile(join(dir, "eidnara"))).toBe(user);
+            expect(findTierFile(join(above, "eidnara"))).toBe(project);
+            for (const [path, admission] of [
+                [user, loadUserTierConfigDetailed(user).admission],
+                [project, loadProjectTierAdmission(dir)],
+            ] as const) {
+                expect(admission.status === "unresolved" && admission.reason).toStartWith(
+                    `${path}: failed to read config: ENOENT`,
+                );
+            }
+
+            // Behind the mount each file counts by what it holds, and an empty directory holds none.
+            writeFileSync(join(dir, "gone"), "{}");
+            fs.mkdirSync(join(dir, "unmounted"));
+            expect(loadUserTierConfigDetailed(user).admission).toEqual({ status: "admitted" });
+            expect(findTierFile(join(above, "eidnara"))).toBeUndefined();
+            expect(loadProjectTierAdmission(dir)).toEqual({ status: "admitted" });
+        });
+    });
+
     it("a project's link whose target cannot be looked up is chosen and refused, as in the daemon", () => {
         withTierDir((dir) => {
             const base = join(dir, ".eidnara", "eidnara");
@@ -948,17 +990,19 @@ describe("tier readers name the refused file and key path", () => {
             fs.mkdirSync(join(dir, ".eidnara"));
             // A link that names itself fails the look for root as well.
             fs.symlinkSync("eidnara.json", `${base}.json`);
-            for (const beside of [undefined, "gone"]) {
+            for (const [beside, chosen, fault] of [
+                [undefined, `${base}.json`, "ELOOP"],
+                ["gone", `${base}.jsonc`, "ENOENT"],
+                ["eidnara.jsonc", `${base}.jsonc`, "ELOOP"],
+            ] as const) {
+                fs.rmSync(`${base}.jsonc`, { force: true });
                 if (beside !== undefined) fs.symlinkSync(beside, `${base}.jsonc`);
-                expect(findTierFile(base)).toBe(`${base}.json`);
+                expect(findTierFile(base)).toBe(chosen);
                 const refused = loadProjectTierAdmission(dir);
                 expect(refused.status === "unresolved" && refused.reason).toStartWith(
-                    `${base}.json: failed to read config: ELOOP`,
+                    `${chosen}: failed to read config: ${fault}`,
                 );
             }
-            fs.rmSync(`${base}.jsonc`);
-            fs.symlinkSync("eidnara.jsonc", `${base}.jsonc`);
-            expect(findTierFile(base)).toBe(`${base}.jsonc`);
         });
     });
 });

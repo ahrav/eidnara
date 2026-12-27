@@ -2,17 +2,17 @@
 //! `kernel.read` of the explicit-search surface and a chain lookup through `kernel.chain`, and nothing else; and
 //! [`Wire`], the seam over the internal client.
 //!
-//! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
-//! contract reaches, sends its commit through a [`Route`] of its own: one of [`Wire`], or in the seeding mode one
-//! of a client whose single discovery the mode's latch checks.
+//! The serving path reaches the daemon through the seam alone. The seeding function and an operator's erase, which no
+//! request of the contract reaches, each send their commit through a [`Route`] of their own: one of [`Wire`], or in the
+//! seeding mode one of a client whose single discovery the mode's latch checks.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use host_runtime::{
-    Client, ClientRoute, ConnectionInfo, RequestOptions, RouteIdentity, RouteTarget, SendOutcome,
-    TargetKind,
+    CLIENT_ROUTE_OPEN_TIMEOUT, Client, ClientRoute, ConnectionInfo, RequestOptions, RouteIdentity,
+    RouteTarget, SendOutcome, TargetKind, is_own_wire,
 };
 use portable_contract::Refusal;
 use serde::Serialize;
@@ -30,17 +30,16 @@ pub const HARNESS: &str = "cli";
 /// The surface every page of a scan reads: the one the plugins' explicit search reads.
 const SURFACE: &str = "explicit_search";
 
+/// The daemon's refusal of a request whose members or values it does not take.
+const INVALID_PARAMS: &str = "host.invalid_params";
+
 /// The host's error codes of a request that took no effect: two that the wire defines as answered before any
 /// dispatch, and the daemon's refusal of a `kernel.commit` it does not take, such as one over its cap of 1 MiB, which
 /// it answers ahead of the write.
-const NOT_DISPATCHED: [&str; 3] = [
-    "host.server_busy",
-    "host.unknown_channel",
-    "host.invalid_params",
-];
+const NOT_DISPATCHED: [&str; 3] = ["host.server_busy", "host.unknown_channel", INVALID_PARAMS];
 
 /// The route could not be opened. Each failed attempt is judged alone: a connect by the internal client's failure
-/// code, and a route's open by its failure alone.
+/// code, and a route's open by its failure and by what the daemon's `host.status` says of its build ahead of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unreachable {
     /// The connect failed with `setup_failed`, which the internal client makes behind the daemon's authentication:
@@ -56,7 +55,7 @@ pub enum Unreachable {
 }
 
 /// Why an attempt ended [`Unreachable::Down`], as the gateway's log names it behind `daemon_unreachable`: the step that
-/// failed. Each but the last two is the internal client's code of that name.
+/// failed. Each but the last three is the internal client's code of that name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Cause {
@@ -77,8 +76,11 @@ pub enum Cause {
     ConnectionRetired,
     /// The connect failed with a code the gateway does not know.
     ConnectFailed,
-    /// The connect succeeded, and no usable route stood behind it.
+    /// The connect succeeded, and `host.status` or `route.open` failed.
     RouteNotOpened,
+    /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's or with
+    /// none. No route was asked for.
+    AnotherBuild,
 }
 
 /// Why a route's open answered no route: Bind's refusal, and with `daemon_unreachable` the cause of the attempt
@@ -126,13 +128,15 @@ fn connect_failed(code: &str) -> Unreachable {
 }
 
 /// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
-/// needs to know: `Answered` where it stands, `Unanswered` where it ended.
+/// needs to know: `Unanswered` where it ended, and any other where it stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallFailed {
     /// The call failed while the connection to the daemon stands: the daemon or the host answered it with an error,
     /// its time limit passed, or the internal client refused this one call and sent nothing, as it does while its
     /// pending calls, its queued bytes or its writer's queue are at their bound and for a body past its bound.
     Answered,
+    /// The daemon refused the call with `invalid_params`; the connection stands as behind [`Self::Answered`].
+    InvalidParams,
     /// The route or the connection to the daemon ended before the call got an answer.
     Unanswered,
 }
@@ -183,6 +187,8 @@ impl From<Failure> for CallFailed {
         let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
         if ROUTE_ENDED.contains(&code.as_str()) {
             Self::Unanswered
+        } else if code == INVALID_PARAMS {
+            Self::InvalidParams
         } else {
             Self::Answered
         }
@@ -458,7 +464,7 @@ pub(crate) async fn open_with<R>(
 
 impl Route {
     /// The route of `client` at `root` with `session`, on the module `context` with harness `cli`; the client is
-    /// closed where the route does not open.
+    /// closed where the route does not open. A daemon of another build is asked for no route.
     pub(crate) async fn opened(
         client: Client,
         root: &Path,
@@ -478,16 +484,26 @@ impl Route {
             admission_facts: None,
             credential_fingerprints: Default::default(),
         };
-        match client.open_route(target, route_identity).await {
+        let opening = async {
+            let status = (client.host_status().await).map_err(|_| Cause::RouteNotOpened)?;
+            if !is_own_wire(status.wire_digest.as_deref()) {
+                return Err(Cause::AnotherBuild);
+            }
+            let route = client.open_route(target, route_identity).await;
+            route.map_err(|_| Cause::RouteNotOpened)
+        };
+        // One bound for both: the contract's document says how long a host waits for a Bind.
+        let opened = tokio::time::timeout(CLIENT_ROUTE_OPEN_TIMEOUT, opening).await;
+        match opened.unwrap_or(Err(Cause::RouteNotOpened)) {
             Ok(route) => Ok(Self {
                 client,
                 route,
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
             }),
-            Err(_) => {
+            Err(cause) => {
                 let _ = client.close().await;
-                Err(Unreachable::Down(Cause::RouteNotOpened))
+                Err(Unreachable::Down(cause))
             }
         }
     }
@@ -621,6 +637,7 @@ mod tests {
                 daemon_id: Default::default(),
                 pid: 0,
                 daemon_ver: String::new(),
+                wire_digest: None,
             };
             assert_eq!(
                 own_publication(Path::new(connection_file))(&publication),

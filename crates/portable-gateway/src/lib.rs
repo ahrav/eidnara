@@ -1,12 +1,13 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, answers Find and Read over the workspace's memory and Find over the
-//! records its host sends with it, and seeds test memory through the daemon's commit. [`serve`] frames the three as a
-//! process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
-//! ahead, and sheds a line its client gave up.
+//! records its host sends with it, and seeds test memory and erases one memory for an operator through the daemon's
+//! commit. [`serve`] frames the three as a process does, one line in and one line out; [`serve_arrivals`] does the
+//! same over the lines an [`Ingress`] reads ahead, and sheds a line its client gave up. [`serve_tools`] binds once
+//! from its launch and serves Find and Read as two tools of the Model Context Protocol.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own.
-//! [`serve`] and [`serve_arrivals`] send diagnostics to the caller's writer.
+//! [`serve`], [`serve_arrivals`] and [`serve_tools`] send diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.
@@ -73,7 +74,8 @@
 //!
 //! # Runtime and connections
 //!
-//! A Bind or a [`seed`] call that goes on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
+//! What this section says of a [`seed`] call holds for a [`RecordErase::send`] too. A Bind or a [`seed`] call that goes
+//! on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
 //! its first step, which waits under a deadline, so this holds also where no connection file stands and the call
 //! ends in `daemon_unreachable`. A refusal decided before the connection, and closing an unbound
@@ -134,7 +136,7 @@
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
 //! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
-//! escapes; the same holds for every [`seed`] call. The probe speaks for the daemon only where both processes see
+//! escapes; the same holds for every [`seed`] and [`RecordErase::send`] call. The probe speaks for the daemon only where both processes see
 //! one filesystem. The cure for the mapped residual, which a later release may take, is the daemon pinning the
 //! identity it admitted, carried in the route's admission facts.
 
@@ -148,17 +150,19 @@
     clippy::disallowed_methods
 )]
 
+mod erase;
 mod find;
 mod identity;
 mod read;
 mod route;
 mod seed;
 mod serve;
+mod tools;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
@@ -167,6 +171,7 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
+pub use erase::RecordErase;
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
@@ -176,11 +181,13 @@ pub use route::{
     Wire,
 };
 pub use seed::{
-    NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
+    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement,
+    Written, seed,
 };
-pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
+pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
+pub use tools::{ToolLaunch, serve_tools};
 
-use find::Clock;
+use find::{Clock, Met};
 use identity::Identity;
 
 /// The source of the workspace's memory, the one source a build of release 1 serves.
@@ -396,8 +403,9 @@ pub struct Gateway<D: Daemon = Wire> {
     clock: Clock,
     scan_bound: usize,
     binding: Option<Binding<D>>,
-    /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
-    lost: AtomicBool,
+    met: Met,
+    /// The gateway's log has named the daemon's other build, which it does once.
+    named_another_build: bool,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -436,7 +444,8 @@ impl<D: Daemon> Gateway<D> {
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
-            lost: AtomicBool::new(false),
+            met: Met::default(),
+            named_another_build: false,
         }
     }
 
@@ -522,6 +531,9 @@ impl<D: Daemon> Gateway<D> {
         let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
             Ok(opened) => opened,
             Err((refusal, why)) => {
+                if why == Some(Cause::AnotherBuild) {
+                    *self.met.another_build.get_mut() = true;
+                }
                 *cause = why;
                 return refused(refusal, None);
             }
@@ -564,9 +576,22 @@ impl<D: Daemon> Gateway<D> {
             .ok_or(Denied)
     }
 
+    /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.
+    pub(crate) fn take_another_build(&mut self) -> bool {
+        *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
+    }
+
+    /// The instant a request is taken up: on the gateway's clock, and as wall time.
+    pub(crate) fn received(&self) -> Received {
+        Received {
+            at: (self.clock)(),
+            ..Received::now()
+        }
+    }
+
     /// A Find or Read marks the daemon lost when it detects a closed connection.
     pub(crate) fn lost(&self) -> bool {
-        self.lost.load(Ordering::Relaxed)
+        self.met.lost.load(Ordering::Relaxed)
     }
 
     /// Answers a Find received at `received`, checked in the contract's order: a request whose `candidates` the build's
@@ -626,7 +651,7 @@ impl<D: Daemon> Gateway<D> {
         };
         let query = find::Query::new(request, received);
         let ranked = searching(HOST_RECORDS_SOURCE)
-            .map(|_| find::candidates(&query, &self.clock, &self.lost));
+            .map(|_| find::candidates(&query, &self.clock, &self.met));
         let (candidates, mut of_candidates) = match ranked {
             None => (Vec::new(), Coverage::Denied),
             Some(None) => (Vec::new(), Coverage::Unavailable),
@@ -638,7 +663,7 @@ impl<D: Daemon> Gateway<D> {
                     &self.daemon,
                     &binding.route,
                     &self.clock,
-                    &self.lost,
+                    &self.met,
                     &query,
                     &candidates,
                     self.scan_bound,
@@ -717,7 +742,7 @@ impl<D: Daemon> Gateway<D> {
                     &self.daemon,
                     &binding.route,
                     &self.clock,
-                    &self.lost,
+                    &self.met,
                     request,
                     received,
                 )

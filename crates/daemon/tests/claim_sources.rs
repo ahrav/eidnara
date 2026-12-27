@@ -1414,6 +1414,33 @@ fn approval_revocation_retires_descriptors() {
     assert_eq!(corpus.checkpoint(), Some(report.target));
 }
 
+/// An erase of a live decision's text retires its descriptors by its own change, with no retirement beside it.
+#[test]
+fn an_overwritten_text_retires_descriptors() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    corpus.decide(Seed::scoped(
+        "note",
+        MEMORY,
+        "DECISION",
+        1,
+        "The text.",
+        "Its reason.",
+    ));
+    assert_eq!(corpus.materialize().published, 2);
+    let overwritten = corpus.kernel.commit(intent("overwrite:note"), |envelope| {
+        let object_id = "note".to_string();
+        let target = kernel::RemediationTarget::DecisionPayload { object_id };
+        envelope.remediate_text(target, "operator", 1)?;
+        Ok(String::new())
+    });
+    overwritten.unwrap();
+    let report = corpus.materialize();
+    assert_eq!((report.published, report.retired), (0, 2), "{report:?}");
+    assert!(corpus.inventory().is_empty());
+}
+
 /// The kernel accepts a decision object id the source-identity encoding refuses. Such a decision is an exclusion on insert and a no-op on retire; the episode reaches its target both times.
 #[test]
 fn malformed_object_id_is_excluded_on_insert_and_ignored_on_retire() {

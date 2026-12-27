@@ -199,7 +199,7 @@ const ROOTS =
     "⚠ configuration root mismatch: the daemon reads /home/a/.config/eidnara/eidnara.jsonc";
 const RESTART = "and this plugin reads /srv/a/eidnara/eidnara.jsonc; run `eidnara daemon restart`.";
 const EXTRACTION =
-    "Memory extraction waits for a summarizer model. To configure one, run: eidnara setup";
+    "Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. To configure a model, run: eidnara setup";
 /** A session of usual size with every warning, both sections and all rows of the logger. */
 const status = {
     usagePercentage: 14.6,

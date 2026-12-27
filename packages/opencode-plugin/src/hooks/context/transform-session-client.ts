@@ -83,6 +83,8 @@ export interface RustModeModuleClient {
     deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
     closeSession?(sessionId: string): void;
     hasSessionRoute?(sessionId: string): boolean;
+    /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
+    generation?(): number;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
     endBackoff?(): void;
 }
@@ -908,6 +910,11 @@ export interface TransformPassSource {
      * Runs once per attempt, before discovery.
      */
     preflight(): Promise<string>;
+    /**
+     * Called behind each wait of the pass and ahead of what it publishes. It throws {@link PassDeclined} where
+     * what `preflight` found of the session holds no more.
+     */
+    assertCurrent?(): void;
     /** Copies host slots `[start, end)`; `undefined` when a slot cannot be read as plain data. */
     readWindow(start: number, end: number): unknown[] | undefined;
     /** The message id of one window value. */
@@ -996,7 +1003,7 @@ export interface TransformPassSource {
      * absent. It is asked once for a window, and one read of the slots has to do.
      */
     restStart?(index: number): number;
-    /** `false` for a harness that keeps its own array on a failed pass instead of the last applied output. */
+    /** `false` where the harness's own array goes out on a failed pass instead of the last applied output. */
     readonly failOpen?: boolean;
     /**
      * Publishes `values` in the place of the host slots before `end`, and leaves the slots from `end`
@@ -1069,6 +1076,8 @@ export type TransformPassOutcome =
           readonly isWithoutHistory?: true;
           /** What Eidnara adds does not fit the model's window. */
           readonly overLimit?: true;
+          /** The daemon's build does not know the session's stored state, and refused the pass for it. */
+          readonly sessionStateUnsupported?: true;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
            * known to have a summary, and nothing else was said of it.
@@ -1543,6 +1552,7 @@ export function createTransformSessionClient(
         const assertCurrentPass = (): void => {
             if (states.get(sessionId) !== state) throw new PassDeclined(sessionId, "cleared");
             if (lease.signal.aborted) throw new PassDeclined(sessionId, "superseded");
+            source.assertCurrent?.();
             // The time is read as well, since a timer does not fire within a long synchronous step.
             const isOver = signal.aborted || performance.now() >= (waitsUntil ?? Infinity);
             if (isOver && !isLate) throw endOfWait();
@@ -2967,6 +2977,9 @@ export function createTransformSessionClient(
                 deliveries.attempted.size === 0
                     ? { overLimit: true as const }
                     : {}),
+                ...(isHostCallError(error) && error.code === "session_state_unsupported"
+                    ? { sessionStateUnsupported: true as const }
+                    : {}),
             };
             // What goes out now is the harness's own array. Where the model may not take that, the request waits for a
             // daemon that can still answer, in a session that Eidnara folds. A request that waited for a summary goes out,
@@ -3028,6 +3041,7 @@ export function createTransformSessionClient(
                 const isQuiet =
                     !isTooLong &&
                     !deliveries.outcome.overLimit &&
+                    !deliveries.outcome.sessionStateUnsupported &&
                     !hasBegun &&
                     !state.hasWaitedInVain;
                 const isMissing = lacksSummary(Boolean(state.boundary) || isUnreadable);

@@ -607,7 +607,6 @@ async fn a_stalled_summarizer_archives_the_window_to_half_the_cap_through_the_ne
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 14,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 0,

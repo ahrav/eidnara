@@ -36,7 +36,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::io::{Cursor, Error, ErrorKind, Read, Write};
+use std::io::{Error, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, Mutex,
@@ -471,14 +471,8 @@ fn parse_compile_option_int(text: &str) -> Option<i64> {
 const NO_ROW: i64 = -1;
 /// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`.
 pub const MAX_DURABLE_TEXT_BYTES: usize = 512 * 1024;
-const MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES: usize = 256 * 1024;
-/// Cap decompression so a small compressed row cannot allocate an unbounded transcript.
-const MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES: usize = 512 * 1024;
-const CHUNK_TRANSCRIPT_TRUNCATION_MARKER: &str =
-    "\n[truncated: transcript exceeded the inflated-byte limit]";
-/// `evict_chunk_transcripts_tx` deletes a session's oldest transcripts until their compressed
-/// total is at most this many bytes.
-pub const MAX_SESSION_TRANSCRIPT_COMPRESSED_BYTES: i64 = 8 * 1024 * 1024;
+/// How many of the texts that an earlier release stored beside its summaries [`MemoryStore::delete_some_old_texts`] deletes at a time. SQLite zeroes each page that it frees, and such a text has up to 256 KiB, so this bounds what is written while the store's one connection is held.
+const OLD_TEXTS_AT_A_TIME: i64 = 8;
 const PASS_SCHEDULER_HISTORY_CAP: usize = 256;
 const PASS_SCHEDULER_INTERESTING_HISTORY_CAP: usize = 256;
 /// The recency entry is at most 352 bytes: the longest decision, action, and reason, and every
@@ -1046,7 +1040,6 @@ pub struct PendingPublication {
     pub validated_json: String,
     /// The frozen alias table the accepted facts cite, as the daemon serializes it with every `user_text` empty; the reservation's subject is rebuilt from it.
     pub aliases_json: String,
-    pub chunk_transcript: String,
     pub boundary_dates: BTreeMap<String, String>,
     pub publication_floor_ordinal: u64,
     pub collect_user_memory_candidates: bool,
@@ -1723,7 +1716,6 @@ pub struct HistorySummarizerPublishRequest<'a> {
     pub primer_candidates: &'a [HistorySummarizerPrimerCandidate],
     pub user_memory_candidates: &'a [HistorySummarizerUserMemoryCandidate],
     pub publication_floor_ordinal: u64,
-    pub chunk_transcript: Option<&'a str>,
     /// Q31: the reason this firing's fact candidates were not admitted to MemoryReviewer review, recorded in the same transaction that advances history. `None` for an intentional no-fact or extraction-free run.
     pub memory_reviewer_nonadmission: Option<MemoryReviewerNonadmissionCode>,
     /// KTD3: the reserved MemoryReviewer job this publication activates with its reference-only input, in the same transaction as the history. A reservation past its queue deadline is finished as expired instead, and the publication still commits.
@@ -1915,6 +1907,13 @@ pub struct LineageDescentRequest<'a> {
     pub compaction_observed: bool,
     pub anchor: Option<&'a LineageAnchor>,
     pub now_ms: i64,
+    /// Whether the caller's build knows the shape of a conversation's stored frozen set. Where it
+    /// answers `false` for the conversation that the descent would copy, or for the one that it
+    /// would fence, or where such a row does not decode, neither happens: the descent ends as
+    /// [`LineageDescentDisposition::PendingBuildSkew`] and a build that knows the shape can still
+    /// take it. It is called inside the write transaction and holds the store's connection, so it
+    /// decides from its argument alone and calls no store.
+    pub knows_shape: &'a dyn Fn(&FrozenSetOutline) -> bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2457,8 +2456,8 @@ pub struct ModuleMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub additive_served_history_segment_seq: Option<i64>,
     /// `Some` records either a pinned canonical snapshot or a withheld composition.
-    /// `None` occurs before the first HARD, or when memory was disabled at the
-    /// HARD and no canonical read was taken.
+    /// `None` can occur before any freeze, at a freeze with automatic delivery off,
+    /// or when a folding subagent has no block and no withheld verdict.
     /// A withheld composition differs from an empty canonical snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory: Option<ProjectMemoryComposition>,
@@ -2650,7 +2649,31 @@ pub struct ModuleMeta {
     /// native compaction does. Only the epoch-fenced authority reset changes an adopted value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eidnara_folds: Option<bool>,
+    /// The user's switch of capture, in the one row that is no session's ([`MemoryStore::capture_mark`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_mark: Option<CaptureMark>,
 }
+
+/// What the store remembers of the user's switch of capture, once for every session. The times are those of the clock,
+/// in milliseconds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureMark {
+    /// When capture was last seen off, where it was not seen on since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_ms: Option<i64>,
+    /// Whether that was by `eidnara.jsonc`, beside which nobody reads an `eidnara.json`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off_by_jsonc: bool,
+    /// When it came on again behind the last time that it was off. What was said up to then is passed over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_since_ms: Option<i64>,
+}
+
+/// The row of [`CaptureMark`]. The baseline has no table for it, and a build that knows nothing of it reads each
+/// session's row as before. No session has this key: the host refuses an identity that holds a NUL.
+const CAPTURE_MARK_ROW: &str = "eidnara\0capture-mark";
+const CAPTURE_MARK_SELECT: &str =
+    "SELECT json_extract(meta, '$.capture_mark') FROM cache_state WHERE session_id = ?1";
 
 /// Maximum disjoint runs of certified history identities kept in one session's metadata.
 pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
@@ -2948,6 +2971,128 @@ pub struct HistorySegmentEdge {
     pub end_message_id: String,
 }
 
+/// What tells the shape of a session's stored frozen set, without the bytes of its units. A
+/// session with no row has the default one. It does not show that the row decodes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FrozenSetOutline {
+    pub initialized: bool,
+    pub bootstrap_seed_fold_pending: bool,
+    /// The key of each frozen unit; empty for one that is no object or has no text for a key. Units
+    /// that are absent or stand in no array read as one such unit, and so does a flag above that is
+    /// no boolean or an absent `initialized`, which no build of this shape writes.
+    pub unit_keys: Vec<String>,
+    /// The same of the queued units, whose absence reads as none.
+    pub pending_keys: Vec<String>,
+}
+
+/// The keys of the units under a member of `core_state`, as a JSON array of texts.
+macro_rules! unit_keys_sql {
+    ($member:literal, $absent:literal) => {
+        concat!(
+            "CASE WHEN json_type(core_state, '$.",
+            $member,
+            "') = 'array' THEN
+               (SELECT json_group_array(
+                         CASE WHEN type = 'object' AND json_type(value, '$.key') = 'text'
+                              THEN value ->> '$.key' ELSE '' END)
+                  FROM jsonb_each(core_state, '$.",
+            $member,
+            "'))
+             WHEN json_type(core_state, '$.",
+            $member,
+            "') IS NULL THEN '",
+            $absent,
+            "'
+             ELSE '[\"\"]' END"
+        )
+    };
+}
+
+/// The columns that [`frozen_set_outline_from_row`] reads.
+macro_rules! frozen_set_outline_sql {
+    () => {
+        concat!(
+            "coalesce(json_type(meta, '$.initialized'), ''),
+             coalesce(json_type(meta, '$.bootstrap_seed_fold_pending'), 'false'), ",
+            unit_keys_sql!("frozen_units", "[\"\"]"),
+            ", ",
+            unit_keys_sql!("pending_changes", "[]")
+        )
+    };
+}
+
+fn frozen_set_outline_from_row(
+    row: &rusqlite::Row<'_>,
+    first: usize,
+) -> rusqlite::Result<FrozenSetOutline> {
+    let keys = |at: usize| {
+        serde_json::from_str(&row.get::<_, String>(at)?).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                at,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })
+    };
+    let mut unit_keys: Vec<String> = keys(first + 2)?;
+    let mut flag = |at: usize| {
+        let kind: String = row.get(at)?;
+        if !matches!(kind.as_str(), "true" | "false") {
+            unit_keys.push(String::new());
+        }
+        Ok::<_, rusqlite::Error>(kind == "true")
+    };
+    Ok(FrozenSetOutline {
+        initialized: flag(first)?,
+        bootstrap_seed_fold_pending: flag(first + 1)?,
+        unit_keys,
+        pending_keys: keys(first + 3)?,
+    })
+}
+
+type Conversation = (i64, CoreState, ModuleMeta);
+
+/// The stored row of a conversation that a descent copies or fences: `None` where it has none, and
+/// `Some(None)` where `knows_shape` refuses it or it does not decode.
+fn known_conversation_tx(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    knows_shape: &dyn Fn(&FrozenSetOutline) -> bool,
+) -> rusqlite::Result<Option<Option<Conversation>>> {
+    let is_json = tx
+        .query_row(
+            "SELECT json_valid(core_state) AND json_valid(meta) FROM cache_state WHERE session_id = ?1",
+            params![session_id],
+            |row| row.get::<_, bool>(0),
+        )
+        .optional()?;
+    match is_json {
+        None => return Ok(None),
+        Some(false) => return Ok(Some(None)),
+        Some(true) => {}
+    }
+    tx.query_row(
+        concat!(
+            "SELECT row_version, core_state, meta, ",
+            frozen_set_outline_sql!(),
+            " FROM cache_state WHERE session_id = ?1"
+        ),
+        params![session_id],
+        |row| {
+            if !knows_shape(&frozen_set_outline_from_row(row, 3)?) {
+                return Ok(None);
+            }
+            let core = serde_json::from_slice(row.get_ref(1)?.as_bytes()?);
+            let meta = serde_json::from_slice(row.get_ref(2)?.as_bytes()?);
+            Ok(match (core, meta) {
+                (Ok(core), Ok(meta)) => Some((row.get(0)?, core, meta)),
+                _ => None,
+            })
+        },
+    )
+    .optional()
+}
+
 /// A proved older starting point while the actual rendered fold has not been removed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeferredCoverageCut {
@@ -2969,6 +3114,8 @@ pub struct WindowMid<'a> {
 /// [`MemoryStore::coverage_snapshot`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CoverageSnapshot {
+    /// Read with [`Self::row_version`], for the refusal of a set that the caller's build does not know.
+    pub frozen_set: std::sync::Arc<FrozenSetOutline>,
     /// The session row's CAS version; `None` when the session has no row.
     pub row_version: Option<u64>,
     /// `meta.ordinal_continuation_base`.
@@ -3000,10 +3147,10 @@ pub struct CoverageSnapshot {
 pub struct HistorySegmentFold {
     /// The newest non-legacy rows the caller asked for and every legacy row, oldest first.
     pub history_segments: Vec<StoredHistorySegment>,
-    /// The sequences of the legacy rows read, ascending: the session's exact legacy list.
+    /// The sequences of the legacy rows read, ascending: all of the session's up to the bound of the read.
     pub legacy_seqs: Vec<i64>,
     /// The stored rows that are not among `history_segments`, oldest first: archives, and those older than the rows
-    /// asked for.
+    /// asked for. A row above the bound of a read is not named.
     pub unread: Vec<HistorySegmentRun>,
     pub newest: Option<HistorySegmentEdge>,
     pub oldest: Option<HistorySegmentEdge>,
@@ -3074,17 +3221,6 @@ impl StoredHistorySegmentSearchRow {
             is_archive: row.get(10)?,
         })
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StoredChunkTranscript {
-    pub history_segment_seq: i64,
-    pub start_ordinal: i64,
-    pub end_ordinal: i64,
-    pub transcript: Option<String>,
-    /// JSON-encoded original CK messages for this compacted range. Old transcript rows do not
-    /// have this migration-era payload, so callers retain the condensed transcript fallback.
-    pub created_at_ms: i64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -4473,7 +4609,6 @@ pub enum DurableWriteFamily {
     Notes,
     NoteEvaluationLedgers,
     HistorySegments,
-    ChunkTranscripts,
     Tags,
     HistorySummarizerSideChannels,
     WorkspaceProfileMemory,
@@ -4504,7 +4639,6 @@ impl DurableWriteFamily {
         Self::Notes,
         Self::NoteEvaluationLedgers,
         Self::HistorySegments,
-        Self::ChunkTranscripts,
         Self::Tags,
         Self::HistorySummarizerSideChannels,
         Self::WorkspaceProfileMemory,
@@ -4533,7 +4667,6 @@ impl DurableWriteFamily {
             Self::Notes => "notes",
             Self::NoteEvaluationLedgers => "note_evaluation_ledgers",
             Self::HistorySegments => "history_segments",
-            Self::ChunkTranscripts => "chunk_transcripts",
             Self::Tags => "tags",
             Self::HistorySummarizerSideChannels => "history_summarizer_side_channels",
             Self::WorkspaceProfileMemory => "workspace_profile_memory",
@@ -4621,12 +4754,6 @@ pub const DURABLE_WRITE_REGISTRY: &[DurableWriteRegistration] = &[
         policy: DurableFieldPolicy::Mixed,
         preparation: "prepare_history_segment",
         test: "production_redaction::history_segment_content_redacts_and_new_message_identities_reject",
-    },
-    DurableWriteRegistration {
-        family: DurableWriteFamily::ChunkTranscripts,
-        policy: DurableFieldPolicy::Redact,
-        preparation: "prepare_content / prepare_json_content before compression",
-        test: "lib::publish_history_summarizer_chunk_cas_conflict_leaves_no_transcript_row",
     },
     DurableWriteRegistration {
         family: DurableWriteFamily::Tags,
@@ -7492,6 +7619,7 @@ struct CoverageScalars {
     history_identity_runs: Vec<(i64, i64)>,
     deferred_coverage_cut: Option<DeferredCoverageCut>,
     reconcile_pending: bool,
+    frozen_set: std::sync::Arc<FrozenSetOutline>,
 }
 
 enum SessionCore {
@@ -7527,6 +7655,10 @@ impl RowMemo {
     fn retained_bytes(&self) -> usize {
         let core = self.core.as_ref().map_or(0, Self::core_bytes);
         let coverage = self.coverage.as_ref().map_or(0, |coverage| {
+            let keys_bytes = |keys: &Vec<String>| {
+                keys.capacity() * std::mem::size_of::<String>()
+                    + keys.iter().map(String::capacity).sum::<usize>()
+            };
             coverage.boundary_id.as_ref().map_or(0, String::capacity)
                 + coverage.anchor_mid.as_ref().map_or(0, String::capacity)
                 + coverage.history_identity_runs.capacity() * std::mem::size_of::<(i64, i64)>()
@@ -7537,6 +7669,9 @@ impl RowMemo {
                     .map_or(0, |edge| {
                         edge.start_message_id.capacity() + edge.end_message_id.capacity()
                     })
+                + std::mem::size_of::<FrozenSetOutline>()
+                + keys_bytes(&coverage.frozen_set.unit_keys)
+                + keys_bytes(&coverage.frozen_set.pending_keys)
         });
         let meta = self.meta.as_ref().map_or(0, String::capacity);
         let fold = self.fold.as_ref().map_or(0, |fold| {
@@ -8137,6 +8272,10 @@ pub struct MemoryStore {
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
     /// table's own highest and not this one, so no rowid names two rows.
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
+    /// See [`MemoryStore::hold_unread_captures`].
+    pub(crate) memory_capture_unread: Mutex<()>,
+    /// The captured messages given up that no answer has named yet.
+    pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -8588,21 +8727,6 @@ impl MemoryStore {
                     Ok(input)
                 },
             )?;
-            conn.create_scalar_function(
-                "redact_transaction_transcript",
-                1,
-                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                |context| {
-                    let blob = context.get::<Vec<u8>>(0)?;
-                    let input =
-                        decompress_durable_text_exact(&blob, MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES)
-                            .map_err(|error| rusqlite::Error::UserFunctionError(Box::new(error)))?;
-                    let prepared = prepare_transaction_content(&input)
-                        .map_err(|error| rusqlite::Error::UserFunctionError(Box::new(error)))?;
-                    compress_transcript(&prepared)
-                        .map_err(|error| rusqlite::Error::UserFunctionError(Box::new(error)))
-                },
-            )?;
             conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
             ConnectionProfile::apply(conn)
         })?;
@@ -8617,6 +8741,8 @@ impl MemoryStore {
             memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
             memory_capture_last_prune_ms: Mutex::new(None),
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
+            memory_capture_unread: Mutex::default(),
+            memory_capture_given_up: Mutex::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -9434,6 +9560,7 @@ impl MemoryStore {
         session_id: &str,
         project_path: &str,
     ) -> Result<usize, MemoryStoreError> {
+        let _unread = self.hold_unread_captures();
         self.with_note_conn_fenced(project_path, |tx| {
             // A recreated row restarts at version 1; clearing the memo keeps a deleted row's
             // state from answering for it.
@@ -11520,6 +11647,45 @@ impl MemoryStore {
         }))
     }
 
+    /// The mark that stands. The read leaves the memo of the last session's row as it is.
+    pub fn capture_mark(&self) -> Result<CaptureMark, MemoryStoreError> {
+        let mark: Option<String> = self
+            .inner
+            .with_conn(|conn| {
+                conn.prepare_cached(CAPTURE_MARK_SELECT)?
+                    .query_row(params![CAPTURE_MARK_ROW], |row| row.get(0))
+                    .optional()
+            })?
+            .flatten();
+        match mark {
+            None => Ok(CaptureMark::default()),
+            Some(mark) => serde_json::from_str(&mark)
+                .map_err(|error| MemoryStoreError::Serde(error.to_string())),
+        }
+    }
+
+    /// Puts `mark` in the place of the one that stands. The row names no activity: an open checks its clock by the newest
+    /// one of all rows, and this row never goes.
+    pub fn keep_capture_mark(&self, mark: CaptureMark) -> Result<(), MemoryStoreError> {
+        let serde = |error: serde_json::Error| MemoryStoreError::Serde(error.to_string());
+        let core = serde_json::to_string(&CoreState::empty()).map_err(serde)?;
+        let meta = ModuleMeta {
+            capture_mark: Some(mark),
+            ..ModuleMeta::default()
+        };
+        let meta = serde_json::to_string(&meta).map_err(serde)?;
+        self.inner.with_conn_fenced(|tx| {
+            tx.execute(
+                "INSERT INTO cache_state (session_id, row_version, core_state, meta)
+                 VALUES (?1, 1, ?2, ?3)
+                 ON CONFLICT(session_id) DO UPDATE SET
+                     row_version = row_version + 1, meta = excluded.meta",
+                params![CAPTURE_MARK_ROW, core, meta],
+            )
+        })?;
+        Ok(())
+    }
+
     pub fn load_recomp_command(
         &self,
         session_id: &str,
@@ -13189,9 +13355,9 @@ impl MemoryStore {
     }
 
     /// Reads the rows anchor resolution needs in one read transaction: the session row's
-    /// version and coverage, the newest and rendered rows, the row at `declared_sequence`, and the
-    /// newest row at or below the rendered one that stands in the window. `window` holds the window's
-    /// messages that are not synthetic, in order.
+    /// version, coverage and outline of its frozen set, the newest and rendered rows, the row at
+    /// `declared_sequence`, and the newest row at or below the rendered one that stands in the window.
+    /// `window` holds the window's messages that are not synthetic, in order.
     ///
     /// A row stands where its end block belongs to a message of the window under the row's own number,
     /// and no message ahead of that one is unknown to the session. The k-th message (0-based) has the
@@ -13216,6 +13382,7 @@ impl MemoryStore {
                 anchor_mid,
                 history_identity_runs,
                 rendered,
+                frozen_set,
                 deferred_boundary,
                 ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
@@ -13315,6 +13482,7 @@ impl MemoryStore {
                 _ => None,
             };
             Ok(CoverageSnapshot {
+                frozen_set,
                 row_version,
                 continuation_base,
                 newest,
@@ -13398,20 +13566,21 @@ impl MemoryStore {
         pressure_window: usize,
         horizon: impl FnOnce(&[StoredHistorySegment]) -> usize,
     ) -> Result<HistorySegmentFold, MemoryStoreError> {
-        self.load_history_segment_fold_planned(session_id, legacy_seqs, pressure_window, |newest| {
-            (horizon(newest), |_: usize, _: i32| true)
-        })
+        let plan = |newest: &[_]| (horizon(newest), |_: usize, _: i32| true);
+        self.load_history_segment_fold_planned(session_id, legacy_seqs, None, pressure_window, plan)
     }
 
     /// [`Self::load_history_segment_fold`] whose `plan` also says which rows past the window
     /// keep their text. `plan` gets the window and returns the row count `horizon` would,
     /// with a predicate over a row's 1-based index from the newest non-legacy row and its
     /// importance. A row past the window the predicate rejects comes back with only its
-    /// sequence, message range, importance and claims.
+    /// sequence, message range, importance and claims. `through` leaves out every row of a higher
+    /// sequence: `newest` and `unread` end at it too. `oldest` and the order scan read the whole session.
     pub fn load_history_segment_fold_planned<R: Fn(usize, i32) -> bool>(
         &self,
         session_id: &str,
         legacy_seqs: Option<&[i64]>,
+        through: Option<i64>,
         pressure_window: usize,
         plan: impl FnOnce(&[StoredHistorySegment]) -> (usize, R),
     ) -> Result<HistorySegmentFold, MemoryStoreError> {
@@ -13423,16 +13592,19 @@ impl MemoryStore {
                     Err(error) => return Ok(Err(error)),
                 },
             };
-            let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
+            let through = through.unwrap_or(i64::MAX);
+            let end = (through.checked_add(1)).map_or(EdgeAt::Newest, EdgeAt::Before);
+            let newest = history_segment_edge_tx(conn, session_id, end)?;
             let oldest = history_segment_edge_tx(conn, session_id, EdgeAt::Oldest)?;
             let mut rows = conn
                 .prepare_cached(&format!(
                     "SELECT {HISTORY_SEGMENT_SELECT_COLUMNS} FROM history_segments
                       WHERE session_id = ?1 AND legacy <> 1 AND {NOT_ARCHIVE_SQL}
+                        AND sequence <= ?3
                       ORDER BY sequence DESC LIMIT ?2"
                 ))?
                 .query_map(
-                    params![session_id, sql_limit(pressure_window)],
+                    params![session_id, sql_limit(pressure_window), through],
                     Self::rendered_history_segment_from_row,
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -13468,10 +13640,12 @@ impl MemoryStore {
                 conn,
                 "WHERE session_id = ?1 AND legacy = 1
                    AND sequence IN (SELECT value FROM json_each(?2))
+                   AND sequence <= ?3
                  ORDER BY sequence",
                 params![
                     session_id,
-                    serde_json::to_string(&*legacy_seqs).expect("an integer array serializes")
+                    serde_json::to_string(&*legacy_seqs).expect("an integer array serializes"),
+                    through
                 ],
             )?;
             let legacy_seqs: Vec<i64> = legacy.iter().map(|row| row.sequence).collect();
@@ -13551,11 +13725,6 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Return the newest ordinal covered by a persisted compacted history_segment.
-    pub fn last_compacted_ordinal(&self, session_id: &str) -> Result<i64, MemoryStoreError> {
-        self.max_history_segment_end_ordinal(session_id)
-    }
-
     /// The `ordinals` no history_segment covers, one row per uncovered input ordinal, in input
     /// order (duplicates kept). The store
     /// guarantees at write time that ranges are strictly increasing, so the row with the
@@ -13572,42 +13741,6 @@ impl MemoryStore {
                 .query_map(params![session_id, ordinals], |row| row.get(0))?
                 .collect::<Result<Vec<_>, _>>()
         })?)
-    }
-
-    /// Read only the compacted rows intersecting a range. The SQL limit is intentional: facade
-    /// expansion must not materialize every historical history_segment before applying its response
-    /// budget.
-    pub fn load_history_segments_for_range(
-        &self,
-        session_id: &str,
-        start: i64,
-        end: i64,
-        limit: usize,
-    ) -> Result<Vec<StoredHistorySegment>, MemoryStoreError> {
-        if limit == 0 || start > end {
-            return Ok(Vec::new());
-        }
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        self.inner
-            .with_conn(|conn| {
-                let mut stmt = conn.prepare_cached(&format!(
-                    "SELECT {HISTORY_SEGMENT_SELECT_COLUMNS}
-                       FROM history_segments
-                      WHERE session_id = ?1
-                        AND end_message >= ?2
-                        AND start_message <= ?3
-                      ORDER BY sequence ASC
-                      LIMIT ?4"
-                ))?;
-                let mapped = stmt
-                    .query_map(
-                        params![session_id, start, end, limit],
-                        Self::stored_history_segment_from_row,
-                    )?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(mapped)
-            })
-            .map_err(Into::into)
     }
 
     /// Read the newest `reference_rows` history_segments, covered end, set generation, and revert
@@ -13909,23 +14042,20 @@ impl MemoryStore {
             let mut source_key = None;
             for hop in request.constituents.iter().rev() {
                 let candidate = hop.prior_key.as_str();
-                let candidate_meta = tx
+                let is_source = tx
                     .query_row(
                         "SELECT meta FROM cache_state WHERE session_id = ?1",
                         params![candidate],
-                        |row| row.get::<_, String>(0),
+                        |row| {
+                            let meta = row.get_ref(0)?.as_bytes()?;
+                            Ok(serde_json::from_slice::<ModuleMeta>(meta)
+                                .map_or(true, |meta| meta.descent_completed))
+                        },
                     )
                     .optional()?;
-                let Some(candidate_meta) = candidate_meta else {
-                    continue;
-                };
-                let candidate_meta: ModuleMeta = match serde_json::from_str(&candidate_meta) {
-                    Ok(meta) => meta,
-                    Err(error) => {
-                        return Ok(LineageDescentTxnOutcome::Serde(error.to_string()))
-                    }
-                };
-                if candidate_meta.descent_completed {
+                // A row that does not decode ends the search, and the descent stays pending on it: what
+                // stands behind it can be older than what it holds.
+                if is_source == Some(true) {
                     source_key = Some(candidate.to_string());
                     break;
                 }
@@ -13967,28 +14097,24 @@ impl MemoryStore {
                 );
             };
 
-            let source_row = tx
-                .query_row(
-                    "SELECT core_state, meta FROM cache_state WHERE session_id = ?1",
-                    params![source_key],
-                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-                )
-                .optional()?;
-            let Some((source_core_json, source_meta_json)) = source_row else {
+            let Some(source) = known_conversation_tx(tx, &source_key, request.knows_shape)? else {
                 return Ok(LineageDescentTxnOutcome::Invalid(
                     "selected lineage source disappeared inside the fenced transaction".to_string(),
                 ));
             };
-            let source_core: CoreState = match serde_json::from_str(&source_core_json) {
-                Ok(core) => core,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
+            // A source with no newest ordinal is a row of an earlier build. Behind two edges the row
+            // that the descent fences is another than the source.
+            let source = source.filter(|(_, _, meta)| meta.newest_live_ordinal != 0);
+            let fenced = match &source {
+                Some((version, _, meta)) if source_key == request.prior_key => {
+                    Some(Some((*version, meta.clone())))
+                }
+                Some(_) => known_conversation_tx(tx, request.prior_key, request.knows_shape)?
+                    .map(|known| known.map(|(version, _, meta)| (version, meta))),
+                None => None,
             };
-            let source_meta: ModuleMeta = match serde_json::from_str(&source_meta_json) {
-                Ok(meta) => meta,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
-            };
-            let prior_last = source_meta.newest_live_ordinal;
-            if prior_last == 0 {
+            let (Some((_, source_core, source_meta)), None | Some(Some(_))) = (source, &fenced)
+            else {
                 target_meta.lineage_descent_target_key = request.target_key.to_string();
                 target_meta.lineage_descent_edge_id = request.edge_id;
                 target_meta.lineage_descent_counters.compaction_seen = target_meta
@@ -14012,7 +14138,8 @@ impl MemoryStore {
                     Some(source_key),
                     false,
                 );
-            }
+            };
+            let prior_last = source_meta.newest_live_ordinal;
 
             let mut statement = tx.prepare_cached(
                 "SELECT sequence, start_message, end_message
@@ -14085,21 +14212,10 @@ impl MemoryStore {
             // Prepare every fallible blob mutation before the first row copy. From this point
             // onward any SQL failure unwinds the fenced transaction instead of returning a
             // success-shaped validation outcome that could commit a partial adoption.
-            let prior_row = tx
-                .query_row(
-                    CACHE_STATE_META_SELECT,
-                    params![request.prior_key],
-                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
-                )
-                .optional()?;
-            let Some((prior_version, prior_meta_json)) = prior_row else {
+            let Some((prior_version, mut prior_meta)) = fenced.flatten() else {
                 return Ok(LineageDescentTxnOutcome::Invalid(
                     "root prior lineage has no cache state for the publish fence".to_string(),
                 ));
-            };
-            let mut prior_meta: ModuleMeta = match serde_json::from_str(&prior_meta_json) {
-                Ok(meta) => meta,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
             };
             prior_meta.revert_epoch = prior_meta.revert_epoch.saturating_add(1);
             prior_meta.last_recut = Some(redacted_prefix_within_serialized_bytes(
@@ -14347,17 +14463,6 @@ impl MemoryStore {
                    FROM history_segments WHERE session_id = ?2",
                 params![request.target_key, source_key],
             )?;
-            tx.execute(
-                "INSERT INTO chunk_transcripts (
-                     session_id, history_segment_seq, start_ordinal, end_ordinal,
-                     transcript_deflate, created_at_ms
-                 )
-                  SELECT ?1, history_segment_seq, start_ordinal, end_ordinal,
-                         redact_transaction_transcript(transcript_deflate),
-                         created_at_ms
-                   FROM chunk_transcripts WHERE session_id = ?2",
-                params![request.target_key, source_key],
-            )?;
             // The target adopts the source metadata whole, and the identities belong to it.
             // The copies name no document owner: the lineage links cover their bytes.
             delete_block_identities(tx, request.target_key)?;
@@ -14575,7 +14680,7 @@ impl MemoryStore {
         Ok(())
     }
 
-    /// The full-session form of the revert re-cut: history_segments and their recoverable transcripts are removed, while the cache row is replaced with an empty core and default meta carrying a bumped revert epoch. The row itself survives, so the producer's sequence and nonadmission facts are carried over with in-flight firing state cleared. The epoch and row-version update share one fenced transaction, so an in-flight history_summarizer cannot publish against the retired history_segment set.
+    /// The full-session form of the revert re-cut: history_segments and the texts that an earlier release stored beside them are removed, while the cache row is replaced with an empty core and default meta carrying a bumped revert epoch. The row itself survives, so the producer's sequence and nonadmission facts are carried over with in-flight firing state cleared. The epoch and row-version update share one fenced transaction, so an in-flight history_summarizer cannot publish against the retired history_segment set.
     pub fn reset_session_for_recomp(
         &self,
         session_id: &str,
@@ -15495,10 +15600,6 @@ impl MemoryStore {
         write.domain_owner("session", session_id, "history_summarizer");
         write.existing_identity("session_id", session_id)?;
         let history_segments = prepare_history_segments(&mut write, request.history_segments)?;
-        let chunk_transcript = request
-            .chunk_transcript
-            .map(|value| write.content("chunk_transcript", value))
-            .transpose()?;
         let mut side_channel_items = history_summarizer_side_channel_pending_items(&request)
             .map_err(HistorySummarizerPublishError::Serde)?;
         for item in &mut side_channel_items {
@@ -15508,12 +15609,6 @@ impl MemoryStore {
                 JsonScanPolicy::DurableRejectProtected,
             )?;
         }
-        // Deflate runs here, before the fenced callback takes the store's connection lock;
-        // the redacted inputs are final, so the callback only binds the blobs.
-        let chunk_transcript_blobs = prepare_chunk_transcript_blobs(chunk_transcript.as_deref())
-            .map_err(|error| {
-                MemoryStoreError::Serde(format!("chunk transcript compression failed: {error}"))
-            })?;
         let activation_refusal = std::cell::Cell::new(None);
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
@@ -15679,15 +15774,6 @@ impl MemoryStore {
                             incoming_end_message,
                         });
                     }
-                }
-                if let Some(blobs) = &chunk_transcript_blobs {
-                    insert_chunk_transcripts_tx(
-                        tx,
-                        session_id,
-                        first_appended_sequence,
-                        &history_segments,
-                        blobs,
-                    )?;
                 }
                 enqueue_history_summarizer_side_channels_tx(tx, session_id, &side_channel_items)?;
                 // The publication ends the firing and clears its reservation, so no reservation names a retained publication after it: the row this firing retained, or one a dropped reservation left behind, goes with it.
@@ -16399,55 +16485,17 @@ impl MemoryStore {
         })?)
     }
 
-    pub fn load_chunk_transcripts_for_range(
-        &self,
-        session_id: &str,
-        start: i64,
-        end: i64,
-    ) -> Result<Vec<StoredChunkTranscript>, MemoryStoreError> {
-        self.load_chunk_transcripts_for_range_bounded(session_id, start, end, usize::MAX)
-    }
-
-    /// Read and decompress at most `limit` transcript rows. Callers serving bounded responses
-    /// should use this variant so the database query and decompression work are bounded before
-    /// rendering starts.
-    pub fn load_chunk_transcripts_for_range_bounded(
-        &self,
-        session_id: &str,
-        start: i64,
-        end: i64,
-        limit: usize,
-    ) -> Result<Vec<StoredChunkTranscript>, MemoryStoreError> {
-        if limit == 0 || start > end {
-            return Ok(Vec::new());
-        }
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let rows = self.inner.with_conn(|conn| {
-            let mut stmt = conn.prepare_cached(
-                "SELECT history_segment_seq, start_ordinal, end_ordinal, transcript_deflate,
-                        created_at_ms
-                   FROM chunk_transcripts
-                   WHERE session_id = ?1
-                     AND end_ordinal >= ?2
-                     AND start_ordinal <= ?3
-                   ORDER BY history_segment_seq ASC
-                   LIMIT ?4",
-            )?;
-            let mapped = stmt
-                .query_map(params![session_id, start, end, limit], |r| {
-                    let transcript_blob: Vec<u8> = r.get(3)?;
-                    Ok(StoredChunkTranscript {
-                        history_segment_seq: r.get(0)?,
-                        start_ordinal: r.get(1)?,
-                        end_ordinal: r.get(2)?,
-                        transcript: decompress_transcript(&transcript_blob).ok(),
-                        created_at_ms: r.get(4)?,
-                    })
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(mapped)
-        })?;
-        Ok(rows)
+    /// Deletes some of the texts that an earlier release stored beside its summaries, of whatever session, and returns their number, zero once none is left. Nothing reads them.
+    pub fn delete_some_old_texts(&self) -> Result<usize, MemoryStoreError> {
+        self.inner
+            .with_conn_fenced(|tx| {
+                tx.execute(
+                    "DELETE FROM chunk_transcripts
+                      WHERE rowid IN (SELECT rowid FROM chunk_transcripts LIMIT ?1)",
+                    params![OLD_TEXTS_AT_A_TIME],
+                )
+            })
+            .map_err(Into::into)
     }
 
     fn note_by_id(&self, note_id: i64) -> Result<Option<StoredNote>, MemoryStoreError> {
@@ -17361,6 +17409,35 @@ impl MemoryStore {
                 WriteDisposition::Applied(changed)
             })
         })
+    }
+
+    /// Whether the note deliveries of the session show the notes of its stored m1 to be of the project `project_path`. The
+    /// session has recorded deliveries, each of them, whatever its disposition, names that project, and one is of
+    /// `first_note`, the first note of m1. A delivery recorded with no project names none. The query seeks once for each
+    /// notes project of the store, once for the session in it and once for the note, however many deliveries there are.
+    pub fn note_deliveries_show_notes_of(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        first_note: Option<i64>,
+    ) -> Result<bool, MemoryStoreError> {
+        let all = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "WITH RECURSIVE projects(path) AS (
+                   SELECT min(project_path) FROM note_deliveries
+                   UNION ALL
+                   SELECT (SELECT min(project_path) FROM note_deliveries WHERE project_path > path)
+                     FROM projects WHERE path IS NOT NULL)
+                 SELECT coalesce(min(path <> '' AND path = ?1), 0) AND EXISTS (
+                          SELECT 1 FROM note_deliveries
+                           WHERE note_id = ?3 AND session_id = ?2 AND +project_path = ?1)
+                   FROM projects
+                  WHERE EXISTS (SELECT 1 FROM note_deliveries
+                                 WHERE project_path = path AND session_id = ?2)",
+            )?
+            .query_row(params![project_path, session_id, first_note], |r| r.get(0))
+        })?;
+        Ok(all)
     }
 
     /// The places of all notes of a session and of its whole project, in order. A caller that walks the notes reads this
@@ -19275,6 +19352,7 @@ struct RenderedCoverage {
     anchor_mid: Option<String>,
     history_identity_runs: Vec<(i64, i64)>,
     rendered: Option<HistorySegmentEdge>,
+    frozen_set: std::sync::Arc<FrozenSetOutline>,
     deferred_boundary: Option<Option<HistorySegmentEdge>>,
 }
 
@@ -19308,7 +19386,7 @@ fn coverage_scalars_tx(
         }
     }
     let row = conn
-        .prepare_cached(
+        .prepare_cached(concat!(
             "SELECT row_version, json_extract(core_state, '$.boundary_id'),
                     json_extract(meta, '$.coverage_ordinal'),
                     json_extract(meta, '$.ordinal_continuation_base'),
@@ -19316,9 +19394,10 @@ fn coverage_scalars_tx(
                     json_extract(meta, '$.revert_epoch'),
                     json_extract(meta, '$.anchor_block_id'),
                     json_extract(meta, '$.history_identity_runs'),
-                    json_extract(meta, '$.deferred_coverage_cut')
-               FROM cache_state WHERE session_id = ?1",
-        )?
+                    json_extract(meta, '$.deferred_coverage_cut'), ",
+            frozen_set_outline_sql!(),
+            " FROM cache_state WHERE session_id = ?1"
+        ))?
         .query_row(params![session_id], |row| {
             let unsigned = |column: usize, value: i64| {
                 u64::try_from(value)
@@ -19334,6 +19413,7 @@ fn coverage_scalars_tx(
                         .map(|base| unsigned(3, base))
                         .transpose()?,
                     reconcile_pending: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
+                    frozen_set: std::sync::Arc::new(frozen_set_outline_from_row(row, 9)?),
                     revert_epoch: unsigned(5, row.get::<_, Option<i64>>(5)?.unwrap_or(0))?,
                     anchor_mid: row.get::<_, Option<String>>(6)?.and_then(|block| {
                         let (mid, _) = block.rsplit_once('#')?;
@@ -19384,6 +19464,7 @@ fn rendered_coverage_tx(
         history_identity_runs,
         deferred_coverage_cut,
         reconcile_pending,
+        frozen_set,
     } = scalars;
     let rendered = match (boundary_id, coverage) {
         (Some(boundary_id), Some(coverage)) if !boundary_id.is_empty() => {
@@ -19424,6 +19505,7 @@ fn rendered_coverage_tx(
         anchor_mid,
         history_identity_runs,
         rendered,
+        frozen_set,
         deferred_boundary,
     })
 }
@@ -19571,94 +19653,16 @@ fn next_history_segment_sequence_tx(
     )
 }
 
-/// Deflated `chunk_transcripts` payloads.
-struct ChunkTranscriptBlobs {
-    transcript_deflate: Vec<u8>,
-}
+/// Compressed bound of one retained publication: its validated output and its alias table, whose size the text of the chunk sets, and what stands beside them.
+const MAX_PENDING_PUBLICATION_COMPRESSED_BYTES: usize = 1024 * 1024;
 
-/// Returns `None` when neither payload is storable: nothing was supplied, or the only
-/// transcript deflates past `MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES`.
-fn prepare_chunk_transcript_blobs(
-    transcript: Option<&str>,
-) -> std::io::Result<Option<ChunkTranscriptBlobs>> {
-    let Some(transcript) = transcript else {
-        return Ok(None);
-    };
-    let transcript_deflate = compress_transcript(transcript)?;
-    Ok(
-        (transcript_deflate.len() <= MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES)
-            .then_some(ChunkTranscriptBlobs { transcript_deflate }),
-    )
+/// A retained publication as its row holds it. An earlier release cannot read the row without `chunk_transcript`, the text of the chunk that it stored beside a summary, so the member stays and is empty.
+#[derive(Serialize)]
+struct PendingPublicationRow<'a> {
+    #[serde(flatten)]
+    publication: &'a PendingPublication,
+    chunk_transcript: &'static str,
 }
-
-fn insert_chunk_transcripts_tx(
-    tx: &GuardedConn<'_>,
-    session_id: &str,
-    first_sequence: i64,
-    history_segments: &[StoredHistorySegment],
-    blobs: &ChunkTranscriptBlobs,
-) -> rusqlite::Result<()> {
-    if history_segments.is_empty() {
-        return Ok(());
-    }
-    let mut insert = tx.prepare_cached(
-        "INSERT INTO chunk_transcripts
-           (session_id, history_segment_seq, start_ordinal, end_ordinal,
-            transcript_deflate, created_at_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT(session_id, history_segment_seq) DO UPDATE SET
-            start_ordinal = excluded.start_ordinal,
-            end_ordinal = excluded.end_ordinal,
-            transcript_deflate = excluded.transcript_deflate,
-            created_at_ms = excluded.created_at_ms",
-    )?;
-    for (idx, history_segment) in history_segments.iter().enumerate() {
-        insert.execute(params![
-            session_id,
-            first_sequence + idx as i64,
-            history_segment.start_message,
-            history_segment.end_message,
-            &blobs.transcript_deflate,
-            history_segment.created_at,
-        ])?;
-    }
-    drop(insert);
-    evict_chunk_transcripts_tx(tx, session_id)
-}
-
-fn evict_chunk_transcripts_tx(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
-    loop {
-        let total: i64 = tx
-            .query_row(
-                "SELECT compressed_bytes FROM chunk_transcript_totals WHERE session_id = ?1",
-                params![session_id],
-                |r| r.get(0),
-            )
-            .optional()?
-            .unwrap_or(0);
-        if total <= MAX_SESSION_TRANSCRIPT_COMPRESSED_BYTES {
-            return Ok(());
-        }
-        let deleted = tx.execute(
-            "DELETE FROM chunk_transcripts WHERE session_id = ?1 AND history_segment_seq = (
-                SELECT history_segment_seq FROM chunk_transcripts WHERE session_id = ?1
-                ORDER BY created_at_ms ASC, history_segment_seq ASC LIMIT 1)",
-            params![session_id],
-        )?;
-        // The victim query finds a row while the session holds one, so a pass that deletes
-        // nothing means the session is empty and its true total is zero.
-        if deleted == 0 {
-            tx.execute(
-                "UPDATE chunk_transcript_totals SET compressed_bytes = 0 WHERE session_id = ?1",
-                params![session_id],
-            )?;
-            return Ok(());
-        }
-    }
-}
-
-/// Compressed bound of one retained publication: the chunk transcript envelope for the transcript and its serialized siblings (the validated output and the alias table, which presents the same text again), the same multiple `decompress_bytes` allows inflated.
-const MAX_PENDING_PUBLICATION_COMPRESSED_BYTES: usize = MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES * 4;
 
 /// Scans, serializes, and compresses a retained publication as `record_memory_reviewer_reservation` stores it. A field the durable scan rejects or would rewrite in the subject-bearing fields, or a payload past `MAX_PENDING_PUBLICATION_INFLATED_BYTES` serialized or `MAX_PENDING_PUBLICATION_COMPRESSED_BYTES` deflated, is `MemoryStoreError::Redaction`: the store refuses to retain it.
 fn prepare_pending_publication(
@@ -19679,20 +19683,22 @@ fn prepare_pending_publication(
             &pending.aliases_json,
             JsonScanPolicy::DurableRejectProtected,
         )?,
-        chunk_transcript: write.content("pending_transcript", &pending.chunk_transcript)?,
         boundary_dates: pending.boundary_dates.clone(),
         publication_floor_ordinal: pending.publication_floor_ordinal,
         collect_user_memory_candidates: pending.collect_user_memory_candidates,
         created_at_ms: pending.created_at_ms,
     };
-    // The reserved subject is rebuilt from the retained facts and alias table, so a substitution in either would retain bytes the reservation does not name; the transcript is not part of the subject and is stored as the scan leaves it, as the publication stores it.
+    // The reserved subject is rebuilt from the retained facts and alias table, so a substitution in either would retain bytes the reservation does not name.
     if write.recorded_detections(&["pending_validated", "pending_aliases"]) {
         return Err(MemoryStoreError::Redaction(
             RedactionErrorKind::SecretDetected,
         ));
     }
-    let payload =
-        serde_json::to_vec(&scanned).map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
+    let payload = serde_json::to_vec(&PendingPublicationRow {
+        publication: &scanned,
+        chunk_transcript: "",
+    })
+    .map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
     // JSON encoding can more than double a field, so the serialized payload is bounded by what the reader inflates, not only by the fields.
     if payload.len() > MAX_PENDING_PUBLICATION_INFLATED_BYTES {
         return Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit));
@@ -19753,18 +19759,14 @@ fn delete_pending_publication_tx(tx: &GuardedConn<'_>, session_id: &str) -> rusq
     Ok(())
 }
 
-fn compress_transcript(transcript: &str) -> std::io::Result<Vec<u8>> {
-    compress_bytes(transcript.as_bytes())
-}
-
 fn compress_bytes(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut encoder = DeflateEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(bytes)?;
     encoder.finish()
 }
 
-/// Inflated bound of one retained publication: the inflated transcript envelope and its serialized siblings. `prepare_pending_publication` refuses a serialized payload past it, so a row that does not inflate inside it was not written by this store.
-const MAX_PENDING_PUBLICATION_INFLATED_BYTES: usize = MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES * 4;
+/// Inflated bound of one retained publication. `prepare_pending_publication` refuses a serialized payload past it, so a row that does not inflate inside it was not written by this store.
+const MAX_PENDING_PUBLICATION_INFLATED_BYTES: usize = 2 * 1024 * 1024;
 
 /// Inflates a retained publication, bounded by `MAX_PENDING_PUBLICATION_INFLATED_BYTES`; a payload that would grow past it is refused rather than read.
 fn decompress_bytes(blob: &[u8]) -> std::io::Result<Vec<u8>> {
@@ -19779,67 +19781,6 @@ fn decompress_bytes(blob: &[u8]) -> std::io::Result<Vec<u8>> {
             "pending publication inflates past its bound",
         ));
     }
-    Ok(out)
-}
-
-fn decompress_durable_text_exact(blob: &[u8], limit: usize) -> std::io::Result<String> {
-    let decoder = DeflateDecoder::new(blob);
-    let mut limited = decoder.take((limit + 1) as u64);
-    let mut bytes = Vec::new();
-    limited.read_to_end(&mut bytes)?;
-    if bytes.len() > limit {
-        return Err(Error::new(
-            ErrorKind::InvalidData,
-            "durable compressed text exceeds the scan limit",
-        ));
-    }
-    String::from_utf8(bytes).map_err(|_| {
-        Error::new(
-            ErrorKind::InvalidData,
-            "durable compressed text is not UTF-8",
-        )
-    })
-}
-
-fn decompress_transcript(blob: &[u8]) -> std::io::Result<String> {
-    let decoder = DeflateDecoder::new(blob);
-    // Read only a small suffix beyond the output cap so a UTF-8 code point split at the cap can
-    // be discarded cleanly without allowing the decompressor to grow an unbounded buffer.
-    let mut limited = decoder.take((MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES + 4) as u64);
-    let mut inflated_prefix = Vec::new();
-    limited.read_to_end(&mut inflated_prefix)?;
-    let valid_len = match std::str::from_utf8(&inflated_prefix) {
-        Ok(_) => inflated_prefix.len(),
-        Err(error)
-            if error.valid_up_to() >= MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES.saturating_sub(4) =>
-        {
-            error.valid_up_to()
-        }
-        Err(error) => {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                format!(
-                    "transcript is not valid UTF-8 at byte {}",
-                    error.valid_up_to()
-                ),
-            ));
-        }
-    };
-    let mut output_len = valid_len.min(MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES);
-    while std::str::from_utf8(&inflated_prefix[..output_len]).is_err() {
-        output_len -= 1;
-    }
-    let truncated = output_len < inflated_prefix.len()
-        || inflated_prefix.len() > MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES;
-    let mut reader = Cursor::new(&inflated_prefix[..output_len])
-        .take(MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES as u64);
-    let mut out = String::new();
-    reader.read_to_string(&mut out)?;
-    if !truncated {
-        return Ok(out);
-    }
-
-    out.push_str(CHUNK_TRANSCRIPT_TRUNCATION_MARKER);
     Ok(out)
 }
 
@@ -21187,7 +21128,34 @@ mod tests {
             history_identity_runs: Vec::new(),
             deferred_coverage_cut: None,
             reconcile_pending: false,
+            frozen_set: Default::default(),
         };
+        let retained = |coverage: Option<CoverageScalars>| {
+            let memo = RowMemo {
+                coverage,
+                ..Default::default()
+            };
+            memo.retained_bytes()
+        };
+        let bare = CoverageScalars {
+            boundary_id: None,
+            ..scalars.clone()
+        };
+        let keyed = CoverageScalars {
+            frozen_set: std::sync::Arc::new(FrozenSetOutline {
+                unit_keys: vec!["m0".to_string(), "red:a".to_string()],
+                pending_keys: vec!["cav:b".to_string()],
+                ..Default::default()
+            }),
+            ..bare.clone()
+        };
+        let outline = std::mem::size_of::<FrozenSetOutline>();
+        assert_eq!(retained(Some(bare)) - retained(None), outline);
+        assert_eq!(
+            retained(Some(keyed)) - retained(None),
+            outline + 3 * std::mem::size_of::<String>() + 12,
+            "the keys count against the bound"
+        );
         let mut memo = RowMemo::default();
         memo.record("ses", 3, |memo| memo.coverage = Some(scalars.clone()));
         memo.record("ses", 3, |memo| {
@@ -22015,7 +21983,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -26807,6 +26774,85 @@ mod tests {
         );
     }
 
+    /// `through` is the last sequence a fold read takes, for ordinary and for legacy rows.
+    #[test]
+    fn a_fold_read_through_a_sequence_leaves_out_every_row_above_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = bounded_read_store(dir.path(), 40, &[2, 30, 38]);
+        // Each read has a window of five rows and a horizon of eight.
+        let read = |through: Option<i64>| {
+            let plan = |_: &[_]| (8, |_: usize, _: i32| true);
+            let fold = store
+                .load_history_segment_fold_planned("ses", None, through, 5, plan)
+                .unwrap();
+            assert_eq!(fold.oldest.as_ref().map(|edge| edge.start_message), Some(1));
+            let rows = fold.history_segments.iter().map(|row| row.sequence);
+            let unread = fold.unread.iter();
+            let unread = unread.map(|run| (run.start_message, run.end_message));
+            (
+                rows.collect::<Vec<_>>(),
+                fold.legacy_seqs,
+                unread.collect::<Vec<_>>(),
+                fold.newest.map(|edge| edge.sequence),
+            )
+        };
+        // A row above the bound is neither read nor named as unread.
+        for (through, rows, legacy, unread, newest) in [
+            (
+                None,
+                vec![2, 30, 32, 33, 34, 35, 36, 37, 38, 39, 40],
+                vec![2, 30, 38],
+                vec![(1, 2), (5, 58), (61, 62)],
+                Some(40),
+            ),
+            // The bound keeps a row of its own sequence, legacy or not.
+            (
+                Some(38),
+                vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38],
+                vec![2, 30, 38],
+                vec![(1, 2), (5, 56)],
+                Some(38),
+            ),
+            (
+                Some(37),
+                vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37],
+                vec![2, 30],
+                vec![(1, 2), (5, 56)],
+                Some(37),
+            ),
+            (
+                Some(36),
+                vec![2, 28, 29, 30, 31, 32, 33, 34, 35, 36],
+                vec![2, 30],
+                vec![(1, 2), (5, 54)],
+                Some(36),
+            ),
+            (Some(0), vec![], vec![], vec![], None),
+        ] {
+            let expected = (rows, legacy, unread, newest);
+            assert_eq!(read(through), expected, "through {through:?}");
+        }
+
+        // The bound can be the sequence of an archive, or one that no row has behind a removal.
+        let archive = StoredHistorySegment {
+            episode_type: Some(ARCHIVE_EPISODE_TYPE.to_owned()),
+            content: String::new(),
+            p1: None,
+            ..bounded_read_segment(2, 0)
+        };
+        let above = StoredHistorySegment {
+            sequence: 5,
+            ..bounded_read_segment(3, 0)
+        };
+        store
+            .replace_history_segments("ses", &[bounded_read_segment(1, 0), archive, above])
+            .unwrap();
+        for through in [2, 3] {
+            let expected = (vec![1], vec![], vec![(3, 4)], Some(2));
+            assert_eq!(read(Some(through)), expected, "through {through}");
+        }
+    }
+
     #[test]
     fn a_planned_fold_reads_text_only_for_the_rows_its_plan_keeps() {
         let dir = tempfile::tempdir().unwrap();
@@ -26825,7 +26871,7 @@ mod tests {
             .unwrap();
         let asked = std::cell::RefCell::new(Vec::new());
         let planned = store
-            .load_history_segment_fold_planned("ses", None, 5, |newest| {
+            .load_history_segment_fold_planned("ses", None, None, 5, |newest| {
                 assert_eq!(newest.len(), 5);
                 (8, |index: usize, importance: i32| {
                     asked.borrow_mut().push((index, importance));
@@ -28084,7 +28130,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -28189,7 +28234,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: row.end_message as u64,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -28567,7 +28611,6 @@ mod tests {
                         primer_candidates: &[],
                         user_memory_candidates: &[],
                         publication_floor_ordinal: 21,
-                        chunk_transcript: None,
                         memory_reviewer_nonadmission: None,
                         memory_reviewer_activation: None,
                         published_at_ms: 0,
@@ -28611,6 +28654,7 @@ mod tests {
                         compaction_observed: true,
                         anchor: Some(&anchor),
                         now_ms: 10,
+                        knows_shape: &|_| true,
                     })
                     .unwrap();
                 assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -28694,7 +28738,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -29043,7 +29086,6 @@ mod tests {
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 21,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 0,
@@ -29088,7 +29130,6 @@ mod tests {
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 21,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 0,
@@ -29325,7 +29366,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -29397,7 +29437,6 @@ mod tests {
                     primer_candidates: std::slice::from_ref(&primer),
                     user_memory_candidates: std::slice::from_ref(&observation),
                     publication_floor_ordinal: 21,
-                    chunk_transcript: None,
                     memory_reviewer_nonadmission: None,
                     memory_reviewer_activation: None,
                     published_at_ms: 0,
@@ -29542,7 +29581,6 @@ mod tests {
                     primer_candidates: primers,
                     user_memory_candidates: observations,
                     publication_floor_ordinal: 21,
-                    chunk_transcript: None,
                     memory_reviewer_nonadmission: None,
                     memory_reviewer_activation: None,
                     published_at_ms: 0,
@@ -29626,7 +29664,6 @@ mod tests {
                 primer_candidates: std::slice::from_ref(&primer),
                 user_memory_candidates: std::slice::from_ref(&observation),
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -29782,7 +29819,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -29863,7 +29899,6 @@ mod tests {
         let pending = PendingPublication {
             validated_json: "{}".to_string(),
             aliases_json: "{}".to_string(),
-            chunk_transcript: "U: retained".to_string(),
             boundary_dates: BTreeMap::new(),
             publication_floor_ordinal: 3,
             collect_user_memory_candidates: false,
@@ -29942,7 +29977,6 @@ mod tests {
                 &PendingPublication {
                     validated_json: "{}".to_string(),
                     aliases_json: "{}".to_string(),
-                    chunk_transcript: "U: retained".to_string(),
                     boundary_dates: BTreeMap::new(),
                     publication_floor_ordinal: 3,
                     collect_user_memory_candidates: false,
@@ -30023,7 +30057,6 @@ mod tests {
                 &PendingPublication {
                     validated_json: "{}".to_string(),
                     aliases_json: "{}".to_string(),
-                    chunk_transcript: "U: retained".to_string(),
                     boundary_dates: BTreeMap::new(),
                     publication_floor_ordinal: 3,
                     collect_user_memory_candidates: false,
@@ -30044,7 +30077,7 @@ mod tests {
         );
     }
 
-    /// JSON encoding of the retained fields can more than double them (a `"` becomes `\"`, and again when the JSON text is embedded as a string), so three fields inside the durable text limit can serialize past what the reader inflates. The writer refuses the serialized payload, not only its fields.
+    /// JSON encoding of the retained fields can more than double them (a `"` becomes `\"`, and again when the JSON text is embedded as a string), so two fields inside the durable text limit can serialize past what the reader inflates. The writer refuses the serialized payload, not only its fields.
     #[test]
     fn a_retained_publication_whose_encoding_exceeds_the_inflated_bound_is_not_retainable() {
         let dir = tempfile::tempdir().unwrap();
@@ -30052,13 +30085,12 @@ mod tests {
         store
             .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
             .unwrap();
-        // A JSON string of 250 K quotes: 500 KiB as JSON text, inside the field bound; 1 MiB once embedded.
-        let quotes = serde_json::to_string(&"\"".repeat(250 * 1024)).unwrap();
-        assert!(quotes.len() <= MAX_DURABLE_TEXT_BYTES);
+        // A JSON string of quotes that fills the field bound, and takes twice as much once it is embedded.
+        let quotes = serde_json::to_string(&"\"".repeat(MAX_DURABLE_TEXT_BYTES / 2 - 1)).unwrap();
+        assert_eq!(quotes.len(), MAX_DURABLE_TEXT_BYTES);
         let pending = PendingPublication {
             validated_json: quotes.clone(),
             aliases_json: quotes.clone(),
-            chunk_transcript: "\"".repeat(500 * 1024),
             boundary_dates: BTreeMap::new(),
             publication_floor_ordinal: 3,
             collect_user_memory_candidates: false,
@@ -30072,6 +30104,72 @@ mod tests {
                 .pending_publication_retainable("ses", &pending)
                 .unwrap()
         );
+    }
+
+    /// The row goes both ways between this release and an earlier one, which kept the text of the chunk in it and reads no row without that member.
+    #[test]
+    fn a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own() {
+        let pending = PendingPublication {
+            validated_json: "{}".to_string(),
+            aliases_json: "{}".to_string(),
+            boundary_dates: BTreeMap::from([("m1".to_string(), "2026-12-27".to_string())]),
+            publication_floor_ordinal: 3,
+            collect_user_memory_candidates: true,
+            created_at_ms: 1,
+        };
+        let (_, stored) = prepare_pending_publication("ses", &pending).unwrap();
+        let mut row: serde_json::Value =
+            serde_json::from_slice(&decompress_bytes(&stored).unwrap()).unwrap();
+        assert_eq!(row["chunk_transcript"], "");
+        assert_eq!(row["publication_floor_ordinal"], 3);
+        row["chunk_transcript"] = "U: what an earlier release kept".into();
+        assert_eq!(
+            serde_json::from_value::<PendingPublication>(row).unwrap(),
+            pending
+        );
+    }
+
+    /// Text in no order hardly compresses, so a payload that the reader could inflate can be over the bound of its row.
+    #[test]
+    fn a_retained_publication_past_the_compressed_bound_alone_is_not_retainable() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        store
+            .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        for (length, is_retainable) in [(500_000, true), (1_700_000, false)] {
+            let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+            let noise = (0..length).map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                // Any printable sign but those that JSON escapes.
+                let sign = b'#' + ((state >> 32) % 91) as u8;
+                char::from(if sign < b'\\' { sign } else { sign + 1 })
+            });
+            let pending = PendingPublication {
+                validated_json: "{}".to_string(),
+                aliases_json: "{}".to_string(),
+                boundary_dates: BTreeMap::from([("m1".to_string(), noise.collect())]),
+                publication_floor_ordinal: 3,
+                collect_user_memory_candidates: false,
+                created_at_ms: 1,
+            };
+            let payload = serde_json::to_vec(&pending).unwrap();
+            assert!(payload.len() < MAX_PENDING_PUBLICATION_INFLATED_BYTES);
+            let compressed = compress_bytes(&payload).unwrap().len();
+            assert_eq!(
+                compressed <= MAX_PENDING_PUBLICATION_COMPRESSED_BYTES,
+                is_retainable,
+                "{compressed}"
+            );
+            assert_eq!(
+                store
+                    .pending_publication_retainable("ses", &pending)
+                    .unwrap(),
+                is_retainable
+            );
+        }
     }
 
     /// A field past the durable text limit is refused before the payload is serialized, so recovery never finds a row it must settle as unreadable.
@@ -30089,7 +30187,6 @@ mod tests {
         let pending = PendingPublication {
             validated_json: "{}".to_string(),
             aliases_json: serde_json::to_string(&aliases).unwrap(),
-            chunk_transcript: "U: retained".to_string(),
             boundary_dates: BTreeMap::new(),
             publication_floor_ordinal: 3,
             collect_user_memory_candidates: false,
@@ -30134,7 +30231,6 @@ mod tests {
                     primer_candidates: &[],
                     user_memory_candidates: &[],
                     publication_floor_ordinal: 21,
-                    chunk_transcript: None,
                     memory_reviewer_nonadmission: code,
                     memory_reviewer_activation: None,
                     published_at_ms: 0,
@@ -30549,7 +30645,6 @@ mod tests {
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 21,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 0,
@@ -30584,7 +30679,7 @@ mod tests {
     }
 
     #[test]
-    fn publish_history_summarizer_chunk_cas_conflict_leaves_no_transcript_row() {
+    fn publish_history_summarizer_chunk_cas_conflict_leaves_nothing_behind() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         store
@@ -30613,7 +30708,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: Some("U: orphan"),
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -30623,12 +30717,7 @@ mod tests {
             err,
             HistorySummarizerPublishError::CasConflict { .. }
         ));
-        assert!(
-            store
-                .load_chunk_transcripts_for_range("ses", 10, 21)
-                .unwrap()
-                .is_empty()
-        );
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
         assert!(store.load_history_segment_events("ses").unwrap().is_empty());
         assert_eq!(
             store
@@ -30640,174 +30729,72 @@ mod tests {
         );
     }
 
-    /// One transcript row as eviction orders it: `(created_at_ms, history_segment_seq, bytes)`.
-    type TranscriptRow = (i64, i64, i64);
-
-    /// The per-session transcript cap the eviction contract names, written out as a literal.
-    const TRANSCRIPT_CAP: i64 = 8_388_608;
-
-    fn transcript_rows(store: &MemoryStore, session_id: &str) -> Vec<TranscriptRow> {
+    #[test]
+    fn the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         store
-            .inner
-            .with_conn(|conn| {
-                conn.prepare(
-                    "SELECT created_at_ms, history_segment_seq, LENGTH(transcript_deflate)
-                       FROM chunk_transcripts WHERE session_id = ?1
-                      ORDER BY created_at_ms, history_segment_seq",
-                )?
-                .query_map(params![session_id], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-                })?
-                .collect()
-            })
-            .unwrap()
-    }
-
-    fn transcript_total(store: &MemoryStore, session_id: &str) -> Option<i64> {
-        store
-            .inner
-            .with_conn(|conn| {
-                conn.query_row(
-                    "SELECT compressed_bytes FROM chunk_transcript_totals WHERE session_id = ?1",
-                    params![session_id],
-                    |r| r.get(0),
-                )
-                .optional()
-            })
-            .unwrap()
-    }
-
-    fn assert_transcripts(store: &MemoryStore, session_id: &str, expected: &[TranscriptRow]) {
-        let rows = transcript_rows(store, session_id);
-        assert_eq!(rows, expected, "{session_id} rows");
-        let sum: i64 = rows.iter().map(|row| row.2).sum();
-        assert_eq!(
-            transcript_total(store, session_id).unwrap_or(0),
-            sum,
-            "{session_id} total"
-        );
-        assert!(sum <= TRANSCRIPT_CAP, "{session_id}");
-    }
-
-    fn model_publish(model: &mut Vec<TranscriptRow>, written: &[TranscriptRow]) {
-        for row in written {
-            model.retain(|kept| kept.1 != row.1);
-            model.push(*row);
-        }
-        model.sort_unstable();
-        while model.iter().map(|row| row.2).sum::<i64>() > TRANSCRIPT_CAP {
-            model.remove(0);
-        }
-    }
-
-    /// Writes one publication's transcript rows through the publisher's writer and returns
-    /// them as the model records them.
-    fn publish_transcripts(
-        store: &MemoryStore,
-        session_id: &str,
-        first_sequence: i64,
-        count: i64,
-        created_at: i64,
-        bytes: usize,
-    ) -> Vec<TranscriptRow> {
-        let segments: Vec<StoredHistorySegment> = (0..count)
-            .map(|idx| StoredHistorySegment {
-                start_message: first_sequence + idx,
-                end_message: first_sequence + idx,
-                created_at,
-                ..Default::default()
-            })
-            .collect();
-        let blobs = ChunkTranscriptBlobs {
-            transcript_deflate: vec![0; bytes],
-        };
+            .commit_with_block_identities_for_test(
+                "ses",
+                None,
+                &CoreState::empty(),
+                &publishing_meta(),
+                &selected_identity_delta(),
+            )
+            .unwrap();
         store
             .inner
             .with_conn_fenced(|tx| {
-                insert_chunk_transcripts_tx(tx, session_id, first_sequence, &segments, &blobs)
+                tx.execute(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 19)
+                     INSERT INTO chunk_transcripts(
+                         session_id, history_segment_seq, start_ordinal, end_ordinal,
+                         transcript_deflate, created_at_ms
+                     )
+                     SELECT CASE i % 2 WHEN 0 THEN 'a' ELSE 'b' END, i, i, i, x'0102', 1 FROM n",
+                    [],
+                )
             })
             .unwrap();
-        let len = i64::try_from(bytes).unwrap();
-        (0..count)
-            .map(|idx| (created_at, first_sequence + idx, len))
-            .collect()
-    }
-
-    #[test]
-    fn transcript_total_equals_the_stored_sum_after_every_writer_and_eviction() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let publish = |session_id, first_sequence, count, created_at, bytes| {
-            publish_transcripts(&store, session_id, first_sequence, count, created_at, bytes)
-        };
-        let run = |sql: &str| {
+        let left = || -> (i64, i64) {
             store
                 .inner
-                .with_conn_fenced(|tx| tx.execute(sql, []))
+                .with_conn(|conn| {
+                    conn.query_row(
+                        "SELECT (SELECT COUNT(*) FROM chunk_transcripts),
+                                (SELECT SUM(compressed_bytes) FROM chunk_transcript_totals)",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                })
                 .unwrap()
         };
-        const LARGE: usize = 200 * 1024;
-        let mut a = Vec::new();
-        let mut b = Vec::new();
-
-        model_publish(&mut a, &publish("A", 1, 20, 5_000, LARGE));
-        assert_transcripts(&store, "A", &a);
-        assert_eq!(a.len(), 20, "4000 KiB stays under the cap");
-        // B holds a sequence that A's eviction removes, so a victim query that drops its
-        // session predicate deletes B's row.
-        model_publish(&mut b, &publish("B", 21, 1, 1_000, 10));
-        assert_transcripts(&store, "B", &b);
-
-        // A 28-segment batch past 8 MiB whose clock reads older than the rows before it:
-        // the victims are the oldest by `created_at_ms`, then by sequence, so the batch's
-        // own first rows go first.
-        model_publish(&mut a, &publish("A", 21, 28, 4_000, LARGE));
-        assert_transcripts(&store, "A", &a);
-        assert_eq!(a.first().map(|row| row.1), Some(29));
-        assert_eq!(a.len(), 40);
-        assert_transcripts(&store, "B", &b);
-
-        // A republished sequence takes the conflict path of the insert.
-        model_publish(&mut a, &publish("A", 10, 1, 6_000, 50 * 1024));
-        assert_transcripts(&store, "A", &a);
-
-        run("UPDATE chunk_transcripts SET session_id = 'B'
-              WHERE session_id = 'A' AND history_segment_seq = 40");
-        let moved = a.iter().position(|row| row.1 == 40).unwrap();
-        b.push(a.remove(moved));
-        b.sort_unstable();
-        assert_transcripts(&store, "A", &a);
-        assert_transcripts(&store, "B", &b);
-
-        run("DELETE FROM chunk_transcripts WHERE session_id = 'A' AND history_segment_seq > 30");
-        a.retain(|row| row.1 <= 30);
-        assert_transcripts(&store, "A", &a);
-
-        run("INSERT INTO chunk_transcripts (
-                 session_id, history_segment_seq, start_ordinal, end_ordinal,
-                 transcript_deflate, created_at_ms
-             )
-             SELECT 'C', history_segment_seq, start_ordinal, end_ordinal,
-                    transcript_deflate, created_at_ms
-               FROM chunk_transcripts WHERE session_id = 'A'");
-        assert_transcripts(&store, "C", &a);
-
-        run("DELETE FROM chunk_transcripts WHERE session_id = 'C'");
-        assert_transcripts(&store, "C", &[]);
-
-        store.delete_session("A", "/project").unwrap();
-        assert_transcripts(&store, "A", &[]);
-        assert_eq!(transcript_total(&store, "A"), None);
-        assert_transcripts(&store, "B", &b);
-
-        // Exactly the cap stays; one byte past it evicts the oldest row.
-        let mut d = Vec::new();
-        model_publish(&mut d, &publish("D", 1, 32, 1_000, 256 * 1024));
-        assert_transcripts(&store, "D", &d);
-        assert_eq!(transcript_total(&store, "D"), Some(TRANSCRIPT_CAP));
-        model_publish(&mut d, &publish("D", 33, 1, 2_000, 1));
-        assert_transcripts(&store, "D", &d);
-        assert_eq!(d.first().map(|row| row.1), Some(2));
+        let publish = |expected_row_version| {
+            store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version,
+                expected_revert_epoch: 0,
+                predicate: &publish_predicate(),
+                project_path: "git:proj",
+                history_segments: &[publish_history_segment()],
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: 21,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            })
+        };
+        assert!(publish(Some(99)).is_err());
+        publish(store.load("ses").unwrap().row_version).unwrap();
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        assert_eq!(left(), (19, 38));
+        for (deleted, rows) in [(8, 11), (8, 3), (3, 0), (0, 0)] {
+            assert_eq!(store.delete_some_old_texts().unwrap(), deleted);
+            assert_eq!(left(), (rows, 2 * rows));
+        }
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
     }
 
     #[test]
@@ -30867,33 +30854,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn eviction_against_a_total_above_its_rows_terminates() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        publish_transcripts(&store, "A", 1, 4, 1_000, 1024);
-        store
-            .inner
-            .with_conn_fenced(|tx| {
-                tx.execute(
-                    "UPDATE chunk_transcript_totals SET compressed_bytes = compressed_bytes + ?1
-                      WHERE session_id = 'A'",
-                    params![2 * TRANSCRIPT_CAP],
-                )
-            })
-            .unwrap();
-        let (done, finished) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            publish_transcripts(&store, "A", 5, 1, 2_000, 1024);
-            let _ = done.send(store);
-        });
-        let store = finished
-            .recv_timeout(std::time::Duration::from_secs(30))
-            .expect("eviction returns once the session's rows are exhausted");
-        assert_transcripts(&store, "A", &[]);
-        assert_eq!(transcript_total(&store, "A"), Some(0));
-    }
-
     fn seed_tags(store: &MemoryStore, session_id: &str, count: i64) {
         store
             .inner
@@ -30946,175 +30906,6 @@ mod tests {
         assert!(
             large <= small * 11,
             "100k tags cost {large} steps, more than 11 x {small}"
-        );
-    }
-
-    #[test]
-    fn oversized_chunk_transcript_is_rejected_before_publish() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        store
-            .commit_with_block_identities_for_test(
-                "ses",
-                None,
-                &CoreState::empty(),
-                &publishing_meta(),
-                &selected_identity_delta(),
-            )
-            .unwrap();
-        let transcript = (0..50_000)
-            .map(|i| format!("{:x}", md5::compute(i.to_string())))
-            .collect::<String>();
-        assert!(
-            compress_transcript(&transcript).unwrap().len() > MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES
-        );
-        let expected = store.load("ses").unwrap().row_version;
-        let error = store
-            .publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
-                session_id: "ses",
-                expected_row_version: expected,
-                expected_revert_epoch: 0,
-                predicate: &publish_predicate(),
-                project_path: "git:proj",
-                history_segments: &[publish_history_segment()],
-                events: &[],
-                primer_candidates: &[],
-                user_memory_candidates: &[],
-                publication_floor_ordinal: 21,
-                chunk_transcript: Some(&transcript),
-                memory_reviewer_nonadmission: None,
-                memory_reviewer_activation: None,
-                published_at_ms: 0,
-            })
-            .unwrap_err();
-        assert!(matches!(
-            error,
-            HistorySummarizerPublishError::Store(MemoryStoreError::Redaction(
-                RedactionErrorKind::InputLimit
-            ))
-        ));
-        assert!(
-            store
-                .load_chunk_transcripts_for_range("ses", 10, 21)
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn bounded_transcript_reads_limit_rows_and_inflated_bytes() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        store
-            .commit_with_block_identities_for_test(
-                "ses",
-                None,
-                &CoreState::empty(),
-                &publishing_meta(),
-                &selected_identity_delta(),
-            )
-            .unwrap();
-        let history_segments = (0..8)
-            .map(|index| StoredHistorySegment {
-                start_message: 10 + index * 2,
-                end_message: 11 + index * 2,
-                end_message_id: format!("m{}", 11 + index * 2),
-                title: format!("bounded {index}"),
-                content: "summary".to_string(),
-                ..Default::default()
-            })
-            .collect::<Vec<_>>();
-        let expected = store.load("ses").unwrap().row_version;
-        store
-            .publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
-                session_id: "ses",
-                expected_row_version: expected,
-                expected_revert_epoch: 0,
-                predicate: &publish_predicate(),
-                project_path: "git:proj",
-                history_segments: &history_segments,
-                events: &[],
-                primer_candidates: &[],
-                user_memory_candidates: &[],
-                publication_floor_ordinal: 25,
-                chunk_transcript: Some("U: bounded row"),
-                memory_reviewer_nonadmission: None,
-                memory_reviewer_activation: None,
-                published_at_ms: 0,
-            })
-            .unwrap();
-
-        assert_eq!(store.last_compacted_ordinal("ses").unwrap(), 25);
-        assert_eq!(
-            store
-                .load_history_segments_for_range("ses", 1, 100, 3)
-                .unwrap()
-                .len(),
-            3
-        );
-        assert_eq!(
-            store
-                .load_chunk_transcripts_for_range_bounded("ses", 1, 100, 3)
-                .unwrap()
-                .len(),
-            3
-        );
-
-        let oversized = "a🙂".repeat(MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES / 5 + 100_000);
-        assert!(
-            compress_transcript(&oversized).unwrap().len() < MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES
-        );
-        let loaded = store.load("ses").unwrap();
-        let mut replay_meta = publishing_meta();
-        replay_meta
-            .history_summarizer
-            .history_segment_set_generation = HistorySegmentSetGeneration::new(8);
-        store
-            .commit("ses", loaded.row_version, &loaded.core, &replay_meta)
-            .unwrap();
-        let expected = store.load("ses").unwrap().row_version;
-        let replay_predicate = HistorySummarizerPublishPredicate {
-            history_segment_set_generation: replay_meta
-                .history_summarizer
-                .history_segment_set_generation,
-            ..publish_predicate()
-        };
-        let error = store
-            .publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
-                session_id: "ses",
-                expected_row_version: expected,
-                expected_revert_epoch: 0,
-                predicate: &replay_predicate,
-                project_path: "git:proj",
-                history_segments: &[StoredHistorySegment {
-                    start_message: 100,
-                    end_message: 101,
-                    end_message_id: "m101".to_string(),
-                    title: "inflated".to_string(),
-                    content: "summary".to_string(),
-                    ..Default::default()
-                }],
-                events: &[],
-                primer_candidates: &[],
-                user_memory_candidates: &[],
-                publication_floor_ordinal: 101,
-                chunk_transcript: Some(&oversized),
-                memory_reviewer_nonadmission: None,
-                memory_reviewer_activation: None,
-                published_at_ms: 0,
-            })
-            .unwrap_err();
-        assert!(matches!(
-            error,
-            HistorySummarizerPublishError::Store(MemoryStoreError::Redaction(
-                RedactionErrorKind::InputLimit
-            ))
-        ));
-        assert!(
-            store
-                .load_chunk_transcripts_for_range("ses", 100, 101)
-                .unwrap()
-                .is_empty()
         );
     }
 
@@ -32332,7 +32123,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -32523,7 +32313,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms,
@@ -33268,7 +33057,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -36871,6 +36659,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -36918,6 +36707,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let target = store.load("B").unwrap().meta.history_summarizer;
@@ -37231,6 +37021,7 @@ mod lineage_descent_tests {
                     compaction_observed: true,
                     anchor: Some(&anchor),
                     now_ms: 10,
+                    knows_shape: &|_| true,
                 })
                 .unwrap();
             report("lineage descent copy", started);
@@ -37438,6 +37229,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let owners = |session: &str| {
@@ -37597,6 +37389,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let expected = store.all_block_identities_for_test("A");
@@ -37937,6 +37730,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -37987,6 +37781,51 @@ mod lineage_descent_tests {
         );
     }
 
+    /// The mark has a row of its own and no table, so a build of before opens the store, and reads the row of each session
+    /// as it stood. The last assertion is what such a build meets where it reads a row with a member that it does not know.
+    #[test]
+    fn the_mark_of_the_capture_switch_changes_no_row_of_a_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = store(dir.path());
+        seed_lineage(&first, "A", 10);
+        let before = first.load("A").unwrap();
+        assert_eq!(first.capture_mark().unwrap(), CaptureMark::default());
+        for at in [7, 9] {
+            let mark = CaptureMark {
+                off_ms: Some(at),
+                ..CaptureMark::default()
+            };
+            first.keep_capture_mark(mark).unwrap();
+            first.load_meta("A").unwrap();
+            assert_eq!(first.capture_mark().unwrap(), mark);
+            assert_eq!(first.lock_row_memo().session_id, "A");
+        }
+        let on = CaptureMark {
+            on_since_ms: Some(11),
+            ..CaptureMark::default()
+        };
+        first.keep_capture_mark(on).unwrap();
+        drop(first);
+
+        let again = store(dir.path());
+        assert_eq!(again.capture_mark().unwrap(), on);
+        let after = again.load("A").unwrap();
+        assert_eq!(after.row_version, before.row_version);
+        assert_eq!((after.core, after.meta), (before.core, before.meta));
+        let active = again.with_conn_for_test(|conn| {
+            conn.query_row(
+                "SELECT last_activity_at FROM cache_state WHERE session_id = ?1",
+                params![CAPTURE_MARK_ROW],
+                |row| row.get::<_, i64>(0),
+            )
+        });
+        assert_eq!(active.unwrap(), 0, "an open would check its clock by it");
+        let mut unknown = serde_json::to_value(ModuleMeta::default()).unwrap();
+        unknown["a_later_member"] = serde_json::json!({ "off_ms": 7 });
+        let read: ModuleMeta = serde_json::from_value(unknown).unwrap();
+        assert_eq!(read, ModuleMeta::default());
+    }
+
     #[test]
     fn descent_cas_rejects_an_expected_version_outside_i64_for_an_absent_target() {
         let dir = tempfile::tempdir().unwrap();
@@ -38011,6 +37850,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(
@@ -38049,6 +37889,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(
@@ -38128,7 +37969,7 @@ mod lineage_descent_tests {
                          session_id, history_segment_seq, start_ordinal, end_ordinal,
                          transcript_deflate, created_at_ms
                      ) VALUES ('A', 1, 1, 3, ?1, 1)",
-                    params![compress_transcript("U: password=legacy-transcript-secret").unwrap()],
+                    params![compress_bytes(b"U: what an earlier release stored").unwrap()],
                 )?;
                 Ok(())
             })
@@ -38148,6 +37989,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -38235,16 +38077,20 @@ mod lineage_descent_tests {
             1,
             "session notes of every project under the prior key are inherited"
         );
-        let transcript = store.load_chunk_transcripts_for_range("B", 1, 3).unwrap();
-        assert_eq!(transcript.len(), 1);
-        assert_eq!(
-            transcript[0].transcript.as_deref(),
-            Some("U: password=<REDACTED:password>")
-        );
-        assert_eq!(
-            (transcript[0].start_ordinal, transcript[0].end_ordinal),
-            (1, 3)
-        );
+        let texts = |session: &str| -> i64 {
+            store
+                .inner
+                .with_conn(|conn| {
+                    conn.query_row(
+                        "SELECT COUNT(*) FROM chunk_transcripts WHERE session_id = ?1",
+                        params![session],
+                        |r| r.get(0),
+                    )
+                })
+                .unwrap()
+        };
+        // The source keeps what an earlier release stored, and the target gets no copy of it.
+        assert_eq!((texts("A"), texts("B")), (1, 0));
 
         let replay = store
             .descend_lineage(LineageDescentRequest {
@@ -38258,6 +38104,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 11,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(replay.disposition, LineageDescentDisposition::Replay);
@@ -38294,6 +38141,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap();
         store
@@ -38326,6 +38174,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 2,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(c.source_key.as_deref(), Some("B"));
@@ -38376,6 +38225,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 3,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(e.source_key.as_deref(), Some("A"));
@@ -38407,6 +38257,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38444,6 +38295,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38475,6 +38327,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: None,
                 now_ms: 2,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38496,6 +38349,7 @@ mod lineage_descent_tests {
                 compaction_observed: false,
                 anchor: Some(&anchor),
                 now_ms: 3,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38523,6 +38377,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 4,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38555,6 +38410,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 5,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38588,6 +38444,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(matches!(
@@ -38617,6 +38474,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 2,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(retry.disposition, LineageDescentDisposition::Descended);
@@ -38656,6 +38514,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(

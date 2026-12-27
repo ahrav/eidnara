@@ -183,7 +183,7 @@ async fn holding_as(
             .unwrap();
         drop(handler);
         drop(store);
-        let (handler, store) = reopened(&dir);
+        let (handler, store) = reopened(&dir).await;
         return (handler, store, dir);
     }
     let start = if state == Held::LaterWithGap { 6 } else { 5 };
@@ -368,6 +368,46 @@ async fn a_no_survivor_reset_refuses_disordered_ranges_without_writing() {
             assert!(durable(&store).2.is_empty());
             assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch + 1);
             assert_eq!(transcript(), None);
+        }
+    }
+}
+
+/// The parent of a session can become known once summaries of it are in use, and they go then. Where their
+/// ranges are out of order the pass fails and nothing goes, as ahead of each removal that no user asked for.
+/// The declared fold is the one in use, so no other question of the pass reads the ranges ahead of it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_known_late_as_a_subagents_loses_no_disordered_ranges() {
+    for (id, disordered) in [
+        ("late-parent-disordered", true),
+        ("late-parent-ordered-control", false),
+    ] {
+        let (handler, store, _dir) = holding_as(id, Held::InUse).await;
+        if disordered {
+            store
+                .with_fenced_conn_for_test(|conn| {
+                    conn.execute(
+                        "UPDATE history_segments SET start_message = 1 WHERE session_id = ?1 AND sequence = 2",
+                        rusqlite::params![session()],
+                    )
+                })
+                .unwrap();
+        }
+        let before = durable(&store);
+        let mut request = body(&["m4", "m5"], declared(F2));
+        assert_eq!(
+            resolution(&store, &request).resolution,
+            crate::window_coverage::Resolution::Normal
+        );
+        request["is_subagent"] = json!(true);
+        let answer = call(&handler, request).await;
+        if disordered {
+            assert_eq!(answer["code"], "transform_failed", "{answer}");
+            assert_eq!(durable(&store), before);
+        } else {
+            // The boundary that the request names is gone with the reset.
+            assert_eq!(answer["status"], "boundary_unknown", "{answer}");
+            assert!(durable(&store).2.is_empty());
+            assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch + 1);
         }
     }
 }
@@ -584,7 +624,7 @@ async fn a_deferred_revert_names_only_the_boundary_that_still_stands() {
         // after a restart. A cached declaration above it must not clear the pending proof.
         drop(handler);
         drop(store);
-        let (handler, store) = reopened(&dir);
+        let (handler, store) = reopened(&dir).await;
         let page = crate::window_coverage::boundary_page(&store, session(), None).unwrap();
         let expected_page: Vec<Value> = survivor
             .iter()
@@ -1006,7 +1046,6 @@ fn publish(
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 7,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 1,
@@ -1124,7 +1163,7 @@ async fn a_removal_whose_pass_is_interrupted_loses_no_message() {
             assert_eq!(answer["code"], "internal_error", "{id}: {answer}");
             drop(handler);
             drop(store);
-            (handler, store) = reopened(&dir);
+            (handler, store) = reopened(&dir).await;
             let mut boundary = Value::Null;
             if walks {
                 (from, boundary) = discovered(&handler, &array).await;

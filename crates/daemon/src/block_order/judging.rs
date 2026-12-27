@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::ops::ControlFlow;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -10,8 +11,12 @@ use tokio_util::sync::CancellationToken;
 
 use super::{Mark, Statement};
 use crate::history_summarizer::HistorySummarizerProducerDriver;
-use crate::history_summarizer_producer::{ErrorClass, HistorySummarizerProducerError};
+use crate::history_summarizer_producer::{
+    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome,
+};
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
+use crate::memory_capture::UserConsent;
+use crate::memory_capture::switch::CaptureWord;
 use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
 
 /// Judging runs under way at once in the daemon. A run's calls share the
@@ -124,7 +129,7 @@ impl Judging {
         })
     }
 
-    fn asked(&self, mark: &str) -> bool {
+    pub(crate) fn asked(&self, mark: &str) -> bool {
         self.state().asked.contains(mark)
     }
 
@@ -197,6 +202,8 @@ pub(crate) struct Run {
     pub(crate) harness: String,
     pub(crate) credential_fingerprints: BTreeMap<String, String>,
     pub(crate) model: String,
+    /// Whether capture is on by the user's own file at the moment, and which models that file names.
+    pub(crate) consent: UserConsent<CaptureWord>,
 }
 
 impl HandlerCore {
@@ -237,6 +244,10 @@ enum Asked {
     /// This function saw the daemon's token cancelled while the call waited
     /// for its connection, its start, or its reply.
     Cancelled,
+    /// The user's file did not permit the request or its repeat, so no more
+    /// went out, or capture was off by it once the reply was in, so nothing of
+    /// that is kept.
+    NotPermitted,
 }
 
 /// A call that left no reply to record.
@@ -265,6 +276,11 @@ enum CallFailure {
     /// Pi does not have the model that the call named, so no request left the
     /// machine. The run reports it as `model_failed`.
     Unsent,
+    /// [`Asked::NotPermitted`]. Where `may_be_asked`, a first send had gone out
+    /// whose end nobody knows, and its repeat was not permitted.
+    NotPermitted {
+        may_be_asked: bool,
+    },
 }
 
 /// Whether a failed model run says the provider ended or rejected this
@@ -308,14 +324,24 @@ struct Answer {
     session_deleted: bool,
 }
 
+/// Runs `work`, which can block, on this thread. A runtime of several workers gives the other tasks another thread for
+/// that time; one with a single thread has none to give.
+fn off_the_workers<T>(work: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::current().runtime_flavor() {
+        tokio::runtime::RuntimeFlavor::CurrentThread => work(),
+        _ => tokio::task::block_in_place(work),
+    }
+}
+
 impl Run {
     /// Judges the project's unjudged rows, a batch per call, and returns the
     /// class of the failure that ended the run. A run returns no class when
     /// it ends because no row is left to ask about or the read of the rows
     /// failed, because its batches are spent, because the purge of its
     /// call's session did not count as a deletion (which the call reported
-    /// while the daemon's token stood), or because [`Run::ask`] saw the
-    /// daemon's token cancelled while a call waited. A run whose batch was
+    /// while the daemon's token stood), because [`Run::ask`] saw the
+    /// daemon's token cancelled while a call waited, or because the user's
+    /// file permits no request or no mark any more. A run whose batch was
     /// refused ends with the class [`Run::isolate`] returns.
     async fn judge(
         &self,
@@ -337,7 +363,9 @@ impl Run {
             }
             let answer = match self.ask(&slot.judging, factory, batch, None).await {
                 Ok(Asked::Reply(answer)) => answer,
-                Ok(Asked::NoRows | Asked::ReadFailed | Asked::Cancelled) => return None,
+                Ok(Asked::NoRows | Asked::ReadFailed | Asked::Cancelled | Asked::NotPermitted) => {
+                    return None;
+                }
                 Err(Failed {
                     class,
                     refused: Some(rows),
@@ -391,7 +419,10 @@ impl Run {
     /// project's memories failed; the class of a part's failure other than
     /// a refusal, among them a reply that names no mark and a commit that
     /// fails, at which the calls end; and none when the daemon's token was
-    /// cancelled.
+    /// cancelled or the user's file permitted no request or no mark any more.
+    /// The rows that were not asked about leave the asked set then, those of
+    /// the parts and what a read left out of the last one, so a later run asks
+    /// about them.
     async fn isolate(
         &self,
         judging: &Arc<Judging>,
@@ -414,10 +445,7 @@ impl Run {
             if self.cancel.is_cancelled() {
                 return None;
             }
-            let only: HashSet<String> = part
-                .iter()
-                .map(|statement| super::mark_id(&self.project, &statement.memory))
-                .collect();
+            let only: HashSet<String> = self.mark_ids(&part).into_iter().collect();
             let asked = self.ask(judging, factory, MAX_BATCHES + call, Some(&only));
             match asked.await {
                 Ok(Asked::Reply(answer)) => {
@@ -428,6 +456,12 @@ impl Run {
                 Ok(Asked::NoRows) => {}
                 Ok(Asked::ReadFailed) => return Some(batch_class),
                 Ok(Asked::Cancelled) => return None,
+                Ok(Asked::NotPermitted) => {
+                    for part in &parts {
+                        judging.forget_asked(&self.mark_ids(part));
+                    }
+                    return None;
+                }
                 Err(Failed {
                     refused: Some(rows),
                     ..
@@ -436,6 +470,20 @@ impl Run {
             }
         }
         Some(batch_class)
+    }
+
+    /// Whether capture is on by the user's file, which this waits for.
+    async fn is_still_on(&self) -> bool {
+        let consent = self.consent.clone();
+        let is_on = kernel_routes::blocking(move || consent.enabled()).await;
+        is_on.unwrap_or(false)
+    }
+
+    fn mark_ids(&self, statements: &[Statement]) -> Vec<String> {
+        statements
+            .iter()
+            .map(|statement| super::mark_id(&self.project, &statement.memory))
+            .collect()
     }
 
     /// The rows a call may ask about now, or `None` when the Kernel is
@@ -473,9 +521,13 @@ impl Run {
     /// daemon's token cancelled while the call waited for its connection,
     /// its start, or its reply. From the read on a batch's rows
     /// are noted as asked, whether or not the request left the daemon, and
-    /// forgotten when Pi does not have the model: the user can name another
-    /// one. An error holds the class of the call's failure, and the call's rows
-    /// when [`Run::isolate`] can ask about them again. With `only`, the
+    /// forgotten when Pi does not have the model, since the user can name
+    /// another one, and when the user's file does not permit the request,
+    /// which is asked just before it goes out, or says once the reply is in
+    /// that capture is off. Where it does not permit the repeat of a request
+    /// that can have arrived, that request's rows stay noted. An error holds the class of the call's
+    /// failure, and the call's rows when [`Run::isolate`] can ask about them
+    /// again. With `only`, the
     /// call asks about the rows of a refused batch that `only` names, which
     /// the asked set already holds.
     ///
@@ -538,10 +590,7 @@ impl Run {
         if statements.is_empty() {
             return Ok(Asked::NoRows);
         }
-        let marks: Vec<String> = statements
-            .iter()
-            .map(|statement| super::mark_id(&self.project, &statement.memory))
-            .collect();
+        let marks = self.mark_ids(&statements);
         if only.is_none() {
             judging.note_asked(marks.clone());
         }
@@ -559,6 +608,14 @@ impl Run {
         if !session_deleted && !self.cancel.is_cancelled() {
             judging.report("session_not_deleted");
         }
+        let is_kept = reply.is_err() || self.is_still_on().await;
+        let reply = if is_kept {
+            reply
+        } else {
+            Err(CallFailure::NotPermitted {
+                may_be_asked: false,
+            })
+        };
         match reply {
             Ok(reply) => Ok(Asked::Reply(Answer {
                 statements,
@@ -570,6 +627,14 @@ impl Run {
                 judging.forget_asked(&marks);
                 Err(Failed::class("model_failed"))
             }
+            Err(CallFailure::NotPermitted { may_be_asked }) => {
+                // A part's rows that the read left out were noted with its batch and are asked about by nobody.
+                let noted = only.map_or_else(|| marks.clone(), |only| Vec::from_iter(only.clone()));
+                let is_left = |mark: &String| !(may_be_asked && marks.contains(mark));
+                let left: Vec<_> = noted.into_iter().filter(is_left).collect();
+                judging.forget_asked(&left);
+                Ok(Asked::NotPermitted)
+            }
             Err(CallFailure::Refused) => Err(Failed {
                 class: "model_failed",
                 refused: session_deleted.then_some(statements),
@@ -578,7 +643,9 @@ impl Run {
     }
 
     /// Starts the call in `session` and waits for its reply, each for what
-    /// `remaining` leaves of the call's wait.
+    /// `remaining` leaves of the call's wait. The user's file is asked ahead
+    /// of each send, and of the one that the producer repeats where it does
+    /// not know whether the first arrived.
     async fn call(
         &self,
         producer: &mut (dyn HistorySummarizerProducerDriver + Send),
@@ -586,14 +653,22 @@ impl Run {
         prompt: &str,
         remaining: impl Fn() -> Duration,
     ) -> Result<String, CallFailure> {
+        let held_back = AtomicBool::new(false);
+        let may_send = || {
+            let word = off_the_workers(|| self.consent.word());
+            let is_permitted = (word.models()).is_some_and(|named| named.permits(&self.model));
+            held_back.store(!is_permitted, Ordering::Relaxed);
+            is_permitted
+        };
         let started = tokio::time::timeout(
             remaining(),
-            producer.start_with_generation(
+            producer.start_with_generation_gated(
                 session,
                 super::SYSTEM_PROMPT,
                 prompt,
                 &self.model,
                 MAX_OUTPUT_TOKENS,
+                &may_send,
             ),
         )
         .await;
@@ -601,6 +676,11 @@ impl Run {
             Ok(Ok(handle)) => handle,
             Ok(Err(HistorySummarizerProducerError::TimedOut)) | Err(_) => {
                 return Err(CallFailure::Class("timed_out"));
+            }
+            // The producer asks once more ahead of a repeat, and gives the end of the first send where that is refused.
+            Ok(Err(error)) if held_back.load(Ordering::Relaxed) => {
+                let sent = error.send_outcome() != Some(HistorySummarizerSendOutcome::NotSent);
+                return Err(CallFailure::NotPermitted { may_be_asked: sent });
             }
             Ok(Err(_)) => return Err(CallFailure::Class("model_failed")),
         };

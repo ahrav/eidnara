@@ -46,6 +46,8 @@ Runs before 2026-11-29 have no total in the sources read for this file.
 | 2026-12-25 | Five of the run's long chains, live, on the build of #1725 | about 99 |
 | 2026-12-25 | The replay as a standing check, on `main` at be305f87a and at a1d471f5c | about 10 |
 | 2026-12-25 | The same check at 2c9e4a7f7, 34f2169d2, 1dce6a2cc and, on 2026-12-26, at the release's commit 9e3cff10a. A try whose machine did not build is not in the figure | about 21 |
+| 2026-12-26 | Five of the run's long chains, live, three times on the release's commit 9e3cff10a. Model calls 258.4, machines 20.5 | about 279 |
+| 2026-12-26 | The same check eleven times: three on the branch of #1776, three on `main` with it, two behind its revert, and three on other changes. Model calls 42.6, machines 14.3 | about 57 |
 
 Review-panel rounds of the MVP run, priced from the `usage.cost` field of each round's `report.json`:
 
@@ -57,10 +59,13 @@ Review-panel rounds of the MVP run, priced from the `usage.cost` field of each r
 | 2026-12-04 | Build input mirror (#1262) | 5 | 139 |
 | 2026-12-04 | Capture readings on `main`, combined (D11) | 1 | 211 |
 | 2026-12-04 | Settle poll in one native capture test (#1264) | 1 | 9 |
+| 2026-12-24 | All rounds of the day | 20 | 773 |
+| 2026-12-25 | All rounds of the day. Three more ended without a report and have no price | 45 | 1,383 |
+| 2026-12-26 | All rounds of the day. One more ended without a price | 52 | 1,756 |
 
 The review-panel rounds of the two earlier runs stay unpriced in this file.
 
-**Recorded total of the recorded runs: about 19,400 USD** (4,040 + 12,000 + 2,502 of evaluator runs and feeds + 876
+**Recorded total of the recorded runs: about 23,700 USD** (4,040 + 12,000 + 2,838 of evaluator runs and feeds + 4,788
 of review rounds).
 
 ## Campaign rsw-mem1 (running)

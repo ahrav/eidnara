@@ -293,6 +293,7 @@ fn sanitized_module_metrics(health: &host_runtime::HealthReport) -> serde_json::
         serde_json::from_slice(&host_runtime::host_status_response_json(
             &composite,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
     response["metrics"]["components"][daemon::DEFAULT_MODULE_ID]["metrics"].clone()
@@ -7154,7 +7155,11 @@ async fn a_plugin_route_cannot_write_rows_under_the_verifier_id_prefixes() {
     witness_object["spec"]["object_id"] = json!(ids.witness_object_id);
     let mut successor = decision_spec(6);
     successor["object_id"] = json!(ids.object_id);
+    // An erase retires the evidence it finds under the ids that a claim unit's key derives.
+    let mut evidence = observation_implementing(7, "decision-object-1");
+    evidence["spec"]["object_id"] = json!(format!("srcev-object:{}", "a".repeat(64)));
     let operations = [
+        ("evidence", evidence),
         (
             "object",
             json!({"op": "insert_decision", "spec": decision_object}),

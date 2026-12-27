@@ -912,6 +912,7 @@ async fn the_capture_report_reaches_host_status_field_for_field() {
     let status: Value = serde_json::from_slice(&host_runtime::host_status_response_json(
         &composite,
         json!({ "state": "healthy" }),
+        None,
     ))
     .unwrap();
     let forwarded = &status["metrics"]["components"]["context"]["metrics"]["source_capture"];
@@ -1093,39 +1094,36 @@ async fn capture_latency_measurement() {
     }
 }
 
-/// C5: a delete that lands after the handoff invalidates the job under the commit gate; it publishes nothing, and the next pass captures the window again.
+/// C5: a delete that lands after the handoff invalidates the job under the commit gate; it publishes nothing, and the next pass captures the window again. The delete of another session, as of a subagent that has ended, leaves the job as it is.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_delete_after_the_handoff_publishes_nothing_for_the_queued_window() {
-    let (handler, _dir, _) = capture_handler(capture_config(true), true).await;
-    let (entered_tx, entered_rx) = mpsc::channel::<()>();
-    let (go_tx, go_rx) = mpsc::channel::<()>();
-    let go_rx = Arc::new(Mutex::new(go_rx));
-    let entered_tx = Arc::new(Mutex::new(entered_tx));
-    *handler.source_capture.before_publish.lock().unwrap() = Some(Arc::new(move || {
-        entered_tx.lock().unwrap().send(()).unwrap();
-        go_rx.lock().unwrap().recv().unwrap();
-    }));
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let other = binding_with_harness(project.to_str().unwrap(), "opencode", "ses_other");
+    handler.bind_route(test_route(8), other);
+    let (entered, go) = park_source_publish(&handler);
     let window = [opencode_user(
         "msg_u1",
         1_700_000_000_000,
         "deleted before publication",
     )];
     pass(&handler, transform_with(&window, "base-1")).await;
-    tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
-        .await
-        .unwrap();
-    {
-        let _gate = handler.capture_commit_gate.lock().unwrap();
-        handler.source_capture.invalidate_sessions();
-    }
-    go_tx.send(()).unwrap();
+    wait_parked(entered).await;
+    assert_eq!(delete_session(&handler, SESSION).await["ok"], true);
+    go.send(()).unwrap();
     settle(&handler).await;
     assert_eq!(report(&handler)["session_invalidated"], 1);
     let store = kernel_store(&handler);
     assert!(live(&store, OccurrenceClass::Messages).is_empty());
-    *handler.source_capture.before_publish.lock().unwrap() = None;
+
+    let (entered, go) = park_source_publish(&handler);
     pass(&handler, transform_with(&window, "base-2")).await;
+    wait_parked(entered).await;
+    let request = json!({ "method": "session.delete", "session_id": "ses_other" });
+    let deleted = (handler.core).handle_session_delete_value(test_route(8), &request);
+    assert_eq!(tool_body(deleted.await)["ok"], json!(true));
+    go.send(()).unwrap();
     settle(&handler).await;
+    assert_eq!(report(&handler)["session_invalidated"], 1);
     assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
 }
 

@@ -9,6 +9,8 @@ import {
 } from "./features/context/project-identity";
 import * as moduleTransport from "./hooks/context/module-transport";
 import * as sessionNotification from "./hooks/context/send-session-notification";
+import * as conflictWarning from "./plugin/conflict-warning-hook";
+import { DCP_CONFLICT_REASON, NO_FOLD_AUTHORITY_REASON } from "./shared/conflict-detector";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 import {
@@ -218,6 +220,52 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             toastSpy.mockRestore();
             lazySpy.mockRestore();
             rmSync(other, { recursive: true, force: true });
+        }
+    });
+
+    const REFUSED = "configuration unresolved. While it is refused, Eidnara folds no new session";
+    test.each([
+        ["a refused file, and nobody compacts", "{", false, [], [REFUSED]],
+        ["a refused file, and OpenCode compacts", "{", true, [], undefined],
+        [
+            "a refused file beside DCP",
+            "{",
+            false,
+            ["@tarquinen/opencode-dcp"],
+            [DCP_CONFLICT_REASON],
+        ],
+        ["an admitted file, and nobody compacts", "{}", false, [], [NO_FOLD_AUTHORITY_REASON]],
+        ["an admitted file, and OpenCode compacts", "{}", true, [], []],
+    ])("Desktop is told what stands: %s", async (_name, written, auto, plugin, told) => {
+        const file = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {});
+        writeFileSync(file, written);
+        writeConfig(join(directory, "opencode.json"), {
+            plugin,
+            compaction: { auto, prune: false },
+        });
+        const sent = spyOn(conflictWarning, "sendConflictWarning").mockImplementation(
+            async () => {},
+        );
+        const cleaned = spyOn(conflictWarning, "cleanupConflictWarnings").mockImplementation(
+            async () => {},
+        );
+        const levels = { ...logger.log };
+        const logged = Object.assign(spyOn(logger, "log"), levels);
+        try {
+            const server = await freshPluginServer();
+            const hooks = await server({ directory, client: fakeClient().client });
+            const reasons = sent.mock.calls.flatMap(([, , warning]) => warning.reasons);
+            expect(reasons).toEqual((told ?? []).map((reason) => expect.stringContaining(reason)));
+            // Both say that Eidnara runs as it should.
+            const allIsWell = told?.length === 0 ? 1 : 0;
+            expect(cleaned).toHaveBeenCalledTimes(allIsWell);
+            const lines = logged.mock.calls.map(([line]) => String(line));
+            expect(lines.filter((line) => line.includes("no conflicts detected"))).toHaveLength(
+                allIsWell,
+            );
+            await disposeInstance(hooks, directory);
+        } finally {
+            for (const spy of [sent, cleaned, logged]) spy.mockRestore();
         }
     });
 

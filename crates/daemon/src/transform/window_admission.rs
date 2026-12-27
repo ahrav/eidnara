@@ -39,7 +39,9 @@ fn handler_with_producer(
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("data")).unwrap();
     std::fs::create_dir_all(dir.path().join("project")).unwrap();
-    let (handler, store) = reopened_with_producer(&dir, producer);
+    let data_home = dir.path().join("data");
+    let store = MemoryStore::open(&dev_descriptor_at(data_home.to_str().unwrap())).unwrap();
+    let (handler, store) = over_store(&dir, store, producer);
     (handler, store, dir)
 }
 
@@ -646,7 +648,7 @@ async fn a_revert_removes_a_summary_that_was_published_behind_the_undone_segment
         .unwrap();
     drop(handler);
     drop(store);
-    let (handler, store) = reopened(&dir);
+    let (handler, store) = reopened(&dir).await;
 
     let reverted = body(&["m2", "n3", "n4", "n5", "n6", "n7"], anchor("m2", 1));
     let folded = call(&handler, reverted).await;
@@ -1128,7 +1130,7 @@ async fn a_panic_plus_reopen_after_the_unanchored_revert_removal_converges() {
     assert_eq!(answer["code"], "internal_error", "{answer}");
     drop(handler);
     drop(store);
-    let (handler, store) = reopened(&dir);
+    let (handler, store) = reopened(&dir).await;
     assert_reset_converges(&handler, &store, epoch, window).await;
 }
 
@@ -1281,21 +1283,23 @@ async fn stale_slice_input_keeps_address_the_submitted_native_window() {
     assert_eq!(served, ["m5", "m6"]);
 }
 
-/// A handler over the store at `dir`, bound as `golden_handler` binds it. A run waits as in
+/// A handler over the store at `dir`, once what a dropped one still had under way has let go of it. A run waits as in
 /// [`handler_for`].
-fn reopened(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
+async fn reopened(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
     let producer = Arc::new(ProducerState::default());
     producer.block_output.store(true, Ordering::SeqCst);
-    reopened_with_producer(dir, &producer)
+    let data_home = dir.path().join("data");
+    let store = reopen_store_after_restart(data_home.to_str().unwrap()).await;
+    over_store(dir, store, &producer)
 }
 
-fn reopened_with_producer(
+/// A handler over `store`, bound as `golden_handler` binds it.
+fn over_store(
     dir: &tempfile::TempDir,
+    store: MemoryStore,
     producer: &Arc<ProducerState>,
 ) -> (Handler, Arc<MemoryStore>) {
-    let data_home = dir.path().join("data");
-    let store =
-        Arc::new(MemoryStore::open(&dev_descriptor_at(data_home.to_str().unwrap())).unwrap());
+    let store = Arc::new(store);
     let handler = Handler::with_producer_factory_config_resolver(
         Arc::new(TestProducerFactory {
             state: Arc::clone(producer),
@@ -1435,7 +1439,7 @@ async fn a_panic_plus_reopen_after_the_revert_truncate_folds_on_the_next_pass() 
     assert_eq!(answer["code"], "internal_error", "{answer}");
     drop(handler);
     drop(store);
-    let (handler, store) = reopened(&dir);
+    let (handler, store) = reopened(&dir).await;
     let truncated = store.load(session()).unwrap();
     assert_eq!(truncated.meta.revert_epoch, epoch + 1);
     assert!(truncated.core.reconcile_pending);

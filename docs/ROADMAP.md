@@ -109,6 +109,40 @@ these hold on `main`:
   profile nor the notes (#1790). A public issue report is made of facts, and the log masks each record at one place
   (#1791).
 - 2026-12-26: Pi and OpenCode have summaries from one daemon, whichever of the two started it (#1792).
+- 2026-12-26: a summary that is saved while a request is prepared no longer takes history and memory out of it, and
+  long sessions of both harnesses are walked in tests (#1799).
+- 2026-12-26: memory stays on in five cases in which it ended or was missing (#1805), and the prompts behind a turn that
+  you stopped have it (#1806).
+- 2026-12-26: a request that is too long without the daemon waits for it, 90 seconds at most (#1811), and a notice says
+  when two requests in a row went out without the summaries (#1812).
+- 2026-12-26: a session with other keys than the daemon has the project's memory and its tools (#1833). Where the
+  history cannot be checked for secrets, the whole conversation goes out while it fits (#1834).
+- 2026-12-26: the daemon's model calls take your proxy, your certificates and your Bedrock gateway (#1850).
+- 2026-12-26: #1776, the cure of ticket #1678, is taken back by #1849 for what the standing check read with it. The
+  numbers stand below, under "After the MVP".
+- 2026-12-26: a new rule that looks like an old one is kept beside it, rules in Japanese and Chinese reach later sessions,
+  and a rejected rule stays rejected in a large project (#1864). Eidnara asks the model that you named, or none (#1865).
+- 2026-12-27: one message that a model does not answer no longer keeps the others from being read (#1839).
+- 2026-12-27: an edited message counts, a request waits for a summary by what goes out, and one very long message is
+  summarized by itself (#1885). A summary goes in the request that sees its messages moved, and OpenCode's own summary
+  call takes none away (#1886).
+- 2026-12-27: a rule that was quarantined stays out when it is stated again (#1894), and README names each reset (#1895).
+  In OpenCode, a request that found no room no longer leaves the next one without an edited message (#1896).
+- 2026-12-27: the agent searches the summaries of its session, and the history names the messages that have none (#1902).
+  README says how to turn capture off and from when on it counts (#1900).
+- 2026-12-27: no review and no correction undoes a mark that the user set (#1916), a setting that stands twice is told
+  (#1917), and the daemon starts at the first message on a busy disk too (#1918). A summary knows which commands ran
+  (#1919).
+- 2026-12-27: what another plugin writes into the first prompt of an OpenCode session stays when a summary stands for that
+  prompt (#1924, #1925).
+- 2026-12-27: release `eidnara-2026.12.27` is cut from 9bf1e8da9. It cures the messages that a long session of
+  `contract-release-1` could lose without a word.
+- 2026-12-27: a subagent of OpenCode has the project's rules (#1933), and the daemon keeps no second copy of what was said
+  (#1934).
+- 2026-12-27: capture that you turn off ends in open sessions too (#1935). The status counts what waits to be read, and
+  `/eidnara-memory-mark drop-waiting` drops it (#1945).
+- 2026-12-27: a session that calls its provider through a gateway has nothing sent past it (#1949), and a session that
+  you delete in OpenCode while the daemon is off is deleted once it runs again (#1950).
 
 ## Next, in order
 
@@ -161,7 +195,10 @@ No build of `main` was read by an evaluator between the two runs, so no check co
 1. The replay runs on each day on which the memory path changed, each week, and ahead of each release. It costs about
    5 USD. It holds a build against the mean of two replays on the build of #1725, 1,579.5 conventions, and takes a fall of
    244 for a step back. Its readings so far, all without a step back: 1,485 on be305f87a, 1,651 on a1d471f5c, 1,649 on
-   2c9e4a7f7, 1,572 on 34f2169d2, 1,593 on 1dce6a2cc, and 1,669 on 9e3cff10a, the commit of contract release 1. The changes of #1787 and #1788 read 1,582.
+   2c9e4a7f7, 1,572 on 34f2169d2, 1,593 on 1dce6a2cc, and 1,669 on 9e3cff10a, the commit of contract release 1. The changes of #1787 and #1788 read 1,582. With
+   #1776 in the tree the replay read 1,461, 1,688 and 1,461 on that change's own branch and 1,483, 1,427 and 1,606 on
+   `main` at 34770675e, a mean of 1,521. By a rule that was written ahead of the readings of `main` it was reverted. Behind
+   the revert, 4ecec05ee read 1,685 and 1,518, and 9bf1e8da9, the commit of `eidnara-2026.12.27`, 1,572 and 1,665.
    It reads the first request of a session in Pi. A loss that begins behind that request, or in OpenCode alone, does not
    show in it, and tests of their own have to hold these.
 2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
@@ -217,6 +254,42 @@ unsized.
    findings.
 5. The daemon's guidance text on Pi (D9): unsized; its probes can run on stores that are already fed.
 6. The history fold: 12 failing probes; it needs harder evaluation items before a loop can size it.
+
+### Not built until somebody can say how often it happens: summaries set aside in place of deleted
+
+Where a user takes back OpenCode's or Pi's own compaction, the agent can go on with the harness's summary in place of
+the messages ahead of it. In Pi a return to a branch can make the summarizer read its turns again. A cure of the first
+removed the summaries on the word of the plugin and did not land, since it could remove good ones. The loss is mild, and
+`/fork` is a way out. Nothing counts how often either happens. The next form sets summaries aside where they are deleted
+today, and brings them back without a model call. It adds no table and no column, since the store opens no file of
+another schema (`crates/storage/AGENTS.md`). Any form has to pass these:
+
+1. A relative `OPENCODE_DB`, or the database of another OpenCode channel, changes nothing.
+2. An id that the decoder made up is not taken for one of the harness.
+3. Nothing is moved ahead of the checks of the request's window.
+4. An emergency refold does not act a second time on what the request said once.
+5. No answer behind a full recut names an origin that is gone.
+6. A history that a state sync brought counts as one of unknown origin.
+7. OpenCode's own summary call shows a part of the session. It neither chooses nor removes a set by what it leaves out.
+8. A set comes back only over the same messages in the same order, each unchanged and none between them that is new. Its
+   two ends do not show that.
+9. A late summary, or a late request of another terminal, does not act on the set that took the place.
+
+### To be measured first: the user's last words, before a model has read them
+
+A rule in the last message of a session waits in the daemon's queue, word for word, until a model has read it. The
+next session's block says nothing of it until then. It could hold the sentences themselves, at most some 400 tokens,
+under a heading that says that no model has sorted them yet and that they can hold a task which is done.
+
+- Whom it serves: users whose key the daemon does not have, as behind a sign-in of Pi; `pi -p`, scripts and containers
+  that end with the harness; users whose summarizer fails for days; and users who have named no summarizer, for whom
+  Eidnara keeps no statement today.
+- What it may show: sentences that pass the block's own test of place and form, which needs no model. Nothing of a
+  session that is open, of the same session when it is resumed, of a deleted one, of one with capture off, or of one
+  with other keys than the daemon's (D51).
+- The measure comes ahead of the form: some forty short sessions with a live agent, in which the unread message is a
+  task that is done and the next prompt is about something else. One agent that begins that task again is too many.
+  Beside it stands how many rules of last messages reach the next session's first request, with it and without.
 
 ## Maintenance debts
 

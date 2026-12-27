@@ -64,6 +64,8 @@ export interface CatalogSnapshot {
 export interface HostStatusSnapshot {
     health: "ok" | "degraded" | "failing";
     metrics: Record<string, unknown>;
+    /** The host's wire word; absent where the answer names none that is well formed. */
+    wireDigest?: string;
     /** Ring diagnostics when the host reports them; absent on hosts that do not. */
     sharedMemory?: Record<string, unknown>;
 }

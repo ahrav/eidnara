@@ -217,6 +217,40 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("says that the daemon does not call a provider at the user's own address", async () => {
+        const { ctx, text } = renderingContext("ses-status-moved", 78);
+        const model_failures = [{ model: "openai-codex/gpt-6", cause: "harness_unavailable" }];
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { model_failures },
+        };
+        const unservedAddresses = () => ({ openai: "https://gateway.example" });
+        const moved = { ...deps(), unservedAddresses };
+        await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
+        const shown = text().replace(/[\s│]+/g, " ");
+        expect(shown).toContain("Your configuration sends the calls to openai to gateway.example");
+        expect(shown).not.toContain("verified copy");
+    });
+
+    it("names the daemon's own start for a gateway of Bedrock's where the user has named the daemon", async () => {
+        const model_failures = [{ model: "amazon-bedrock/m", cause: "harness_unavailable" }];
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { model_failures },
+        };
+        const unservedAddresses = () => ({ "amazon-bedrock": "https://gateway.example" });
+        for (const isNamedDaemon of [false, true]) {
+            const { ctx, text } = renderingContext(`ses-status-named-${isNamedDaemon}`, 78);
+            const moved = { ...deps(), unservedAddresses, isNamedDaemon };
+            await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
+            const shown = text().replace(/[\s│]+/g, " ");
+            expect(shown.includes("eidnara daemon stop")).toBe(!isNamedDaemon);
+            expect(shown.includes("where it was started")).toBe(isNamedDaemon);
+        }
+    });
+
     it("says running for a summary that the daemon makes behind a turn", async () => {
         const { ctx, text } = renderingContext("ses-status-behind", 90);
         const status = {
@@ -324,18 +358,50 @@ describe("Pi status dialog", () => {
         }
     });
 
-    it("renders the memory notice its project settings carry, and none without one", async () => {
+    it("renders the memory notice its project settings carry, whole at any width, and none without one", async () => {
         const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
-        for (const memoryNotice of [notice, undefined]) {
-            const { ctx, text } = renderingContext("ses-status-memory-notice", 120);
+        for (const width of [60, 80, 120]) {
+            for (const memoryNotice of [notice, undefined]) {
+                const { ctx, rows } = renderingContext(`ses-status-memory-notice-${width}`, width);
+                await showStatusDialog(
+                    fakePi,
+                    ctx as never,
+                    { ...deps(), memoryNotice },
+                    daemonSource(DAEMON_STATUS),
+                );
+                const text = rows()
+                    .map((row) => row.replace(/^│ | *│$/g, ""))
+                    .join(" ");
+                expect(text.includes(notice)).toBe(memoryNotice !== undefined);
+                expect(text).toContain("AWS credentials:");
+            }
+        }
+    });
+
+    it("renders how many messages wait for a model", async () => {
+        const { ctx, rows } = renderingContext("ses-status-waiting-messages", 120);
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        await showStatusDialog(
+            fakePi,
+            ctx as never,
+            deps(),
+            daemonSource({ ...DAEMON_STATUS, waiting_messages }),
+        );
+        expect(rows().join(" ")).toContain(
+            "2 messages wait to be read for memory, the oldest since",
+        );
+    });
+
+    it("says that capture is on, and not where this process hands in nothing", async () => {
+        for (const offersCapture of [true, false]) {
+            const { ctx, rows } = renderingContext(`ses-status-capture-${offersCapture}`, 120);
             await showStatusDialog(
                 fakePi,
                 ctx as never,
-                { ...deps(), memoryNotice },
-                daemonSource(DAEMON_STATUS),
+                { ...deps(), offersCapture },
+                daemonSource({ ...DAEMON_STATUS, capture: "on" }),
             );
-            expect(text().includes(notice)).toBe(memoryNotice !== undefined);
-            expect(text()).toContain("AWS credentials:");
+            expect(rows().join(" ").includes("Capture is on: ")).toBe(offersCapture);
         }
     });
 

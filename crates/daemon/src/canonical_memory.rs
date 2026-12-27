@@ -126,6 +126,9 @@ fn proven_content(content: &str) -> &str {
 pub struct CanonicalMemorySnapshot {
     known_as_of: i64,
     truncated: bool,
+    /// Whether the read's caps left out a memory that the session could receive. `truncated` also
+    /// covers the records of the files that the block names.
+    lacks_memories: bool,
     rows: Vec<CanonicalMemory>,
     /// How the block's lines that stand for a stored object open: the
     /// handle the trim that chose `rows` charged.
@@ -215,6 +218,7 @@ impl CanonicalMemorySnapshot {
         Self {
             known_as_of,
             truncated,
+            lacks_memories: truncated,
             rows,
             row_handle,
             revision: hasher.finish(),
@@ -272,6 +276,25 @@ impl CanonicalMemorySnapshot {
     pub(crate) fn with_inventory(mut self, inventory: MemoryInventory) -> Self {
         self.inventory = inventory;
         self
+    }
+
+    /// The inventory of the block's memories alone, without the files that it names: newer uses of
+    /// other files push one off the list, and nobody took it back.
+    pub(crate) fn memory_inventory(&self) -> MemoryInventory {
+        let memories = object_rows(&self.rows)
+            .into_iter()
+            .filter(|row| row.category != crate::memory_render::NAMED_FILES_SECTION);
+        MemoryInventory {
+            lines: memories.map(line_digest).collect(),
+            ..MemoryInventory::default()
+        }
+    }
+
+    /// Whether the read proves that a memory of `inventory` was withdrawn or reads otherwise now: it
+    /// reached each one that the session could receive, and shows no such line. A read that its caps
+    /// cut short proves nothing.
+    pub(crate) fn disproves(&self, inventory: &MemoryInventory) -> bool {
+        !self.lacks_memories && !self.shows(inventory)
     }
 
     /// Whether the read shows every line `inventory` records: each digest is among those of the
@@ -543,32 +566,49 @@ thread_local! {
     static READ_CUT: std::cell::RefCell<Option<ReadCut>> = const { std::cell::RefCell::new(None) };
 }
 
-/// The row and byte caps a test set for the facts of each memory read of a project, by the
+/// What a memory read reads under row and byte caps of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Capped {
+    Facts,
+    NamedFiles,
+}
+
+/// The row and byte caps a test set for a part of each memory read of a project, behind the
 /// project's digest.
 #[cfg(test)]
-static READ_CAPS: std::sync::Mutex<Vec<(String, (usize, usize))>> =
-    std::sync::Mutex::new(Vec::new());
+type SetCaps = (Capped, String, (usize, usize));
+
+#[cfg(test)]
+static READ_CAPS: std::sync::Mutex<Vec<SetCaps>> = std::sync::Mutex::new(Vec::new());
 
 /// Sets the row and byte caps of the facts each later memory read of `project` reads.
 #[cfg(test)]
 pub(crate) fn cap_reads_for_test(project: &ProjectBinding, caps: (usize, usize)) {
-    let mut set = READ_CAPS.lock().unwrap();
-    set.retain(|(digest, _)| digest != project.digest());
-    set.push((project.digest().to_owned(), caps));
+    cap_for_test(Capped::Facts, project, caps);
 }
 
-/// The row and byte caps of the facts a memory read of `project` reads: the caps a test set for
-/// that project, or the read caps.
+/// Sets the row and byte caps of `part` in each later memory read of `project`.
 #[cfg(test)]
-fn read_caps(project: &ProjectBinding) -> (usize, usize) {
-    let set = READ_CAPS.lock().unwrap();
-    let caps = set.iter().find(|(digest, _)| digest == project.digest());
-    caps.map_or((MAX_READ_ROWS, MAX_READ_ROW_BYTES), |&(_, caps)| caps)
+pub(crate) fn cap_for_test(part: Capped, project: &ProjectBinding, caps: (usize, usize)) {
+    let mut set = READ_CAPS.lock().unwrap();
+    set.retain(|(of, digest, _)| (*of, digest.as_str()) != (part, project.digest()));
+    set.push((part, project.digest().to_owned(), caps));
 }
 
-/// The row and byte caps of the facts each memory read reads: the read caps.
+/// The row and byte caps of `part` in a memory read of `project`: the caps a test set for that
+/// project, or the read caps.
+#[cfg(test)]
+pub(crate) fn read_caps(part: Capped, project: &ProjectBinding) -> (usize, usize) {
+    let set = READ_CAPS.lock().unwrap();
+    let caps = set
+        .iter()
+        .find(|(of, digest, _)| (*of, digest.as_str()) == (part, project.digest()));
+    caps.map_or((MAX_READ_ROWS, MAX_READ_ROW_BYTES), |&(_, _, caps)| caps)
+}
+
+/// The row and byte caps of each part of a memory read: the read caps.
 #[cfg(not(test))]
-fn read_caps(_project: &ProjectBinding) -> (usize, usize) {
+pub(crate) fn read_caps(_part: Capped, _project: &ProjectBinding) -> (usize, usize) {
     (MAX_READ_ROWS, MAX_READ_ROW_BYTES)
 }
 
@@ -612,7 +652,7 @@ fn read_at_tip(
             project,
             &[Some(session_id)],
             tip,
-            read_caps(project),
+            read_caps(Capped::Facts, project),
         )?;
         #[cfg(test)]
         run_read_cut("facts");
@@ -622,6 +662,7 @@ fn read_at_tip(
         let mut files = Vec::new();
         let mut unlisted = Vec::new();
         let mut statements = Vec::new();
+        let lacks_memories = response.truncated;
         // One history wait for the pass: the named-file ask and the
         // document listing's ask share it, and the second waits only for
         // what the first left.
@@ -655,7 +696,7 @@ fn read_at_tip(
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
         #[cfg(test)]
         run_read_cut("marks");
-        let snapshot = injectable_snapshot_with(
+        let mut snapshot = injectable_snapshot_with(
             response,
             unread,
             files,
@@ -664,6 +705,7 @@ fn read_at_tip(
             row_handle,
         )
         .showing_files(&unlisted);
+        snapshot.lacks_memories = lacks_memories;
         // The marks are the read's last kernel query, so the check covers every component.
         store.require_incarnation(target.incarnation)?;
         Ok(snapshot)
@@ -3929,6 +3971,35 @@ mod tests {
         ] {
             assert!(!shows(std::slice::from_ref(&other)), "{other:?}");
         }
+    }
+
+    /// A subagent's block is given up where a read proves that a memory of it is gone. The read
+    /// has to have reached each memory. A file that has left the list is none, and records of files that
+    /// the caps left out hide none.
+    #[test]
+    fn a_read_disproves_a_memory_that_it_would_have_reached_and_no_file() {
+        let row = |category: &str, id: &str, content: &str| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: category.to_owned(),
+            content: content.to_owned(),
+        };
+        let kept = row("PROJECT_RULES", "mem_kept", "Kept.");
+        let gone = row("PROJECT_RULES", "mem_gone", "Gone.");
+        let files = crate::memory_render::NAMED_FILES_SECTION;
+        let file = row(files, "nfu_1", "src/lib.rs (the agent used it before)");
+        let read = |truncated: bool, rows: &[&CanonicalMemory]| {
+            let rows = rows.iter().map(|&row| row.clone()).collect();
+            CanonicalMemorySnapshot::new(1, truncated, rows).showing_its_rows()
+        };
+        let listed = read(false, &[&file, &kept, &gone]).memory_inventory();
+        assert_eq!(listed.lines, [line_digest(&gone), line_digest(&kept)]);
+
+        assert!(!read(false, &[&kept, &gone]).disproves(&listed));
+        assert!(read(false, &[&file, &kept]).disproves(&listed));
+        let mut capped = read(true, &[&file, &kept]);
+        assert!(!capped.disproves(&listed));
+        capped.lacks_memories = false;
+        assert!(capped.disproves(&listed));
     }
 
     /// The inventory lists each work row the block renders under `CURRENT_WORK`, and the read

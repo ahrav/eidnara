@@ -12,7 +12,7 @@ use memory_store::memory_reviewer_ledger::{
 };
 
 use super::*;
-use crate::config::{MemoryReviewerConfig, ReviewApply};
+use crate::config::{MemoryReviewerConfig, ReviewApply, ReviewReads};
 use crate::memory_reviewer::classifier::CLASSIFY_WAIT;
 use crate::memory_reviewer::classifier_wire::{NEXT, SUBMIT};
 use crate::memory_reviewer::coordinator::InvestigationPermits;
@@ -512,6 +512,8 @@ fn new_worker(
             Arc::new(TestProducerFactory {
                 state: Arc::clone(state),
             }),
+            handler.capture_consent.clone(),
+            handler.review_reads.clone(),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
             Some(Arc::new(move || claims.claims_feed_search())),
             Arc::clone(&handler.review_classifiers),
@@ -5713,6 +5715,143 @@ async fn a_session_review_brings_no_rejected_rule_back() {
         let served = searched(&rig, rule).await;
         assert_eq!(served.is_empty(), rejects, "{case}: {served:?}");
     }
+}
+
+/// What the user said while capture was off is sent to no review and changes no statement, although source capture, which has a switch of its own, kept the message. The pass covers it, so capture that is on again brings no request either.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_said_while_capture_was_off_replaces_no_statement() {
+    let at = 1_700_000_000_000;
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    let mark = memory_store::CaptureMark::default();
+    // Off to the end of the session, and on again behind the message. The file that says yes by now is older than the no,
+    // so nobody knows since when it stands there, and the review's own look settles the time.
+    let off = memory_store::CaptureMark {
+        off_ms: Some(at - 1),
+        ..mark
+    };
+    let on_again = memory_store::CaptureMark {
+        on_since_ms: Some(at),
+        ..mark
+    };
+    for stands in [off, on_again] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, sentence)
+            .await;
+        rig.settle_capture().await;
+        rig.store.keep_capture_mark(stands).unwrap();
+        for _ in 0..2 {
+            rig.drain().await;
+            assert_eq!(detection_attempts(&rig).len(), 1, "{stands:?}");
+            rig.store.keep_capture_mark(mark).unwrap();
+        }
+        let block = rig.block().await;
+        assert!(block.contains(&stated(THURSDAY)), "{stands:?}: {block}");
+        let recorded = searched(&rig, sentence).await;
+        assert!(recorded.is_empty(), "{stands:?}: {recorded:?}");
+    }
+}
+
+/// The review asks the user's own file and does not go by what the store holds alone: when it reads the session, ahead of its request, and ahead of what it writes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_neither_sends_nor_writes_once_the_user_turned_capture_off() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for (yeses, requests) in [(0, 0), (1, 0), (2, 1)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+        rig.handler.capture_yeses.store(yeses, Ordering::SeqCst);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1 + requests, "{yeses}");
+        assert_eq!(rig.handler.capture_yeses.load(Ordering::SeqCst), 0);
+        let block = rig.block().await;
+        assert!(block.contains(&stated(THURSDAY)), "{yeses}: {block}");
+        assert!(searched(&rig, later).await.is_empty(), "{yeses}");
+    }
+}
+
+/// The user turns the review off while a pass is under way and leaves capture on. The review asks their file ahead of its request and ahead of what it writes, and takes no answer of the file for a no. The session stays to be read, so its correction counts once the review is on again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_neither_sends_nor_writes_once_the_user_turned_it_off() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for off in [ReviewReads::Nothing, ReviewReads::Unanswered] {
+        for (yeses, requests) in [(0, 0), (1, 1), (2, 1)] {
+            let case = format!("{off:?} behind {yeses}");
+            let rig = thursday_stated().await;
+            rig.publish_later("later-1", 1_700_000_000_000, later).await;
+            rig.settle_capture().await;
+            let replaced = change("s1", "replaced", "m1", later, "user", "high");
+            rig.answers(&[&replaced, &replaced]);
+            let mut worker = rig.restarted();
+            let left = std::sync::atomic::AtomicUsize::new(yeses);
+            let switch = crate::memory_capture::UserConsent::of(move || {
+                let is_on = left
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |yeses| {
+                        yeses.checked_sub(1)
+                    })
+                    .is_ok();
+                if is_on { ReviewReads::Sessions } else { off }
+            });
+            Arc::get_mut(&mut worker).unwrap().switched.review_reads = switch;
+            worker.drain(&CancellationToken::new()).await;
+            assert_eq!(detection_attempts(&rig).len(), 1 + requests, "{case}");
+            let block = rig.block().await;
+            assert_eq!(
+                block.contains(&stated(THURSDAY)),
+                yeses < 2,
+                "{case}: {block}"
+            );
+            rig.drain().await;
+            let block = rig.block().await;
+            assert!(!block.contains(&stated(THURSDAY)), "{case}: {block}");
+        }
+    }
+}
+
+/// The review of single memories asks the user's file ahead of each review of a pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_behind_the_users_no_to_reviews() {
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    let mut worker = rig.restarted();
+    Arc::get_mut(&mut worker).unwrap().switched.review_reads =
+        crate::memory_capture::UserConsent::of(|| ReviewReads::Nothing);
+    assert_eq!(worker.drain(&CancellationToken::new()).await, 0);
+    assert!(rig.attempts().is_empty());
+    assert_eq!(rig.drain().await, 1, "it waits for a review that is on");
+}
+
+/// Where the store does not say since when capture is on, the review sends nothing and does not take the session for read, so its correction counts once the store answers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_whose_capture_time_cannot_be_read_stays_to_be_reviewed() {
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    let mark = memory_store::CaptureMark {
+        on_since_ms: Some(0),
+        ..Default::default()
+    };
+    rig.store.keep_capture_mark(mark).unwrap();
+    let turn = |from: &str, to: &str| {
+        let sql = format!(
+            "UPDATE cache_state SET meta=replace(meta,'\"on_since_ms\":{from}','\"on_since_ms\":{to}')"
+        );
+        rig.store.execute_tag_sql_for_test(&sql).unwrap();
+    };
+    turn("0", "\"x\"");
+    assert!(rig.store.capture_mark().is_err(), "enabling state");
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 1);
+
+    turn("\"x\"", "0");
+    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+    assert!(rig.block().await.contains(&stated(later)));
 }
 
 /// A sentence in a paragraph of its own replaces the statement through the session review, whatever other paragraph the message holds: the rule leaves the block and the user's sentence stands there. The same words as a list item or a quoted line below another paragraph, or as an item of a list that is the whole message, change nothing and contest nothing, though the model reads them as the user's with high confidence: the rule's line ends with its text, and the pass records no row of them. A build that asks the review for a message of one block leaves the rule delivered in the first row, and one that asks no place at all marks it contested in the others.

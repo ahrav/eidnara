@@ -14,7 +14,7 @@ const MAX_LEASE_BYTES: usize = 64;
 const MAX_ANSWERS_BYTES: usize = 16 * 1024;
 
 impl HandlerCore {
-    /// The project digest and classifier of the route's project, when the configuration the route loaded at its bind set the review switch and named the classifier the request names.
+    /// The project digest and classifier of the route's project, when memory is on for the route and the configuration it loaded at its bind set the review switch and named the classifier the request names.
     fn review_classifier(
         &self,
         channel: RouteHandle,
@@ -37,7 +37,7 @@ impl HandlerCore {
         Ok(binding
             .config
             .memory_reviewer_classifier()
-            .filter(|configured| *configured == named)
+            .filter(|configured| binding.memory_on() && *configured == named)
             .map(|configured| {
                 (
                     binding.kernel_project.digest().to_string(),
@@ -46,7 +46,7 @@ impl HandlerCore {
             }))
     }
 
-    /// Hands the harness one classifier request of its project, or reports that none waits. A project that has the switch off, names no classifier, or names another one answers `disabled`.
+    /// Hands the harness one classifier request of its project, or reports that none waits. A route whose memory is off, and a project that has the switch off, names no classifier, or names another one, answers `disabled`.
     pub(crate) fn handle_review_classify_next(
         &self,
         channel: RouteHandle,

@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    lstatSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import { NO_TARGET } from "./paths";
 import {
     assertUserConfigUnchanged,
     oversizeOf,
@@ -38,6 +48,15 @@ describe("the user's configuration as setup takes it", () => {
     ])("refuses what the writer refuses: %s", (_what, text) => {
         writeFileSync(path, text);
         expect(() => takeUserConfig(path)).toThrow("Refusing to overwrite");
+    });
+
+    it("refuses a link without a target, there from the start or put there since", () => {
+        const taken = takeUserConfig(path);
+        symlinkSync("gone", path);
+        expect(() => takeUserConfig(path)).toThrow(`${path}: ${NO_TARGET}`);
+        expect(() => assertUserConfigUnchanged(taken, path)).toThrow(`${path} changed`);
+        expect(() => writeUserConfig(taken, "{}\n", path)).toThrow(`${path} changed`);
+        expect(lstatSync(path).isSymbolicLink()).toBe(true);
     });
 
     it("stops where the file or its text is another one, and nowhere else", () => {
