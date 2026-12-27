@@ -9590,8 +9590,9 @@ mod tier_cache_consent {
         assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
     }
 
-    /// A key that Eidnara does not know can be a misspelled no, so no review reads anything until the file is right. A key
-    /// that the plugins knew once is none, and a review that is off stays off.
+    /// A key that Eidnara does not know can be a misspelled no, and a file that does not parse can hold one, whatever was
+    /// accepted before it. So no review reads anything until the file is right. A key that the plugins knew once is none,
+    /// and a review that is off stays off.
     #[test]
     fn what_a_review_reads_is_open_while_the_file_holds_a_key_that_nobody_knows() {
         let home = tempfile::tempdir().unwrap();
@@ -9600,6 +9601,8 @@ mod tier_cache_consent {
         let mut cache = ConfigCache::default();
         for (document, reads) in [
             (r#"{ REVIEW } }"#, ReviewReads::Memories),
+            // It does not parse. The version before it, which has the review on, stands in for its other settings.
+            (r#"{ REVIEW }"#, ReviewReads::Nothing),
             (
                 r#"{ "memory": { "auto_captured": false }, REVIEW } }"#,
                 ReviewReads::Unanswered,
