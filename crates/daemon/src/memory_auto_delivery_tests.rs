@@ -22092,3 +22092,6 @@ async fn a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_
     both.sort();
     assert_eq!(rows, both);
 }
+
+#[path = "typed_order_tests.rs"]
+mod typed_order;
