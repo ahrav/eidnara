@@ -262,7 +262,8 @@ export async function executeEidnaraSearch(
     };
     if (!asks("memory")) {
         const found = await summaries;
-        if ("hasFailed" in found) return { status: "invalid", text: `Error: ${UNSEARCHED}` };
+        if ("hasFailed" in found)
+            return { status: "invalid", text: `Error: ${found.advice ?? UNSEARCHED}` };
         try {
             const text = !asks("session")
                 ? "No results found: no source was named, so nothing was searched."

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { compactionOffCause, isCompactionEnabled } from "./agent-disable";
+import {
+    compactionOffText,
+    foldAuthorityOf,
+    withdrawUnresolvedFoldAuthority,
+} from "./fold-authority";
 import { EidnaraConfigSchema } from "./schema/eidnara";
 
 describe("compaction config back-compat (issue #266 S1)", () => {
@@ -25,6 +30,21 @@ describe("compaction config back-compat (issue #266 S1)", () => {
                 history_summarizer: { model: "anthropic/claude-haiku-4-5", disable: true },
             });
             expect([title, isCompactionEnabled(turnedOff)]).toEqual([title, false]);
+            // The commands go by the cause and the transform by the flag, so neither may say on alone.
+            for (const load of [parsed, withModel, turnedOff])
+                for (const admission of [
+                    { status: "admitted" },
+                    { status: "unresolved", reason: "refused" },
+                ] as const) {
+                    const config = { ...load };
+                    withdrawUnresolvedFoldAuthority(config, admission);
+                    const cause = compactionOffText(foldAuthorityOf({ config, admission }));
+                    expect([title, admission, cause === undefined]).toEqual([
+                        title,
+                        admission,
+                        isCompactionEnabled(config),
+                    ]);
+                }
         }
     });
 
