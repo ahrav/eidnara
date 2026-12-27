@@ -454,6 +454,9 @@ describe("runMemoryMarkCommand", () => {
                 });
                 expect(reply).toContain("To take it back, run:\n/");
                 expect(reply).toContain("refused when this memory has no valid approval.");
+                expect(reply).toContain(
+                    "Another copy of the same words that you took out can still",
+                );
                 expect(reply).toContain("\nReceipt #12.");
                 expect(reply.split("\n")[0]).toBe(
                     `## Eidnara Memory: ${replayed ? "Recorded Before" : "Applied"}`,

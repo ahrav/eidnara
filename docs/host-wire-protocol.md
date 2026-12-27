@@ -2287,7 +2287,14 @@ text without its label, edge whitespace, and closing end marks, among the statem
 of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected or quarantined makes it a fact that is
 stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
 records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
-record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew. A user's statement whose `lifetime` is `request` or
+record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew.
+The bounds of that lookup are these. A statement whose stored plan names `replaces` or
+`also_replaces` is not looked up, so a correction in the words of a fact that was rejected or quarantined can be
+approved; the session review looks up the sentence that it would write in every case. A statement without a `lead`
+matches the words under any `lead`, and one with a `lead` matches that one alone. What cannot be approved, such as a
+`request`, a `status` or an assistant's report, is looked up as well and matches both delivery classes, so in the words
+of such a fact it is stored `rejected` and not for explicit search. The mark counts as the store holds it, whoever had
+the right to set it. A user's statement whose `lifetime` is `request` or
 `status` is stored as a labeled memory for explicit search under the rules
 of every labeled memory; it has no statement record, and
 `decisions_approval_refused` leaves it uncounted: the turn a request was

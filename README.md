@@ -56,7 +56,7 @@ sessions, and a long session keeps working inside its context window.
   that capture had approved for the block, the same words stated again are normally kept out as well; a memory stored
   for search alone is only hidden. To take that back, run the command that the reply to it names, then state the rule
   again: it is normally stored as a new memory with its own id. That command is refused if the memory has no valid
-  approval.
+  approval. Another copy of the same words that you took out can still hold them back.
   In OpenCode the answers of Eidnara's commands are no part of the conversation. In its terminal they open through
   Eidnara's terminal plugin. An answer that comes while the terminal shows another session or an open dialog waits
   until that is over, and of one command in one session the newest waits alone. Where no terminal has shown it at
