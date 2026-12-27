@@ -391,17 +391,17 @@ describe("daemon command contract", () => {
             reason: "native_probe_unavailable",
             message:
                 "The daemon's state could not be read (native_probe_unavailable), as behind an upgrade. If Eidnara is off, " +
-                "close every harness. After an update of Eidnara alone run `eidnara daemon restart` with the API keys and AWS " +
-                "variables that the harness has; it keeps the harness release the daemon held. After an update of Pi or " +
-                "OpenCode, or where the restart fails, run `eidnara daemon stop`. Then open the harness again.",
+                "close every harness. After an update of Eidnara alone run `eidnara daemon restart` with the HOME, XDG " +
+                "variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was " +
+                "started with. After an update of Pi or OpenCode, or where the restart answers `harness_unavailable`, run `eidnara daemon stop`. Then open the harness again.",
         });
         // The notice of a plugin gives the same two commands in the same order, so neither text changes them alone.
-        for (const text of [unread?.message, OTHER_INSTALL_REMEDY]) {
-            expect(text).toMatch(
-                /Eidnara alone,? run `eidnara daemon restart`.*Pi or OpenCode, or (where )?the restart fails, run `eidnara daemon stop`/,
-            );
-            expect(text?.match(/`eidnara [^`]+`/g)).toHaveLength(2);
-        }
+        const commands = (text?: string) => text?.match(/`eidnara [^`]+`/g);
+        expect(commands(OTHER_INSTALL_REMEDY)).toEqual([
+            "`eidnara daemon restart`",
+            "`eidnara daemon stop`",
+        ]);
+        expect(commands(unread?.message)).toEqual(commands(OTHER_INSTALL_REMEDY));
         expect(await line("starting", "starting")).toEqual({
             status: "info",
             reason: "starting",
@@ -546,9 +546,9 @@ describe("daemon command contract", () => {
         const text = h.stdout.pop();
         expect(text).toContain(
             "\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
-                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG_DATA_HOME, " +
-                "API keys and AWS variables that the harness has; it keeps the harness release the daemon held. If you updated " +
-                "Pi or OpenCode, or the restart fails, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, " +
+                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, " +
+                "API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
+                "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, " +
                 "install the same release for both.\nRemediation: reinstall_eidnara\n",
         );
         expect(text).toContain(

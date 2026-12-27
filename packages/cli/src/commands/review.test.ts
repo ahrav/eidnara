@@ -1094,7 +1094,7 @@ describe("connection lifecycle", () => {
                 const { deps, recorded } = harness({ status });
                 expect(await runReviewCommand([command], deps)).toBe(1);
                 expect(recorded.stdout.join("")).toContain(
-                    "the running daemon is of another build",
+                    "the running daemon is of another build. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart`",
                 );
                 expect(recorded.routeOpens).toEqual([]);
                 expect(recorded.closes).toBe(1);
