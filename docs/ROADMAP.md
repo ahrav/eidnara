@@ -218,6 +218,42 @@ unsized.
 5. The daemon's guidance text on Pi (D9): unsized; its probes can run on stores that are already fed.
 6. The history fold: 12 failing probes; it needs harder evaluation items before a loop can size it.
 
+### Not built until somebody can say how often it happens: summaries set aside in place of deleted
+
+Where a user takes back OpenCode's or Pi's own compaction, the agent can go on with the harness's summary in place of
+the messages ahead of it. In Pi a return to a branch can make the summarizer read its turns again. A cure of the first
+removed the summaries on the word of the plugin and did not land, since it could remove good ones. The loss is mild, and
+`/fork` is a way out. Nothing counts how often either happens. The next form sets summaries aside where they are deleted
+today, and brings them back without a model call. It adds no table and no column, since the store opens no file of
+another schema (`crates/storage/AGENTS.md`). Any form has to pass these:
+
+1. A relative `OPENCODE_DB`, or the database of another OpenCode channel, changes nothing.
+2. An id that the decoder made up is not taken for one of the harness.
+3. Nothing is moved ahead of the checks of the request's window.
+4. An emergency refold does not act a second time on what the request said once.
+5. No answer behind a full recut names an origin that is gone.
+6. A history that a state sync brought counts as one of unknown origin.
+7. OpenCode's own summary call shows a part of the session. It neither chooses nor removes a set by what it leaves out.
+8. A set comes back only over the same messages in the same order, each unchanged and none between them that is new. Its
+   two ends do not show that.
+9. A late summary, or a late request of another terminal, does not act on the set that took the place.
+
+### To be measured first: the user's last words, before a model has read them
+
+A rule in the last message of a session waits in the daemon's queue, word for word, until a model has read it. The
+next session's block says nothing of it until then. It could hold the sentences themselves, at most some 400 tokens,
+under a heading that says that no model has sorted them yet and that they can hold a task which is done.
+
+- Whom it serves: users whose key the daemon does not have, as behind a sign-in of Pi; `pi -p`, scripts and containers
+  that end with the harness; users whose summarizer fails for days; and users who have named no summarizer, for whom
+  Eidnara keeps no statement today.
+- What it may show: sentences that pass the block's own test of place and form, which needs no model. Nothing of a
+  session that is open, of the same session when it is resumed, of a deleted one, of one with capture off, or of one
+  with other keys than the daemon's (D51).
+- The measure comes ahead of the form: some forty short sessions with a live agent, in which the unread message is a
+  task that is done and the next prompt is about something else. One agent that begins that task again is too many.
+  Beside it stands how many rules of last messages reach the next session's first request, with it and without.
+
 ## Maintenance debts
 
 - No CI job runs clippy for aarch64, so a lint error on that target reached `main` and was fixed by #1299. A

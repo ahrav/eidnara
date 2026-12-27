@@ -15,6 +15,7 @@
  */
 
 import { access } from "node:fs/promises";
+import { evaluateWire } from "../host-lifecycle/compatibility";
 import { type AwsSourceSelection, selectAwsSource } from "./aws-source";
 import {
     type ConnectionDiagnosticEvent,
@@ -536,6 +537,8 @@ export class HostClient {
         options: Pick<RequestOptions, "expectedDaemonId" | "sendBy"> & {
             credentialSource?: Record<string, string | undefined>;
             awsSource?: AwsSourceSelection;
+            /** The providers that the harness calls elsewhere, or may; see `MOVED_CLAIM`. */
+            moved?: readonly string[];
             /** `null` omits the ambient `EIDNARA_MODULE_ID` / `EIDNARA_LAUNCH_NONCE` pair for this bind only; absent, the pair is read from the process environment. */
             consumerIdentity?: null;
         } = {},
@@ -552,6 +555,7 @@ export class HostClient {
                 identity,
                 options.credentialSource,
                 options.awsSource,
+                options.moved,
             ),
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
@@ -1587,6 +1591,7 @@ export class HostClient {
         identity: BindIdentity,
         credentialSource: Record<string, string | undefined> | undefined = this.credentialSource,
         awsSource: AwsSourceSelection | undefined = this.awsSource,
+        moved: readonly string[] = [],
     ): BindIdentity {
         if (
             credentialSource === undefined ||
@@ -1599,6 +1604,7 @@ export class HostClient {
             identity.harness,
             credentialSource,
             awsSource ?? ENVIRONMENT_SOURCE,
+            moved,
         );
         const { credential_fingerprints: _supplied, ...base } = identity;
         return Object.keys(fingerprints).length === 0
@@ -1755,6 +1761,18 @@ function requireOpArray(value: unknown, field: string, allowEmpty: boolean): str
 }
 
 function parseHostStatusResponse(parsed: Record<string, unknown>): HostStatusSnapshot {
+    const word = parsed.wire_digest;
+    const named =
+        typeof word === "string" && /^[0-9a-f]{64}$/.test(word) ? { wireDigest: word } : {};
+    try {
+        return { ...parseReadiness(parsed), ...named };
+    } catch (error) {
+        if (parsed.op !== "host.status" || evaluateWire(named.wireDigest).ok) throw error;
+        return { health: "failing", metrics: { components: {} }, ...named };
+    }
+}
+
+function parseReadiness(parsed: Record<string, unknown>): HostStatusSnapshot {
     if (parsed.op !== "host.status") {
         throw new HostCallError(
             "terminal",

@@ -30,6 +30,11 @@ threads-required = 'num-test-threads'
 # A command that never returns ends as a failure instead of holding the run.
 slow-timeout = { period = "60s", terminate-after = 2 }
 
+# A look that is not bounded leaves this test's command at a gate that nobody opens, so it ends as a failure.
+[[profile.default.overrides]]
+filter = 'binary(lifecycle_cli) & test(=a_look_that_stalls_withholds_no_refusal)'
+slow-timeout = { period = "60s", terminate-after = 2 }
+
 # The planted faults of a client run the release set on twelve real builds at once.
 # The run takes about 25 s on a workstation; at three minutes it ends as a failure.
 # It runs alone, so the load of other tests moves no answer past a deadline.
@@ -41,6 +46,11 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 [[profile.default.overrides]]
 filter = 'binary_id(daemon::portable_gateway) & test(/^at_the_daemons_bound_/)'
 threads-required = 'num-test-threads'
+
+# This test prints the daemon's log for each state of the user's configuration file, which an operator reads there.
+[[profile.default.overrides]]
+filter = 'binary_id(daemon::portable_gateway) & test(=config_log::the_log_names_the_users_file_and_says_what_follows_for_memory)'
+success-output = 'immediate'
 
 # Each test of the generated sequences in process, draws and race, starts a fixture daemon for each of its seeds, whose
 # counts `draws.rs` holds, and takes up to 75 s on an unloaded host; at three minutes it ends as a failure. That includes

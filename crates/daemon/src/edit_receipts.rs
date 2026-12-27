@@ -949,10 +949,13 @@ impl HandlerCore {
     where
         T: serde::de::DeserializeOwned,
     {
-        let (scope, parsed) = match self.kernel_request::<T>(channel, request, operation) {
-            Ok(bound) => bound,
-            Err(outcome) => return outcome,
-        };
+        let (scope, parsed) =
+            match self.kernel_request_behind_switch::<T>(channel, request, operation, |_| {
+                Some(refusal(Refusal::Disabled))
+            }) {
+                Ok(bound) => bound,
+                Err(outcome) => return outcome,
+            };
         let project = scope.project.scope_id();
         let mut slot = self
             .edit_receipts

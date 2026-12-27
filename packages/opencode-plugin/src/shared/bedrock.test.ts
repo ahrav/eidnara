@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+    bedrockElsewhere,
     bedrockEndpoint,
     bedrockEndpointReport,
     bedrockSettings,
@@ -66,6 +67,56 @@ describe("the address of Pi's Bedrock calls", () => {
         ]) {
             expect(parseShownEndpoint(value)).toBeUndefined();
         }
+    });
+});
+
+describe("a Pi session at a daemon that keeps the address of its start", () => {
+    test("names an address that the daemon does not call, or has not told", () => {
+        const gateway = "https://u:secret@gw.corp/v1";
+        const named = { AWS_ENDPOINT_URL: gateway };
+        const EU = "https://bedrock-runtime.eu-central-1.amazonaws.com";
+        const FIPS = "https://bedrock-runtime-fips.us-east-1.amazonaws.com";
+        const publicOf = (region: string, end = "") => ({
+            AWS_ENDPOINT_URL: `https://bedrock-runtime.${region}.amazonaws.com${end}`,
+        });
+        for (const [daemon, session, expected] of [
+            ["https://gw.corp", named, undefined],
+            ["https://gw.corp:443", named, undefined],
+            [null, named, gateway],
+            ["https://other.corp", named, gateway],
+            ["not_shown", named, gateway],
+            [undefined, named, gateway],
+            // The public address of the session's region is none of its own, and another host of Amazon's is.
+            [null, { ...publicOf("eu-central-1"), AWS_REGION: "eu-central-1" }, undefined],
+            [null, { ...publicOf("cn-north-1", ".cn"), AWS_REGION: "cn-north-1" }, undefined],
+            [null, { ...publicOf("eu-central-1"), AWS_REGION: "us-east-1" }, EU],
+            [null, { AWS_ENDPOINT_URL: FIPS, AWS_REGION: "us-east-1" }, FIPS],
+            [EU, { AWS_REGION: "eu-central-1", AWS_ENDPOINT_URL: EU }, undefined],
+            // Two gateways of which neither can be shown can be two, and one that both name can be the same.
+            [
+                "not_shown",
+                { AWS_ENDPOINT_URL: "https://gw.corp/@team/v1" },
+                "https://gw.corp/@team/v1",
+            ],
+            ["not_shown", {}, undefined],
+            // The AWS SDK of a Pi goes to the FIPS host of its region, and that of the daemon is not told to.
+            [null, { AWS_USE_FIPS_ENDPOINT: "true", AWS_REGION: "us-east-1" }, FIPS],
+            [null, { AWS_USE_FIPS_ENDPOINT: "true" }, FIPS],
+            [undefined, { AWS_USE_FIPS_ENDPOINT: "true", AWS_DEFAULT_REGION: "us-east-1" }, FIPS],
+            [FIPS, { AWS_USE_FIPS_ENDPOINT: "true", AWS_REGION: "us-east-1" }, undefined],
+            [null, { AWS_USE_FIPS_ENDPOINT: "false", AWS_REGION: "us-east-1" }, undefined],
+            ["https://gw.corp", { ...named, AWS_USE_FIPS_ENDPOINT: "true" }, undefined],
+            [null, { AWS_ENDPOINT_URL: "gw.corp" }, "gw.corp"],
+            // The user has named the address of the daemon to the daemon.
+            ["https://gw.corp", {}, undefined],
+            [undefined, {}, undefined],
+            [null, { ...named, AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: "true" }, undefined],
+        ] as const)
+            expect([daemon, session, bedrockElsewhere(daemon, session)]).toEqual([
+                daemon,
+                session,
+                expected,
+            ]);
     });
 });
 

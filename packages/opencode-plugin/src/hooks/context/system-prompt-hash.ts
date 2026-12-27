@@ -7,10 +7,14 @@ import {
     guidanceMarkerCount,
     promptSurfaceHashMaterial,
 } from "../../shared/prompt-surface-runtime";
-import { resolveEidnaraReduceAvailability } from "./eidnara-reduce-availability";
+import {
+    resolveEidnaraReduceAvailability,
+    subagentReduceAvailability,
+} from "./eidnara-reduce-availability";
 import {
     EIDNARA_INTERNAL_AGENT_SIGNATURES,
     INTERNAL_OPENCODE_AGENT_SIGNATURES,
+    SUBAGENT_SUMMARY_SIGNATURE,
 } from "./internal-agent-signatures";
 import { estimateTokens } from "./read-session-formatting";
 
@@ -132,8 +136,22 @@ export function createSystemPromptHashHandler(deps: {
         const sessionId = input.sessionID;
         if (!sessionId) return;
 
+        // Parentage is immutable, so a recorded subagent stays one even when the lookup later fails or no longer knows the session.
+        const isKnownSubagent = (): boolean => {
+            if (trackingBySession.peek(sessionId)?.prompt?.isSubagent) return true;
+            try {
+                return isSubagentSession(sessionId);
+            } catch (error) {
+                sessionLog(sessionId, "system-prompt-hash subagent lookup failed:", error);
+                return false;
+            }
+        };
+
         const fullPromptForDetection = output.system.join("\n");
-        if (isInternalOpenCodeAgent(output.system)) {
+        if (
+            isInternalOpenCodeAgent(output.system) ||
+            (segmentOpensWith(output.system, [SUBAGENT_SUMMARY_SIGNATURE]) && isKnownSubagent())
+        ) {
             sessionLog(
                 sessionId,
                 "system-prompt-hash skipped (OpenCode internal agent: title/summary/compaction)",
@@ -160,10 +178,11 @@ export function createSystemPromptHashHandler(deps: {
             return;
         }
 
-        const availability = resolveEidnaraReduceAvailability(
-            sessionId,
-            deps.compactionOff !== true,
-        );
+        const beganAsSubagent = isKnownSubagent();
+        const reduceAvailability = beganAsSubagent
+            ? subagentReduceAvailability
+            : resolveEidnaraReduceAvailability;
+        const availability = reduceAvailability(sessionId, deps.compactionOff !== true);
         // Same gate as the transform's `tool_present`: a provisional verdict selects the no-reduce guidance so the model is never told to use a surface the transform has turned off.
         const toolPresent = availability.frozen && availability.callable;
         const inputModel = input.model;
@@ -196,7 +215,9 @@ export function createSystemPromptHashHandler(deps: {
                     modelKey,
                     isCacheBusting,
                 });
-                if (guidance && guidance.length > 0) {
+                // The parent can have been learned during the wait. What was asked for a session of the user's own is no
+                // guidance for a subagent then, and this request goes out without any.
+                if (guidance && guidance.length > 0 && isKnownSubagent() === beganAsSubagent) {
                     output.system[0] = `${output.system[0]}${SYSTEM_PROMPT_GUIDANCE_SEPARATOR}${guidance}`;
                     sessionLog(
                         sessionId,
@@ -222,13 +243,8 @@ export function createSystemPromptHashHandler(deps: {
         const previousState = tracked.prompt;
         const previousHash = previousState?.systemPromptHash ?? "";
         const hasPersistedHash = previousHash !== "" && previousHash !== "0";
-        // Parentage is immutable, so a recorded subagent stays one even when the lookup later fails or no longer knows the session.
-        let isSubagent = previousState?.isSubagent ?? false;
-        try {
-            isSubagent = isSubagent || isSubagentSession(sessionId);
-        } catch (error) {
-            sessionLog(sessionId, "system-prompt-hash subagent lookup failed:", error);
-        }
+        // Asked behind the wait for the guidance, during which the parent can have been learned.
+        const isSubagent = isKnownSubagent();
         // Every element containing a date line participates in freezing.
         // A host prompt with a matching date line must freeze that line too; otherwise its hash changes at midnight.
         const dateElementIndexes: number[] = [];
@@ -274,8 +290,9 @@ export function createSystemPromptHashHandler(deps: {
 
         const systemContent = output.system.join("\n");
 
-        // The hash waits for a frozen eidnara_reduce verdict and a known model; the classification does not, so a subagent's first turn is not reported as primary.
-        const hashReady = availability.frozen && modelKey !== undefined;
+        // The hash waits for a frozen eidnara_reduce verdict, a known model, and one classification through the whole call; the classification does not, so a subagent's first turn is not reported as primary.
+        const hashReady =
+            availability.frozen && modelKey !== undefined && isSubagent === beganAsSubagent;
         const currentHash = hashReady
             ? createHash("md5")
                   .update(promptSurfaceHashMaterial(systemContent, promptSurface.preset))

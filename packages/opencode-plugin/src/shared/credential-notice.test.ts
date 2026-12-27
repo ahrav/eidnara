@@ -3,10 +3,12 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { createRouteNotices } from "./credential-notice";
 import { _resetHarnessForTesting, setHarness } from "./harness";
 import type { CredentialDifferences, RouteAnswer } from "./host-client";
+import { OTHER_LIBRARY } from "./moved-address";
 import { pinnedReleases, type Withheld } from "./runner-notice";
 
 const DAEMON = Uint8Array.of(1, 2);
 const STOP = "Close every harness, run `eidnara daemon stop`, and start again.";
+const COMPACT = "When the conversation is too long for the model, type /compact.";
 const UNSAVED = "this session saves no memories by itself";
 const UNREVIEWED = "nothing new of this session is kept for the memory reviewer";
 const anthropic = { history_summarizer: { model: "anthropic/claude-test" } };
@@ -42,17 +44,175 @@ describe("credential notices", () => {
     test("each difference has its own cause and steps", () => {
         expect(told(anthropic, { anthropic: "differs" })).toBe(
             "Eidnara's daemon works with other credentials than the ANTHROPIC_API_KEY of this session, " +
-                `so anthropic models cannot fold history for it, and ${UNSAVED}. ${STOP}`,
+                `so anthropic models cannot fold history for it, and ${UNSAVED}. ${COMPACT} ${STOP}`,
         );
         expect(told(chain("openai/gpt-test"), { openai: "absent_on_host" })).toBe(
             "Eidnara's daemon was started without the OPENAI_API_KEY that this session has, " +
-                `so openai models cannot fold history or sort memories for it. ${STOP}`,
+                `so openai models cannot fold history or sort memories for it. ${COMPACT} ${STOP}`,
         );
         expect(told(chain("amazon-bedrock/model"), { "amazon-bedrock": "absent_on_route" })).toBe(
             "This session shows no AWS credentials, which Eidnara's daemon was started with, " +
                 "so amazon-bedrock models cannot fold history or sort memories for it. " +
-                "Start again from an environment that sets the same AWS credentials.",
+                `${COMPACT} Start again from an environment that sets the same AWS credentials.`,
         );
+        // Pi compacts by itself there, and a session that nothing folds anyhow loses no folds.
+        const unfolded = { ...anthropic, compaction: { enabled: false } };
+        expect(told(unfolded, { anthropic: "differs" })).not.toContain(COMPACT);
+        setHarness("pi");
+        expect(told(anthropic, { anthropic: "differs" })).toEndWith(`${UNSAVED}. ${STOP}`);
+    });
+
+    test("a provider with another address is told with what is lost first, and what helps in each harness", () => {
+        const moved = (config: Config, address: string, difference: "differs" | "absent_on_host") =>
+            routeNotices().answered(
+                config,
+                { credentialDifferences: { anthropic: difference } },
+                DAEMON,
+                { anthropic: address },
+            );
+        const gateway = "https://me:secret@gateway.example:8443/a/key?k=1";
+        const where =
+            "our configuration sends the calls to anthropic to gateway.example:8443, and Eidnara's daemon " +
+            "does not use that address, so anthropic models cannot fold history for it";
+        const name =
+            "Name a summarizer model of a provider that you call at its own address, or none";
+        const openCode = moved(anthropic, gateway, "differs");
+        expect(openCode).toBe(
+            "This session is not compacted where `eidnara setup` turned OpenCode's own compaction off: " +
+                `y${where}, and ${UNSAVED}. ${COMPACT} ${name} and run \`eidnara setup\` again.`,
+        );
+        expect(openCode?.length).toBeLessThanOrEqual(512);
+        // The daemon has no key of its own there, and to start it with one would help nobody.
+        expect(moved(anthropic, gateway, "absent_on_host")).toContain(
+            "so anthropic models cannot fold history or sort memories for it. When the",
+        );
+        setHarness("pi");
+        expect(moved(anthropic, gateway, "differs")).toBe(
+            `Y${where}, and ${UNSAVED}. ${name}, and Pi compacts by itself unless you turned that off in its own settings.`,
+        );
+        _resetHarnessForTesting();
+
+        // OpenCode names no address there, so the text says nothing of one, nor of the user's configuration.
+        const library = moved(anthropic, OTHER_LIBRARY, "differs");
+        expect(library).toBe(
+            "This session is not compacted where `eidnara setup` turned OpenCode's own compaction off: OpenCode calls " +
+                "anthropic through another client library than the provider's own, and Eidnara's daemon does not use that " +
+                `library, so anthropic models cannot fold history for it, and ${UNSAVED}. ${COMPACT} Name a summarizer ` +
+                "model of a provider that OpenCode calls through the provider's own library, or none and run " +
+                "`eidnara setup` again.",
+        );
+        expect(library?.length).toBeLessThanOrEqual(512);
+
+        const region = routeNotices().answered(
+            chain("amazon-bedrock/m"),
+            { credentialDifferences: { "amazon-bedrock": "differs" } },
+            DAEMON,
+            { "amazon-bedrock": "region us-east-1" },
+        );
+        expect(region).toContain(
+            "to amazon-bedrock to region us-east-1, and Eidnara's daemon does not use that region",
+        );
+
+        // A slash in a password ends the host for a parser, and anything can stand in the place of a region.
+        for (const [provider, address, shown] of [
+            ["anthropic", "https://user/pa@ss@gateway.example/v1", "to another address, and"],
+            ["anthropic", "https://user:12?secret@gateway.example", "to another address, and"],
+            ["anthropic", "https://user:12#secret@gateway.example", "to another address, and"],
+            ["anthropic", "https://user\\secret@gateway.example", "to another address, and"],
+            // A parser drops the part in front of a `..`, and with it the sign that says where the host stands.
+            [
+                "anthropic",
+                "https://user:1234/secret@gateway.example/../v1",
+                "to another address, and",
+            ],
+            [
+                "anthropic",
+                "https:/user:1234/secret@gateway.example/../v1",
+                "to another address, and",
+            ],
+            ["anthropic", "https://user:secret@gateway.example/v1", "to gateway.example, and"],
+            ["amazon-bedrock", "region us-gov-west-1", "to region us-gov-west-1, and"],
+            ["anthropic", "gateway", "to another address, and"],
+            ["amazon-bedrock", "region sk-ant-secret", "to another region, and"],
+        ] as const) {
+            const text = routeNotices().answered(
+                chain(`${provider}/m`),
+                { credentialDifferences: { [provider]: "differs" } },
+                DAEMON,
+                { [provider]: address },
+            );
+            expect(text).toContain(shown);
+            expect(text).not.toMatch(/user|secret|pa@ss|1234/);
+        }
+
+        setHarness("pi");
+        expect(
+            routeNotices().answered(
+                chain("amazon-bedrock/m"),
+                { credentialDifferences: { "amazon-bedrock": "differs" } },
+                DAEMON,
+                { "amazon-bedrock": gateway },
+            ),
+        ).toEndWith(
+            "Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
+                "in place of AWS_USE_FIPS_ENDPOINT, close every harness, run `eidnara daemon stop`, and start again.",
+        );
+        // `eidnara daemon stop` does not end a daemon that the user has named.
+        const atNamed = routeNotices().answered(
+            { ...chain("amazon-bedrock/m"), host: { connection_file: "/run/eidnara.json" } },
+            { credentialDifferences: { "amazon-bedrock": "differs" } },
+            DAEMON,
+            { "amazon-bedrock": gateway },
+        );
+        expect(atNamed).toEndWith(
+            "and start the daemon that your host.connection_file names again where it was started, with the same variable.",
+        );
+        expect(atNamed).not.toContain("daemon stop");
+        _resetHarnessForTesting();
+
+        // No model is named, or the provider is none of the chain.
+        expect(moved({}, gateway, "differs")).toBeUndefined();
+        expect(moved(chain("openai/gpt-test"), gateway, "differs")).toBeUndefined();
+    });
+
+    test("each instance tells of its own address, and one tells for all of the process's credentials", () => {
+        const shownByProcess = new Set<string>();
+        const instance = () => createRouteNotices(() => undefined, undefined, shownByProcess);
+        const [first, second] = [instance(), instance()];
+        const said: string[] = [];
+        const show = (text: string) => {
+            said.push(text);
+            return true;
+        };
+        const differs = {
+            credentialDifferences: { anthropic: "differs", openai: "differs" },
+        } as const;
+        const both = chain("anthropic/a", "openai/b");
+        for (const [notices, host] of [
+            [first, "one.example"],
+            [second, "two.example"],
+            [first, "one.example"],
+        ] as const) {
+            notices.answered(both, differs, DAEMON, { anthropic: `https://${host}` });
+            notices.deliver(show);
+        }
+        expect(said).toHaveLength(2);
+        expect(said[0]).toContain("to one.example");
+        expect(said[0]).toContain("than the OPENAI_API_KEY");
+        expect(said[1]).toContain("to two.example");
+        expect(said[1]).not.toContain("OPENAI_API_KEY");
+
+        // One that waits in both is shown by the first that can, and by it alone.
+        const [third, fourth] = [instance(), instance()];
+        for (const notices of [third, fourth])
+            notices.answered(
+                anthropic,
+                { credentialDifferences: { anthropic: "differs" } },
+                Uint8Array.of(9),
+            );
+        third.deliver(show);
+        fourth.deliver(show);
+        expect(said).toHaveLength(3);
     });
 
     test("a daemon that the user's connection file names is restarted where it was started", () => {
@@ -136,9 +296,13 @@ describe("credential notices", () => {
         });
         const fold = "so anthropic models cannot fold history for it";
         const differs = { anthropic: "differs" } as const;
-        expect(told(config(true), differs)).toContain(`${fold}, and ${UNREVIEWED}. ${STOP}`);
-        expect(told(config(false), differs)).toContain(`${fold}. ${STOP}`);
-        expect(told(config(true), { anthropic: "absent_on_route" })).toContain(`${fold}. Start`);
+        expect(told(config(true), differs)).toContain(
+            `${fold}, and ${UNREVIEWED}. ${COMPACT} ${STOP}`,
+        );
+        expect(told(config(false), differs)).toContain(`${fold}. ${COMPACT} ${STOP}`);
+        expect(told(config(true), { anthropic: "absent_on_route" })).toContain(
+            `${fold}. ${COMPACT} Start`,
+        );
     });
 
     test("Pi's own provider names count in Pi alone, as the daemon reads them", () => {

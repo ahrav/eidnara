@@ -1,5 +1,7 @@
 # Existing checks
 
+<!-- line anchors: pinned -->
+
 Every claim-bearing check in the tree for the interpretation layer, verified at
 `41d889ea4` and re-checked at `aff5a00e6`, where `lib.rs` and the replay test
 moved and the replay gained three tests listed below. Every check is
@@ -13,7 +15,7 @@ or whose check U4 deleted says so.
 | Check | Covers | Status |
 | --- | --- | --- |
 | `tv-tests:17` `each_consumer_keeps_its_name_rule` | 25 names, including `Edit`, `mcp_edit`, `MCP_TodoWrite`, `Bash`, `MCP_READ`, `mcp_mcp_edit`, through `classify`, `tier`, the injection read-back, and `exit_code` for both harnesses | unaudited |
-| `tv-tests:66` `each_site_keeps_its_key_order` | fourteen inputs through `path_arg` and `extract_key_arg`: two recognized keys, a non-string first key, `file_path` alone, the display-only keys each alone, a 61-scalar path, `description` alone, a non-object; `diff_keys` order. No input pairs `pattern` with `filePath` | unaudited |
+| `tv-tests:66` `each_site_keeps_its_key_order` | eighteen inputs through `path_arg` and `extract_key_arg`: two recognized keys, a non-string first key, `file_path` alone, the display-only keys each alone, paths of 60 and 61 scalar values, `description` alone, a non-object; `diff_keys` order. No input pairs `pattern` with `filePath` | unaudited |
 | `tv-tests:127` `pi_and_opencode_path_keys_name_one_path` | Pi `path` and OpenCode `filePath` yield one value | unaudited |
 | `tv-tests:133` `an_unknown_tool_takes_every_default` | `mcp_foo` is `Unknown`, tier 3, generic display argument, no exit code; `tv-tests:44` and `:58` hold the doubly prefixed `mcp_mcp_edit`, `Unknown` with selection tier 2 | unaudited |
 | `tv-tests:145` `exit_codes_come_only_from_opencode_bash_integers` | the OpenCode 1.19.0 trace fixture cases plus `read`, string, float, and Pi cases | unaudited |
@@ -44,7 +46,18 @@ or whose check U4 deleted says so.
 | --- | --- | --- |
 | `history_summarizer_chunk.rs:3520` `repeated_call_ids_render_each_call_with_its_own_arguments` | `TC: read(one.rs)` from `filePath` | unaudited |
 | `history_summarizer_chunk.rs:3581` `a_call_summary_holds_no_line_separator` | the description arm and a `filePath` key argument on separate inputs, with newlines collapsed | unaudited |
-| `crates/daemon/src/lib.rs:20142` `history_summarizer_boundary_construction_matches_owned_reference` | the bare-name arm: `TC: bash` for an input holding only `command` (`lib.rs:20405-20411`, `:27153`) | unaudited |
+| `crates/daemon/src/lib.rs:20142` `history_summarizer_boundary_construction_matches_owned_reference` | the bare-name arm: `TC: bash` for an input holding only `command` (`lib.rs:20405-20411`, `:27153`), and `TC: bash(printf output)` in its result's digest | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#a_shell_call_shows_its_command_beside_its_outcome` | a Pi shell call's `command` once, in the digest | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#a_command_redacts_before_it_is_cut` | the command's cut, inside a token that its last characters give away, a value that the scan finds by the end of its line, and the longest command, `url`, and description that the scan reads | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#a_blank_description_or_argument_hides_no_command` | blank descriptions and arguments ahead of a command, a path, and a `url` | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#the_commands_are_left_out_where_the_chunk_does_not_fit_its_budget_with_them` | one message over its budget with commands and within it without, presented by itself and by a run that begins | unaudited |
+| `crates/daemon/src/lib.rs#handler_reattach_leaves_the_commands_out_as_the_fired_prompt_did` | the same for a run that is taken up again, by a claim whose value stands at its cited place in the text without the commands alone | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#a_path_with_a_secret_is_not_shown` | a path whose end is the rest of a masked value, and one whose cut falls into a token | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#a_command_shows_no_continued_value_and_no_heredoc` | a token over a continued line, a value that only the command as typed gives away, alone and beside such a token, one whose letters stand elsewhere too, one that goes on behind the end of the text, an escaped backslash at a line's end, a line that a shell does not join, a heredoc, a here-string, and a `<<` inside of an address | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#an_address_shows_no_key_of_its_own` | an address of a page and one inside a command, a path, a pattern, a query, a symbol, and a description, with a login, a query, a fragment, and a token over the cut | unaudited |
+| `crates/daemon/src/plain_address.rs#an_address_shows_its_host_and_its_path_alone` | which parts of a page's address are shown, by each sign at which its path ends, and what does not read as one | unaudited |
+| `crates/daemon/src/plain_address.rs#a_page_shows_no_part_of_what_the_scan_finds` | a token in the host, one in the path, and one that begins in the path and ends behind it | unaudited |
+| `crates/daemon/src/plain_address.rs#a_text_ends_at_an_address_that_holds_more_than_a_host_and_a_path` | at which address a text ends, by each sign, by a quote that does not close with it or closes twice, and by another quote ahead of it | unaudited |
 | `crates/daemon/testdata/history_summarizer-chunk-golden.json` | `TC:` lines from short arguments | unaudited |
 
 ## Wire and injection

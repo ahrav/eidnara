@@ -381,7 +381,7 @@ fn maintenance_slice(
     Ok(Some(advanced))
 }
 
-/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, the Kernel runs one maintenance slice when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step fails. `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
+/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the Kernel runs one maintenance slice when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step fails. `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
 pub fn sweep_and_sample(
     store: &MemoryStore,
     kernel: Option<&kernel::KernelStore>,
@@ -415,6 +415,16 @@ pub fn sweep_and_sample(
     match &retirement {
         Ok(retired) => advanced |= *retired > 0,
         Err(error) => reportln!("daemon: memory_reviewer retirement sweep failed: {error}"),
+    }
+    if cancelled() {
+        return None;
+    }
+    // Nothing waits for them and nothing reads them, so a failure is a line of the log and no fault of the pass. The next one tries again.
+    match store.delete_some_old_texts() {
+        Ok(deleted) => advanced |= deleted > 0,
+        Err(error) => {
+            reportln!("daemon: old texts beside the summaries could not be deleted: {error}")
+        }
     }
     if let Some(kernel) = kernel {
         if cancelled() {
@@ -1147,6 +1157,56 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// The texts that an earlier release stored beside its summaries go eight at a pass and without a new summary. A store that refuses one keeps them all for the next pass, and the rest of the pass goes on. A shutdown comes ahead of them.
+    #[test]
+    fn a_pass_deletes_some_of_the_texts_that_an_earlier_release_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&MemoryStore::test_descriptor(
+            dir.path(),
+            "eidnara-memory_reviewer-lifecycle-test",
+        ))
+        .unwrap();
+        let sql = |statement: &str| store.execute_tag_sql_for_test(statement).unwrap();
+        let left = || -> i64 {
+            store
+                .with_fenced_conn_for_test(|tx| {
+                    tx.query_row("SELECT COUNT(*) FROM chunk_transcripts", [], |row| {
+                        row.get(0)
+                    })
+                })
+                .unwrap()
+        };
+        sql(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 19)
+             INSERT INTO chunk_transcripts(
+                 session_id, history_segment_seq, start_ordinal, end_ordinal,
+                 transcript_deflate, created_at_ms
+             )
+             SELECT CASE i % 2 WHEN 0 THEN 'a' ELSE 'b' END, i, i, i, x'0102', 1 FROM n",
+        );
+        let now_ms = crate::now_ms();
+        let checks = std::cell::Cell::new(0);
+        let shutdown = || {
+            checks.set(checks.get() + 1);
+            checks.get() > 2
+        };
+        assert!(sweep_and_sample(&store, None, now_ms, None, &shutdown).is_none());
+        assert_eq!(left(), 19);
+
+        let pass = || {
+            let pass = sweep_and_sample(&store, None, now_ms, None, &|| false).unwrap();
+            (pass.healthy, pass.advanced, left())
+        };
+        sql("CREATE TRIGGER kept BEFORE DELETE ON chunk_transcripts
+             BEGIN SELECT RAISE(ABORT, 'kept'); END");
+        assert_eq!(pass(), (true, false, 19));
+        sql("DROP TRIGGER kept");
+        assert_eq!(pass(), (true, true, 11));
+        assert_eq!(pass(), (true, true, 3));
+        assert_eq!(pass(), (true, true, 0));
+        assert_eq!(pass(), (true, false, 0));
     }
 
     /// The sweep closes reserved work past its deadline with a recorded outcome, leaves live work alone, and the sample reports every count content-free; a staged review input past its deadline is abandoned by the Kernel's own maintenance in the same pass.

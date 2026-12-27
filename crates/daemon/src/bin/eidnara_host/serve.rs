@@ -1540,7 +1540,7 @@ fn harness_backend(
             Ok(backend) => Ok(backend),
             // A snapshot the launcher marked `Ready` that no longer validates here is a startup failure: publishing would advertise a harness the daemon cannot execute while the committed selection records it as ready. Only an explicitly `Unavailable` or absent snapshot leaves the harness to a later join.
             Err(reason) if matches!(snapshot, Some(HarnessSnapshot::Ready { .. })) => {
-                log_cause(&format_args!(
+                log_line(&format_args!(
                     "ready {} harness closure refused: {reason}",
                     harness.as_str()
                 ));
@@ -1655,10 +1655,9 @@ fn open_snapshot(
             let ClosureManifest {
                 package, version, ..
             } = closure.manifest();
-            let _ = writeln!(
-                std::io::stderr(),
-                "eidnara-host serve: {harness} model calls run on {package} {version}, closure {manifest_sha256}"
-            );
+            log_line(&format_args!(
+                "{harness} model calls run on {package} {version}, closure {manifest_sha256}"
+            ));
             Ok(Arc::new(closure))
         }
     }
@@ -1828,9 +1827,9 @@ fn local_embeddings_component(generation: &ValidatedGeneration) -> LocalEmbeddin
 #[path = "payload_local_embeddings.rs"]
 mod payload_local_embeddings;
 
-/// Every Linux generation runs the embedding lane, so a validated generation that lacks the ORT
-/// library or the bundle manifest is a broken payload: `degraded`, which status and doctor
-/// surface. `unsupported` is reserved for platforms the host does not ship. The generation
+/// A generation whose manifest lists neither the ORT library nor the bundle manifest ships no embedding model and
+/// reports `unsupported`, as a platform without one does. One that lists a single one of the two is a broken payload:
+/// `degraded`, which status and doctor surface. The generation
 /// manifest carries `bundle_manifest.sha256` forward because it authenticates the bundle;
 /// otherwise, a replaced bundle can remain self-consistent while serving different embeddings.
 #[cfg(not(target_os = "macos"))]
@@ -1846,9 +1845,10 @@ fn local_embeddings_from_manifest(
     })
 }
 
-/// Writes the cause of a stable error on standard error, the daemon's log.
-fn log_cause(error: &impl std::fmt::Display) {
-    let _ = writeln!(std::io::stderr(), "eidnara-host serve: {error}");
+/// Writes one line of `serve` on standard error, the daemon's log, behind its time.
+pub fn log_line(text: &impl std::fmt::Display) {
+    let line = format!("eidnara-host serve: {text}");
+    errln!("{}", host_runtime::dated_line(&line));
 }
 
 /// Revalidates startup state and runs the fixed host profile until shutdown.
@@ -1858,7 +1858,9 @@ fn log_cause(error: &impl std::fmt::Display) {
 pub fn run() -> Result<(), &'static str> {
     daemon::process_memory::limit_c_heap_arenas();
     daemon::descriptor_table::reserve();
-    let envelope = read_envelope()?;
+    let envelope = read_envelope()
+        .inspect_err(log_line)
+        .map_err(|_| "start hands it that envelope; run: eidnara-host start")?;
     let root = envelope.data_dir.clone();
 
     // The daemon serves only the generation selected by the envelope. This is the one full validation of the
@@ -1866,7 +1868,7 @@ pub fn run() -> Result<(), &'static str> {
     // The embedding lane loads its staged files at most once, when something first needs it, and holds them to
     // their recorded digests then; the AWS credential helper runs the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
-        .inspect_err(log_cause)
+        .inspect_err(log_line)
         .map_err(|_| "generation store probe failed")?
         .ok_or("generation store is missing")?;
     let generation = store
@@ -1878,7 +1880,7 @@ pub fn run() -> Result<(), &'static str> {
         .join(host_runtime::CONNECTION_FILE_NAME);
     let init = storage_init(&root)?;
     daemon::name_sqlite_temporary_directory(&root)
-        .inspect_err(log_cause)
+        .inspect_err(log_line)
         .map_err(|_| "SQLite temporary directory is unavailable")?;
 
     let mut network = envelope.network.clone();
@@ -1987,7 +1989,7 @@ pub fn run() -> Result<(), &'static str> {
     // table here as well, with the runtime's threads still to start; one that stands finds the table grown.
     daemon::descriptor_table::reserve();
     if open_files.falls_short() {
-        log_cause(&open_files);
+        log_line(&open_files);
     }
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -2017,7 +2019,7 @@ pub fn run() -> Result<(), &'static str> {
         let result = host_runtime::run(composite, config, shutdown.clone()).await;
         signal_task.abort();
         let _ = signal_task.await;
-        let result = result.inspect_err(log_cause);
+        let result = result.inspect_err(log_line);
         result.map_err(|_| "host runtime exited with an error")
     })
 }
@@ -2178,11 +2180,11 @@ mod tests {
         );
     }
 
-    /// A Linux generation without ORT or without the bundle manifest is degraded, never
-    /// `unsupported`, so a packaging regression surfaces in status and doctor.
+    /// A Linux generation with neither ORT nor the bundle manifest is a launcher alone, `unsupported`; one of the two
+    /// alone is degraded, so a packaging regression surfaces in status and doctor.
     #[cfg(not(target_os = "macos"))]
     #[tokio::test]
-    async fn local_embeddings_manifest_reports_any_incomplete_payload_as_degraded() {
+    async fn local_embeddings_manifest_tells_a_launcher_alone_from_an_incomplete_payload() {
         use host_runtime::generation::ManifestFile;
         use host_runtime::local_embeddings::LocalEmbeddingsStatus;
         use host_runtime::{CompositeComponent, SecondaryComponent};
@@ -2193,10 +2195,22 @@ mod tests {
             sha256: "ab".repeat(32),
         };
         let root = Path::new("/generation");
-        for files in [
-            vec![file("payload/other")],
-            vec![file("payload/ort/libonnxruntime.so")],
-            vec![file("payload/model/gte-modernbert-base-f32/manifest.json")],
+        for (files, disabled, state) in [
+            (
+                vec![file("payload/other")],
+                "local_embeddings_unsupported",
+                "unsupported",
+            ),
+            (
+                vec![file("payload/ort/libonnxruntime.so")],
+                "no bundle configured",
+                "degraded",
+            ),
+            (
+                vec![file("payload/model/gte-modernbert-base-f32/manifest.json")],
+                "no bundle configured",
+                "degraded",
+            ),
         ] {
             let component = local_embeddings_from_manifest(&files, root);
             SecondaryComponent::initialize(&component)
@@ -2204,12 +2218,12 @@ mod tests {
                 .expect("disabled lane initializes");
             assert!(matches!(
                 component.status(),
-                LocalEmbeddingsStatus::Disabled { reason } if reason == "no bundle configured"
+                LocalEmbeddingsStatus::Disabled { reason } if reason == disabled
             ));
             let health = CompositeComponent::health(&component).await;
             assert_eq!(
                 health.metrics.expect("metrics")["local_embeddings_state"],
-                "degraded"
+                state
             );
         }
         let complete = local_embeddings_from_manifest(
@@ -3539,6 +3553,7 @@ mod tests {
             daemon_id: OWN_DAEMON.to_be_bytes(),
             pid: std::process::id(),
             daemon_ver: daemon::release_contract::DAEMON_VERSION.to_owned(),
+            wire_digest: Some(host_runtime::wire_digest().to_owned()),
         };
         std::fs::OpenOptions::new()
             .write(true)

@@ -578,6 +578,19 @@ fn create_lease_root(dir: &std::path::Path) -> std::io::Result<()> {
     builder.create(dir)
 }
 
+/// Creates the file at `path`, which must not exist, owner-only from its creation. Handed to `tempfile`, the creation
+/// answers the system's error as it is, where `tempfile_in` wraps it in one that hides its number.
+fn create_owner_only(path: &std::path::Path) -> std::io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
     let parent = path.parent().ok_or_else(|| {
         std::io::Error::new(
@@ -599,13 +612,14 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
         let mut temp = tempfile::Builder::new()
             .prefix(&creation_prefix(path))
             .rand_bytes(CREATION_SUFFIX)
-            .tempfile_in(parent)?;
+            .make_in(parent, create_owner_only)
+            .map_err(|error| epoch_path_error(path, "create", error))?;
         persist_epoch(temp.as_file_mut(), 0)?;
         // Synced before the rename, so a power cut never leaves the published name with no bytes.
         temp.as_file().sync_all()?;
         match temp.persist_noclobber(path) {
-            // The handle `persist` returns was opened by `tempfile` under its own sharing
-            // and flags, so the published file is reopened through `lease_open_options`;
+            // The handle `persist` returns was opened by `create_owner_only` without the lease's
+            // sharing and flags, so the published file is reopened through `lease_open_options`;
             // a file removed in between is retried like a lost race.
             Ok(created) => {
                 drop(created);
@@ -711,6 +725,9 @@ pub enum LeaseError {
         key.module_id, key.backend, key.scope_key
     )]
     Held { key: LeaseKey },
+    /// A call on the lease's file or directory failed, or what they hold or allow is refused. The daemon tries an open
+    /// again only where the error has a number of the system's, on itself or on its direct source, so one that names the
+    /// file of a refused call keeps the system's error as its source.
     #[error("lease io: {0}")]
     Io(#[source] std::io::Error),
 }
@@ -1409,6 +1426,39 @@ mod tests {
         assert_eq!(underlying.raw_os_error(), Some(errno));
     }
 
+    /// The first acquisition makes the lease file. A directory that takes no new file refuses it with the system's
+    /// error, which a caller tells by its number, and the next acquisition makes the file once the directory takes one.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_creation_of_the_lease_file_keeps_the_systems_error_number() {
+        use std::os::unix::fs::PermissionsExt;
+        let (store, dir) = tmp_store();
+        let mode = |mode| {
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(dir.path(), permissions).expect("the directory's mode");
+        };
+        mode(0o500);
+        let probe = File::create(dir.path().join("probe"));
+        let refused = store.acquire_shared(&key("first")).map(drop);
+        mode(0o700);
+        if probe.is_ok() {
+            return; // The mode stops no privileged user.
+        }
+        let Err(LeaseError::Io(error)) = &refused else {
+            panic!("the creation is refused: {refused:?}");
+        };
+        let source = std::error::Error::source(error)
+            .and_then(|source| source.downcast_ref::<std::io::Error>());
+        assert_eq!(
+            source.and_then(std::io::Error::raw_os_error),
+            Some(libc::EACCES),
+            "{error:?}"
+        );
+        let path = store.lease_path(&key("first")).display().to_string();
+        assert!(error.to_string().contains(&path), "{error}");
+        drop(store.acquire_shared(&key("first")).expect("the lease"));
+    }
+
     #[test]
     fn maximum_epoch_is_readable_but_exhausted() {
         let (store, _dir) = tmp_store();
@@ -1803,6 +1853,15 @@ mod tests {
             .acquire_shared(&key("a"))
             .expect("shared acquisition through the same root");
         drop(shared);
+
+        // The lease's file is owner-only from its creation: the open behind it narrows the mode, so only the handle of
+        // the creation shows what was asked for. A name that stands is refused.
+        let path = root.join("created");
+        let created = create_owner_only(&path).expect("the creation");
+        let mode = created.metadata().expect("metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "created with mode {mode:o}");
+        let again = create_owner_only(&path).expect_err("a name that stands is refused");
+        assert_eq!(again.kind(), std::io::ErrorKind::AlreadyExists);
     }
 
     /// A lease directory named through the running user's own final symlink is accepted:

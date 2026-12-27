@@ -11,23 +11,27 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome,
-    Refusal, Request, decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, Coverage, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody,
+    ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
 };
 use serde::Serialize;
 
-use crate::{Cause, Daemon, Gateway, MEMORY_SOURCE, Received, word};
+use crate::{Cause, Daemon, Gateway, Received, word};
 
-/// How [`serve`] ended.
+/// How [`serve`], [`serve_arrivals`] or [`serve_tools`](crate::serve_tools) ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use = "a gateway that ended `Lost` serves no later request, so its caller ends"]
 pub enum Served {
-    /// The input ended, and each of its lines was answered.
+    /// The input ended, and each of its lines was answered that asks for an answer.
     Ended,
-    /// `serve` stopped at entry because the gateway was already lost, or after it answered the request that
+    /// It stopped at entry because the gateway was already lost, or after it answered the request that
     /// detected the loss.
     Lost,
 }
+
+/// What a party of this build says of a daemon of another one, as the log does once. It names no path and holds nothing of a request.
+pub const ANOTHER_BUILD: &str =
+    "the daemon under this data root is of another build: stop it and start this build's";
 
 /// Serves `gateway` on `input` and `output` until the input ends or the daemon is lost.
 ///
@@ -35,8 +39,9 @@ pub enum Served {
 /// gateway works one request at a time: it reads a line, takes that moment as the request's receive instant, works
 /// the request and writes its answer as one line of `output` before it reads the next line. A line that holds
 /// [`MAX_LINE_BYTES`] bytes or more before its line feed is discarded up to it, keeping no more than the bound in
-/// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses is
-/// refused with the request id it yielded. `serve` writes answers alone to `output` and its JSON events to `log`.
+/// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses, and a
+/// `reach`, which this build does not serve, is refused with the request id it yielded. `serve` writes answers alone to
+/// `output` and its JSON events to `log`.
 /// Once a Find or a Read finds its connection to the daemon closed, `serve` returns [`Served::Lost`] after
 /// flushing that request's answer.
 ///
@@ -44,17 +49,23 @@ pub enum Served {
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; the
-/// refusal word, or the coverage word of the report for the source `memory`, for a Find, `denied` where the Find
-/// names no `memory`; and the refusal word, `content` or the outcome word for a Read. Where `serve` returns `Ok`,
+/// refusal word, or the least coverage word among the reports of the sources it searched (`unavailable`, `partial`,
+/// `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a
+/// Read; and `malformed_request` for a `reach` and for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
 /// request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
-///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find with `candidates`, which
-///   this build does not take, `not_served` and that member.
+///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates` this
+///   build does not take, `not_served` and that member; for a well-formed `reach`, which this build does not serve,
+///   `not_served` alone.
 /// - `cause` for a Bind's `daemon_unreachable`: the word of the [`Cause`]: `discovery_failed`, `discovery_replaced`,
 ///   `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`, `connection_retired`,
-///   `connect_failed` or `route_not_opened`.
+///   `connect_failed`, `route_not_opened` or `another_build`.
+///
+/// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find or Read whose
+/// request for a page the daemon does not take, `serve` logs one `another_build` event, whose `message` says what to do. It logs
+/// that event once.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
 /// ends `serve` with its error, with no `answered` line for that answer and no final event.
@@ -77,10 +88,7 @@ pub async fn serve<D: Daemon>(
             note(&mut log, &Note::event("input_ended"));
             return Ok(Served::Ended);
         };
-        let received = Received {
-            at: (gateway.clock)(),
-            ..Received::now()
-        };
+        let received = gateway.received();
         let line = (read == Line::Within).then_some(line.as_slice());
         respond(gateway, line, received.at, received, &mut output, &mut log).await?;
     }
@@ -116,10 +124,7 @@ pub async fn serve_arrivals<D: Daemon>(
             note(&mut log, &Note::event("input_ended"));
             return Ok(Served::Ended);
         };
-        let received = Received {
-            at: (gateway.clock)(),
-            ..Received::now()
-        };
+        let received = gateway.received();
         let line = arrival.line.as_deref();
         respond(gateway, line, arrival.at, received, &mut output, &mut log).await?;
     }
@@ -146,19 +151,24 @@ async fn respond<D: Daemon>(
     output.write_all(&answered.line)?;
     output.flush()?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
-    note(
-        log,
-        &Note {
-            event: "answered",
-            request_id: answered.request_id.as_deref(),
-            outcome: Some(&answered.outcome),
-            fault: answered.fault,
-            cause: answered.cause,
-            duration_us: Some(micros(took)),
-            wait_us: Some(micros(waited)),
-        },
-    );
+    note(log, &Note::answered(&answered, took, waited));
+    note_another_build(gateway, log);
     Ok(())
+}
+
+/// Writes the log's one `another_build` event where the request just answered is the first to meet a daemon of another
+/// build.
+pub(crate) fn note_another_build<D: Daemon>(gateway: &mut Gateway<D>, log: &mut impl Write) {
+    if gateway.take_another_build() {
+        let message = Some(ANOTHER_BUILD);
+        note(
+            log,
+            &Note {
+                message,
+                ..Note::event("another_build")
+            },
+        );
+    }
 }
 
 fn micros(time: Duration) -> u64 {
@@ -370,10 +380,10 @@ fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<
 }
 
 /// One answer as it goes out: its line, without the line feed, and what its diagnostic names.
-struct Answered {
-    line: Vec<u8>,
+pub(crate) struct Answered {
+    pub(crate) line: Vec<u8>,
     request_id: Option<String>,
-    outcome: String,
+    pub(crate) outcome: String,
     fault: Option<Fault>,
     cause: Option<Cause>,
 }
@@ -394,7 +404,7 @@ impl Answered {
     }
 }
 
-/// The refusal of a line the contract does not define.
+/// The refusal of a line that version 1 does not define.
 #[derive(Serialize)]
 struct MalformedAnswer {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -402,7 +412,7 @@ struct MalformedAnswer {
     refusal: Refusal,
 }
 
-fn refused(request_id: Option<String>, fault: Fault) -> io::Result<Answered> {
+pub(crate) fn refused(request_id: Option<String>, fault: Fault) -> io::Result<Answered> {
     let answer = MalformedAnswer {
         request_id: request_id.clone(),
         refusal: Refusal::MalformedRequest,
@@ -414,8 +424,21 @@ fn refused(request_id: Option<String>, fault: Fault) -> io::Result<Answered> {
     })
 }
 
+/// The least coverage among the sources a Find searched, `denied` where it searched none.
+fn least(sources: &[SourceReport]) -> Coverage {
+    let rank = |coverage: &Coverage| match coverage {
+        Coverage::Partial { .. } => 1,
+        Coverage::Complete { .. } => 2,
+        Coverage::Denied => 3,
+        _ => 0,
+    };
+    (sources.iter().map(|report| report.coverage))
+        .min_by_key(rank)
+        .unwrap_or(Coverage::Denied)
+}
+
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
-async fn answer<D: Daemon>(
+pub(crate) async fn answer<D: Daemon>(
     gateway: &mut Gateway<D>,
     line: &[u8],
     arrived: Instant,
@@ -439,6 +462,8 @@ async fn answer<D: Daemon>(
     };
     match decode_request_or_fault(line) {
         Err((Malformed { request_id }, fault)) => refused(request_id, fault),
+        // This build serves version 1 alone, whose contract defines no `reach`, so the line is refused bound or not.
+        Ok(Request::Reach(request)) => refused(Some(request.request_id), Fault::REACH_NOT_SERVED),
         Ok(Request::Bind(request)) => {
             let mut cause = None;
             let answer = gateway.bind_with_cause(&request, &mut cause).await;
@@ -456,11 +481,7 @@ async fn answer<D: Daemon>(
                 FindBody::Refused { refusal } => {
                     (word(refusal), Some(Fault::CANDIDATES_NOT_SERVED))
                 }
-                FindBody::Found { sources, .. } => {
-                    let report = sources.iter().find(|report| report.source == MEMORY_SOURCE);
-                    let coverage = report.map(|report| word(&report.coverage));
-                    (coverage.unwrap_or_else(|| "denied".to_owned()), None)
-                }
+                FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
             Ok(Answered { fault, ..answered })
@@ -479,10 +500,12 @@ async fn answer<D: Daemon>(
 
 /// One diagnostic line.
 #[derive(Serialize)]
-struct Note<'a> {
+pub(crate) struct Note<'a> {
     event: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    request_id: Option<&'a str>,
+    message: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) request_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -496,9 +519,24 @@ struct Note<'a> {
 }
 
 impl<'a> Note<'a> {
-    fn event(event: &'a str) -> Self {
+    /// The `answered` line of an answer that took `took` behind a wait of `waited`.
+    pub(crate) fn answered(answered: &'a Answered, took: Duration, waited: Duration) -> Self {
+        Self {
+            event: "answered",
+            message: None,
+            request_id: answered.request_id.as_deref(),
+            outcome: Some(&answered.outcome),
+            fault: answered.fault,
+            cause: answered.cause,
+            duration_us: Some(micros(took)),
+            wait_us: Some(micros(waited)),
+        }
+    }
+
+    pub(crate) fn event(event: &'a str) -> Self {
         Self {
             event,
+            message: None,
             request_id: None,
             outcome: None,
             fault: None,
@@ -509,7 +547,7 @@ impl<'a> Note<'a> {
     }
 }
 
-fn note(log: &mut impl Write, note: &Note<'_>) {
+pub(crate) fn note(log: &mut impl Write, note: &impl Serialize) {
     if let Ok(mut line) = serde_json::to_vec(note) {
         line.push(b'\n');
         let _ = log.write_all(&line).and_then(|()| log.flush());
@@ -1230,6 +1268,29 @@ mod tests {
                 Some("m16"), "out_of_range", Some("limit")),
         ];
         assert_faults(&rows);
+    }
+
+    /// This build serves version 1 alone, so it refuses a `reach` with the line's request id, as release 1 does: a
+    /// well-formed one by a fault of its own, and one that is not by the rule it broke.
+    #[test]
+    fn a_reach_is_refused_with_its_request_id_ahead_of_any_bind() {
+        let reach = |id: &str, sources: &str| {
+            format!(r#"{{"reach":{{"request_id":"{id}","handle":"h","sources":{sources}}}}}"#)
+        };
+        assert_faults(&[
+            (
+                reach("h-1", r#"[{"source":"team","workspace":"ws-9"}]"#),
+                Some("h-1"),
+                "not_served",
+                None,
+            ),
+            (
+                reach("h-2", "[]"),
+                Some("h-2"),
+                "out_of_range",
+                Some("sources"),
+            ),
+        ]);
     }
 
     /// A line over 64 KiB is not read a second time for its member: a value out of its range names the member as on a

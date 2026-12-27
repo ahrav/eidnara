@@ -46,6 +46,11 @@ describe("errorFields", () => {
                 new HostCallError("not_sent", "acme", "deadline_expired"),
                 { class: "HostCallError", code: "deadline_expired" },
             ],
+            // The daemon's refusal of a session whose stored state its build does not know is named by its own code.
+            [
+                new HostCallError("terminal", "acme", "session_state_unsupported"),
+                { class: "HostCallError", code: "session_state_unsupported" },
+            ],
             [
                 new TypeError("acme", { cause: refused }),
                 { class: "TypeError", code: "ECONNREFUSED" },

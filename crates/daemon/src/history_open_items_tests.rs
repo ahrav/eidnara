@@ -992,6 +992,7 @@ fn composed_baseline(store: &MemoryStore) -> String {
             document_reads: None,
             temporal_awareness: false,
             legacy_history_segment_seqs: None,
+            through_history_segment_seq: None,
         },
         &[],
         crate::memory_render::RowHandle::ObjectId,
