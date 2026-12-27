@@ -15,6 +15,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// `message` never includes native error text. Pre-exec child failures report the child's `errno` in `child_error`.
 #[derive(Debug)]
@@ -531,6 +532,36 @@ pub fn ignore_sigpipe() {
     // SAFETY: `SIG_IGN` is valid for `SIGPIPE` and does not access Rust memory.
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+    }
+}
+
+static ANSWERED_FOR: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn note_the_answer(_signal: libc::c_int) {
+    ANSWERED_FOR.store(true, Ordering::Relaxed);
+}
+
+/// From here on `SIGUSR1` tells this process that its caller answers in a moment that there is no daemon: `TELL_AHEAD_MS` in `native-launcher.ts`. Ahead of this call the signal ends the process.
+pub fn hear_of_the_answer() {
+    // SAFETY: the handler stores to an atomic and does nothing else, which is async-signal-safe. `signal` has an interrupted call begin anew.
+    unsafe {
+        libc::signal(
+            libc::SIGUSR1,
+            note_the_answer as *const () as libc::sighandler_t,
+        );
+    }
+}
+
+/// Whether the caller has said that by now. This process ends its daemon then, as soon as it asks.
+pub fn was_answered_for() -> bool {
+    ANSWERED_FOR.load(Ordering::Relaxed)
+}
+
+/// Ends this process in `seconds` by `SIGALRM`, whatever it does then. A daemon that it forks does not inherit the timer.
+pub fn end_after(seconds: u32) {
+    // SAFETY: `alarm` takes a number of seconds and does not access Rust memory.
+    unsafe {
+        libc::alarm(seconds);
     }
 }
 

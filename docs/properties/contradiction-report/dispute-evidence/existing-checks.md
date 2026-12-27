@@ -108,8 +108,8 @@ its contract test is
 | `eidnara-memory.test.ts:492` | needs a stable tool-call identity and sends an evidence id as evidence_id | no identity refuses; `evidenceId` rides as `evidence_id` | identity, form | unaudited |
 | `eidnara-memory.test.ts:514` | refuses a dispute without evidence before sending anything | the same five invalid shapes refuse with no send | requirement | unaudited |
 
-The shared-runner tests this PR adds (`memory-mark-command.test.ts:1311`,
-`:1343`, `:1365`, `:1377`, `:1411`) are listed in
+The shared-runner tests this PR adds (`memory-mark-command.test.ts:1337`,
+`:1369`, `:1391`, `:1403`, `:1437`) are listed in
 `../disposition-path/existing-checks.md` under "PR A checks".
 
 ## None found

@@ -101,7 +101,7 @@ predicate over these registry inputs, not automatic product reporting.
 | [source_export.rs:372-403](../../../../crates/kernel/src/source_export.rs#L372) | Runtime materialization checks verified bytes, byte length, UTF-8 span, and selected payload identity. | unaudited |
 | `packages/opencode-plugin/src/tools/eidnara-search/execute.ts#invalidSourcesError`, `packages/opencode-plugin/src/tools/eidnara-search/execute.ts#executeEidnaraSearch` | Validation of the two sources, memory and session, query checks, project binding, and explicit empty-source behavior bound the allowed search request. | unaudited |
 | `packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass` | Nonavailable states, the narrow fallback, and truncation/unresolved-ID notes remain distinct. | unaudited |
-| [Pi index.ts:169,630-631](../../../../packages/pi-plugin/src/index.ts#L630) | Transform availability, now `true`, combines with the requested setting to decide whether compaction is off. | unaudited |
+| [Pi index.ts:174,655-656](../../../../packages/pi-plugin/src/index.ts#L655) | Transform availability, now `true`, combines with the requested setting to decide whether compaction is off. | unaudited |
 
 No production assertion that measures compression fidelity or grants exact
 consumer-recovery credit was found in these boundaries. Representation and

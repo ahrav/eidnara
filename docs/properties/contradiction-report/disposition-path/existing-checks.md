@@ -111,11 +111,11 @@ receipt without `dispositions`.
 | `admission.rs:5593` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` | maturity, restrictiveness (dispute events) | unaudited |
 | `memory-mark-command.test.ts:313` | the evidence rides the preview and the commit byte for byte under the user source kind | command (both bodies, `source_kind`) | unaudited |
 | `memory-mark-command.test.ts:340` | two disputes with different evidence in one session are two commits; the same evidence replays | replay | unaudited |
-| `memory-mark-command.test.ts:1311` | the caller's signal reaches the preview and the commit | command (signal propagation to both requests) | unaudited |
-| `memory-mark-command.test.ts:1343` | an assistant-sourced dispute is refused on a memory that rests on an approval | authority-bearer cascade, command (assistant source kind, preview guard) | unaudited |
-| `memory-mark-command.test.ts:1365` | a user command relaxes through the stored approval | command (user source kind, stored approval) | unaudited |
-| `memory-mark-command.test.ts:1377` | the preview and the commit carry one digest of the operation and the source kind | replay (request digest), caller-asserted fields | unaudited |
-| `memory-mark-command.test.ts:1411` | both flag orders parse to one args value and one identity | replay (operation identity), command | unaudited |
+| `memory-mark-command.test.ts:1337` | the caller's signal reaches the preview and the commit | command (signal propagation to both requests) | unaudited |
+| `memory-mark-command.test.ts:1369` | an assistant-sourced dispute is refused on a memory that rests on an approval | authority-bearer cascade, command (assistant source kind, preview guard) | unaudited |
+| `memory-mark-command.test.ts:1391` | a user command relaxes through the stored approval | command (user source kind, stored approval) | unaudited |
+| `memory-mark-command.test.ts:1403` | the preview and the commit carry one digest of the operation and the source kind | replay (request digest), caller-asserted fields | unaudited |
+| `memory-mark-command.test.ts:1437` | both flag orders parse to one args value and one identity | replay (operation identity), command | unaudited |
 
 ## None found
 

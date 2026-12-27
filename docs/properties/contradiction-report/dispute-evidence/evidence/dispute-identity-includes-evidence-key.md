@@ -19,7 +19,7 @@ specification recommended adding the evidence key
 - The runner takes `operationId` from its caller (`MemoryMarkInput`,
   `memory-mark-command.ts:273`; used at `:402`). Both callers pass
   `memoryMarkOperationId(sessionId, parsed.args)`
-  (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts:523`,
+  (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts:527`,
   `packages/pi-plugin/src/commands/eidnara-memory-mark.ts:195`).
 - The client derives `operation_key = sha256(join(producer, actor,
   operationId))` (`packages/opencode-plugin/src/shared/kernel-client/client.ts:313-320`)
@@ -46,7 +46,7 @@ bytes and is refused; the record keeps only A.
   receipt-before-operation order is read from code.
 - Two calls of the runner in one session with the same evidence replay; that is
   the intended unit of "one dispute". A user's second command is judged anew
-  and records nothing where it changes nothing (`memory-mark-command.test.ts:975`).
+  and records nothing where it changes nothing (`memory-mark-command.test.ts:1001`).
 
 ## What a test must construct
 
@@ -71,7 +71,7 @@ All constructed except the reply drop:
 
 - Sources examined: `evidenceFlags`; the parser test at
   `memory-mark-command.test.ts:234`; `both flag orders parse to one args
-  value and one identity` (`memory-mark-command.test.ts:1411`).
+  value and one identity` (`memory-mark-command.test.ts:1437`).
 - Findings: by construction yes, and the second test parses
   `--path p@o --evidence ev` and `--evidence ev --path p@o`, asserts the
   two `args` values are equal, and asserts `memoryMarkOperationId` yields

@@ -22,7 +22,7 @@ these hold on `main`:
 - 2026-12-04: the incident wrappers' npm cache is on `main`; the `native addon package` job passed on its first
   attempt in both CI runs of #1259 (D4).
 - 2026-12-04: the install path was run from release tarballs on a clean HOME with Pi 0.80.2, and a second session
-  applied a rule the first had stated (`w2/mvp/STATUS.md`).
+  applied a rule the first had stated.
 - The project records and their gate rule (D6).
 - The capture readings are measured on the combined build and stay off (D11).
 - 2026-12-04: a refused judging request is asked again in halves (D3).
@@ -38,8 +38,10 @@ these hold on `main`:
   in the home directory or a refused Kernel store runs without memory (#1545).
 - 2026-12-24: the user can list the stored memories in both harnesses, and in OpenCode the answer to a memory command
   writes no row in the session (#1561, D41).
-- 2026-12-24: nothing of a deleted session is stored (#1562), and nothing of an OpenCode session before OpenCode has
-  named it (#1570). OpenCode's memory extraction runs without sharing and without the user's MCP servers (#1566).
+- 2026-12-24: Eidnara removes a deleted OpenCode session's Memory Store rows where its plugin is on, but not a deleted
+  Pi session's rows
+  (#1562), and it does not capture an OpenCode session before OpenCode has named it (#1570).
+  OpenCode's memory extraction runs without sharing and without the user's MCP servers (#1566).
 - 2026-12-24: a session that Eidnara does not fold keeps its first block when project memory grows, and a correction
   rebuilds that block (#1565). A long session keeps its memory block, since Eidnara's own addition is judged by
   itself (#1571).
@@ -238,13 +240,13 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
 ### Then: the long-project evaluator's failing probes
 
 In the order the maintainer would take them. Counts are failing probes on the held-out side of the long-project
-evaluator, of 1,268 failing among 3,709 at the default budget with the build of D1 as measured before its review
-(`w2/lp/REPORT.md`, parts d and h; `docs/DECISIONS.md` says where the `w2/` reports are); items without a count are
+evaluator, of 1,268 failing among 3,709 at the default budget with the build of D1 as measured before its review (the
+long-project evaluation of 2026-12-04; `docs/DECISIONS.md` says where the reports are); items without a count are
 unsized.
 
 1. Capture of a pasted log with its lead-in sentence: 536 probes have no stored row. Taken by #1266 (D16).
-2. Tokens per block row: the `mem_<32 hex>` handle costs 23 tokens a row, a third of the block (`w2/lp/REPORT.md`,
-   part l); 99 probes fail with their row out at the budget.
+2. Tokens per block row: the `mem_<32 hex>` handle costs 23 tokens a row, a third of the block (the long-project
+   evaluation of 2026-12-04); 99 probes fail with their row out at the budget.
 3. Changed statements: 104 failing probes of that type, of which 33 are applied wrongly (30 before the element and
    the marks). A mark that follows a replacement and the session review (#1251) both act here.
 4. Statements stored in a search-only kind: 173 failing probes across the probe types, 78 of them natural standing
@@ -301,10 +303,10 @@ under a heading that says that no model has sorted them yet and that they can ho
   plugin rewrote earlier message content. A rewrite ahead of a signed thinking block fails the turn on both harnesses.
   The first fix grew to 62 files over seven rounds and stopped; the next starts from a written design of one guard
   at each host's publication point, read by a reader of another model family before code (revision 3, in code).
-- Three owner-queue rows wait on design notes after declined changes: row 162 (a host identity fixed at install and a
-  session visit token, so Pi's terminal asks and OMP dispatches), row 170 (a capture pause the daemon keeps per
-  session and firing, ordered by append sequence), and row 196 (the daemon decides a checkout root's memory opt-out
-  once per route and reports it, and the plugin reads that verdict).
+- Three changes wait on design notes after a first form was declined: a host identity fixed at install and a session
+  visit token, so Pi's terminal asks and OMP dispatches; a capture pause the daemon keeps per session and firing,
+  ordered by append sequence; and the daemon decides a checkout root's memory opt-out once per route and reports it,
+  and the plugin reads that verdict.
 - The native addon job's `OpenCode source capture reconciles against the SQL reader > accounts every expected unit of
   the R1 mix` failed once on #1400 with two units unclassified and passed on a rerun.
 - Test files hold 54 literals in the shapes secret scanners match (AWS key IDs, an age key, Slack tokens) as

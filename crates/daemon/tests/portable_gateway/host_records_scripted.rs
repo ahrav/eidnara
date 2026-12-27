@@ -532,7 +532,7 @@ async fn the_log_holds_the_least_coverage_of_the_searched_sources() {
         .flat_map(|carries| rows().map(|row| (carries, row)))
     {
         let (mut fixture, handle) = bound_to(&["memory", "host_records"]).await;
-        let lost = script.iter().any(|step| step.lost);
+        let lost = script.iter().any(|step| step.lost.is_some());
         fixture.script(script);
         // The ranges step takes a candidate only where the Find asks its source.
         let carried = carries && sources.contains(&"host_records");

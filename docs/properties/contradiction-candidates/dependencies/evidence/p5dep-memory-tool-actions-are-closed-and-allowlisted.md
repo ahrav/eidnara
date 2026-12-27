@@ -78,7 +78,7 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
 - Tests (pi): `packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`
   `list`, `approve`, `enforce`, and a malformed create refused with zero
   transport calls; `:423-436` the default schema omits `dispute` and
-  `candidates` and the default allowlist refuses both; `packages/pi-plugin/src/tools/index.test.ts:40-70`
+  `candidates` and the default allowlist refuses both; `packages/pi-plugin/src/tools/index.test.ts:45-75`
   registration matrix (the context_researcher case registers
   `eidnara_search` and `todowrite` only).
 
@@ -114,7 +114,7 @@ None; synchronous guards before any network call.
 
 - Sources examined:
   `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
-  `packages/pi-plugin/src/tools/index.ts:32-34`, `:94-104`,
+  `packages/pi-plugin/src/tools/index.ts:32-34`, `:98-108`,
   `types.ts:18-20`.
 - Findings: at `3a3b916b7` pi gated by registration only. #1161 added
   `allowedActions` to the pi tool with the opencode default

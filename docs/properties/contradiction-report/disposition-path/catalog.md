@@ -106,7 +106,7 @@ Every record is labelled individually. The shared evidence for
 `crates/daemon/src/lib.rs:15486` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
-`packages/pi-plugin/src/index.ts:1029` and
+`packages/pi-plugin/src/index.ts:1065` and
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
 which `packages/opencode-plugin/src/index.ts:450-463` installs.
 Records on Kernel internals name the production writer that reaches them.
@@ -593,7 +593,7 @@ Reachability: default-production - every `kernel.commit` carries an intent
 (`project.rs:138-146`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`memoryMarkOperationId`, `memory-mark-command.ts:301-312`), and both
-command callers pass it in (in the current tree `command-handler.ts:523`,
+command callers pass it in (in the current tree `command-handler.ts:527`,
 `pi-plugin/src/commands/eidnara-memory-mark.ts:195`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:414-425`), so replay serves the client's reissue, the
@@ -601,9 +601,9 @@ model's tool, and a user's line whose first commit has an unknown outcome.
 Status: active
 Exercised: partial - `kernel_routes.rs:5032` covers replay, reused key,
 and token abort; TypeScript tests cover replay through the runner without
-`repeats`, as the model's tool runs it (`memory-mark-command.test.ts:892`, `:903`).
-A user's repeat is `memory-mark-command.test.ts:926` and `:983`, and a line whose
-outcome was unknown `:1036`. PR A adds a route test of
+`repeats`, as the model's tool runs it (`memory-mark-command.test.ts:918`, `:929`).
+A user's repeat is `memory-mark-command.test.ts:952` and `:1009`, and a line whose
+outcome was unknown `:1062`. PR A adds a route test of
 two dispute identities, replay, and reuse
 (`dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`,
 `kernel_routes.rs:6139`) and a command test of two evidence keys in one
@@ -637,8 +637,8 @@ response.
 Confidence: high - [evidence](evidence/disposition-envelope-identity-replays-without-a-second-write.md).
 Existing check: `kernel_routes.rs:5032`
 (`disposition_operations_share_the_envelope_replay_and_token_rules`),
-`kernel_routes.rs:939`, `:6139`, `memory-mark-command.test.ts:892`,
-`:903`, `:340`. Status unaudited.
+`kernel_routes.rs:939`, `:6139`, `memory-mark-command.test.ts:918`,
+`:929`, `:340`. Status unaudited.
 Impact: a second write under one identity would double-record a dispute
 and break the one-row-per-report assumption P3's join by `commit_seq`
 relies on.
@@ -646,7 +646,7 @@ Open questions:
 - Answered for the user's command, which is judged anew. The runner without
   `repeats` still reports `applied` after the object moved, with the
   original verdict while the stored disposition differs
-  (`memory-mark-command.test.ts:903`; `commit.rs:1419-1435`). Safe for the
+  (`memory-mark-command.test.ts:929`; `commit.rs:1419-1435`). Safe for the
   store; is the replayed verdict the right thing to show the user? (needs
   human input; portfolio refinement R5)
 
@@ -654,10 +654,10 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`packages/pi-plugin/src/index.ts:1029`;
+(`packages/pi-plugin/src/index.ts:1065`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
-Exercised: partial - `memory-mark-command.test.ts:471-1308` covers
+Exercised: partial - `memory-mark-command.test.ts:471-1334` covers
 confirmation, decline, denial, replay, cancellation, separator refusal,
 refused preview, and mismatched verdicts. PR A's
 `memory-mark-command.test.ts:313` asserts that both calls (preview and
@@ -697,8 +697,8 @@ Required faults and enabling state: a `FakeKernel` or stub returning
 mismatched, empty, or multiple verdicts; a recorded identity; a
 `visibility_changes: true` preview.
 Confidence: high - [evidence](evidence/memory-mark-command-commits-only-the-previewed-operation.md).
-Existing check: `memory-mark-command.test.ts:472`, `:495`, `:517`, `:859`,
-`:892`, `:903`, `:1157`, `:1175`, `:1206`, `:1222`, `:1236`, and PR A's `:313`,
+Existing check: `memory-mark-command.test.ts:472`, `:495`, `:517`, `:885`,
+`:918`, `:929`, `:1183`, `:1201`, `:1232`, `:1248`, `:1262`, and PR A's `:313`,
 `:340`, `:453`. Status unaudited.
 Impact: committing an operation the user did not preview, or treating a
 foreign verdict as the answer, would apply a disposition the confirmation

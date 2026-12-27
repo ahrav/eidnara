@@ -36,7 +36,7 @@ carries so R3's join is specified against the real columns.
 - The admission row joins to the commit log by `commit_seq`
   (`admission_decisions.commit_seq REFERENCES commit_log`, `schema.rs:164`).
 - Command values: `actor = "user:opencode"` (`hooks/context/command-
-  handler.ts:470`) or `"user:pi"` (`pi-plugin/src/commands/eidnara-memory-
+  handler.ts:474`) or `"user:pi"` (`pi-plugin/src/commands/eidnara-memory-
   mark.ts:34`); `cause` is `commandLine(args)`: `/eidnara-memory-mark
   <event> <object_id>`, followed at the PR A tip by `--evidence <id>` and
   `--path <path>@<oid>` when present (`memory-mark-command.ts:236-239`,

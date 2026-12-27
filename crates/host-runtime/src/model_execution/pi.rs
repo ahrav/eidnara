@@ -255,6 +255,15 @@ impl LlmExecutionBackend for PiBackend {
             .is_err()
             .then_some("closure_incomplete")
     }
+
+    fn standing_reason(&self, harness: Harness) -> Option<&'static str> {
+        let extensions = self.descriptor.provider_extension_nodes.len();
+        let is_within_budget = extensions <= MAX_PI_PROVIDER_EXTENSIONS;
+        if harness == Harness::Pi && is_within_budget && self.descriptor.closure.stands() {
+            return None;
+        }
+        self.unavailable_reason(harness)
+    }
 }
 
 /// The Pi provider a request's first attempt runs under, and the provider its credential retry runs under.

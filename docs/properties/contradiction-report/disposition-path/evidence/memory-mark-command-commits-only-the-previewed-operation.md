@@ -21,7 +21,7 @@ today.
   [operation]` with the same `intent` object (`:398-407`, `:413`, `:492`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
-  moved the derivation to the callers, in the current tree `command-handler.ts:523`,
+  moved the derivation to the callers, in the current tree `command-handler.ts:527`,
   `pi-plugin/src/commands/eidnara-memory-mark.ts:195`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`memory-mark-command.ts:236-239`);
@@ -39,14 +39,14 @@ today.
   verdict is `unavailable("outcome_unknown")` because a receipt exists
   (`:500-508`); `denied` from the commit is reported as `denied` (`:511`);
   otherwise `applied` with `commitSeq` and `replayed` (`:512-518`).
-- Actors in the current tree: `user:opencode` (`hooks/context/command-handler.ts:470`),
+- Actors in the current tree: `user:opencode` (`hooks/context/command-handler.ts:474`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:34`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
   `retire_decision` only (`client.ts:745-752`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
   which adds `preview: true` (`:697-742`, `:879`, `:895`).
-- Tests: `memory-mark-command.test.ts:471-1308`, including the mismatched-
-  verdict matrix at `:1236`; PR A adds `:313` (both bodies carry the same
+- Tests: `memory-mark-command.test.ts:471-1334`, including the mismatched-
+  verdict matrix at `:1262`; PR A adds `:313` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:340`, and
   `:453`.
 

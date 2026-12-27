@@ -185,7 +185,7 @@ describe("managed start notice", () => {
         );
     });
 
-    it("names the stop and no other fix where a daemon that is not confirmed as ours runs", () => {
+    it("names how to replace the daemon and no other fix where a daemon that is not confirmed as ours runs", () => {
         const seen: string[] = [];
         for (const [state, reason, remediation, said] of [
             ["running", "native_payload_invalid", "reinstall_eidnara", true],
@@ -201,8 +201,9 @@ describe("managed start notice", () => {
             if (said) {
                 expect(notice).toBe(
                     `Eidnara is off in this process (${reason}). The daemon that runs is not confirmed as this install's. ` +
-                        "It can be from before an upgrade. Close every harness, run `eidnara daemon stop` " +
-                        "with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back " +
+                        "It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` " +
+                        "with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
+                        "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back " +
                         "and you use two harnesses, install the same release for both.",
                 );
             } else {
@@ -558,14 +559,13 @@ describe("managed start notice", () => {
         expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
         announcer.storageUnavailable();
         expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
-        expect(seen[0]).toContain("its daemon is running, but its memory store did not open");
-        expect(seen[0]).toContain("The `store open failed` line in ~/.local/share/");
-        expect(seen[0]).toContain("once that is repaired, run `eidnara daemon restart`.");
-        expect(seen[0]).toContain(
-            "The Memory Store reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/",
-        );
-        expect(seen[0]).toContain(
-            "is for a store of an earlier baseline; it discards session summaries and notes, not your statements.",
+        expect(seen[0]).toBe(
+            "Eidnara is off in this process: its daemon is running, but its memory store did not open " +
+                "(storage_unavailable). The `store open failed` line in ~/.local/share/.eidnara-coordination/eidnara.log " +
+                "(or under $XDG_DATA_HOME) gives the kind of failure; once that is repaired, run `eidnara daemon " +
+                "restart`. The Memory Store reset in section 5 of " +
+                "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md moves one of an earlier " +
+                "baseline aside: messages, summaries, prompts, notes; statements stay.",
         );
         expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
     });
@@ -577,24 +577,28 @@ describe("managed start notice", () => {
         announcer.kernelRefused("store_unsupported");
         announcer.kernelRefused("store_unsupported");
         expect(seen).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
-        expect(seen[0]).toContain("(kernel_unavailable: store_unsupported)");
-        expect(seen[0]).toContain("The `kernel store open failed` line in ~/.local/share/");
-        expect(seen[0]).toContain(
-            "If it offers an empty store, the Kernel reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/",
+        expect(seen[0]).toBe(
+            "Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: " +
+                "store_unsupported). The `kernel store open failed` line in " +
+                "~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME), or where a " +
+                "host.connection_file daemon was started, names the file and the kind of failure. If it offers an empty " +
+                "store, the Kernel reset in section 5 of " +
+                "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md has the steps; it gives up " +
+                "the stored statements.",
         );
 
         announcer.kernelRefused("store_unavailable");
         announcer.kernelRefused("store_unavailable");
         announcer.kernelRefused("store_unsupported");
         expect(seen.slice(1)).toEqual([KERNEL_UNAVAILABLE_NOTICE]);
-        expect(seen[1]).toContain(
-            "could not be opened or read (kernel_unavailable: store_unavailable)",
+        expect(seen[1]).toBe(
+            "Eidnara's project memory is off: the Kernel store could not be opened or read (kernel_unavailable: " +
+                "store_unavailable). `eidnara daemon doctor` shows its state. Where the store did not open, the `kernel " +
+                "store open failed` line in ~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME) " +
+                "names the file and the kind of failure: check that file, its disk and what else holds the store, then " +
+                "run `eidnara daemon restart`. For a host.connection_file daemon, do this where it was started.",
         );
-        expect(seen[1]).toContain(
-            "Where the store did not open, the `kernel store open failed` line",
-        );
-        expect(seen[1]).toContain("run `eidnara daemon restart`");
-        expect(seen[1]).not.toContain("empty store");
+        for (const notice of seen) expect(notice.length).toBeLessThanOrEqual(512);
     });
 
     it("announces a named daemon of another build once", () => {
