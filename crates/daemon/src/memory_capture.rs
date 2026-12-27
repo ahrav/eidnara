@@ -75,11 +75,12 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and at their own bounds the failure recorder's memo and
-/// checkpoints, the readings, and the ids of deleted sessions.
+/// checkpoints, the readings, the ends without an answer, and the ids of deleted sessions.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
     + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
-    + reading::RETAINED_BYTES_BOUND;
+    + reading::RETAINED_BYTES_BOUND
+    + native::RETAINED_BYTES_BOUND;
 
 /// Text roles admitted to extraction. Tool output and reasoning are not memory
 /// instructions and must not be relabeled as user messages by an adapter.
@@ -5683,7 +5684,8 @@ pub(crate) fn states_current_work(decision: &kernel::DecisionRow) -> bool {
 
 /// Retires the live memory a replaced statement recorded as restated, when
 /// it belongs to the project and to a source a correction may replace, is
-/// not approved, and states the statement's fact: each holds at least half
+/// unapproved, has neither a rejection nor a quarantine, and states the
+/// statement's fact: each holds at least half
 /// of the other's content words. The extractor named the pair when the
 /// statement was recorded. The word test keeps a note that is mostly about
 /// something else, such as one that holds the fact among several others; a
@@ -5716,7 +5718,14 @@ fn retire_restated(
     if state.object.invalidated_commit_seq.is_none()
         && is_replaceable(&state.object)
         && !approved(envelope, restated)?
+        && !matches!(
+            envelope
+                .subject_admission(restated)?
+                .map(|(own, _)| own.disposition),
+            Some(kernel::Disposition::Rejected | kernel::Disposition::Quarantined)
+        )
     {
+        // A retired row no longer supplies the veto that keeps a fresh repeat out.
         envelope.retire_decision(restated)?;
         return Ok(true);
     }
@@ -6902,7 +6911,12 @@ fn restated(
             }
             Err(error) => return Err(error),
         };
-        if disposition == Some(kernel::Disposition::Rejected) {
+        // Both marks take the memory out of normal reads. A contradiction can come from the agent's memory tool, and a
+        // statement made after it is the user's newer word, so it holds nothing back.
+        if matches!(
+            disposition,
+            Some(kernel::Disposition::Rejected | kernel::Disposition::Quarantined)
+        ) {
             rejected = Some(head);
         }
     }
@@ -7535,7 +7549,7 @@ fn write_captured_memories(
         if let Some(row) = &rejected {
             kernel_routes::commit::reject_capture(envelope, id)?;
             notes.borrow_mut().push(format!(
-                "stored {id} rejected: it repeats rejected memory {row}"
+                "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
         }
         if unread {
@@ -16044,7 +16058,7 @@ mod tests {
         assert_eq!(
             LOGGED_NOTES.with(|logged| logged.take()),
             [format!(
-                "stored {restated} rejected: it repeats rejected memory {rejected}"
+                "stored {restated} rejected: it repeats {rejected}, a memory that was taken out"
             )]
         );
         assert_eq!(
@@ -16074,6 +16088,55 @@ mod tests {
             .decisions_for_objects_as_of(std::slice::from_ref(&restated), tip)
             .unwrap();
         assert_eq!(stored[0].payload.summary, stated(rule));
+    }
+
+    /// A quarantine holds the words back as a rejection does. A contradiction does not: the agent can record one, and the
+    /// user's later statement is newer than its evidence.
+    #[test]
+    fn a_quarantined_statement_stays_out_when_stated_again_and_a_contradicted_one_does_not() {
+        use kernel::{Disposition, EventKind};
+        let rule = "Deploys go out on Thursdays.";
+        let delivered = vec![format!("{USER_STATED}: {rule}")];
+        for (kind, marked_as, again_as, block) in [
+            (
+                EventKind::Quarantine,
+                Disposition::Quarantined,
+                Disposition::Rejected,
+                vec![],
+            ),
+            (
+                EventKind::Contradict,
+                Disposition::Contradicted,
+                Disposition::Active,
+                delivered.clone(),
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (first, plan) = stated_job("job-first", &[rule.to_string()]);
+            publish_plan(&kernel, &project, &first, &plan);
+            let marked = published_id(&first, 0);
+            assert_eq!(delivered_rows(&kernel, &project), delivered);
+            dispose(&kernel, &project, &marked, "mark", kind);
+            assert!(delivered_rows(&kernel, &project).is_empty(), "{kind:?}");
+
+            let (mut second, plan) = stated_job("job-second", &[rule.to_string()]);
+            second.session_id = "another-session".into();
+            LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+            publish_plan(&kernel, &project, &second, &plan);
+            let again = published_id(&second, 0);
+            assert_eq!(
+                dispositions(&kernel, &[&marked, &again]),
+                [Some(marked_as), Some(again_as)]
+            );
+            let note = format!(
+                "stored {again} rejected: it repeats {marked}, a memory that was taken out"
+            );
+            let noted = LOGGED_NOTES.with(|logged| logged.take());
+            assert_eq!(noted.contains(&note), block.is_empty(), "{noted:?}");
+            assert_eq!(delivered_rows(&kernel, &project), block, "{kind:?}");
+        }
     }
 
     /// A stale memory is no rejected one, and a rejected memory of one
@@ -16236,6 +16299,115 @@ mod tests {
         );
     }
 
+    /// Correcting the restatement can retire an ordinary stale row beside it. A newer strong mark on that row
+    /// must stay live and veto a later repeat, even if it was made after the correction read the old rows.
+    #[test]
+    fn retiring_a_restatement_does_not_erase_the_user_mark_beside_it() {
+        use kernel::{Disposition, EventKind};
+
+        let rule = "The cache TTL is ten minutes.";
+        let correction = "The cache TTL is now twenty minutes.";
+        let stated = |text: &str| format!("{USER_STATED}: {text}");
+        for (mark, keeps) in [
+            (None, None),
+            (Some(EventKind::Quarantine), Some(Disposition::Quarantined)),
+            (Some(EventKind::ExplicitReject), Some(Disposition::Rejected)),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (original, plan) = stated_job("original", &[rule.to_owned()]);
+            let category = plan.memories[0].category.clone();
+            publish_plan(&kernel, &project, &original, &plan);
+            let original = published_id(&original, 0);
+            dispose(&kernel, &project, &original, "stale", EventKind::MarkStale);
+            assert_eq!(
+                dispositions(&kernel, &[&original]),
+                [Some(Disposition::Stale)]
+            );
+            let existing = |id: &str, automatic| {
+                let state = object_state(&kernel, id).unwrap();
+                ExistingCaptureMemory {
+                    id: id.to_owned(),
+                    category: category.clone(),
+                    content: stated(rule),
+                    can_replace: true,
+                    source_revision: state.object.source_revision,
+                    created_commit_seq: state.object.created_commit_seq,
+                    automatic,
+                    contested: false,
+                    current_work: false,
+                    lead: None,
+                }
+            };
+            let (mut repeated, mut plan) = stated_job("repeated", &[rule.to_owned()]);
+            repeated.session_id = "repeat-session".into();
+            plan.existing = vec![existing(&original, false)];
+            plan.memories[0].duplicate_of = Some(original.clone());
+            publish_plan(&kernel, &project, &repeated, &plan);
+            let repeated = published_id(&repeated, 0);
+            let row = kernel
+                .decisions_for_objects_as_of(std::slice::from_ref(&repeated), kernel.tip().unwrap())
+                .unwrap()
+                .pop()
+                .unwrap();
+            assert_eq!(
+                capture_rationale(&row).restates.as_deref(),
+                Some(original.as_str())
+            );
+            assert_eq!(delivered_rows(&kernel, &project), [stated(rule)]);
+
+            let (corrected, mut plan) = stated_job("corrected", &[correction.to_owned()]);
+            plan.existing = vec![existing(&repeated, true)];
+            plan.memories[0].replaces = Some(repeated.clone());
+            if let Some(mark) = mark {
+                let id = original.clone();
+                let root = dir.path().to_path_buf();
+                // Both rows have been loaded into the plan when this hook runs.
+                AFTER_STATEMENT_READ.with(|hook| {
+                    hook.set(Some(Box::new(move |kernel| {
+                        dispose(
+                            kernel,
+                            &ProjectBinding::new(&root),
+                            &id,
+                            "strong-mark",
+                            mark,
+                        );
+                    })))
+                });
+            }
+            publish_plan(&kernel, &project, &corrected, &plan);
+            let corrected = published_id(&corrected, 0);
+            let state = object_state(&kernel, &repeated).unwrap();
+            assert_eq!(
+                state.object.superseded_by.as_deref(),
+                Some(corrected.as_str())
+            );
+            assert_eq!(delivered_rows(&kernel, &project), [stated(correction)]);
+            let state = object_state(&kernel, &original).unwrap();
+            assert_eq!(
+                state.object.invalidated_commit_seq.is_none(),
+                keeps.is_some()
+            );
+            if let Some(kept) = keeps {
+                assert_eq!(dispositions(&kernel, &[&original]), [Some(kept)]);
+            }
+
+            let (mut again, plan) = stated_job("unlinked-repeat", &[rule.to_owned()]);
+            again.session_id = "another-session".into();
+            publish_plan(&kernel, &project, &again, &plan);
+            let expected = if keeps.is_some() {
+                Disposition::Rejected
+            } else {
+                Disposition::Active
+            };
+            assert_eq!(
+                dispositions(&kernel, &[&published_id(&again, 0)]),
+                [Some(expected)]
+            );
+        }
+    }
+
     /// Writes `count` statement records of the project, newer than every row
     /// `kernel` holds, the one at `index` with the words `text(index)`.
     /// Each has a source message of its own: the Kernel accepts 64 statement
@@ -16340,7 +16512,7 @@ mod tests {
         assert_eq!(
             LOGGED_NOTES.with(|logged| logged.take()),
             [format!(
-                "stored {repeat} rejected: it repeats rejected memory {rejected}"
+                "stored {repeat} rejected: it repeats {rejected}, a memory that was taken out"
             )]
         );
     }

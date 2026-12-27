@@ -1,5 +1,6 @@
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
 import { type ExplicitQueryPreparation, prepareExplicitQuery } from "./bounds";
+import { SEARCH_SOURCES } from "./constants";
 import type { EidnaraSearchArgs } from "./types";
 
 export function normalizeEidnaraSearchArgs(rawArgs: EidnaraSearchArgs): EidnaraSearchArgs {
@@ -10,7 +11,7 @@ export function normalizeEidnaraSearchArgs(rawArgs: EidnaraSearchArgs): EidnaraS
             type: "array",
             items: "string",
             maxItems: 5,
-            values: ["memory"],
+            values: SEARCH_SOURCES,
         },
     });
 }

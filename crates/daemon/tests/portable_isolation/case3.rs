@@ -8,6 +8,10 @@ use super::cited::ONE_MEMORY;
 use super::harness::{Site, Table, Who, assert_missing, content, ended, found, keys, set};
 use super::support::gateway_process::find;
 
+/// The root of the unmapped workspace `acme`: `printf 'eidnara.portable.workspace.v1\0acme' | sha256sum`.
+const ACME_ROOT: &str =
+    "/proc/eidnara-workspace/./1ab36330e7ce44b84bb9fa821cecc90dfadb7b5fc0675cf0175bb4ab498ccd72";
+
 const NAMES: [&str; 8] = ["3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3b.1", "3b.2"];
 
 /// Case 3. A host says "an organization" as a workspace id, or as a data root with a daemon of its own. Both keep
@@ -103,7 +107,7 @@ async fn case3_two_organizations() {
     );
     ended(gil);
     let (mut gil, handle) = other.bound(1, &Who::new("acme", "gil")).await;
-    assert_eq!(found(&mut gil, &handle, "contract"), BTreeSet::new());
+    (other.finds_nothing("3.5", &mut gil, &handle, "contract", ACME_ROOT.as_ref())).await;
     table.same(
         "3.5",
         "a data root for each: a host of globex's binds the workspace id `acme` under globex's root",

@@ -184,6 +184,11 @@ describe.skipIf(!rustPrereqs.ok)(
             });
 
             const behind = await compactAndGoOn(h, sessionId);
+            // OpenCode's summary is made from OpenCode's own messages.
+            const summaryCall = (h.mock.requests() as Request[]).find((request) =>
+                JSON.stringify(request.body).includes("anchored summary"),
+            );
+            expect(held(summaryCall)).toEqual({ fold: false, ownSummary: false, statement: true });
             // Each request behind the compaction holds the statement: in Eidnara's fold, in
             // OpenCode's summary, or as the user typed it.
             expect(behind.map((request) => request.statement)).toEqual([true, true, true]);

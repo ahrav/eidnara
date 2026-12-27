@@ -1,5 +1,7 @@
 # cf-shipped-recovery-capabilities
 
+<!-- line anchors: pinned -->
+
 Repository: `eidnara`.
 Inspected revision: `99f68bd37516ca5351f8aadb8b0b51cb0f13dcc8`.
 Date: 2026-09-19. Exercise: not yet. Existing checks are unaudited.
@@ -25,13 +27,19 @@ record. No permanent prohibition on adding capabilities is inferred.
   enumerate those IDs and schemas. The old `ctx_*` wording in test names
   is not the API: the expected IDs are `eidnara_*`. Complete enumeration
   catches an added or renamed expansion tool better than one absent name.
-- [Search wrapper, lines 13-41](../../../../../packages/opencode-plugin/src/tools/eidnara-search/tools.ts#L13)
+- [Search wrapper, lines 13-41](../../../../../packages/opencode-plugin/src/tools/eidnara-search/tools.ts#L18)
   exposes memory-only sources and calls `executeEidnaraSearch`. Its
-  [execution, lines 188-304](../../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#L188)
+  [execution, lines 188-304](../../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass)
   performs kernel-client reads. The
   [client, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L550)
-  sends `kernel.read`, not an `eidnara_search` facade request.
-- [Separate daemon facade, lines 11887-11945](../../../../../crates/daemon/src/lib.rs#L11912)
+  sends `kernel.read`, not an `eidnara_search` facade request. That holds of
+  the inspected revision. Since 2026-12-26 the wrapper has a second source,
+  `session`: where Eidnara folds the project, it sends the facade below a
+  request with `match: "words"` and shows summaries that a model wrote of the
+  session. A search of the memories alone, or for the id of one, sends none.
+  This is the changed capability that the record names, and it returns no
+  native bytes.
+- [Separate daemon facade, lines 11887-11945](../../../../../crates/daemon/src/lib.rs#handle_eidnara_search_facade)
   calls `search_history_segments_and_notes_for_session` and emits history
   title/body or note snippets. A direct facade test is not a registered
   model-tool witness and does not expose exact native occurrence bytes.
@@ -45,7 +53,7 @@ record. No permanent prohibition on adding capabilities is inferred.
   daemon's window protocol, so the requested compaction setting decides
   whether Eidnara owns compaction. [Lines 457-469](../../../../../packages/pi-plugin/src/index.ts#L466)
   pass that state to tool registration; the
-  [tool gate, lines 96-98](../../../../../packages/pi-plugin/src/tools/index.ts#L96)
+  [tool gate, lines 96-98](../../../../../packages/pi-plugin/src/tools/index.ts#L118)
   omits reduce when compaction is off.
 - [Pi test, lines 59-78](../../../../../packages/pi-plugin/src/index.test.ts#L59)
   now requires the flag to be `true` and checks that an acknowledged

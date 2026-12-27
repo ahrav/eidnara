@@ -922,6 +922,17 @@ pub fn contains_redaction_token(text: &str) -> bool {
 /// the words of a marker say nothing of that. A marker that was cut stays.
 #[must_use]
 pub fn without_redaction_tokens(text: &str) -> Cow<'_, str> {
+    blank_redaction_tokens(text, |_| 1)
+}
+
+/// [`without_redaction_tokens`] with a blank for each byte of a marker, so that what stands behind it keeps its place.
+#[must_use]
+pub fn blanked_redaction_tokens(text: &str) -> Cow<'_, str> {
+    blank_redaction_tokens(text, |length| length)
+}
+
+/// `text` with `blanks` of its length in the place of each redaction marker.
+fn blank_redaction_tokens(text: &str, blanks: impl Fn(usize) -> usize) -> Cow<'_, str> {
     let mut kept = String::new();
     let mut from = 0;
     for (start, _) in text.match_indices('<') {
@@ -929,7 +940,7 @@ pub fn without_redaction_tokens(text: &str) -> Cow<'_, str> {
             continue;
         };
         kept.push_str(&text[from..start]);
-        kept.push(' ');
+        kept.extend(std::iter::repeat_n(' ', blanks(length)));
         from = start + length;
     }
     if from == 0 {
@@ -1018,6 +1029,12 @@ mod tests {
             ("<<JWT_REDACTED>>", "< >"),
         ] {
             assert_eq!(without_redaction_tokens(text), plain);
+            let blanked = blanked_redaction_tokens(text);
+            assert_eq!(blanked.len(), text.len());
+            assert_eq!(
+                blanked.split_whitespace().collect::<Vec<_>>(),
+                plain.split_whitespace().collect::<Vec<_>>()
+            );
         }
         for text in [
             "",
