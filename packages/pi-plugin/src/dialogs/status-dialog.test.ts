@@ -766,11 +766,13 @@ describe("Pi status dialog", () => {
 
         it("says under the root when a young checkout with memory was made, by the count of its memories alone", async () => {
             const fake = fakeKernelResolver();
-            fake.kernel.seedDecision({
-                object_id: `mem_${"a".repeat(32)}`,
-                decision_kind: "PROJECT_RULES",
-                summary: "Always use Bun for builds",
-            });
+            const row = { decision_kind: "PROJECT_RULES", summary: "Always use Bun for builds" };
+            const files = { ...row, domain_id: "named-files" };
+            fake.kernel.seedDecision({ ...files, object_id: `mem_${"f".repeat(32)}` });
+            const uncounted = await rowsAt(tree.first, 78, undefined, undefined, fake);
+            expect(uncounted).toContain("Counts: 0 history_segments · memories 0");
+            expect(uncounted.join(" ")).not.toContain("This checkout was made");
+            fake.kernel.seedDecision({ ...row, object_id: `mem_${"a".repeat(32)}` });
             const today = youngCheckoutSentence("today");
             for (const [root, said] of [
                 [tree.first, today],

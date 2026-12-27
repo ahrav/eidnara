@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 
-import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -1476,11 +1476,22 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const today = youngCheckoutSentence("today");
             expect(noticeOf(tree.first, counted)).toBe(today);
             expect(noticeOf(tree.linked, counted, tree.linked)).toBe(today);
-            expect(noticeOf(tree.first, { ...counted, rows: [] })).toBeUndefined();
-            expect(noticeOf(tree.below, counted)).toBeUndefined();
+            setSystemTime(Date.now() + 2 * 86_400_000);
+            expect(noticeOf(tree.first, counted)).toBe(youngCheckoutSentence("2d ago"));
+            setSystemTime();
+            // A read also returns rows that are no memory, such as the files a session named.
+            const files = counted.rows.map((row) => ({
+                ...row,
+                object: { ...row.object, domain_id: "named-files" },
+            }));
+            expect(noticeOf(tree.first, { ...counted, rows: files })).toBeUndefined();
+            for (const directory of [tree.below, tree.linked]) {
+                expect(noticeOf(directory, counted)).toBeUndefined();
+            }
             // OpenCode has not named the directory of this session, so its block can have a root of its own.
             expect(noticeOf(tree.first, { ...counted, blockRootUnknown: true })).toBeUndefined();
         } finally {
+            setSystemTime();
             tree.remove();
         }
     });

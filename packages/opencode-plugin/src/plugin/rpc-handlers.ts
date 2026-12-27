@@ -762,8 +762,7 @@ export function buildStatusDetail(
         const { session, checkout } = memoryRoots(directory, memory.projectRoot);
         if (checkout === undefined) {
             const createdAtMs = readGitEntry(session)?.createdAtMs;
-            const notice = youngCheckoutNotice(createdAtMs, Date.now(), base.memoryCount);
-            if (notice !== undefined) detail.checkoutNotice = notice;
+            detail.checkoutNotice = youngCheckoutNotice(createdAtMs, Date.now(), base.memoryCount);
         }
     }
 

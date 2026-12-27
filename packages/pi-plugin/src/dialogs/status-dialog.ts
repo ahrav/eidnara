@@ -33,7 +33,7 @@ import {
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
-import { countedProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
+import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
@@ -597,7 +597,7 @@ export function buildPiStatusDetail(
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
         ...(deps.projectIdentity
-            ? { memoryProject: { root, notes: countedProjectLines(root, memoryCount) } }
+            ? { memoryProject: { root, notes: ownProjectLines(root, memoryCount) } }
             : {}),
         pendingOpsCount,
         history_summarizerRunning,

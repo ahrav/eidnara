@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { readGitEntry } from "../features/context/project-identity";
@@ -10,6 +10,7 @@ import {
 import {
     doctorProjectLines,
     memoryRoots,
+    ownProjectLines,
     searchProjectLead,
     shownRootEnd,
     statusProjectLines,
@@ -51,6 +52,17 @@ describe("a checkout made at a path that holds memory", () => {
 
     it("a creation time ahead of the present says nothing", () => {
         expect(youngCheckoutNotice(NOW + 1, NOW, 2)).toBeUndefined();
+    });
+    it("the lines of a root give the age at the present, and none of it without a count", () => {
+        const tree = checkoutTree();
+        try {
+            setSystemTime(Date.now() + 48 * HOUR);
+            expect(ownProjectLines(tree.first, 1)).toEqual([youngCheckoutSentence("2d ago")]);
+            expect(ownProjectLines(tree.first)).toEqual([]);
+        } finally {
+            setSystemTime();
+            tree.remove();
+        }
     });
 });
 
