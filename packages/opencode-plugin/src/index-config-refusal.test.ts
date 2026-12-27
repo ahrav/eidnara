@@ -10,7 +10,7 @@ import {
 import * as moduleTransport from "./hooks/context/module-transport";
 import * as sessionNotification from "./hooks/context/send-session-notification";
 import * as conflictWarning from "./plugin/conflict-warning-hook";
-import { DCP_CONFLICT_REASON, NO_FOLD_AUTHORITY_REASON } from "./shared/conflict-detector";
+import { DCP_CONFLICT_REASON, noFoldAuthorityReason } from "./shared/conflict-detector";
 import * as foldAuthorityStatus from "./shared/fold-authority-status";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
@@ -279,7 +279,27 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             ["@tarquinen/opencode-dcp"],
             [DCP_CONFLICT_REASON],
         ],
-        ["an admitted file, and nobody compacts", "{}", false, [], [NO_FOLD_AUTHORITY_REASON]],
+        [
+            "an admitted file, and nobody compacts",
+            "{}",
+            false,
+            [],
+            [noFoldAuthorityReason("no summarizer model is configured")],
+        ],
+        [
+            "a summarizer that is turned off, and nobody compacts",
+            '{"history_summarizer":{"model":"openai/gpt-6","disable":true}}',
+            false,
+            [],
+            [noFoldAuthorityReason("history_summarizer.disable is true")],
+        ],
+        [
+            "a summarizer that is turned off, and OpenCode compacts",
+            '{"history_summarizer":{"model":"openai/gpt-6","disable":true}}',
+            true,
+            [],
+            [],
+        ],
         ["an admitted file, and OpenCode compacts", "{}", true, [], []],
     ])("Desktop is told what stands: %s", async (_name, written, auto, plugin, told) => {
         const file = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {});

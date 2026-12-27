@@ -165,6 +165,10 @@ describe("readEidnaraModes", () => {
                 },
             ).compactionEnabled,
         ).toBe(true);
+        // Setup deletes `disable` where it writes a model, so the file as it will be does not hold it.
+        const off = write("off-key.jsonc", `{"history_summarizer":{"model":"m/n","disable":true}}`);
+        expect(readEidnaraModes(off).compactionEnabled).toBe(false);
+        expect(readEidnaraModes(off, { summarizerModel: planned }).compactionEnabled).toBe(true);
     });
 });
 

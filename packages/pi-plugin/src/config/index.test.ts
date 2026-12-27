@@ -862,18 +862,37 @@ describe("loadPiConfig", () => {
         withHome(home);
         writeUserConfig(
             home,
-            JSON.stringify({ history_summarizer: { model: "p/m", disable: "not-a-boolean" } }),
+            JSON.stringify({ history_summarizer: { model: "p/m", temperature: "warm" } }),
         );
 
         const result = loadPiConfigDetailed({ cwd });
 
         expect(result.config.history_summarizer?.model).toBe("p/m");
-        expect(result.config.history_summarizer?.disable).toBeUndefined();
+        expect(result.config.history_summarizer?.temperature).toBeUndefined();
         expect(result.recoveredTopLevelKeys).toEqual(["history_summarizer"]);
         expect(result.warnings.join("\n")).toContain(
-            '[merged config] "history_summarizer": invalid nested field(s) "disable", using defaults for those.',
+            '[merged config] "history_summarizer": invalid nested field(s) "temperature", using defaults for those.',
         );
         expect(result.admission).toEqual({ status: "admitted" });
+    });
+
+    it("leaves a configuration unresolved whose history_summarizer.disable is no boolean", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(
+            home,
+            JSON.stringify({ history_summarizer: { model: "p/m", disable: "true" } }),
+        );
+
+        const { admission } = loadPiConfigDetailed({ cwd });
+
+        expect(admission).toEqual({
+            status: "unresolved",
+            reason: expect.stringContaining(
+                "history_summarizer.disable is not a literal boolean",
+            ) as unknown as string,
+        });
     });
 
     it("rejects the whole USER context_researcher block when disable is invalid", () => {

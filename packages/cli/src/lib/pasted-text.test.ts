@@ -72,6 +72,11 @@ describe("doctor's line on pasted blocks", () => {
         [SWITCHES, {}, { auto_promote: false }],
         [SWITCHES, {}, { auto_capture: false }],
         ["no summarizer model is configured", { history_summarizer: {} }, {}],
+        [
+            "history_summarizer.disable is true",
+            { history_summarizer: { model: "anthropic/claude-haiku-4-5", disable: true } },
+            {},
+        ],
         // The daemon asks the first model alone, so a good one behind it does not count.
         [
             NO_REFERENCE,

@@ -6,7 +6,7 @@ import { useTerminalDimensions } from "@opentui/solid";
 import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "../config";
-import { isCompactionEnabled } from "../config/agent-disable";
+import { compactionOffCause, isCompactionEnabled } from "../config/agent-disable";
 import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
@@ -1051,6 +1051,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     const resolvedCompaction = await resolveCompactionForBoot(api.client);
     const mode = {
         compactionEnabled: isCompactionEnabled(pluginConfig ?? {}),
+        offCause: compactionOffCause(pluginConfig ?? {}),
         // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
         authorityUnknown: loaded?.admission.status !== "admitted",
     };

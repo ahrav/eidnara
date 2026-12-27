@@ -29,10 +29,6 @@ import {
     removeJsoncArrayEntries,
     setJsoncValue,
 } from "@eidnara/opencode/shared/jsonc-edit";
-import {
-    memoryExtractionNotice,
-    WAITING_MESSAGES_EXPIRE,
-} from "@eidnara/opencode/shared/memory-capture";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
@@ -56,7 +52,7 @@ import {
     readJsoncConfigForUpdate,
     readJsoncLenient,
 } from "../lib/jsonc-config";
-import { pickSummarizer, type SummarizerChoice } from "../lib/model-picker";
+import { pickSummarizer, removeSummarizerChain, type SummarizerChoice } from "../lib/model-picker";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
@@ -72,6 +68,7 @@ import {
     writeUserConfig,
 } from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
+import { endSetup, proposedWithoutModelWarning } from "../lib/waiting-extraction";
 
 const PLUGIN_NAME = "@eidnara/opencode";
 const DCP_PLUGIN_NAME = "@tarquinen/opencode-dcp";
@@ -345,11 +342,8 @@ export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigO
             "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
     }
 
-    if (options.summarizer.kind === "remove" && isRecord(config.history_summarizer)) {
-        removeModuleChain(config.history_summarizer, configPath, options.onModuleChainRemoved);
-        delete config.history_summarizer.model;
-        delete config.history_summarizer.fallback_models;
-    }
+    if (options.summarizer.kind === "remove")
+        removeSummarizerChain(config, configPath, options.onModuleChainRemoved);
     if (summarizerModel) {
         const history_summarizer = asPlainRecord(config.history_summarizer);
         history_summarizer.model = summarizerModel;
@@ -663,8 +657,10 @@ export async function runSetup(
     }
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
-    const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
-    const summarizer = await pickSummarizer(io, allModels, existingChain, "opencode");
+    const existing = user.document.history_summarizer;
+    // Ahead of the answers, which are put into this very object.
+    const stood = normalizeSummarizerChain(existing).length > 0;
+    const summarizer = await pickSummarizer(io, allModels, existing, "opencode");
     if (summarizer === undefined) return 1;
     const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
     const pastedText = await askPastedText(
@@ -735,11 +731,8 @@ export async function runSetup(
         io.outro("Setup stopped — fix the Eidnara config and rerun setup.");
         return 1;
     }
-    if (enabled && memoryExtractionNotice(proposed.config) !== undefined) {
-        log.warn(
-            `The proposed user configuration names no summarizer model. Until it names one, memory extraction waits. ${WAITING_MESSAGES_EXPIRE}`,
-        );
-    }
+    const withoutModel = proposedWithoutModelWarning(proposed);
+    if (withoutModel !== undefined) log.warn(withoutModel);
     if (omoRepairReachable && !modes.enabled) {
         try {
             assertJsoncConfigsParseable(omoConfigs);
@@ -984,7 +977,7 @@ export async function runSetup(
         summarizer.kind === "model"
             ? `HistorySummarizer: ${summarizer.model}`
             : summarizer.kind === "keep"
-              ? "HistorySummarizer: existing chain kept"
+              ? `HistorySummarizer: ${stood ? "existing chain kept" : "kept as it stands, without a model"}`
               : "HistorySummarizer: none",
         {
             keep: `ContextResearcher: kept as it stands${standing.model ? ` (${standing.model})` : ", without a model"}`,
@@ -996,17 +989,19 @@ export async function runSetup(
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
 
     if (dryRun) {
-        io.outro("Dry run complete — nothing was written.");
+        endSetup(io, user.document, "Dry run complete — nothing was written.");
         return 0;
     }
 
     if (repairIncomplete) {
-        io.outro(
+        endSetup(
+            io,
+            user.document,
             "Setup finished with warnings — resolve the remaining conflicts, then restart OpenCode.",
         );
         return 1;
     }
-    io.outro("Written; restart OpenCode to apply the changes.");
+    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.");
 
     return 0;
 }

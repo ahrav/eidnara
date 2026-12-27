@@ -94,8 +94,8 @@ describe("credential notices", () => {
             "only models of providers that you call at their own address, which get the text";
         const openCode = moved(anthropic, gateway, "differs");
         expect(openCode).toBe(
-            "This session is not compacted where `eidnara setup` turned OpenCode's own compaction off: " +
-                `y${where}, and ${UNSAVED}. ${COMPACT} Name no summarizer model and run \`eidnara setup\` again, or ${other}.`,
+            "This session is not compacted where setup turned OpenCode's own compaction off: " +
+                `y${where}, and ${UNSAVED}. ${COMPACT} In \`eidnara setup --harness opencode\` answer \`No summarizer\`, or name ${other}.`,
         );
         expect(openCode?.length).toBeLessThanOrEqual(512);
         // The daemon has no key of its own there, and to start it with one would help nobody.
@@ -104,7 +104,7 @@ describe("credential notices", () => {
         );
         setHarness("pi");
         expect(moved(anthropic, gateway, "differs")).toBe(
-            `Y${where}, and ${UNSAVED}. Name no summarizer model, and Pi compacts by itself unless you turned that off in its ` +
+            `Y${where}, and ${UNSAVED}. In \`eidnara setup --harness pi\` answer \`No summarizer\`, and Pi compacts by itself unless you turned that off in its ` +
                 `own settings. Or name ${other}.`,
         );
         _resetHarnessForTesting();
@@ -112,10 +112,10 @@ describe("credential notices", () => {
         // OpenCode names no address there, so the text says nothing of one, nor of the user's configuration.
         const library = moved(anthropic, OTHER_LIBRARY, "differs");
         expect(library).toBe(
-            "This session is not compacted where `eidnara setup` turned OpenCode's own compaction off: OpenCode calls " +
-                "anthropic through another client library than the provider's own, and Eidnara's daemon does not use that " +
-                `library, so anthropic models cannot fold history for it, and ${UNSAVED}. ${COMPACT} Name no summarizer ` +
-                "model and run `eidnara setup` again, or only models of providers called by their own library, which get the " +
+            "This session is not compacted where setup turned OpenCode's own compaction off: OpenCode calls " +
+                "anthropic through another client library than the provider's own, and Eidnara's daemon does not use that library, " +
+                `so anthropic models cannot fold history for it, and ${UNSAVED}. ${COMPACT} ` +
+                "In `eidnara setup --harness opencode` answer `No summarizer`, or name only models of providers called by their own library, which get the " +
                 "text.",
         );
         expect(library?.length).toBeLessThanOrEqual(512);

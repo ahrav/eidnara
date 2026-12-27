@@ -207,7 +207,7 @@ async fn a_file_that_the_no_had_hidden_counts_from_the_look_and_not_from_its_edi
         let starts = move || {
             let base = base.clone();
             let switch = CaptureSwitch::new(Arc::clone(&slot));
-            UserConsent::of_capture(move || (base.clone(), None), &switch)
+            UserConsent::of_user_file(move || (base.clone(), None), &switch).of_capture()
         };
         let daemon = Arc::new(Mutex::new(starts()));
         let asked = Arc::clone(&daemon);
@@ -337,7 +337,7 @@ fn asks_the_file_under(handler: &mut Handler, home: &Path) {
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let base = move || (base.clone(), None);
     core.capture_consent =
-        crate::memory_capture::UserConsent::of_capture(base, &core.capture_switch);
+        crate::memory_capture::UserConsent::of_user_file(base, &core.capture_switch).of_capture();
 }
 
 /// A typing error in the user's file stops capture as their no does, also one in the name of a key. The answer to each call says which of the two it is.

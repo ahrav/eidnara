@@ -7,7 +7,7 @@ import {
     eidnaraUserConfigBasePath,
     MAX_CONFIG_TIER_BYTES,
 } from "@eidnara/opencode/config/config-paths";
-import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
+import { emptyChainCause, normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
 import {
     StatementReadingModelSchema,
     shownFilePath,
@@ -84,8 +84,9 @@ function obstacle(config: Settings): string | undefined {
     if (!memoryAutoCaptureEnabled(config)) {
         return "memory.enabled, memory.auto_promote or memory.auto_capture is false";
     }
+    const cause = emptyChainCause(config.history_summarizer);
+    if (cause !== undefined) return cause;
     const [model] = normalizeSummarizerChain(config.history_summarizer);
-    if (model === undefined) return "no summarizer model is configured";
     return StatementReadingModelSchema.safeParse(model).success
         ? undefined
         : "the first summarizer model is no provider/model reference that the daemon can use";
