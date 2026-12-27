@@ -1213,6 +1213,7 @@ describe("Rust mode transform request", () => {
         // The transport itself, since its calls of one session stand in one row.
         const transport = new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json"));
         const host = {
+            authenticated: { daemonId: Uint8Array.of(1) },
             hostStatus: async () => ({ health: "ok", metrics: {}, wireDigest: WIRE_DIGEST }),
             routeOpen: async () => new RouteHandle(7, 1),
             closeRoute: async () => {},

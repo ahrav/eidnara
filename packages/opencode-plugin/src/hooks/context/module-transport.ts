@@ -1523,8 +1523,9 @@ export class HostModuleTransport {
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
+            let checked = fence;
             if (expectedDaemonId === undefined) {
-                await this.assertOwnBuild(client, budget);
+                checked = { expectedDaemonId: await this.assertOwnBuild(client, budget) };
                 assertWanted();
             }
             let delayMs = ROUTE_OPEN_RETRY_BASE_MS;
@@ -1538,7 +1539,7 @@ export class HostModuleTransport {
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
                 const trying = client.routeOpen(target, identity, {
-                    ...fence,
+                    ...checked,
                     sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
@@ -1603,7 +1604,10 @@ export class HostModuleTransport {
             .catch((error: unknown) => {
                 // Its waiters can have left, and no call would let go of a client that has met a daemon which no start check
                 // named. It keeps a place there that the next start check can need.
-                if (errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE)
+                const code = errorCodeOf(error);
+                if (code === "incompatible_daemon" && generation === this.connectionGeneration)
+                    this.beginBackoff(error);
+                if (code === DAEMON_GENERATION_CHANGED_CODE || code === "incompatible_daemon")
                     void this.letGoAfter(error, connection);
             })
             .finally(() => {
@@ -2099,10 +2103,19 @@ export class HostModuleTransport {
      * For a connection that no start check named a daemon for, as one over an explicit connection file. A managed one goes
      * to the daemon whose compatibility the check read, by its id.
      */
-    private async assertOwnBuild(client: HostClient, budget: Deadline): Promise<void> {
+    private async assertOwnBuild(client: HostClient, budget: Deadline): Promise<Uint8Array> {
         const timeoutMs = budget.stageBudgetMs(ROUTE_OPENING_BUDGET_MS);
-        const verdict = evaluateWire((await client.hostStatus({ timeoutMs })).wireDigest);
-        if (verdict.ok) return;
+        if (!client.authenticated) await client.hostStatus({ timeoutMs });
+        const expectedDaemonId = client.authenticated?.daemonId;
+        if (!expectedDaemonId) {
+            throw new ConnectionTurnoverError("the daemon went while it was asked for its build");
+        }
+        const status = await client.hostStatus({
+            timeoutMs: budget.stageBudgetMs(ROUTE_OPENING_BUDGET_MS),
+            expectedDaemonId,
+        });
+        const verdict = evaluateWire(status.wireDigest);
+        if (verdict.ok) return expectedDaemonId;
         if (this.connectionOrigin === "explicit") this.demandStart?.reportForeignDaemon?.();
         throw Object.assign(new Error(`no route was asked for: ${verdict.detail}`), {
             code: verdict.reason,
