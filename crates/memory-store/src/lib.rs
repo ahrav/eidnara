@@ -26275,6 +26275,51 @@ mod tests {
         assert!(fold.history_segments.is_empty() && fold.newest.is_none() && fold.oldest.is_none());
     }
 
+    /// `through` is the last sequence a fold read takes, for ordinary and for legacy rows.
+    #[test]
+    fn a_fold_read_through_a_sequence_leaves_out_every_row_above_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = bounded_read_store(dir.path(), 40, &[2, 30, 38]);
+        // Each read has a window of five rows and a horizon of eight.
+        let read = |through: Option<i64>| {
+            let plan = |_: &[_]| (8, |_: usize, _: i32| true);
+            let fold = store
+                .load_history_segment_fold_planned("ses", None, through, 5, plan)
+                .unwrap();
+            // The two ends are the session's own, whatever the read leaves out.
+            assert_eq!(fold.newest.as_ref().map(|edge| edge.sequence), Some(40));
+            assert_eq!(fold.oldest.as_ref().map(|edge| edge.start_message), Some(1));
+            let rows = fold.history_segments.iter().map(|row| row.sequence);
+            (rows.collect::<Vec<_>>(), fold.legacy_seqs)
+        };
+        for (through, rows, legacy) in [
+            (
+                None,
+                vec![2, 30, 32, 33, 34, 35, 36, 37, 38, 39, 40],
+                vec![2, 30, 38],
+            ),
+            // The bound keeps a row of its own sequence, legacy or not.
+            (
+                Some(38),
+                vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38],
+                vec![2, 30, 38],
+            ),
+            (
+                Some(37),
+                vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37],
+                vec![2, 30],
+            ),
+            (
+                Some(36),
+                vec![2, 28, 29, 30, 31, 32, 33, 34, 35, 36],
+                vec![2, 30],
+            ),
+            (Some(0), vec![], vec![]),
+        ] {
+            assert_eq!(read(through), (rows, legacy), "through {through:?}");
+        }
+    }
+
     #[test]
     fn a_planned_fold_reads_text_only_for_the_rows_its_plan_keeps() {
         let dir = tempfile::tempdir().unwrap();
