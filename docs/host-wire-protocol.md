@@ -2075,10 +2075,10 @@ to `false` too; of an object there the daemon reads the switch alone, also besid
 key `memory.auto_promote` turns `memory.auto_promote` off where it is `false`, and else sets nothing. A
 project's value reaches that project alone. The daemon warns of each such key that the schema does not hold, of
 a top-level `enabled` that is no boolean, and of a project's that is `false`. It warns of every other key at the
-top level or inside `memory` that the schema does not hold, and changes nothing for it. Each plugin refuses to
-start over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as
-`true` with a warning, and ignores a project's with a warning. The pinned build of the portable contract's
-release 1 follows `memory.enabled` alone.
+top level or inside `memory` that the schema does not hold, and changes nothing for it, but can turn capture off
+for one in the user's own file. Each plugin refuses to start over a switch in another spelling or place, follows
+the user's `enabled`, reads one that is no boolean as `true` with a warning, and ignores a project's with a
+warning. The pinned build of the portable contract's release 1 follows `memory.enabled` alone.
 `memory.statement_reading.enabled`, `.model`, and `.changes`
 (the statement reading and the change reading, above) are user-only; the daemon ignores a project-tier
 value with a warning, each plugin strips the `memory.statement_reading`

@@ -1902,8 +1902,8 @@ repository, on the evaluation host.
   opened afterwards, a project's file for that project. A `true` under another spelling sets nothing, but a top-level
   `memory` in other letters that holds anything but an object, `true` among them, turns memory off in the same way. A
   top-level `memory.auto_promote` that is `false` turns promotion off. Every other key at the top level or inside
-  `memory` that the schema does not hold gets a warning and changes nothing. A Bind behind any of them is bound and
-  not refused.
+  `memory` that the schema does not hold gets a warning and changes nothing, but in the user's own file can turn capture
+  off. A Bind behind any of them is bound and not refused.
 - Reason: a mistaken off costs statements that can be said again, and memory that has gone out cannot be taken back
   (D38).
 - Not taken: a warning alone. The file `{ "memory": { "enable": false } }` would stay served to every gateway, behind a
@@ -1913,9 +1913,9 @@ repository, on the evaluation host.
 - Bound on the schema: a revision that has this rule names no other key that the rule would read as the switch or as the
   block `memory`, and a test named under Evidence fails where `assets/eidnara.schema.json` holds one. Such a key would
   turn memory off in each older build that has the rule.
-- Known limits: `enabeld`, `memory_enabled` and any other spelling get a warning alone. A plugin runs on a user's
-  `enabled` that is no boolean and on a project's `enabled` that is not `true`, while the daemon withholds memory. The
-  pinned build of the portable contract's release 1 follows `memory.enabled` alone.
+- Known limits: `enabeld`, `memory_enabled` and any other spelling do not turn memory off. A plugin runs on a
+  user's `enabled` that is no boolean and on a project's `enabled` that is not `true`, while the daemon withholds
+  memory. The pinned build of the portable contract's release 1 follows `memory.enabled` alone.
 - Evidence: `a_switch_in_another_spelling_turns_memory_off_and_never_on`,
   `the_other_keys_that_the_schema_does_not_hold_are_named_and_change_no_more_than_the_rule_says`,
   `the_products_switch_turns_memory_off_for_the_projects_its_file_covers_and_nothing_on`,

@@ -874,11 +874,12 @@ included. Where it holds an object, the daemon reads the switch alone in it, als
 either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`. A
 `config warning` line in the daemon's log names the file, the key and the place where it belongs; your own
 `"enabled": false` gets none, since it is written as it should be. Any other key at the top level or inside `memory`
-that the schema does not hold is named there too, and changes nothing at the daemon. Both plugins refuse to start over a
-key that the schema does not hold, and name it and the file; the removed `transform_mode` alone they drop with a
-warning. They follow your own `enabled`, and read one that is no boolean as `true` with a warning. They ignore a
-project's `enabled` with a warning and go on, while the daemon keeps that project's memory off unless the value is
-`true`. The pinned build of the contract's release 1 follows `memory.enabled` alone and gives no such line.
+that the schema does not hold is named there too, and changes nothing at the daemon, but in your own file can turn
+capture off. Both plugins refuse to start over a key that the schema does not hold, and name it and the file; the
+removed `transform_mode` alone they drop with a warning. They follow your own `enabled`, and read one that is no
+boolean as `true` with a warning. They ignore a project's `enabled` with a warning and go on, while the daemon keeps
+that project's memory off unless the value is `true`. The pinned build of the contract's release 1 follows
+`memory.enabled` alone and gives no such line.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
