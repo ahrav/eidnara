@@ -240,7 +240,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
 (`canonical_memory.rs:777`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
-(`crates/daemon/src/memory_capture.rs:4775-4782`) reach the domain read, both on default paths.
+(`crates/daemon/src/memory_capture.rs#select_existing_memories`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:502`
 compare the domain selection to the filtered full read and show another
@@ -325,16 +325,16 @@ its reads (`ranked_rows`), under a cap of the ids it names and the whole byte bu
 through `newest_page` (`read.rs:489`); `read_visible`
 (`read.rs:1172`) and `read_visible_within` (`read.rs:1224`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15890`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs#render_pool`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:2210`, `:8238`, and `:8430` construct
-over-cap row counts, and `:2364` and `:8187` over-budget payloads. On the
-`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2332`
+`crates/daemon/tests/kernel_routes.rs:2211`, `:8239`, and `:8431` construct
+over-cap row counts, and `:2365` and `:8188` over-budget payloads. On the
+`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2333`
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:2786` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:42049` puts over-budget payloads through
+`crates/daemon/src/lib.rs#memory_classifier_run_task_refuses_a_pool_over_the_kernel_read_budget_as_too_large` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
@@ -381,8 +381,8 @@ Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_trunca
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-(`crates/daemon/tests/kernel_routes.rs:7263`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7399`),
+(`crates/daemon/tests/kernel_routes.rs:7264`); for `newest_page`,
+`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7400`),
 `a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:8152`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
 (`:8203`), and
@@ -421,7 +421,7 @@ matching row (`admission.rs:3490-3505`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
-inside the over-cap fixture (`kernel_routes.rs:2210`), calling the Kernel
+inside the over-cap fixture (`kernel_routes.rs:2211`), calling the Kernel
 API directly rather than probing `read.rs:1284-1285`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
@@ -436,7 +436,7 @@ Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
 (`crates/daemon/src/kernel_routes/read.rs:2786`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
-(`kernel_routes.rs:2210`) constructs over-cap rows, but its `kernel.read`
+(`kernel_routes.rs:2211`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
 state only by calling the domain read directly. Status unaudited.
 Relied on by #1167: the pass calls
@@ -599,7 +599,7 @@ Reachability: explicit-config-only - `source_capture_enabled` defaults
 (`source_capture.rs:3`, test `source_capture_tests.rs:312`).
 Status: active
 Exercised: yes - `the_response_is_identical_whatever_capture_and_the_kernel_are_doing`
-(`source_capture_tests.rs:344`) and `capture_latency_measurement` (`:955`).
+(`source_capture_tests.rs:344`) and `capture_latency_measurement` (`:956`).
 Guarantee: the transform response is settled (encoded) before the
 synchronous handoff runs; the handoff (`into_job` with `try_acquire_owned`,
 `admission.spawn`) performs no await, no kernel call, and no waiting lock
@@ -898,9 +898,14 @@ envelope keys `method`, `kind`, `session_id`, `project_root` are removed and
 the remaining body is parsed with `deny_unknown_fields`, so any other field
 is `invalid_params`; an uninstalled Memory Store or a root whose authority is
 not MODULE answers `{"kind":"terminal","terminal":"disabled"}`; a store that
-cannot be read answers `store_unavailable`.
+cannot be read answers `store_unavailable`. On a route whose memory is off
+`review.list` and `review.read` answer `disabled` once the `project_root` has
+passed, ahead of the body and of the Kernel's state (#1810;
+`crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing`).
 Check: `always` - `project mismatch ⇒ outcome == project_mismatch && body not
-parsed`; `body has a field outside the struct ⇒ invalid_params`; `authority
+parsed`; `memory off, and list or read ⇒ terminal disabled, body not parsed`; for
+every other accepted project, `Kernel ready, and body has a field outside the
+struct ⇒ invalid_params` (`kernel.read` with memory off asks no Kernel); `authority
 == NotModule ⇒ terminal disabled`; `authority read Err ⇒ terminal
 store_unavailable` (no seam at HEAD (F18); untestable until one exists).
 `always` because every request must be judged this way.
@@ -909,9 +914,13 @@ Required faults and enabling state: a route bound to another root; a body
 with an unknown field; a root without MODULE authority; an injected store
 read failure.
 Confidence: high - [evidence](evidence/p5dep-review-reads-parse-strict-bodies-after-the-envelope.md).
-Read `wire.rs:33-62`, `:133-141`, `:204-222`, `:224-237`; `kernel_routes/mod.rs:496-560`.
-Existing check: the wire tests above; the literal-set test at
-`wire.rs:464-507`. Status unaudited.
+Read `crates/daemon/src/memory_reviewer/wire.rs#authority_project`,
+`crates/daemon/src/memory_reviewer/wire.rs#bind_review`,
+`crates/daemon/src/memory_reviewer/wire.rs#handle_review_list` and the request
+structs beside them;
+`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope` and its `kernel_request`.
+Existing check: the wire tests above; the literal-set test
+`crates/daemon/src/memory_reviewer/wire.rs#every_review_accept_terminal_is_a_documented_literal`. Status unaudited.
 Re-exercised by #1168: `review.candidates` joins the family through
 `kernel_request` with a `deny_unknown_fields` body
 (`crates/daemon/src/contradiction_candidates/read.rs:30`);
@@ -924,11 +933,11 @@ Impact: P5 U4's owner read "in the same family" inherits this contract; a
 P5 route that parsed its body before the project check, or accepted unknown
 fields, would break the family's stated order. `review.use_outcome` (#1157)
 joined the family after `3a3b916b7`: it reads the Kernel alone and has no
-`disabled` terminal (`host-wire-protocol.md:946`); this record does not
+`disabled` terminal (Section 7 of `docs/host-wire-protocol.md`); this record does not
 cover it.
 Open questions:
 - D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:586`, `:593-595`) but the doc at
-  `host-wire-protocol.md:916` names three envelope fields. Is a body field
+  `host-wire-protocol.md:925` names three envelope fields. Is a body field
   `kind` meant to be accepted silently? (needs human input)
 
 ### p5dep-observational-routes-read-and-take-no-background-part
@@ -938,15 +947,17 @@ Reachability: default-production - any route opened with harness `cli`.
 Status: active
 Exercised: yes - `memory_reviewer_wire.rs:260`
 `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
-`crates/daemon/src/lib.rs:39853` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
+`crates/daemon/src/lib.rs#an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
 Guarantee: a binding whose harness is `OBSERVATIONAL_HARNESS` (`"cli"`)
 authorizes and resolves its project like any route and can call the routed
-read family with the same answers, and is excluded from
+read family with the same answers as a route under the same memory switch, and is
+excluded from
 `RouteBindings::participating` so it enrolls no project in the MemoryReviewer
 worker, scheduler, or search maintenance roster and never displaces a
 participating binding for the same root.
 Check: `always` - `review.list`/`review.read` answers on a `cli` route equal
-the answers on an ordinary route for the same project and receipt; and
+the answers on an ordinary route for the same project, receipt and memory
+switch; and
 `participating()` never contains a binding with `is_observational()`.
 `always` because both halves must hold for every observational route.
 Fault/timing angle: an observer binding newest on a root with an older
@@ -954,7 +965,8 @@ participating binding; the observer closing first.
 Required faults and enabling state: two routes on one root, one `cli`; a
 recorded receipt to read.
 Confidence: high - [evidence](evidence/p5dep-observational-routes-read-and-take-no-background-part.md).
-Read `crates/daemon/src/lib.rs:284-287`, `:297-298`, `:410-417`, `:444-450`.
+Read `crates/daemon/src/lib.rs#is_observational`, `crates/daemon/src/lib.rs#OBSERVATIONAL_HARNESS`,
+`crates/daemon/src/lib.rs#participating`.
 Existing check: the two tests above. Status unaudited.
 Re-exercised by #1168: a route bound with `OBSERVATIONAL_HARNESS` reads a
 `review.candidates` page (`crates/daemon/src/candidate_pass_tests.rs:2171`).

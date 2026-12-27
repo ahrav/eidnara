@@ -4,6 +4,7 @@ pub mod applied;
 #[cfg(target_os = "linux")]
 pub mod command_gate;
 pub mod data_files;
+pub mod data_root;
 pub mod dense_projection;
 #[cfg(unix)]
 pub mod direct_host;

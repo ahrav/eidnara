@@ -14,7 +14,8 @@ Repository: `eidnara`; base `rp27/u3c-dense-lane` at
 - `crates/daemon/src/edit_receipts.rs`: `ReceiptStore::prepare`, `apply`, and
   `confirm` implement the state machine; `ReceiptLimits::validate` refuses an
   unapproved retention; the three handlers bind scope through
-  `kernel_request` and answer `disabled` without a limit set.
+  `kernel_request_behind_switch` and answer `disabled` without a limit set or on a
+  route whose memory is off.
 - `docs/host-wire-protocol.md` Section 7.8 fixes the literals.
 - `crates/daemon/tests/edit_receipts.rs` `a_changed_context_between_prepare_and_apply_is_stale_and_forwards_nothing`.
 - `crates/daemon/tests/edit_receipts.rs` `outcomes_are_distinct_and_capacity_is_bound_before_preparation`: a `spans` item with `spn` instead of `span` is `invalid_params`, so a misspelled key cannot silently become a whole-buffer span in the digest.

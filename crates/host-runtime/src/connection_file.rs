@@ -35,6 +35,14 @@ pub struct ConnectionInfo {
     pub daemon_id: [u8; DAEMON_ID_LEN],
     pub pid: u32,
     pub daemon_ver: String,
+    /// The host's wire word (protocol §1); `None` where the file names none, or one of another form, which rejects no file.
+    /// A file that repeats the member is rejected, as for every other member.
+    #[serde(
+        default,
+        deserialize_with = "crate::wire_digest::published",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub wire_digest: Option<String>,
 }
 
 impl fmt::Debug for ConnectionInfo {
@@ -45,6 +53,7 @@ impl fmt::Debug for ConnectionInfo {
             .field("daemon_id", &self.daemon_id)
             .field("pid", &self.pid)
             .field("daemon_ver", &self.daemon_ver)
+            .field("wire_digest", &self.wire_digest)
             .finish()
     }
 }
@@ -341,6 +350,7 @@ mod tests {
             daemon_id: [8; DAEMON_ID_LEN],
             pid: 9,
             daemon_ver: format!("{DAEMON_VER_PREFIX}test"),
+            wire_digest: None,
         }
     }
 

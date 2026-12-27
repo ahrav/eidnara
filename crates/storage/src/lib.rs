@@ -33,8 +33,9 @@ pub enum StoreError {
     #[error("storage backend '{0}' is not supported by this build (missing feature)")]
     UnsupportedBackend(String),
     /// A baseline text that cannot be used, a store's file that is not one plain file of its own through the open,
-    /// residue behind a removal, or a connection that `verify_baseline` refuses. The text can hold a path or SQLite's own
-    /// message, both uncut.
+    /// residue behind a removal, or a connection that `verify_baseline` refuses. From `open_sqlite_by_header` also a
+    /// file that is no database, which `open_sqlite` answers as [`StoreError::Backend`]. The text can hold a path or
+    /// SQLite's own message, both uncut.
     #[error("database does not match the baseline: {0}")]
     Baseline(String),
     /// The store's file is neither pristine nor identical to this build's baseline identity. The message is one line:
@@ -53,7 +54,9 @@ pub enum StoreError {
     /// A bounded write that reaches its deadline before `BEGIN` runs applies nothing.
     #[error("storage operation did not complete before its deadline or was stopped by its caller")]
     Deadline,
-    /// An io failure preparing the store location.
+    /// An io failure preparing the store location. The daemon tries an open again only where the error has a number of
+    /// the system's, on itself or on its direct source, so one that names the file of a refused call keeps the system's
+    /// error as its source.
     #[error("storage io: {0}")]
     Io(#[source] std::io::Error),
     /// The family's files were removed and the directory sync after the removal failed, so the removal is visible but may not survive power loss.
@@ -2044,10 +2047,13 @@ mod sqlite_backend {
                 let named = holder.canonicalize();
                 StoreError::Io(std::io::Error::new(
                     error.kind(),
-                    format!(
-                        "{call} of {}, whose sync keeps the store's directory: {error}",
-                        named.as_deref().unwrap_or(holder).display()
-                    ),
+                    RefusedHolder {
+                        call: format!(
+                            "{call} of {}, whose sync keeps the store's directory",
+                            named.as_deref().unwrap_or(holder).display()
+                        ),
+                        source: error,
+                    },
                 ))
             };
             let open = |holder: &Path| {
@@ -2109,11 +2115,12 @@ mod sqlite_backend {
     /// # Errors
     ///
     /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors.
-    /// Returns [`StoreError::Io`] when the parent directory or file cannot be created; when the directory that
-    /// holds the parent directory's name, or that of an ancestor made here, cannot be opened or synced, and that
-    /// error names the directory and the call (on Unix alone: another system's open syncs no directory, so a power
-    /// cut there may take a directory it made); or when the copy
-    /// an existing file is inspected on is refused; that error names the file and the bytes the copy needed.
+    /// Returns [`StoreError::Io`] when the parent directory or file cannot be created; when the directory that holds
+    /// the parent directory's name, or that of an ancestor made here, cannot be opened or synced, and that error names
+    /// the directory and the call and keeps the system's error as its source (on Unix alone: another system's open
+    /// syncs no directory, so a power cut there may take a directory it made); or when the copy an existing file is
+    /// inspected on is refused; that error names the file and the bytes the copy needed, and keeps the system's error
+    /// as its source.
     /// Returns [`StoreError::Lease`] when lease acquisition fails, except ahead of the retry, where
     /// the refused copy's error is returned.
     /// Returns [`StoreError::OtherBaseline`] when the file is neither pristine nor identical to the baseline identity.
@@ -2125,6 +2132,27 @@ mod sqlite_backend {
     pub fn open_sqlite(
         descriptor: &StorageDescriptor,
         baseline: &str,
+    ) -> Result<SqliteStore, StoreError> {
+        open_inspected(descriptor, baseline, false)
+    }
+
+    /// Opens as [`open_sqlite`] does, and refuses a nonempty file that does not begin with SQLite's header as
+    /// [`StoreError::Baseline`] ahead of the engine. The engine would answer it as [`StoreError::Backend`], as it does
+    /// any failed call, or would take a file of one byte for an empty one and fill it; the `S` that SQLite itself leaves
+    /// alone in a new file on some file systems of macOS is refused with the others. A file with a `-wal` or a
+    /// `-journal` beside it is left to the engine, which can restore the first page of a file that has pages from either;
+    /// one of a single byte has none, and the engine fills it there too.
+    pub fn open_sqlite_by_header(
+        descriptor: &StorageDescriptor,
+        baseline: &str,
+    ) -> Result<SqliteStore, StoreError> {
+        open_inspected(descriptor, baseline, true)
+    }
+
+    fn open_inspected(
+        descriptor: &StorageDescriptor,
+        baseline: &str,
+        by_header: bool,
     ) -> Result<SqliteStore, StoreError> {
         let expected = ExpectedIdentity::for_baseline(baseline)?;
         let path = match &descriptor.backend {
@@ -2163,7 +2191,7 @@ mod sqlite_backend {
         // lease leaves the persisted epoch alone, and its epoch, 0 for an empty sidecar, is unused.
         let inspect = || {
             let _guard = leases.acquire_shared(&key).map_err(StoreError::Lease)?;
-            expected.inspect_existing(Path::new(&path))
+            expected.inspect_existing(Path::new(&path), by_header)
         };
         let sweep = || {
             let mut swept = false;
@@ -2206,7 +2234,7 @@ mod sqlite_backend {
         // pristine one. The read-write connection would recover and checkpoint that store's log ahead of its refusal,
         // so the path is inspected again under this lease, which every cooperating writer needs.
         let inspected = match epoch_floor {
-            0 => expected.inspect_existing(Path::new(&path))?.1,
+            0 => expected.inspect_existing(Path::new(&path), by_header)?.1,
             _ => inspected,
         };
 
@@ -2392,6 +2420,26 @@ mod sqlite_backend {
         Ok(())
     }
 
+    /// The I/O error that refused an inspection copy, with the store's file and the bytes the copy needed. It keeps the
+    /// error as its source, so a caller still reads the operating system's number.
+    #[derive(Debug, thiserror::Error)]
+    #[error("{} needs a copy of {needed} bytes beside it to be inspected: {source}", path.display())]
+    struct RefusedCopy {
+        path: PathBuf,
+        needed: u64,
+        source: std::io::Error,
+    }
+
+    /// The I/O error of a call on the directory that holds the name of a store's directory. It keeps the error as its
+    /// source, so a caller still reads the operating system's number.
+    #[cfg(unix)]
+    #[derive(Debug, thiserror::Error)]
+    #[error("{call}: {source}")]
+    struct RefusedHolder {
+        call: String,
+        source: std::io::Error,
+    }
+
     /// Names the store's file and the bytes its copy needed in the I/O error that refused the copy.
     /// The caller's lease holds the family's sizes still between the copy and this read.
     fn name_refused_copy(path: &Path, error: StoreError) -> StoreError {
@@ -2407,10 +2455,11 @@ mod sqlite_backend {
             .fold(0, u64::saturating_add);
         StoreError::Io(std::io::Error::new(
             error.kind(),
-            format!(
-                "{} needs a copy of {needed} bytes beside it to be inspected: {error}",
-                path.display()
-            ),
+            RefusedCopy {
+                path: path.to_path_buf(),
+                needed,
+                source: error,
+            },
         ))
     }
 
@@ -2653,6 +2702,17 @@ mod sqlite_backend {
             }
         }
         Ok(())
+    }
+
+    /// Whether the file at `path` holds bytes and does not begin with the ones every SQLite database file begins with.
+    fn is_no_database(path: &Path) -> std::io::Result<bool> {
+        use std::io::Read;
+        const HEADER: &[u8] = b"SQLite format 3\0";
+        let mut head = Vec::with_capacity(HEADER.len());
+        open_no_follow(path)?
+            .take(HEADER.len() as u64)
+            .read_to_end(&mut head)?;
+        Ok(!head.is_empty() && head != HEADER)
     }
 
     /// Refuses final symlinks and opens without waiting on FIFOs.
@@ -2983,8 +3043,13 @@ mod sqlite_backend {
         /// A read-only connection neither recovers nor checkpoints a WAL, so a refused file
         /// keeps its database, `-wal`, and `-shm` bytes; the epoch is read only after the
         /// file is known to be this store's, so a foreign `fence` row cannot raise the lease
-        /// floor.
-        fn inspect_existing(&self, path: &Path) -> Result<(u64, Option<FileIdentity>), StoreError> {
+        /// floor. With `by_header` a file is refused by its first bytes ahead of the engine, as
+        /// [`open_sqlite_by_header`] says.
+        fn inspect_existing(
+            &self,
+            path: &Path,
+            by_header: bool,
+        ) -> Result<(u64, Option<FileIdentity>), StoreError> {
             if !path.try_exists().map_err(StoreError::Io)? {
                 return Ok((0, None));
             }
@@ -3016,6 +3081,12 @@ mod sqlite_backend {
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
                 self.floor_of(&conn)
             } else {
+                if by_header && is_no_database(path).map_err(StoreError::Io)? {
+                    return Err(StoreError::Baseline(format!(
+                        "{}: file is not a database",
+                        path.display()
+                    )));
+                }
                 let conn = Connection::open_with_flags(
                     immutable_uri(path),
                     OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -3605,8 +3676,8 @@ pub use sqlite_backend::{
     APPLICATION_ID, CachedStatement, GuardedConn, HandoffOutcome, INFRASTRUCTURE_TABLES,
     MaintenanceConn, SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND, STORE_BASELINE, SchemaObject,
     SqliteStore, USER_VERSION, baseline_digest, delete_sqlite_family, immutable_uri,
-    inspection_scratch_tag, is_interrupted, open_sqlite, schema_inventory, verify_baseline,
-    verify_sqlite_family_removed,
+    inspection_scratch_tag, is_interrupted, open_sqlite, open_sqlite_by_header, schema_inventory,
+    verify_baseline, verify_sqlite_family_removed,
 };
 pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-support` and unix.
 #[cfg(all(test, feature = "sqlite"))]
@@ -3854,6 +3925,34 @@ mod tests {
                 && error.to_string().contains("store.db needs a copy of")),
             "{refused:?}"
         );
+    }
+
+    /// A caller tells a call that the system refused from an error the code made by the number, which the error that
+    /// names the copy keeps as its source.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_copy_keeps_the_systems_error_number() {
+        let (root, d, path, _) = store_beside_left_copies(0);
+        std::fs::write(format!("{}-wal", path.display()), b"").expect("plant a log");
+        AT_EACH_COPY.set(Some(Box::new(|_| {
+            Err(std::io::Error::from_raw_os_error(libc::EIO))
+        })));
+        let refused = open_sqlite(&d, KV_BASELINE).map(drop);
+        AT_EACH_COPY.set(None);
+        assert_refused_for_room(
+            &refused,
+            std::io::Error::from_raw_os_error(libc::EIO).kind(),
+        );
+        let Err(StoreError::Io(error)) = &refused else {
+            panic!("{refused:?}");
+        };
+        let source = std::error::Error::source(error)
+            .and_then(|source| source.downcast_ref::<std::io::Error>());
+        assert_eq!(
+            source.and_then(std::io::Error::raw_os_error),
+            Some(libc::EIO)
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Rejects a second copy of the store behind a sweep that removed nothing, which would meet the same refusal.
@@ -4649,6 +4748,30 @@ mod tests {
         }
     }
 
+    /// A file of another kind that is laid down once the inspection has met no file is refused by its header, with every
+    /// byte it had.
+    ///
+    /// Fails an open whose second inspection leaves such a file to the engine, which fills the one of a single byte.
+    #[test]
+    fn a_file_of_another_kind_laid_down_behind_the_inspection_is_refused_by_its_header() {
+        for bytes in [&b"S"[..], &[b'x'; 200]] {
+            let (root, d) = tmp();
+            let path = sqlite_path(&d);
+            let laid = path.clone();
+            BETWEEN_LEASES.set(Some(Box::new(move || {
+                std::fs::write(laid, bytes).expect("lay down");
+            })));
+            let refused = open_sqlite_by_header(&d, KV_BASELINE).map(drop);
+            assert!(
+                matches!(&refused, Err(StoreError::Baseline(cause))
+                    if *cause == format!("{path}: file is not a database")),
+                "{refused:?}"
+            );
+            assert_eq!(std::fs::read(&path).expect("the file"), bytes);
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
     /// A foreign database with committed WAL frames is refused without SQLite recovering or
     /// checkpointing it: the database, `-wal`, and `-shm` bytes are untouched.
     #[test]
@@ -4868,6 +4991,14 @@ mod tests {
                         holder.path().canonicalize().unwrap().display()
                     );
                     assert!(error.to_string().starts_with(&named), "{error}");
+                    // A caller tells a call that the system refused by the number, which the source alone has.
+                    let source = std::error::Error::source(&error)
+                        .and_then(|source| source.downcast_ref::<std::io::Error>());
+                    let numbers = (
+                        error.raw_os_error(),
+                        source.and_then(std::io::Error::raw_os_error),
+                    );
+                    assert_eq!(numbers, (None, Some(libc::EACCES)));
                 }
                 other => panic!("the open must be refused, got {other:?}"),
             }

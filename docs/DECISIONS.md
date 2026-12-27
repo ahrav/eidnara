@@ -1173,7 +1173,8 @@ repository, on the evaluation host.
 
 ### D70. Pi reads what the last session left when a session opens, and no request waits for it
 
-- State: in force from 2026-12-25.
+- State: in force from 2026-12-25; ticket #1680 (pull request #1783, 2026-12-26) replaced its count of nine dispatches
+  by nine recorded failures.
 - Choice: a quarter of a second behind the opening of a session, and once more at two and a half seconds, Pi claims the
   capture queue of the project, where a summarizer model is configured. The second claim is for a batch that the last
   session handed back, which the daemon holds for a second or two. Nothing waits for the answer. The calls that claim a
@@ -1269,9 +1270,11 @@ repository, on the evaluation host.
   that of the memory classifier. So behind such an upgrade a block with an old secret in it changes once, and the
   provider reads the request anew from there. These still give what is stored: a message that an older build queued,
   which goes to the extractor; the compiled check and the manifest of a note that an evaluator claims, since their
-  hash holds for these bytes; a block or a to-do list of a session whose scan fails; the error text of a failed
-  summary, which is no text of the user; and a hint that an older build cut between the name of a secret and the
-  secret. What a harness has written into its own files stays there, such as a block in a session file of Pi. A page
+  hash holds for these bytes; the error text of a failed summary, which is no text of the user; and a hint that an
+  older build cut between the name of a secret and the secret. A block of a session whose scan fails is given out as one
+  placeholder for the whole of it, and a to-do list with a placeholder in the place of each of its strings whose scan
+  fails, each as the store keeps it. What a harness has written into its own files stays there, such as a block in a
+  session file of Pi. A page
   of `kernel.read` for a query tests the masked text and ranks by it, so within its limits of stored bytes its rows,
   their order, its length and its end say nothing about a masked secret. It scans each decision ahead of the test,
   whatever the query, and remembers what it found, so a guess that is right takes the walk no longer than one that is
@@ -1623,3 +1626,105 @@ repository, on the evaluation host.
   `packages/opencode-plugin/src/hooks/context/history-blocks.test.ts`, "leaves Pi its own turns" in
   `packages/pi-plugin/src/transform/pi-transform.test.ts` and "sends its own messages for a history that no scan could
   read" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
+
+### D86. The summarizer sees the start of a command, and no more
+
+- State: in force from 2026-12-26.
+- Choice: the line of a tool result that the summarizer reads shows the command of a shell call without a description,
+  up to its first 140 characters. A call that stands on a message without its result shows none.
+- Reason: Pi's shell calls have no description, and those recorded from OpenCode 1.19.0 have none either. The
+  summarizer read "TC: bash" and the output, so a summary could say what was built, deployed or started only where the
+  output or the agent's own words said it. Pi's own compaction shows its summarizer the whole call.
+- What it costs: a chunk holds fewer calls, so a session of many commands is summarized in more calls of the
+  summarizer. Counted over 33 Pi sessions of an agent that works on this repository, some 18,900 shell calls, half of
+  them longer than 381 characters, with a model of the chunk builder at a budget of 32,000 tokens, three bytes taken
+  for a token. A command ends at its first `<<`, which stood ahead of the cut in 2,764 of them. The last column leaves
+  out 1,359 calls that have no second word:
+
+  | Shown of a command | Chunks | Calls whose text holds the program and one more word of the command |
+  | --- | --- | --- |
+  | nothing | 105 | 2.9 % |
+  | the first 60 characters | 115 | 78.5 % |
+  | the first 100 | 123 | 85.1 % |
+  | the first 140 | 128 | 87.9 % |
+  | the first 200 | 139 | 89.3 % |
+
+  With the text of heredocs the first 140 had 131 chunks and 91.5 %. A second agent's sessions, 11,176 calls, gave 3.1 %
+  for nothing. With shorter commands the cost is lower. Whoever finds the calls too many turns the one number in
+  `extract_command`.
+- A range that is over its bound with commands and addresses is rendered without them: the prompt where it is over its
+  budget, and the stored transcript where it is over the 512 KiB of a stored field. This is for one message, or one call
+  with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
+  16,944 that were counted was near it. A transcript that is over the bound without them too is refused as before.
+- Rejected: the end of a command beside its start. The last 60 characters behind the first 140 gave 140 chunks in place
+  of 129, for half a point. At equal length the start alone shows as many of the steps of a command.
+- A command is shown up to its first `<<`. The text of a heredoc can be a secret that has no name and no form, and the
+  scan does not find it there. In the part of a command that is shown, a secret without a name or a known form is shown.
+  A web address with a `<<` in its word, or right ahead of a heredoc, is judged with it, so it ends the text itself.
+- A command ends at its first web address that is not plain. So do a description, a file path, a pattern, a query and a
+  symbol. Plain is a host or a variable of the shell, with a port or without one, a path of letters, digits and
+  `/ . _ ~ + -`, and behind these the signs that close something. A quote right ahead of the address has to close in it,
+  and no other one stands ahead of it but around an earlier address: which quotes are open is for a shell to say, and a
+  count of them is wrong where one stands inside of another, in a comment or behind a backslash. A login, a query and a
+  fragment can be a key, and the scan for secrets does not know one there. The text ends with the scheme of that address
+  and `…`, and nothing behind it is shown: the rest of a command is lost behind a signed link, and behind any address
+  that follows a quoted word, as in `curl -H "..." https://...`. Of the commands that were counted two had an address at
+  all, and both ended at it, behind their first 140 characters.
+- What that does not hold: an address without `http://` or `https://`, or with its slashes escaped, is shown as it
+  stands. Of an address inside `${NAME:-...}` that holds a blank, what stands behind the blank is shown.
+- Rejected: to name the signs that end an address, and take all others for plain. Each reading of such a list found one
+  more sign, or one more place of a quote, that still showed a part of a key. To leave the query out and go on behind
+  it: where an address ends is for a shell to say, and code that read its quotes still showed keys in made commands.
+- Of the page of a fetch the scheme, the host, the port and the path are shown, the path up to its first sign that is
+  not one of those above. The scan reads the whole address, and where it finds something in the part that would be
+  shown, the path is left out. Behind an address of whose path a part is not shown stands `…`, since `/release` in the
+  place of `/release%20notes.pdf` would read as another page. A page that only its query names loses that name without a
+  sign; its text stands in the output. Where an `@` stands anywhere in the address, as it is or as `%40`, also encoded
+  again, nothing is shown, since a login can be cut so that it reads as a host and a port. A page with an `@` in its path
+  loses its line by that, and so does one whose address is longer than the 512 KiB that a scan reads.
+- Where a command has continued lines and the scan finds anything in it as it was typed, the command is not shown. It is
+  scanned with its lines joined for the marks, and where a value that only the end of its line gives away stands in that
+  text is not known. 77 of the commands that were counted have a continued line. The shown text ends with `…` at the
+  first line that a shell may not join: one with a single quote anywhere ahead of it, one in a comment, and one that ends
+  in a carriage return. `sed 's/,/\` and `/g'` on the next line would else read as a command that did not run.
+- Known limits: the table says what a summary can name, and not what a model does name. It holds no OpenCode session.
+  What an edit or a write changed is not shown, only its path. A call that no result ever answers, as where the session
+  was broken off, shows no command at all. A summary that an earlier build wrote stays without the commands.
+- Evidence: `a_shell_call_shows_its_command_beside_its_outcome` and `a_command_redacts_before_it_is_cut` in
+  `crates/daemon/src/history_summarizer_chunk.rs`. The scripts that counted lie outside the repository.
+
+### D88. What another plugin writes into the first prompt goes out in each request, and is no user's words to Eidnara
+
+- State: in force with the pull request that adds this entry, for OpenCode.
+- Choice: a pass reads the user's first message without the parts that another plugin added to it, and puts them into
+  what it publishes. OpenCode's array stays as it is until then, so a pass that gives nothing leaves it whole, with what
+  was changed in it meanwhile. The request has the parts with the same bytes and at the same place as without Eidnara:
+  those ahead of the prompt are the first of all, ahead of what Eidnara puts there, and those behind it stay behind it,
+  or behind the summary that stands for it. Their bytes count for the limit of the model, and a pass during which they
+  change gives nothing.
+- What is told for an added part: it shares its id with another part of the message, and OpenCode's database has other
+  data under that id. Exactly one of the parts with that id must have the stored data. A digest of that is kept for the
+  session, of the parts that the prompt has now, for a read that fails: a request whose first prompt a summary covers
+  would lose the text otherwise. In every other case the message stays as it is, for the daemon as well: where the user
+  has just edited the prompt, where a part has no id, where an added part stands between two of OpenCode's, and where a
+  part could be read by the host's code alone. The user's own words that passed for a plugin's would be worse than what
+  was before.
+- Reason: OpenCode hands its messages to each plugin in turn ahead of every request, and does not store what one adds.
+  Superpowers puts its instructions ahead of the first part of the first prompt, as a copy of that part with another
+  text. The first summary stood for the prompt with everything in it, so from then on no request had these instructions,
+  and nobody was told. The summarizer read them as the user's words.
+- Rejected: to put Eidnara first in the user's list of plugins. The other plugin then writes into the message that
+  Eidnara puts ahead, but the list is the user's, and other plugins can lean on its order. To say it in README alone:
+  nobody looks there for why another plugin has stopped working. To take a part without an id for an added one:
+  OpenCode's types give each part an id, but that is no proof that it has not made this one.
+- Cost: a look at the ids of one message in each request, and with such a plugin a read of one row of OpenCode's
+  database by its key and a digest of each part that shares the id.
+- Known limits: a plugin that gives its part no id or one of its own is not noticed, and one that writes into another
+  message is not looked for. Their text goes into the summary with the message, as before. Pi hands its messages to each
+  extension in the same way, and there nothing is told apart. A summary that OpenCode makes by itself reads such a text
+  as part of the prompt. Where a read fails and no earlier one is remembered, as behind OpenCode's start, a request
+  behind a summary goes out without the text.
+- Evidence: the tests of `packages/opencode-plugin/src/hooks/context/added-parts.test.ts`, those under "a text that
+  another plugin puts into the first prompt" in
+  `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the
+  daemon in both orders `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.

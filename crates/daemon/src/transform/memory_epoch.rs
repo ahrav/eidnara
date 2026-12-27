@@ -3,15 +3,33 @@
 //! not show, a missing or unreadable inventory on any profile, a withheld read of an m0 that holds
 //! kernel memory, a project move, the folding path, and every profile other than Pi and OpenCode
 //! keep the epoch's HARD.
+//! When memory is disabled, the folding path omits memory from both deferred and raw pending-rewrite answers.
 
-use memory_store::MemoryStore;
+use memory_store::{MemoryStore, StoredHistorySegment};
 
-use super::tests::{canonical_read, item, pctx, req, served_bytes as served, store, with_usage};
+use super::tests::{
+    canonical_read, comp, item, m0_bytes, pctx, plugin_window, req, served_bytes as served, store,
+    switched, system_item, with_usage,
+};
 use super::*;
 
 const FIRST: (&str, &str, &str) = ("mem_first", "PROJECT_RULES", "First rule.");
 const SECOND: (&str, &str, &str) = ("mem_second", "PROJECT_RULES", "Second rule.");
 const PROFILE: &str = "Prefers short commit subjects.";
+const NEWER_PROFILE: &str = "Speaks Danish.";
+/// Every memory that [`Session::folded`] serves.
+const MEMORIES: [&str; 3] = [FIRST.2, PROFILE, NEWER_PROFILE];
+const WINDOW: [&str; 4] = ["system", "u2", "u3", "u4"];
+/// The text of the message `system`, which m0 covers.
+const SYSTEM: &str = "Obey the house rules.";
+/// A system message that a later pass covered and m0 does not hold.
+const LATER_SYSTEM: &str = "Paint it blue.";
+const UNRENDERED: &str = "Hung the door.";
+/// What the segment that ends on each of the first three messages of [`WINDOW`] says.
+const SUMMARIES: [&str; 3] = ["Laid the base.", "Built the walls.", "Raised the roof."];
+/// It quotes the tag that opens its own block.
+const NOTE: &str = "Call Ada about <new-notes>.";
+const DOCUMENT: &str = "Two storeys and a cellar.";
 const NATIVE: [&str; 2] = ["pi", "opencode-aisdk"];
 type Outcome<'a> = (&'a str, Option<&'a str>, Option<&'a str>);
 const HARD_EPOCH: Outcome<'_> = ("HARD", Some("project_memory_epoch"), None);
@@ -71,10 +89,33 @@ impl Session {
 
     /// A pass at `input_tokens` of 200,000: 1,000 defers, 150,000 passes the execute threshold.
     fn pass(&self, input_tokens: u64) -> TransformResponse {
-        let messages = vec![item("u1", 1, "live prompt")];
-        let mut request = with_usage(req("epoch", self.cfg, messages), input_tokens, 200_000);
-        request.serializer_profile = self.profile.to_string();
+        self.pass_over(&["u1"], input_tokens, false)
+    }
+
+    /// A pass over a user message of each of `ids`, numbered from 1; `system` and `later` are system messages.
+    fn pass_over(&self, ids: &[&str], input_tokens: u64, subagent: bool) -> TransformResponse {
+        let request = self.request_over(ids, input_tokens, subagent);
         transform(&self.store, &request, &self.ctx).unwrap()
+    }
+
+    /// A deferring pass over `ids` of a session that was switched: a revert that it shows removes nothing yet.
+    fn switched_pass_over(&self, ids: &[&str]) -> TransformResponse {
+        let request = switched(self.request_over(ids, 1_000, false));
+        transform(&self.store, &request, &self.ctx).unwrap()
+    }
+
+    fn request_over(&self, ids: &[&str], input_tokens: u64, subagent: bool) -> TransformRequest {
+        let messages = (1..).zip(ids);
+        let messages = messages.map(|(ordinal, id)| match *id {
+            "system" => system_item(id, ordinal, SYSTEM),
+            "later" => system_item(id, ordinal, LATER_SYSTEM),
+            id => item(id, ordinal, "live prompt"),
+        });
+        let request = req("epoch", self.cfg, messages.collect());
+        let mut request = with_usage(request, input_tokens, 200_000);
+        request.serializer_profile = self.profile.to_string();
+        request.is_subagent = subagent;
+        request
     }
 
     fn meta(&self) -> ModuleMeta {
@@ -129,13 +170,159 @@ impl Session {
     }
 
     fn arm_pending_epoch(&self) {
+        self.rewrite_meta(|meta| meta.project_memory_epoch_pending = true);
+    }
+
+    fn rewrite_meta(&self, edit: impl FnOnce(&mut ModuleMeta)) {
         let loaded = self.store.load("epoch").unwrap();
         let mut meta = loaded.meta.clone();
-        meta.project_memory_epoch_pending = true;
+        edit(&mut meta);
         let version = loaded.row_version;
         self.store
             .commit("epoch", version, &loaded.core, &meta)
             .unwrap();
+    }
+
+    /// A folding session over `WINDOW` with memory in both units: m0 holds `FIRST`, `PROFILE` and
+    /// two summaries beside `DOCUMENT`, and m1 a third summary, a newer profile line and a note.
+    fn folded(profile: &'static str) -> Self {
+        Self::folded_on(profile, "2026-01-02")
+    }
+
+    /// [`Session::folded`] with `date` as the first day of each summary.
+    fn folded_on(profile: &'static str, date: &str) -> Self {
+        Self::folded_over(profile, date, &WINDOW, 3)
+    }
+
+    /// [`Session::folded_on`] over `window`, whose third summary runs from the third message through `third_end`.
+    fn folded_over(profile: &'static str, date: &str, window: &[&str], third_end: i64) -> Self {
+        let mut s = Self::new(profile, true);
+        let documents = s._dir.path().join("project");
+        std::fs::create_dir(&documents).unwrap();
+        std::fs::write(documents.join("ARCHITECTURE.md"), DOCUMENT).unwrap();
+        s.ctx.project_directory = String::leak(documents.to_str().unwrap().to_owned());
+        let segment = |seq: usize| {
+            let start = seq as i64;
+            let end = if seq == 3 { third_end } else { start };
+            StoredHistorySegment {
+                start_date: Some(date.to_string()),
+                end_date: Some("2026-01-03".to_string()),
+                ..comp(
+                    start,
+                    start,
+                    end,
+                    window[end as usize - 1],
+                    SUMMARIES[seq - 1],
+                )
+            }
+        };
+        s.store
+            .replace_history_segments("epoch", &[segment(1), segment(2)])
+            .unwrap();
+        s.cfg = "cfg-folded";
+        assert_eq!(s.pass_over(window, 1_000, false).action, "HARD");
+
+        s.store
+            .append_history_segments("epoch", &[segment(3)])
+            .unwrap();
+        let note = memory_store::NoteWriteInput {
+            project_path: "git:proj",
+            route_project_root: None,
+            session_id: Some("writer"),
+            content: NOTE,
+            surface_condition: Some("always"),
+            anchor_block_id: None,
+            anchor_ordinal: None,
+            compiled_provider: None,
+            compiled_config: None,
+            compiled_at: None,
+            compile_status: None,
+            now_ms: 1,
+        };
+        s.store.insert_project_note(note).unwrap();
+        s.store
+            .with_fenced_conn_for_test(|tx| {
+                tx.execute("UPDATE notes SET status = 'ready'", [])?;
+                tx.execute(
+                    "INSERT INTO user_memories (id, content, status, promoted_at)
+                     VALUES (2, ?1, 'active', 2)",
+                    [NEWER_PROFILE],
+                )
+            })
+            .unwrap();
+        s.rewrite_meta(|meta| meta.user_profile_version += 1);
+        assert!(s.store.arm_soft_refresh("epoch").unwrap());
+        let soft = s.pass_over(window, 150_000, false);
+        assert_eq!(soft.action, "SOFT", "{profile}");
+        for text in MEMORIES.iter().chain(&SUMMARIES).chain(&[NOTE, DOCUMENT]) {
+            assert!(served(&soft).contains(text), "{profile} {text}");
+        }
+        s
+    }
+
+    /// Publishes a segment behind the rendered ones that says `UNRENDERED`, and records `LATER_SYSTEM`
+    /// at the third message as covered, as a SOFT that extends coverage over a system message does.
+    fn add_rows_that_m0_leaves_out(&self) {
+        let segment = comp(4, 4, 4, WINDOW[3], UNRENDERED);
+        self.store
+            .append_history_segments("epoch", &[segment])
+            .unwrap();
+        let row = format!(
+            "INSERT INTO covered_system_messages (session_id, ordinal, content)
+             VALUES ('epoch', 3, '{LATER_SYSTEM}')"
+        );
+        self.store.execute_tag_sql_for_test(&row).unwrap();
+    }
+
+    fn turn_memory_off(&mut self) {
+        self.ctx.memory_enabled = false;
+        self.ctx.project_memory = None;
+    }
+
+    /// The payloads of the stored m0 and m1.
+    fn stored_units(&self) -> Vec<String> {
+        let core = self.store.load("epoch").unwrap().core;
+        let units = core.frozen_units.into_iter();
+        units
+            .filter(|unit| unit.key == "m0" || unit.key == "m1")
+            .map(|unit| unit.frozen_payload)
+            .collect()
+    }
+
+    /// The stored facts that a HARD writes beside its m0.
+    fn hard_facts(&self) -> (bool, i64, Option<u64>, Option<ProjectMemoryComposition>) {
+        let meta = self.meta();
+        (
+            meta.memory_disabled,
+            meta.folded_history_segment_seq,
+            meta.coverage_ordinal,
+            meta.project_memory,
+        )
+    }
+
+    fn assert_rebuilt_without_memory(&self, ids: &[&str]) {
+        let units = self.stored_units();
+        assert_eq!(units.len(), 2, "{}", self.profile);
+        for memory in MEMORIES {
+            let held = units.iter().any(|unit| unit.contains(memory));
+            assert!(!held, "{}: {memory}", self.profile);
+        }
+        let steady = self.pass_over(ids, 1_000, false);
+        assert_eq!(outcome(&steady), STEADY, "{}", self.profile);
+        assert_eq!(m0_bytes(&steady), units[0], "{}", self.profile);
+        assert_eq!(self.stored_units(), units, "{}", self.profile);
+    }
+
+    /// The fixture simulates unredacted text stored by an older scanner.
+    fn replace_in_stored_units(&self, from: &str, to: &str) {
+        let quoted = |text: &str| {
+            let json = serde_json::to_string(text).unwrap();
+            json[1..json.len() - 1].replace('\'', "''")
+        };
+        let (from, to) = (quoted(from), quoted(to));
+        let edit =
+            format!("UPDATE cache_state SET core_state = replace(core_state, '{from}', '{to}')");
+        self.store.execute_tag_sql_for_test(&edit).unwrap();
     }
 }
 
@@ -665,6 +852,411 @@ fn a_session_of_another_profile_with_no_readable_inventory_serves_the_roots_it_m
             assert_eq!(s.inventory().unwrap().project, "another-project", "{case}");
             let next = s.pass(1_000);
             assert_eq!((outcome(&next), next.committed), (STEADY, false), "{case}");
+        }
+    }
+}
+
+/// Asserts that `answer` holds no memory and names none, and holds each summary, the note and the
+/// document once.
+fn assert_history_without_memory(answer: &TransformResponse, case: &str) {
+    let bytes = served(answer);
+    for memory in MEMORIES {
+        assert!(!bytes.contains(memory), "{case}: {memory}");
+    }
+    assert_eq!(answer.project_memory, None, "{case}");
+    for text in SUMMARIES.iter().chain(&[NOTE, DOCUMENT]) {
+        assert_eq!(bytes.matches(text).count(), 1, "{case}: {text}");
+    }
+}
+
+#[test]
+fn a_pass_with_memory_off_that_defers_serves_no_memory() {
+    const DEFERRED: Outcome<'_> = ("SOFT+", Some("lineage_anchor_mismatch"), None);
+    for profile in NATIVE {
+        // The stored m0 holds memory whether or not a SOFT recorded the switch, and whether or not a composition is
+        // frozen beside it: the user's profile needs none.
+        for (recorded, composition) in [(false, true), (true, true), (false, false)] {
+            // A descent that recorded no anchor fails the anchor's check at every pass.
+            let mut s = Session::folded(profile);
+            s.rewrite_meta(|meta| {
+                meta.descent_completed = true;
+                meta.memory_disabled = recorded;
+                meta.project_memory.take_if(|_| !composition);
+            });
+            s.turn_memory_off();
+            s.add_rows_that_m0_leaves_out();
+            let (units, facts) = (s.stored_units(), s.hard_facts());
+            assert!(units[0].contains(FIRST.2) && units[1].contains(NEWER_PROFILE));
+            assert_eq!((facts.0, facts.3.is_some()), (recorded, composition));
+            let documents: &crate::project_docs::DocumentReads = Box::leak(Box::default());
+            s.ctx.document_reads = Some(documents);
+            let mut first = None;
+            for pass in 1..=3 {
+                let case = format!(
+                    "{profile}, disable recorded {recorded}, composition {composition}, pass {pass}"
+                );
+                let answer = s.pass_over(&WINDOW, 1_000, false);
+                assert_eq!(outcome(&answer), DEFERRED, "{case}");
+                assert!(answer.reconcile_pending, "{case}");
+                assert_history_without_memory(&answer, &case);
+                // m0 holds the system message ahead of the window, and not the one at its start, which is live.
+                assert_eq!(served(&answer).matches(SYSTEM).count(), 1, "{case}");
+                assert!(!served(&answer).contains(LATER_SYSTEM), "{case}");
+                assert!(!served(&answer).contains(UNRENDERED), "{case}");
+                // The rebuild stays owed, and nothing composed for the answer is stored or captured.
+                let captured = crate::project_docs::take_reads(Some(documents));
+                assert!(captured.is_none(), "{case}");
+                assert_eq!(s.stored_units(), units, "{case}");
+                assert_eq!(s.hard_facts(), facts, "{case}");
+                let bytes = served(&answer);
+                assert_eq!(first.get_or_insert_with(|| bytes.clone()), &bytes, "{case}");
+                s.ctx.now_ms += 60_000;
+            }
+            // The first pass that does not defer pays it.
+            s.rewrite_meta(|meta| meta.descent_completed = false);
+            assert_eq!(s.pass_over(&WINDOW, 1_000, false).action, "HARD");
+            assert_eq!(s.meta().project_memory, None, "{profile}");
+            assert!(crate::project_docs::take_reads(Some(documents)).is_some());
+            s.assert_rebuilt_without_memory(&WINDOW);
+        }
+
+        // A subagent is served neither unit.
+        let mut subagent = Session::folded(profile);
+        subagent.rewrite_meta(|meta| meta.descent_completed = true);
+        subagent.turn_memory_off();
+        let answer = subagent.pass_over(&WINDOW, 1_000, true);
+        assert_eq!(outcome(&answer), DEFERRED, "{profile}");
+        let bytes = served(&answer);
+        let mut units = MEMORIES.iter().chain(&SUMMARIES);
+        assert!(!units.any(|text| bytes.contains(text)), "{profile}");
+        assert_eq!(answer.project_memory, None, "{profile}");
+
+        // The control: with no failing anchor the first pass rebuilds.
+        let mut control = Session::folded(profile);
+        control.turn_memory_off();
+        let rebuilt = control.pass_over(&WINDOW, 1_000, false);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert_history_without_memory(&rebuilt, profile);
+        // With nothing owed, a pass that defers serves the stored pair: a summary and a changed document wait
+        // for the fold.
+        let late = comp(4, 4, 4, "u4", "Hung the door.");
+        control
+            .store
+            .append_history_segments("epoch", &[late])
+            .unwrap();
+        let document = std::path::Path::new(control.ctx.project_directory).join("ARCHITECTURE.md");
+        std::fs::write(document, "Three storeys.").unwrap();
+        let steady = control.pass_over(&WINDOW, 1_000, false);
+        assert_eq!(steady.action, "SOFT+", "{profile}");
+        assert_eq!(served(&steady), served(&rebuilt), "{profile}");
+    }
+}
+
+#[test]
+fn a_raw_window_served_with_memory_off_names_no_composition() {
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.turn_memory_off();
+        // A lineage switch whose window holds no summary's end is served as it came.
+        let mut request = req("epoch", s.cfg, vec![item("foreign", 90, "live prompt")]);
+        request.serializer_profile = profile.to_string();
+        let request = switched(request);
+        for pass in 1..=2 {
+            let answer = transform(&s.store, &request, &s.ctx).unwrap();
+            // The first pass arms the pending rewrite and the second finds it armed.
+            let expected = ("PASSTHROUGH", Some("pending_rewrite"), None);
+            assert_eq!(outcome(&answer), expected, "{profile} pass {pass}");
+            assert_eq!(answer.committed, pass == 1, "{profile} pass {pass}");
+            assert_eq!(answer.project_memory, None, "{profile} pass {pass}");
+        }
+        assert!(s.meta().project_memory.is_some(), "{profile}");
+    }
+}
+
+#[test]
+fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
+    // The branch goes back behind the first message, past the rendered boundary.
+    const REVERTED: [&str; 2] = ["system", "u9"];
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.turn_memory_off();
+        // The branch that was left holds both.
+        s.add_rows_that_m0_leaves_out();
+        let (units, facts) = (s.stored_units(), s.hard_facts());
+        let answer = s.switched_pass_over(&REVERTED);
+        for text in [UNRENDERED, LATER_SYSTEM] {
+            assert!(!served(&answer).contains(text), "{profile} {text}");
+        }
+        assert_eq!(outcome(&answer), STEADY, "{profile}");
+        assert!(answer.reconcile_pending, "{profile}");
+        assert_history_without_memory(&answer, profile);
+        // The window's tail begins behind the system message, so m0 alone holds it.
+        assert_eq!(served(&answer).matches(SYSTEM).count(), 1, "{profile}");
+        assert_eq!(s.stored_units(), units, "{profile}");
+        assert_eq!(s.hard_facts(), facts, "{profile}");
+        // The next pass without the switch takes the revert and rebuilds.
+        let rebuilt = s.pass_over(&REVERTED, 1_000, false);
+        assert_eq!(rebuilt.action, "HARD", "{profile}");
+        assert!(!rebuilt.reconcile_pending, "{profile}");
+        let bytes = served(&rebuilt);
+        assert!(!MEMORIES.iter().any(|memory| bytes.contains(memory)));
+        s.assert_rebuilt_without_memory(&REVERTED);
+
+        // A later system message that the revert kept is served live, and once.
+        let mut kept = Session::folded(profile);
+        kept.turn_memory_off();
+        kept.add_rows_that_m0_leaves_out();
+        let answer = kept.switched_pass_over(&["system", "u2", "later", "u9"]);
+        assert!(answer.reconcile_pending, "{profile}");
+        for text in [SYSTEM, LATER_SYSTEM] {
+            assert_eq!(served(&answer).matches(text).count(), 1, "{profile} {text}");
+        }
+    }
+}
+
+/// A `SOFT` extends coverage over a system message and rebuilds no m0 where the window holds system messages
+/// and the profile owes no `HARD` for one: the stored rows then hold a system message that the stored m0 lacks.
+#[test]
+fn a_system_message_that_a_soft_covered_is_served_once_or_left_with_its_branch() {
+    const HARNESS: &str = "owned-llmrunner";
+    const COVERED: [&str; 5] = ["system", "u2", "later", "u4", "u5"];
+    let soft_covered = || {
+        let mut s = Session::folded_over(HARNESS, "2026-01-02", &COVERED, 4);
+        let rows = s.store.covered_system_messages_for_test("epoch");
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|row| (row.ordinal, &*row.content))
+            .collect();
+        assert_eq!(rows, [(1, SYSTEM), (3, LATER_SYSTEM)]);
+        assert!(!s.stored_units()[0].contains(LATER_SYSTEM));
+        s.turn_memory_off();
+        s
+    };
+    // What each window serves of the later system message: live behind the anchor of a revert that kept it,
+    // nothing where the revert left it, and m0's copy where a failing anchor leaves the window behind it.
+    for (window, anchor_fails, later) in [
+        (&["system", "u2", "later", "u9"][..], false, 1),
+        (&["system", "u2", "u9"][..], false, 0),
+        (&COVERED[..], true, 1),
+    ] {
+        let s = soft_covered();
+        s.rewrite_meta(|meta| meta.descent_completed = anchor_fails);
+        let (units, facts) = (s.stored_units(), s.hard_facts());
+        let answer = if anchor_fails {
+            s.pass_over(window, 1_000, false)
+        } else {
+            s.switched_pass_over(window)
+        };
+        let case = format!("{window:?}");
+        assert_eq!(answer.action, "SOFT+", "{case}");
+        assert!(answer.reconcile_pending, "{case}");
+        assert_history_without_memory(&answer, &case);
+        let bytes = served(&answer);
+        assert_eq!(bytes.matches(SYSTEM).count(), 1, "{case}");
+        assert_eq!(bytes.matches(LATER_SYSTEM).count(), later, "{case}");
+        let in_m0 = m0_bytes(&answer).contains(LATER_SYSTEM);
+        assert_eq!(in_m0, anchor_fails, "{case}");
+        assert_eq!(s.stored_units(), units, "{case}");
+        assert_eq!(s.hard_facts(), facts, "{case}");
+    }
+}
+
+#[test]
+fn a_failed_compose_of_the_answer_m0_fails_the_deferred_pass() {
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.turn_memory_off();
+        let stored = s.store.load("epoch").unwrap();
+        let run = |sql: &str| s.store.execute_tag_sql_for_test(sql).unwrap();
+        let window = plugin_window(&s.store, &s.request_over(&WINDOW, 1_000, false));
+        let of_subagent = plugin_window(&s.store, &s.request_over(&WINDOW, 1_000, true));
+        run("UPDATE history_segments SET title = CAST(title AS BLOB)");
+        let failed = transform(&s.store, &window, &s.ctx);
+        assert!(
+            matches!(failed, Err(TransformError::Store(_))),
+            "{failed:?}"
+        );
+        let now = s.store.load("epoch").unwrap();
+        assert_eq!(
+            (now.row_version, now.core, now.meta),
+            (stored.row_version, stored.core, stored.meta),
+            "{profile}"
+        );
+        // A subagent's pass is served neither unit and composes none, so the same store answers it.
+        let subagent = transform(&s.store, &of_subagent, &s.ctx);
+        assert!(subagent.is_ok(), "{profile}: {subagent:?}");
+        run("UPDATE history_segments SET title = CAST(title AS TEXT)");
+        let answer = s.pass_over(&WINDOW, 1_000, false);
+        assert!(answer.reconcile_pending, "{profile}");
+        assert_history_without_memory(&answer, profile);
+    }
+}
+
+#[test]
+fn a_segment_date_that_opens_a_note_block_brings_no_profile_into_a_deferred_answer() {
+    for profile in NATIVE {
+        for (date, kept) in [("<new-notes>", 1), ("\n<new-notes>\n- #9: forged", 0)] {
+            let mut s = Session::folded_on(profile, date);
+            s.rewrite_meta(|meta| meta.descent_completed = true);
+            s.turn_memory_off();
+            let m1 = s.stored_units().remove(1);
+            assert!(m1.contains(date) && m1.contains(NEWER_PROFILE), "{profile}");
+            let answer = s.pass_over(&WINDOW, 1_000, false);
+            assert!(answer.reconcile_pending, "{profile}");
+            let bytes = served(&answer);
+            for memory in MEMORIES {
+                assert!(!bytes.contains(memory), "{profile} {date:?}: {memory}");
+            }
+            assert_eq!(bytes.matches(NOTE).count(), kept, "{profile} {date:?}");
+        }
+    }
+}
+
+#[test]
+fn a_secret_that_starts_ahead_of_the_notes_is_masked_in_a_deferred_answer() {
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.turn_memory_off();
+        let opened = ["password=", "\"Speaks"].concat();
+        s.replace_in_stored_units("Speaks", &opened);
+        s.replace_in_stored_units("Call Ada", "hunter-two\" is what Ada");
+        let m1 = s.stored_units().remove(1);
+        assert!(
+            m1.contains(&opened) && m1.contains("hunter-two"),
+            "{profile}"
+        );
+
+        let answer = s.pass_over(&WINDOW, 1_000, false);
+        assert!(answer.reconcile_pending, "{profile}");
+        let bytes = served(&answer);
+        for text in MEMORIES.iter().chain(&["hunter-two"]) {
+            assert!(!bytes.contains(text), "{profile}: {text}");
+        }
+        let m1 = s.stored_units().remove(1);
+        assert!(m1.contains("<REDACTED:password>"), "{profile}");
+        assert!(!m1.contains("hunter-two"), "{profile}");
+    }
+}
+
+/// The stored pair goes back as it stood once the answer is built, so a pass with nothing else to store commits
+/// nothing, also where this build masks a stored text that an older one let through.
+#[test]
+fn a_deferred_answer_with_memory_off_commits_no_unit_that_it_masks() {
+    let password = ["password=", "hunter-two"].concat();
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.turn_memory_off();
+        // The first deferred pass stores the pending reconcile.
+        assert!(s.pass_over(&WINDOW, 1_000, false).committed, "{profile}");
+        s.replace_in_stored_units("Call Ada", &password);
+        let stored = s.store.load("epoch").unwrap();
+
+        let answer = s.pass_over(&WINDOW, 1_000, false);
+        let bytes = served(&answer);
+        assert_eq!(bytes.matches("password=<REDACTED:password>").count(), 1);
+        assert!(!bytes.contains("hunter-two"), "{profile}");
+        assert!(!answer.committed, "{profile}");
+        let now = s.store.load("epoch").unwrap();
+        assert_eq!(
+            (now.row_version, now.core, now.meta),
+            (stored.row_version, stored.core, stored.meta),
+            "{profile}"
+        );
+    }
+}
+
+#[test]
+fn stored_notes_past_the_durable_bound_are_masked_on_a_pass_that_commits_nothing() {
+    let filler = "plain filler line\n".repeat(30_000);
+    let password = ["password=", "hunter-two"].concat();
+    let opened = ["password=", "\"Speaks"].concat();
+    for profile in NATIVE {
+        for (danish, ada, kept) in [
+            ("Speaks", format!("{filler}{password}"), true),
+            (
+                opened.as_str(),
+                format!("hunter-two\" is what\n{filler}Ada"),
+                false,
+            ),
+        ] {
+            let mut s = Session::folded(profile);
+            s.rewrite_meta(|meta| meta.descent_completed = true);
+            s.turn_memory_off();
+            assert!(s.pass_over(&WINDOW, 1_000, false).committed, "{profile}");
+            s.replace_in_stored_units("Speaks", danish);
+            s.replace_in_stored_units("Call Ada", &ada);
+            assert!(s.stored_units()[1].len() > memory_store::MAX_DURABLE_TEXT_BYTES);
+
+            let answer = s.pass_over(&WINDOW, 1_000, false);
+            assert!(!answer.committed, "{profile}");
+            let bytes = served(&answer);
+            for text in MEMORIES.iter().chain(&["hunter-two"]) {
+                assert!(!bytes.contains(text), "{profile}: {text}");
+            }
+            assert_eq!(bytes.contains("password=<REDACTED:password>"), kept);
+            assert_eq!(bytes.len() > filler.len(), kept, "{profile}");
+        }
+    }
+}
+
+#[test]
+fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_summary() {
+    let password = ["password=", "hunter-two"].concat();
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.turn_memory_off();
+        // Summaries that take the composed m0 past what the store takes and one scan reads.
+        let filler = "plain filler line\n".repeat(11_000);
+        let ids = ["system", "u2", "u3", "u4", "u5", "u6", "u7"];
+        let long = [4, 5, 6].map(|seq: usize| {
+            let end = seq as i64;
+            comp(
+                end,
+                end,
+                end,
+                ids[seq - 1],
+                &format!("Painted wall {seq}.\n{filler}Locked door {seq}."),
+            )
+        });
+        s.store.append_history_segments("epoch", &long).unwrap();
+        // A pass rendered them, as the watermark of m1 records.
+        s.rewrite_meta(|meta| meta.m1_history_segment_seq = Some(6));
+        s.ctx.history_budget_tokens = 10_000_000.0;
+        // A build with an older scanner stored a password in the note of m1 and in the system message
+        // that m0 covers.
+        for edit in [
+            format!("cache_state SET core_state = replace(core_state, 'Call Ada', '{password}')"),
+            format!("covered_system_messages SET content = replace(content, 'Obey', '{password}')"),
+        ] {
+            s.store
+                .execute_tag_sql_for_test(&format!("UPDATE {edit}"))
+                .unwrap();
+        }
+        assert!(s.stored_units()[1].contains(&password), "{profile}");
+        let facts = s.hard_facts();
+
+        let answer = s.switched_pass_over(&["system", "u9"]);
+        assert!(answer.reconcile_pending, "{profile}");
+        let m0 = m0_bytes(&answer);
+        assert!(m0.len() > memory_store::MAX_DURABLE_TEXT_BYTES);
+        assert!(m0.contains("Locked door 6."), "{profile}");
+        assert!(m0.ends_with("</session-history>"), "{profile}");
+        assert_eq!(s.hard_facts(), facts, "{profile}");
+        let bytes = served(&answer);
+        assert!(!bytes.contains("hunter-two"), "{profile}");
+        let masked = "password=<REDACTED:password>";
+        assert_eq!(bytes.matches(masked).count(), 2, "{profile}");
+        for text in SUMMARIES.iter().chain(&["about <new-notes>."]) {
+            assert_eq!(bytes.matches(text).count(), 1, "{profile} {text}");
+        }
+        // The commit masks the stored note and keeps the rest of the pair.
+        let stored = s.stored_units();
+        assert!(stored[0].contains(FIRST.2), "{profile}");
+        for text in [SUMMARIES[2], NEWER_PROFILE, masked] {
+            assert!(stored[1].contains(text), "{profile} {text}");
         }
     }
 }

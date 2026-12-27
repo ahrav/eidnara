@@ -17,6 +17,7 @@ import { HostCallError } from "../../shared/host-client/errors";
 import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
+    SESSION_STATE_UNSUPPORTED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
 import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
@@ -4862,6 +4863,46 @@ describe("eidnara hook", () => {
         expect(await pass()).toBe(5);
         // Nothing is asked of the daemon for it.
         expect(fake.calls.map((call) => call.method)).toEqual(Array(10).fill("transform"));
+    });
+
+    it("shows one toast in each session whose stored state the daemon does not know, and none for another failure", async () => {
+        useTempDataHome("hook-state-unsupported-");
+        let code = "transform_failed";
+        const fake = createFakeModuleClient(() => {
+            throw new HostCallError("terminal", "refused", code);
+        });
+        const client = createClientMock();
+        const answers = [() => ({ error: "no TUI" })];
+        client.tui.showToast = mock(async () => answers.shift()?.() ?? { data: true }) as never;
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.subagentSessions.add("ses-child");
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, rustModeModuleClient: fake.client, liveSessionState }),
+            ),
+        );
+        const pass = async (sessionId: string): Promise<number> => {
+            const messages = installOneRawMessage(sessionId);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await Bun.sleep(0);
+            return (client.tui.showToast as unknown as ReturnType<typeof mock>).mock.calls.length;
+        };
+        expect(await pass("ses-a")).toBe(0);
+        code = "session_state_unsupported";
+        // The host refuses the first toast, so the session's next pass sends it again.
+        expect([await pass("ses-a"), await pass("ses-a"), await pass("ses-a")]).toEqual([1, 2, 2]);
+        expect([await pass("ses-b"), await pass("ses-b")]).toEqual([3, 3]);
+        expect([await pass("ses-child"), await pass("ses-child")]).toEqual([3, 3]);
+        for (let other = 0; other < MAX_LIVE_USAGE_SESSIONS; other += 1) await pass(`ses-${other}`);
+        expect(await pass("ses-a")).toBe(3 + MAX_LIVE_USAGE_SESSIONS);
+        expect(client.tui.showToast).toHaveBeenLastCalledWith({
+            body: {
+                title: "Eidnara memory",
+                message: SESSION_STATE_UNSUPPORTED_NOTICE,
+                variant: "warning",
+                duration: 20_000,
+            },
+        });
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {
