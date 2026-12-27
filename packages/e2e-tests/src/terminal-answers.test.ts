@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answerAtTerminal } from "./terminal-answers";
 
+/** For a program that starts Bun, waits by itself for more than a second and is drawn on a busy host. */
+const RUN_MS = 60_000;
+
 /** The questions of `eidnara setup` by its own prompts. It prints what it was answered as its last line. */
 const PROGRAM = `
 import { confirm, log, outro, selectAutocomplete, selectOne, spinner, text } from ${JSON.stringify(join(import.meta.dir, "../../cli/src/lib/prompts.ts"))};
@@ -42,28 +45,47 @@ describe("a program that asks at a terminal", () => {
     const takenBy = ({ screen }: { screen: string }) =>
         JSON.parse(/TAKEN (.*)/.exec(screen)?.[1] ?? "[]") as string[];
 
-    it("is answered with the line that holds the given words, and with Enter elsewhere", async () => {
-        const said = await run({
-            "History summarizer": "No summarizer",
-            "Select a model": "b/two",
-        });
-        expect(takenBy(said)).toEqual(["No summarizer: remove it", "b/two", "false", "standing"]);
-        expect(said.exitCode).toBe(3);
-        expect(said.asked.map(({ question }) => question)).toEqual([
-            "History summarizer",
-            "Select a model",
-            "Is it so?",
-            "A name?",
-        ]);
-        expect(said.asked[0]?.answer).toBe("No summarizer: remove it");
-    });
+    it(
+        "is answered with the line that holds the given words, and with Enter elsewhere",
+        async () => {
+            const said = await run({
+                "History summarizer": "No summarizer",
+                "Select a model": "b/two",
+            });
+            expect(takenBy(said)).toEqual([
+                "No summarizer: remove it",
+                "b/two",
+                "false",
+                "standing",
+            ]);
+            expect(said.exitCode).toBe(3);
+            expect(said.asked.map(({ question }) => question)).toEqual([
+                "History summarizer",
+                "Select a model",
+                "Is it so?",
+                "A name?",
+            ]);
+            expect(said.asked[0]?.answer).toBe("No summarizer: remove it");
+        },
+        RUN_MS,
+    );
 
-    it("is answered with what stands first where nothing is given", async () => {
-        expect(takenBy(await run({}))).toEqual(["Keep it", "a/one", "false", "standing"]);
-    });
+    it(
+        "is answered with what stands first where nothing is given",
+        async () => {
+            expect(takenBy(await run({}))).toEqual(["Keep it", "a/one", "false", "standing"]);
+        },
+        RUN_MS,
+    );
 
-    it("fails with the screen where no line holds the words", async () => {
-        const failed = run({ "History summarizer": "Nowhere" });
-        await expect(failed).rejects.toThrow(/"History summarizer" has no "Nowhere"[\s\S]*Keep it/);
-    });
+    it(
+        "fails with the screen where no line holds the words",
+        async () => {
+            const failed = run({ "History summarizer": "Nowhere" });
+            await expect(failed).rejects.toThrow(
+                /"History summarizer" has no "Nowhere"[\s\S]*Keep it/,
+            );
+        },
+        RUN_MS,
+    );
 });
