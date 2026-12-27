@@ -51,6 +51,8 @@ fn a_time_is_written_in_utc() {
         let at = UNIX_EPOCH + Duration::from_secs(seconds);
         assert_eq!(host_runtime::utc_time(at), text);
     }
+    let ahead = UNIX_EPOCH - Duration::from_secs(1);
+    assert_eq!(host_runtime::utc_time(ahead), "1970-01-01T00:00:00Z");
 }
 
 /// The first report arrives, so the writer writes. From then on nobody reads the pipe, and the child still hands over
@@ -129,13 +131,10 @@ fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
     let rest = rest.expect("the reports that waited did not arrive");
     let (times, rest): (Vec<_>, Vec<_>) = rest.iter().map(|line| timed(line)).unzip();
     let made = &*began..=&*handed_at;
-    // Off Linux the pipe can take a report made behind the hand-over once the parent reads on.
-    if cfg!(target_os = "linux") {
-        assert!(
-            times.iter().all(|time| made.contains(time)),
-            "{made:?} {times:?}"
-        );
-    }
+    assert!(
+        times.iter().all(|time| made.contains(time)),
+        "{made:?} {times:?}"
+    );
     // One byte and 32,767 letters of two bytes are 65,535 bytes, and one letter more would pass 65,536.
     let cut = format!("a{} [cut at 64 KiB]", "é".repeat(32_767));
     assert!(rest[0] == cut, "{} bytes", rest[0].len());
@@ -236,14 +235,15 @@ fn child_reports_behind_a_refused_report() {
 }
 
 #[cfg(target_os = "linux")]
-const BEHIND: &str = "the report behind the moment";
+const BEHIND: &str = "the report \u{1b}[2K behind\nthe moment";
 
 #[cfg(target_os = "linux")]
 const UNBOUND: &str = "the lowered limit refused no thread, so this run shows nothing";
 
 /// The child's first report falls in a moment in which the system gives it no new thread, so its writer does not
 /// start, and that report is lost. The next one, behind the moment, arrives alone. Where the outcome of the first
-/// start is kept, nothing arrives; where the first report waits for a writer, it arrives too.
+/// start is kept, nothing arrives; where the first report waits for a writer, it arrives too. The line feed in the
+/// report begins no line of its own, and the terminal's sequence for an empty line stands in it as text.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_report_behind_one_that_met_no_new_thread_arrives() {
@@ -283,7 +283,7 @@ fn a_report_behind_one_that_met_no_new_thread_arrives() {
         return;
     }
     let reports: Vec<_> = reports.iter().map(|line| timed(line).1).collect();
-    assert_eq!(reports, [BEHIND, END]);
+    assert_eq!(reports, [r"the report \u{1b}[2K behind\nthe moment", END]);
 }
 
 #[cfg(target_os = "linux")]

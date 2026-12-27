@@ -1756,11 +1756,11 @@ pub(crate) const MAX_DEFERRED_WORK: usize = 64;
 
 /// Stderr logging is best-effort: one long-lived writer thread drains a bounded queue, and a
 /// line that finds the queue full behind a stalled stderr is dropped. A line whose writer thread does
-/// not start is dropped too, and the next line starts one. The caller never waits for stderr.
+/// not start is dropped too, and the next line starts one. The caller never waits for stderr. What is written is a
+/// [`crate::dated_line`] of this call, whose text is cut past 64 KiB.
 pub fn stderr_line(line: String) {
     if let Ok(queue) = report_queue() {
-        let time = crate::utc_time(std::time::SystemTime::now());
-        let _ = queue.try_send(format!("{time} {}", crate::cut_report(line)));
+        let _ = queue.try_send(crate::dated_line(&crate::cut_report(line)));
     }
 }
 

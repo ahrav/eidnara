@@ -231,6 +231,8 @@ async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
     ] {
         assert!(written.contains(&shown), "{shown}: {written}");
     }
+    // The path of the user's file may stand in the log, and its directory's name can hold a word of the scan.
+    let written = written.replace(tier.to_str().unwrap(), "");
     let [holding, empty] = &roots;
     for named in [
         KEPT, UNMAPPED, QUERY, ALPHA_ROOT, holding, empty, "quincezq",

@@ -1847,8 +1847,8 @@ fn local_embeddings_from_manifest(
 
 /// Writes one line of `serve` on standard error, the daemon's log, behind its time.
 pub fn log_line(text: &impl std::fmt::Display) {
-    let time = host_runtime::utc_time(std::time::SystemTime::now());
-    let _ = writeln!(std::io::stderr(), "{time} eidnara-host serve: {text}");
+    let line = format!("eidnara-host serve: {text}");
+    errln!("{}", host_runtime::dated_line(&line));
 }
 
 /// Revalidates startup state and runs the fixed host profile until shutdown.

@@ -609,7 +609,7 @@ impl TierConfig {
         let document = held.filter(|held| !own_off && held.value.is_some());
         let off = own_off || document.is_some_and(Self::turns_memory_off);
         let path = match &*self.shown {
-            "" => "(no absolute XDG_CONFIG_HOME or HOME)",
+            "" => "(no absolute XDG_CONFIG_HOME or HOME in UTF-8)",
             shown => shown,
         };
         let state = match (self.is_absent(), self.gives_no_object()) {
@@ -618,7 +618,7 @@ impl TierConfig {
             _ => "was read whole",
         };
         let by = match document {
-            Some(_) => "; an earlier version stands in and",
+            Some(_) => "; the configuration accepted before it stands in and",
             None => " and",
         };
         let follows = match off {
@@ -1401,6 +1401,9 @@ impl ConfigCache {
                 _ if unread => {
                     format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends")
                 }
+                _ if tier.warning.is_none() && !whole => {
+                    format!("the last admitted document of the {name} tier stays in effect in place of {}", tier.shown)
+                }
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
         }
@@ -1647,7 +1650,8 @@ fn read_tier_cached(
                 None,
                 None,
                 Some(format!(
-                    "config file {shown} is not valid JSONC ({error}); {REFUSED_FILE}"
+                    "config file {shown} is not valid JSONC ({}); {REFUSED_FILE}",
+                    fault_without_values(&error)
                 )),
             ),
         },
@@ -1662,6 +1666,15 @@ fn read_tier_cached(
     };
     cache.settled = cache.stamp == identity.stamp && identity.changed_before(settled);
     cache.value.clone()
+}
+
+/// The parser's words and position. An object under serde_json's own name for a raw value fails with a number or a boolean of the file in those words, so such a fault keeps its position alone.
+fn fault_without_values(error: &serde_json::Error) -> String {
+    if !error.is_data() {
+        return error.to_string();
+    }
+    let (line, column) = (error.line(), error.column());
+    format!("unexpected value at line {line} column {column}")
 }
 
 /// What follows for memory where a tier's file cannot be read whole.
@@ -2493,10 +2506,7 @@ fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<Stri
         match tier.get(block) {
             Some(Value::Object(entries)) => {
                 for key in entries.keys().filter(|key| !known_block_key(block, key)) {
-                    rejections.push(format!(
-                        "unknown key {block}.{} in the {tier_name} tier",
-                        key.escape_debug()
-                    ));
+                    rejections.push(format!("unknown key {block}.{key} in the {tier_name} tier"));
                 }
             }
             Some(_) if user_tier => {
@@ -3406,6 +3416,9 @@ mod tests {
         let mut oversized = String::from("## Eidnara\n\n");
         oversized.push_str(&"x".repeat(MAX_GUIDANCE_OVERRIDE_BYTES as usize));
         fs::write(&oversized_path, oversized).unwrap();
+        fs::create_dir(dir.path().join("directory.md")).unwrap();
+        fs::write(dir.path().join("blank.md"), " \n").unwrap();
+        std::os::unix::fs::symlink(&invalid_path, dir.path().join("linked.md")).unwrap();
 
         for (configured_path, expected_warning) in [
             (
@@ -3414,6 +3427,9 @@ mod tests {
             ),
             ("missing.md", "could not be read"),
             ("oversized.md", "exceeds"),
+            ("directory.md", "is not a file"),
+            ("blank.md", "is empty"),
+            ("linked.md", "could not be read"),
         ] {
             let user = serde_json::json!({
                 "prompt_surface": {
@@ -3429,6 +3445,7 @@ mod tests {
             assert!(cfg.prompt_surface_guidance_override.is_none());
             assert_eq!(warnings.len(), 1);
             assert!(warnings[0].contains(expected_warning), "{}", warnings[0]);
+            assert!(!warnings[0].contains(configured_path), "{}", warnings[0]);
             assert!(
                 warnings[0]
                     .to_ascii_lowercase()
@@ -6108,7 +6125,9 @@ mod memory_switch {
             (
                 Some((Some(PLAIN), Some(PLAIN))),
                 (Some(EMPTY), Some(NO_OBJECT)),
-                &format!("{USER_HELD}; {PROJECT_HELD}"),
+                &format!(
+                    "{USER_HELD}; {PROJECT_HELD} in place of .eidnara/eidnara.jsonc of the bound project"
+                ),
                 false,
             ),
             (
@@ -7294,12 +7313,12 @@ mod memory_switch {
             (
                 &[("jsonc", ON), ("jsonc", CUT)],
                 "jsonc",
-                "was not read whole; an earlier version stands in and leaves memory on",
+                "was not read whole; the configuration accepted before it stands in and leaves memory on",
             ),
             (
                 &[("jsonc", OFF), ("jsonc", CUT)],
                 "jsonc",
-                "was not read whole; an earlier version stands in and turns memory off",
+                "was not read whole; the configuration accepted before it stands in and turns memory off",
             ),
             // An object of the other filename gives its settings and does not stand in for memory.
             (
@@ -7315,7 +7334,7 @@ mod memory_switch {
             (
                 &[("jsonc", OFF), ("jsonc", ON_REJECTED)],
                 "jsonc",
-                "was read whole; an earlier version stands in and turns memory off",
+                "was read whole; the configuration accepted before it stands in and turns memory off",
             ),
             // The refused file's own `false` still holds.
             (
@@ -7350,12 +7369,15 @@ mod memory_switch {
                 ),
                 "{files:?}"
             );
+            let (config, _) = cache.effective_for_env(home.path().to_str(), None, home.path());
+            let on = said.ends_with("leaves memory on");
+            assert_eq!(config.memory_enabled, on, "{files:?}");
         }
         let mut cache = ConfigCache::default();
         cache.effective_for_env(None, Some("relative"), project.path());
         assert_eq!(
             cache.user_line,
-            "daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on"
+            "daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME in UTF-8) is absent and leaves memory on"
         );
     }
 
@@ -7377,7 +7399,7 @@ mod memory_switch {
         std::fs::write(&file, "{").unwrap();
         let cut = line();
         assert!(
-            cut.ends_with("was not read whole; an earlier version stands in and turns memory off"),
+            cut.ends_with("was not read whole; the configuration accepted before it stands in and turns memory off"),
             "{cut}"
         );
         std::fs::remove_file(&file).unwrap();
@@ -7400,16 +7422,19 @@ mod memory_switch {
         assert_eq!(cache.lock().unwrap().user_line, "a route's");
     }
 
-    /// The log keeps a project's warning, so a line feed in a key begins no line that reads as the daemon's own.
+    /// The parser's fault for this object quotes its number, which neither warning on the file may hold.
     #[test]
-    fn an_unknown_key_with_a_line_feed_stays_in_its_warnings_line() {
-        let project = serde_json::json!({ "compaction": { "x\ny": 1 } });
-        let mut rejections = Vec::new();
-        authority_rejections(&project, false, &mut rejections);
-        assert_eq!(
-            rejections,
-            [r"unknown key compaction.x\ny in the project tier"]
-        );
+    fn a_fault_that_quotes_a_value_is_told_by_its_position() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let text = r#"{"$serde_json::private::RawValue": 48151623}"#;
+        write_tier(home.path().join("eidnara"), Some(text), 1_000);
+        let (_, warnings) =
+            ConfigCache::default().effective_for_env(home.path().to_str(), None, project.path());
+        let told =
+            |warning: &&String| warning.contains("is not valid JSONC (unexpected value at line 1 ");
+        assert_eq!(warnings.iter().filter(told).count(), 2, "{warnings:?}");
+        assert!(!warnings.concat().contains("48151623"), "{warnings:?}");
     }
 
     /// A project's file that is a link is not followed, so its opt-out is not read either.

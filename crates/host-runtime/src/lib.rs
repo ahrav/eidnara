@@ -132,23 +132,23 @@ pub use wire::{EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV};
 
 pub use tokio_util::sync::CancellationToken;
 
-/// The most bytes of one report ahead of its mark. The writer's queue bounds the count of its lines alone, and a report
-/// can quote a request, whose text would else stay in memory behind a log that stalls.
+/// The most bytes of one report's text ahead of its mark, taken ahead of the escapes of [`dated_line`], which can make
+/// six bytes of one. The writer's queue bounds the count of its lines alone, and a report can quote a request, whose text
+/// would else stay in memory behind a log that stalls.
 const MAX_REPORT_BYTES: usize = 64 * 1024;
 
-/// `line`, or its head and a mark where it is longer than [`MAX_REPORT_BYTES`], with no room held behind the mark.
+/// `line`, or its head and a mark where it is longer than [`MAX_REPORT_BYTES`].
 pub(crate) fn cut_report(mut line: String) -> String {
     if line.len() > MAX_REPORT_BYTES {
         line.truncate(line.floor_char_boundary(MAX_REPORT_BYTES));
         line.push_str(" [cut at 64 KiB]");
-        line.shrink_to_fit();
     }
     line
 }
 
-/// `at` in UTC as `YYYY-MM-DDTHH:MM:SSZ`, the head of each line that [`stderr_line`] writes. A clock set before 1970
-/// gives its first second. Days are counted from 1 March of the year 0, so a leap day ends its year; an era is 400
-/// years.
+/// `at` in UTC as `YYYY-MM-DDTHH:MM:SSZ`, the head of each [`dated_line`]. A clock set before 1970 gives its first
+/// second. The date is Howard Hinnant's `civil_from_days`, by hand since this crate depends on no date library. Days are
+/// counted from 1 March of the year 0, so a leap day ends its year; an era is 400 years.
 pub fn utc_time(at: std::time::SystemTime) -> String {
     let seconds = at
         .duration_since(std::time::UNIX_EPOCH)
@@ -166,13 +166,28 @@ pub fn utc_time(at: std::time::SystemTime) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
+/// `text` as one line of the log, without its line feed: the time of this call, a space, and the text. A control
+/// character stands in it escaped, as `\n` or `\u{1b}`: a report can quote a path, a key or an id that holds one, and a
+/// line break or a terminal's own sequence would show what follows it as a line of the log's own.
+pub fn dated_line(text: &str) -> String {
+    let mut line = utc_time(std::time::SystemTime::now()) + " ";
+    for character in text.chars() {
+        if character.is_control() {
+            line.extend(character.escape_default());
+        } else {
+            line.push(character);
+        }
+    }
+    line
+}
+
 /// Reports one line on standard error through [`stderr_line`], from a format string and its arguments, as
 /// `eprintln!` takes them. `eprintln!` panics where the write fails, which ends the task that reports; here a line
-/// is dropped. The line begins with the time of this call, as [`utc_time`] writes it.
+/// is dropped. The line is a [`dated_line`] of this call.
 ///
 /// A thread of its own writes the lines in their order, so the call waits for no write. A line is dropped
 /// where its write fails, where 64 lines wait, where the process ends with it queued, and where that thread does not
-/// run and cannot be started; the next line starts it again. A line longer than 64 KiB is cut there and says so. A line that
+/// run and cannot be started; the next line starts it again. A text longer than 64 KiB is cut there and says so. A line that
 /// another writer puts on standard error can stand ahead of a queued one.
 #[macro_export]
 macro_rules! reportln {

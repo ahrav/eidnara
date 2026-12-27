@@ -87,8 +87,9 @@ async fn the_log_names_the_users_file_and_says_what_follows_for_memory() {
     }
 }
 
-/// The user's file appears and changes while the daemon runs: each change has a line at the first Bind behind it and
-/// none at the second. A line at the start alone fails here.
+/// The user's file appears, changes and moves to the tier's other filename while the daemon runs: each change has a line
+/// at the first Bind behind it, and none at a second. A line at the start alone fails here, one that waits for a second
+/// Bind, and one that leaves out a change of the file's name.
 #[tokio::test]
 async fn the_log_holds_one_line_at_each_change_of_the_users_file() {
     let began = clock();
@@ -96,54 +97,74 @@ async fn the_log_holds_one_line_at_each_change_of_the_users_file() {
     let file = user_tier(&daemon, daemon.scratch.path());
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     bind(&daemon).await;
-    for content in [OFF, ON] {
-        std::fs::write(&file, content).unwrap();
-        bind(&daemon).await;
-        bind(&daemon).await;
-    }
+    std::fs::write(&file, OFF).unwrap();
+    bind(&daemon).await;
+    bind(&daemon).await;
+    std::fs::write(&file, ON).unwrap();
+    bind(&daemon).await;
+    bind(&daemon).await;
+    let other = file.with_extension("json");
+    std::fs::rename(&file, &other).unwrap();
+    bind(&daemon).await;
     let expected = [
-        "is absent and leaves memory on",
-        "was read whole and turns memory off",
-        "was read whole and leaves memory on",
+        (&file, "is absent and leaves memory on"),
+        (&file, "was read whole and turns memory off"),
+        (&file, "was read whole and leaves memory on"),
+        (&other, "was read whole and leaves memory on"),
     ]
-    .map(|said| {
+    .map(|(file, said)| {
         format!(
             "daemon: the user's configuration file {} {said}",
             file.display()
         )
     });
-    let texts = texts(daemon, "absent, then false, then true", &began).await;
+    let texts = texts(
+        daemon,
+        "absent, false, true, and true by another name",
+        &began,
+    )
+    .await;
     assert_eq!(texts, expected);
 }
 
-/// A daemon that no route has reached names the absent file, at a UTC time where its own zone is another. A log whose
-/// first line waits for a load, and one in local time, fail here.
+/// A daemon that no route has reached names the user's file, absent or there, at a UTC time where its own zone is
+/// another. A log whose first line waits for a load, and one in local time, fail here.
 #[test]
-fn the_log_names_an_absent_user_file_ahead_of_any_route() {
-    let state = tempfile::tempdir().unwrap();
-    let config_home = tempfile::tempdir().unwrap();
-    let log = tempfile::NamedTempFile::new().unwrap();
-    let began = clock();
-    let daemon = Launch::at(state.path().to_path_buf())
-        .config_home(config_home.path())
-        .env("TZ", "Asia/Tokyo")
-        .stderr(log.reopen().unwrap().into())
-        .start();
-    let expected = format!(
-        "daemon: the user's configuration file {} is absent and leaves memory on",
-        config_home.path().join("eidnara/eidnara.jsonc").display()
-    );
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let written = || std::fs::read_to_string(log.path()).unwrap();
-    let named = |line: &&str| text_of(line) == Some(&expected);
-    let line = loop {
-        if let Some(line) = written().lines().find(named) {
-            break line.to_owned();
+fn the_log_names_the_users_file_ahead_of_any_route() {
+    for (content, said) in [
+        (None, "is absent and leaves memory on"),
+        (Some(OFF), "was read whole and turns memory off"),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        let config_home = tempfile::tempdir().unwrap();
+        let file = config_home.path().join("eidnara/eidnara.jsonc");
+        if let Some(content) = content {
+            std::fs::create_dir(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, content).unwrap();
         }
-        assert!(Instant::now() < deadline, "{expected}: {}", written());
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    let time = line.split(' ').next().unwrap();
-    assert!((&*began..=&*clock()).contains(&time), "{began}: {line}");
-    daemon.shutdown();
+        let log = tempfile::NamedTempFile::new().unwrap();
+        let began = clock();
+        let daemon = Launch::at(state.path().to_path_buf())
+            .config_home(config_home.path())
+            .env("TZ", "Asia/Tokyo")
+            .stderr(log.reopen().unwrap().into())
+            .start();
+        let expected = format!(
+            "daemon: the user's configuration file {} {said}",
+            file.display()
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let written = || std::fs::read_to_string(log.path()).unwrap();
+        let named = |line: &&str| text_of(line) == Some(&expected);
+        let line = loop {
+            if let Some(line) = written().lines().find(named) {
+                break line.to_owned();
+            }
+            assert!(Instant::now() < deadline, "{expected}: {}", written());
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let time = line.split(' ').next().unwrap();
+        assert!((&*began..=&*clock()).contains(&time), "{began}: {line}");
+        daemon.shutdown();
+    }
 }
