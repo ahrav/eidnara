@@ -3444,8 +3444,11 @@ block's rule for a fact id, or `Changed (<effect>)` for a record without a
 string `memory`; a `changed_by` without one of the two effects and a string
 `session` and `message` renders no line. Both search routes build a result
 from the fact's row as `explicit_search` serves it, so they render one
-class and state for a fact, and neither route selects facts by class or by
-approval. Only a later statement of the user whose
+class and state for a fact, and neither route selects facts by class. Which of
+the matching facts a result holds, and in what order, is each route's own: the
+plugins' own scan can leave out a fact that serves with a label for one that
+serves with no label, and the daemon's route returns no fact marked stale. Only
+a later statement of the user whose
 `lifetime` is `lasting`, `unsettled`, or absent
 can settle a contest: a user statement that replaces the contested fact ends it
 once the Kernel accepts its statement record and the admission that rests on
