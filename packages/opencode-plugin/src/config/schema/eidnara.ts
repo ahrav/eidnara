@@ -507,6 +507,7 @@ export const EidnaraConfigSchema = z
             ),
         protected_tags: z
             .number()
+            .int()
             .min(1)
             .max(100)
             .optional()
@@ -515,6 +516,7 @@ export const EidnaraConfigSchema = z
             ),
         clear_reasoning_age: z
             .number()
+            .int()
             .min(10)
             .default(50)
             .describe("Clear reasoning/thinking blocks older than N tags (default: 50)"),
@@ -893,6 +895,7 @@ export const EidnaraConfigSchema = z
                             ),
                         min_prompt_chars: z
                             .number()
+                            .int()
                             .min(5)
                             .max(500)
                             .default(20)
