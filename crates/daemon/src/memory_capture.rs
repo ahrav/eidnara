@@ -20945,7 +20945,8 @@ mod tests {
         );
         let lines: Vec<&str> = logged
             .lines()
-            .filter(|line| line.starts_with("daemon:"))
+            .filter_map(|line| line.split_once("Z daemon:"))
+            .map(|(_, text)| text)
             .collect();
         assert_eq!(lines.len(), 1, "{logged}");
         let digits: String = lines[0].chars().filter(char::is_ascii_digit).collect();

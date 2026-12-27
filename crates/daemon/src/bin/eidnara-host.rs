@@ -3478,7 +3478,7 @@ fn real_main() -> i32 {
         Command::Serve => match serve::run() {
             Ok(()) => 0,
             Err(message) => {
-                errln!("eidnara-host serve: {message}");
+                serve::log_line(&message);
                 1
             }
         },

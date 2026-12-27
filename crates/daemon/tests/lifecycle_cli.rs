@@ -1226,7 +1226,8 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
     let log = coordination_dir(&janitor.root).join("eidnara.log");
     let retired = || {
         let log = std::fs::read_to_string(&log).expect("the daemon's log");
-        log.lines().filter(|line| *line == STALL_LINE).count()
+        let texts = log.lines().filter_map(support::log_time::text_of);
+        texts.filter(|text| *text == STALL_LINE).count()
     };
     assert_eq!(retired(), 0, "the peer stands until the stop");
 
@@ -2128,9 +2129,10 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
             .expect("daemon log");
         let version = pi["version"].as_str().expect("Pi release");
         let runs = format!(
-            "pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}\n"
+            "eidnara-host serve: pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}"
         );
-        assert_eq!(log.matches(&runs).count(), 1, "{log}");
+        let texts = log.lines().filter_map(support::log_time::text_of);
+        assert_eq!(texts.filter(|text| *text == runs).count(), 1, "{log}");
 
         let restarted = run_with_envelope(
             &data,
@@ -3053,7 +3055,7 @@ fn serve_logs_why_it_refuses_an_unqualified_ready_snapshot() {
         let served = run_with_envelope(&data, &["serve"], Some(&envelope));
         assert_eq!(served.code, 1, "{}", served.stderr);
         assert_eq!(
-            served.stderr,
+            support::log_time::texts_of(&served.stderr),
             format!(
                 "eidnara-host serve: ready {harness} harness closure refused: descriptor_invalid\n\
                  eidnara-host serve: ready harness closure failed revalidation\n"
@@ -3827,6 +3829,23 @@ fn a_look_that_stalls_withholds_no_refusal() {
     assert_eq!(tree_snapshot(&marked), before);
 }
 
+/// A pipe that holds as much as it takes, whose writer waits for room again.
+#[cfg(target_os = "linux")]
+fn full_pipe() -> (std::io::PipeReader, std::io::PipeWriter) {
+    use rustix::fs::{OFlags, fcntl_setfl};
+
+    let (reader, mut writer) = std::io::pipe().expect("a pipe");
+    fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
+    let refused = loop {
+        if let Err(error) = writer.write(&[b'.'; 4096]) {
+            break error;
+        }
+    };
+    assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
+    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
+    (reader, writer)
+}
+
 /// A standard error that is full and that nobody reads costs a command that answers an instance error, or a probe's
 /// `wedged`, neither its result nor its exit. `stop` writes both lines with the lifecycle lock held, so a command that
 /// waited for the reader
@@ -3836,8 +3855,6 @@ fn a_look_that_stalls_withholds_no_refusal() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
-    use rustix::fs::{OFlags, fcntl_setfl};
-
     let root = tempfile::tempdir().expect("root");
     let data = root.path().join("data");
     std::fs::create_dir(&data).expect("data root");
@@ -3857,15 +3874,7 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     let wedged = run(&fenced, &["stop"]);
     assert_result(&wedged.json(), "stop", false, "wedged", "wedged");
 
-    let (_unread, mut writer) = std::io::pipe().expect("a pipe");
-    fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
-    let refused = loop {
-        if let Err(error) = writer.write(&[b'.'; 4096]) {
-            break error;
-        }
-    };
-    assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
-    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
+    let (_unread, writer) = full_pipe();
     let ends = |data: &Path, args: &[&str], read: &CliOutput| {
         let began = Instant::now();
         let mut child = host_command(data, args)
@@ -3939,6 +3948,52 @@ fn serve(root: &Path, digest: &str) -> CliOutput {
     run_with_envelope(root, &["serve"], Some(&envelope))
 }
 
+/// `serve` writes its own lines itself, on the thread that ends the process: while nobody reads a full standard error
+/// it waits there, and both lines arrive once the pipe is read. A line that is handed to the log's writer thread is
+/// lost here, since the process ends while that thread waits for room.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn serve_writes_its_lines_itself_and_waits_for_a_reader_of_a_full_standard_error() {
+    use std::io::Read as _;
+
+    let root = tempfile::tempdir().expect("root");
+    let too_long = data_root_of(root.path(), 85);
+    let (mut reader, writer) = full_pipe();
+    let envelope = serde_json::json!({
+        "schema": 3,
+        "data_dir": too_long,
+        "payload_manifest_digest": "a".repeat(64),
+    });
+    let mut child = host_command(&too_long, &["serve"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(writer)
+        .spawn()
+        .expect("eidnara-host spawns");
+    let envelope = serde_json::to_vec(&envelope).expect("launcher envelope serializes");
+    let mut input = child.stdin.take().expect("launcher stdin");
+    input
+        .write_all(&envelope)
+        .expect("launcher envelope writes");
+    drop(input);
+    // A `serve` that hands its lines over ends within this time; one that writes them itself waits past any time.
+    std::thread::sleep(Duration::from_secs(2));
+    let mut written = String::new();
+    reader
+        .read_to_string(&mut written)
+        .expect("standard error reads to its end");
+    let written = written.trim_start_matches('.');
+    let status = child.wait().expect("serve ends");
+    assert_eq!(status.code(), Some(1), "{written}");
+    let cause = format!(
+        "data directory {too_long:?} is 85 bytes long; the daemon's setup socket allows at most 84 bytes\n"
+    );
+    assert_eq!(
+        support::log_time::texts_of(written),
+        format!("eidnara-host serve: {cause}eidnara-host serve: generation store probe failed\n")
+    );
+}
+
 /// The daemon binds its setup socket at `<data root>/eidnara/run/setup.sock`, 23 bytes past the data root, and a Unix
 /// socket address holds a path of at most 107 bytes: 84 bytes are the most a data root may take. Under one of 85 every
 /// command that resolves the root says so at once and leaves nothing behind. The daemon of the next test runs at 84.
@@ -4001,7 +4056,7 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
     let served = serve(&too_long, &"a".repeat(64));
     assert_eq!(served.code, 1);
     assert_eq!(
-        served.stderr,
+        support::log_time::texts_of(&served.stderr),
         format!("eidnara-host serve: {cause}eidnara-host serve: generation store probe failed\n")
     );
     let statement = support::gateway_process::put("ws-long", "name", "summary");
@@ -4122,7 +4177,7 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     let second = serve(&data, &digest);
     assert_eq!(second.code, 1);
     assert_eq!(
-        second.stderr,
+        support::log_time::texts_of(&second.stderr),
         "eidnara-host serve: instance startup failed: another eidnara-host instance holds the lock\n\
          eidnara-host serve: host runtime exited with an error\n"
     );
@@ -4168,8 +4223,13 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
         .expect("an occupant of the socket's name");
     let third = serve(&data, &digest);
     assert_eq!(third.code, 1);
+    // The daemon initialized ahead of the refused bind, so its own line on the user's file can stand among these.
+    let told: String = support::log_time::texts_of(&third.stderr)
+        .split_inclusive('\n')
+        .filter(|text| !text.starts_with("daemon: the user's configuration file "))
+        .collect();
     assert_eq!(
-        third.stderr,
+        told,
         "eidnara-host serve: host I/O failure: refusing insecure setup socket occupant\n\
          eidnara-host serve: host runtime exited with an error\n"
     );
@@ -5244,7 +5304,8 @@ fn a_serve_with_nothing_on_its_standard_input_names_the_command_to_run() {
     let root = tempfile::tempdir().expect("root");
     let typed = run(root.path(), &["serve"]);
     assert_eq!((typed.code, typed.stdout.as_str()), (1, ""));
-    let lines: Vec<&str> = typed.stderr.lines().collect();
+    let texts = support::log_time::texts_of(&typed.stderr);
+    let lines: Vec<&str> = texts.lines().collect();
     let [failed, hint] = lines[..] else {
         panic!("{}", typed.stderr);
     };
@@ -6135,14 +6196,16 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
 }
 
 /// `serve` ends at a temporary directory of SQLite's that it cannot secure. Its envelope names a harness that `serve`
-/// refuses further on, so a `serve` that passed over the directory would end with that refusal's words.
+/// refuses further on, so a `serve` that passed over the directory would end with that refusal's words. The data root's
+/// name holds a line feed and an escape character, which stand escaped in the line that names the directory, so the
+/// line stays one.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
     use host_runtime::generation::{CurrentProfile, GenerationStore};
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
-    let data = root.path().join("data");
+    let data = root.path().join("da\n\u{1b}ta");
     let payload = root.path().join("payload");
     write_payload(&payload);
     let mut janitor = DaemonJanitor {
@@ -6173,12 +6236,14 @@ fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
     let served = run_with_envelope(&data, &["serve"], Some(&envelope));
     assert_eq!(served.code, 1, "{}", served.stderr);
     assert_eq!(
-        served.stderr,
+        support::log_time::texts_of(&served.stderr),
         format!(
             "eidnara-host serve: SQLite temporary directory could not be secured: refusing insecure \
              runtime directory was writable by other principals at {}: wrong type, owner, mode, or link count\n\
              eidnara-host serve: SQLite temporary directory is unavailable\n",
-            directory.display()
+            (directory.display().to_string())
+                .replace('\n', "\\n")
+                .replace('\u{1b}', "\\u{1b}")
         )
     );
     let mode = std::fs::symlink_metadata(&directory)

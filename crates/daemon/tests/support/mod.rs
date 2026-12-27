@@ -26,6 +26,7 @@ pub mod held_calls;
 pub mod host_ingest;
 pub mod in_process_host;
 pub mod kernel_daemon;
+pub mod log_time;
 pub mod memory_reviewer_corpus;
 pub mod memory_reviewer_forms;
 #[cfg(unix)]

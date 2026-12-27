@@ -14,6 +14,8 @@ mod support;
 mod captured;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
+#[path = "portable_gateway/config_log.rs"]
+mod config_log;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
 #[path = "portable_gateway/draws.rs"]
@@ -128,9 +130,23 @@ impl Daemon {
 
     /// [`Daemon::start`] over the data root `state`, which may hold what an earlier daemon left.
     async fn start_over(state: tempfile::TempDir) -> Self {
+        Self::start_with(state, None).await
+    }
+
+    /// [`Daemon::start`] with `user_file` as the user's `eidnara.jsonc`, or with none.
+    async fn start_beside(user_file: Option<&str>) -> Self {
+        Self::start_with(tempfile::tempdir().expect("state root"), user_file).await
+    }
+
+    async fn start_with(state: tempfile::TempDir, user_file: Option<&str>) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
+        if let Some(content) = user_file {
+            let tier = scratch.path().join("config-home/eidnara");
+            std::fs::create_dir(&tier).expect("the user file's directory");
+            std::fs::write(tier.join("eidnara.jsonc"), content).expect("the user's file");
+        }
         let (fixture, client) = open_stores(state.path(), scratch.path()).await;
         Self {
             fixture,
@@ -749,8 +765,9 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
 /// The warning of a refused config file names it by its project-relative path, behind mapped Binds and behind a plugin's route.
 /// The routes' project has a fault position of its own, so its lines do not stand in for the Binds'.
 /// Every project is loaded twice, by two Binds or by a route of each plugin harness, and a load writes its three lines once.
-/// Every line of the daemon's standard error is one of those eighteen or the memory reviewer's fixed line of a daemon with
-/// no activation record, and its standard output is the readiness line alone.
+/// Every line of the daemon's standard error is one of those eighteen, the line that names the absent user's file, or the
+/// memory reviewer's fixed line of a daemon with no activation record, each behind its time, and its standard output is
+/// the readiness line alone.
 #[tokio::test]
 async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     let daemon = Daemon::start().await;
@@ -784,6 +801,10 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
             gateway.close().await;
         }
     }
+    let absent = format!(
+        "daemon: the user's configuration file {} is absent and leaves memory on",
+        memory_off::user_tier(&daemon, &sent).display()
+    );
     let Daemon {
         fixture, client, ..
     } = daemon;
@@ -794,7 +815,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     }
     // The fixture's start read the first line of standard output as its readiness line, so one line is that line alone.
     assert_eq!(output.stdout.lines().count(), 1, "{}", output.stdout);
-    let log = output.stderr;
+    let log = support::log_time::texts_of(&output.stderr);
     // The memory reviewer's first pass writes this line at a moment of its own, so it is read by its whole text and holds no place in the order.
     let written: Vec<&str> = log
         .lines()
@@ -803,16 +824,16 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         })
         .collect();
     let expected: Vec<String> = [
-        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); ignoring it",
-        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); ignoring it",
-        "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); ignoring it",
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
+        "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
     ]
     .iter()
     .flat_map(|refused| [refused; 2])
     .flat_map(|refused| {
-        let file = if refused.contains(".jsonc") { "eidnara.jsonc" } else { "eidnara.json" };
+        let file = if refused.contains(".jsonc") { ".eidnara/eidnara.jsonc" } else { ".eidnara/eidnara.json" };
         [
-            format!("daemon: config warning: the project tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"),
+            format!("daemon: config warning: the project tier ({file} of the bound project) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"),
             format!("daemon: config warning: {refused}"),
             format!(
                 "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
@@ -820,7 +841,8 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         ]
     })
     .collect();
-    assert_eq!(written, expected, "{log}");
+    assert_eq!(written[0], absent, "{log}");
+    assert_eq!(written[1..], expected, "{log}");
 }
 
 /// The unmapped root lies under the process file system, which holds only the names the kernel gives it: where

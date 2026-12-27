@@ -1540,7 +1540,7 @@ fn harness_backend(
             Ok(backend) => Ok(backend),
             // A snapshot the launcher marked `Ready` that no longer validates here is a startup failure: publishing would advertise a harness the daemon cannot execute while the committed selection records it as ready. Only an explicitly `Unavailable` or absent snapshot leaves the harness to a later join.
             Err(reason) if matches!(snapshot, Some(HarnessSnapshot::Ready { .. })) => {
-                log_cause(&format_args!(
+                log_line(&format_args!(
                     "ready {} harness closure refused: {reason}",
                     harness.as_str()
                 ));
@@ -1655,10 +1655,9 @@ fn open_snapshot(
             let ClosureManifest {
                 package, version, ..
             } = closure.manifest();
-            let _ = writeln!(
-                std::io::stderr(),
-                "eidnara-host serve: {harness} model calls run on {package} {version}, closure {manifest_sha256}"
-            );
+            log_line(&format_args!(
+                "{harness} model calls run on {package} {version}, closure {manifest_sha256}"
+            ));
             Ok(Arc::new(closure))
         }
     }
@@ -1846,9 +1845,10 @@ fn local_embeddings_from_manifest(
     })
 }
 
-/// Writes the cause of a stable error on standard error, the daemon's log.
-fn log_cause(error: &impl std::fmt::Display) {
-    let _ = writeln!(std::io::stderr(), "eidnara-host serve: {error}");
+/// Writes one line of `serve` on standard error, the daemon's log, behind its time.
+pub fn log_line(text: &impl std::fmt::Display) {
+    let line = format!("eidnara-host serve: {text}");
+    errln!("{}", host_runtime::dated_line(&line));
 }
 
 /// Revalidates startup state and runs the fixed host profile until shutdown.
@@ -1859,7 +1859,7 @@ pub fn run() -> Result<(), &'static str> {
     daemon::process_memory::limit_c_heap_arenas();
     daemon::descriptor_table::reserve();
     let envelope = read_envelope()
-        .inspect_err(log_cause)
+        .inspect_err(log_line)
         .map_err(|_| "start hands it that envelope; run: eidnara-host start")?;
     let root = envelope.data_dir.clone();
 
@@ -1868,7 +1868,7 @@ pub fn run() -> Result<(), &'static str> {
     // The embedding lane loads its staged files at most once, when something first needs it, and holds them to
     // their recorded digests then; the AWS credential helper runs the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
-        .inspect_err(log_cause)
+        .inspect_err(log_line)
         .map_err(|_| "generation store probe failed")?
         .ok_or("generation store is missing")?;
     let generation = store
@@ -1880,7 +1880,7 @@ pub fn run() -> Result<(), &'static str> {
         .join(host_runtime::CONNECTION_FILE_NAME);
     let init = storage_init(&root)?;
     daemon::name_sqlite_temporary_directory(&root)
-        .inspect_err(log_cause)
+        .inspect_err(log_line)
         .map_err(|_| "SQLite temporary directory is unavailable")?;
 
     let mut network = envelope.network.clone();
@@ -1989,7 +1989,7 @@ pub fn run() -> Result<(), &'static str> {
     // table here as well, with the runtime's threads still to start; one that stands finds the table grown.
     daemon::descriptor_table::reserve();
     if open_files.falls_short() {
-        log_cause(&open_files);
+        log_line(&open_files);
     }
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -2019,7 +2019,7 @@ pub fn run() -> Result<(), &'static str> {
         let result = host_runtime::run(composite, config, shutdown.clone()).await;
         signal_task.abort();
         let _ = signal_task.await;
-        let result = result.inspect_err(log_cause);
+        let result = result.inspect_err(log_line);
         result.map_err(|_| "host runtime exited with an error")
     })
 }
