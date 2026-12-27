@@ -4510,6 +4510,192 @@ describe("bounded transform ownership", () => {
     });
 });
 
+describe("a text that another plugin puts into the first prompt", () => {
+    const SKILLS = "Look for a skill ahead of each task.";
+    const countIn = (value: unknown): number => JSON.stringify(value).split(SKILLS).length - 1;
+    const m0 = (sessionId: string): MessageLike => ({
+        info: { role: "user", sessionID: sessionId },
+        parts: [{ type: "text", text: "folded history", synthetic: true }],
+    });
+    type Row = MessageLike & { parts: { id: string; type: string; text: string }[] };
+
+    /** The array of one request: OpenCode's `count` messages, and in the first one a copy of its part as Superpowers makes it. */
+    function given(sessionId: string, count: number, isBehind = false): Row[] {
+        const messages = rowMessages(sessionId, rawRows(count)) as Row[];
+        for (const { info, parts } of messages)
+            for (const part of parts) part.id = `part-of-${info.id}`;
+        const parts = messages[0]?.parts ?? [];
+        const copy = { ...(parts[0] as Row["parts"][number]), type: "text", text: SKILLS };
+        if (isBehind) parts.push(copy);
+        else parts.unshift(copy);
+        return messages;
+    }
+
+    /** OpenCode's database with the first prompt as the user wrote it. */
+    function storeFirstPrompt(sessionId: string): void {
+        installAvailabilityDb(sessionId);
+        const stored = new Database(
+            join(process.env.XDG_DATA_HOME ?? "", "opencode", "opencode.db"),
+        );
+        stored.exec(
+            "CREATE TABLE IF NOT EXISTS part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)",
+        );
+        stored
+            .prepare("INSERT OR REPLACE INTO message VALUES ('m-1', ?, 1, 1, ?)")
+            .run(sessionId, JSON.stringify({ role: "user" }));
+        stored
+            .prepare("INSERT INTO part VALUES ('part-of-m-1', 'm-1', ?, 1, 1, ?)")
+            .run(sessionId, JSON.stringify({ type: "text", text: "message m-1" }));
+        stored.close();
+    }
+
+    it("reaches the model once in each request, and neither the daemon nor what it keeps", async () => {
+        const sessionId = `rust-added-text-${Date.now()}`;
+        installRawRows(sessionId, rawRows(8));
+        storeFirstPrompt(sessionId);
+        const boundary = { mid: "m-3", sequence: 1 };
+        const keep = (source: string, start: number, count: number) => ({
+            op: "keep",
+            source,
+            start,
+            count,
+        });
+        const { client, bodies } = recordingClient((request, index) => {
+            const { length } = request.native_messages as unknown[];
+            const answer = recipeResponse(request, []);
+            if (index === 0) return { ...answer, operations: [keep("input", 0, length)] };
+            if (index === 1)
+                return {
+                    ...answer,
+                    boundary,
+                    operations: [
+                        { op: "insert", values: [m0(sessionId)] },
+                        keep("input", 3, length - 3),
+                    ],
+                };
+            if (index > 2) throw new Error("request deadline expired after a possible send");
+            const { previous_output_revision } = request;
+            // The front of the last output is taken as it was: nothing that goes out has changed it.
+            return {
+                ...answer,
+                boundary,
+                previous_output_revision,
+                operations: [keep("previous", 0, 1), keep("input", 1, length - 1)],
+            };
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (count: number) => {
+            const messages = given(sessionId, count);
+            const output = { messages: [...messages] as unknown[] };
+            const outcome = await transform.run(sessionId, output);
+            return { messages, sent: output.messages as Row[], outcome };
+        };
+
+        const whole = await send(4);
+        expect(whole.sent).toEqual(whole.messages);
+        expect(whole.sent[0]).toBe(whole.messages[0] as Row);
+
+        for (const count of [5, 6, 7]) {
+            const { messages, sent, outcome } = await send(count);
+            const [copy] = messages[0]?.parts ?? [];
+            // The daemon gives no usable answer to the last one, so the output before it goes out again.
+            expect(outcome?.kind).toBe(count === 7 ? "declined" : "applied");
+            const front = m0(sessionId);
+            expect(sent).toEqual([
+                { ...front, parts: [copy, ...front.parts] },
+                ...messages.slice(3),
+            ] as never);
+            expect(countIn(sent)).toBe(1);
+            // The bytes and the place that OpenCode sends without Eidnara: the first part of the first message.
+            expect(sent[0]?.parts[0]).toBe(copy as Row["parts"][number]);
+        }
+        expect(bodies).toHaveLength(4);
+        expect(bodies.map((body) => countIn(body))).toEqual([0, 0, 0, 0]);
+        expect(typeof bodies[2]?.previous_output_revision).toBe("string");
+    });
+
+    it("stays in its message where the pass gives nothing", async () => {
+        const sessionId = `rust-added-text-declined-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const { client } = recordingClient(() => {
+            throw new Error("the daemon is away");
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const messages = given(sessionId, 3);
+        const output = { messages: [...messages] as unknown[] };
+        expect((await transform.run(sessionId, output))?.kind).toBe("declined");
+        expect(output.messages).toEqual(messages);
+        expect(output.messages[0]).toBe(messages[0] as Row);
+    });
+
+    it("is left in the prompt for the daemon as well where OpenCode's database does not tell whose it is", async () => {
+        const sessionId = `rust-added-text-untold-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        process.env.XDG_DATA_HOME = join(tmpdir(), "no-opencode-here");
+        const { client, bodies } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [{ op: "keep", source: "input", start: 0, count: 3 }],
+        }));
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const messages = given(sessionId, 3);
+        const output = { messages: [...messages] as unknown[] };
+        await transform.run(sessionId, output);
+        expect(countIn(bodies[0])).toBe(1);
+        expect(output.messages).toEqual(messages);
+    });
+
+    it("holds up no later prompt where the first one or OpenCode's database cannot be read", async () => {
+        const sessionId = `rust-added-text-unread-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        // A database without the table of the parts: each look into that fails.
+        installAvailabilityDb(sessionId);
+        const { client, bodies } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [{ op: "keep", source: "input", start: 0, count: 3 }],
+        }));
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (messages: Row[]) => {
+            const output = { messages: [...messages] as unknown[] };
+            const outcome = await transform.run(sessionId, output);
+            for (const [index, message] of messages.entries())
+                expect(output.messages[index]).toBe(message);
+            return outcome?.kind;
+        };
+        let ran = 0;
+        const computed = given(sessionId, 3);
+        Object.defineProperty(computed[0]?.parts[0] ?? {}, "id", {
+            enumerable: true,
+            configurable: true,
+            get: () => {
+                ran += 1;
+                return "part-of-m-1";
+            },
+        });
+        expect(await send(computed)).toBe("declined");
+        expect({ ran, asked: bodies.length }).toEqual({ ran: 0, asked: 0 });
+        expect(await send(given(sessionId, 3))).toBe("applied");
+        expect(await send(given(sessionId, 3))).toBe("applied");
+        expect(bodies.map((body) => countIn(body))).toEqual([1, 1]);
+    });
+
+    it("is told from the user's own by what OpenCode has stored, wherever it stands", async () => {
+        const sessionId = `rust-added-text-stored-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const { client, bodies } = recordingClient((request) =>
+            recipeResponse(request, [m0(sessionId)]),
+        );
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const output = { messages: given(sessionId, 3, true) as unknown[] };
+        await transform.run(sessionId, output);
+        expect(countIn(bodies[0])).toBe(0);
+        expect(JSON.stringify(bodies[0])).toContain("message m-1");
+        expect(countIn(output.messages)).toBe(1);
+        expect(JSON.stringify(output.messages)).not.toContain("message m-1");
+    });
+});
+
 describe("fail-open after an applied pass", () => {
     const folded = (sessionId: string): MessageLike => ({
         info: { id: "fold-1", role: "user", sessionID: sessionId },

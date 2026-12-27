@@ -18,6 +18,7 @@ import {
     promptSurfaceWireFields,
 } from "../../shared/prompt-surface-runtime";
 import type { WindowGeometryResult } from "../../shared/window-geometry";
+import { findAddedParts, handOn, takeOut } from "./added-parts";
 import {
     resolveEidnaraReduceAvailability,
     resolveTodowriteAvailability,
@@ -35,8 +36,13 @@ import {
     resolveTrustedContextLimit,
 } from "./event-resolvers";
 import { encodeOpenCodeMessagesToCk } from "./module-wire";
-import { findLastAssistantModelFromOpenCodeDb, isMidTurn } from "./read-session-db";
-import { isRawCompactionSummaryInfo } from "./read-session-raw";
+import {
+    findLastAssistantModelFromOpenCodeDb,
+    isMidTurn,
+    refreshOpenCodeDbPresence,
+    withReadOnlySessionDb,
+} from "./read-session-db";
+import { isRawCompactionSummaryInfo, readStoredPartFromDb } from "./read-session-raw";
 import { isLengthRefusal } from "./refusals";
 import type { SummaryWait } from "./request-ahead";
 import {
@@ -123,6 +129,19 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     isInternalChildSession?: (sessionId: string) => boolean;
     /** Aborted when this OpenCode instance is disposed, ahead of the transport. */
     lifetime?: AbortSignal;
+}
+
+/** The data of a part as OpenCode has stored it, `undefined` where its database does not say. */
+function storedPart(sessionId: string, messageId: string, partId: string): unknown {
+    try {
+        if (!refreshOpenCodeDbPresence()) return undefined;
+        return withReadOnlySessionDb((db) =>
+            readStoredPartFromDb(db, sessionId, messageId, partId),
+        );
+    } catch (error) {
+        sessionLog.debug(sessionId, "a stored part of the first prompt cannot be read:", error);
+        return undefined;
+    }
 }
 
 function nonEmptyString(value: unknown): string | undefined {
@@ -1029,6 +1048,10 @@ export function createRustModeTransform(
                 // A newer prompt has the place now, and nobody needs this one any more.
                 if (running.get(sessionId) !== pass) return undefined;
             }
+            // Looked for while the array is as OpenCode gave it and the pass holds nothing that a failure could leave.
+            const added = findAddedParts(target, (messageId, partId) =>
+                storedPart(sessionId, messageId, partId),
+            );
             const admission = captureAdmission.admit(sessionId);
             if ("declined" in admission) {
                 // Global count exhaustion is a saturation signal; a same-session supersession is routine.
@@ -1051,11 +1074,19 @@ export function createRustModeTransform(
                 return undefined;
             }
             running.set(sessionId, pass);
-            const outcome = await client.run(
-                sessionId,
-                lease,
-                passSource(sessionId, output, target, summarizes, turn.signal, lease),
-            );
+            // The pass reads what OpenCode has stored. What another plugin put beside that goes out behind it,
+            // however the pass ends.
+            let outcome: TransformPassOutcome;
+            try {
+                if (added) takeOut(target, added);
+                outcome = await client.run(
+                    sessionId,
+                    lease,
+                    passSource(sessionId, output, target, summarizes, turn.signal, lease),
+                );
+            } finally {
+                if (added) handOn(target, added);
+            }
             const isOwn = outcome.kind === "declined" && !outcome.isWithoutHistory;
             if (isOwn && !summarizes && !turn.signal.aborted) deps.onHistory?.(sessionId);
             return outcome;

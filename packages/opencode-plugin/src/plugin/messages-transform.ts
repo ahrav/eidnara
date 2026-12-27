@@ -21,7 +21,8 @@ function logRootDecline(rejection: ReferenceableRejection, stage: string): void 
 
 /**
  * The hook publishes its result by replacing entries of `output.messages` in one synchronous
- * all-or-none step, never by editing a message's `info` or `parts` in place.
+ * all-or-none step, never by editing a message's `info` or `parts` in place. For the time of a pass a copy of the
+ * user's first message stands in its place where another plugin has added parts to it (`added-parts.ts`).
  */
 type EidnaraTransformHooks = {
     "experimental.chat.messages.transform"?: (
