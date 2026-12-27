@@ -27,7 +27,7 @@ import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
-import { describePastedText } from "../lib/pasted-text";
+import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
 import {
     getEidnaraLogPath,
     getPiAgentDir,
@@ -51,6 +51,7 @@ import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import { waitingExtractionWarning } from "../lib/waiting-extraction";
 import {
+    buildSuffix,
     type DaemonStorageCheck,
     type DaemonStorageObservation,
     harnessStorageCheck,
@@ -294,11 +295,8 @@ async function runHealthChecks(options: {
         }
     }
 
-    if (standaloneVersion(self) !== null) {
-        add(results, "info", `Eidnara for Pi CLI v${self}`);
-    } else {
-        add(results, "info", "Eidnara for Pi CLI version unknown");
-    }
+    const release = standaloneVersion(self) !== null ? `v${self}` : "version unknown";
+    add(results, "info", `Eidnara for Pi CLI ${release}${buildSuffix()}`);
 
     let packages: unknown[] = [];
     if (!hasPiAgentDir()) {
@@ -387,6 +385,8 @@ async function runHealthChecks(options: {
                     : `is invalid JSONC: ${new ConfigParseError(path, text, error).message}`;
             add(results, "fail", `${label} ${fileName} ${reason}`);
         }
+        const off = describeSwitchesOff(path, label);
+        if (off !== undefined) add(results, "info", off);
     }
 
     let loadedConfig: ReturnType<typeof loadPiConfigDetailed> | undefined;
