@@ -355,6 +355,22 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
     };
 }
 
+/** Which of `ids` a `kernel.chain` answer says are marked stale (host wire protocol, section 7.12). An answer that leaves one of them `unresolved` does not say it of all, so it is refused. */
+export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ stale: string[] }> {
+    const { state, payload } = parseKernelResponse(raw);
+    if (state.kind !== "available") return { state, payload: null };
+    const chains = payload.chains;
+    if (!Array.isArray(chains) || chains.length !== ids.length || !chains.every(isRecord)) {
+        return failed();
+    }
+    if (chains.some((chain) => chain.state === "unresolved")) return failed();
+    // A caution is the chain head's own, so it speaks only for a named id that is the head.
+    const stale = ids.filter(
+        (id, at) => chains[at].head_id === id && chains[at].caution === "outdated",
+    );
+    return { state, payload: { stale } };
+}
+
 function parseDispositionResult(raw: unknown): DispositionResult | null {
     if (!isRecord(raw)) return null;
     if (typeof raw.object_id !== "string" || !oneOf(DISPOSITION_EVENTS, raw.event)) return null;

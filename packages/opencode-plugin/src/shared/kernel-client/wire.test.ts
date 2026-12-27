@@ -6,6 +6,7 @@ import {
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
+    parseStaleMarks,
 } from "./wire";
 
 const UNRECOGNIZED = { kind: "invalid", reason: "unrecognized_state" };
@@ -229,6 +230,44 @@ describe("parseReadResponse", () => {
         const parsed = parseReadResponse(raw);
         expect(parsed.state).toEqual(UNRECOGNIZED);
         expect(parsed.payload).toBeNull();
+    });
+});
+
+describe("parseStaleMarks", () => {
+    test("names the ids whose own head is outdated, and refuses an answer that does not stand beside the ids", () => {
+        const resolved = (head_id: string, caution?: string) => ({
+            state: "resolved",
+            head_id,
+            ...(caution === undefined ? {} : { caution }),
+        });
+        const chains = [
+            resolved("disputed", "disputed"),
+            resolved("stale", "outdated"),
+            resolved("inferred", "inferred"),
+            // The caution is the one of the memory that replaced this one.
+            resolved("successor", "outdated"),
+            resolved("plain"),
+            { state: "absent" },
+        ];
+        const ids = ["disputed", "stale", "inferred", "replaced", "plain", "gone"];
+        const state = { kind: "available" };
+        expect(parseStaleMarks({ state, chains }, ids)).toEqual({
+            state: { kind: "available" },
+            payload: { stale: ["stale"] },
+        });
+        for (const wrong of [
+            undefined,
+            chains.slice(1),
+            [...chains, { state: "absent" }],
+            [...chains.slice(1), null],
+            // The daemon ran out of a bound, and says nothing of this one.
+            [...chains.slice(1), { state: "unresolved" }],
+        ]) {
+            expect(parseStaleMarks({ state, chains: wrong }, ids)).toEqual({
+                state: UNRECOGNIZED,
+                payload: null,
+            });
+        }
     });
 });
 

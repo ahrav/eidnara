@@ -77,7 +77,7 @@ describe("createEidnaraSearchTool", () => {
         );
         expect(textOf(result)).toContain(`id=${OBJECT_A}`);
         expect(textOf(result)).not.toContain(`id=${OBJECT_B}`);
-        expect(tool.transport.methods()).toEqual(["kernel.read"]);
+        expect(tool.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
     });
 
     it("ranks text queries over memory rows served by the fake kernel", async () => {
@@ -99,7 +99,11 @@ describe("createEidnaraSearchTool", () => {
         expect(text).toContain(`id=${OBJECT_A}`);
         expect(text).toContain("category=CONSTRAINTS");
         expect(text).not.toContain(`id=${OBJECT_B}`);
-        expect(tool.transport.methods()).toEqual(["retrieval.query", "kernel.read"]);
+        expect(tool.transport.methods()).toEqual([
+            "retrieval.query",
+            "kernel.read",
+            "kernel.chain",
+        ]);
     });
 
     it("returns hydrated fused-route text by default, without the snapshot scan", async () => {

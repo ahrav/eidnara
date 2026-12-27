@@ -109,6 +109,81 @@ describe("eidnara_search through the fused route", () => {
         expect(Number.isSafeInteger(bodies[0]?.remaining_ms)).toBe(true);
     });
 
+    it("puts the agent's own warning that holds every word ahead of ten rules of the user that hold one, wherever the scan answers", async () => {
+        const words = "redis session caching";
+        for (const [terminal, query] of [
+            ["disabled", words],
+            ["lane_unavailable", words],
+            ["disabled", `${words} `.repeat(6).trim()],
+        ] as const) {
+            const { kernel, run } = harness();
+            kernel.routeReply = () => ({ kind: "terminal", terminal });
+            const warning = id(11);
+            kernel.seedDecision({
+                object_id: warning,
+                decision_kind: "REJECTED_APPROACH",
+                summary: renderAntiMemoryContent({
+                    trigger: "session caching",
+                    rejectedStrategy: "Redis",
+                    rejectionReason: "it creates split ownership",
+                }),
+            });
+            // A capture's rationale names the session it read, so each rule holds that word.
+            for (let index = 1; index <= 10; index += 1) {
+                kernel.seedDecision({
+                    object_id: id(index),
+                    decision_kind: "PROJECT_RULES",
+                    summary: `User stated: Rule ${index}.`,
+                    rationale: JSON.stringify({ source: "memory_capture", session: "s1" }),
+                    source_id: "memory_capture",
+                    labeled: false,
+                });
+            }
+            const found = await run({ query });
+            if (found.status !== "complete") throw new Error(found.text);
+            expect(found.prePack).toHaveLength(10);
+            expect(found.prePack[0]).toMatchObject({ objectId: warning, score: 1 });
+            expect(found.prePack[1]?.score).toBeCloseTo(1 / 3);
+            expect(found.text).not.toContain("marked stale");
+        }
+    });
+
+    it("ranks by the score and says so where the daemon does not tell the stale marks", async () => {
+        const answers: (() => unknown)[] = [
+            () => ({ state: { kind: "unavailable", reason: "store_unavailable" } }),
+            () => ({ state: { kind: "available" }, chains: [] }),
+            () => {
+                throw new Error("no such method");
+            },
+        ];
+        for (const answer of answers) {
+            class TellsNoMarks extends FakeKernelTransport {
+                override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                    return args.method === "kernel.chain" ? answer() : super.call(args);
+                }
+            }
+            const { kernel, run } = harness(new TellsNoMarks(new FakeKernel()));
+            for (const [object, summary, disposition] of [
+                [id(1), "Cut releases on Thursdays.", "stale"],
+                [id(2), "Releases go out on Fridays.", "active"],
+            ] as const) {
+                kernel.seedDecision({
+                    object_id: object,
+                    decision_kind: "PROJECT_RULES",
+                    summary,
+                    labeled: false,
+                    disposition,
+                });
+            }
+            const found = await run({ query: "cut releases" });
+            if (found.status !== "complete") throw new Error(found.text);
+            expect(found.prePack.map(({ objectId }) => objectId)).toEqual([id(1), id(2)]);
+            expect(found.text).toContain(
+                "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
+            );
+        }
+    });
+
     it("can show a stale rule in a long word search while short queries still rank", async () => {
         const { kernel, transport, run } = harness();
         const projectRoot = resolveProjectRootDirectory(ctx.directory);
@@ -162,7 +237,7 @@ describe("eidnara_search through the fused route", () => {
         expect(staleLine).toContain("match=lexical");
         expect(long.text).not.toContain("legacy snapshot");
         expect(long.text).not.toContain("ask again with fewer words");
-        expect(methods(transport).slice(beforeLong)).toEqual(["kernel.read"]);
+        expect(methods(transport).slice(beforeLong)).toEqual(["kernel.read", "kernel.chain"]);
     });
 
     it("renders the survivors of a ranking whose filtered entries left position gaps", async () => {
@@ -343,7 +418,7 @@ describe("eidnara_search through the fused route", () => {
                 "Memory: the fused search route is unavailable (no_family); results come from the legacy snapshot scan.",
             );
             expect(execution.text).toContain(`id=${id(1)}`);
-            expect(methods(transport)).toEqual(["retrieval.query", "kernel.read"]);
+            expect(methods(transport)).toEqual(["retrieval.query", "kernel.read", "kernel.chain"]);
         }
         const refusals: unknown[] = [
             { kind: "terminal", terminal: "unauthorized" },

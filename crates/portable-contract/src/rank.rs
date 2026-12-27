@@ -36,7 +36,7 @@ pub struct RankEntry<'a> {
 /// where this function keeps a word whole, the reverse. The comparison holds while both runtimes use the same
 /// version of Unicode's tables for lowering and for the two classes. [`rank`] differs from the plugins' search in
 /// four more places, which its documentation names: the tie of ids, a query of object ids, the count of terms and
-/// labeled rows.
+/// rows marked stale.
 #[must_use]
 pub fn query_terms(query: &str) -> Vec<String> {
     let mut terms: Vec<String> = Vec::new();
@@ -73,8 +73,8 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// commit's digits split at the `@`, where a commit of one digit is too short to be a term, and answers an entry
 /// only where its text holds one of them. The contract's way from a key to its record is Read. The
 /// plugins' search keeps the first 16 distinct words of a query, where this function has no such bound. And where it
-/// ranks, it puts every matching row that the daemon serves without a label ahead of every labeled one, however many
-/// terms each holds; this function knows no label and orders by terms, recency and id alone.
+/// ranks, it puts every matching row that the daemon tells it a person marked stale behind all others, however many
+/// terms each holds; this function knows no mark and orders by terms, recency and id alone.
 ///
 /// A provider leaves an expired memory out of `entries` (see [`expired`](crate::expired)), so that the cut at
 /// `limit` never gives its place away; the positions then index the entries it ranked. One call runs to its end

@@ -7,6 +7,7 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { parseObjectIdQuery } from "./bounds";
+import { executeEidnaraSearch } from "./execute";
 import {
     CONTEST_EXCERPT_BYTES,
     CONTEST_EXCERPT_CHARS,
@@ -819,12 +820,14 @@ function storeLargerThanOnePage(newer: number): { kernel: FakeKernel; target: st
         object_id: target,
         decision_kind: "PROJECT_RULES",
         summary: "The nightly backup job writes database dumps to the cold storage volume.",
+        labeled: false,
     });
     for (let index = 0; index < newer; index += 1) {
         kernel.seedDecision({
             object_id: `mem_${String(index).padStart(32, "0")}`,
             decision_kind: "ARCHITECTURE",
             summary: `Module ${index} reads its settings from the database at startup.`,
+            labeled: false,
         });
     }
     return { kernel, target };
@@ -1487,50 +1490,136 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         ).toEqual([newest, target].sort());
     });
 
-    test("puts an unlabeled row ahead of every labeled one over all pages, which can cost a labeled row its place", async () => {
+    test("puts a memory marked stale behind every other over all pages, and moves no row for another label", async () => {
         const kernel = new FakeKernel();
         const id = (letter: string) => `mem_${letter.repeat(32)}`;
-        // The labeled rows hold every word of the question and are the newest; the live ones hold one word each.
-        for (const [letter, summary, labeled] of [
-            ["a", "The backup runs at night.", false],
-            ["b", "Database access goes through the pool.", false],
-            ["c", "The nightly database backup job copies dumps offsite.", true],
-            ["d", "The nightly database backup job keeps dumps offsite.", true],
+        for (const [letter, summary, labeled, disposition] of [
+            ["a", "The backup runs at night.", false, "active"],
+            ["b", "Database access goes through the pool.", false, "active"],
+            ["c", "The nightly database backup job copies dumps offsite.", true, "active"],
+            ["d", "The nightly database backup job keeps dumps offsite.", false, "disputed"],
+            ["e", "The nightly database backup job mails its log.", false, "stale"],
+            ["f", "The nightly database backup job runs twice.", true, "stale"],
         ] as const)
             kernel.seedDecision({
                 object_id: id(letter),
                 decision_kind: "PROJECT_RULES",
                 summary,
                 labeled,
+                disposition,
             });
         kernel.readRowCap = 1;
+        const query = "nightly database backup job";
         const search = async (limit: number) => {
-            const query = "nightly database backup job";
-            const scan = await scanSnapshotForLexicalSearch({
-                client: clientOver(new FakeKernelTransport(kernel)),
-                surface: "explicit_search",
-                gated: false,
-                query,
-                limit,
-            });
-            if (!scan.ok || scan.truncated) throw new Error("the scan read every page");
-            return searchKernelMemoryRows({ rows: scan.rows, query, limit }) ?? [];
+            const execution = await executeEidnaraSearch(
+                {
+                    kernelClient: () => clientOver(new FakeKernelTransport(kernel)),
+                    resolveProjectPath: () => "git:paged",
+                },
+                { query, limit },
+                { sessionID: "ses-paged", directory: "/tmp/paged" },
+            );
+            if (execution.status !== "complete") throw new Error(execution.text);
+            return execution;
         };
-        const all = await search(4);
-        expect(all.map((hit) => hit.objectId)).toEqual(["b", "a", "d", "c"].map(id));
-        expect(all.map((hit) => hit.score)).toEqual([0.25, 0.25, 1, 1]);
-        // Four rows match. The two that the limit leaves out are the labeled ones, for all their score.
-        expect((await search(2)).map((hit) => hit.objectId)).toEqual(["b", "a"].map(id));
-        expect((await search(3)).map((hit) => hit.objectId)).toEqual(["b", "a", "d"].map(id));
+        const all = await search(6);
+        expect(all.prePack.map(({ objectId, score }) => [objectId, score])).toEqual([
+            [id("d"), 1],
+            [id("c"), 1],
+            [id("b"), 0.25],
+            [id("a"), 0.25],
+            [id("f"), 1],
+            [id("e"), 1],
+        ]);
+        // Rows of a better rank are marked stale here, and they take no place of the next one.
+        for (const [limit, letters] of [
+            [1, ["d"]],
+            [4, ["d", "c", "b", "a"]],
+            [5, ["d", "c", "b", "a", "f"]],
+        ] as const)
+            expect((await search(limit)).prePack.map(({ objectId }) => objectId)).toEqual(
+                letters.map(id),
+            );
 
-        const { text } = packSearchResults("nightly database backup job", all);
         const lineOf = (letter: string) =>
-            text.split("\n").find((line) => line.includes(`id=${id(letter)} `));
+            all.text.split("\n").find((line) => line.includes(`id=${id(letter)} `));
         for (const live of ["a", "b"]) expect(lineOf(live)).not.toContain("labeled");
-        for (const labeled of ["c", "d"])
+        for (const labeled of ["c", "d", "e", "f"])
             expect(lineOf(labeled)).toEndWith(
                 " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
             );
+    });
+
+    test("asks about the best 64 labeled memories at once, also where the answer holds fewer", async () => {
+        const kernel = new FakeKernel();
+        const id = (index: number) => `mem_${String(index).padStart(32, "0")}`;
+        // The newer a memory is, the better its rank. All but the six oldest are marked stale.
+        for (let index = 0; index < 69; index += 1)
+            kernel.seedDecision({
+                object_id: id(index),
+                decision_kind: "PROJECT_RULES",
+                summary: `Backup rule ${index}.`,
+                disposition: index < 6 ? "active" : "stale",
+            });
+        // An unlabeled row was not marked stale when it was read, so it is not asked about.
+        kernel.seedDecision({
+            object_id: id(99),
+            decision_kind: "PROJECT_RULES",
+            summary: "Backup rule of the user.",
+            labeled: false,
+        });
+        kernel.readRowCap = 10;
+        const transport = new FakeKernelTransport(kernel);
+        const execution = await executeEidnaraSearch(
+            {
+                kernelClient: () => clientOver(transport),
+                resolveProjectPath: () => "git:paged",
+            },
+            { query: "backup", limit: 3 },
+            { sessionID: "ses-paged", directory: "/tmp/paged" },
+        );
+        const asked = transport.calls.filter(({ method }) => method === "kernel.chain");
+        // The daemon refuses a body with any other member.
+        expect(asked.map(({ body }) => body)).toEqual([
+            {
+                method: "kernel.chain",
+                session_id: "ses-paged",
+                project_root: "/tmp/paged",
+                ids: Array.from({ length: 64 }, (_, place) => id(68 - place)),
+            },
+        ]);
+        // The question orders rows that are read already, so it waits for less than the scan does.
+        expect(asked[0]?.timeoutMs).toBeLessThanOrEqual(2_000);
+        if (execution.status !== "complete") throw new Error(execution.text);
+        // The one asked about that is not marked stale stands ahead of every stale one. The five behind it are not asked about: a stated limit.
+        expect(execution.prePack.map(({ objectId }) => objectId)).toEqual([id(99), id(5), id(68)]);
+    });
+
+    test("counts a mark that lands on a labeled memory while the scan reads", async () => {
+        const kernel = new FakeKernel();
+        for (const [object_id, summary] of [
+            [OBJECT_A, "The nightly backup."],
+            [OBJECT_B, "The backup."],
+        ] as const)
+            kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary });
+        class MarksBehindTheRead extends FakeKernelTransport {
+            override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                const reply = await super.call(args);
+                if (args.method === "kernel.read")
+                    (kernel.objects.get(OBJECT_A) as { disposition: string }).disposition = "stale";
+                return reply;
+            }
+        }
+        const execution = await executeEidnaraSearch(
+            {
+                kernelClient: () => clientOver(new MarksBehindTheRead(kernel)),
+                resolveProjectPath: () => "git:paged",
+            },
+            { query: "nightly backup" },
+            { sessionID: "ses-paged", directory: "/tmp/paged" },
+        );
+        if (execution.status !== "complete") throw new Error(execution.text);
+        expect(execution.prePack.map(({ objectId }) => objectId)).toEqual([OBJECT_B, OBJECT_A]);
     });
 
     test("says what the label means on a labeled warning too, also where its id was asked for", () => {
@@ -1598,12 +1687,14 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
                 object_id: `mem_${String(index).padStart(32, "0")}`,
                 decision_kind: "PROJECT_RULES",
                 summary: `Session caching uses the embedded store, shard ${index}.`,
+                labeled: false,
             });
         }
         for (let index = 0; index < count; index += 1) {
             kernel.seedDecision({
                 object_id: `mem_${String(index).padStart(32, "a")}`,
                 decision_kind: ANTI_MEMORY_CATEGORY,
+                labeled: false,
                 summary: renderAntiMemoryContent({
                     trigger: "session caching store",
                     rejectedStrategy: `Redis cluster ${index}`,
@@ -1655,6 +1746,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             object_id: memory,
             decision_kind: "PROJECT_RULES",
             summary: "Session caching uses the embedded store.",
+            labeled: false,
         });
         for (const [object_id, expiresAt] of [
             [lasting, undefined],
@@ -1663,6 +1755,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             kernel.seedDecision({
                 object_id,
                 decision_kind: ANTI_MEMORY_CATEGORY,
+                labeled: false,
                 summary: renderAntiMemoryContent({
                     trigger: "session caching store",
                     rejectedStrategy: "Redis",
@@ -1692,6 +1785,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             kernel.seedDecision({
                 object_id,
                 decision_kind: ANTI_MEMORY_CATEGORY,
+                labeled: false,
                 summary: renderAntiMemoryContent({
                     trigger: "session caching store",
                     rejectedStrategy: "Redis",
@@ -1704,6 +1798,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
                 object_id,
                 decision_kind: "PROJECT_RULES",
                 summary: "Session caching uses the embedded store.",
+                labeled: false,
             });
         // Seeded oldest first, so the rank order is: sooner, newerMemory, later, olderMemory.
         const olderMemory = `mem_${"1".repeat(32)}`;
@@ -1741,12 +1836,12 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         expect(afterTheFirstExpiry?.map((hit) => hit.objectId)).toEqual([newerMemory, later]);
     });
 
-    test("keeps a labeled anti-memory behind an unlabeled one that expires during the scan", async () => {
+    test("keeps an unlabeled anti-memory behind a labeled one of a better score that expires during the scan", async () => {
         const kernel = new FakeKernel();
         const [labeled, unlabeled] = [`mem_${"1".repeat(32)}`, `mem_${"2".repeat(32)}`];
         for (const [object_id, trigger, expiresAt] of [
-            [labeled, "session caching store", NOW + 3_600_000],
-            [unlabeled, "session", NOW + 5_000],
+            [labeled, "session caching store", NOW + 5_000],
+            [unlabeled, "session", NOW + 3_600_000],
         ] as const)
             kernel.seedDecision({
                 object_id,
@@ -1774,7 +1869,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             searchKernelMemoryRows({ rows: scan.rows, query, limit: 1, nowMs })?.map(
                 (hit) => hit.objectId,
             );
-        expect(at(NOW)).toEqual([unlabeled]);
-        expect(at(NOW + 5_000)).toEqual([labeled]);
+        expect(at(NOW)).toEqual([labeled]);
+        expect(at(NOW + 5_000)).toEqual([unlabeled]);
     });
 });
