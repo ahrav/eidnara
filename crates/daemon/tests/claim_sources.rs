@@ -3354,7 +3354,7 @@ fn a_decision_that_one_principal_alone_reads_is_left_out_by_its_scopes_terms() {
 
     // An earlier build published two of them.
     let tip = corpus.kernel.tip().unwrap();
-    for object in ["k1", "p1"] {
+    let published = ["k1", "p1"].map(|object| {
         let ids = [object.to_string()];
         let state = corpus.kernel.object_states(&ids).unwrap().1.remove(0);
         let subject = ClaimSubject::from_object(&state.unwrap().object).unwrap();
@@ -3367,16 +3367,50 @@ fn a_decision_that_one_principal_alone_reads_is_left_out_by_its_scopes_terms() {
             egress: ProviderEgress::LocalOnly,
             sensitivity: Sensitivity::Normal,
         };
-        for unit in claim_units(&subject, &decision).unwrap().units {
-            publisher.publish(&unit, NOW).unwrap();
+        let units = claim_units(&subject, &decision).unwrap().units;
+        for unit in &units {
+            publisher.publish(unit, NOW).unwrap();
         }
-    }
+        occurrence_ids(&units)
+    });
+    let hold = corpus.capture();
+    let (projection, _) = corpus.bootstrap(dir.path(), &hold);
+    let searchable = || {
+        let live: BTreeSet<_> = live_rows(dir.path()).into_iter().map(|row| row.1).collect();
+        published
+            .each_ref()
+            .map(|ids| ids.is_subset(&live) && !ids.is_disjoint(&live))
+    };
+    assert_eq!(searchable(), [true, true]);
     let live = |objects: &[&str]| objects.iter().map(ToString::to_string).collect();
     assert_eq!(corpus.live_objects(), live(&["k1", "p1"]));
 
     let mut progress = ClaimProgress::default();
     let mut reports = corpus.catch_up(&mut progress, slice_bounds(8), |_| {});
     assert_eq!(corpus.live_objects(), live(&["k0", "k1"]));
+    // The projection takes the retirement with its next batch. The decision itself stays live, and is read by its
+    // principal and by no reader of the project alone.
+    let through = corpus.kernel.tip().unwrap();
+    (corpus.kernel)
+        .extend_source_hold(&corpus.binding(), &hold.hold_id, through, hold_admission())
+        .unwrap();
+    let delta = corpus.export_window(&hold, ExportWindow::CatchUp { through });
+    corpus.apply(&projection, &hold, &delta, through);
+    assert_eq!(searchable(), [true, false]);
+    let everyone = ProjectScope::new(PROJECT).unwrap();
+    let hers = everyone.clone().with_entity("principal:hers");
+    for (reader, reads) in [
+        (everyone, EligibilityVerdict::WrongScope),
+        (hers, EligibilityVerdict::Ok),
+    ] {
+        let asked = [("k1", 1), ("p1", 1)].map(|(id, source_revision)| EligibilityCandidate {
+            object_id: id.to_string(),
+            source_revision,
+            artifact_digest: None,
+        });
+        let judged = (corpus.kernel).judge_eligibility(&reader, ArtifactDestination::Local, &asked);
+        assert_eq!(judged.unwrap().verdicts, [EligibilityVerdict::Ok, reads]);
+    }
     decide(memory("k2", "Kept two."), LOOKALIKE);
     decide(memory("p2", "Hers two."), PRIVATE);
     reports.extend(corpus.catch_up(&mut progress, slice_bounds(8), |_| {}));
