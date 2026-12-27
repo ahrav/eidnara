@@ -4666,13 +4666,17 @@ describe("eidnara hook", () => {
             },
         };
 
-        function refusing(config: Partial<EidnaraDeps["config"]> = {}) {
+        function refusing(config: Partial<EidnaraDeps["config"]> = {}, noFire?: () => unknown) {
             useTempDataHome("hook-refused-");
             const client = createClientMock();
             const liveSessionState = createLiveSessionState();
-            const fake = createFakeModuleClient(({ method }) =>
-                method === "session.status" ? { pending_drop_count: 0 } : { armed: true },
-            );
+            const fake = createFakeModuleClient(({ method, body }) => {
+                if (method === "session.status") return { pending_drop_count: 0 };
+                if (method !== "transform") return { armed: true };
+                const { native_messages: messages } = body as { native_messages: unknown[] };
+                const history_summarizer = { fired: false, no_fire: noFire?.() };
+                return { ...recipeResponse(body, messages), history_summarizer };
+            });
             const deps = createDeps({
                 client,
                 liveSessionState,
@@ -4696,6 +4700,8 @@ describe("eidnara hook", () => {
                 liveSessionState,
                 compacting: (sessionID: string) =>
                     hook["experimental.session.compacting"]({ sessionID }),
+                ask: (messages: MessageLike[]) =>
+                    hook["experimental.chat.messages.transform"]({}, { messages } as never),
                 send,
                 updated,
                 /** The answer names no usage, as a provider's can. */
@@ -4760,6 +4766,31 @@ describe("eidnara hook", () => {
             await refuse("ses-folded-again", "m-1");
             expect(toasts.mock.calls.at(-1) as unknown).toEqual([TOAST]);
             expect(await flush("ses-folded-again")).toContain("Eidnara tries to make room");
+        });
+
+        it("is answered with OpenCode's own compaction where the user's file lets no summary be made since", async () => {
+            let noFire: string | undefined;
+            const { toasts, ask, refuse, flush } = refusing({}, () => noFire);
+            const elsewhere = { ...TOAST.body, message: REFUSED_UNFOLDED_ELSEWHERE_NOTICE };
+            for (const [word, isUnfolded] of [
+                ["no_models", true],
+                ["compaction_off", true],
+                ["config_unread", true],
+                ["backoff", false],
+                [undefined, false],
+            ] as const) {
+                const sessionID = `ses-file-${word}`;
+                const messages = installOneRawMessage(sessionID);
+                // An earlier pass says nothing of the file as it stands at the refusal.
+                for (noFire of [isUnfolded ? undefined : "config_unread", word])
+                    await ask([...messages]);
+                await refuse(sessionID, "m-1");
+                expect(toasts.mock.calls.at(-1) as unknown).toEqual(
+                    isUnfolded ? [{ body: elsewhere }] : [TOAST],
+                );
+                const way = isUnfolded ? "Type /compact" : "Eidnara tries to make room";
+                expect(await flush(sessionID)).toContain(way);
+            }
         });
 
         it("is said at the next refusal where OpenCode did not take the notice", async () => {

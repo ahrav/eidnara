@@ -571,7 +571,7 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
     isNamedDaemon?: () => boolean;
     /** Whether the daemon can make no summary for this instance's sessions. */
-    foldsNothing?: () => boolean;
+    foldsNothing?: (sessionId: string) => boolean;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
@@ -722,7 +722,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     const { waited, text } = flushAnswer(value, status);
                     result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
                     if (deps.refusedForLength?.(sessionId))
-                        result += deps.foldsNothing?.()
+                        result += deps.foldsNothing?.(sessionId)
                             ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
                             : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
                 } catch (error) {

@@ -1073,6 +1073,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         });
     };
     const refusals = createRefusals(MAX_LIVE_USAGE_SESSIONS);
+    /** Whether no summary can come for the session. The user's file can have changed since this process started. */
+    const foldsNothing = (sessionId: string): boolean =>
+        deps.liveSessionState?.foldsNothing?.() === true ||
+        rustTransform.getState(sessionId).isUnfoldedByFile === true;
     const refusalNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const noticeRefusedForLength = (sessionId: string): void => {
         // Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured.
@@ -1081,7 +1085,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (refusalNoticed.has(sessionId)) return;
         refusalNoticed.set(sessionId, true);
         const toast = { title: "Eidnara", variant: "warning", duration: 20_000 } as const;
-        const [here, elsewhere] = deps.liveSessionState?.foldsNothing?.()
+        const [here, elsewhere] = foldsNothing(sessionId)
             ? [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]
             : [REFUSED_FOR_LENGTH_NOTICE, REFUSED_ELSEWHERE_NOTICE];
         if (notifySession("toast", { ...toast, message: here }, sessionId)) return;
@@ -1271,7 +1275,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         refusedForLength: refusals.isRefused,
         unservedAddresses: () => deps.liveSessionState?.unservedAddresses?.(),
         isNamedDaemon: () => deps.liveSessionState?.isNamedDaemon === true,
-        foldsNothing: () => deps.liveSessionState?.foldsNothing?.() === true,
+        foldsNothing,
         modelLimits,
         // /eidnara-flush signals history rebuild, system-prompt adjuncts, and forced materialization.
         onFlush: (sessionId) => {
