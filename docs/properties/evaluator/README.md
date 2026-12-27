@@ -786,17 +786,16 @@ Daemon shell (`crates/daemon/tests/eval_cassette.rs`, `--all-features`):
 - `one_byte_in_each_covered_field_misses_and_the_dropped_fields_do_not`
   (`rid-cassette-strict-miss-typed-error`, marker
   `rid_rust_cassette_miss_constructed`): after one consumed entry, each of the
-  seven covered fields flipped is `Failed` with `provider_code: cassette_miss`,
+  six covered fields a request can change is `Failed` with `provider_code: cassette_miss`,
   a message naming turn 1 and `ModelRequestChanged`, the typed terminal
   carrying the offered digest and the second entry as nearest, and no emitted
-  event; the other recorded request is refused afterwards. `run_id`, `session`,
-  and `0.7` written as `0.70` each replay alone.
+  event; the other recorded request is refused afterwards. `run_id` and `session`
+  each replay alone, and the record of a request names no `temperature`.
 - `a_regenerated_frame_or_another_namespace_refuses_before_any_request`
   (marker `rid_cassette_namespace_refused`): an edited recorded event is
-  `ProvenanceMismatch`; another namespace is `NamespaceMismatch` at load; a
-  `NaN` temperature is a `cassette_request` terminal and a canary prompt is a
-  `redaction_refused` terminal; each leaves the recorder with no file, and the
-  first refusal is the one it reports.
+  `ProvenanceMismatch`; another namespace is `NamespaceMismatch` at load; a canary
+  prompt is a
+  `redaction_refused` terminal that leaves the recorder with no file.
 - `memory_reviewer_replays_through_the_keyed_peer`
   (`sls-memory-reviewer-model-calls-cassette-or-excluded`, marker
   `rid_reviewer_cassette_miss_reached`): the key recovered from one recorded

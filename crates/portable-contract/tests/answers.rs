@@ -267,8 +267,9 @@ fn read_answers_decode_and_encode_back() {
 
 #[test]
 fn unknown_fields_and_capabilities_are_ignored() {
+    // `reach` is an unknown word here too: no capability lists it, so `Operation` holds no such word.
     let bound: BindAnswer = decoded(
-        r#"{"request_id":"b-1","version":1,"handle":"h","later":{"x":1},"capabilities":[{"source":"memory","operations":["find","write","read"],"ttl":3},{"tool":"anything"},"plain",{"source":"notes","operations":["summarize"]}],"scope":{"workspace":"ws","principal":"p","tier":"gold"}}"#,
+        r#"{"request_id":"b-1","version":1,"handle":"h","later":{"x":1},"capabilities":[{"source":"memory","operations":["find","write","reach","read"],"ttl":3},{"tool":"anything"},"plain",{"source":"notes","operations":["summarize"]}],"scope":{"workspace":"ws","principal":"p","tier":"gold"}}"#,
     );
     let BindBody::Bound { capabilities, .. } = bound.body else {
         panic!("a bound answer decodes as bound")
@@ -602,6 +603,9 @@ fn reach_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown() 
         decoded::<ReachAnswer>(both).body,
         ReachBody::Refused { refusal }
     );
+    // The derive reads the same answer: one that tried the outcome first would read `reached`.
+    let derived: ReachAnswer = serde_json::from_str(both).unwrap();
+    assert_eq!(derived.body, ReachBody::Refused { refusal });
     for line in [
         r#"{"request_id":"h-1"}"#,
         r#"{"outcome":"reached"}"#,

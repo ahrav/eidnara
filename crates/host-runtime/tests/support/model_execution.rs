@@ -255,7 +255,7 @@ pub fn send_params(prompt: &str, system: Option<&str>, model: &str) -> serde_jso
         "prompt": prompt,
         "model": { "provider": provider, "model": model_name },
         "tools": [],
-        "generation": { "max_output_tokens": 32_000, "temperature": 0.1 },
+        "generation": { "max_output_tokens": 32_000 },
     });
     if let Some(system) = system {
         params["system"] = system.into();

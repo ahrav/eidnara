@@ -9,6 +9,8 @@ use std::sync::{Arc, Mutex};
 
 use daemon::REMOVAL_WAIT;
 use daemon::kernel_route_fixtures::read_request;
+use host_runtime::RouteHandle;
+use serde_json::json;
 
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, foldable_transform, insert_decision,
@@ -36,6 +38,8 @@ type Act = Box<dyn FnMut(Tier, usize) + Send>;
 struct Script {
     /// The user's and the project's lookups since the script began.
     lookups: [usize; 2],
+    /// The root of each project lookup since the script began, as its load handed it to the reader.
+    roots: Vec<PathBuf>,
     act: Act,
 }
 
@@ -83,6 +87,7 @@ impl Fixture {
     async fn holding_in(name: &str, tier: Tier, text: &str) -> Self {
         let script = Arc::new(Mutex::new(Script {
             lookups: [0; 2],
+            roots: Vec::new(),
             act: Box::new(|_, _| {}),
         }));
         let hook = Arc::clone(&script);
@@ -91,6 +96,7 @@ impl Fixture {
                 let tier = root.map_or(Tier::User, |_| Tier::Project);
                 let mut script = hook.lock().unwrap();
                 script.lookups[tier as usize] += 1;
+                script.roots.extend(root.map(Path::to_path_buf));
                 let lookup = script.lookups[tier as usize];
                 (script.act)(tier, lookup);
             })),
@@ -120,12 +126,17 @@ impl Fixture {
     fn during(&self, act: impl FnMut(Tier, usize) + Send + 'static) {
         *self.script.lock().unwrap() = Script {
             lookups: [0; 2],
+            roots: Vec::new(),
             act: Box::new(act),
         };
     }
 
     fn lookups(&self) -> [usize; 2] {
         self.script.lock().unwrap().lookups
+    }
+
+    fn roots(&self) -> Vec<PathBuf> {
+        self.script.lock().unwrap().roots.clone()
     }
 
     /// Opens a route while `act` runs ahead of its lookups: whether it reads the memory, and the lookups of its open.
@@ -144,9 +155,10 @@ impl Fixture {
         (rows == 1, self.lookups())
     }
 
-    /// Commits the memory of `index` in the project at `root`, through a route of its own.
+    /// Commits the memory of `index` in the project at `root`, through a route of its own. The route is a `cli` one,
+    /// which commits also where memory is off.
     async fn commit_at(&self, channel: u16, root: &Path, index: i64) {
-        let route = self.daemon.bind_root(channel, root).await;
+        let route = self.daemon.bind_root_as(channel, root, GATEWAY).await;
         let commit = commit_request(root, "kept", "kept", vec![insert_decision(index)]);
         let committed = self.daemon.call_on(route, commit).await;
         assert_eq!(committed["state"]["kind"], "available", "{committed}");
@@ -368,6 +380,77 @@ async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_who
     let served = fixture.read_at(25, &link).await;
     assert_eq!(served, ["decision-object-2"], "one load, one project");
     assert_eq!(fixture.lookups(), [1, 1]);
+}
+
+/// Opens a route on channel 22 by a link to the project of a [`Tier::Project`] fixture, and then moves the link to
+/// another project. The summarizer has a model, written to a user tier that the fixture left without a directory, so
+/// that a transform and a wrap-up of the route load the configuration. Gives the route and the link.
+async fn a_route_whose_link_moved(fixture: &Fixture) -> (RouteHandle, PathBuf) {
+    let home = fixture.daemon.data_home();
+    let (link, other) = (home.join("link"), home.join("other"));
+    std::fs::create_dir(&other).unwrap();
+    std::os::unix::fs::symlink(fixture.daemon.project(), &link).unwrap();
+    let user = PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap()).join("eidnara");
+    std::fs::create_dir(&user).unwrap();
+    let model = r#"{ "history_summarizer": { "model": "prov/model-a" } }"#;
+    std::fs::write(user.join("eidnara.jsonc"), model).unwrap();
+    let route = fixture.daemon.bind_root(22, &link).await;
+    relink(&link, &other);
+    (route, link)
+}
+
+/// The route is opened by a link, which then moves to another project. The bound project's file turns memory on again,
+/// and the route's next transform loads the configuration. The file breaks behind it, and a Bind recovers to the
+/// document that this load admitted. A later load that follows the link reads the other project, and the document held
+/// from the route's open keeps memory off.
+#[tokio::test]
+async fn a_routes_later_load_reads_the_project_it_is_bound_to_behind_a_moved_link() {
+    if alone("a_routes_later_load_reads_the_project_it_is_bound_to_behind_a_moved_link") {
+        let fixture = Fixture::holding(Tier::Project, OFF).await;
+        let (route, _) = a_route_whose_link_moved(&fixture).await;
+        std::fs::write(&fixture.file, "{}").unwrap();
+        fixture.during(|_, _| {});
+        let passed = fixture
+            .daemon
+            .call_on(route, foldable_transform("save-gap"))
+            .await;
+        assert_eq!(fixture.lookups(), [1, 1], "{passed}");
+
+        std::fs::write(&fixture.file, HALF).unwrap();
+        let made = fixture.bind(23, PLUGIN, |_, _| {}).await;
+        assert_eq!(made, (true, [1, 1]));
+    }
+}
+
+/// The same for a wrap-up of the route, which loads the configuration twice: for its threshold, and ahead of its
+/// firing. The transform ahead of it is short and fires nothing, so no run of the summarizer is under way or has
+/// failed. The wrap-up's own run fails, since no host is connected, which shows that it came as far as its firing. Each
+/// of its two loads looks up the bound project. An open by the link looks up the other project: the control that the
+/// lookups show a load that follows the link.
+#[tokio::test]
+async fn a_routes_wrapup_reads_the_project_it_is_bound_to_behind_a_moved_link() {
+    if alone("a_routes_wrapup_reads_the_project_it_is_bound_to_behind_a_moved_link") {
+        let fixture = Fixture::holding(Tier::Project, OFF).await;
+        let (route, link) = a_route_whose_link_moved(&fixture).await;
+        let bound = fixture.daemon.project().canonicalize().unwrap();
+        let mut short = foldable_transform("save-gap");
+        short["messages"].as_array_mut().unwrap().truncate(12);
+        short["usage"]["current_total_input_tokens"] = json!(10_000);
+        let passed = fixture.daemon.call_on(route, short).await;
+        let summarizer = &passed["history_summarizer"];
+        assert_eq!(summarizer["no_fire"], "trigger_false", "{summarizer}");
+
+        fixture.during(|_, _| {});
+        let wrapup = json!({ "method": "session.wrapup", "session_id": SESSION, "keep": 2 });
+        let answer = fixture.daemon.call_on(route, wrapup).await;
+        let summary = answer["summary"].as_str().unwrap();
+        assert!(summary.contains("producer connect"), "{answer}");
+        assert_eq!(fixture.roots(), [bound.clone(), bound]);
+
+        fixture.during(|_, _| {});
+        fixture.daemon.bind_root(24, &link).await;
+        assert_eq!(fixture.roots(), [link.canonicalize().unwrap()]);
+    }
 }
 
 #[tokio::test]

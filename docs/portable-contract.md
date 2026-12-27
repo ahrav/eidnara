@@ -202,7 +202,9 @@ will send it lists it in Bind's `operations`.
   `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
   check, the deadline rules or a lost daemon answers first. No answer tells whether the project holds memory; the
   provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
-  store holds, and it may tell that memory is turned off. The configuration is read when the binding is made and at
+  store holds, and it may tell that memory is turned off. Here and wherever this document names
+  the setting, a `memory.enabled` that is no boolean and a `memory` that is no object, `null` among them, count as
+  `memory.enabled` set to `false`. The configuration is read when the binding is made and at
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
   ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
@@ -213,9 +215,13 @@ will send it lists it in Bind's `operations`.
   Where the daemon holds none, as after its start or where the version that it holds was read under the
   configuration's other filename, `eidnara.json` beside `eidnara.jsonc`, the binding reaches none of the
   project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
-  while memory was off. A file whose absence the daemon cannot establish, because its path or its link's target
-  cannot be looked up, counts as one that the daemon cannot read whole; a `false` that the `eidnara.json` beside
-  it sets still holds. Where a file is absent whose last whole version, as the daemon holds it, turned memory
+  while memory was off. Where the daemon reads a file whole and refuses it for another of its settings, the last
+  version that it accepted and still holds stands in its place, and a `false` in either version turns memory
+  off; where it holds none, a `false` in the refused file does. A file whose absence the daemon
+  cannot establish, because its path or its link's target cannot be looked up, counts as one that the daemon
+  cannot read whole; a `false` that the `eidnara.json` beside it sets still holds. Where the user's file or the
+  project's own is a symbolic link whose target is absent, that file counts as absent. Where a file is absent
+  whose last whole version, as the daemon holds it, turned memory
   off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not taken
   for its removal; a file that is still absent then counts as removed and sets nothing, unless the daemon cannot
   yet tell its removal from such a save, in which case that version still withholds the project's memory from
@@ -1281,8 +1287,28 @@ Release 1 pins one build of this product. That build's gateway serves:
 - A daemon whose store did not open when it started answers `unavailable` to each Find and Read that reads the store,
   until it is started again; while it waits on a lease of the store that another process holds, it answers the same
   and may still open the store. Bind still binds such a daemon, and a request that reads no record, such as a Find
-  with no term, does not show the failure. An operator sees a store that did not open today as a line of the
-  daemon's log that says the store's open failed.
+  with no term, does not show the failure. The daemon keeps two stores: it opens the one that Find and Read are
+  served from only once the other is open. Where the first of them to be opened did not open, an operator sees it as
+  the failing check `readiness.storage` of the host's `status` command, whose reason is `storage_unavailable`, and as
+  a line of the daemon's log that holds the words `store open failed`; where that store is of another baseline, the
+  line names its file. Where only the second did not open because this build cannot use it, `status` shows the failing
+  check `readiness.kernel`, whose reason is `kernel_unavailable`; for every cause the daemon's log has a line that
+  holds the words `kernel store open failed`. The daemon can lose a line of its log; neither a missing line nor the
+  lack of a failing check shows that a store opened.
+- A daemon that starts behind one that ended with no teardown inspects on a private copy the store that it opens first
+  and each of its search databases, where the ended daemon held that store or database open, before it opens it, and
+  removes the copy when the inspection ends; it reads the store that Find and Read are served from in place and makes
+  no copy of it. Such a start needs free room in the own directory of each store or database so inspected for one more
+  copy of its database file and of the files that stand beside it under its name, its write-ahead log among them;
+  where the copy is refused for lack of that room, the store or database does not open, and does not open at a further
+  start until the room is there, and the line of the daemon's log that says the store's open failed names the store's
+  file and the bytes the copy needed. A start that is cut off inside the inspection, or that cannot remove the copy,
+  leaves it beside the store or database; a later start that opens that store or database tries to remove it.
+- The host command's `start` copies the files of the build it is to start only where the copy it keeps is missing,
+  damaged or of another build. A start that copies, run under a limit on file size below the size of one of those
+  files, answers the state `stopped`, the reason `native_payload_invalid` and the remediation `reinstall_eidnara`,
+  though the installed files are whole: the limit refused the copy of that file. What helps is to raise or lift the
+  limit where the command is run; a reinstall changes nothing while the limit stands.
 - Its memory is the daemon's: a workspace mapped to an existing project reaches the memory of the project that
   Bind selects, under that project's identity: the memory that the product's explicit memory tools use for a
   session started in that directory. Memory that an integration captured under another root is not reached, as

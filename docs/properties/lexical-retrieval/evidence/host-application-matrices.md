@@ -25,7 +25,7 @@ Daemon side:
   offers at most one hit per occurrence to fusion. `lexical_incomplete`
   (`:1604`) and `lexical_bound_reason` (`:1617`) map `ScanBound`,
   `CommonTerms`, `RankBudget`, and `AcceptedBound` to the wire lane status.
-- `crates/daemon/tests/query_route_handler.rs:262`
+- `crates/daemon/tests/query_route_handler.rs:305`
   `the_running_daemon_serves_the_route_from_its_converged_family` asserts
   `lanes.lexical.status == "complete"` (`:274`) on a fused answer whose
   `entries` array is empty, so no lexical entry crosses the wire in that test.
@@ -83,7 +83,7 @@ End-to-end host matrix that exists:
   (`:1`, `:7`) calls them test-only fixture evidence with no qualification
   measurement.
 - CI runs the suite with `EIDNARA_E2E_PAYLOAD_DIR` set
-  (`.github/workflows/ci.yml:1153`); `mode-manifest.json:122` registers it
+  (`.github/workflows/ci.yml:1153`); `mode-manifest.json:170` registers it
   in the `pi-rust` tier with a rationale that names the dense and the exact
   lane. Both citations were checked against the tree of #1353.
 
@@ -140,7 +140,7 @@ is unset.
   `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:54-57`;
   `route-search.test.ts:66`, `:89`, `:96`, `:98`, `:100`;
   `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
-  `query_route_handler.rs:274`.
+  `query_route_handler.rs:317`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),
   and `lanes=exact` alone for a bare identifier (`:51`); for an identifier

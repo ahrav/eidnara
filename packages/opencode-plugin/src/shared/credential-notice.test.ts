@@ -7,6 +7,8 @@ import { pinnedReleases, type Withheld } from "./runner-notice";
 
 const DAEMON = Uint8Array.of(1, 2);
 const STOP = "Close every harness, run `eidnara daemon stop`, and start again.";
+const UNSAVED = "this session saves no memories by itself";
+const UNREVIEWED = "nothing new of this session is kept for the memory reviewer";
 const anthropic = { history_summarizer: { model: "anthropic/claude-test" } };
 const chain = (model: string, ...fallback_models: string[]) => ({
     history_summarizer: { model, fallback_models },
@@ -39,8 +41,8 @@ describe("credential notices", () => {
 
     test("each difference has its own cause and steps", () => {
         expect(told(anthropic, { anthropic: "differs" })).toBe(
-            "Eidnara's daemon was started with another ANTHROPIC_API_KEY than this session has, " +
-                `so anthropic models cannot fold history or sort memories for it. ${STOP}`,
+            "Eidnara's daemon works with other credentials than the ANTHROPIC_API_KEY of this session, " +
+                `so anthropic models cannot fold history for it, and ${UNSAVED}. ${STOP}`,
         );
         expect(told(chain("openai/gpt-test"), { openai: "absent_on_host" })).toBe(
             "Eidnara's daemon was started without the OPENAI_API_KEY that this session has, " +
@@ -70,23 +72,73 @@ describe("credential notices", () => {
 
     test("only a provider whose models have work for the session is named, and that work alone", () => {
         const all = { anthropic: "differs", openai: "differs" } as const;
-        expect(told({}, all)).toBeUndefined();
         expect(told(chain("google/gemini-test"), all)).toBeUndefined();
         expect(told(anthropic, all)).not.toContain("OPENAI_API_KEY");
 
-        // The first model of the chain folds and sorts. A fallback folds alone.
+        // Every model of the chain folds, and one other key among them is enough to keep the session from capture.
         const both = chain("anthropic/claude-test", "openai/gpt-test");
         const notice = told(both, all);
-        expect(notice).toContain("so anthropic models cannot fold history or sort memories for it");
-        expect(notice).toContain("so openai models cannot fold history for it");
+        for (const provider of ["anthropic", "openai"]) {
+            expect(notice).toContain(
+                `so ${provider} models cannot fold history for it, and ${UNSAVED}.`,
+            );
+        }
         expect(notice?.split(STOP)).toHaveLength(2);
 
         const noFold = { ...both, compaction: { enabled: false } };
-        expect(told(noFold, all)).toContain("so anthropic models cannot sort memories for it");
-        expect(told(noFold, { openai: "differs" })).toBeUndefined();
-        const noSort = { ...both, memory: { enabled: false } };
-        expect(told(noSort, all)).toContain("so anthropic models cannot fold history for it");
+        expect(told(noFold, { openai: "differs" })).toContain(`so ${UNSAVED}.`);
+        const noSave = { ...both, memory: { enabled: false } };
+        expect(told(noSave, all)).toContain("so anthropic models cannot fold history for it.");
         expect(told({ ...noFold, memory: { enabled: false } }, all)).toBeUndefined();
+
+        // A session that shows no key keeps its capture. The first model of the chain sorts for it.
+        const none = { anthropic: "absent_on_route", openai: "absent_on_route" } as const;
+        expect(told(both, none)).not.toContain(UNSAVED);
+        expect(told(noFold, none)).toContain("so anthropic models cannot sort memories for it.");
+        expect(told(noFold, { openai: "absent_on_route" })).toBeUndefined();
+    });
+
+    test("each provider counts while no model is named, since what a session leaves waits for one", () => {
+        const all = { anthropic: "differs", openai: "differs" } as const;
+        const notice = told({}, all);
+        for (const name of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) {
+            expect(notice).toContain(`than the ${name} of this session, so ${UNSAVED}.`);
+        }
+        expect(told({ memory: { auto_capture: false } }, all)).toBeUndefined();
+        expect(
+            told({}, { anthropic: "absent_on_host", openai: "absent_on_route" }),
+        ).toBeUndefined();
+    });
+
+    test("a model of the statement reading or of the reviewer counts where that is on", () => {
+        const models = ["openai/gpt-test", " openai/gpt-test\n"];
+        const settings = models.flatMap((model): ((enabled: boolean) => Config)[] => [
+            (enabled) => ({ ...anthropic, memory: { statement_reading: { enabled, model } } }),
+            (enabled) => ({ ...anthropic, memory_reviewer: { enabled, model } }),
+            (enabled) => ({ ...anthropic, memory_reviewer: { enabled, stage1_model: model } }),
+            (enabled) => ({ ...anthropic, memory_reviewer: { enabled, classifier: model } }),
+        ]);
+        for (const config of settings) {
+            expect(told(config(true), { openai: "differs" })).toBe(
+                "Eidnara's daemon works with other credentials than the OPENAI_API_KEY of this session, " +
+                    `so ${UNSAVED}. ${STOP}`,
+            );
+            expect(told(config(false), { openai: "differs" })).toBeUndefined();
+            expect(told(config(true), { openai: "absent_on_route" })).toBeUndefined();
+        }
+    });
+
+    test("a session that saves nothing by the user's own setting is told what the reviewer goes without", () => {
+        const config = (enabled: boolean): Config => ({
+            ...anthropic,
+            memory: { enabled, auto_capture: false },
+            memory_reviewer: { enabled: true },
+        });
+        const fold = "so anthropic models cannot fold history for it";
+        const differs = { anthropic: "differs" } as const;
+        expect(told(config(true), differs)).toContain(`${fold}, and ${UNREVIEWED}. ${STOP}`);
+        expect(told(config(false), differs)).toContain(`${fold}. ${STOP}`);
+        expect(told(config(true), { anthropic: "absent_on_route" })).toContain(`${fold}. Start`);
     });
 
     test("Pi's own provider names count in Pi alone, as the daemon reads them", () => {
@@ -94,8 +146,17 @@ describe("credential notices", () => {
         const all = { openai: "differs", google: "differs" } as const;
         expect(told(config, all)).toBeUndefined();
         setHarness("pi");
-        expect(told(config, all)).toContain("another OPENAI_API_KEY");
-        expect(told(config, all)).toContain("another GEMINI_API_KEY");
+        expect(told(config, all)).toContain("than the OPENAI_API_KEY");
+        expect(told(config, all)).toContain("than the GEMINI_API_KEY");
+        const reader = { enabled: true, model: " openai-codex/gpt-test" };
+        const read = told({ ...anthropic, memory: { statement_reading: reader } }, all);
+        expect(read).toContain("than the OPENAI_API_KEY");
+        expect(read).not.toContain("than the GEMINI_API_KEY");
+        const blank = {
+            ...anthropic,
+            memory: { statement_reading: { enabled: true, model: " " } },
+        };
+        expect(told(blank, all)).toBeUndefined();
     });
 
     test("one instance speaks once for each provider and daemon", () => {
@@ -303,11 +364,23 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(of(anthropic, {})).toBeUndefined();
     });
 
-    test("stands alone where the credentials differ as well, since no credential brings the calls back", () => {
-        for (const difference of ["differs", "absent_on_host", "absent_on_route"] as const) {
-            const both = { ...absent, credentialDifferences: { anthropic: difference } };
-            expect(of(anthropic, both)).toBe(of(anthropic, absent));
-        }
+    test("is one text with that of other credentials, which leaves the daemon's calls to it", () => {
+        const notice = of(anthropic, {
+            ...absent,
+            credentialDifferences: { anthropic: "differs" },
+        });
+        expect(notice).toContain("so it cannot fold history or sort memories for this session.");
+        expect(notice).toContain(
+            `than the ANTHROPIC_API_KEY of this session, so ${UNSAVED}. Install it with`,
+        );
+        expect(notice).toEndWith(STOP);
+        expect(notice).not.toContain("anthropic models cannot");
+        // A key that this session does not show costs it nothing more.
+        const none = {
+            ...absent,
+            credentialDifferences: { anthropic: "absent_on_route" },
+        } as const;
+        expect(of(anthropic, none)).toBe(of(anthropic, absent));
     });
 
     test("is given once for a daemon, and not where the runner has come before anybody saw it", () => {

@@ -697,7 +697,7 @@ eval:compression-fidelity --baseline <dir> --candidate <dir> --reviews <dir>
   (`eidnara.compression-fidelity-arm/v1`). `arm.json` names the arm's label,
   the SHA-256 of its history summarizer system prompt as 64 lowercase hex
   digits, its model, provider, version, settings, and limits, each identifier
-  a non-blank string and `settings` carrying a numeric `temperature` and a
+  a non-blank string and `settings` carrying a
   positive integer `max_output_tokens`, and whether its generation origin is
   `scripted` or `real`.
 - `--reviews`: two review records.
@@ -842,8 +842,9 @@ In an arm labeled `real`:
   text, nonempty `published_rows` of titled rows with integer `start` and
   `end`, and an `attempt_count` equal to its retained attempts, the state the
   capture writer publishes;
-- `arm.json` `settings` declare a finite `temperature` and a positive
-  whole-number `max_output_tokens`, and each attempt of a published real
+- `arm.json` `settings` declare a positive
+  whole-number `max_output_tokens` and, for a run of a daemon that asked for
+  one, a finite `temperature`, and each attempt of a published real
   capture records those values and its system and user prompts as text;
 - every serving observation, one that records `detail.served_tier` or
   `detail.tier`, must name, in `detail.generation_capture_sha256`, the file

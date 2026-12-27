@@ -17,6 +17,7 @@ import {
     calibrateBuckets,
     resolveModelCalibration,
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
+import { parseRefusedModels } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
 import {
@@ -38,6 +39,8 @@ import {
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
 import {
+    type RefusedModels,
+    refusedModelNotices,
     type SummarizerNotice,
     summarizerNotice,
 } from "@eidnara/opencode/shared/summarizer-failure";
@@ -101,6 +104,7 @@ interface StatusDialogDetail {
     /** Why the summarizer's last run gave the session nothing. */
     summarizerNotice?: SummarizerNotice;
     awsCredentials: AwsCredentialsView;
+    refusedModels?: RefusedModels;
     lastTransformError: string | null;
     isSubagent: boolean;
     contextLimit: number;
@@ -366,7 +370,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
                 ? theme.fg("muted", "unknown")
                 : s.history_summarizerRunning
                   ? theme.fg("warning", "running")
-                  : s.summarizerNotice?.short
+                  : s.summarizerNotice?.short || s.refusedModels?.summarizerStopped
                     ? theme.fg("warning", "last try failed")
                     : theme.fg("accent", "idle")
         }`,
@@ -378,6 +382,11 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     }
     lines.push(`Pending drops: ${s.pendingOpsCount}`);
     lines.push(`AWS credentials: ${formatAwsCredentialsHealth(s.awsCredentials)}`);
+    for (const { text } of s.refusedModels ? refusedModelNotices(s.refusedModels) : []) {
+        for (const line of wrapTextWithAnsi(text, innerWidth)) {
+            lines.push(theme.fg("warning", line));
+        }
+    }
     if (s.memoryNotice) lines.push(theme.fg("warning", s.memoryNotice));
     lines.push("");
 
@@ -469,7 +478,8 @@ export function buildPiStatusDetail(
     const history_segmentTokens = positiveNumber(daemonStatus?.history_segment_tokens) ?? 0;
     const pendingOpsCount = positiveNumber(daemonStatus?.pending_drop_count) ?? 0;
     const history_summarizerRunning = summarizerRunning(daemonStatus);
-    const notice = summarizerNotice(daemonStatus?.history_summarizer, "Pi");
+    const refusedModels = parseRefusedModels(daemonStatus?.refused_models);
+    const notice = summarizerNotice(daemonStatus?.history_summarizer, "Pi", refusedModels);
     const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
 
     const storedSystemPromptTokens = piSystemPromptStateFor(sessionId)?.systemPromptTokens;
@@ -544,6 +554,7 @@ export function buildPiStatusDetail(
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),
         awsCredentials: awsCredentialsHealth(daemonStatus?.aws_credentials),
+        ...(refusedModels ? { refusedModels } : {}),
         lastTransformError: null,
         isSubagent: false,
         contextLimit,

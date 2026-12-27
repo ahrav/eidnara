@@ -9,6 +9,7 @@ import { type AuthenticatedPeer, type CatalogEntry, HostClient } from "../host-c
 import { evaluateCompatibility } from "./compatibility";
 import {
     awsCredentialsObservation,
+    bedrockEndpointObservation,
     type CompatibilityProbeResult,
     createManagedLifecyclePolicy,
     kernelReadiness,
@@ -60,6 +61,7 @@ function client(options: {
     authenticated?: AuthenticatedPeer;
     catalog?: CatalogEntry[];
     status?: unknown;
+    model?: Record<string, unknown>;
     calls: string[];
 }): ManagedCompatibilityClient {
     return {
@@ -77,6 +79,7 @@ function client(options: {
                         context: {
                             metrics: options.status ?? wireEpochs(),
                         },
+                        ...(options.model && { model_execution: { metrics: options.model } }),
                     },
                 },
             };
@@ -141,6 +144,25 @@ describe("managed authenticated compatibility probe", () => {
         expect(snapshot.evaluatedThrough).toBe("epochs");
         expect(snapshot.epochs).toEqual({ ...hostRelease.epochs });
         expect(calls).toEqual(["catalog.list", "host.status"]);
+    });
+
+    test("the snapshot has what the daemon told of the way of its model calls, in its closed form alone", async () => {
+        const told = (model?: Record<string, unknown>) =>
+            readCompatibilitySnapshot(client({ model, calls: [] }), performance.now() + 1_000);
+        const network = { taken: ["HTTPS_PROXY"], left_out: {} };
+        expect(await told({ network, bedrock_endpoint: "https://gw.corp" })).toMatchObject({
+            network,
+            bedrock_endpoint: "https://gw.corp",
+        });
+        expect((await told({ network })).bedrock_endpoint).toBeNull();
+        const address = "https://user:canary@gw.corp";
+        for (const model of [
+            undefined,
+            { network: { ...network, taken: [address] }, bedrock_endpoint: address },
+        ]) {
+            const snapshot = await told(model);
+            expect("network" in snapshot || "bedrock_endpoint" in snapshot).toBe(false);
+        }
     });
 
     test("a host that has not published its first health snapshot is polled, not judged", async () => {
@@ -1054,5 +1076,19 @@ describe("managed AWS credential observation", () => {
             expect(awsCredentialsObservation(metrics(value))).toBeUndefined();
         }
         expect(awsCredentialsObservation({})).toBeUndefined();
+    });
+});
+
+describe("the daemon's Bedrock address", () => {
+    test("is the public one only where the daemon reports its model calls without another", () => {
+        const observed = (metrics: Record<string, unknown> | undefined) =>
+            bedrockEndpointObservation({
+                components: { model_execution: { status: "ok", metrics } },
+            });
+        expect(observed({ bedrock_endpoint: "https://gw.corp" })).toBe("https://gw.corp");
+        expect(observed({})).toBeNull();
+        expect(observed({ bedrock_endpoint: "https://u:canary@gw.corp" })).toBeUndefined();
+        expect(observed(undefined)).toBeUndefined();
+        expect(bedrockEndpointObservation({})).toBeUndefined();
     });
 });

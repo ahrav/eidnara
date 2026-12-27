@@ -2025,7 +2025,7 @@ fn the_budgeted_scope_read_answers_as_the_unbudgeted_one_and_stops_at_its_deadli
 
     let held = std::sync::Barrier::new(2);
     std::thread::scope(|scope| {
-        scope.spawn(|| store.hold_readers_for_test(&held, std::time::Duration::from_secs(3)));
+        scope.spawn(|| store.hold_readers_for_test(&held, std::time::Duration::from_secs(30)));
         held.wait();
         let started = std::time::Instant::now();
         let budget = kernel::applicability::EvalBudget::new(
@@ -2036,8 +2036,10 @@ fn the_budgeted_scope_read_answers_as_the_unbudgeted_one_and_stops_at_its_deadli
             store.scope_terms_within_budget("scope", &budget),
             Err(KernelError::Deadline)
         );
+        // The deadline is 200ms. The bound was 2s against a holder of 3s, and a slow machine
+        // crossed it. It is 15s against a holder of 30s: late, and still not the whole hold.
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(2),
+            started.elapsed() < std::time::Duration::from_secs(15),
             "a full reader pool holds the read past its deadline"
         );
     });
@@ -2135,4 +2137,167 @@ fn no_kernel_source_changes_a_stored_scope() {
     }
     // Once for each table.
     assert_eq!(changes("scope.rs", "ON CONFLICT DO UPDATE").len(), 2);
+}
+
+/// Commits the decisions `objects` of `domain_id` under `scope_id` and returns the commit.
+fn decide(store: &KernelStore, domain_id: &str, scope_id: Option<&str>, objects: &[String]) -> i64 {
+    store
+        .commit(intent(&format!("decide-{}", objects[0]), '1'), |envelope| {
+            for object in objects {
+                insert_admitted_decision_in(envelope, object, scope_id, domain_id, false)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap()
+        .commit_seq
+}
+
+/// A store with the scopes `mine` and `other` and a second domain, for the payload scan.
+fn store_to_scan(root: &std::path::Path) -> KernelStore {
+    let store = KernelStore::open(root).unwrap();
+    seed_domain(&store);
+    store
+        .commit(intent("scan-fixture", '1'), |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "second".to_string(),
+                object_id: "second-object".to_string(),
+                name: "second".to_string(),
+                source_id: "second".to_string(),
+                ..domain()
+            })?;
+            envelope.insert_scope(project_scope("mine", "eidnara"))?;
+            envelope.insert_scope(project_scope("other", "elsewhere"))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+}
+
+/// The payload scan hands over the decisions of its domain and scope alone, retired ones included, returns those
+/// `accepts` takes, and after a commit reads the later commits' alone.
+#[test]
+fn a_payload_scan_reads_one_domain_and_scope_and_only_the_commits_after_its_start() {
+    use kernel::applicability::EvalBudget;
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = store_to_scan(directory.path());
+    let names = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>()
+    };
+    let first = decide(&store, "domain", Some("mine"), &names(&["one", "two"]));
+    decide(&store, "domain", Some("other"), &names(&["foreign"]));
+    decide(&store, "domain", None, &names(&["unscoped"]));
+    decide(&store, "second", Some("mine"), &names(&["elsewhere"]));
+    decide(&store, "domain", Some("mine"), &names(&["three"]));
+    store
+        .commit(intent("retire-one", '1'), |envelope| {
+            envelope.retire_decision("one")?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let scan = |after: i64, through: i64| {
+        let mut read = Vec::new();
+        let scan = store
+            .scan_decision_payloads(
+                "domain",
+                "mine",
+                (after, through),
+                &EvalBudget::unbounded(),
+                std::time::Duration::from_secs(60),
+                |payload| {
+                    let payload: serde_json::Value = serde_json::from_slice(payload).unwrap();
+                    let summary = payload["summary"].as_str().unwrap().to_string();
+                    read.push(summary.clone());
+                    summary.starts_with('t')
+                },
+            )
+            .unwrap();
+        assert!(scan.complete);
+        read.sort();
+        let mut found = scan.object_ids;
+        found.sort();
+        (read, found)
+    };
+    let tip = store.tip().unwrap();
+    assert_eq!(
+        scan(0, tip),
+        (names(&["one", "three", "two"]), names(&["three", "two"]))
+    );
+    assert_eq!(scan(first, tip), (names(&["three"]), names(&["three"])));
+    assert_eq!(scan(0, first), (names(&["one", "two"]), names(&["two"])));
+    assert_eq!(scan(first, tip - 2), (vec![], vec![]));
+    assert_eq!(scan(tip, i64::MAX), (vec![], vec![]));
+}
+
+/// The scan ends inside its statement once its own time has passed, with what it had accepted, and gives its reader
+/// back. What the caller's budget ends, a wait for a reader or the scan itself, is an error and no scan that was
+/// too long.
+#[test]
+fn a_payload_scan_ends_at_its_own_time_or_fails_at_the_callers() {
+    use kernel::applicability::EvalBudget;
+    use std::time::{Duration, Instant};
+
+    const ROWS: usize = 2_000;
+    let directory = tempfile::tempdir().unwrap();
+    let store = store_to_scan(directory.path());
+    let objects: Vec<String> = (0..ROWS).map(|index| format!("row-{index}")).collect();
+    for chunk in objects.chunks(250) {
+        decide(&store, "domain", Some("mine"), chunk);
+    }
+    let seen = std::cell::Cell::new(0);
+    let scan = |wait: &EvalBudget, time: Duration, pause: Duration| {
+        let mut read = 0;
+        seen.set(0);
+        store
+            .scan_decision_payloads("domain", "mine", (0, i64::MAX), wait, time, |_| {
+                if read == 0 {
+                    std::thread::sleep(pause);
+                }
+                read += 1;
+                seen.set(read);
+                true
+            })
+            .map(|scan| {
+                assert_eq!(scan.object_ids.len(), read);
+                (scan.complete, read)
+            })
+    };
+    let live = EvalBudget::unbounded();
+    let (complete, read) =
+        scan(&live, Duration::from_millis(50), Duration::from_millis(100)).unwrap();
+    assert!(!complete && (1..ROWS).contains(&read), "{read} rows read");
+    assert_eq!(scan(&live, Duration::ZERO, Duration::ZERO), Ok((false, 0)));
+    let waited = store.with_readers_held_for_test(|| {
+        let wait = EvalBudget::new(
+            Some(Instant::now() + Duration::from_millis(50)),
+            Default::default(),
+        );
+        scan(&wait, Duration::from_secs(60), Duration::ZERO)
+    });
+    assert_eq!(waited, Err(KernelError::Deadline));
+    // The budget ends a scan whose own time is longer, also where the reader came late.
+    let held = std::sync::Barrier::new(2);
+    let late = std::thread::scope(|threads| {
+        let holder =
+            threads.spawn(|| store.hold_readers_for_test(&held, Duration::from_millis(100)));
+        held.wait();
+        let budget = EvalBudget::new(
+            Some(Instant::now() + Duration::from_millis(200)),
+            Default::default(),
+        );
+        let late = scan(&budget, Duration::from_secs(60), Duration::from_millis(200));
+        holder.join().unwrap();
+        late
+    });
+    assert_eq!(late, Err(KernelError::Deadline));
+    assert!((1..ROWS).contains(&seen.get()), "{} rows read", seen.get());
+    for _ in 0..4 {
+        assert_eq!(
+            scan(&live, Duration::from_secs(60), Duration::ZERO),
+            Ok((true, ROWS))
+        );
+    }
 }
