@@ -163,10 +163,14 @@ The lines of three of the eleven reasons are read at the CLI boundary since #182
 holds the lifetime fence without a runtime directory, and
 `a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file` opens each of
 the two files of a running daemon to others, under five commands. They read the
-prefix, the word `wedged`, that there is a cause, and the path. They compare no reason's words, which are
-for a person and which no script may read. So they tell two reasons apart, by the
-file. The held fence ends in the path that the other eight share, and no test
-fails where a line's cause is not the probe's reason. The second test also opens `eidnara/run`
+prefix, the word `wedged`, that there is a cause, and the path. They compare no reason's words
+with words of their own: those are
+for a person, and no script may read them. The second test holds the causes of the two
+files to differ under each command, and each line to hold no value of either file. So
+they tell two reasons apart, by the file and by the cause. The held fence ends in the
+path that the other eight share, and no test
+fails where a line has another reason's words and the causes of the two files still
+differ. The second test also opens `eidnara/run`
 itself, which is an `Insecure` probe error, and reads that directory's path.
 
 ## Investigation log

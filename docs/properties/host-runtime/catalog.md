@@ -1165,7 +1165,7 @@ stands: `crates/daemon/src/bin/eidnara-host.rs#probe` calls
 `crates/host-runtime/src/lifecycle.rs#probe_lifecycle` for `status`, `probe`,
 `start`, `stop` and `restart`.
 Status: active
-Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` runs three of the eleven reasons and tells two of them apart, by the file that the line names. The third, a held fence, ends in the path that the other eight share. A test fails where a line has no cause, and none where a line's cause is not the probe's reason.
+Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` runs three of the eleven reasons and tells two of them apart, by the file that the line names and by the cause, which has to differ between the two. The third, a held fence, ends in the path that the other eight share. A test fails where a line has no cause, where the two files have one cause, and where a line holds a value of either file; none fails where a line has another reason's words and the causes of the two files still differ.
 Guarantee: When the host distinguishes a wedge cause, that distinction is
 observable outside the process.
 Check: `always` - for every one of the eleven wedge reasons that the probe distinguishes (`crates/host-runtime/src/lifecycle.rs#probe_lifecycle` has one, `crates/host-runtime/src/lifecycle.rs#classify` ten), the operator-visible output produced from that reason differs from the output produced from every other reason, for one command on one data root with a standard error that is open and read. The cause in the line has to differ and not the path alone. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing where reasons collapse to the same output.

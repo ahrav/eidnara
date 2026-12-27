@@ -161,19 +161,49 @@ fn assert_result(value: &Value, command: &str, ok: bool, state: &str, reason: &s
 }
 
 /// Standard error holds one line that says why a result has its `reason`: that word behind the prefix, a cause, and
-/// `path` last.
+/// `path` last. The cause is the answer.
 #[cfg(target_os = "linux")]
-fn assert_cause_line(out: &CliOutput, reason: &str, path: &Path) {
+fn assert_cause_line<'a>(out: &'a CliOutput, reason: &str, path: &Path) -> &'a str {
     let cause = out
         .stderr
         .strip_prefix(&format!("eidnara-host: {reason}: "))
-        .and_then(|rest| rest.strip_suffix(&format!(": {}\n", path.display())));
-    assert!(
-        cause.is_some_and(|cause| !cause.trim().is_empty() && !cause.contains('\n')),
-        "no one line of {reason} that ends in {}: {:?}",
-        path.display(),
-        out.stderr
-    );
+        .and_then(|rest| rest.strip_suffix(&format!(": {}\n", path.display())))
+        .filter(|cause| !cause.trim().is_empty() && !cause.contains('\n'));
+    cause.unwrap_or_else(|| {
+        panic!(
+            "no one line of {reason} that ends in {}: {:?}",
+            path.display(),
+            out.stderr
+        )
+    })
+}
+
+/// What no line may hold of a running daemon's two files under `running`: each string of them, and each array of
+/// bytes, which are the key and the daemon's id of the connection file, in hexadecimal digits.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn values_of_the_daemons_files(running: &Path) -> Vec<String> {
+    let mut held = Vec::new();
+    for name in [
+        host_runtime::CONNECTION_FILE_NAME,
+        host_runtime::LIFECYCLE_RECORD_NAME,
+    ] {
+        let file = std::fs::read(running.join(name)).expect("a file of the daemon");
+        let file: Value = serde_json::from_slice(&file).expect("JSON");
+        for value in file.as_object().expect("an object").values() {
+            match value {
+                // A shorter one, such as the phase or the version, can stand in a path by chance.
+                Value::String(text) if text.len() >= 8 => held.push(text.clone()),
+                Value::Array(bytes) => held.push(
+                    bytes
+                        .iter()
+                        .map(|byte| format!("{:02x}", byte.as_u64().expect("a byte")))
+                        .collect(),
+                ),
+                _ => {}
+            }
+        }
+    }
+    held
 }
 
 #[cfg(target_os = "linux")]
@@ -4107,7 +4137,9 @@ fn a_closed_coordination_directory_below_the_root_is_restored() {
 }
 
 /// A file of a running daemon that others can read, or the directory that holds it, makes each command answer `wedged`, and
-/// the command names it. With that one closed the same daemon reads healthy: no command touched it.
+/// the command names it. With that one closed the same daemon reads healthy: no command touched it. The two files have
+/// two causes, so a line with one word for every wedge fails here, and no line holds a value of either file, so a cause
+/// that quotes the daemon's id or its key does.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
@@ -4126,6 +4158,12 @@ fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
     let incumbent = daemon_id(&data);
 
     let running = data.join("eidnara/run");
+    let held = values_of_the_daemons_files(&running);
+    // The search below would find the daemon's id, in the digits that the lifecycle record holds it in.
+    let id: String = incumbent.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(held.iter().filter(|value| **value == id).count(), 2);
+    // The cause that each command gave for the connection file, and then for the lifecycle record.
+    let mut causes = Vec::new();
     for (open, wide, closed) in [
         (
             running.join(host_runtime::CONNECTION_FILE_NAME),
@@ -4156,16 +4194,25 @@ fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
                 assert_eq!(effects(&answer), (false, false));
             }
             if open.is_file() {
-                assert_cause_line(&out, "wedged", &open);
+                causes.push(assert_cause_line(&out, "wedged", &open).to_owned());
             } else {
                 // The look at a directory fails ahead of the probe's verdict, with the error's own words.
                 let named = format!(" at {}: ", open.display());
                 assert!(out.stderr.contains(&named), "{command}: {}", out.stderr);
             }
+            let quoted = held
+                .iter()
+                .find(|value| out.stderr.contains(value.as_str()));
+            assert_eq!(quoted, None, "{command}: {}", out.stderr);
         }
         let healthy = run(&data, &["status"]).json();
         assert_result(&healthy, "status", true, "running", "healthy");
         assert_eq!(daemon_id(&data), incumbent, "another daemon");
+    }
+    let (connection, record) = causes.split_at(5);
+    assert_eq!(record.len(), 5);
+    for (connection, record) in connection.iter().zip(record) {
+        assert_ne!(connection, record, "one cause for two files");
     }
     let stopped = run(&data, &["stop"]);
     assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
