@@ -93,6 +93,27 @@ describe("leaseProcessHostClient", () => {
         for (const dial of [refused, none, alice, bob]) await expect(dial).rejects.toThrow();
     });
 
+    test("a managed call that names no identity opens the route of its own lease's principal", async () => {
+        const directory = await mkdtemp(join(tmpdir(), "eidnara-host-"));
+        try {
+            const connectionFile = await writeConnectionFile(join(directory, "connection.json"));
+            for (const principal of [undefined, "alice", "bob"]) {
+                const daemon = new FakeDaemon();
+                const { channelFactory } = daemon;
+                const bare = { project_root: "/p", harness: "opencode", session: "s" };
+                const identity = principal === undefined ? bare : { ...bare, principal };
+                const client = await processHostClient({ connectionFile, channelFactory, identity });
+                const call = client.call("mod", "ping");
+                const opened = await daemon.acceptRouteOpen();
+                expect(opened.identity).toEqual(identity);
+                await daemon.answerRouted({ ok: true });
+                await call;
+            }
+        } finally {
+            await rm(directory, { recursive: true, force: true });
+        }
+    });
+
     test("keeps owners for distinct publication paths separate", async () => {
         const firstClient = { isClosed: false, closeAsync: async () => {} } as HostClient;
         const secondClient = { isClosed: false, closeAsync: async () => {} } as HostClient;

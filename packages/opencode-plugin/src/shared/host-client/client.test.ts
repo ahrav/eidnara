@@ -498,6 +498,13 @@ describe("HostClient", () => {
             await call;
         }
         expect(client.cachedManagedRouteCount).toBe(principals.length);
+        // A null at run time is no name and no absence: it takes no kept route, and the host is asked and refuses it.
+        const identity = { ...IDENTITY, principal: null as unknown as string };
+        const refused = rejection(client.call("mod", "ping", undefined, { identity }));
+        const open = await daemon.nextRequest();
+        expect(open.json).toMatchObject({ op: "route.open", identity: { principal: null } });
+        daemon.fail(open.header, { code: "invalid_control_request", message: "principal" });
+        expect((await refused).code).toBe("invalid_control_request");
     });
 
     test("a write to the caller's identity behind the call changes neither the principal sent nor the route kept", async () => {
