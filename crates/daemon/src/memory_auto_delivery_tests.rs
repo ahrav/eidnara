@@ -22095,3 +22095,6 @@ async fn a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_
 
 #[path = "typed_order_tests.rs"]
 mod typed_order;
+
+#[path = "typed_order_restart_tests.rs"]
+mod typed_order_restart;

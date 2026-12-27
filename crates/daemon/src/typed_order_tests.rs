@@ -19,7 +19,7 @@ const ELSEWHERE: u16 = 65;
 
 /// One typed message: where it was typed, and when its harness says so.
 #[derive(Clone, Copy)]
-struct Said {
+pub(super) struct Said {
     channel: u16,
     session: &'static str,
     id: &'static str,
@@ -194,7 +194,7 @@ async fn fail(handler: &Handler, route: (u16, &str), cost: &mut Cost) {
 }
 
 /// Longer than the second for which the queue holds a message behind its first failed dispatch.
-async fn past_the_first_wait() {
+pub(super) async fn past_the_first_wait() {
     tokio::time::sleep(Duration::from_millis(1_300)).await;
 }
 
@@ -360,18 +360,18 @@ fn row(number: &str, order: &str, seen: &Seen, cost: &Cost) {
     );
 }
 
-struct Rig {
-    handler: Handler,
-    _store: Arc<MemoryStore>,
+pub(super) struct Rig {
+    pub(super) handler: Handler,
+    pub(super) store: Arc<MemoryStore>,
     data: tempfile::TempDir,
     project: PathBuf,
     cost: Cost,
 }
 
-const ONE: (u16, &str) = (PI_ONE, "one");
-const TWO: (u16, &str) = (PI_TWO, "two");
+pub(super) const ONE: (u16, &str) = (PI_ONE, "one");
+pub(super) const TWO: (u16, &str) = (PI_TWO, "two");
 const OTHER_HARNESS: (u16, &str) = (OPENCODE, "oc");
-const HALF_MINUTE: i64 = 30_000;
+pub(super) const HALF_MINUTE: i64 = 30_000;
 const HOUR: i64 = 3_600_000;
 /// Eight statements that name no common rule, for the cost of a queue that holds several typed messages.
 const OTHER_RULES: [&str; 8] = [
@@ -386,7 +386,7 @@ const OTHER_RULES: [&str; 8] = [
 ];
 const OTHER_IDS: [&str; 8] = ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"];
 
-async fn rig() -> Rig {
+pub(super) async fn rig() -> Rig {
     let (handler, store, data, project) = delivery_handler(capture_config()).await;
     bind_as(&handler, ONE.0, &project, "pi", ONE.1);
     bind_as(&handler, TWO.0, &project, "pi", TWO.1);
@@ -399,14 +399,14 @@ async fn rig() -> Rig {
     );
     Rig {
         handler,
-        _store: store,
+        store,
         data,
         project,
         cost: Cost::default(),
     }
 }
 
-fn tabs((channel, session): (u16, &'static str), at_ms: impl Into<Option<i64>>) -> Said {
+pub(super) fn tabs((channel, session): (u16, &'static str), at_ms: impl Into<Option<i64>>) -> Said {
     Said {
         channel,
         session,
@@ -416,7 +416,10 @@ fn tabs((channel, session): (u16, &'static str), at_ms: impl Into<Option<i64>>) 
     }
 }
 
-fn spaces((channel, session): (u16, &'static str), at_ms: impl Into<Option<i64>>) -> Said {
+pub(super) fn spaces(
+    (channel, session): (u16, &'static str),
+    at_ms: impl Into<Option<i64>>,
+) -> Said {
     Said {
         channel,
         session,
@@ -427,21 +430,21 @@ fn spaces((channel, session): (u16, &'static str), at_ms: impl Into<Option<i64>>
 }
 
 impl Rig {
-    async fn say(&self, said: Said) {
+    pub(super) async fn say(&self, said: Said) {
         let queued = offer(&self.handler, said).await;
         assert_eq!(queued["state"], "accepted", "{queued}");
         assert_eq!(queued["jobs"].as_array().map(Vec::len), Some(1), "{queued}");
     }
 
-    async fn extract(&mut self, route: (u16, &str)) {
+    pub(super) async fn extract(&mut self, route: (u16, &str)) {
         extract(&self.handler, route, &mut self.cost).await;
     }
 
-    async fn fail(&mut self, route: (u16, &str)) {
+    pub(super) async fn fail(&mut self, route: (u16, &str)) {
         fail(&self.handler, route, &mut self.cost).await;
     }
 
-    async fn report(&self, number: &str, order: &str) {
+    pub(super) async fn report(&self, number: &str, order: &str) {
         let seen = observe(&self.handler, self.data.path(), &self.project, number).await;
         row(number, order, &seen, &self.cost);
     }
@@ -451,6 +454,7 @@ impl Rig {
 /// last typed rule where the line of an order says `served=spaces`.
 #[tokio::test]
 async fn typed_order_table() {
+    println!();
     let recent = || crate::now_ms() - 40_000;
 
     let mut order = rig().await;
@@ -769,6 +773,7 @@ const TWO_SPACES: &str = "Indent the zorblax module with two spaces.";
 /// each is extracted as it arrives. A build serves the last typed rule where a line says `served=two spaces`.
 #[tokio::test]
 async fn three_statements_table() {
+    println!();
     let typed = [
         ("tabs", "typed-tabs", ONE, TABS),
         ("spaces", "typed-spaces", TWO, SPACES),

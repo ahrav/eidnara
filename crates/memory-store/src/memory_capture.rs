@@ -808,6 +808,16 @@ impl MemoryStore {
         Ok(queued.map(|queued| (held.unwrap_or(queued), queued)))
     }
 
+    /// What a store that is opened again holds of the times its queued capture messages came with: none. A test
+    /// that starts a daemon anew on one store object calls this where the store would have been opened again.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn forget_memory_capture_times_for_test(&self) {
+        self.memory_capture_said_at
+            .lock()
+            .expect("capture said-at mutex")
+            .clear();
+    }
+
     /// Reads two windows, each the first ripe jobs of its kind in the order of
     /// their arrival: frozen plans awaiting a kernel commit, then sources awaiting
     /// extraction. A stored wait further ahead of `now_ms` than its writer could
