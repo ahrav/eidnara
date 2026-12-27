@@ -243,6 +243,7 @@ export function openCodeUser(
     install: Install,
     front: TlsFront,
     config: () => Record<string, unknown> = () => EIDNARA_CONFIG,
+    openCode: Record<string, unknown> = {},
 ): OpenCodeUser {
     const env = createIsolatedEnv();
     const base = dirname(env.dataDir);
@@ -262,6 +263,7 @@ export function openCodeUser(
                 modelContextLimit: WINDOW,
                 bedrock: { region: CREDENTIALS.region, model: MODEL },
                 eidnaraConfig: config(),
+                openCodeConfigExtra: openCode,
                 extraEnv: { ...AWS_ENV, ...front.env, EIDNARA_LOG_PATH: logFile },
             });
             const log = () => `${opencode.stderr().slice(-3_000)}\n${tail(logFile)}`;
