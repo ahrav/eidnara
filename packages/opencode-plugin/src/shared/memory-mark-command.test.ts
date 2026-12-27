@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { HostCallError } from "./host-client/errors";
 import {
     type DispositionPreview,
@@ -19,6 +21,7 @@ import {
     type MemoryMarkOutcome,
     markableId,
     memoryMarkOperationId,
+    namedFileAnswer,
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "./memory-mark-command";
@@ -54,6 +57,15 @@ function harness() {
 }
 
 const OID = "0123456789abcdef0123456789abcdef01234567";
+
+/** The hex characters of a named file's id, which the daemon cuts from a digest. */
+const NAMED_FILE_HEX = "58543811d6f363858f368626007af796";
+/** The README's sentence on a named file. */
+const NAMED_FILE_STAYS =
+    "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.";
+/** What the replies that take a memory out say of its text. */
+const TEXT_STAYS =
+    "The memory's text stays in the store and is hidden from every read while the memory is";
 
 /** A dispute cites a repository file, the evidence `mark_disputed` and `contradict` must carry. */
 function args(event: MemoryMarkArgs["event"], objectId: string, confirmed = false): MemoryMarkArgs {
@@ -159,6 +171,62 @@ describe("parseMemoryMarkArgs", () => {
         expect(MEMORY_MARK_USAGE).toContain(
             "\nFor a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.\n",
         );
+    });
+
+    test("knows each prefix and the length of the ids that the daemon gives the record of a named file", () => {
+        const rust = readFileSync(
+            join(import.meta.dir, "../../../../crates/daemon/src/named_files.rs"),
+            "utf8",
+        );
+        const list = rust.match(/const ID_PREFIXES: \[&str; (\d+)\] = \[([^\]]*)\];/);
+        if (!list) throw new Error("ID_PREFIXES not found in named_files.rs");
+        const prefixes = [...(list[2] ?? "").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+        expect(prefixes).toHaveLength(Number(list[1]));
+        for (const n of prefixes.keys())
+            expect(rust).toContain(
+                `format!("{}{}", ID_PREFIXES[${n}], &identity[..${NAMED_FILE_HEX.length}])`,
+            );
+        for (const prefix of prefixes)
+            expect(namedFileAnswer([`${prefix}${NAMED_FILE_HEX}`])).toStartWith(
+                `An id of the form ${prefixes.join(" or ")} and 32 hex characters is a named file's. `,
+            );
+    });
+
+    test("answers a named file's id with the README's sentence, whole", () => {
+        const readme = readFileSync(join(import.meta.dir, "../../../../README.md"), "utf8");
+        expect(readme.replace(/\s+/g, " ")).toContain(` ${NAMED_FILE_STAYS} `);
+        expect(namedFileAnswer([`nfu_${NAMED_FILE_HEX}`])).toEndWith(` ${NAMED_FILE_STAYS}`);
+    });
+
+    test("answers a named file's id by its form, and takes an encoded one and a memory's as before", () => {
+        for (const line of [
+            `explicit_reject nfu_${NAMED_FILE_HEX}`,
+            `quarantine dnf_${NAMED_FILE_HEX} --yes`,
+            `contradict nfu_${NAMED_FILE_HEX}`,
+        ]) {
+            expect(parseMemoryMarkArgs(line)).toEqual({
+                ok: false,
+                message: `An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. ${NAMED_FILE_STAYS}`,
+            });
+        }
+        for (const [word, objectId] of [
+            [`--id=nfu_${NAMED_FILE_HEX}`, `nfu_${NAMED_FILE_HEX}`],
+            [`--id=dnf_${NAMED_FILE_HEX}`, `dnf_${NAMED_FILE_HEX}`],
+            [`mem_nfu_${NAMED_FILE_HEX}`, `mem_nfu_${NAMED_FILE_HEX}`],
+            [`mem_${NAMED_FILE_HEX}`, `mem_${NAMED_FILE_HEX}`],
+            // A caller could give a memory such an id before the daemon kept the prefixes for itself.
+            ["nfu_1", "nfu_1"],
+            [`dnf_${NAMED_FILE_HEX}0`, `dnf_${NAMED_FILE_HEX}0`],
+            [`nfu_${NAMED_FILE_HEX.slice(1)}`, `nfu_${NAMED_FILE_HEX.slice(1)}`],
+            [`nfu_${NAMED_FILE_HEX.toUpperCase()}`, `nfu_${NAMED_FILE_HEX.toUpperCase()}`],
+            [`dnf_g${NAMED_FILE_HEX.slice(1)}`, `dnf_g${NAMED_FILE_HEX.slice(1)}`],
+            ["nfd_0", "nfd_0"],
+        ] as const) {
+            expect(parseMemoryMarkArgs(`explicit_reject ${word}`)).toEqual({
+                ok: true,
+                args: { event: "explicit_reject", objectId, confirmed: false },
+            });
+        }
     });
 });
 
@@ -593,7 +661,9 @@ describe("runMemoryMarkCommand", () => {
                 expect(reply.split("\n")[2]).toBe(
                     `Disposition active -> ${disposition}, by ${event} on ${markableId(objectId)}`,
                 );
-                expect(reply).toContain("To take it back, run:\n/");
+                expect(reply).toContain(
+                    `\n${TEXT_STAYS} ${disposition}.\nTo take it back, run:\n/`,
+                );
                 expect(reply).toContain("refused when this memory has no valid approval.");
                 expect(reply).toContain(
                     "Another copy of the same words that you took out can still",
@@ -605,6 +675,36 @@ describe("runMemoryMarkCommand", () => {
                 expect(reply.includes("the memory may have changed since")).toBe(replayed);
             }
         }
+        const result = {
+            object_id: "mem_rule",
+            event,
+            outcome,
+            previous_disposition: disposition,
+            disposition,
+            denied: false,
+        };
+        const repeated = formatMemoryMarkOutcome(
+            { kind: "unchanged", result },
+            args(event, "mem_rule"),
+        );
+        expect(repeated).toContain(`\n${TEXT_STAYS} ${disposition}.\nTo take it back, run:\n/`);
+    });
+
+    test.each([
+        "mark_stale",
+        "mark_disputed",
+    ] as const)("the reply to %s says nothing of a kept text", async (event) => {
+        const h = harness();
+        const mark = args(event, "mem_labeled", true);
+        const applied = await run(h, mark);
+        if (applied.kind !== "applied") throw new Error(applied.kind);
+        const { result } = applied;
+        const repeated: MemoryMarkOutcome = {
+            kind: "unchanged",
+            result: { ...result, previous_disposition: result.disposition },
+        };
+        for (const outcome of [applied, repeated])
+            expect(formatMemoryMarkOutcome(outcome, mark)).not.toContain(TEXT_STAYS);
     });
 
     test("a command to confirm runs as its line stands, for an id and evidence of any shape", async () => {
@@ -741,8 +841,24 @@ describe("runMemoryMarkCommand", () => {
         });
         expect(h.kernel.receipts.size).toBe(receipts);
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("quarantined");
-        expect(formatMemoryMarkOutcome(outcome, args("mark_stale", "mem_labeled"))).toContain(
-            "Denied",
+        const reply = formatMemoryMarkOutcome(outcome, args("mark_stale", "mem_labeled"));
+        expect(reply).toContain("Denied");
+        // The memory stays quarantined, and a `mark_stale`'s reply has no line on the kept text.
+        expect(reply).not.toContain(TEXT_STAYS);
+    });
+
+    test("a quarantine of a rejected memory changes no surface, and its reply still says that the text is kept", async () => {
+        const h = harness();
+        await run(h, args("explicit_reject", "mem_labeled", true));
+        const mark = args("quarantine", "mem_labeled");
+        const applied = await run(h, mark);
+        expect(applied).toMatchObject({
+            kind: "applied",
+            result: { previous_disposition: "rejected", disposition: "quarantined" },
+            visibilityChanged: false,
+        });
+        expect(formatMemoryMarkOutcome(applied, mark)).toContain(
+            `\n${TEXT_STAYS} quarantined.\nTo take it back, run:\n/`,
         );
     });
 
@@ -1763,6 +1879,7 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
             expect([key, offered(key)]).toEqual([key, ["mark_stale mem_labeled"]]);
         for (const key of [
             "unavailable:store_unsupported",
+            "unavailable:daemon_unconfirmed",
             "invalid:not_found",
             "invalid:admission_policy",
             "disabled",

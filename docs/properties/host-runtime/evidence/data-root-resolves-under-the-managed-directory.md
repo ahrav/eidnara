@@ -54,8 +54,8 @@ second to that (`instance.rs:196-198`). The only other consumer of
 (`crates/host-runtime/src/lifecycle.rs:48-50`), which joins
 `.eidnara-coordination` beside the managed subtree. The default root reaches
 production through the host command, which passes `None` for every
-lifecycle command, both gateway modes, `search` and `install-search-admission`
-(`crates/daemon/src/bin/eidnara-host.rs`). `InstanceGuard::acquire`
+lifecycle command, both gateway modes, `search`, `workspace erase-record` and
+`install-search-admission` (`crates/daemon/src/bin/eidnara-host.rs`). `InstanceGuard::acquire`
 (`instance.rs:251-265`) resolves `runtime_dir_path` (`instance.rs:265`) with
 `config.data_dir.as_deref()` from `crates/host-runtime/src/runtime.rs:674-677`;
 `HostConfig::data_dir` (`crates/host-runtime/src/config.rs:318`) defaults to

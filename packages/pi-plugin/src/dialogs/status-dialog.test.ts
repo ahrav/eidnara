@@ -1,4 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
@@ -7,7 +9,9 @@ import {
     renderAntiMemoryContent,
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
 
@@ -46,6 +50,7 @@ function reservedWindowContext(sessionId: string) {
 /** A Pi UI whose `custom` renders the dialog once at `width` and records the lines. */
 function renderingContext(sessionId: string, width: number, keepOpen = false) {
     const rendered: string[][] = [];
+    const warnings: string[] = [];
     let component: { render: (width: number) => string[]; dispose?: () => void } | undefined;
     const ctx = {
         ...fakeContext(sessionId),
@@ -62,7 +67,13 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
                 ) => { render: (width: number) => string[]; dispose?: () => void };
                 component = makeComponent(
                     { requestRender: () => undefined },
-                    { fg: (_name, text) => text, bold: (text) => text },
+                    {
+                        fg: (name, text) => {
+                            if (name === "warning") warnings.push(text);
+                            return text;
+                        },
+                        bold: (text) => text,
+                    },
                     undefined,
                     () => undefined,
                 );
@@ -83,6 +94,7 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
         ctx,
         text: () => rendered.flat().join("\n"),
         rows: () => rendered.flat(),
+        warnings: () => warnings.join(" "),
         reset: () => (rendered.length = 0),
         refresh,
         dispose: () => component?.dispose?.(),
@@ -180,7 +192,7 @@ describe("Pi status dialog", () => {
             "HistorySummarizer: last try failed The last try to summarize this session failed.",
         );
         expect(shown).toContain("in the environment that Pi starts from");
-        expect(shown).toContain("Or choose another model with `eidnara setup`.");
+        expect(shown).toContain("A later one does not step in.");
         // This window cannot scroll, so each other model has a phrase and no step.
         expect(shown).toContain("Also: anthropic/claude-haiku-4-5 does not answer.");
         expect(shown).not.toContain("doctor");
@@ -214,6 +226,19 @@ describe("Pi status dialog", () => {
             );
             expect(text()).toContain(line);
             expect(text()).not.toContain("canary");
+        }
+    });
+
+    it("says ahead of the first try that neither side has a key for the first model's provider", async () => {
+        const status = { ...DAEMON_STATUS, wrapup_active: false, history_summarizer: {} };
+        for (const [unserved, words] of [
+            [{ anthropic: NO_KEY }, "HistorySummarizer: no summaries Eidnara's daemon has no"],
+            [{}, "HistorySummarizer: idle Pending drops"],
+        ] as const) {
+            const { ctx, text } = renderingContext(`ses-status-untried-${words.length}`, 78);
+            const keyless = { ...deps(), unservedAddresses: () => unserved };
+            await showStatusDialog(fakePi, ctx as never, keyless, daemonSource(status));
+            expect(text().replace(/[\s│]+/g, " ")).toContain(words);
         }
     });
 
@@ -375,6 +400,26 @@ describe("Pi status dialog", () => {
                 expect(text.includes(notice)).toBe(memoryNotice !== undefined);
                 expect(text).toContain("AWS credentials:");
             }
+        }
+    });
+
+    it("renders which settings file is not read as rows under the memory notice, and without one", async () => {
+        const file = "/r/api/.eidnara/eidnara.jsonc";
+        const unreadFileNotice = `${file} is not read: a Pi session takes a project's settings from /r/.eidnara/eidnara.jsonc. Put the setting there.`;
+        for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
+            const { ctx, rows, warnings } = renderingContext("ses-status-unread-file", 60);
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), memoryNotice, unreadFileNotice },
+                daemonSource(DAEMON_STATUS),
+            );
+            const lines = rows().map((row) => row.replace(/^│ | *│$/g, ""));
+            expect(lines.some((line) => line.startsWith(`${file} is not read`))).toBe(true);
+            expect(lines.join(" ")).toContain(
+                memoryNotice ? `${memoryNotice} ${unreadFileNotice}` : unreadFileNotice,
+            );
+            expect(warnings()).toEndWith(unreadFileNotice);
         }
     });
 
@@ -669,5 +714,111 @@ describe("Pi status dialog", () => {
             fake.kernel.snapshot("explicit_search"),
         );
         expect(detail.memoryCount).toBe(2);
+    });
+
+    describe("the project of the count", () => {
+        let tree: ReturnType<typeof checkoutTree>;
+        beforeEach(() => {
+            tree = checkoutTree();
+        });
+        afterEach(() => tree.remove());
+
+        /**
+         * The rows of a dialog of `width`, without its border, for a session in `cwd`; each fits the dialog. `reads` takes
+         * the root of each read of the memories.
+         */
+        async function rowsAt(
+            cwd: string,
+            width: number,
+            projectIdentity = "git:one",
+            reads: string[] = [],
+        ) {
+            const { ctx, rows } = renderingContext("ses-status-project", width);
+            const { kernelClient } = fakeKernelResolver();
+            const recording = deps((scope) => {
+                reads.push(scope.projectRoot);
+                return kernelClient(scope);
+            });
+            const read = { ...recording, projectIdentity };
+            await showStatusDialog(fakePi, { ...ctx, cwd } as never, read);
+            for (const row of rows()) expect(visibleWidth(row)).toBe(width);
+            return rows().map((row) => row.replace(/^│ |\s*│$/g, ""));
+        }
+
+        it("the status names the root the count is read under", async () => {
+            for (const cwd of [tree.first, tree.below]) {
+                const reads: string[] = [];
+                const rows = await rowsAt(cwd, 200, undefined, reads);
+                expect(reads).toEqual([tree.first]);
+                const count = rows.findIndex((row) => row.startsWith("Counts: "));
+                expect(rows[count + 1]).toBe(`Memory of ${tree.first}`);
+                expect(rows.join("\n")).not.toContain("a project of its own");
+            }
+            const linked = await rowsAt(tree.belowLinked, 200);
+            const root = linked.indexOf(`Memory of ${tree.linked}`);
+            expect(linked[root + 1]).toBe(OWN_PROJECT_SENTENCE);
+        });
+
+        it("wraps the sentence on a project of its own at the width of the overlay, and cuts none of it", async () => {
+            const rows = await rowsAt(tree.linked, 78);
+            const root = rows.findIndex((row) => row.startsWith("Memory of "));
+            const next = rows.findIndex((row) => row.startsWith("HistorySummarizer: "));
+            expect(next - root).toBeGreaterThan(2);
+            expect(rows.slice(root + 1, next).join(" ")).toBe(OWN_PROJECT_SENTENCE);
+        });
+
+        it("names the root of the read when the session's directory becomes a checkout during it", async () => {
+            const { ctx, rows, refresh, reset, dispose } = renderingContext("ses-moves", 200, true);
+            const { kernelClient } = fakeKernelResolver();
+            const reads: string[] = [];
+            const moving = deps((scope) => {
+                reads.push(scope.projectRoot);
+                mkdirSync(join(tree.below, ".git"), { recursive: true });
+                return kernelClient(scope);
+            });
+            const named = () =>
+                rows()
+                    .map((row) => row.replace(/^│ |\s*│$/g, ""))
+                    .filter((row) => row.startsWith("Memory of "));
+            const at = { ...ctx, cwd: tree.below } as never;
+            await showStatusDialog(fakePi, at, { ...moving, projectIdentity: "git:one" });
+            try {
+                expect(named()).toEqual([`Memory of ${tree.first}`]);
+                reset();
+                await refresh();
+                expect(named()).toEqual([`Memory of ${tree.below}`]);
+                expect(reads).toEqual([tree.first, tree.below]);
+            } finally {
+                dispose();
+            }
+        });
+
+        it("a long path keeps its end", async () => {
+            for (const name of ["a-long-name-of-a-directory", "長い名前のディレクトリ"]) {
+                const root = join(tree.base, name.repeat(3), "repo");
+                mkdirSync(join(root, ".git"), { recursive: true });
+                const row = (await rowsAt(root, 60)).find((line) => line.startsWith("Memory of "));
+                expect(row).toStartWith("Memory of …");
+                const shown = row?.slice("Memory of …".length) ?? "";
+                expect(shown).toEndWith(`${name}/repo`.slice(-16));
+                expect(root).toEndWith(shown);
+                // One column of a wide letter can stay free, and no more.
+                expect(visibleWidth(row ?? "")).toBeGreaterThanOrEqual(55);
+            }
+        });
+
+        it("a path cannot draw on the terminal", async () => {
+            const root = join(tree.base, "a\u001b[2Jb");
+            mkdirSync(join(root, ".git"), { recursive: true });
+            const text = (await rowsAt(root, 200)).join("\n");
+            expect(text).toContain(`Memory of ${tree.base}/a\\u001b[2Jb`);
+            expect(text).not.toContain("\u001b[2J");
+        });
+
+        it("a session without a project has no row", async () => {
+            const rows = await rowsAt(tree.linked, 200, "");
+            expect(rows.some((row) => row.startsWith("Counts: "))).toBe(true);
+            expect(rows.join("\n")).not.toMatch(/Memory of|a project of its own/);
+        });
     });
 });

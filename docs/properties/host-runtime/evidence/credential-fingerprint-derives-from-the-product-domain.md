@@ -14,7 +14,9 @@ the verifier that consumes it, and to the vector tests.
 
 ## Evidence trail
 
-All references are at `572315a`.
+All references are at `572315a`. There the refusal of a `session.send` for its
+credential had the code `harness_unavailable`; it is `credential_unavailable`
+now, and `harness_unavailable` stands for a harness that cannot run alone.
 
 Constants. `CREDENTIAL_VALUE_CAP_BYTES` is 16 KiB
 (`model_execution/subprocess.rs:48`), `CREDENTIAL_ROW_CAP_BYTES` is 64 KiB (`:51`),
@@ -70,12 +72,12 @@ Existing checks, verified:
   and that the committed vector holds (`:2884-2892`). The binary is
   `harness = false` (`Cargo.toml:36-38`); its runner registers the function
   by name at `:194-195`.
-- `credential_snapshot_must_match_before_backend_spawn`
-  (`tests/model_execution_protocol.rs:435-496`) drives a real host built with
+- `crates/host-runtime/tests/model_execution_protocol.rs#credential_snapshot_must_match_before_backend_spawn`
+  drives a real host built with
   `new_with_credentials`, sends with a wrong fingerprint and asserts
-  `harness_unavailable` with zero backend starts (`:455-457`), then computes
+  `harness_unavailable` with zero backend starts, then computes
   the correct fingerprint from the host's key and asserts the send is
-  accepted and the backend starts once (`:459-493`). The record does not
+  accepted and the backend starts once. The record does not
   list this test.
 
 ## Failure scenario

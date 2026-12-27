@@ -59,7 +59,14 @@ export interface LiveSessionState {
     /** The limits of the models as OpenCode names them for this instance's directory. */
     modelLimits: ModelLimits;
     /** What the daemon does not call for this instance's sessions, by its answer to their latest route. */
-    unservedAddresses?: UnservedAddresses;
+    unservedAddresses?: () => UnservedAddresses;
+    /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
+    isNamedDaemon?: boolean;
+    /**
+     * Whether no summary can come for this instance's sessions: by the daemon's answer to their latest route, or since the
+     * process got no daemon behind it.
+     */
+    foldsNothing?: () => boolean;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */

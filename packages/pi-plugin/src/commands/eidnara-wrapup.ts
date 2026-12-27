@@ -2,8 +2,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseWrapupArgs } from "@eidnara/opencode/hooks/context/command-handler";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "@eidnara/opencode/hooks/context/module-transport";
 import {
-    COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
+    compactionOffCommandText,
     type DaemonSessionDeps,
     formatWrapupMessage,
     operationMessageLevel,
@@ -29,7 +29,7 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
             if (deps.compactionOff) {
                 sendCtxStatusMessage(pi, {
                     title: "/eidnara-wrapup",
-                    text: COMPACTION_OFF_COMMAND_UNAVAILABLE,
+                    text: compactionOffCommandText(deps.compactionOff),
                     level: "warning",
                 });
                 return;

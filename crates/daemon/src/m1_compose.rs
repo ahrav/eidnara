@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::time::Instant;
 
 use context_core::decay::Tier;
+use context_core::redaction::first_redaction_token;
 use memory_store::{
     MemoryStore, MemoryStoreError, ModuleMeta, NoteDelivery, StoredHistorySegment, StoredNote,
 };
@@ -174,6 +175,48 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
     }
     lines.push("</new-notes>".to_string());
     lines.join("\n")
+}
+
+/// The note block of a stored m1: where the text ahead of it ends, and the id of its first note. `None` says that m1
+/// holds none: it is one line, as a placeholder is, or the closing line of another block ends it.
+///
+/// The block opens behind the line that opens m1, or behind the closing line of another block. A note can hold its opening
+/// line as text, and so can the date of a segment, which the daemon does not escape. The first of them counts, since what
+/// stands behind it can be a note's.
+///
+/// A mask that begins ahead of the block can take the opening line along, and nothing tells such a mask from one that
+/// stands in a summary. So the text ahead of the notes ends at the first mask, if not before. A block of summaries that
+/// this cuts short stays open, by which a plugin knows that m1 can hold summaries it does not tell.
+pub(crate) fn note_block(m1: &str) -> Option<(usize, Option<i64>)> {
+    let blocks = m1.strip_suffix("\n</session-history-since>").unwrap_or(m1);
+    let (_, last) = blocks.rsplit_once('\n')?;
+    if last.starts_with("</") && !last.starts_with("</new-notes>") {
+        return None;
+    }
+    let mut openers = m1.match_indices("<new-notes>\n- #");
+    let opener = openers.find(|&(at, _)| match m1[..at].strip_suffix('\n') {
+        None => at == 0,
+        Some(ahead) => {
+            let line = ahead.rsplit('\n').next().unwrap_or_default();
+            ahead == "<session-history-since>"
+                || line == "</memory-updates>"
+                || line.starts_with("</new-")
+        }
+    });
+    let first_note = opener.and_then(|(at, opener)| {
+        let (id, _) = m1[at + opener.len()..].split_once(':')?;
+        id.parse().ok()
+    });
+    let ends = opener.map(|(at, _)| at).into_iter();
+    let end = ends.chain(first_redaction_token(m1)).min();
+    Some((end.unwrap_or(0), first_note))
+}
+
+/// The m1 of an answer that leaves the notes out, from what stands ahead of them in the stored one.
+pub(crate) fn m1_ahead_of_notes(ahead: &str) -> String {
+    let blocks = ahead.strip_prefix("<session-history-since>\n");
+    let blocks = blocks.unwrap_or_default().trim_end_matches('\n');
+    assemble_m1(blocks, "", "", "", M1_PLACEHOLDER)
 }
 
 pub(crate) fn notes(m1: &str) -> std::borrow::Cow<'_, str> {

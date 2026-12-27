@@ -5,6 +5,7 @@
  * Packing retains a ranked prefix of complete result blocks under `MAX_RENDERED_RESULT_TOKENS`.
  */
 
+import { shownFilePath } from "../../config/schema/eidnara";
 import { estimateTokens } from "../../shared/token-estimator";
 import {
     binarySearchLargestFit,
@@ -214,6 +215,7 @@ export interface PackedSearchResults {
 /**
  * The packer appends an omission notice when it excludes result blocks.
  * Empty results and failure to fit any block produce an empty delivery rather than an error.
+ * A miss names `projectRoot`, whose memories were searched.
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
  * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. `tokenCount` includes
@@ -222,6 +224,7 @@ export interface PackedSearchResults {
 export function packSearchResults(
     query: string,
     results: KernelMemorySearchResult[],
+    projectRoot: string,
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
 ): PackedSearchResults {
@@ -230,7 +233,7 @@ export function packSearchResults(
     if (results.length === 0) {
         const text = assemble([
             ...lead,
-            `No results found for "${boundedQuery}" in project memories.`,
+            `No results found for "${boundedQuery}" in the memories of ${shownFilePath(projectRoot)}.`,
         ]);
         return {
             text,

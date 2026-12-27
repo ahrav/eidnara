@@ -27,6 +27,7 @@ import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     type CaptureMessage,
+    MEMORY_EXTRACTION_OFF_STATUS,
     MEMORY_EXTRACTION_WAITS_STATUS,
     piCaptureMessages,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -67,6 +68,8 @@ async function virtualAndPhysicalModels() {
     return { virtual, physical };
 }
 
+const NO_SUMMARIZER_CAUSE =
+    "no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart";
 const tempRoots: string[] = [];
 const originalEnv = {
     EIDNARA_PI_SUBAGENT: process.env.EIDNARA_PI_SUBAGENT,
@@ -381,13 +384,22 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     it.each([
-        ["names the summarizer setup with no summarizer chain", undefined, true],
         [
-            "clears the key under a summarizer chain",
-            { history_summarizer: { model: "provider/summarizer" } },
-            false,
+            "names the summarizer setup with no summarizer chain",
+            undefined,
+            MEMORY_EXTRACTION_WAITS_STATUS,
         ],
-    ] as const)("the footer's memory key at session start %s", async (_name, userConfig, named) => {
+        [
+            "names the key that turns the summarizer off",
+            { history_summarizer: { model: "provider/summarizer", disable: true } },
+            MEMORY_EXTRACTION_OFF_STATUS,
+        ],
+        [
+            "is cleared under a summarizer chain",
+            { history_summarizer: { model: "provider/summarizer" } },
+            undefined,
+        ],
+    ] as const)("the footer's memory key at session start %s", async (_name, userConfig, line) => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
             state: "disabled",
         }));
@@ -402,12 +414,124 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await (handler as SessionHandler)({ reason: "startup" }, ctx);
             }
             expect(setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY)).toEqual([
-                [MEMORY_STATUS_KEY, named ? MEMORY_EXTRACTION_WAITS_STATUS : undefined],
+                [MEMORY_STATUS_KEY, line],
             ]);
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();
         }
+    });
+
+    it.each([
+        ["no summarizer and no compaction key", {}, NO_SUMMARIZER_CAUSE],
+        [
+            "no summarizer and the key false",
+            { compaction: { enabled: false } },
+            NO_SUMMARIZER_CAUSE,
+        ],
+        [
+            "a summarizer and the key false",
+            { compaction: { enabled: false }, history_summarizer: { model: "provider/m" } },
+            "compaction.enabled is false",
+        ],
+        [
+            "a summarizer that is turned off",
+            { history_summarizer: { model: "provider/m", disable: true } },
+            "history_summarizer.disable is true",
+        ],
+        [
+            "a file that is refused",
+            { compaction: { enabled: "no" }, history_summarizer: { model: "provider/m" } },
+            "the configuration is refused; see `eidnara doctor`",
+        ],
+    ] as const)("the status, the flush and the wrap-up name the cause that holds with %s", async (_name, userConfig, cause) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "disabled",
+        }));
+        try {
+            const { registrations, shutdown } = await registeredHandlers(userConfig);
+            const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
+            (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
+            const ctx = captureContext({});
+            const log = spyOn(loggerModule, "sessionLog");
+            for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"])
+                await registrations.commandHandlers.get(command)?.("", ctx);
+            expect(call).not.toHaveBeenCalledWith(
+                expect.objectContaining({ method: "session.flush" }),
+            );
+            // What a command answers goes to the session's entries and to the log, so it holds no path.
+            const directory = process.env.XDG_CONFIG_HOME ?? "";
+            expect(JSON.stringify(appendEntry.mock.calls)).not.toContain(directory);
+            const lines = log.mock.calls.filter(([session]) => session === "pi-status");
+            log.mockRestore();
+            expect(lines).toHaveLength(3);
+            expect(JSON.stringify(lines)).not.toContain(directory);
+            expect(appendEntry.mock.calls.map(([, { text }]) => text)).toEqual([
+                expect.stringContaining(
+                    `**Compaction:** disabled (${cause}). Pi's own compaction, if it is on, owns the context window.`,
+                ),
+                `Unavailable: Eidnara compaction is disabled (${cause}).`,
+                `Unavailable: Eidnara compaction is disabled (${cause}).`,
+            ]);
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("the flush reaches the daemon and the status has no line on compaction while it is on", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            armed: false,
+        }));
+        try {
+            const { registrations, shutdown } = await registeredHandlers({
+                history_summarizer: { model: "provider/m" },
+            });
+            const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
+            (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
+            const ctx = captureContext({});
+            await registrations.commandHandlers.get("eidnara-flush")?.("", ctx);
+            expect(call).toHaveBeenCalledWith(expect.objectContaining({ method: "session.flush" }));
+            appendEntry.mockClear();
+            // Without an interface the status is a text, as it is while compaction is off, where the case above reads the line.
+            await registrations.commandHandlers.get("eidnara-status")?.("", {
+                ...ctx,
+                hasUI: false,
+            });
+            const [[, status] = []] = appendEntry.mock.calls;
+            expect(status?.text).toStartWith("## Eidnara Status\n\n");
+            expect(status?.text).not.toContain("Compaction:");
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        [
+            "disable beside a model",
+            { model: "a/b", disable: true },
+            "`context_researcher.disable` is true",
+        ],
+        ["no block", undefined, "no `context_researcher.model` is set"],
+        ["a block without a model", { timeout_ms: 1 }, "no `context_researcher.model` is set"],
+        ["disable and no model", { disable: true }, "`context_researcher.disable` is true"],
+    ] as const)("/eidnara-aug names what keeps the researcher off: %s", async (_name, researcher, cause) => {
+        const { registrations, shutdown } = await registeredHandlers({
+            ...(researcher && { context_researcher: researcher }),
+        });
+        const ctx = captureContext({});
+        Object.assign(ctx.sessionManager, { getBranch: () => [] });
+        await registrations.commandHandlers.get("eidnara-aug")?.("a question", ctx);
+        // The whole text, written by hand: both harnesses print it, so it names neither.
+        expect(ctx.ui.notify.mock.calls as unknown).toEqual([
+            [
+                `/eidnara-aug: ContextResearcher is off, since ${cause} in the settings it was started with. ` +
+                    "To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.",
+                "warning",
+            ],
+        ]);
+        await shutdown({ reason: "quit" }, ctx);
     });
 
     // Stage 1, which the classifier decides, runs under the per-memory review: `review: memory`, or

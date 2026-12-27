@@ -267,7 +267,7 @@ Example: eidnara_note(action="write", content="Revisit the retry logic after the
 }
 ```
 
-### eidnara_memory — description ~243 tokens, params ~398 tokens (total ~641)
+### eidnara_memory — description ~274 tokens, params ~398 tokens (total ~672)
 
 **Description:**
 
@@ -278,9 +278,9 @@ Memories are addressed by object id (mem_<32hex>). revise and merge supersede th
 
 Actions:
 - create: content + category, or antiMemory.
-- get: up to 20 object ids; hidden and missing objects read the same.
+- get: up to 20 object ids; hidden and missing objects read the same, so the store can still keep the text of an id in missingObjectIds.
 - revise: objectId + content/category or antiMemory.
-- archive: objectId.
+- archive: objectId; applied means hidden. No action of this tool removes text from the store.
 - merge: objectIds into one survivor + content/category or antiMemory.
 
 Positive categories (exact names): PROJECT_RULES (project conventions), ARCHITECTURE (design decisions), CONSTRAINTS (requirements and limits), CONFIG_VALUES (settings and operational values), NAMING (names and terminology).

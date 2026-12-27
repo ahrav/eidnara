@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { COMPACTION_ENABLED_PATH } from "../../config/agent-disable";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
 import type { PluginContext } from "../../plugin/types";
@@ -37,10 +36,12 @@ import {
     formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_CONFIRM_FLAG,
+    MEMORY_MARK_USAGE,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
+import { statusProjectLines } from "../../shared/memory-project";
 import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
 import { RECOMP_OFF } from "../../shared/recomp-command";
@@ -303,6 +304,7 @@ const MAX_STATUS_REJECT_ERROR_CHARS = 160;
 function formatRustStatusText(
     value: Record<string, unknown>,
     unserved: UnservedAddresses | undefined,
+    isNamedDaemon: boolean | undefined,
 ): string {
     const usage = statusUsage(value);
     const tokens = statusInputTokens(value);
@@ -326,7 +328,13 @@ function formatRustStatusText(
         history_summarizer.publish_health_degraded === true
             ? `degraded (${publishFailures} consecutive publish failures)`
             : `ok (${plural(publishFailures, "consecutive publish failure")})`;
-    const notice = summarizerNotice(history_summarizer, "OpenCode", undefined, unserved);
+    const notice = summarizerNotice(
+        history_summarizer,
+        "OpenCode",
+        undefined,
+        unserved,
+        isNamedDaemon,
+    );
     const passTrace = statusObject(value, "pass_trace");
     const rejectError =
         typeof passTrace.last_reject_error === "string" && passTrace.last_reject_error !== ""
@@ -365,6 +373,7 @@ function formatRustStatusText(
  */
 async function executeAugmentation(
     deps: ReplyDeps & {
+        researcherOffText: string;
         context_researcher?: {
             config: ContextResearcherConfig;
             projectPath: string;
@@ -381,11 +390,7 @@ async function executeAugmentation(
     const typedAt = Date.now();
     const target = { command: "eidnara-aug", sessionId };
     if (!deps.context_researcher?.config) {
-        reply(
-            deps,
-            target,
-            "## /eidnara-aug: Not Configured\n\nContextResearcher is not configured. Add context_researcher settings to `eidnara.jsonc` to use /eidnara-aug.",
-        );
+        reply(deps, target, `## /eidnara-aug: Off\n\n${deps.researcherOffText}`);
     }
 
     const prompt = userPrompt.trim();
@@ -497,7 +502,10 @@ async function executeMemoryMark(
 ): Promise<string> {
     const parsed = parseMemoryMarkArgs(rawArguments);
     if (!parsed.ok) {
-        return `${formatMemoryMarkUsage(parsed)}\nFrom a shell in the project's directory: ${RUN_FORM} <mark> <object_id> ${MEMORY_MARK_CONFIRM_FLAG}`;
+        const answer = formatMemoryMarkUsage(parsed);
+        // The answer to a named file's id has no usage: no form of a mark takes such an id.
+        if (!parsed.message.includes(MEMORY_MARK_USAGE)) return answer;
+        return `${answer}\nFrom a shell in the project's directory: ${RUN_FORM} <mark> <object_id> ${MEMORY_MARK_CONFIRM_FLAG}`;
     }
     if (!deps.kernelClient) {
         return formatMemoryMarkOutcome(
@@ -559,8 +567,8 @@ async function executeMemoryList(
 }
 
 interface CommandHandlerDeps extends ReplyDeps {
-    /** Command paths use boot-resolved mode and must not reread configuration. */
-    compactionOff?: boolean;
+    /** Why compaction is off, or `undefined` while it is on. It is fixed at the start, and no command looks for it anew. */
+    compactionOff?: string;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;
     /** This instance's model limits; without them the status names no window. */
@@ -581,6 +589,10 @@ interface CommandHandlerDeps extends ReplyDeps {
     refusedForLength?: (sessionId: string) => boolean;
     /** What the daemon does not call for this instance's sessions, by its answer to their latest route. */
     unservedAddresses?: () => UnservedAddresses | undefined;
+    /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
+    isNamedDaemon?: () => boolean;
+    /** Whether the daemon can make no summary for this instance's sessions. */
+    foldsNothing?: () => boolean;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
@@ -590,6 +602,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     /** The same directory, where OpenCode itself named it for the session and it is no fallback. */
     namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
+    /** What `/eidnara-aug` says where `context_researcher` is absent. */
+    researcherOffText: string;
     context_researcher?: {
         config: ContextResearcherConfig;
         projectPath: string;
@@ -666,7 +680,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 reply(
                     deps,
                     target,
-                    `## ${command}: Unavailable\n\nEidnara compaction is disabled (${COMPACTION_ENABLED_PATH}: false). ${command} manages compacted history and has no effect in this mode.`,
+                    `## ${command}: Unavailable\n\nEidnara compaction is disabled (${deps.compactionOff}). ${command} manages compacted history and has no effect in this mode.`,
                 );
             }
 
@@ -727,8 +741,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     const { waited, text } = flushAnswer(value, status);
                     result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
                     if (deps.refusedForLength?.(sessionId))
-                        result +=
-                            '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
+                        result += deps.foldsNothing?.()
+                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
+                            : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
@@ -777,11 +792,15 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false) at plugin startup — the Fold Authority section shows the authority the daemon applies.`,
+                        `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }
                 if (rustStatus) {
-                    lines.push("", formatRustStatusText(rustStatus, deps.unservedAddresses?.()));
+                    const unserved = deps.unservedAddresses?.();
+                    lines.push(
+                        "",
+                        formatRustStatusText(rustStatus, unserved, deps.isNamedDaemon?.()),
+                    );
                     if (deps.foldAuthority) {
                         lines.push(
                             "",
@@ -817,6 +836,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                lines.push("", ...statusProjectLines(projectRoot));
                 const offers =
                     deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
                 const memory = [

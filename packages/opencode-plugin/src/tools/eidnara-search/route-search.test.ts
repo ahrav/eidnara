@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import { KernelClient } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { checkoutTree } from "../../testing/checkout-tree";
 import type { KernelClientResolver } from "../eidnara-memory/types";
 import { LABELED_ROW_NOTE } from "./constants";
 import { executeEidnaraSearch } from "./execute";
@@ -57,8 +60,8 @@ function harness(transport = new FakeKernelTransport(new FakeKernel())) {
     const kernelClient: KernelClientResolver = ({ sessionId, projectRoot }) =>
         new KernelClient({ transport, enabled: true, sessionId, projectRoot });
     const deps = { kernelClient, resolveProjectPath: () => "git:route-project" };
-    const run = (args: Record<string, unknown>, abort?: AbortSignal) =>
-        executeEidnaraSearch(deps, args, abort ? { ...ctx, abort } : ctx);
+    const run = (args: Record<string, unknown>, abort?: AbortSignal, directory = ctx.directory) =>
+        executeEidnaraSearch(deps, args, { ...ctx, directory, ...(abort && { abort }) });
     return { kernel: transport.kernel, transport, run };
 }
 
@@ -392,7 +395,9 @@ describe("eidnara_search through the fused route", () => {
         kernel.seedDecision({ object_id: id(1), decision_kind: "NAMING", summary: "memory text" });
         kernel.routeReply = () => fused([]);
         const execution = await run({ query: "memory text" });
-        expect(execution.text).toContain("No results found");
+        expect(execution.text).toBe(
+            `No results found for "memory text" in the memories of ${ctx.directory}.`,
+        );
         expect(methods(transport)).toEqual(["retrieval.query"]);
 
         transport.calls.length = 0;
@@ -402,6 +407,43 @@ describe("eidnara_search through the fused route", () => {
             "Memory: the fused ranking matched no current memory decisions.",
         );
         expect(methods(transport)).toEqual(["retrieval.query"]);
+    });
+
+    it("names both roots of a session below a checkout's root ahead of a ranked hit and a ranked miss", async () => {
+        const { kernel, transport, run } = harness();
+        const { first, below, remove } = checkoutTree();
+        kernel.seedDecision({
+            object_id: id(1),
+            projectRoot: first,
+            decision_kind: "NAMING",
+            summary: "Handlers end in Handler.",
+        });
+        const lead = `Memory search and the memory tool go by the memories of ${first}; this session's block, capture and list go by ${below}.\nAn id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${first} to list and change its memories.\n\n`;
+        try {
+            kernel.routeReply = () => fused([{ object: id(1) }]);
+            const hit = await run({ query: "handler names" }, undefined, below);
+            expect(hit.text).toStartWith(`${lead}Found 1 result for "handler names":\n\n`);
+            expect(hit.text).toContain("Handlers end in Handler.");
+            kernel.routeReply = () => fused([]);
+            const miss = await run({ query: "handler names" }, undefined, below);
+            expect(miss.text).toBe(
+                `${lead}No results found for "handler names" in the memories of ${first}.`,
+            );
+            expect(methods(transport)).toEqual([
+                "retrieval.query",
+                "kernel.read",
+                "retrieval.query",
+            ]);
+            expect(transport.calls.map((call) => call.projectRoot)).toEqual(Array(3).fill(first));
+            kernel.routeReply = () => {
+                mkdirSync(join(below, ".git"));
+                return fused([]);
+            };
+            const during = await run({ query: "handler names" }, undefined, below);
+            expect(during.text).toBe(miss.text);
+        } finally {
+            remove();
+        }
     });
 
     it("falls back to the labeled snapshot scan only for a disabled or unavailable route", async () => {

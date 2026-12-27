@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -11,6 +11,7 @@ import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transpo
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import {
+    CONNECTION_FILE_ABSENT_NOTICE,
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
@@ -177,20 +178,36 @@ describe("Pi start notice delivery order", () => {
         expect(own?.current()).toEqual({ anthropic: gateway });
 
         // The status goes by what the daemon answered to the latest route.
-        const model_failures = [{ model: "anthropic/m", cause: "harness_unavailable" }];
+        let history_summarizer: object = {
+            model_failures: [{ model: "anthropic/m", cause: "harness_unavailable" }],
+        };
         const callSpy = spyOn(
             moduleTransport.HostModuleTransport.prototype,
             "call",
-        ).mockImplementation(async () => ({ history_summarizer: { model_failures } }));
-        const differs = { credentialDifferences: { anthropic: "differs" } } as const;
-        answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
-        try {
+        ).mockImplementation(async () => ({ history_summarizer }));
+        const statusText = async () => {
+            shown.length = 0;
             const sessionManager = { getSessionId: () => "ses-pi-moved", ...branchReader([]) };
             await status?.("", { ...ctx, hasUI: false, sessionManager });
+            return shown.join();
+        };
+        try {
+            const differs = { credentialDifferences: { anthropic: "differs" } } as const;
+            answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
+            expect(await statusText()).toContain("sends the calls to anthropic to gateway.example");
+            // Also what no try has shown yet.
+            history_summarizer = {};
+            const keyless = "Eidnara's daemon has no OPENAI_API_KEY, this session shows none";
+            expect(await statusText()).not.toContain(keyless);
+            const answer = { credentialDifferences: {}, keyless: ["openai"] } as const;
+            answered?.(answer, Uint8Array.of(1), {});
+            expect(await statusText()).toContain(keyless);
+            // Another list, by which the daemon goes at once, and no route opens for it.
+            writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/m" } }');
+            expect(await statusText()).not.toContain(keyless);
         } finally {
             callSpy.mockRestore();
         }
-        expect(shown.join()).toContain("sends the calls to anthropic to gateway.example");
         for (const handler of handlers.get("session_shutdown") ?? [])
             await Promise.resolve(handler({ reason: "quit" }, ctx)).catch(() => undefined);
         expect(movedAddresses(project)).toEqual({});
@@ -439,6 +456,26 @@ describe("Pi start notice delivery order", () => {
             for (let report = 0; report < 2; report++) demandStart.reportForeignDaemon?.();
             expect(notify.mock.calls.slice(1)).toEqual([
                 [NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, "warning"],
+            ]);
+
+            const connectionFile = join(realpathSync(root), "no-daemon.json");
+            for (let call = 0; call < 2; call++) {
+                const named = new moduleTransport.HostModuleTransport({
+                    connectionFile,
+                    demandStart,
+                });
+                dial.mockRestore();
+                await expect(
+                    named.call({
+                        sessionId: "pi-root-refusal",
+                        projectRoot: root,
+                        method: "session.status",
+                        body: { method: "session.status" },
+                    }),
+                ).rejects.toMatchObject({ code: "not_found" });
+            }
+            expect(notify.mock.calls.slice(2)).toEqual([
+                [`${CONNECTION_FILE_ABSENT_NOTICE} The file: ${connectionFile}`, "warning"],
             ]);
         } finally {
             try {

@@ -96,6 +96,7 @@ export function createFakePi() {
     const handlers = new Map<string, (...args: never[]) => unknown>();
     const commands = new Map<string, unknown>();
     const sentMessages: string[] = [];
+    const sentAs: (string | undefined)[] = [];
     return {
         pi: {
             on: (event: string, handler: (...args: never[]) => unknown) => {
@@ -104,13 +105,16 @@ export function createFakePi() {
             registerCommand: (name: string, command: unknown) => {
                 commands.set(name, command);
             },
-            sendUserMessage: (message: string) => {
+            sendUserMessage: (message: string, options?: { deliverAs?: string }) => {
                 sentMessages.push(message);
+                sentAs.push(options?.deliverAs);
             },
         },
         handlers,
         commands,
         sentMessages,
+        /** Where each of these goes in a run that is on; Pi drops one without it there. */
+        sentAs,
     };
 }
 

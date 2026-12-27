@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "../testing/checkout-tree";
 import { KernelClient } from "./kernel-client";
 import { renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
@@ -19,19 +20,15 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
 type ListInput = Parameters<typeof renderMemoryList>[0];
 
-function harness(enabled = true) {
+function harness(enabled = true, projectRoot = PROJECT) {
     const kernel = new FakeKernel();
     const transport = new FakeKernelTransport(kernel);
-    const client = new KernelClient({
-        transport,
-        enabled,
-        sessionId: "ses-list",
-        projectRoot: PROJECT,
-    });
+    const client = new KernelClient({ transport, enabled, sessionId: "ses-list", projectRoot });
     /** A row memory capture wrote; `labeled: false` is one the daemon may put in the block. */
     const capture = (n: number, summary: string, labeled: boolean, rationale: object = {}) =>
         kernel.seedDecision({
             object_id: id(n),
+            projectRoot,
             decision_kind: "PROJECT_RULES",
             summary,
             labeled,
@@ -41,7 +38,7 @@ function harness(enabled = true) {
     const answer = async (args = "", memoryNotice?: string, more: Partial<ListInput> = {}) => {
         const request = parseMemoryListArgs(args);
         if (!request) throw new Error(`not a list: ${args}`);
-        const input = { client, projectRoot: PROJECT, request, memoryNotice, ...more };
+        const input = { client, projectRoot, request, memoryNotice, ...more };
         return renderMemoryList(input);
     };
     const list = async (...asked: Parameters<typeof answer>) =>
@@ -229,6 +226,40 @@ describe("renderMemoryList", () => {
         );
     });
 
+    test("calls a root whose .git entry is a file a project of its own, first behind the rows of a page", async () => {
+        const tree = checkoutTree();
+        const h = harness(true, tree.linked);
+        try {
+            // Without a row the answer stays as it is.
+            expect(await h.list()).toStartWith(`${tree.linked} has no memory to list.`);
+            expect(await h.list()).not.toContain("a project of its own");
+            h.capture(1, "User stated: Always run clippy.", false);
+            const page = (await h.list()).split("\n");
+            expect(page[0]).toBe(`1 memory of ${tree.linked}, page 1 of 1.`);
+            const row = page.indexOf("  block: User stated: Always run clippy.");
+            expect(page.slice(row + 1, row + 3)).toEqual(["", OWN_PROJECT_SENTENCE]);
+            expect(await h.list("list clippy")).toContain(
+                `  block: User stated: Always run clippy.\n\n${OWN_PROJECT_SENTENCE}\n`,
+            );
+            expect(await h.list("list tabs")).toBe(
+                `No memory of ${tree.linked} has "tabs". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
+            );
+            for (let n = 2; n <= 6; n++) h.capture(n, `User stated: Rule ${n}.`, false);
+            expect(await h.list()).toContain(
+                `  block: User stated: Rule 2.\n\n${OWN_PROJECT_SENTENCE}\nNext page:\n`,
+            );
+            for (const root of [tree.first, tree.below, tree.plain]) {
+                const other = harness(true, root);
+                other.capture(1, "User stated: Always run clippy.", false);
+                const text = await other.list();
+                expect(text).toStartWith(`1 memory of ${root}, page 1 of 1.\n`);
+                expect(text).not.toContain("a project of its own");
+            }
+        } finally {
+            tree.remove();
+        }
+    });
+
     test("counts as block kinds the ones the daemon renders, and says so on their lines", async () => {
         const rust = readFileSync(
             join(import.meta.dir, "../../../../crates/daemon/src/memory_render.rs"),
@@ -385,7 +416,7 @@ describe("renderMemoryList", () => {
         // Every capture row's rationale holds "session" and "memory_capture".
         for (const word of ["session", "memory_capture"]) {
             expect(await h.list(`list ${word}`)).toBe(
-                `No memory of /repo/project has "${word}". A rejected memory is not listed.`,
+                `No memory of /repo/project has "${word}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
             );
         }
     });
@@ -486,14 +517,24 @@ describe("renderMemoryList", () => {
         expect(row.length).toBeLessThanOrEqual("  block: ".length + 91);
     });
 
-    test("tells the user of an empty project what to do next", async () => {
+    test("tells the user of an empty project what to do next, and counts no named file", async () => {
         const h = harness();
-        expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toStartWith(
-            `/repo/project has no memory to list. A rejected memory is not listed.\n${MEMORY_EXTRACTION_WAITS_NOTICE}\nTo store a rule, state it as a plain sentence`,
+        // The list's read returns the daemon's record of a named file beside the memories.
+        h.kernel.seedDecision({
+            object_id: "nfu_58543811d6f363858f368626007af796",
+            decision_kind: "named_file_use",
+            summary: "docs/plan.md",
+            domain_id: "named-files",
+        });
+        const empty =
+            "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.";
+        const next =
+            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.';
+        expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(
+            [empty, MEMORY_EXTRACTION_WAITS_NOTICE, next].join("\n"),
         );
-        expect(await h.list()).toStartWith(
-            "/repo/project has no memory to list. A rejected memory is not listed.\nTo store a rule, state it as a plain sentence",
-        );
+        expect(await h.list()).toBe([empty, next].join("\n"));
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.read"]);
     });
 
     test("does not call a project empty when a cut read holds rows of other kinds alone", async () => {

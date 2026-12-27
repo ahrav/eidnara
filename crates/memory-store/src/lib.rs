@@ -3349,6 +3349,12 @@ struct ActiveWriteTransaction<'tx> {
     prepared: std::cell::RefCell<PreparedWrite>,
 }
 
+enum WriteWait<'a> {
+    Unbounded,
+    Deadline(Instant),
+    Cancellable(Instant, &'a dyn Fn() -> bool),
+}
+
 impl PreparedWrite {
     fn new(family: DurableWriteFamily) -> Self {
         Self {
@@ -3681,7 +3687,7 @@ impl PreparedWrite {
         store: &SqliteStore,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
-        self.execute_bounded(store, None, operation)
+        self.execute_with_wait(store, WriteWait::Unbounded, operation)
     }
 
     /// [`Self::execute`] whose connection and write-lock acquisition end at `deadline` when one
@@ -3691,6 +3697,19 @@ impl PreparedWrite {
         self,
         store: &SqliteStore,
         deadline: Option<Instant>,
+        operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
+    ) -> Result<T, MemoryStoreError> {
+        self.execute_with_wait(
+            store,
+            deadline.map_or(WriteWait::Unbounded, WriteWait::Deadline),
+            operation,
+        )
+    }
+
+    fn execute_with_wait<T>(
+        self,
+        store: &SqliteStore,
+        wait: WriteWait<'_>,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
         let redaction_failure = std::cell::Cell::new(None);
@@ -3711,9 +3730,12 @@ impl PreparedWrite {
                 WriteDisposition::Replay(value) => Ok(value),
             }
         };
-        let result = match deadline {
-            Some(deadline) => store.with_conn_fenced_within(deadline, write),
-            None => store.with_conn_fenced(write),
+        let result = match wait {
+            WriteWait::Unbounded => store.with_conn_fenced(write),
+            WriteWait::Deadline(deadline) => store.with_conn_fenced_within(deadline, write),
+            WriteWait::Cancellable(deadline, stopped) => {
+                store.with_conn_fenced_until(deadline, stopped, write)
+            }
         };
         match redaction_failure.get() {
             Some(kind) => Err(MemoryStoreError::Redaction(kind)),
@@ -11503,6 +11525,12 @@ impl MemoryStore {
         self.inner.with_conn(f)
     }
 
+    /// Failed connection or SQLite BEGIN attempts by cancellable fenced writers.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fenced_write_wait_polls_for_test(&self) -> usize {
+        self.inner.fenced_write_wait_polls_for_test()
+    }
+
     /// Runs `f` inside one fenced write transaction; an `Err` rolls back every statement it ran.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_fenced_conn_for_test<T>(
@@ -17409,6 +17437,35 @@ impl MemoryStore {
                 WriteDisposition::Applied(changed)
             })
         })
+    }
+
+    /// Whether the note deliveries of the session show the notes of its stored m1 to be of the project `project_path`. The
+    /// session has recorded deliveries, each of them, whatever its disposition, names that project, and one is of
+    /// `first_note`, the first note of m1. A delivery recorded with no project names none. The query seeks once for each
+    /// notes project of the store, once for the session in it and once for the note, however many deliveries there are.
+    pub fn note_deliveries_show_notes_of(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        first_note: Option<i64>,
+    ) -> Result<bool, MemoryStoreError> {
+        let all = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "WITH RECURSIVE projects(path) AS (
+                   SELECT min(project_path) FROM note_deliveries
+                   UNION ALL
+                   SELECT (SELECT min(project_path) FROM note_deliveries WHERE project_path > path)
+                     FROM projects WHERE path IS NOT NULL)
+                 SELECT coalesce(min(path <> '' AND path = ?1), 0) AND EXISTS (
+                          SELECT 1 FROM note_deliveries
+                           WHERE note_id = ?3 AND session_id = ?2 AND +project_path = ?1)
+                   FROM projects
+                  WHERE EXISTS (SELECT 1 FROM note_deliveries
+                                 WHERE project_path = path AND session_id = ?2)",
+            )?
+            .query_row(params![project_path, session_id, first_note], |r| r.get(0))
+        })?;
+        Ok(all)
     }
 
     /// The places of all notes of a session and of its whole project, in order. A caller that walks the notes reads this

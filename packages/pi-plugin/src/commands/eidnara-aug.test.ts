@@ -20,6 +20,8 @@ function installRunner(result: unknown) {
     return { run, constructor: runnerConstructor };
 }
 
+const noText = () => "";
+
 describe("registerCtxAugCommand", () => {
     afterEach(() => {
         mock.restore();
@@ -33,10 +35,11 @@ describe("registerCtxAugCommand", () => {
         });
         try {
             const fake = createFakePi();
-            registerCtxAugCommand(fake.pi as never, {
-                model: "test/model",
-                timeoutMs: 123,
-            });
+            registerCtxAugCommand(
+                fake.pi as never,
+                { model: "test/model", timeoutMs: 123 },
+                noText,
+            );
             const command = fake.commands.get("eidnara-aug") as {
                 handler: (args: string, ctx: never) => Promise<void>;
             };
@@ -58,10 +61,10 @@ describe("registerCtxAugCommand", () => {
         }
     });
 
-    it("surfaces not configured when context_researcher config is absent", async () => {
+    it("shows why there is no researcher and sends nothing", async () => {
         const fake = createFakePi();
         const notify = mock(() => undefined);
-        registerCtxAugCommand(fake.pi as never, undefined);
+        registerCtxAugCommand(fake.pi as never, undefined, () => "A cause.");
         const command = fake.commands.get("eidnara-aug") as {
             handler: (args: string, ctx: never) => Promise<void>;
         };
@@ -69,10 +72,7 @@ describe("registerCtxAugCommand", () => {
 
         await command.handler("implement feature", ctx as never);
 
-        expect(notify).toHaveBeenCalledWith(
-            expect.stringContaining("ContextResearcher is not configured"),
-            "warning",
-        );
+        expect(notify).toHaveBeenCalledWith("/eidnara-aug: A cause.", "warning");
         expect(fake.sentMessages).toEqual([]);
     });
 
@@ -84,7 +84,7 @@ describe("registerCtxAugCommand", () => {
         });
         try {
             const fake = createFakePi();
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" });
+            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
             const command = fake.commands.get("eidnara-aug") as {
                 handler: (args: string, ctx: never) => Promise<void>;
             };
@@ -94,6 +94,29 @@ describe("registerCtxAugCommand", () => {
             expect(fake.sentMessages).toEqual(["implement feature"]);
         } finally {
             runner.constructor.mockRestore();
+        }
+    });
+
+    it("says where the prompt goes when a run is on by the time it is sent", async () => {
+        for (const result of [
+            { ok: true, assistantText: "Relevant memory context.", durationMs: 5 },
+            { ok: true, assistantText: "No relevant memories found.", durationMs: 5 },
+            { ok: false, reason: "timeout", error: "pi subagent timed out", durationMs: 5 },
+        ]) {
+            const runner = installRunner(result);
+            try {
+                const fake = createFakePi();
+                registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
+                const command = fake.commands.get("eidnara-aug") as {
+                    handler: (args: string, ctx: never) => Promise<void>;
+                };
+
+                await command.handler("implement feature", fakeContext("ses-aug") as never);
+
+                expect(fake.sentAs).toEqual(["steer"]);
+            } finally {
+                runner.constructor.mockRestore();
+            }
         }
     });
 
@@ -107,7 +130,7 @@ describe("registerCtxAugCommand", () => {
         try {
             const fake = createFakePi();
             const notify = mock(() => undefined);
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" });
+            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
             const command = fake.commands.get("eidnara-aug") as {
                 handler: (args: string, ctx: never) => Promise<void>;
             };
@@ -134,7 +157,7 @@ describe("registerCtxAugCommand", () => {
         });
         try {
             const fake = createFakePi();
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" });
+            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
             const command = fake.commands.get("eidnara-aug") as {
                 handler: (args: string, ctx: never) => Promise<void>;
             };
@@ -157,7 +180,7 @@ describe("registerCtxAugCommand", () => {
         const log = spyOn(loggerModule, "log").mockImplementation(() => {});
         try {
             const fake = createFakePi();
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" });
+            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
             const command = fake.commands.get("eidnara-aug") as {
                 handler: (args: string, ctx: never) => Promise<void>;
             };
@@ -180,7 +203,7 @@ describe("registerCtxAugCommand", () => {
             __setProjectIdentityTestHooks({ homeDirectory: () => home });
             const fake = createFakePi();
             const notify = mock(() => undefined);
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" });
+            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
             const command = fake.commands.get("eidnara-aug") as {
                 handler: (args: string, ctx: never) => Promise<void>;
             };
@@ -208,7 +231,7 @@ describe("registerCtxAugCommand", () => {
             __setProjectIdentityTestHooks({ homeDirectory: () => home });
             const fake = createFakePi();
             const notify = mock(() => undefined);
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" });
+            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
             const command = fake.commands.get("eidnara-aug") as {
                 handler: (args: string, ctx: never) => Promise<void>;
             };
@@ -232,7 +255,7 @@ describe("registerCtxAugCommand", () => {
         try {
             __setProjectIdentityTestHooks({ homeDirectory: () => home });
             const fake = createFakePi();
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" });
+            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
             const command = fake.commands.get("eidnara-aug") as {
                 handler: (args: string, ctx: never) => Promise<void>;
             };

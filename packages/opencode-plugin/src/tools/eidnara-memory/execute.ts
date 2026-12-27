@@ -33,7 +33,7 @@ import {
     parseAntiMemoryContent,
     renderAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
-import { MEMORY_MARK_COMMAND, markableId } from "../../shared/memory-mark-command";
+import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
 import { readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
@@ -332,6 +332,11 @@ function requireTarget(args: EidnaraMemoryArgs): string {
         );
     }
     return objectId;
+}
+
+function refuseNamedFiles(targets: readonly string[]): void {
+    const answer = namedFileAnswer(targets);
+    if (answer !== undefined) throw new MemoryInputError(answer);
 }
 
 /** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. */
@@ -709,6 +714,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
 
     if (action === "archive") {
         const target = requireTarget(args);
+        refuseNamedFiles([target]);
         const read = await readMemoryRows(client, signal, [target]);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, [target]);
         const archiveMutation = {
@@ -744,6 +750,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
 
     if (action === "revise") {
         const target = requireTarget(args);
+        refuseNamedFiles([target]);
         // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote.
         const read = await readMemoryRowsChunked(
             client,
@@ -806,6 +813,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         );
     }
     const targets = uniqueIds(args.objectIds);
+    refuseNamedFiles(targets);
     const supplied = (args.objectIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0);
     const seen = new Set<string>();
     const duplicates = new Set<string>();
