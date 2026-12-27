@@ -21,7 +21,7 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
 use crate::seed::present;
-use crate::serve::{Answered, Arrival, Note, Served, answer, note, refused};
+use crate::serve::{Answered, Arrival, Note, Served, answer, note, note_another_build, refused};
 use crate::{Daemon, Gateway, MEMORY_SOURCE, word};
 
 /// The one revision of the protocol the mode serves, whatever revision a client offers.
@@ -143,6 +143,7 @@ pub async fn serve_tools<D: Daemon>(
         if let Some(answered) = &worked {
             let took = (gateway.clock)().saturating_duration_since(received.at);
             note(&mut log, &Note::answered(answered, took, waited));
+            note_another_build(gateway, &mut log);
         }
     }
     note(&mut log, &Note::event("daemon_lost"));
@@ -180,6 +181,7 @@ async fn bind<D: Daemon>(
         answered.request_id = None;
     }
     note(log, &Launched { answered, answer });
+    note_another_build(gateway, log);
     Ok(bound)
 }
 

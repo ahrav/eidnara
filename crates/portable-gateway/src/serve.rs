@@ -152,6 +152,13 @@ async fn respond<D: Daemon>(
     output.flush()?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
     note(log, &Note::answered(&answered, took, waited));
+    note_another_build(gateway, log);
+    Ok(())
+}
+
+/// Writes the log's one `another_build` event where the request just answered is the first to meet a daemon of another
+/// build.
+pub(crate) fn note_another_build<D: Daemon>(gateway: &mut Gateway<D>, log: &mut impl Write) {
     if gateway.take_another_build() {
         let message = Some(ANOTHER_BUILD);
         note(
@@ -162,7 +169,6 @@ async fn respond<D: Daemon>(
             },
         );
     }
-    Ok(())
 }
 
 fn micros(time: Duration) -> u64 {

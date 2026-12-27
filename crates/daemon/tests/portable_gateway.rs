@@ -72,9 +72,9 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    ANOTHER_BUILD, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received,
-    Rows, SeedError, SeedMemory, SeedStatement, Served, Written, internal_session, seed, serve,
-    unmapped_root,
+    ANOTHER_BUILD, Arrival, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH,
+    Received, Rows, SeedError, SeedMemory, SeedStatement, Served, ToolLaunch, Written,
+    internal_session, seed, serve, serve_tools, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -2335,6 +2335,43 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
     assert_eq!(named_another_build(&log), 1, "{log:?}");
     assert_eq!(log[1]["event"], "another_build", "behind its Find's line");
     gateway.close().await;
+}
+
+/// The tool mode's log names a daemon of another build once and as a plain gateway's does: behind the launch's line
+/// where the launch meets it, else behind the line of the first call whose page the daemon does not take.
+#[tokio::test]
+async fn a_tool_servers_log_names_a_daemon_of_another_build_once() {
+    let another = "0".repeat(64);
+    let bind = Request::Bind(bind_request("b-1", &[1], "ws-alpha", "p-1"));
+    let bind = serde_json::to_value(bind).unwrap()["bind"].to_string();
+    let launch = ToolLaunch::new(bind, 5_000).expect("a deadline in its range");
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_find",
+        "arguments": {"query": "harbor lantern", "sources": ["memory"], "limit": 5}}});
+    let at_a_call = "answered answered another_build answered input_ended";
+    for (word, ended, events) in [
+        (another.as_str(), None, "answered another_build"),
+        (host_runtime::wire_digest(), Some(Served::Ended), at_a_call),
+    ] {
+        let host = ScriptedHost::of_wire(Some(word));
+        *host.script.refuses.lock().unwrap() = Some(|_| true);
+        let mut gateway = Gateway::new(host.config());
+        let arrivals = [1, 2].map(|_| {
+            let (line, at) = (Some(call.to_string().into_bytes()), Instant::now());
+            Ok(Arrival { line, at })
+        });
+        let mut log = Vec::new();
+        let served = serve_tools(&mut gateway, &launch, arrivals, std::io::sink(), &mut log).await;
+        gateway.close().await;
+        assert_eq!(served.unwrap(), ended);
+        let log = scripted::json_lines(log);
+        let named: Vec<&str> = log
+            .iter()
+            .filter_map(|line| line["event"].as_str())
+            .collect();
+        assert_eq!(named.join(" "), events, "{log:?}");
+        let event = log.iter().find(|line| line["event"] == "another_build");
+        assert_eq!(event.unwrap()["message"], ANOTHER_BUILD);
+    }
 }
 
 /// A fresh commit's answer at sequence 7, as the daemon shapes it, whose tokens name `objects`.
