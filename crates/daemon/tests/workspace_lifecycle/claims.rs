@@ -133,6 +133,14 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
     let tip = daemon.tip();
     let settled = write(&daemon, "erase", vec![erase("note-2")]).await;
     assert_eq!((&settled["erase"], daemon.tip()), (&done(), tip));
+    // A new key makes a new commit, and the consumer stands one commit short of it with no claim of the record left:
+    // the erase is `pending` until the consumer stands at that commit, and `done` once it does.
+    let anew = write(&daemon, "erase-anew", vec![erase("note-2")]).await;
+    let short = (&pending("claim_artifacts"), tip + 1);
+    assert_eq!((&anew["erase"], daemon.tip()), short);
+    materialize(&store);
+    let anew = write(&daemon, "erase-anew", vec![erase("note-2")]).await;
+    assert_eq!((&anew["erase"], daemon.tip()), (&done(), tip + 1));
 
     write(&daemon, "write-again", vec![insert("note-again", "note")]).await;
     materialize(&store);
