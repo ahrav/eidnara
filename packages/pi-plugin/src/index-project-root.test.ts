@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { createCountingPi } from "./__tests__/test-utils";
+import { MEMORY_EXTRACTION_WAITS_STATUS } from "@eidnara/opencode/shared/memory-capture";
+import { createCountingPi, fakeContext } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
+import { MEMORY_STATUS_KEY } from "./status-line";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 const originalEnv = {
@@ -42,6 +44,14 @@ function checkoutWithProjectConfig() {
     return { root, nested, configPath };
 }
 
+/** Turns memory off in a settings file of `directory`, which lies below its checkout's root. */
+function turnMemoryOffIn(directory: string): string {
+    mkdirSync(join(directory, ".eidnara"));
+    const file = join(directory, ".eidnara", "eidnara.jsonc");
+    writeFileSync(file, JSON.stringify({ memory: { enabled: false } }));
+    return file;
+}
+
 function configLoadMessages(logSpy: ReturnType<typeof spyOn>): string[] {
     return logSpy.mock.calls
         .map(([message]) => String(message))
@@ -62,6 +72,7 @@ describe("Pi project config resolves from the checkout root", () => {
         delete process.env[EIDNARA_PI_SUBAGENT_ENV];
         __test.clearPiEidnaraActive();
         const { nested, configPath } = checkoutWithProjectConfig();
+        turnMemoryOffIn(nested);
         process.chdir(nested);
         const logSpy = spyOn(loggerModule, "log").mockImplementation(() => undefined);
         try {
@@ -125,6 +136,86 @@ describe("Pi project config resolves from the checkout root", () => {
             expect(configLoadMessages(logSpy).some((m) => m.includes(configPath))).toBe(true);
         } finally {
             logSpy.mockRestore();
+        }
+    });
+});
+
+describe("Pi names a settings file below the checkout root that it does not read", () => {
+    /** The runtime of a process started in `directory`, with a summarizer chain in the user tier where `folds`. */
+    async function runtimeIn(directory: string, folds: boolean) {
+        isolateXdgEnv();
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        __test.clearPiEidnaraActive();
+        const settings = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
+        mkdirSync(settings, { recursive: true });
+        const user = folds ? { history_summarizer: { model: "anthropic/claude-haiku-4-5" } } : {};
+        writeFileSync(join(settings, "eidnara.jsonc"), JSON.stringify(user));
+        process.chdir(directory);
+        const registrations = createCountingPi();
+        const shown: Array<{ text: string }> = [];
+        const appendEntry = (_type: string, entry: { text: string }) => shown.push(entry);
+        await eidnaraPiExtension({ ...registrations.pi, appendEntry } as never);
+        const start = async (cwd: string, hasUI = true) => {
+            const notify = mock((_text: string, _level: string) => undefined);
+            const setStatus = mock((_key: string, _text: string | undefined) => undefined);
+            const ctx = { ...fakeContext("ses-unread", cwd), hasUI, ui: { notify, setStatus } };
+            for (const handler of registrations.allHandlers.get("session_start") ?? [])
+                await (handler as (event: unknown, ctx: unknown) => unknown)({}, ctx);
+            return {
+                warnings: notify.mock.calls.filter(([text]) => text.includes("is not read")),
+                key: setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY),
+            };
+        };
+        const statusText = async (cwd: string) => {
+            const ctx = { ...fakeContext("ses-unread", cwd), hasUI: false };
+            await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+            return shown.at(-1)?.text.split("\n") ?? [];
+        };
+        return { start, statusText };
+    }
+    const unread = (file: string, rootFile: string) =>
+        `${file} is not read: a Pi session takes a project's settings from ${rootFile}. Put the setting there.`;
+
+    it("warns once for each file in a runtime, and only with a UI", async () => {
+        const { root, nested, configPath } = checkoutWithProjectConfig();
+        const file = turnMemoryOffIn(nested);
+        const other = turnMemoryOffIn(join(root, "packages"));
+        const { start } = await runtimeIn(nested, false);
+        expect((await start(nested, false)).warnings).toEqual([]);
+        expect((await start(root)).warnings).toEqual([]);
+        expect((await start(nested)).warnings).toEqual([
+            [`Eidnara config warning: ${unread(file, configPath)}`, "warning"],
+        ]);
+        expect((await start(nested)).warnings).toEqual([]);
+        expect((await start(join(root, "packages"))).warnings).toEqual([
+            [`Eidnara config warning: ${unread(other, configPath)}`, "warning"],
+        ]);
+    });
+
+    it.each([
+        [
+            "says so where the key has no other notice",
+            true,
+            "A settings file in this directory is not read: see /eidnara-status.",
+        ],
+        ["leaves the notice of a missing summarizer", false, MEMORY_EXTRACTION_WAITS_STATUS],
+    ] as const)("the footer's memory key %s", async (_name, folds, text) => {
+        const { root, nested } = checkoutWithProjectConfig();
+        turnMemoryOffIn(nested);
+        const { start } = await runtimeIn(nested, folds);
+        expect((await start(nested)).key).toEqual([[MEMORY_STATUS_KEY, text]]);
+        expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, folds ? undefined : text]]);
+    });
+
+    it("gives the text answer of /eidnara-status a line of its own", async () => {
+        const { root, nested, configPath } = checkoutWithProjectConfig();
+        const file = turnMemoryOffIn(nested);
+        const { statusText } = await runtimeIn(nested, false);
+        expect(await statusText(nested)).toContain(unread(file, configPath));
+        for (const cwd of [root, join(root, "packages")]) {
+            const answer = await statusText(cwd);
+            expect(answer[0]).toBe("## Eidnara Status");
+            expect(answer.join("\n")).not.toContain("is not read");
         }
     });
 });

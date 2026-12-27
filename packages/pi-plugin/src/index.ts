@@ -117,7 +117,7 @@ import { registerCtxRecompCommand } from "./commands/eidnara-recomp";
 import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
-import { type LoadPiConfigResult, loadPiConfig } from "./config";
+import { type LoadPiConfigResult, loadPiConfig, unreadProjectFileNotice } from "./config";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
@@ -926,6 +926,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
                 memoryNotice: memoryExtractionNotice(cfg),
+                unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
         },
@@ -934,8 +935,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerStatusLine(pi, {
         projectIdentity,
         memoryNotice: (ctx) =>
-            memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config) &&
-            MEMORY_EXTRACTION_WAITS_STATUS,
+            memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config)
+                ? MEMORY_EXTRACTION_WAITS_STATUS
+                : unreadProjectFileNotice(ctx.cwd) &&
+                  "A settings file in this directory is not read: see /eidnara-status.",
     });
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
@@ -967,6 +970,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             refusalsShown.add(admission.reason);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "configuration notice not shown:", error);
+        }
+    });
+    const unreadFilesShown = new Set<string>();
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const notice = unreadProjectFileNotice(ctx.cwd);
+            if (notice === undefined || unreadFilesShown.has(notice)) return;
+            ctx.ui.notify(`Eidnara config warning: ${notice}`, "warning");
+            unreadFilesShown.add(notice);
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
         }
     });
 

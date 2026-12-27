@@ -378,6 +378,26 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("renders which settings file is not read as rows under the memory notice, and without one", async () => {
+        const unreadFileNotice =
+            "/r/api/.eidnara/eidnara.jsonc is not read: put the setting there.";
+        for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
+            const { ctx, rows } = renderingContext("ses-status-unread-file", 60);
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), memoryNotice, unreadFileNotice },
+                daemonSource(DAEMON_STATUS),
+            );
+            const text = rows()
+                .map((row) => row.replace(/^│ | *│$/g, ""))
+                .join(" ");
+            expect(text).toContain(
+                memoryNotice ? `${memoryNotice} ${unreadFileNotice}` : unreadFileNotice,
+            );
+        }
+    });
+
     it("renders how many messages wait for a model", async () => {
         const { ctx, rows } = renderingContext("ses-status-waiting-messages", 120);
         const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };

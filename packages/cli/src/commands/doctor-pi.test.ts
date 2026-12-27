@@ -7,6 +7,7 @@ import {
     mkdtempSync,
     readFileSync,
     readlinkSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -480,7 +481,7 @@ describe("Pi doctor", () => {
         const agentDir = setEnv(root, repository);
         writeHealthyFiles(agentDir, repository);
         mkdirSync(join(repository, ".git"));
-        // Pi reads the root's file alone, so this one says nothing.
+        // Pi reads the root's file alone, so nothing of this one counts here; doctor names it as not read.
         const below = join(repository, "src");
         mkdirSync(join(below, ".eidnara"), { recursive: true });
         writeFileSync(join(below, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: false }));
@@ -515,6 +516,38 @@ describe("Pi doctor", () => {
         expect((await said({ ...off, memory }, {}, repository)).join("\n")).toContain(
             `${none}doctor found no entry in Pi's user settings that loads Eidnara.`,
         );
+    });
+
+    it("warns in each pass of a settings file below the root that Pi does not read", async () => {
+        const root = makeTempRoot();
+        const repository = realpathSync(makeTempRoot("eidnara-pi-doctor-cwd-"));
+        writeHealthyFiles(setEnv(root, repository), repository);
+        mkdirSync(join(repository, ".git"));
+        const below = join(repository, "src");
+        mkdirSync(join(below, ".eidnara"), { recursive: true });
+        const file = join(below, ".eidnara", "eidnara.jsonc");
+        writeFileSync(file, JSON.stringify({ enabled: false }));
+        const unread = `warn:WARN ${file} is not read: a Pi session takes a project's settings from ${join(repository, ".eidnara", "eidnara.jsonc")}. Put the setting there.`;
+        const run = async (cwd: string) => {
+            const prompts = new MockPrompts();
+            const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            const said = prompts.messages;
+            const warned = said.flatMap(
+                (line) => line.match(/^message:Summary: .*WARN (\d+)/)?.[1] ?? [],
+            );
+            return {
+                code,
+                named: said.filter((line) => line === unread),
+                warned: warned.map(Number),
+            };
+        };
+        const atRoot = await run(repository);
+        const ranBelow = await run(below);
+        expect(atRoot.named).toEqual([]);
+        expect(ranBelow.named).toEqual([unread, unread]);
+        expect(atRoot.warned).toHaveLength(2);
+        expect(ranBelow.warned).toEqual(atRoot.warned.map((count) => count + 1));
+        expect(ranBelow.code).toBe(atRoot.code);
     });
 
     it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {

@@ -1,7 +1,10 @@
 import "@eidnara/opencode/config/prune-config-leaf";
+import { existsSync, realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
@@ -29,6 +32,7 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     parseEidnaraConfig,
+    shownFilePath,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     describeRejectedKeyPath,
@@ -39,6 +43,7 @@ import {
     type SubstituteFailure,
     substituteConfigVariables,
 } from "@eidnara/opencode/config/variable";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { isPrototypePollutionKey, parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { setOutputReserveConfig } from "@eidnara/opencode/shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
@@ -566,6 +571,20 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         substitutionFailures,
         recoveredTopLevelKeys,
     };
+}
+
+/**
+ * Names the project settings file in `directory` that Pi does not read, since it reads the one at the checkout's root, or
+ * `undefined` where `directory` is that root or holds no such file. No file is opened.
+ */
+export function unreadProjectFileNotice(directory: string): string | undefined {
+    const unread = findTierFile(eidnaraProjectConfigBasePath(directory));
+    if (unread === undefined) return undefined;
+    const root = resolveProjectRootDirectory(directory);
+    // The root is a physical path, or a spelled one where `directory` cannot be looked up.
+    const own = existsSync(directory) ? realpathSync.native(directory) : resolve(directory);
+    if (own === root) return undefined;
+    return `${shownFilePath(unread)} is not read: a Pi session takes a project's settings from ${shownFilePath(resolveEidnaraProjectConfigPath(root))}. Put the setting there.`;
 }
 
 function admissionOf(loadedFiles: readonly LoadedConfigFile[]): ConfigAdmission {
