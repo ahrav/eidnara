@@ -1442,6 +1442,8 @@ describe("createEidnaraCommandHandler", () => {
             );
             expect(dropped).toContain("/eidnara-memory-mark drop-waiting all");
             const wrong = await answerOf(run(COMMAND, "ses-drop", "drop-waiting --all"));
+            // A drop is no mark, and a line of it that is malformed asks for no help.
+            expect(wrong).toStartWith("Eidnara Memory: Invalid Arguments\n\n");
             expect(wrong).toContain("Usage: /eidnara-memory-mark drop-waiting [all] [--yes]");
             for (const text of [asked, dropped, wrong]) expect(text).not.toContain("opencode run");
             const sent = (preview: boolean) => ({
