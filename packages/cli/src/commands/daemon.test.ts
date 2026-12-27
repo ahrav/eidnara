@@ -386,14 +386,15 @@ describe("daemon command contract", () => {
             );
         }
         const unread = await line("wedged", "native_probe_unavailable");
+        // The warning also comes where no daemon runs, and it advises no restart there, because that restart starts a daemon by hand, which holds no harness.
         expect(unread).toEqual({
             status: "warn",
             reason: "native_probe_unavailable",
             message:
                 "The daemon's state could not be read (native_probe_unavailable), as behind an upgrade. If Eidnara is off, " +
-                "close every harness. After an update of Eidnara alone run `eidnara daemon restart` with the HOME, XDG " +
-                "variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was " +
-                "started with. After an update of Pi or OpenCode, or where the restart answers `harness_unavailable`, run `eidnara daemon stop`. Then open the harness again.",
+                "close every harness. After an update of Eidnara alone with the daemon left running, run `eidnara daemon restart` " +
+                "with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release " +
+                "the daemon was started with. In every other case, or where the restart answers `harness_unavailable`, run `eidnara daemon stop`. Then open the harness again.",
         });
         // The notice of a plugin gives the same two commands in the same order, so neither text changes them alone.
         const commands = (text?: string) => text?.match(/`eidnara [^`]+`/g);
