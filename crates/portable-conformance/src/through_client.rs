@@ -245,6 +245,8 @@ pub(crate) struct Seen {
     pub(crate) failure: Mutex<Option<ProviderError>>,
     /// `called` records whether the far end has handed a line to the wrapped provider.
     pub(crate) called: AtomicBool,
+    /// When the far end took the whole request that it has no answer for yet.
+    pub(crate) in_hand: Mutex<Option<Instant>>,
     /// Set when the far end's client is dropped; from then on the far end gives no line to the provider.
     pub(crate) retired: AtomicBool,
 }
@@ -415,6 +417,7 @@ pub(crate) fn serve<P: Provider>(
         }
         let answer = match decode_request(&line) {
             Ok(request) => {
+                *held(&seen.in_hand) = Some(Instant::now());
                 let mut provider = held(inner);
                 if seen.retired.load(Ordering::SeqCst) {
                     return;
@@ -437,8 +440,12 @@ pub(crate) fn serve<P: Provider>(
             }
         };
         match answer.map(|line| varied(line, vary)) {
-            Ok(line) if answers.write_all(&line).is_ok() => {}
-            Ok(_) => return,
+            Ok(line) => {
+                *held(&seen.in_hand) = None;
+                if answers.write_all(&line).is_err() {
+                    return;
+                }
+            }
             Err(failure) => {
                 *held(&seen.failure) = Some(failure);
                 return;

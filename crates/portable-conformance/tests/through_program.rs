@@ -1059,10 +1059,12 @@ fn a_bind_the_wrapped_provider_fails_fails_with_its_error() {
 /// calls every failure of a close the program's, one that calls a late provider a silent program, and one that names
 /// the program's end with the provider's failure at hand. A program that ends while the provider holds its Bind, one
 /// that hands its Bind on two fifths into the wait, one that swallows the answer to a Bind that the provider gave at
-/// once, with its gateway's input open or closed behind the Bind, and one that swallows the answer to a Find that the
-/// provider holds are at fault themselves: rejects a form that tells a late provider by its lock, one that calls it
-/// late with half of its wait, one that counts a Bind as held behind its answer or from the end of the program's
-/// lines, and one that takes the rule for a Bind on a Find.
+/// once, with its gateway's input open or closed behind the Bind, one that hands on the first byte of its Bind and no
+/// line, one that has closed its end of the answers when the provider answers, and one that swallows the answer to a
+/// Find that the provider holds are at fault themselves: rejects a form that tells a late provider by its lock, one
+/// that calls it late with half of its wait, one that counts a Bind as held behind its answer, behind an answer it
+/// could not write, from the end of the program's lines or from a part of a line, and one that takes the rule for a
+/// Bind on a Find.
 #[test]
 fn a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_s() {
     let scratch = scratch("through-program-late-failure");
@@ -1107,10 +1109,18 @@ fn a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_
     let swallows = sh(r#""$@" > /dev/null; :"#);
     let closes =
         sh(r#"IFS= read -r line; printf '%s\n' "$line" | "$@" > /dev/null; exec sleep 30"#);
-    for program in [&swallows, &closes] {
+    let begins = sh(r#"IFS= read -r line; { printf '{'; exec sleep 30; } | "$@" > /dev/null"#);
+    for program in [&swallows, &closes, &begins] {
         let mut provider = of(program, failing(Duration::from_secs(1)));
         assert_eq!(provider.bind("g", &a_bind()).err(), silent, "{program:?}");
     }
+
+    // The program opens the relay's pipes itself, the answers' as `$5` and the requests' as `$6`.
+    let deaf = r#"IFS= read -r line; exec 4> "$6" 3< "$5"; printf '%s\n' "$line" >&4; exec 3<&-; exec sleep 30"#;
+    let mut holding = failing(Duration::from_secs(1));
+    holding.3 = Duration::from_millis(300);
+    let mut provider = of(&sh(deaf), holding);
+    assert_eq!(provider.bind(HELD, &a_bind()).err(), silent);
 
     let mut holding = failing(Duration::from_secs(120));
     holding.3 = Duration::from_secs(4);
