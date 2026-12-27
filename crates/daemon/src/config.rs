@@ -6225,7 +6225,7 @@ mod memory_switch {
     }
 
     /// The daemon's reader, with the user's tier at `user`.
-    fn reader_of(
+    pub(super) fn reader_of(
         user: PathBuf,
     ) -> impl Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead> + Send + Sync {
         move |project_root, held| match project_root {
@@ -10220,5 +10220,193 @@ mod interleaved_loads {
                 );
             }
         }
+    }
+}
+
+/// The daemon's side of `memory-switch-cases.json`, the table of configuration file states that each reader's tests read. The table states no reading. This loader owns the rule, so what it reads of each state is recorded from here, in `memory-switch-daemon.json`, and held to it here.
+#[cfg(test)]
+mod memory_switch_cases {
+    use super::memory_switch::reader_of;
+    use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    const TABLE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/opencode-plugin/src/config/__fixtures__/memory-switch-cases.json"
+    );
+    const RECORD: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/opencode-plugin/src/config/__fixtures__/memory-switch-daemon.json"
+    );
+
+    /// The table. Its top level is closed as a row is, so nothing beside the rows states a reading either.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Table {
+        #[serde(rename = "description")]
+        _description: String,
+        #[serde(rename = "contract")]
+        _contract: Vec<String>,
+        rows: Vec<Row>,
+    }
+
+    /// A row of the table. A member that the table's contract does not name fails the parse, so no row states a reading and none misspells its `then`.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Row {
+        name: String,
+        user: Files,
+        project: Files,
+        then: Option<State>,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct State {
+        user: Files,
+        project: Files,
+    }
+
+    type Files = BTreeMap<String, FileSpec>;
+
+    #[derive(serde::Deserialize)]
+    #[serde(untagged, deny_unknown_fields)]
+    enum FileSpec {
+        Text { text: String, mode: Option<String> },
+        Hex { hex: String },
+        Link { link: String },
+        Dir { dir: bool },
+    }
+
+    /// Leaves `files` as all that stands in `dir`.
+    fn place(dir: &Path, files: &Files) {
+        if dir.exists() {
+            fs::remove_dir_all(dir).unwrap();
+        }
+        for (name, spec) in files {
+            fs::create_dir_all(dir).unwrap();
+            let path = dir.join(name);
+            match spec {
+                FileSpec::Text { text, mode } => {
+                    fs::write(&path, text).unwrap();
+                    if let Some(mode) = mode {
+                        let mode = u32::from_str_radix(mode, 8).unwrap();
+                        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+                    }
+                }
+                FileSpec::Hex { hex } => fs::write(&path, bytes_of(hex)).unwrap(),
+                FileSpec::Link { link } => symlink(link, &path).unwrap(),
+                FileSpec::Dir { dir } => {
+                    assert!(dir, "{name}: a directory is written as true");
+                    fs::create_dir(&path).unwrap();
+                }
+            }
+        }
+    }
+
+    /// The record's line for what the load of a route's open reads of `row` where the cache holds nothing, and behind it the line for the row's `then` state, read through the same cache.
+    fn read_row(row: &Row) -> Vec<String> {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let read = reader_of(home.path().join("eidnara/eidnara"));
+        let cache = Mutex::new(ConfigCache::default());
+        let load = |user: &Files, files: &Files, suffix: &str| {
+            // The contract's second sentence. Without its tier's key a whole object reads as one whose keys were dropped, whatever a loader does with them.
+            let user_unset = objects_without(user, "smart_drops", true);
+            let project_unset = objects_without(files, "temporal_awareness", false);
+            assert!(
+                user_unset.is_empty() && project_unset.is_empty(),
+                "{}{suffix}: a whole object without its tier's key, the user's in {user_unset:?}, the project's in {project_unset:?}",
+                row.name
+            );
+            place(&home.path().join("eidnara"), user);
+            place(&project.path().join(".eidnara"), files);
+            let config = ConfigCache::effective_for_project(&cache, &read, project.path());
+            line(&format!("{}{suffix}", row.name), &config)
+        };
+        let mut lines = vec![load(&row.user, &row.project, "")];
+        let then = row.then.as_ref();
+        lines.extend(then.map(|then| load(&then.user, &then.project, ", second load")));
+        lines
+    }
+
+    fn line(name: &str, config: &DaemonConfig) -> String {
+        let switch = |on| if on { "on" } else { "off" };
+        let admission = match config.admission {
+            ConfigAdmission::Admitted => "admitted",
+            ConfigAdmission::Unresolved { .. } => "unresolved",
+        };
+        format!(
+            r#"{{"name":{},"memory":"{}","auto_promote":"{}","admission":"{admission}","user_keys":{},"project_keys":{}}}"#,
+            Value::from(name),
+            switch(config.memory_enabled),
+            switch(config.auto_promote),
+            config.smart_drops,
+            !config.temporal_awareness,
+        )
+    }
+
+    fn bytes_of(hex: &str) -> Vec<u8> {
+        let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+        (0..hex.len()).step_by(2).map(byte).collect()
+    }
+
+    /// The files of `files` that hold a whole object which does not set `key` to `set`. A file is read as a loader may read it: as JSONC, and bytes that are no UTF-8 with a replacement character, as the plugins decode them.
+    fn objects_without<'a>(files: &'a Files, key: &str, set: bool) -> Vec<&'a String> {
+        let set = Value::Bool(set);
+        let lacks = |spec: &FileSpec| {
+            let text = match spec {
+                FileSpec::Text { text, .. } => text.clone(),
+                FileSpec::Hex { hex } => String::from_utf8_lossy(&bytes_of(hex)).into_owned(),
+                FileSpec::Link { .. } | FileSpec::Dir { .. } => return false,
+            };
+            serde_json::from_str::<serde_json::Map<String, Value>>(&strip_jsonc(&text))
+                .is_ok_and(|object| object.get(key) != Some(&set))
+        };
+        let files = files.iter().filter(|(_, spec)| lacks(spec));
+        files.map(|(name, _)| name).collect()
+    }
+
+    fn rows_of(text: &str) -> BTreeSet<&str> {
+        text.lines()
+            .map(|line| line.trim_end_matches(','))
+            .collect()
+    }
+
+    /// `EIDNARA_RECORD_MEMORY_SWITCH=1` writes the record anew from the loader. Without it, a loader that reads a state otherwise fails here, and so does a record edited by hand. As root this test does neither, since root reads the files to which the table gives mode 000.
+    #[test]
+    fn the_record_is_what_the_loader_reads_of_every_state() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let table = fs::read(TABLE).unwrap();
+        let table: Table = serde_json::from_slice(&table).unwrap();
+        let lines: Vec<String> = table.rows.iter().flat_map(read_row).collect();
+        let reading = format!("[\n    {}\n]\n", lines.join(",\n    "));
+
+        if std::env::var_os("EIDNARA_RECORD_MEMORY_SWITCH").is_some_and(|value| value == "1") {
+            fs::write(RECORD, &reading).unwrap();
+        }
+        let record = fs::read_to_string(RECORD).unwrap_or_else(|error| panic!("{RECORD}: {error}"));
+
+        // A line begins with the row's name, so the set's order puts what is recorded of a row beside what is read of it.
+        let recorded = rows_of(&record);
+        let side = |line| {
+            if recorded.contains(line) {
+                "recorded"
+            } else {
+                "read"
+            }
+        };
+        let differ: Vec<String> = recorded
+            .symmetric_difference(&rows_of(&reading))
+            .map(|line| format!("{line} {}", side(line)))
+            .collect();
+        assert!(
+            record == reading,
+            "{RECORD} is not what the loader reads; EIDNARA_RECORD_MEMORY_SWITCH=1 writes it anew. Rows that differ (none where the order, a repeated line or the line ends alone do):\n{}",
+            differ.join("\n")
+        );
     }
 }

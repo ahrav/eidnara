@@ -192,7 +192,7 @@ describe("createEidnaraSearchTools", () => {
             toolContext(),
         );
 
-        expect(result).toContain("No results found");
+        expect(result).toBe("No results found: no source was named, so nothing was searched.");
         expect(harness.transport.calls).toHaveLength(0);
     });
 
@@ -211,7 +211,7 @@ describe("createEidnaraSearchTools", () => {
             toolContext(),
         );
         expect(misspelled).toContain('Error: unknown source: "memor"');
-        expect(misspelled).toContain("Supported sources: memory.");
+        expect(misspelled).toContain("Supported sources: memory, session.");
         expect(misspelled).not.toContain("No results found");
     });
 
@@ -226,14 +226,14 @@ describe("createEidnaraSearchTools", () => {
         );
 
         expect(result).toStartWith("Error: unknown sources: ");
-        expect(result).toContain(", and 47 more. Supported sources: memory.");
+        expect(result).toContain(", and 47 more. Supported sources: memory, session.");
         expect(result).not.toContain("s3-");
         // Three field-bounded values plus the fixed wording stay far below the raw input.
         expect(Buffer.byteLength(String(result), "utf8")).toBeLessThan(4 * 1024);
         expect(result).not.toContain("x".repeat(1025));
     });
 
-    it('treats sources: ["memory"] like an omitted sources argument', async () => {
+    it('finds the same memories for sources: ["memory"] as where no source is named', async () => {
         const harness = kernelHarness();
         seed(harness.kernel, OBJECT_A, "The cache must stay offline.", "CONSTRAINTS");
         const tools = createEidnaraSearchTools(harness.deps);
@@ -511,7 +511,7 @@ describe("createEidnaraSearchTools", () => {
         expect(harness.transport.calls).toHaveLength(0);
     });
 
-    it("advertises only the memory source in both the full and light descriptions", () => {
+    it("names the memory and the session source in both the full and light descriptions", () => {
         const tools = createEidnaraSearchTools(kernelHarness().deps);
         for (const description of [
             tools.eidnara_search.description,
@@ -519,6 +519,7 @@ describe("createEidnaraSearchTools", () => {
         ]) {
             expect(description).toContain("memory daemon");
             expect(description).toContain("mem_<32hex>");
+            expect(description).toContain("summaries of this session");
             for (const absent of ["ctx_expand", "compacted", "commits", "notes"]) {
                 expect(description).not.toContain(absent);
             }

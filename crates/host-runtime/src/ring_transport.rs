@@ -184,6 +184,13 @@ pub struct RingTransport {
     /// ceiling refused rather than reading one aggregate count.
     refusals: Mutex<std::collections::BTreeMap<&'static str, u64>>,
     backings: Arc<BackingRegistry>,
+    /// How many endpoint threads have run to their end and dropped their own hold on both charges, and the wake of the
+    /// connections that wait for room. A charge can still stand behind that: a lease of the host's or a quarantine
+    /// holds it.
+    room_given: Arc<(Mutex<u64>, std::sync::Condvar)>,
+    /// How often a connection that waits for room looks for it where nothing wakes it: [`ROOM_LOOK`], and longer in
+    /// the test of the wake.
+    room_look: Duration,
     /// Shared with each endpoint thread so a caught panic is counted after
     /// the thread has already left `run_endpoint`.
     endpoint_panics: Arc<AtomicU64>,
@@ -369,7 +376,9 @@ impl From<RingUnavailable> for PrepareError {
     }
 }
 
-/// How often a connection that waits for the room of another one looks for it.
+/// How often a connection that waits for the room of another one looks for it where nothing wakes it. An endpoint that
+/// ends wakes it; a lease of the host's that returns behind its endpoint, a quarantined peer that lets go, and an
+/// endpoint that fails at its start are found by the look.
 const ROOM_LOOK: Duration = Duration::from_millis(10);
 
 impl RingTransport {
@@ -400,6 +409,8 @@ impl RingTransport {
             exhaustions: AtomicU64::new(0),
             refusals: Mutex::new(std::collections::BTreeMap::new()),
             backings: Arc::new(BackingRegistry::default()),
+            room_given: Arc::default(),
+            room_look: ROOM_LOOK,
             endpoint_panics: Arc::new(AtomicU64::new(0)),
             direct_serialize_failures: Arc::new(AtomicU64::new(0)),
             publish_hook: Mutex::new(None),
@@ -632,6 +643,10 @@ impl RingTransport {
             &self.admission
         };
         let admission = loop {
+            // Both are read ahead of the look: the look that refuses then starts at `room_by` or behind it, and an
+            // endpoint that ends behind the look ends the wait below.
+            let is_last = StdInstant::now() >= room_by;
+            let given = *self.room_given.0.lock().expect("room lock");
             // A quarantined peer that has let go since the last pass gives its capacity back here.
             self.backings.prune(|_| {});
             let error = match limits.admit(&self.profile, None) {
@@ -639,8 +654,13 @@ impl RingTransport {
                 Err(error) => error,
             };
             let refusal = PrepareError::of(error);
-            if refusal == PrepareError::NoRoom && StdInstant::now() < room_by {
-                std::thread::sleep(ROOM_LOOK);
+            if refusal == PrepareError::NoRoom && !is_last {
+                let (count, wake) = &*self.room_given;
+                let count = count.lock().expect("room lock");
+                // The wait ends at `room_by`, and the last look follows it at once.
+                let look = room_by.saturating_duration_since(StdInstant::now());
+                let look = look.min(self.room_look);
+                drop(wake.wait_timeout_while(count, look, |now| *now == given));
                 continue;
             }
             self.exhaustions.fetch_add(1, Ordering::Relaxed);
@@ -688,6 +708,7 @@ impl RingTransport {
         };
         let endpoint_panics = Arc::clone(&self.endpoint_panics);
         let backing_registry = Arc::clone(&self.backings);
+        let room_given = Arc::clone(&self.room_given);
         #[cfg(any(test, feature = "test-support"))]
         let fail_transfer = Arc::clone(&self.fail_next_descriptor_transfer);
         #[cfg(test)]
@@ -772,6 +793,9 @@ impl RingTransport {
                 // The endpoint has exited, so `io` completes now; the charges settle below, after
                 // the peer-release wait, without delaying the caller.
                 let _ = done_tx.send(());
+                // The endpoint's own descriptors close ahead of the refund, the runtime's here and the doorbells' below,
+                // so a connection that takes this room does not find them still open.
+                drop(runtime);
                 // The backing refunds only once both doorbells read end-of-file, which proves the
                 // peer dropped its rings and every lease. An orderly peer tears its rings down right
                 // after Goodbye, so the wait is short; a peer that keeps a mapping past the grace
@@ -779,6 +803,8 @@ impl RingTransport {
                 let quarantined = !await_peer_release(&doorbells, PEER_RELEASE_GRACE);
                 if quarantined {
                     backing_registry.quarantine(&rings, doorbells, Arc::clone(&backing_admission));
+                } else {
+                    drop(doorbells);
                 }
                 drop(rings);
                 #[cfg(test)]
@@ -800,6 +826,10 @@ impl RingTransport {
                 // the worker charge refunds with the thread.
                 drop(backing_admission);
                 drop(worker_admission);
+                // Every connection that waits for room looks again now, and not at its next look. All of them are woken:
+                // both classes wait on the one count, and the pass above can have returned other charges too.
+                *room_given.0.lock().expect("room lock") += 1;
+                room_given.1.notify_all();
             });
         if spawned.is_err() {
             return Err(PrepareError::Unavailable);
@@ -5113,6 +5143,135 @@ mod tests {
         assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
     }
 
+    /// Starts a connection that waits for room for an hour at the most, on a thread of its own, and returns once that
+    /// thread has given the processor up in its wait, or has ended: whether it got its rings, its task, and its count of
+    /// voluntary switches from ahead of the wait. A first run through a refused look, the status file or a send can wait
+    /// for the disk, and each such wait counts as a voluntary switch, so the thread runs each once ahead of the count.
+    /// One that the wait never lets go stays in it, on no runtime's thread.
+    fn waiting_for_room(
+        transport: Arc<RingTransport>,
+    ) -> (std::sync::mpsc::Receiver<bool>, rustix::thread::Pid, u64) {
+        let prepare = move |room_by: StdInstant| {
+            let budget = ByteBudget::new(1 << 20);
+            transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
+        };
+        let (started, start) = std::sync::mpsc::channel();
+        let (done, answer) = std::sync::mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            let task = rustix::thread::gettid();
+            assert!(prepare(StdInstant::now()).is_err(), "the room is taken");
+            for _ in 0..2 {
+                started.send((task, voluntary_switches(task))).unwrap();
+            }
+            let prepared = prepare(StdInstant::now() + Duration::from_secs(3600));
+            let _ = done.send(prepared.is_ok());
+        });
+        let (task, before) = start.iter().nth(1).expect("the waiting thread's start");
+        let parked = (0..5_000).any(|_| {
+            std::thread::sleep(Duration::from_millis(1));
+            waiter.is_finished() || voluntary_switches(task) > before
+        });
+        assert!(parked, "the waiting thread gave the processor up");
+        (answer, task, before)
+    }
+
+    /// Rejects a wait that finds the room of an endpoint that ends at its next look alone: the next look is an hour away
+    /// here, so the end itself has to wake the connection that waits. While the first connection has the room the
+    /// waiting thread stays parked for ten looks of the usual period: a wait that sleeps one such period at a time gives
+    /// the processor up ten times and fails, and one that spins between its looks never gives it up and fails too.
+    #[test]
+    fn an_endpoint_that_ends_wakes_the_connection_that_waits_for_its_room() {
+        let mut transport = RingTransport::for_ring_profile(per_connection_limits());
+        transport.room_look = Duration::from_secs(3600);
+        let transport = Arc::new(transport);
+        let first = transport
+            .prepare(ByteBudget::new(1 << 20), 8, Duration::from_secs(1))
+            .expect("ring prepares");
+        let (woken, task, before) = waiting_for_room(Arc::clone(&transport));
+        std::thread::sleep(10 * ROOM_LOOK);
+        let early = woken.try_recv();
+        assert_eq!(early.ok(), None, "the first one still has the room");
+        let parks = voluntary_switches(task) - before;
+        assert!(
+            parks <= 3,
+            "the waiting thread parked {parks} times while the first one had the room"
+        );
+        first.root.cancel();
+        drop(first);
+        let woken = woken.recv_timeout(Duration::from_secs(10));
+        assert_eq!(
+            woken.ok(),
+            Some(true),
+            "the end of the first one woke the wait"
+        );
+    }
+
+    /// Rejects a wait that looks again only where an endpoint's end wakes it, or only at its deadline: room that comes
+    /// back with no wake, here a charge that no endpoint holds, is found by the look of the usual period.
+    #[test]
+    fn a_connection_that_waits_finds_room_that_comes_back_with_no_wake() {
+        let transport = Arc::new(RingTransport::for_ring_profile(per_connection_limits()));
+        let held = transport.admission.admit(&transport.profile, None);
+        let held = held.expect("the one room");
+        let (found, _, _) = waiting_for_room(Arc::clone(&transport));
+        drop(held);
+        let found = found.recv_timeout(Duration::from_secs(10));
+        assert_eq!(found.ok(), Some(true), "the look found the room");
+    }
+
+    /// Rejects a wait that parks for a whole look where less is left until `room_by`: the look is an hour away here, and
+    /// the connection that waits is refused at its deadline, once.
+    #[test]
+    fn a_connection_that_waits_for_room_is_refused_at_its_deadline_and_not_at_its_next_look() {
+        let mut transport = RingTransport::for_ring_profile(per_connection_limits());
+        transport.room_look = Duration::from_secs(3600);
+        let transport = Arc::new(transport);
+        let waiter = Arc::clone(&transport);
+        let prepare = move |room_by: StdInstant| {
+            let budget = ByteBudget::new(1 << 20);
+            waiter.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
+        };
+        let _first = prepare(StdInstant::now()).expect("ring prepares");
+        let (done, refused) = std::sync::mpsc::channel();
+        // A thread of its own: one that parks for the hour stays in its wait.
+        std::thread::spawn(move || {
+            let refused = prepare(StdInstant::now() + Duration::from_millis(50));
+            let _ = done.send(matches!(refused, Err(PrepareError::NoRoom)));
+        });
+        let refused = refused.recv_timeout(Duration::from_secs(10));
+        assert_eq!(refused.ok(), Some(true), "the wait ended at its deadline");
+        assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
+    }
+
+    /// Rejects a wait that starts again in full, and one that gives up, on a wake that brings no room: the look is an
+    /// hour away here, the host's own connection ends while another client waits, and that client is refused at its
+    /// deadline.
+    #[test]
+    fn a_connection_woken_by_the_other_class_is_still_refused_at_its_deadline() {
+        let mut transport = RingTransport::for_host(1, 1).expect("two fit");
+        transport.room_look = Duration::from_secs(3600);
+        let prepare = move |room_by: StdInstant, is_own: bool| {
+            let budget = ByteBudget::new(1 << 20);
+            transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, is_own)
+        };
+        let _client = prepare(StdInstant::now(), false).expect("the room of a client");
+        let own = prepare(StdInstant::now(), true).expect("its own room");
+        let room_by = StdInstant::now() + Duration::from_millis(300);
+        let (done, refused) = std::sync::mpsc::channel();
+        // A thread of its own: one that parks for the hour stays in its wait.
+        std::thread::spawn(move || {
+            let refused = prepare(room_by, false);
+            let _ = done.send(matches!(refused, Err(PrepareError::NoRoom)));
+        });
+        // The wake comes once the other client waits, and well ahead of its deadline.
+        std::thread::sleep(Duration::from_millis(100));
+        own.root.cancel();
+        drop(own);
+        let refused = refused.recv_timeout(Duration::from_secs(10));
+        assert_eq!(refused.ok(), Some(true), "the wait ended at its deadline");
+        assert!(StdInstant::now() >= room_by, "and not ahead of it");
+    }
+
     /// Rejects one room for both: other clients would take that of the host's own process, behind connections that have
     /// ended and whose peers still hold their rings.
     #[tokio::test]
@@ -5252,23 +5411,31 @@ mod tests {
     /// processor up once or twice for a peer that writes thirty wake tokens to each of its rings and lets go
     /// behind them. The test takes a third time as slack. A wait that each token wakes, or that looks at the
     /// doorbells every 10 ms, gives it up some thirty times and fails, and so does a wait that spins, which
-    /// never gives it up.
+    /// never gives it up. A peer that writes the same tokens and keeps both ends is not released: a wait that
+    /// takes a doorbell which a token made readable for one at its end answers that it is.
     #[test]
-    fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
+    fn the_wait_for_a_peers_release_parks_past_wake_tokens_until_end_of_file() {
         use std::io::Write;
-        let (released, parked) = wait_beside(Duration::from_secs(30), |mut ends| {
+        let tokens = |ends: &mut [UnixStream; 2]| {
             for _ in 0..30 {
                 std::thread::sleep(Duration::from_millis(10));
-                for end in &mut ends {
+                for end in ends.iter_mut() {
                     end.write_all(&[1]).unwrap();
                 }
             }
-        });
+        };
+        let (released, parked) = wait_beside(Duration::from_secs(30), |mut ends| tokens(&mut ends));
         assert!(released);
         assert!(
             (1..=3).contains(&parked),
             "the waiting thread parked {parked} times"
         );
+        let mut kept = None;
+        let (released, _) = wait_beside(Duration::from_millis(100), |mut ends| {
+            tokens(&mut ends);
+            kept = Some(ends);
+        });
+        assert!(!released, "the peer wrote tokens and kept both of its ends");
     }
 
     /// The two doorbells share one grace of 1 s, and a peer has all of it. One that lets its first ring go 0.3 s

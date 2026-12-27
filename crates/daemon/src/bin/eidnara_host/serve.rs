@@ -1983,6 +1983,9 @@ pub fn run() -> Result<(), &'static str> {
     };
 
     let open_files = host_runtime::OpenFiles::raise(&config.limits);
+    // The first act reserved under the soft limit of that moment, 1,024 slots at the most. A limit raised here gets its
+    // table here as well, with the runtime's threads still to start; one that stands finds the table grown.
+    daemon::descriptor_table::reserve();
     if open_files.falls_short() {
         log_line(&open_files);
     }

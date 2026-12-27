@@ -144,20 +144,24 @@ export function buildBinaries(): Promise<Binaries> {
 
 /**
  * Seeds `sessions` into a fresh store under `parent`, or under a root it makes, `segments`
- * two-message segments each, then starts the fixture over it. Where the stores do not open, it stops
- * the fixture and removes the root it made.
+ * two-message segments each (or the count selected for each session), then starts the fixture over it.
+ * `prepareSeed` can change the disposable seeded state before the daemon opens it. Where the stores
+ * do not open, the fixture stops and removes the root it made.
  */
 export async function startFixture(
     binaries: Binaries,
     sessions: string[],
     parent?: string,
-    segments = COVERED / 2,
+    segments: number | ReadonlyMap<string, number> = COVERED / 2,
+    prepareSeed?: (dataDir: string) => void,
 ): Promise<{ root: string; stack: HermeticHostStack }> {
     const { fixtureBin, evalRunner } = binaries;
     const root = parent ?? realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-rust-")));
     const dataDir = join(root, `data-${Date.now()}`);
     mkdirSync(dataDir, { recursive: true });
     for (const session of sessions) {
+        const count = typeof segments === "number" ? segments : segments.get(session);
+        if (count === undefined) throw new Error(`no segment count for ${session}`);
         const result = spawnSync(
             evalRunner,
             [
@@ -167,12 +171,13 @@ export async function startFixture(
                 "--session",
                 session,
                 "--segments",
-                String(segments),
+                String(count),
             ],
             { encoding: "utf8" },
         );
         if (result.status !== 0) throw new Error(`scale-seed failed: ${result.stderr}`);
     }
+    prepareSeed?.(dataDir);
     const stack = await HermeticHostStack.start({ dataDir, fixtureBin, startTimeoutMs: 120_000 });
     try {
         await awaitStore(stack, root);
@@ -338,6 +343,7 @@ export async function openPiSession(
     settings?: Record<string, unknown>,
     toolResultAt?: number,
     count = MESSAGES,
+    tools?: string[],
 ): Promise<PiRun> {
     const modules = await pluginModules();
     const configHome = join(root, `${sessionId}-config`);
@@ -354,6 +360,7 @@ export async function openPiSession(
         sessionManager: modules.agent.openSessionFile(file, project),
         contextWindow: 1_000_000,
         settings,
+        ...(tools ? { tools } : {}),
     });
     return {
         harness,
