@@ -26,6 +26,8 @@ use host_runtime::{
 };
 use host_runtime::{CompositeComponent, PrimaryComponent};
 use rustix::fs::OFlags;
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+use rustix::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
 use serde_json::Value;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -42,6 +44,11 @@ const UNSUPPORTED_AND_LATCHED: &str = "unsupported-version-and-latched";
 /// The key of a test host that reports the healthy block and holds its root for [`SLOW_START`] before it publishes.
 const STARTS_SLOWLY: &str = "starts-slowly";
 const WIRE: &str = "wire:";
+/// [`STARTS_SLOWLY`] at a daemon that publishes no well-formed wire word.
+const FOREIGN_AND_SLOW: &str = "wire:slow";
+/// The key of a test host whose health names no component, which is what a host answers ahead of its first health
+/// sample.
+const NAMES_NO_COMPONENT: &str = "names-no-component";
 const SLOW_START: Duration = Duration::from_secs(2);
 /// The arguments under which this binary runs as a test host.
 const HOST_ARGS: [&str; 4] = [
@@ -57,9 +64,9 @@ const OTHER_CHILD_PID: &str = "other-child-pid";
 
 /// The recorded block keyed `key`; `healthy-before-the-member` is the healthy block with the members of the latch and
 /// of a refused commit removed, as a daemon of an earlier version reports it, the host that holds its status reports the healthy block, and the host
-/// of an unsupported version the latched one.
+/// of an unsupported version the latched one. A key that is a JSON object is answered as it stands: a kernel block that
+/// a test's own daemon reported, a recorded one that a test changed, or the metrics [`context_metrics`] takes whole.
 fn fixture_block(key: &str) -> Value {
-    // A key that is a JSON object is the block itself: one a test's own daemon reported, or a recorded one a test changed.
     if let Ok(block @ Value::Object(_)) = serde_json::from_str(key) {
         return block;
     }
@@ -90,10 +97,25 @@ fn fixture_block(key: &str) -> Value {
     block
 }
 
-/// A host whose only work is to report one kernel block as the `context` component's health, `start_delay` behind
-/// taking its root.
+/// The context component's metrics that the test host keyed `key` reports: an open store beside the block of
+/// [`fixture_block`], a JSON object that is no kernel block, having no `kernel_state`, as it stands, and none where the
+/// host names no component.
+fn context_metrics(key: &str) -> Value {
+    if key == NAMES_NO_COMPONENT {
+        return Value::Null;
+    }
+    let value = fixture_block(key);
+    if value.get("kernel_state").is_some() {
+        serde_json::json!({"storage_state": "ready", "kernel": value})
+    } else {
+        value
+    }
+}
+
+/// A host whose only work is to report `metrics` as the `context` component's health, or no component where `metrics`
+/// is null, `start_delay` behind taking its root.
 struct BlockHost {
-    block: Value,
+    metrics: Value,
     start_delay: Duration,
 }
 
@@ -138,13 +160,14 @@ impl HostHandler for BlockHost {
     async fn route_gone(&self, _route: RouteHandle) {}
 
     async fn health(&self) -> HealthReport {
+        let components = match &self.metrics {
+            Value::Null => serde_json::json!({}),
+            metrics => serde_json::json!({"context": {"status": "ok", "metrics": metrics}}),
+        };
         HealthReport {
             status: HealthStatus::Ok,
             detail: None,
-            metrics: Some(serde_json::json!({"components": {"context": {
-                "status": "ok",
-                "metrics": {"storage_state": "ready", "kernel": self.block},
-            }}})),
+            metrics: Some(serde_json::json!({"components": components})),
         }
     }
 
@@ -162,8 +185,8 @@ fn status_query_test_host_reexecuted_by_the_parent() {
         host_runtime::hold_host_status_for_test();
     }
     let handler = BlockHost {
-        block: fixture_block(&key),
-        start_delay: if key == STARTS_SLOWLY {
+        metrics: context_metrics(&key),
+        start_delay: if key == STARTS_SLOWLY || key == FOREIGN_AND_SLOW {
             SLOW_START
         } else {
             Duration::ZERO
@@ -200,11 +223,13 @@ fn launcher_that_start_runs_under_the_argument_serve() {
     let Some(root) = role.as_ref().and_then(|role| std::fs::read(role).ok()) else {
         return;
     };
-    let root = PathBuf::from(String::from_utf8(root).expect("a UTF-8 data root"));
+    let role_text = String::from_utf8(root).expect("a UTF-8 role");
+    let (key, root) = role_text.split_once('\n').expect("a key and a data root");
+    let root = PathBuf::from(root);
     std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).expect("the startup envelope");
     let other = Command::new(std::env::current_exe().expect("test binary"))
         .args(HOST_ARGS)
-        .env(CHILD_BLOCK, STARTS_SLOWLY)
+        .env(CHILD_BLOCK, key)
         .env(CHILD_ROOT, &root)
         .stdin(Stdio::null())
         .spawn()
@@ -264,8 +289,7 @@ impl TestHost {
             if let Ok(client) = host_runtime::Client::connect(&publication).await {
                 let ready = key == HOLDS_STATUS
                     || client.host_status().await.is_ok_and(|status| {
-                        status.metrics["components"]["context"]["metrics"]["kernel"]
-                            == fixture_block(key)
+                        status.metrics["components"]["context"]["metrics"] == context_metrics(key)
                     });
                 let _ = client.close().await;
                 if ready {
@@ -443,19 +467,22 @@ async fn status_fails_on_a_latched_artifact_store_with_the_remedy_of_a_restart()
     );
 }
 
-/// I1: an answer with no latch adds no check, so `status` prints what `probe` prints, byte for byte, for a healthy
-/// daemon, for each recorded block whose readiness reason is a warning of another kind, for a block that lacks the
-/// member, as a daemon of an earlier version sends it, and for an unavailable kernel, whose block carries no facts. A
-/// query that reads a missing member as latched, or as no usable reply, fails here.
+/// I1: where the reply gives no readiness finding `status` answers the result that `probe` answers, compared as parsed
+/// JSON: for the healthy block, for each recorded block whose readiness reason is a warning of another kind, for a block
+/// that lacks the member, as a daemon of an earlier version sends it, for a Kernel store unavailable with the reason
+/// `store_unavailable`, whose block carries no facts, and for a reply that names no component. A query that reads a
+/// missing member as latched, or a reply with nothing of the context component as no usable reply, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn status_of_a_daemon_with_no_latch_prints_what_probe_prints() {
+async fn status_with_no_readiness_finding_answers_what_probe_answers() {
     for key in [
         "healthy",
         "kernel_lagging",
         "kernel_capacity_warn_artifact",
+        "kernel_capacity_warn_core_file",
         "no_required_consumer",
         "healthy-before-the-member",
         "kernel_unavailable",
+        NAMES_NO_COMPONENT,
     ] {
         let host = TestHost::start(key).await;
         let (status_code, status, _) = host.run("status");
@@ -503,7 +530,7 @@ async fn status_reports_a_daemon_that_does_not_answer_and_probe_does_not_ask() {
 /// completes the connect, whose own handshake timeout equals the bound, so it does not judge the bound over the
 /// call; here the test's own client connected to the same host first, so the wait is the query's over its call. A
 /// deadline that covers the connect alone waits out the client's 30 s request timeout, a longer bound waits longer,
-/// and a failed call read as a reply with no latch prints no check: each fails here.
+/// and a failed call read as a reply with no readiness finding prints no check: each fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn status_reports_a_daemon_that_authenticates_and_then_holds_the_status_request() {
     let host = TestHost::start(HOLDS_STATUS).await;
@@ -564,7 +591,9 @@ async fn a_restart_with_a_payload_puts_this_build_in_the_place_of_another_wires_
     let payload = DevPayload::new();
     let env = [DevPayload::ENV, ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")];
     let publication = publication_at(host.root.path());
-    let _started = Killed(|| Some(host_runtime::read_connection_file(&publication).ok()?.pid));
+    let _started = Killed(host.root.path(), || {
+        Some(host_runtime::read_connection_file(&publication).ok()?.pid)
+    });
     let (code, answer, _) = run_with(host.root.path(), &payload.restart(), &env);
     assert_eq!(
         (code, &answer["reason"]),
@@ -623,6 +652,98 @@ async fn a_daemon_with_another_wire_word_or_none_is_incompatible_and_only_stop_t
     let (code, answer, _) = host.run("status");
     assert_eq!((code, &answer["reason"]), (0, &Value::from("healthy")));
     assert_eq!(answer["versions"]["wire"], host_runtime::wire_digest());
+    for word in ["1e999".to_owned(), "[".repeat(200) + &"]".repeat(200)] {
+        let own = format!("\"{}\"", host_runtime::wire_digest());
+        let host = TestHost::start("healthy").await;
+        publish(&host, &published(&host).to_string().replace(&own, &word));
+        for command in ["probe", "status"] {
+            let (_, answer, _) = host.run(command);
+            assert_eq!(answer["reason"], "incompatible_daemon", "{answer}");
+            assert_eq!(answer["versions"].get("wire"), Some(&Value::Null));
+        }
+        assert_eq!(host.run("stop").1["reason"], "stopped");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_names_the_word_of_the_answer_where_the_file_names_this_builds() {
+    let another = "0".repeat(64);
+    for (word, named) in [
+        (another.as_str(), Value::from(another.as_str())),
+        ("", Value::Null),
+    ] {
+        let host = TestHost::start(&format!("{WIRE}{word}")).await;
+        let mut info = published(&host);
+        info["wire_digest"] = host_runtime::wire_digest().into();
+        publish(&host, &info.to_string());
+        assert_eq!(host.run("probe").1["reason"], "healthy");
+        let (code, answer, _) = host.run("status");
+        assert_eq!(
+            (code, &answer["reason"]),
+            (1, &Value::from("incompatible_daemon"))
+        );
+        assert_eq!(answer["versions"].get("wire"), Some(&named), "{answer}");
+        assert_eq!(answer["versions"]["daemon"], info["daemon_ver"], "{answer}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stopped_root_names_no_wire_word_of_the_publication_it_still_holds() {
+    let mut host = TestHost::start("healthy").await;
+    host.child.kill().expect("the host is killed");
+    host.child.wait().expect("the host is reaped");
+    assert_eq!(published(&host)["wire_digest"], host_runtime::wire_digest());
+    let (_, answer, _) = host.run("status");
+    assert_eq!(answer["reason"], "not_running", "{answer}");
+    assert_eq!(
+        answer["versions"].get("wire"),
+        Some(&Value::Null),
+        "{answer}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn start_judges_the_daemon_that_took_the_root_behind_its_probe() {
+    let another = "0".repeat(64);
+    let foreign = format!("{WIRE}{another}");
+    let own = host_runtime::wire_digest();
+    for (successor, takes_key, expected) in [
+        (
+            foreign.as_str(),
+            true,
+            (1, "incompatible_daemon", another.as_str()),
+        ),
+        (
+            foreign.as_str(),
+            false,
+            (1, "incompatible_daemon", another.as_str()),
+        ),
+        ("healthy", true, (0, "already_running", own)),
+    ] {
+        let gates = tempfile::tempdir().expect("gates");
+        let gate = gate_in(gates.path());
+        let host = TestHost::start("healthy").await;
+        let env = [("EIDNARA_START_JOIN_GATE", gate.to_str().expect("gate path"))];
+        let mut start = host_command(host.root.path(), &["start"], &env)
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start starts");
+        let held = hold_at(&gate, &mut start);
+        let mut host = host.replaced_by(successor).await;
+        if !takes_key {
+            replace_connection_key(&host);
+        }
+        drop(held);
+        let (code, answer) = answer_of(start);
+        let (exit, reason, word) = expected;
+        assert_eq!(
+            (code, &answer["reason"]),
+            (exit, &Value::from(reason)),
+            "{answer}"
+        );
+        assert_eq!(answer["versions"]["wire"], word, "{answer}");
+        assert_standing(&mut host);
+    }
 }
 
 /// L1 behind the first sample: a daemon's own store, latched by one failed file sync and sampled once, keeps the latch
@@ -798,12 +919,19 @@ fn remove_setup_socket(host: &TestHost) {
 
 /// Changes the key in the host's publication, so the daemon answers a connect and its proof fails under that key.
 fn replace_connection_key(host: &TestHost) {
-    let publication = publication_at(host.root.path());
-    let bytes = std::fs::read(&publication).expect("the publication");
-    let mut info: Value = serde_json::from_slice(&bytes).expect("a JSON publication");
+    let mut info = published(host);
     let first = info["key"][0].as_u64().expect("a key byte");
     info["key"][0] = Value::from((first + 1) % 256);
-    std::fs::write(&publication, info.to_string()).expect("the publication is rewritten");
+    publish(host, &info.to_string());
+}
+
+fn published(host: &TestHost) -> Value {
+    let bytes = std::fs::read(publication_at(host.root.path())).expect("the publication");
+    serde_json::from_slice(&bytes).expect("a JSON publication")
+}
+
+fn publish(host: &TestHost, text: &str) {
+    std::fs::write(publication_at(host.root.path()), text).expect("the publication is rewritten");
 }
 
 fn publication_at(root: &Path) -> PathBuf {
@@ -1204,7 +1332,7 @@ async fn a_start_leaves_its_daemon_to_the_clients_that_took_each_connection_ahea
                     .pid,
             )
         };
-        let _started = Killed(daemon);
+        let _started = Killed(&data, daemon);
         let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
             .stdout(Stdio::piped())
             .spawn()
@@ -1333,14 +1461,23 @@ fn a_start_whose_own_child_has_ended_answers_at_once() {
 /// Kills, when dropped, the process whose id the closure reads: a daemon that is no child of this test, wherever
 /// the test ends.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
-struct Killed<F: Fn() -> Option<u32>>(F);
+struct Killed<'a, F: Fn() -> Option<u32>>(&'a Path, F);
 
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
-impl<F: Fn() -> Option<u32>> Drop for Killed<F> {
+impl<F: Fn() -> Option<u32>> Drop for Killed<'_, F> {
     fn drop(&mut self) {
-        let pid = (self.0)().and_then(|pid| i32::try_from(pid).ok());
-        if let Some(pid) = pid.and_then(rustix::process::Pid::from_raw) {
-            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+        let Some(pid) = (self.1)().and_then(|pid| i32::try_from(pid).ok()) else {
+            return;
+        };
+        let process = rustix::process::Pid::from_raw(pid)
+            .and_then(|pid| pidfd_open(pid, PidfdFlags::empty()).ok());
+        let root = std::fs::canonicalize(self.0);
+        let files = std::fs::read_dir(format!("/proc/{pid}/fd"));
+        if let (Some(process), Ok(root), Ok(files)) = (process, root, files)
+            && (files.flatten())
+                .any(|file| std::fs::read_link(file.path()).is_ok_and(|to| to.starts_with(&root)))
+        {
+            let _ = pidfd_send_signal(&process, rustix::process::Signal::KILL);
         }
     }
 }
@@ -1356,25 +1493,31 @@ fn a_start_whose_own_child_has_ended_waits_on_where_another_child_holds_the_root
     if !cfg!(debug_assertions) {
         panic!("a payload unbound by a manifest stages in a debug build alone");
     }
-    let root = tempfile::tempdir().expect("root");
-    let data = root.path().join("data");
-    let home = root.path().join("home");
-    std::fs::create_dir(&home).expect("home");
-    std::fs::write(home.join(LAUNCHER_ROLE), data.to_str().expect("data root")).expect("role");
-    let launcher = std::env::current_exe().expect("test binary");
-    let payload = payload_with_launcher(&root.path().join("launcher"), &launcher);
-    let pid = home.join(OTHER_CHILD_PID);
-    let _other = Killed(|| std::fs::read_to_string(&pid).ok()?.parse().ok());
-    let env = [
-        ("HOME", home.to_str().expect("home")),
-        ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
-    ];
-    let (code, result, _) = run_with(&data, &["start", "--payload-dir", &payload], &env);
-    assert_eq!(
-        (code, &result["state"], &result["reason"]),
-        (1, &Value::from("running"), &Value::from("lifecycle_busy")),
-        "{result}"
-    );
+    for (key, reason) in [
+        (STARTS_SLOWLY, "lifecycle_busy"),
+        (FOREIGN_AND_SLOW, "incompatible_daemon"),
+    ] {
+        let root = tempfile::tempdir().expect("root");
+        let data = root.path().join("data");
+        let home = root.path().join("home");
+        std::fs::create_dir(&home).expect("home");
+        let role = format!("{key}\n{}", data.to_str().expect("data root"));
+        std::fs::write(home.join(LAUNCHER_ROLE), role).expect("role");
+        let launcher = std::env::current_exe().expect("test binary");
+        let payload = payload_with_launcher(&root.path().join("launcher"), &launcher);
+        let pid = home.join(OTHER_CHILD_PID);
+        let _other = Killed(&data, || std::fs::read_to_string(&pid).ok()?.parse().ok());
+        let env = [
+            ("HOME", home.to_str().expect("home")),
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
+        ];
+        let (code, result, _) = run_with(&data, &["start", "--payload-dir", &payload], &env);
+        assert_eq!(
+            (code, &result["state"], &result["reason"]),
+            (1, &Value::from("running"), &Value::from(reason)),
+            "{result}"
+        );
+    }
 }
 
 /// Z2 behind an answered handshake: a `stop` that authenticated and whose call stays without an outcome answers as
@@ -1472,7 +1615,7 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
                 .pid,
         )
     };
-    let _started = Killed(daemon);
+    let _started = Killed(&data, daemon);
     let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
         .stdout(Stdio::piped())
         .spawn()
@@ -1610,4 +1753,187 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
         );
     }
     assert_eq!(status_of(&latched).await, latch_alone);
+}
+
+/// `status` reads the first store's state and the Kernel store's reason from the daemon's reply. A first store
+/// that did not open fails the result, ahead of a latched artifact store, whose check stands beside it; one that is
+/// opening warns; a Kernel store this build cannot use fails it. An open store, a reply with no `storage_state`, as an
+/// earlier version's daemon may send, and a Kernel store unavailable with the reason `store_unavailable` leave the
+/// answer of a daemon that serves. The table names each row that differs, so a `status` that adds a check to every
+/// reply, reads a missing state as `unavailable`, or fails on every unavailable kernel block shows as those rows alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_reads_the_stores_state_beside_the_kernel_block() {
+    let healthy = fixture_block("healthy");
+    let latched = fixture_block("kernel_ingestion_fail_closed");
+    let mut store_unavailable = fixture_block("kernel_unavailable");
+    assert_eq!(store_unavailable["unavailable_reason"], "store_unavailable");
+    // An open that failed publishes its block ahead of any sample, so the two blocks differ in the reason alone.
+    store_unavailable["sampled_at_ms"] = Value::Null;
+    let mut store_unsupported = store_unavailable.clone();
+    store_unsupported["unavailable_reason"] = "store_unsupported".into();
+
+    let expected_check = |id: &str, status: &str, reason: &str, remediation: Option<&str>| serde_json::json!({"id": id, "status": status, "reason": reason, "remediation": remediation});
+    let inspect = Some("inspect_storage");
+    let did_not_open = expected_check("readiness.storage", "fail", "storage_unavailable", inspect);
+    let opening = expected_check(
+        "readiness.storage",
+        "warn",
+        "storage_starting",
+        Some("wait_and_retry"),
+    );
+    let latch = expected_check(
+        "readiness.kernel",
+        "fail",
+        "kernel_ingestion_fail_closed",
+        Some("run_daemon_restart"),
+    );
+    let unusable = expected_check("readiness.kernel", "fail", "kernel_unavailable", inspect);
+    let serves = (0, "healthy", None);
+    let no_store = (1, "storage_unavailable", inspect);
+    let no_kernel = (1, "kernel_unavailable", inspect);
+    // The reply's `storage_state` and kernel block; the exit code, reason and remedy; the checks behind the lifecycle's.
+    let rows = [
+        (
+            Some("unavailable"),
+            &healthy,
+            no_store,
+            vec![did_not_open.clone()],
+        ),
+        (Some("starting"), &healthy, serves, vec![opening.clone()]),
+        (Some("ready"), &healthy, serves, vec![]),
+        (None, &healthy, serves, vec![]),
+        (
+            Some("unavailable"),
+            &latched,
+            no_store,
+            vec![latch.clone(), did_not_open],
+        ),
+        (Some("ready"), &store_unsupported, no_kernel, vec![unusable]),
+        (Some("ready"), &store_unavailable, serves, vec![]),
+        // The opening store's warning is found first and leaves the result to the latch's failure.
+        (
+            Some("starting"),
+            &latched,
+            (
+                1,
+                "kernel_ingestion_fail_closed",
+                Some("run_daemon_restart"),
+            ),
+            vec![latch, opening],
+        ),
+    ];
+    let mut differing = Vec::new();
+    for (row, (storage_state, kernel, (exit, reason, remediation), added)) in (1..).zip(rows) {
+        let mut metrics = serde_json::json!({"kernel": kernel});
+        if let Some(state) = storage_state {
+            metrics["storage_state"] = state.into();
+        }
+        let host = TestHost::start(&metrics.to_string()).await;
+        let (code, result, _) = host.run("status");
+        let mut checks = vec![
+            expected_check("lifecycle.fences", "pass", "healthy", None),
+            expected_check("lifecycle.publication", "pass", "healthy", None),
+        ];
+        checks.extend(added);
+        let expected = serde_json::json!([exit, exit == 0, "running", reason, remediation, checks]);
+        let answered = serde_json::json!([
+            code,
+            result["ok"],
+            result["state"],
+            result["reason"],
+            result["remediation"],
+            result["checks"],
+        ]);
+        if answered != expected {
+            differing.push(format!(
+                "row {row}: answered {answered}, expected {expected}"
+            ));
+        }
+    }
+    assert!(differing.is_empty(), "{}", differing.join("\n"));
+}
+
+/// Every entry under `root` with its size and modification time, in path order. A directory's time moves when an
+/// entry is added to it or removed from it.
+fn entries_under(root: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
+    let mut entries = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        let metadata = std::fs::symlink_metadata(&path).expect("an entry's metadata");
+        if metadata.is_dir() {
+            for entry in std::fs::read_dir(&path).expect("a directory's entries") {
+                pending.push(entry.expect("a directory's entry").path());
+            }
+        }
+        let modified = metadata.modified().expect("an entry's modification time");
+        entries.push((path, metadata.len(), modified));
+    }
+    entries.sort();
+    entries
+}
+
+/// The connections the host has activated since it started, as its `host.status` counts them for `client`, whose own
+/// connection is one of them.
+async fn activated_connections(client: &host_runtime::Client) -> u64 {
+    let status = client.host_status().await.expect("host.status");
+    status.shared_memory["activation"]["completed"]
+        .as_u64()
+        .expect("host.status counts activated connections")
+}
+
+/// I3 and I4: `status` stores nothing and asks over one connection. Around one `status` that read the reply of a host
+/// whose first store is open, is opening or did not open, each entry under the data root keeps its size and its time,
+/// and the host has activated one connection more, the query's. The controls: a second client of the test's raises
+/// the count by one more, and a file written beside the publication shows in the entries. A `status` that records its
+/// answer under the data root, or that asks again over a second connection while the store is opening, fails here. A
+/// second request on the query's own connection does not show, since the host counts its connections and not their
+/// requests.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_stores_nothing_and_opens_one_connection() {
+    let healthy = fixture_block("healthy");
+    for state in ["ready", "starting", "unavailable"] {
+        let metrics = serde_json::json!({"storage_state": state, "kernel": healthy});
+        let host = TestHost::start(&metrics.to_string()).await;
+        let publication = publication_at(host.root.path());
+        let connect = || async {
+            let client = host_runtime::Client::connect(&publication).await;
+            client.expect("a client of the test connects")
+        };
+        let observer = connect().await;
+        let entries = entries_under(host.root.path());
+        let activated = activated_connections(&observer).await;
+        let (_, result, _) = host.run("status");
+        assert_eq!(
+            check(&result, "readiness.transport"),
+            None,
+            "{state}: `status` read no reply and answered {result}"
+        );
+        assert_eq!(
+            entries_under(host.root.path()),
+            entries,
+            "{state}: `status` changed an entry under the data root and answered {result}"
+        );
+        assert_eq!(
+            activated_connections(&observer).await,
+            activated + 1,
+            "{state}: the connections that `status` opened, which answered {result}"
+        );
+
+        let second = connect().await;
+        assert_eq!(
+            activated_connections(&second).await,
+            activated + 2,
+            "{state}: a second client's connection is not counted"
+        );
+        std::fs::write(publication.with_file_name("left-behind"), b"")
+            .expect("a file beside the publication");
+        assert_ne!(
+            entries_under(host.root.path()),
+            entries,
+            "{state}: a file written beside the publication does not show"
+        );
+        for client in [observer, second] {
+            client.close().await.expect("a client of the test closes");
+        }
+    }
 }

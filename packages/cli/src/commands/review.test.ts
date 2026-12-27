@@ -29,10 +29,12 @@ function fullPage(limit: number): { page: Record<string, unknown>; next: string 
     return { page: { kind: "page", items, next }, next };
 }
 const ENV = { HOME: "/home/reviewer" };
+const DAEMON_ID = Uint8Array.of(7);
 
 interface Recorded {
     connected: string[];
     routeOpens: unknown[][];
+    fences: unknown[];
     requests: unknown[];
     requestOptions: unknown[];
     closes: number;
@@ -51,6 +53,7 @@ function harness(
     const recorded: Recorded = {
         connected: [],
         routeOpens: [],
+        fences: [],
         requests: [],
         requestOptions: [],
         closes: 0,
@@ -58,14 +61,20 @@ function harness(
         stderr: [],
     };
     const connection: ReviewConnection = {
-        catalogList: async () =>
-            (answers.catalog ?? [
+        authenticated: { daemonVer: "test", daemonId: DAEMON_ID, proof: "current" },
+        catalogList: async (options) => {
+            recorded.fences.push(options?.expectedDaemonId);
+            return (answers.catalog ?? [
                 { module_id: "context", module_version: "1", roles: [], control_ops: [] },
-            ]) as never,
-        hostStatus: async () => ({
-            wireDigest: WIRE_DIGEST,
-            ...(answers.status ?? { health: "ok", metrics: { components: {} } }),
-        }),
+            ]) as never;
+        },
+        hostStatus: async (options) => {
+            recorded.fences.push(options?.expectedDaemonId);
+            return {
+                wireDigest: WIRE_DIGEST,
+                ...(answers.status ?? { health: "ok", metrics: { components: {} } }),
+            };
+        },
         routeOpen: async (...args) => {
             recorded.routeOpens.push(args);
             return { channel: 7, epoch: 1 } as never;
@@ -220,13 +229,14 @@ describe("review list", () => {
         const [target, identity, options] = recorded.routeOpens[0] as [
             { kind: string; module_id: string },
             { project_root: string; harness: string; session: string },
-            { consumerIdentity: null },
+            unknown,
         ];
         expect(target).toEqual({ kind: "tool_provider", module_id: "context" });
         expect(identity.project_root).toBe("/p/real");
         expect(identity.harness).toBe("cli");
         expect(identity.session).toMatch(/^eidnara-review:[0-9a-f-]{36}$/);
-        expect(options).toEqual({ consumerIdentity: null });
+        expect(options).toEqual({ expectedDaemonId: DAEMON_ID, consumerIdentity: null });
+        expect(recorded.fences).toEqual([DAEMON_ID, DAEMON_ID]);
         expect(recorded.requests).toEqual([
             {
                 session_id: identity.session,

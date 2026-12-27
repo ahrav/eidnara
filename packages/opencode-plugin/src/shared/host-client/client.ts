@@ -15,6 +15,7 @@
  */
 
 import { access } from "node:fs/promises";
+import { evaluateWire } from "../host-lifecycle/compatibility";
 import { type AwsSourceSelection, selectAwsSource } from "./aws-source";
 import {
     type ConnectionDiagnosticEvent,
@@ -1755,6 +1756,18 @@ function requireOpArray(value: unknown, field: string, allowEmpty: boolean): str
 }
 
 function parseHostStatusResponse(parsed: Record<string, unknown>): HostStatusSnapshot {
+    const word = parsed.wire_digest;
+    const named =
+        typeof word === "string" && /^[0-9a-f]{64}$/.test(word) ? { wireDigest: word } : {};
+    try {
+        return { ...parseReadiness(parsed), ...named };
+    } catch (error) {
+        if (parsed.op !== "host.status" || evaluateWire(named.wireDigest).ok) throw error;
+        return { health: "failing", metrics: { components: {} }, ...named };
+    }
+}
+
+function parseReadiness(parsed: Record<string, unknown>): HostStatusSnapshot {
     if (parsed.op !== "host.status") {
         throw new HostCallError(
             "terminal",
@@ -1801,11 +1814,9 @@ function parseHostStatusResponse(parsed: Record<string, unknown>): HostStatusSna
             "malformed_control_response",
         );
     }
-    const word = parsed.wire_digest;
     return {
         health,
         metrics: parsed.metrics as Record<string, unknown>,
-        ...(typeof word === "string" && /^[0-9a-f]{64}$/.test(word) ? { wireDigest: word } : {}),
         ...(sharedMemory === undefined
             ? {}
             : { sharedMemory: sharedMemory as Record<string, unknown> }),

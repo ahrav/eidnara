@@ -733,8 +733,8 @@ pub(crate) struct Lost(());
 /// it, the daemon answers it with an error, or the answer holds no page. A ranked page whose call fails is asked for
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
-/// replacement of the connection that met the fault, and the next replacement waits. A daemon
-/// that refuses the last ask with `invalid_params` is marked as another build's.
+/// replacement of the connection that met the fault, and the next replacement waits. A daemon that refuses an ask with
+/// `invalid_params` and gives no page behind it is marked as another build's.
 ///
 /// A count on the answer to an ask without `top`, the second ask for a ranked page among them, is dropped, since
 /// nothing asked for it: a page this answers has a count only where it was asked for its best rows.
@@ -749,6 +749,7 @@ pub(crate) async fn page<D: Daemon>(
         return Ok(None);
     }
     let mut answer = daemon.read(route, rows, left).await;
+    let mut is_refused = answer == Err(CallFailed::InvalidParams);
     // The rows of a ranked ask, asked for whole; `None` once the answer is one to an ask without `top`.
     let mut ranked = rows.whole();
     if matches!(
@@ -757,15 +758,16 @@ pub(crate) async fn page<D: Daemon>(
     ) && let Some(whole) = ranked.take()
     {
         let left = budget.left();
-        if left.is_zero() {
-            return Ok(None);
+        if !left.is_zero() {
+            answer = daemon.read(route, whole, left).await;
+            is_refused |= answer == Err(CallFailed::InvalidParams);
         }
-        answer = daemon.read(route, whole, left).await;
     }
-    if answer == Err(CallFailed::InvalidParams) {
+    let answered = decoded(budget, answer, Page::well_formed);
+    if is_refused && !matches!(answered, Ok(Some(_))) {
         budget.met.another_build.store(true, Ordering::Relaxed);
     }
-    let mut page = decoded(budget, answer, Page::well_formed)?;
+    let mut page = answered?;
     if ranked.is_none()
         && let Some(page) = &mut page
     {

@@ -167,9 +167,9 @@ export const NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE =
 
 /** Shown once in a session whose pass the daemon refused with `session_state_unsupported`. */
 export const SESSION_STATE_UNSUPPORTED_NOTICE =
-    "Eidnara is off in this session: the daemon runs, but its build does not know this session's stored state, " +
-    "as a newer build writes it (session_state_unsupported), so the session goes on without Eidnara's passes. " +
-    "Run that build's daemon, or begin a new session.";
+    "Eidnara leaves this session's requests as they are: the daemon runs, but its build does not know this session's " +
+    "stored state, as a newer build writes it (session_state_unsupported), so the session goes on without Eidnara's " +
+    "passes. Run that build's daemon with its plugin, or begin a new session.";
 
 /** Why the daemon composed no project memory where the user can do something about its Kernel store. */
 export type KernelStoreRefusal = "store_unsupported" | "store_unavailable";
@@ -286,9 +286,6 @@ export function createStartRefusalAnnouncer(
         network: (notice: string) => once("network", notice),
         kernelRefused: (refusal: KernelStoreRefusal) =>
             once(`kernel ${refusal}`, KERNEL_NOTICES[refusal]),
-        /** Each session is told once, whatever other sessions were. */
-        sessionStateUnsupported: (sessionId: string) =>
-            once(`session ${sessionId}`, SESSION_STATE_UNSUPPORTED_NOTICE),
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;
             for (const [notice, logged] of pending.splice(0)) hand(listener, notice, logged);

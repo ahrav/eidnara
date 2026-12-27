@@ -87,7 +87,8 @@ pub struct HostLimits {
     /// `max_routes` limits live routes across all connections and cannot exceed the `u16` channel namespace.
     /// namespace).
     pub max_routes: usize,
-    /// `max_pending_requests` limits consumer requests admitted but not yet settled across all connections.
+    /// `max_pending_requests` limits consumer requests admitted but not yet settled across all connections, apart from
+    /// `host.shutdown`, which each connection bounds for itself.
     pub max_pending_requests: usize,
     pub max_handler_tasks: usize,
     /// The cap includes inbound bodies, handler-owned request bodies, parser scratch, request-derived input ownership, encoded frames, writer queues, and handler-declared retained bytes.
@@ -256,10 +257,12 @@ pub struct HostTiming {
     pub frame_deadline: Duration,
     /// A writer whose oldest unwritten frame that holds egress bytes (or, with its pending set
     /// full, of any charge) has stood this long while a charge of another connection waits on the
-    /// shared egress budget is retired as its holder (protocol §7.6). Under such a wait this, and
+    /// shared egress budget, or while the host drains for a shutdown, is retired as its holder
+    /// (protocol §7.6). Under such a wait this, and
     /// not `frame_deadline`, is the time a peer has to take such a frame, so set it above the time
     /// a supported client needs for one largest frame. A value above `frame_deadline` has no
-    /// effect: the frame deadline retires the writer first. With the number of connections it also
+    /// effect: the frame deadline retires the writer first. `shutdown_deadline` still ends a drain,
+    /// for a peer inside this bound too. With the number of connections it also
     /// bounds how long a frame waits for its bytes ([`Self::budget_wait`]).
     pub stall_bound: Duration,
     /// The budget covers the bind, route-gone, initialization, and health callbacks and the shutdown
@@ -351,8 +354,8 @@ pub struct HostConfig {
     pub data_dir: Option<PathBuf>,
     /// The host publishes `daemon_ver` and echoes it in the authentication `ServerProof`.
     pub daemon_ver: String,
-    /// The wire word the host publishes and answers in `host.status`. Every host has its build's own; a test sets
-    /// another, or none, to stand for another build's host.
+    /// Tests set a different `wire_digest`, or `None`, to simulate another build's host.
+    #[cfg(feature = "test-support")]
     pub wire_digest: Option<String>,
     /// `payload_manifest_digest` must contain 64 lowercase hex characters and defaults to `UNSTAGED_PAYLOAD_MANIFEST_DIGEST`.
     /// [`UNSTAGED_PAYLOAD_MANIFEST_DIGEST`].
@@ -369,6 +372,7 @@ impl Default for HostConfig {
         Self {
             data_dir: None,
             daemon_ver: format!("{DAEMON_VER_PREFIX}{}", env!("CARGO_PKG_VERSION")),
+            #[cfg(feature = "test-support")]
             wire_digest: Some(crate::wire_digest().to_owned()),
             payload_manifest_digest: UNSTAGED_PAYLOAD_MANIFEST_DIGEST.to_owned(),
             init: HostInit::default(),
@@ -380,6 +384,15 @@ impl Default for HostConfig {
 }
 
 impl HostConfig {
+    /// The connection file and the `host.status` response share this `wire_digest`.
+    pub(crate) fn published_wire_digest(&self) -> Option<String> {
+        #[cfg(feature = "test-support")]
+        let word = self.wire_digest.clone();
+        #[cfg(not(feature = "test-support"))]
+        let word = Some(crate::wire_digest().to_owned());
+        word
+    }
+
     pub fn validate(&self) -> Result<(), ConfigError> {
         self.limits.validate()?;
         if self.daemon_ver.is_empty() {
@@ -404,7 +417,7 @@ impl HostConfig {
             daemon_id: [u8::MAX; DAEMON_ID_LEN],
             pid: u32::MAX,
             daemon_ver: self.daemon_ver.clone(),
-            wire_digest: self.wire_digest.clone(),
+            wire_digest: self.published_wire_digest(),
         })
         .expect("fixed publication shape serializes")
         .len();

@@ -315,6 +315,19 @@ export interface CompatibilityProbeResult {
     status: HostStatusSnapshot | null;
 }
 
+function restartSettings({
+    metrics,
+    wireDigest,
+}: HostStatusSnapshot): Pick<CompatibilitySnapshot, "network" | "bedrock_endpoint"> {
+    const network = parseNetworkReport(componentMetrics(metrics, "model_execution")?.network);
+    const endpoint = bedrockEndpointObservation(metrics);
+    const isRead = evaluateWire(wireDigest).ok ? endpoint !== undefined : Boolean(endpoint);
+    return {
+        ...(network === null ? {} : { network }),
+        ...(isRead ? { bedrock_endpoint: endpoint } : {}),
+    };
+}
+
 /**
  * `deadline` is a `monotonicNow()` timestamp.
  */
@@ -339,7 +352,7 @@ async function readCompatibilityProbe(
         },
         authenticatedDaemonVersion: authenticated.daemonVer,
         authenticatedDaemonId: Uint8Array.from(authenticated.daemonId),
-        wireDigest: status?.wireDigest,
+        ...(status && { wireDigest: status.wireDigest, ...restartSettings(status) }),
         catalog,
         epochs: {},
         evaluatedThrough,
@@ -377,16 +390,10 @@ async function readCompatibilityProbe(
         if (monotonicNow() >= deadline) break;
         status = await ask((options) => client.hostStatus(options));
     }
-    const network = parseNetworkReport(
-        componentMetrics(status.metrics, "model_execution")?.network,
-    );
-    const bedrock_endpoint = bedrockEndpointObservation(status.metrics);
     return {
         snapshot: {
             ...observed("epochs", status, catalog),
             epochs: observedEpochsFromContextMetrics(componentMetrics(status.metrics, "context")),
-            ...(network === null ? {} : { network }),
-            ...(bedrock_endpoint === undefined ? {} : { bedrock_endpoint }),
         },
         status,
     };

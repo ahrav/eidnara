@@ -42,7 +42,6 @@ fn request() -> MessagesRequest {
             content: "What builds the workspace?".to_string(),
         }],
         max_tokens: 64,
-        temperature: None,
     }
 }
 
@@ -148,7 +147,7 @@ async fn the_handoff_writes_nothing_until_completion_and_the_connection_is_one_u
     assert_eq!(body["max_tokens"], 64);
     assert!(
         body.get("temperature").is_none(),
-        "an omitted sampling value is serialized as an omission"
+        "the request asks for no sampling value"
     );
     assert_eq!(body["system"], "Answer plainly.");
     assert_eq!(answer.model.as_deref(), Some("claude"));
@@ -475,11 +474,6 @@ async fn request_bounds_and_deadlines_are_enforced_by_the_sender() {
     let mut huge = request();
     huge.messages[0].content = "x".repeat(MAX_REQUEST_BYTES);
     assert_eq!(body_of(&huge).unwrap_err(), SendError::RequestTooLarge);
-    let mut hot = request();
-    hot.temperature = Some(1.5);
-    assert_eq!(body_of(&hot).unwrap_err(), SendError::Temperature);
-    hot.temperature = Some(f64::NAN);
-    assert_eq!(body_of(&hot).unwrap_err(), SendError::Temperature);
     // A connection dropped without a handoff sends nothing: the peer's byte count does not move after the handshake.
     let mut peer = Peer::start().await;
     let (count_tx, count_rx) = tokio::sync::oneshot::channel::<(usize, usize)>();

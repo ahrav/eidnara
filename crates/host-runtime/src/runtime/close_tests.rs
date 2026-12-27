@@ -1230,6 +1230,149 @@ async fn a_pure_header_frame_with_a_failed_return_wake_ends_the_read_loop() {
     drop(leases);
 }
 
+/// A request that a connection's full bound of rejections closes it on is the last one read: one received behind it,
+/// for a live route, is not admitted. A reader that looks at no token registers it and starts its handler.
+#[tokio::test]
+async fn a_request_received_behind_the_one_that_closed_its_connection_is_not_dispatched() {
+    let (exit, admitted, closed) = read_two_requests(false).await;
+    assert!(
+        closed && matches!(exit, crate::connection::ReadExit::Peer),
+        "the full bound closes the connection: {exit:?}"
+    );
+    assert!(!admitted, "the request behind the close is not admitted");
+}
+
+/// The same request ahead of a graceful drain, which cancels `read_cancel` alone, is admitted, and the connection stands
+/// for its answers and its `Goodbye`. A reader that takes the drain for a close drops them.
+#[tokio::test]
+async fn a_request_received_ahead_of_a_drain_is_still_dispatched() {
+    let (exit, admitted, closed) = read_two_requests(true).await;
+    assert!(
+        !closed && matches!(exit, crate::connection::ReadExit::HostCancelled),
+        "the drain keeps the connection: {exit:?}"
+    );
+    assert!(admitted, "the request ahead of the drain is admitted");
+}
+
+/// Has the read loop take a request to no route and then one for a live route, both received ahead of its first look,
+/// with the connection's bound of rejections full, or in a drain where `drained`. Returns the loop's exit, whether the
+/// second was admitted, and whether the connection was closed.
+async fn read_two_requests(drained: bool) -> (crate::connection::ReadExit, bool, bool) {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let live = shared
+        .registry
+        .reserve(&generation, RouteClass::General)
+        .unwrap();
+    shared.registry.install_bound(live);
+    if drained {
+        generation.read_cancel.cancel();
+    } else {
+        generation.busy_rejects.close();
+    }
+    let budget = crate::wire::ByteBudget::new(16);
+    let (tx, rx) = tokio::sync::mpsc::channel(4);
+    let mut rings = Vec::new();
+    // No route has the first one's channel, so it needs a place under the bound.
+    for (channel, corr) in [(live.channel + 1, 7), (live.channel, 8)] {
+        let header = crate::wire::EnvelopeHeader {
+            len: 1,
+            ty: crate::wire::FrameType::Request,
+            flags: crate::wire::response_flags(false, true),
+            channel,
+            epoch: live.epoch,
+            corr,
+        };
+        let (ring, lease) = lease_whose_return_succeeds();
+        rings.push(ring);
+        let frame =
+            crate::frame_channel::InboundFrame::new(header, lease, budget.try_charge(1).unwrap());
+        tx.try_send(Ok(crate::frame_channel::InboundEvent::Frame(frame)))
+            .unwrap();
+    }
+    tx.try_send(Err(crate::frame_channel::ReadClose::Cancelled))
+        .unwrap();
+    let exit = crate::connection::read_loop(
+        &shared,
+        &generation,
+        crate::ring_transport::ShmReceiver::from_channel(rx),
+    )
+    .await;
+    let admitted = generation
+        .pending
+        .lock()
+        .unwrap()
+        .contains_key(&(live.channel, live.epoch, 8));
+    (exit, admitted, generation.token.is_cancelled())
+}
+
+/// A stop that finds its connection's bound held closes the connection, also where a place comes free right behind that
+/// look: another thread takes and gives back the one place all the while. A stop that is then refused as other requests
+/// are looks at the bound a second time, is answered `server_busy` by the luck of that place, and fails here. The close
+/// discards the writer with the token, so that nothing the connection had queued, or queues behind it, is sent; a close
+/// that cancels the token alone fails here too.
+#[tokio::test]
+async fn a_stop_at_its_connections_bound_is_never_answered_busy() {
+    let shared = shared();
+    // An attempt that never ends, so a stop that finds the place free waits.
+    assert!(matches!(
+        shared.shutdown_latch.try_own(),
+        crate::lifecycle::LatchDecision::Owner
+    ));
+    let bound = Arc::new(Semaphore::new(1));
+    let done = Arc::new(AtomicBool::new(false));
+    let churn = std::thread::spawn({
+        let (bound, done) = (Arc::clone(&bound), Arc::clone(&done));
+        move || {
+            while !done.load(Ordering::Relaxed) {
+                let place = bound.clone().try_acquire_owned();
+                (0..32).for_each(|_| std::hint::spin_loop());
+                drop(place);
+            }
+        }
+    });
+    let (mut closed, mut answered) = (0, 0);
+    for id in 1..=20_000 {
+        let token = CancellationToken::new();
+        let (writer, mut queue) = frame_sender(8, token.clone(), Duration::from_secs(30));
+        let generation = Arc::new(GenerationCore {
+            id,
+            token,
+            read_cancel: CancellationToken::new(),
+            read_tasks: TaskTracker::new(),
+            shutdown_complete: CancellationToken::new(),
+            writer,
+            pending: Mutex::new(HashMap::new()),
+            pings: Mutex::new(HashMap::new()),
+            busy_rejects: Arc::clone(&bound),
+            terminal_credits: Arc::new(Semaphore::new(1)),
+            next_ping_corr: AtomicU64::new(1),
+        });
+        let stop = crate::control::ControlAction::HostShutdown;
+        crate::connection::handle_control(&shared, &generation, 1, stop).await;
+        let met = generation.token.is_cancelled();
+        assert_eq!(
+            queue.discard.is_cancelled(),
+            met,
+            "a stop that met the bound ({met}) discards what its connection's writer had queued, and no other does"
+        );
+        closed += usize::from(met);
+        // A task that would answer busy runs here; a stop that was admitted waits.
+        for _ in 0..3 {
+            tokio::task::yield_now().await;
+        }
+        generation.token.cancel();
+        generation.read_tasks.close();
+        generation.read_tasks.wait().await;
+        answered += usize::from(queue.try_recv().is_ok());
+    }
+    done.store(true, Ordering::Relaxed);
+    churn.join().unwrap();
+    assert!((1..20_000).contains(&closed), "{closed} met the bound");
+    assert_eq!(answered, 0, "of {closed} closed, stops answered busy");
+}
+
 /// A request refused before its copy still returns its lease; a failed return doorbell must
 /// retire the generation instead of queueing a rejection over a broken transport.
 #[tokio::test]
@@ -1599,13 +1742,17 @@ async fn each_shutdown_answer_holds_the_terminal_reserve_until_its_frame_is_writ
         (
             shared.terminal_budget.available(),
             shared.egress_budget.available(),
+            generation.busy_rejects.available_permits(),
         )
     };
-    let (terminal, egress) = free();
+    let (terminal, egress, places) = free();
     for (corr, requester) in [(1, "owner"), (2, "committed contender")] {
+        let permit = generation.busy_rejects.clone().try_acquire_owned().unwrap();
         let answered = tokio::spawn({
             let (shared, generation) = (shared.clone(), generation.clone());
-            async move { crate::dispatch::handle_host_shutdown(&shared, &generation, corr).await }
+            async move {
+                crate::dispatch::handle_host_shutdown(&shared, &generation, corr, permit).await
+            }
         });
         let mut frame = tokio::time::timeout(Duration::from_secs(20), queue.recv())
             .await
@@ -1614,15 +1761,15 @@ async fn each_shutdown_answer_holds_the_terminal_reserve_until_its_frame_is_writ
         assert_eq!(crate::wire::decode_header(&frame.bytes).unwrap().corr, corr);
         assert_eq!(
             free(),
-            (terminal - 42, egress),
-            "the {requester}'s unwritten answer holds the terminal reserve"
+            (terminal - 42, egress, places - 1),
+            "the {requester}'s unwritten answer holds the terminal reserve and its place"
         );
         frame.written.take().expect("a write hook")(Instant::now());
         drop(frame);
         answered.await.unwrap();
         assert_eq!(
             free(),
-            (terminal, egress),
+            (terminal, egress, places),
             "the {requester}'s written answer holds nothing"
         );
         assert!(

@@ -11,7 +11,7 @@ static OWN: LazyLock<String> = LazyLock::new(|| {
     )))
 });
 
-/// This build's wire word. It is derived from the document at compile time, so nobody keeps it.
+/// The build's wire word is the digest of the bytes of `docs/host-wire-protocol.md`.
 pub fn wire_digest() -> &'static str {
     &OWN
 }
@@ -23,10 +23,8 @@ pub fn is_own_wire(word: Option<&str>) -> bool {
 
 /// Reads a published `wire_digest`. A member of any other form is no word and fails nothing.
 pub(crate) fn published<'de, D: Deserializer<'de>>(member: D) -> Result<Option<String>, D::Error> {
-    let word = match serde_json::Value::deserialize(member)? {
-        serde_json::Value::String(word) => Some(word),
-        _ => None,
-    };
+    let member = Box::<serde_json::value::RawValue>::deserialize(member)?;
+    let word = serde_json::from_str::<String>(member.get()).ok();
     Ok(word.filter(|word| crate::lifecycle::is_canonical_payload_digest(word)))
 }
 

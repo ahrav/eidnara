@@ -283,9 +283,10 @@ host that the daemon's Bedrock calls through Pi go to, and what the terminal
 names beside it when the two differ. `eidnara doctor` warns of a difference.
 `restart` takes the terminal's environment, so where the daemon has an address
 that the terminal does not name, or one that cannot be shown, it changes nothing
-and answers `harness_unavailable`. A daemon that gives no report is restarted,
-and so is one of another build, with a line that says so; with `--json` there is
-no such line.
+and answers `harness_unavailable`. A daemon that gives no report is restarted.
+Otherwise, where a daemon of another build tells no such address or no network
+settings, it is restarted with a line that says so; with `--json` there is no
+such line.
 With `--json` the host stands in `bedrock_endpoint`, of `status` too, and `null`
 is the public address.
 
@@ -297,7 +298,7 @@ stand in `network`, of `status` too, with the members `taken` and `left_out`.
 `eidnara doctor` warns where the daemon runs without the certificates of
 `NODE_EXTRA_CA_CERTS`. `restart` gives the daemon the proxy settings and
 certificates of the terminal, or none where the terminal has none. Where that
-drops a proxy or certificate setting, its last line says so; with `--json` it does not.
+drops a proxy or certificate setting, a line says so; with `--json` it does not.
 
 While the daemon runs, `status` and `doctor` ask it for its own report. When none
 comes in five seconds they print `running (no report)` and the warning

@@ -76,7 +76,7 @@ pub enum Cause {
     ConnectionRetired,
     /// The connect failed with a code the gateway does not know.
     ConnectFailed,
-    /// The connect succeeded, and no usable route stood behind it.
+    /// The connect succeeded, and `host.status` or `route.open` failed.
     RouteNotOpened,
     /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's or with
     /// none. No route was asked for.

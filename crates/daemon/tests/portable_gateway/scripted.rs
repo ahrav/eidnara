@@ -528,7 +528,7 @@ fn unlabeled(mut row: Value) -> Value {
 }
 
 /// A page of `rows`; a truncated one that holds a row answers its last row's position as `next`.
-fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
+pub(super) fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
     let mut body = json!({
         "gated": false,
         "known_as_of": 90,
@@ -3162,7 +3162,7 @@ fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
 }
 
 /// The lines of `bytes` as JSON values.
-fn json_lines(bytes: Vec<u8>) -> Vec<Value> {
+pub(super) fn json_lines(bytes: Vec<u8>) -> Vec<Value> {
     String::from_utf8(bytes)
         .unwrap()
         .split_terminator('\n')

@@ -63,6 +63,7 @@ import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
+    SESSION_STATE_UNSUPPORTED_NOTICE,
     START_NOTICE_REMEDY,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -93,6 +94,7 @@ import {
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
+import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
 
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
@@ -982,6 +984,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const taggedSessions = new Set<string>();
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
+    const stateNoticed = new Set<string>();
+    // The names of missing models each session has been told of.
+    const refusedModelsNoticed = new Map<string, Set<string>>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
     // after the last handler, and keep no prompt text while the run continues.
     const runPromptModes = new WeakMap<
@@ -1072,10 +1077,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                             : undefined,
                     })),
             });
-            const declined = result.outcome?.kind === "declined" ? result.outcome : undefined;
+            const { outcome } = result;
+            const declined = outcome?.kind === "declined" ? outcome : undefined;
             for (const [isDue, noticed, notice] of [
                 [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
                 [declined?.isBareAgain, bareNoticed, BARE_NOTICE],
+                [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that
@@ -1089,7 +1096,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     warnFailed(sessionId, "notice not shown:", error);
                 }
             }
-            if (declined?.sessionStateUnsupported) startRefusals.sessionStateUnsupported(sessionId);
+            if (outcome?.kind === "applied" && outcome.refusedModels) {
+                const noticed = refusedModelsNoticed.get(sessionId) ?? new Set<string>();
+                refusedModelsNoticed.set(sessionId, noticed);
+                try {
+                    for (const { named, text } of refusedModelNotices(outcome.refusedModels)) {
+                        if (noticed.has(named) || !ctx.hasUI) continue;
+                        ctx.ui.notify(text, "warning");
+                        noticed.add(named);
+                    }
+                } catch (error) {
+                    // As above: the notice waits for a later pass.
+                    warnFailed(sessionId, "notice not shown:", error);
+                }
+            }
             if (result.missing && ctx.hasUI) tellMissingTurns(ctx, result.missing);
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.
@@ -2058,6 +2078,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
+        stateNoticed.delete(sessionId);
+        refusedModelsNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);

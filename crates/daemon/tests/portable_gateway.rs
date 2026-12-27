@@ -2160,12 +2160,7 @@ async fn served(gateway: &mut Gateway, requests: &[Request]) -> (Vec<Value>, Vec
     let (mut answers, mut log) = (Vec::new(), Vec::new());
     let ended = serve(gateway, input.as_slice(), &mut answers, &mut log).await;
     assert_eq!(ended.unwrap(), Served::Ended);
-    let lines = |bytes: &[u8]| -> Vec<Value> {
-        (serde_json::Deserializer::from_slice(bytes).into_iter())
-            .map(|line| line.unwrap())
-            .collect()
-    };
-    (lines(&answers), lines(&log))
+    (scripted::json_lines(answers), scripted::json_lines(log))
 }
 
 fn named_another_build(log: &[Value]) -> usize {
@@ -2211,14 +2206,12 @@ async fn bind_at_a_daemon_with_another_wire_word_or_none_asks_for_no_route_and_t
 async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logged_once() {
     let host = ScriptedHost::start();
     let mut gateway = Gateway::new(host.config());
-    let bound = gateway
-        .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
-        .await;
-    let handle = handle_of(&bound);
-    let find = |id: &str| {
+    let bind = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    let handle = handle_of(&gateway.bind(&bind).await);
+    let find = |handle: &str, id: &str| {
         Request::Find(FindRequest {
             request_id: id.to_owned(),
-            handle: handle.clone(),
+            handle: handle.to_owned(),
             query: "harbor lantern".to_owned(),
             sources: vec!["memory".to_owned()],
             limit: 5,
@@ -2228,18 +2221,30 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
     };
     // A store that gives no page is no other build.
     host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
-    let (answers, log) = served(&mut gateway, &[find("f-1")]).await;
+    let (answers, log) = served(&mut gateway, &[find(&handle, "f-1")]).await;
     assert_eq!(answers[0]["sources"][0]["outcome"], "unavailable");
     assert_eq!(named_another_build(&log), 0, "{log:?}");
 
     // Nor is one that refuses `top` alone and answers the page asked for without it.
     *host.script.refuses.lock().unwrap() = Some(|request| request.get("top").is_some());
-    let (_, log) = served(&mut gateway, &[find("f-1")]).await;
+    host.answer(scripted::page(Vec::new(), false).expect("a page"));
+    let (answers, log) = served(&mut gateway, &[find(&handle, "f-1")]).await;
+    assert_eq!(answers[0]["sources"][0]["outcome"], "complete");
     assert_eq!(named_another_build(&log), 0, "{log:?}");
+    host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
+    let (_, log) = served(&mut gateway, &[find(&handle, "f-1")]).await;
+    assert_eq!(
+        named_another_build(&log),
+        1,
+        "no page behind a refusal: {log:?}"
+    );
+    gateway.close().await;
 
+    let mut gateway = Gateway::new(host.config());
+    let handle = handle_of(&gateway.bind(&bind).await);
     host.script.requests.lock().unwrap().clear();
     *host.script.refuses.lock().unwrap() = Some(|_| true);
-    let (answers, log) = served(&mut gateway, &[find("f-2"), find("f-3")]).await;
+    let (answers, log) = served(&mut gateway, &[find(&handle, "f-2"), find(&handle, "f-3")]).await;
     for answer in &answers {
         assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
     }

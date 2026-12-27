@@ -45,7 +45,7 @@ export function hostClientOptions(
 /** The connection-scoped operations the command uses. */
 export type ReviewConnection = Pick<
     HostClient,
-    "catalogList" | "hostStatus" | "routeOpen" | "request" | "closeAsync"
+    "authenticated" | "catalogList" | "hostStatus" | "routeOpen" | "request" | "closeAsync"
 >;
 
 export interface ReviewCommandDependencies {
@@ -357,7 +357,10 @@ async function render(
     connection: ReviewConnection,
     projectRoot: string | null,
 ): Promise<{ text: string; ok: boolean }> {
-    const snapshot = await connection.hostStatus();
+    const expectedDaemonId = connection.authenticated?.daemonId;
+    if (!expectedDaemonId) throw new Error("the daemon went before it was asked for its build");
+    const fence = { expectedDaemonId };
+    const snapshot = await connection.hostStatus(fence);
     if (!evaluateWire(snapshot.wireDigest).ok) {
         return {
             ok: false,
@@ -376,7 +379,7 @@ async function render(
         };
     }
     // Compatibility is discovered on the same connection: the context module must be served before a route is opened to it.
-    const catalog = await connection.catalogList();
+    const catalog = await connection.catalogList(fence);
     if (!catalog.some((entry) => entry.module_id === "context")) {
         return {
             ok: false,
@@ -389,7 +392,7 @@ async function render(
     const handle = await connection.routeOpen(
         { kind: "tool_provider", module_id: "context" },
         { project_root: projectRoot, harness: REVIEW_HARNESS, session },
-        { consumerIdentity: null },
+        { ...fence, consumerIdentity: null },
     );
     const envelope = { session_id: session, project_root: projectRoot };
     if (parsed.command === "list") {
