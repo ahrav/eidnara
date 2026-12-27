@@ -1419,19 +1419,24 @@ repository, on the evaluation host.
 - Reason for the revision: it has the `initialize` handshake, by which a server answers an offer it does not serve with
   one it does. A client that also speaks the later revision asks `server/discover` first and falls back at the error. A
   second revision is added when a harness is seen that needs it.
-- By hand, over the `serde_json` that the workspace has: the mode's module has some 440 lines, about 360 of them code, the
-  listing among them, and adds no package. Against it stood the crate `rmcp` 3.17.0 with the features `server` and
-  `transport-io`: 70,257 lines of source, about 56,000 of them code, 14 dependencies that it always requires and 3 that
-  `server` adds, and 8 packages that this workspace does not have. The
-  mode needs four methods of the protocol. It also needs a call's `arguments` as the text that the caller wrote, so that
-  the contract's decoder judges a number and a repeated member as it does on a plain gateway's line.
+- By hand, over the `serde_json` that the workspace has: the mode's module has some 500 lines, about 400 of them code, the
+  listing among them, and adds no package. Against it stood the crate `rmcp` 3.17.0 without its default features, with
+  `server` and `transport-io`, on Linux: 70,257 lines of source, about 56,000 of them code, 14 dependencies that it
+  always requires and 3 that `server` adds. With it `Cargo.lock` gains 8 names that it lacks, `rmcp` among them, and
+  second versions of names that it has, such as `jiff`. The mode needs four methods of the protocol. It also needs a
+  call's `arguments` as the text that the caller wrote, so that the contract's decoder judges a number and a repeated
+  member as it does on a plain gateway's line.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
   the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
   binds, names a workspace or seeds.
 - Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
-  harness that also runs commands as the daemon's user. A server whose daemon is gone stays up until its next Find or
-  Read, answers that one `unavailable` and ends; the harness has to start it again.
-- Evidence: `crates/daemon/tests/portable_gateway/tools.rs`; the case files through the mode, 29 of the release's 37, 6 of
-  them not served by any build of release 1, in
+  harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
+  user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
+  one user's processes from another. The handle, the daemon's key and the memory's text are not there. A server whose
+  daemon is gone stays up until a Find or a Read asks something of the daemon. It answers that one `unavailable` and
+  ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
+  refused one, does not show the loss.
+- Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
+  files through the mode, 29 of the release's 37, 6 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.

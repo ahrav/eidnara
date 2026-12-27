@@ -848,6 +848,7 @@ usage: eidnara-host <command>
   search abandon --operator <id> --reason <text>
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
   gateway --seed <statement-json> [--seed <rest of it>]...
       (the parts joined as given, with nothing between them)
   --version
@@ -882,7 +883,7 @@ fn refusal(reason: &'static str, arg: &str) -> String {
 /// The deadline of a tool call in milliseconds where the launch states none: the contract's longest.
 const TOOL_DEADLINE_MS: u32 = portable_contract::DEADLINE_MS.1;
 
-const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>], or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
+const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
 
 /// The scan bound of a serving gateway, from the arguments behind those of its mode. Any others are refused with all
 /// that `gateway` takes, so a word that `gateway` does not know is refused here.
@@ -903,20 +904,15 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
     match args {
         ["--tools", bind, rest @ ..] if !asks_help(bind) => {
             let (deadline_ms, rest) = match rest {
-                ["--deadline-ms", ms, rest @ ..] => {
-                    let (least, most) = portable_contract::DEADLINE_MS;
-                    let ms = ms.parse().ok().filter(|ms| (least..=most).contains(ms));
-                    let refused = format!("--deadline-ms requires a number from {least} to {most}");
-                    (ms.ok_or(refused)?, rest)
-                }
-                _ => (TOOL_DEADLINE_MS, rest),
+                ["--deadline-ms", ms, rest @ ..] => (ms.parse().ok(), rest),
+                _ => (Some(TOOL_DEADLINE_MS), rest),
             };
+            let launch = deadline_ms.and_then(|ms| portable_gateway::ToolLaunch::new(*bind, ms));
+            let (least, most) = portable_contract::DEADLINE_MS;
+            let refused = format!("--deadline-ms requires a number from {least} to {most}");
             Ok(GatewayMode::Serve {
+                tools: Some(launch.ok_or(refused)?),
                 scan_bound: parse_scan_bound(rest)?,
-                tools: Some(portable_gateway::ToolLaunch {
-                    bind: (*bind).to_owned(),
-                    deadline_ms,
-                }),
             })
         }
         ["--seed", ..]
@@ -943,8 +939,12 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         return Err("command is not valid UTF-8".to_owned());
     };
     if first == "search" || first == "gateway" {
+        // A `<bind>` outside UTF-8 stands as a line feed, which Bind's decoder refuses unread, as it does those bytes.
+        let is_bind = |place| first == "gateway" && place == 1 && args[1] == "--tools";
         let rest = iter
-            .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
+            .enumerate()
+            .map(|(place, arg)| arg.to_str().or(is_bind(place).then_some("\n")))
+            .map(|arg| arg.ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
         return match (first, rest.as_slice()) {
             ("search", rest) => parse_search(rest).map(Command::Search),
@@ -3827,22 +3827,20 @@ mod tests {
 
     #[test]
     fn a_tool_modes_launch_takes_its_deadline_and_scan_bound() {
-        let parsed = |args: &[&str]| match parse_gateway(args) {
-            Ok(GatewayMode::Serve {
-                scan_bound,
-                tools: Some(launch),
-            }) => (launch.bind, launch.deadline_ms, scan_bound),
-            _ => panic!("no launch: {args:?}"),
-        };
         let default = portable_gateway::DEFAULT_SCAN_BOUND;
-        for (options, deadline_ms, scan_bound) in [
+        for (options, deadline_ms, bound) in [
             (&[][..], 5000, default),
             (&["--deadline-ms", "1", "--scan-bound", "7"], 1, 7),
             (&["--deadline-ms", "5000"], 5000, default),
             (&["--scan-bound", "7"], 5000, 7),
         ] {
             let args = [&["--tools", "b"], options].concat();
-            assert_eq!(parsed(&args), ("b".to_owned(), deadline_ms, scan_bound));
+            let Ok(GatewayMode::Serve { scan_bound, tools }) = parse_gateway(&args) else {
+                panic!("no launch: {options:?}");
+            };
+            assert_eq!(scan_bound, bound, "{options:?}");
+            let expected = portable_gateway::ToolLaunch::new("b", deadline_ms);
+            assert!(expected.is_some() && tools == expected, "{options:?}");
         }
     }
 

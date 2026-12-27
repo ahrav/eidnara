@@ -22,6 +22,14 @@ const STDERR_TAIL: u64 = 16 * 1024;
 /// bound is a fault of the process and fails the test with its tail alone.
 const STDERR_CAP: u64 = 1024 * 1024;
 
+/// A temporary directory that discovery and the providers accept under any umask of the tests' caller: it is made for
+/// its owner alone, so nobody else can write into it from its first moment.
+pub fn private_dir() -> tempfile::TempDir {
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    let made = tempfile::Builder::new().permissions(owner_only).tempdir();
+    made.expect("a private directory")
+}
+
 /// One `eidnara-host gateway` process; its standard error is kept in a file for the test to read.
 pub struct GatewayProcess {
     child: Child,

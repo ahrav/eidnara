@@ -122,7 +122,7 @@ struct Daemon {
 impl Daemon {
     /// A fixture daemon whose user configuration tier is an empty directory of the test's own.
     async fn start() -> Self {
-        Self::start_over(tempfile::tempdir().expect("state root")).await
+        Self::start_over(support::gateway_process::private_dir()).await
     }
 
     /// [`Daemon::start`] over the data root `state`, which may hold what an earlier daemon left.

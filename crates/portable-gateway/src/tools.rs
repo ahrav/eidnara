@@ -3,50 +3,68 @@
 //! Each line of the input is one JSON-RPC message, and each reply is one line.
 //!
 //! The mode writes a request line of the contract for the launch and for each call, and the contract's decoder is the
-//! one check of both, but for the member `candidates` of a Find, which the mode refuses itself. A call's line holds the
-//! mode's own members ahead of the caller's `arguments`, which stand in it as the text the caller wrote: no number is
-//! rounded and no member dropped, and a caller's `handle`, `request_id` or `deadline_ms` is a member given twice, which
-//! the decoder refuses. So no call reaches Bind, and none names an authority.
+//! one check of both, but for `candidates` that are not `null` in a Find, which the mode refuses itself. A call's line
+//! holds the mode's own members ahead of the caller's `arguments`, which stand in it as the text the caller wrote: no
+//! number is rounded and no member dropped, and a caller's `handle`, `request_id` or `deadline_ms` is a member given
+//! twice, which the decoder refuses. So no call reaches Bind, and none names an authority.
 
 use std::io::{self, Write};
 use std::time::Duration;
 
 use portable_contract::{
-    Fault, KEY_BYTES, LIMIT, MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, Operation, Refusal,
-    WORD_BYTES,
+    DEADLINE_MS, Fault, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
+    MAX_REVISION, Operation, Refusal, WORD_BYTES,
 };
 use serde::de::IgnoredAny;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
+use crate::seed::present;
 use crate::serve::{Answered, Arrival, Note, Served, answer, note, refused};
 use crate::{Daemon, Gateway, word};
 
 /// The one revision of the protocol the mode serves, whatever revision a client offers.
 const REVISION: &str = "2025-11-25";
 
-/// The longest revision a client offers that the log repeats.
-const OFFERED_BYTES: usize = 32;
-
-/// What a launch of the tool mode states. It has no `Debug`, since `bind` names the workspace and the principal.
+/// What a launch of the tool mode states. It has no `Debug`, since the Bind names the workspace and the principal.
+#[derive(PartialEq, Eq)]
 pub struct ToolLaunch {
-    /// Bind's request as JSON text on one line, without the member `bind` around it.
-    pub bind: String,
-    /// The deadline of every call, in milliseconds, within [`DEADLINE_MS`](portable_contract::DEADLINE_MS): outside it
-    /// every call is refused.
-    pub deadline_ms: u32,
+    bind: String,
+    deadline_ms: u32,
+}
+
+impl ToolLaunch {
+    /// A launch with `bind`, Bind's request as JSON text on one line, without the member `bind` around it, and
+    /// `deadline_ms`, the deadline of every call in milliseconds. `None` for a deadline outside [`DEADLINE_MS`], under
+    /// which every call would be refused.
+    pub fn new(bind: impl Into<String>, deadline_ms: u32) -> Option<Self> {
+        let (least, most) = DEADLINE_MS;
+        (least..=most).contains(&deadline_ms).then(|| Self {
+            bind: bind.into(),
+            deadline_ms,
+        })
+    }
 }
 
 /// Binds `gateway` from `launch` and serves the two tools on `arrivals` and `output` until the input ends or the
 /// daemon is lost. `None` where the Bind is refused: no message is then answered and nothing is written to `output`.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
-/// line, its shedding included. The log is that function's, with three differences: the launch's `answered` line also
-/// holds `version` and `capabilities` of a bound answer, or `versions` where the refusal gives them; the fault of a
-/// Find with `candidates` is `not_served` whatever else is wrong with it; and an `initialize` line names the revision
-/// `offered`, `null` where it has more than 32 bytes or none is given, and the one `served`. A message
-/// that reaches neither tool has no other line. The errors are [`serve`](crate::serve)'s.
+/// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
+/// bound as well. The log is that function's, with these differences:
+/// - the launch's `answered` line also holds `version` and `capabilities` of a bound answer; a refused launch's holds no
+///   `request_id`, since that is the launch's own, and `versions` where the refusal gives them;
+/// - a call's `request_id` is the mode's, `call-<n>` (`tool-<n>` where the launch's id begins with `call-`), and never
+///   the message's id;
+/// - the fault of a Find with one member `candidates` that is not `null` is `not_served`, whatever else is wrong with it;
+/// - an `initialize` line names the revision `offered`, `null` where the client gives nothing in a revision's form, and
+///   the one `served`.
+///
+/// A message that reaches neither tool has no other line. The errors are [`serve`](crate::serve)'s.
+///
+/// The waits for an arrival and the writes block the thread that polls this future, so another thread has to drive the
+/// runtime, whose tasks hold the binding's connection: `block_on` beside a multi-threaded runtime's workers does.
 pub async fn serve_tools<D: Daemon>(
     gateway: &mut Gateway<D>,
     launch: &ToolLaunch,
@@ -54,8 +72,14 @@ pub async fn serve_tools<D: Daemon>(
     mut output: impl Write,
     mut log: impl Write,
 ) -> io::Result<Option<Served>> {
-    let Some(handle) = bind(gateway, &launch.bind, &mut log).await? else {
+    let Some((launched, handle)) = bind(gateway, &launch.bind, &mut log).await? else {
         return Ok(None);
+    };
+    // No call's id is the launch's.
+    let numbered = if launched.starts_with("call-") {
+        "tool"
+    } else {
+        "call"
     };
     let mut calls: u64 = 0;
     let mut arrivals = arrivals.into_iter();
@@ -85,7 +109,7 @@ pub async fn serve_tools<D: Daemon>(
                     "tools/call" => match Call::of(params) {
                         Ok(call) => {
                             calls += 1;
-                            let request_id = format!("call-{calls}");
+                            let request_id = format!("{numbered}-{calls}");
                             let answered = if call.takes_candidates() {
                                 refused(Some(request_id), Fault::CANDIDATES_NOT_SERVED)?
                             } else {
@@ -102,15 +126,16 @@ pub async fn serve_tools<D: Daemon>(
                 (Some(id), outcome)
             }
         };
-        let mut reply = json!({"jsonrpc": "2.0"});
-        // A reply to a message whose id could not be read has none.
-        if let Some(id) = id {
-            reply["id"] = id;
-        }
-        match outcome {
-            Ok(result) => reply["result"] = result,
-            Err((code, message)) => reply["error"] = json!({"code": code, "message": message}),
-        }
+        let (result, error) = match outcome {
+            Ok(result) => (Some(result), None),
+            Err((code, message)) => (None, Some(json!({"code": code, "message": message}))),
+        };
+        let reply = Reply {
+            jsonrpc: "2.0",
+            id,
+            result,
+            error,
+        };
         let mut line = serde_json::to_vec(&reply)?;
         line.push(b'\n');
         output.write_all(&line)?;
@@ -124,12 +149,13 @@ pub async fn serve_tools<D: Daemon>(
     Ok(Some(Served::Lost))
 }
 
-/// Binds from the launch's text and logs the answer; the binding's handle, or `None` where the Bind is refused.
+/// Binds from the launch's text and logs the answer; the Bind's request id and the binding's handle, or `None` where the
+/// Bind is refused.
 async fn bind<D: Daemon>(
     gateway: &mut Gateway<D>,
     bind: &str,
     log: &mut impl Write,
-) -> io::Result<Option<String>> {
+) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
     let line = format!(r#"{{"bind":{bind}}}"#);
     let answered = answer(
@@ -142,15 +168,19 @@ async fn bind<D: Daemon>(
     .await?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
     let mut answer: Map<String, Value> = serde_json::from_slice(&answered.line)?;
-    let handle = answer.remove("handle");
+    let member = |member| match answer.get(member) {
+        Some(Value::String(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let bound = member("request_id").zip(member("handle"));
     // The rest of the answer names the workspace and the principal, which the log does not hold.
     answer.retain(|member, _| ["version", "capabilities", "versions"].contains(&member.as_str()));
-    let launched = Launched {
-        answered: Note::answered(&answered, took, Duration::ZERO),
-        answer,
-    };
-    note(log, &launched);
-    Ok(handle.and_then(|handle| handle.as_str().map(str::to_owned)))
+    let mut answered = Note::answered(&answered, took, Duration::ZERO);
+    if bound.is_none() {
+        answered.request_id = None;
+    }
+    note(log, &Launched { answered, answer });
+    Ok(bound)
 }
 
 /// The log's line of the launch's Bind: the `answered` line, and beside it what the answer says of the build.
@@ -171,58 +201,75 @@ const METHOD_NOT_FOUND: ProtocolError = (-32601, "Method not found");
 const INVALID_PARAMS: ProtocolError = (-32602, "Invalid params");
 const UNKNOWN_TOOL: ProtocolError = (-32602, "Unknown tool");
 
+/// A reply; one to a message whose id could not be read has none. The id goes out as the client wrote it.
+#[derive(Serialize)]
+struct Reply<'a> {
+    jsonrpc: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<&'a RawValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<Value>,
+}
+
 /// A request of the protocol: a message with an id.
 struct Request<'a> {
-    id: Value,
+    id: &'a RawValue,
     method: String,
     params: Option<&'a RawValue>,
 }
 
 /// The request of a line, which is `None` for one over the line bound; `Ok(None)` for a notification, a message with
-/// no id. A line that holds neither is refused, with its id where that is a request's.
-fn request(line: Option<&[u8]>) -> Result<Option<Request<'_>>, (Option<Value>, ProtocolError)> {
+/// a method and no id. A line that holds neither is refused, with its id where that is a request's: a message with no
+/// method can be a response, whose id is none of the client's own.
+fn request(line: Option<&[u8]>) -> Result<Option<Request<'_>>, (Option<&RawValue>, ProtocolError)> {
     #[derive(Deserialize)]
     struct Message<'a> {
-        jsonrpc: Option<String>,
-        /// `None` for an absent id alone; a `null` is present.
+        #[serde(borrow)]
+        jsonrpc: Option<&'a RawValue>,
+        /// `None` for an absent id or method alone; a `null` is present.
         #[serde(borrow, default, deserialize_with = "present")]
         id: Option<&'a RawValue>,
-        method: String,
+        #[serde(borrow, default, deserialize_with = "present")]
+        method: Option<&'a RawValue>,
         #[serde(borrow)]
         params: Option<&'a RawValue>,
     }
-    let line = line.and_then(|line| std::str::from_utf8(line).ok());
-    let line = line.ok_or((None, PARSE_ERROR))?;
+    let framed = |line: &&[u8]| line.len() < MAX_LINE_BYTES && !line.contains(&b'\n');
+    let line = line
+        .map(|line| line.strip_suffix(b"\n").unwrap_or(line))
+        .filter(framed)
+        .and_then(|line| std::str::from_utf8(line).ok())
+        .ok_or((None, PARSE_ERROR))?;
     let message = match serde_json::from_str::<Message>(line) {
         // The derived decode also reads a message from a list of its values.
         Ok(message) if is_object(line) => message,
-        Err(error) if !error.is_data() => return Err((None, PARSE_ERROR)),
+        // Where the decode stopped says nothing of the text behind that place.
+        Err(_) if serde_json::from_str::<IgnoredAny>(line).is_err() => {
+            return Err((None, PARSE_ERROR));
+        }
         _ => return Err((None, INVALID_REQUEST)),
     };
-    let Some(id) = message.id else {
-        return Ok(None);
+    let text = |raw: &RawValue| serde_json::from_str::<String>(raw.get()).ok();
+    let is_id = |id: &&RawValue| {
+        let is_number = |first: char| first == '-' || first.is_ascii_digit();
+        id.get().starts_with(is_number) || text(id).is_some()
     };
-    // A string or a number, told from the text: a value read first would also take an object under `serde_json`'s own
-    // name for a raw value as what stands in it.
-    let is_id = |first: char| first == '"' || first == '-' || first.is_ascii_digit();
-    let id: Option<Value> = Some(id.get())
-        .filter(|id| id.starts_with(is_id))
-        .and_then(|id| serde_json::from_str(id).ok());
-    let Some(id) = id else {
-        return Err((None, INVALID_REQUEST));
-    };
-    if message.jsonrpc.as_deref() != Some("2.0") {
-        return Err((Some(id), INVALID_REQUEST));
+    let is_served = message.jsonrpc.and_then(text).as_deref() == Some("2.0");
+    let method = message.method.and_then(text).filter(|_| is_served);
+    match (message.id, method) {
+        (None, Some(_)) => Ok(None),
+        (Some(id), Some(method)) if is_id(&id) => Ok(Some(Request {
+            id,
+            method,
+            params: message.params,
+        })),
+        (id, _) => {
+            let id = id.filter(is_id).filter(|_| message.method.is_some());
+            Err((id, INVALID_REQUEST))
+        }
     }
-    Ok(Some(Request {
-        id,
-        method: message.method,
-        params: message.params,
-    }))
-}
-
-fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<&'de RawValue>, D::Error> {
-    <&RawValue>::deserialize(deserializer).map(Some)
 }
 
 /// Whether a JSON text is an object.
@@ -238,7 +285,7 @@ fn initialized() -> Value {
     })
 }
 
-/// The revision an `initialize` offers, where the log repeats it.
+/// The revision an `initialize` offers, where it has a revision's form, `YYYY-MM-DD`: the log repeats no other text.
 fn offered(params: Option<&RawValue>) -> Option<String> {
     #[derive(Deserialize)]
     struct Offer {
@@ -247,7 +294,11 @@ fn offered(params: Option<&RawValue>) -> Option<String> {
     }
     let params = params.filter(|params| is_object(params.get()))?;
     let Offer { revision } = serde_json::from_str(params.get()).ok()?;
-    (revision.len() <= OFFERED_BYTES).then_some(revision)
+    let form = revision.bytes().map(|byte| match byte {
+        b'0'..=b'9' => b'0',
+        byte => byte,
+    });
+    form.eq(*b"0000-00-00").then_some(revision)
 }
 
 /// A call of one of the two tools.
@@ -264,7 +315,7 @@ impl<'a> Call<'a> {
         #[derive(Deserialize)]
         struct Params<'a> {
             name: String,
-            #[serde(borrow)]
+            #[serde(borrow, default, deserialize_with = "present")]
             arguments: Option<&'a RawValue>,
         }
         let params = params
@@ -299,7 +350,7 @@ impl<'a> Call<'a> {
     }
 
     /// Whether a Find holds `candidates`, which the contract defines for Find and the tool does not. A member that the
-    /// contract's decoder refuses by itself, as one given twice, `null` or in a Read, reads as absent here.
+    /// contract's decoder refuses by itself, where it is given twice, `null` or in a Read, reads as absent here.
     fn takes_candidates(&self) -> bool {
         #[derive(Deserialize)]
         struct Candidates {
@@ -314,14 +365,14 @@ impl<'a> Call<'a> {
 /// A call's result: the contract's answer as it is, twice, and what its word asks of the caller.
 fn result(answered: &Answered) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
-    let texts = [
-        &String::from_utf8_lossy(&answered.line),
-        next_step(&answered.outcome),
-    ];
+    let text = String::from_utf8_lossy(&answered.line);
     let mut result = json!({
-        "content": texts.map(|text| json!({"type": "text", "text": text})),
-        "structuredContent": answer,
+        "content": [
+            {"type": "text", "text": text},
+            {"type": "text", "text": next_step(&answered.outcome)},
+        ],
     });
+    result["structuredContent"] = answer;
     if answered.outcome == word(&Refusal::MalformedRequest) {
         result["isError"] = json!(true);
     }

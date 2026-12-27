@@ -7,7 +7,10 @@
 //! request as the launch and the arguments behind it, and shakes hands with it. The Bind's answer holds `version` and
 //! `capabilities` as the server's log has them, a handle of the program's own and the line's scope; a launch that does
 //! not bind is answered with the log's refusal. A Find or a Read is one call, without the members the server states
-//! itself, and its `structuredContent` is the answer, under the line's request id. The program ends as its server ends.
+//! itself, and its `structuredContent` is the answer, under the line's request id. The server works each call under its
+//! launch's one deadline, the default, and not under the line's. The program ends at the end of its input, with status 0
+//! where its server then ended with 0 or no launch bound, and else with 1; a server that ends earlier shows at the next
+//! line alone.
 //! A line that no call can carry ends it with status 1: one the contract does not define, a second Bind, and a Find or
 //! a Read under another handle.
 //!
@@ -48,7 +51,8 @@ impl Server {
         let mut log = BufReader::new(child.stderr.take().ok_or("no log")?).lines();
         let launched = loop {
             let line = log.next().ok_or("the log holds no line of the launch")??;
-            if let Ok(note) = serde_json::from_str::<Value>(&line) {
+            let note = serde_json::from_str::<Value>(&line).unwrap_or_default();
+            if note["event"] == "answered" {
                 break note;
             }
         };
@@ -66,7 +70,10 @@ impl Server {
         };
         let offer = json!({"protocolVersion": "2025-11-25", "capabilities": {},
             "clientInfo": {"name": "tool_caller", "version": "1"}});
-        server.request("initialize", &offer)?;
+        let revision = &server.request("initialize", &offer)?["protocolVersion"];
+        if revision != "2025-11-25" {
+            return Err("the server serves another revision".into());
+        }
         let initialized = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
         writeln!(server.input, "{initialized}")?;
         Ok((Some(server), launched))
@@ -79,25 +86,25 @@ impl Server {
         writeln!(self.input, "{request}")?;
         let line = self.output.next().ok_or("the server's output ended")??;
         let mut reply: Value = serde_json::from_str(&line)?;
-        if reply["id"] != id || reply["error"].is_object() {
-            return Err(format!("the server replied {reply}").into());
+        // The reason repeats nothing of the reply, which can hold a memory.
+        if reply["id"] != id {
+            return Err("the server replied to another id".into());
+        }
+        if !reply["result"].is_object() {
+            return Err("the server replied with no result".into());
         }
         Ok(reply["result"].take())
     }
 
-    /// The answer to the Find or the Read `line`, through one tool call.
-    fn call(&mut self, line: &Value) -> Result<Value, Failure> {
-        let (operation, body) = (line.as_object().and_then(|line| line.iter().next()))
-            .ok_or("the line holds no request")?;
-        let mut arguments = body.clone();
-        let members = arguments.as_object_mut().ok_or("no request")?;
+    /// The answer to a Find or a Read with the members of `body`, through one call of `tool`.
+    fn call(&mut self, tool: &str, mut body: Value) -> Result<Value, Failure> {
+        let members = body.as_object_mut().ok_or("no request")?;
         let request_id = members.remove("request_id").ok_or("no request id")?;
         if members.remove("handle") != Some(self.handle.clone().into()) {
             return Err("no call carries another handle".into());
         }
         members.remove("deadline_ms");
-        let name = format!("memory_{operation}");
-        let result = self.request("tools/call", &json!({"name": name, "arguments": arguments}))?;
+        let mut result = self.request("tools/call", &json!({"name": tool, "arguments": body}))?;
         if let Some(path) = std::env::var_os("TOOL_CALLER_LOG") {
             let mut log = std::fs::File::options()
                 .append(true)
@@ -105,8 +112,9 @@ impl Server {
                 .open(path)?;
             writeln!(log, "call")?;
         }
-        let mut answer = result["structuredContent"].clone();
-        answer["request_id"] = request_id;
+        let mut answer = result["structuredContent"].take();
+        let members = answer.as_object_mut().ok_or("the result holds no answer")?;
+        members.insert("request_id".to_owned(), request_id);
         Ok(answer)
     }
 }
@@ -139,15 +147,15 @@ fn serve(command: &[String]) -> Result<bool, Failure> {
     let mut server: Option<Server> = None;
     for line in std::io::stdin().lines() {
         let line = line?;
-        let value: Value = serde_json::from_str(&line)?;
         let answer = match (decode_request(line.as_bytes()), &mut server) {
             (Ok(Request::Bind(bind)), None) => {
-                let (started, launched) = Server::launch(command, &value["bind"])?;
+                let (started, launched) = Server::launch(command, &json!(bind))?;
                 server = started;
                 let handle = server.as_ref().map(|server| server.handle.as_str());
                 bound(&bind, &launched, handle)
             }
-            (Ok(Request::Find(_) | Request::Read(_)), Some(server)) => server.call(&value)?,
+            (Ok(Request::Find(find)), Some(server)) => server.call("memory_find", json!(find))?,
+            (Ok(Request::Read(read)), Some(server)) => server.call("memory_read", json!(read))?,
             _ => return Err("no call carries the line".into()),
         };
         let mut output = std::io::stdout().lock();

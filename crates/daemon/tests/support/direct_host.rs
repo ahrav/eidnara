@@ -209,7 +209,10 @@ pub fn write_summarizer_user_tier(root: &Path) -> PathBuf {
 
 impl FixtureProcess {
     pub fn start() -> Self {
-        Self::start_in(tempfile::tempdir().expect("fixture state root"))
+        // Owner-only from its first moment: discovery refuses a root that others can write, as an open umask makes one.
+        let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        let root = tempfile::Builder::new().permissions(owner_only).tempdir();
+        Self::start_in(root.expect("fixture state root"))
     }
 
     pub fn start_in(root: tempfile::TempDir) -> Self {

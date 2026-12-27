@@ -1,21 +1,24 @@
 //! The gateway's tool mode, `gateway --tools`, as a process over the fixture daemon: its listing, what a call can and
 //! cannot name, the launches that do not bind, each arm of the protocol, what the log and the results hold, and each
-//! answer word beside a plain gateway's answer. A shed call and the refusal of the reserved path, which no process shows
-//! at will, run through the library. `portable_gateway_ended.rs` holds the servers that a signal ended.
+//! answer word beside a plain gateway's answer. The refusal of the reserved path, which no process shows at will, and
+//! the failures of the input and the output run through the library. `scripted.rs` holds what a call asks of the daemon,
+//! and `portable_gateway_ended.rs` the servers that a signal ended.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use portable_contract::{
-    KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, WORD_BYTES,
+    KEY_BYTES, LIMIT, MAX_CHANGED_FOLLOWS, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
+    MAX_REVISION, WORD_BYTES,
 };
 use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
 use serde_json::{Value, json};
 
 use super::Daemon;
+use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, gateway_command, handle_of, put, read, text,
+    GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
 };
 
 const README: &str = include_str!("../../../../README.md");
@@ -106,6 +109,10 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     );
     assert_eq!(listed, json!({"tools": listing}));
     assert_eq!(server.finish().0, 0);
+
+    let reads = listed["tools"][1]["description"].as_str();
+    assert!(reads.is_some_and(|text| text.contains("at most three follows per original Read")));
+    assert_eq!(MAX_CHANGED_FOLLOWS, 3, "the listing's `three`");
 
     let member = |tool: usize, member: &str| {
         let described = &listed["tools"][tool]["inputSchema"]["properties"][member]["description"];
@@ -276,6 +283,45 @@ async fn a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
     assert_eq!(faults, expected);
 }
 
+/// A line that a caller of the library hands over by itself is held to the bound and to one line as the process's input
+/// is: a `ping` of the bound's length and one with a line feed within it are unread, and the next is answered.
+#[tokio::test]
+async fn a_line_handed_over_is_held_to_the_line_bound() {
+    let daemon = Daemon::start().await;
+    let launch = ToolLaunch::new(launch("ws-framed"), 5000).expect("a deadline in its range");
+    let ping = |id: u64, length: usize| {
+        let mut line = format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"ping""#);
+        line.extend(std::iter::repeat_n(
+            ' ',
+            length.saturating_sub(line.len() + 1),
+        ));
+        line + "}"
+    };
+    let arrivals = [
+        ping(1, MAX_LINE_BYTES),
+        ping(2, MAX_LINE_BYTES - 1),
+        ping(3, 0).replace(",", ",\n"),
+        ping(4, 0) + "\n",
+    ];
+    let (mut output, mut gateway) = (Vec::new(), daemon.gateway());
+    let arrivals = arrivals.map(arrived);
+    let served = serve_tools(
+        &mut gateway,
+        &launch,
+        arrivals,
+        &mut output,
+        std::io::sink(),
+    )
+    .await;
+    gateway.close().await;
+    assert_eq!(served.expect("a served session"), Some(Served::Ended));
+    let unread = json!({"jsonrpc": "2.0", "error": {"code": -32700, "message": "Parse error"}});
+    let pong = |id: u64| json!({"jsonrpc": "2.0", "id": id, "result": {}});
+    let output = String::from_utf8(output).expect("UTF-8 replies");
+    let replies: Vec<Value> = notes(&output);
+    assert_eq!(replies, [unread.clone(), pong(2), unread, pong(4)]);
+}
+
 /// The input a client sends at its start.
 fn handshake() -> Vec<u8> {
     let offer = json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "c", "version": "1"}});
@@ -289,14 +335,14 @@ fn handshake() -> Vec<u8> {
 
 /// A launch that does not bind writes nothing on standard output, also where an `initialize` waits in its input, ends
 /// with status 3, also while its input stays open as a harness leaves it, and names the refusal's word in its log and
-/// no value of the launch: a text that breaks Bind's shape in any way, a version the build does not serve, a directory
-/// that does not resolve and a data root with no daemon. A server that stayed up behind the refusal, or that answered
-/// ahead of its Bind, fails, and so does one that took the refusal for a usage error. `portable_gateway_ended.rs` has
-/// the refusal `daemon_busy`.
+/// no value of the launch, its request id among them: a text that breaks Bind's shape in any way, a version the build
+/// does not serve, a directory that does not resolve and a data root with no daemon. A server that stayed up behind the
+/// refusal, or that answered ahead of its Bind, fails, and so does one that took the refusal for a usage error.
+/// `portable_gateway_ended.rs` has the refusal `daemon_busy`.
 #[tokio::test]
 async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
     let daemon = Daemon::start().await;
-    let good = bind("launch", "ws-zebrine")["bind"].take();
+    let good = bind("id-zebrine", "ws-zebrine")["bind"].take();
     let with = |member: &str, value: Value| {
         let mut bind = good.clone();
         bind[member] = value;
@@ -320,6 +366,8 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
         format!("{good}}}"),
         format!(r#"{good},"find":{{}}"#),
         format!("{good}\n"),
+        good.to_string()
+            .replace(r#""workspace":"#, r#""workspace":"ws-1","workspace":"#),
     ];
     let mut launches: Vec<(String, &str)> = malformed
         .into_iter()
@@ -330,7 +378,7 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
         "unsupported_version",
     ));
     launches.push((directory.to_string(), "directory_unresolved"));
-    let elsewhere = super::process::private_dir();
+    let elsewhere = private_dir();
     let refused = |root: &Path, bind: &str, word: &str| {
         let output = run(root, &["--tools", bind], &handshake());
         let log = String::from_utf8(output.stderr).expect("UTF-8 log");
@@ -349,6 +397,23 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
     }
     let note = refused(elsewhere.path(), &good.to_string(), "daemon_unreachable");
     assert_eq!(note["cause"], "discovery_failed", "{note}");
+    // A `<bind>` outside UTF-8 is a text that breaks Bind's shape too, and no usage error.
+    let mut no_text = good.to_string().into_bytes();
+    let place = no_text.len() - 3;
+    no_text[place] = 0xff;
+    let mut command = gateway_command(daemon.fixture.root(), &["--tools"]);
+    command.arg(std::os::unix::ffi::OsStrExt::from_bytes(no_text.as_slice()) as &std::ffi::OsStr);
+    let output = command
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("the launch runs");
+    let log = String::from_utf8(output.stderr).expect("UTF-8 log");
+    assert_eq!(
+        (output.status.code(), output.stdout.len()),
+        (Some(3), 0),
+        "{log}"
+    );
+    assert_eq!(notes(&log)[0]["fault"], json!({"what": "unread"}), "{log}");
     let mut open = Process::start(daemon.fixture.root(), &["--tools", "{}"]);
     let status = open.wait_for_exit("the server waited for its input behind the refusal");
     assert_eq!(status.code(), Some(3));
@@ -360,11 +425,8 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
 async fn a_launch_beside_the_reserved_path_does_not_bind() {
     let daemon = Daemon::start().await;
     let config = daemon.config().with_reserved_probe(daemon.scratch.path());
-    let launch = ToolLaunch {
-        bind: launch("ws-reserved"),
-        deadline_ms: 5000,
-    };
-    let arrivals = [arrived(&request(1, "ping", json!({})).to_string(), 0)];
+    let launch = ToolLaunch::new(launch("ws-reserved"), 5000).expect("a deadline in its range");
+    let arrivals = [arrived(request(1, "ping", json!({})).to_string())];
     let (mut output, mut log) = (Vec::new(), Vec::new());
     let mut gateway = Gateway::new(config);
     let served = serve_tools(&mut gateway, &launch, arrivals, &mut output, &mut log).await;
@@ -374,8 +436,8 @@ async fn a_launch_beside_the_reserved_path_does_not_bind() {
     assert_eq!(outcomes(&log), ["reserved_path_present"], "{log}");
 }
 
-/// An option that the mode does not take, one without its value, twice, or with a value out of its range is a usage
-/// error, status 2, that repeats no value of the launch.
+/// An option that the mode does not take, one without its value, twice, out of its order, which the usage names, or with
+/// a value out of its range is a usage error, status 2, that repeats no value of the launch.
 #[test]
 fn an_option_the_tool_mode_does_not_take_is_a_usage_error() {
     let root = tempfile::tempdir().expect("a data root");
@@ -396,6 +458,7 @@ fn an_option_the_tool_mode_does_not_take_is_a_usage_error() {
         &["--tools", bind, "--deadline-ms", "1", "--deadline-ms", "1"],
         &["--tools", bind, "--scan-bound"],
         &["--tools", bind, "--scan-bound", "0"],
+        &["--tools", bind, "--scan-bound", "1", "--deadline-ms", "1"],
         &["--deadline-ms", "1"],
         &["--scan-bound", "1", "--tools", bind],
     ] {
@@ -405,83 +468,65 @@ fn an_option_the_tool_mode_does_not_take_is_a_usage_error() {
         assert!(output.stdout.is_empty(), "{args:?}");
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
         let usage = "gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]";
-        assert!(stderr.lines().any(|line| line.trim() == usage), "{stderr}");
+        for usage in [usage, "(the options in this order)"] {
+            assert!(stderr.lines().any(|line| line.trim() == usage), "{stderr}");
+        }
     }
 }
 
-/// `line` as it arrived `ago_ms` milliseconds ago.
-fn arrived(line: &str, ago_ms: u64) -> std::io::Result<Arrival> {
-    let at = Instant::now().checked_sub(Duration::from_millis(ago_ms));
+/// `line` as it arrives now.
+fn arrived(line: String) -> std::io::Result<Arrival> {
     Ok(Arrival {
-        line: Some(line.as_bytes().to_vec()),
-        at: at.expect("an instant ahead of now"),
+        line: Some(line.into_bytes()),
+        at: Instant::now(),
     })
 }
 
-/// The deadline of every call is the launch's, and a call that waited past it and the client's grace is shed as a
-/// plain gateway's line is: of two Finds that each waited a second, the one under a deadline of 100 ms answers
-/// `unavailable` and the one under 5,000 ms is served.
-#[tokio::test]
-async fn a_call_that_waited_past_the_launchs_deadline_is_shed() {
-    let daemon = Daemon::start().await;
-    for (deadline_ms, outcome) in [(100, "unavailable"), (5000, "complete")] {
-        let launch = ToolLaunch {
-            bind: launch("ws-shed"),
-            deadline_ms,
-        };
-        let arrivals = [arrived(&find_call(1, "term"), 1000)];
-        let (mut output, mut log) = (Vec::new(), Vec::new());
-        let mut gateway = daemon.gateway();
-        let served = serve_tools(&mut gateway, &launch, arrivals, &mut output, &mut log).await;
-        gateway.close().await;
-        assert_eq!(served.expect("a served session"), Some(Served::Ended));
-        let reply: Value = serde_json::from_slice(&output).expect("one reply");
-        let sources = &reply["result"]["structuredContent"]["sources"];
-        assert_eq!(sources[0]["outcome"], outcome, "{deadline_ms}: {reply}");
-        let log = String::from_utf8(log).expect("UTF-8 log");
-        assert_eq!(outcomes(&log), ["bound", outcome], "{log}");
-        let answered = &notes(&log)[1];
-        let micros = |member: &str| answered[member].as_u64().expect("a count");
-        assert!(micros("wait_us") >= 1_000_000, "{log}");
-        // The shed call reaches no daemon, so its work alone is held to less than its wait.
-        let worked = outcome == "complete" || micros("duration_us") < 1_000_000;
-        assert!(worked, "{log}");
-    }
+/// An output that fails at each write, or, where `flush`, takes each write and fails to hand it on.
+struct Failing {
+    flush: bool,
 }
 
-/// An output whose every write fails.
-struct Failing;
-
 impl std::io::Write for Failing {
-    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if self.flush {
+            return Ok(bytes.len());
+        }
         Err(std::io::Error::other("the output is gone"))
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+        Err(std::io::Error::other("the reply stayed behind"))
     }
 }
 
 /// A failed read of the input ends the serving with its error behind the calls ahead of it, and no `input_ended` line
-/// says otherwise; a failed write of a reply ends it with that error, and the log holds no `answered` line of a call
+/// says otherwise; a failed write or flush of a reply ends it with that error, and the log holds no `answered` line of a call
 /// whose reply left no reader anything. A loop that took the failed read for the input's end would exit 0.
 #[tokio::test]
 async fn a_failed_read_or_write_ends_the_serving_with_its_error() {
     let daemon = Daemon::start().await;
-    let launch = ToolLaunch {
-        bind: launch("ws-failing"),
-        deadline_ms: 5000,
-    };
+    let launch = ToolLaunch::new(launch("ws-failing"), 5000).expect("a deadline in its range");
     let arrivals = || {
         let gone = Err(std::io::Error::other("the input is gone"));
-        [arrived(&find_call(1, "term"), 0), gone]
+        [arrived(find_call(1, "term")), gone]
     };
-    for (written, error, words) in [
-        (true, "the input is gone", &["bound", "complete"][..]),
-        (false, "the output is gone", &["bound"]),
+    for (fails, error, words) in [
+        (None, "the input is gone", &["bound", "complete"][..]),
+        (
+            Some(Failing { flush: false }),
+            "the output is gone",
+            &["bound"],
+        ),
+        (
+            Some(Failing { flush: true }),
+            "the reply stayed behind",
+            &["bound"],
+        ),
     ] {
-        let (mut replies, mut log) = (Vec::new(), Vec::new());
-        let output: &mut dyn std::io::Write = if written { &mut replies } else { &mut Failing };
+        let (written, mut replies, mut log) = (fails.is_none(), Vec::new(), Vec::new());
+        let mut failing = fails.unwrap_or(Failing { flush: false });
+        let output: &mut dyn std::io::Write = if written { &mut replies } else { &mut failing };
         let mut gateway = daemon.gateway();
         let served = serve_tools(&mut gateway, &launch, arrivals(), output, &mut log).await;
         gateway.close().await;
@@ -494,13 +539,15 @@ async fn a_failed_read_or_write_ends_the_serving_with_its_error() {
 }
 
 /// Each arm of the protocol on one server, by the line it gets and the reply it gives, `None` for no reply. The first
-/// two lines stand ahead of `initialize`: a client that asks `server/discover` first falls back at the error, and a
-/// `ping` is answered at once. A notification gets no reply whatever its method, and a call sent as one is not worked,
-/// as the log shows, which also names the revision offered beside the one served.
+/// two lines stand ahead of `initialize`: a client that asks `server/discover` first falls back at the error, which it
+/// has while it sends nothing more, and a `ping` is answered at once. A notification gets no reply whatever its method,
+/// and a call sent as one is not worked, as the log shows. The log has no line of its own for any other arm, and names
+/// the revision offered, where it has a revision's form, beside the one served. An id goes back as the client wrote it,
+/// also a number that no 64 bits hold, and a line outside UTF-8 costs the session nothing.
 #[tokio::test]
 async fn each_message_gets_the_reply_of_its_arm() {
     let daemon = Daemon::start().await;
-    let server = server(&daemon, "ws-arms").await;
+    let mut server = server(&daemon, "ws-arms").await;
     let error = |id: Option<Value>, code: i32, message: &str| {
         let mut reply = json!({"jsonrpc": "2.0", "error": {"code": code, "message": message}});
         if let Some(id) = id {
@@ -511,15 +558,11 @@ async fn each_message_gets_the_reply_of_its_arm() {
     let served =
         |id: Value, result: Value| Some(json!({"jsonrpc": "2.0", "id": id, "result": result}));
     let initialized = json!({"protocolVersion": "2025-11-25", "capabilities": {"tools": {}},
-        "serverInfo": {"name": "eidnara", "version": "0.1.0"}});
+        "serverInfo": {"name": "eidnara", "version": daemon::release_contract::RELEASE_VERSION}});
     let offer = |id: u64, revision: &str| {
-        request(
-            id,
-            "initialize",
-            json!({"protocolVersion": revision, "capabilities": {},
-            "clientInfo": {"name": "c", "version": "1"}}),
-        )
-        .to_string()
+        let client = json!({"name": "c", "version": "1"});
+        let offer = json!({"protocolVersion": revision, "capabilities": {}, "clientInfo": client});
+        request(id, "initialize", offer).to_string()
     };
     let refusal = json!({"request_id": "call-1", "refusal": "malformed_request"});
     let without_arguments = json!({
@@ -538,16 +581,15 @@ async fn each_message_gets_the_reply_of_its_arm() {
     over.resize(MAX_LINE_BYTES - 3, b'p');
     over.extend_from_slice(br#""}}"#);
     let over = String::from_utf8(over).expect("ASCII");
-    let (longest, too_long) = ("9".repeat(32), "9".repeat(33));
     #[rustfmt::skip]
     let arms = [
         (request(1, "server/discover", json!({})).to_string(), error(Some(json!(1)), -32601, "Method not found")),
         (request("p-1", "ping", json!({})).to_string(), served(json!("p-1"), json!({}))),
         (offer(2, "2025-11-25"), served(json!(2), initialized.clone())),
         (offer(3, "2026-07-28"), served(json!(3), initialized.clone())),
-        (offer(4, &longest), served(json!(4), initialized.clone())),
+        (offer(4, "ws-arms"), served(json!(4), initialized.clone())),
         (r#"{"jsonrpc":"2.0","id":21,"method":"initialize","params":["2025-11-25"]}"#.to_owned(), served(json!(21), initialized.clone())),
-        (offer(19, &too_long), served(json!(19), initialized.clone())),
+        (offer(19, "2026-7-28"), served(json!(19), initialized.clone())),
         (r#"{"jsonrpc":"2.0","id":5,"method":"initialize"}"#.to_owned(), served(json!(5), initialized)),
         (r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.to_owned(), None),
         (r#"{"jsonrpc":"2.0","method":"unknown/notification"}"#.to_owned(), None),
@@ -556,9 +598,18 @@ async fn each_message_gets_the_reply_of_its_arm() {
         (request(7, "resources/list", json!({})).to_string(), error(Some(json!(7)), -32601, "Method not found")),
         ("not json".to_owned(), unreadable(parse)),
         (String::new(), unreadable(parse)),
+        ("{} trailing".to_owned(), unreadable(parse)),
+        (r#"{"jsonrpc":"2.0","id":27,"method":7"#.to_owned(), unreadable(parse)),
         (over, unreadable(parse)),
         (r#"{"id":8,"method":"ping"}"#.to_owned(), error(Some(json!(8)), -32600, "Invalid request")),
         (r#"{"jsonrpc":"1.0","id":9,"method":"ping"}"#.to_owned(), error(Some(json!(9)), -32600, "Invalid request")),
+        (r#"{"method":"ping"}"#.to_owned(), unreadable(invalid)),
+        (r#"{"jsonrpc":"1.0","method":"ping"}"#.to_owned(), unreadable(invalid)),
+        (r#"{"jsonrpc":"2.0","method":7}"#.to_owned(), unreadable(invalid)),
+        (r#"{"jsonrpc":"2.0","method":null,"id":22}"#.to_owned(), error(Some(json!(22)), -32600, "Invalid request")),
+        (r#"{"jsonrpc":2.0,"id":23,"method":"ping"}"#.to_owned(), error(Some(json!(23)), -32600, "Invalid request")),
+        (r#"{"jsonrpc":"2.0","id":24,"method":1e999}"#.to_owned(), error(Some(json!(24)), -32600, "Invalid request")),
+        (r#"{"jsonrpc":"2.0","id":1,"id":2,"method":"ping"}"#.to_owned(), unreadable(invalid)),
         (r#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#.to_owned(), unreadable(invalid)),
         (r#"{"jsonrpc":"2.0","id":{},"method":"ping"}"#.to_owned(), unreadable(invalid)),
         (r#"{"jsonrpc":"2.0","id":{"$serde_json::private::RawValue":"7"},"method":"ping"}"#.to_owned(), unreadable(invalid)),
@@ -566,21 +617,44 @@ async fn each_message_gets_the_reply_of_its_arm() {
         (r#"{"jsonrpc":"2.0","id":10,"result":{}}"#.to_owned(), unreadable(invalid)),
         (format!("[{}]", request(11, "ping", json!({}))), unreadable(invalid)),
         (r#"["2.0",12,"ping",null]"#.to_owned(), unreadable(invalid)),
+        (r#"["2.0",12,"ping",null,42]"#.to_owned(), unreadable(invalid)),
         (r#"{"jsonrpc":"2.0","id":13,"method":"tools/call"}"#.to_owned(), params(13)),
         (request(14, "tools/call", json!(["memory_find", {}])).to_string(), params(14)),
         (request(15, "tools/call", json!({"arguments": {}})).to_string(), params(15)),
         (call(16, "memory_find", "[]"), params(16)),
         (call(17, "memory_find", r#""{}""#), params(17)),
+        (call(25, "memory_find", "null"), params(25)),
+        (call(26, "memory_read", "null"), params(26)),
         (request(20, "tools/call", json!({"name": "memory_find"})).to_string(), served(json!(20), without_arguments)),
         (r#"{"jsonrpc":"2.0","id":18,"method":"ping","params":{}}"#.to_owned(), served(json!(18), json!({}))),
     ];
+    let (discover, fallback) = &arms[0];
+    server.send(discover.as_bytes());
+    assert_eq!(Some(server.answer()), *fallback, "the input is still open");
+    for (id, method, reply) in [
+        ("18446744073709551616", "ping", r#""result":{}"#),
+        ("18446744073709551617", "ping", r#""result":{}"#),
+        ("18446744073709551618", "no/method", r#""code":-32601"#),
+        (r#""\u0061""#, "ping", r#""result":{}"#),
+    ] {
+        server.send(format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"{method}"}}"#).as_bytes());
+        let line = server.answer_line();
+        assert!(
+            line.contains(&format!(r#""id":{id},"#)) && line.contains(reply),
+            "{line}"
+        );
+    }
+    server
+        .send(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"text\":\"\xff\"}}");
+    assert_eq!(Some(server.answer()), unreadable(parse));
+    let arms = &arms[1..];
     let lines: Vec<String> = arms.iter().map(|(line, _)| line.clone()).collect();
     let (replies, log) = session(server, &lines);
     let replies: Vec<Value> = replies
         .iter()
         .map(|reply| serde_json::from_str(reply).expect("a reply"))
         .collect();
-    let expected: Vec<Value> = arms.into_iter().filter_map(|(_, reply)| reply).collect();
+    let expected: Vec<Value> = arms.iter().filter_map(|(_, reply)| reply.clone()).collect();
     assert_eq!(replies, expected);
     assert_eq!(outcomes(&log), ["bound", "malformed_request"], "{log}");
     let revisions: Vec<Value> = notes(&log)
@@ -589,15 +663,19 @@ async fn each_message_gets_the_reply_of_its_arm() {
         .collect();
     let named =
         |offered: Value| json!({"event": "initialize", "offered": offered, "served": "2025-11-25"});
-    let offered = [
-        json!("2025-11-25"),
-        json!("2026-07-28"),
-        json!(longest),
-        Value::Null,
-        Value::Null,
-        Value::Null,
-    ];
-    assert_eq!(revisions, offered.map(named));
+    let none = Value::Null;
+    let dates = [json!("2025-11-25"), json!("2026-07-28")];
+    let offered = [dates.to_vec(), vec![none; 4]].concat();
+    let lines = revisions.len() + 3;
+    assert_eq!(
+        revisions,
+        offered.into_iter().map(named).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        notes(&log).len(),
+        lines,
+        "the launch, the one call and the end beside them: {log}"
+    );
 }
 
 /// Whether `text` holds a run of exactly 64 hexadecimal digits, the form of a handle.
@@ -624,7 +702,7 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
 
     let query = "ferry breakwater";
     let lines = [
-        request(1, "initialize", json!({"protocolVersion": "2025-11-25"})).to_string(),
+        request(1, "initialize", json!({"protocolVersion": workspace})).to_string(),
         find_call(2, query),
         read_call(3, &kept["object_id"], 1),
         call(
@@ -636,20 +714,32 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
         format!("{{{query}"),
     ];
     let (replies, log) = session(server(&daemon, workspace).await, &lines);
-    let mut shown = String::new();
+    let (mut shown, mut read) = (String::new(), 0);
     for reply in &replies {
         let mut reply: Value = serde_json::from_str(reply).expect("a reply");
-        let answer = &mut reply["result"]["structuredContent"];
-        if answer["outcome"] == "content" {
-            assert_eq!(answer["content"]["summary"], summary);
-            answer.as_object_mut().expect("an answer").remove("content");
-            // The first text block is the same answer, which `each_answer_word_...` holds.
-            reply["result"]["content"][0].take();
+        if reply["id"] == 3 {
+            // The answer's own `content` is taken out of both its copies, and nothing else of the reply.
+            let result = &mut reply["result"];
+            let block = result["content"][0]["text"].as_str().expect("a text");
+            let mut copy: Value = serde_json::from_str(block).expect("the first block is JSON");
+            assert!(copy == result["structuredContent"], "the two copies differ");
+            for answer in [&mut copy, &mut result["structuredContent"]] {
+                let content = answer.as_object_mut().expect("an answer").remove("content");
+                assert!(content.is_some_and(|content| content["summary"] == summary));
+            }
+            result["content"][0]["text"] = json!(copy.to_string());
+            read += 1;
         }
         shown.push_str(&reply.to_string());
     }
     let key = kept["object_id"].as_str().expect("a key");
     assert!(shown.contains(key));
+    assert_eq!(read, 1, "the Read answered its content");
+    let answered = outcomes(&log);
+    assert_eq!(
+        answered,
+        ["bound", "complete", "content", "malformed_request"]
+    );
     let keys = key_forms(&daemon);
     let secrets = keys.iter().map(String::as_str);
     let secrets = secrets.chain([
@@ -760,8 +850,9 @@ fn sentence(word: &str) -> String {
 /// Each answer word: the result's `structuredContent` is the JSON of its first text block and, but for the request
 /// id, the answer of a plain gateway to the same request; the second block is the word's sentence; and `isError` stands
 /// for `malformed_request` alone. The word of a Find is its `memory` report's, also where another source's report stands
-/// first, and `denied` where it asks no `memory`. The last pair of calls stands behind the daemon's end: the server
-/// stays up until its next call, answers that one `unavailable` and ends with status 1.
+/// first, and `denied` where it asks no `memory`. The last two stand behind the daemon's end: an idle server stays up,
+/// also behind a Find with no term, which asks the daemon nothing, and the call that finds the daemon lost answers
+/// `unavailable` and ends it with status 1.
 #[tokio::test]
 async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     let mut daemon = Daemon::start().await;
@@ -805,13 +896,25 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         ("changed", read("r", &handle, &key(&kept), 1)),
         ("missing", read("r", &handle, "k", 1)),
         ("denied", other),
+        ("complete", find("r", &handle, "")),
         ("unavailable", read("r", &handle, "k", 1)),
     ];
-    for (word, asked) in asks {
+    let mut killed = false;
+    for (id, (word, mut asked)) in (1..).zip(asks) {
         if word == "unavailable" {
+            assert!(
+                killed,
+                "the Find with no term stands behind the daemon's end"
+            );
+        }
+        if asked["find"]["query"] == "" {
             daemon.fixture.kill();
+            killed = true;
             let pinged = result(&mut server, &request(0, "ping", json!({})).to_string());
             assert_eq!(pinged, json!({}), "an idle server ended with its daemon");
+        }
+        for body in asked.as_object_mut().expect("a request").values_mut() {
+            body["request_id"] = json!(format!("r-{id}"));
         }
         let mut plainly = plain.exchange(&asked);
         let (operation, mut arguments) = asked
@@ -824,7 +927,7 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         for own in ["request_id", "handle", "deadline_ms"] {
             arguments.as_object_mut().expect("a body").remove(own);
         }
-        let called = call(1, &format!("memory_{operation}"), &arguments.to_string());
+        let called = call(id, &format!("memory_{operation}"), &arguments.to_string());
         let result = result(&mut server, &called);
         let mut answer = result["structuredContent"].clone();
         let blocks = result["content"].as_array().expect("the blocks");
@@ -857,14 +960,17 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     assert_eq!(plain.finish().0, 1);
 }
 
-/// Two calls that stand in the input together are answered one at a time in their order, each under its own id, and
-/// the log holds the second one's wait. The first carries the protocol's own `_meta`, which is no argument.
+/// Two calls that stand in the input together are answered in their order, each under its own id, and each answer's
+/// `request_id` is the one of its line in the log, which is held whole. No call has the launch's own id: a launch that
+/// takes `call-1` leaves it to the launch. The first call carries the protocol's own `_meta`, which is no argument.
+/// `scripted.rs` holds that the calls are worked one behind the other.
 #[tokio::test]
 async fn two_calls_sent_together_are_answered_in_order_under_their_ids() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
     let kept = seeded(&daemon, &put("ws-two", "one", "a lantern stands")).await;
-    let mut server = server(&daemon, "ws-two").await;
+    let taken = bind("call-1", "ws-two")["bind"].to_string();
+    let mut server = started(&daemon, &["--tools", &taken]).await;
     let meta = r#""params":{"_meta":{"progressToken":1},"#;
     let first = find_call(7, "lantern").replace(r#""params":{"#, meta);
     let pair = format!("{first}\n{}", read_call(3, &kept["object_id"], 1));
@@ -877,6 +983,106 @@ async fn two_calls_sent_together_are_answered_in_order_under_their_ids() {
     assert_eq!(read, "content", "{second}");
     let (status, left, log) = server.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
-    let waited = notes(&log)[2]["wait_us"].as_u64().expect("a wait");
-    assert!(waited > 0, "{log}");
+    let id = |reply: &Value| reply["result"]["structuredContent"]["request_id"].clone();
+    let ids = [json!("call-1"), id(&first), id(&second)];
+    assert!(
+        ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2],
+        "{ids:?}"
+    );
+    let lines: Vec<Value> = notes(&log)
+        .iter()
+        .map(|note| json!([note["event"], note["request_id"], note["outcome"]]))
+        .collect();
+    let answered = |call: usize, word: &str| json!(["answered", ids[call], word]);
+    let calls = [
+        answered(0, "bound"),
+        answered(1, "complete"),
+        answered(2, "content"),
+    ];
+    assert_eq!(lines[..3], calls, "{log}");
+    assert_eq!(lines[3..], [json!(["input_ended", null, null])], "{log}");
+}
+
+/// ID6: a launch that withholds an operation or the source from its binding has every call of it `denied`, on a memory
+/// that a full launch serves, while what it allows is served. A mode that widened its launch to what the build serves
+/// would answer the withheld call.
+#[tokio::test]
+async fn a_call_that_the_launch_withheld_is_denied() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let kept = seeded(&daemon, &put("ws-narrow", "one", "a lantern stands")).await;
+    let lines = [find_call(1, "lantern"), read_call(2, &kept["object_id"], 1)];
+    for (sources, operations, words) in [
+        (["memory"], &["find", "read"][..], ["complete", "content"]),
+        (["memory"], &["find"], ["complete", "denied"]),
+        (["memory"], &["read"], ["denied", "content"]),
+        (["other"], &["find", "read"], ["denied", "denied"]),
+    ] {
+        let mut bind = bind("launch", "ws-narrow")["bind"].take();
+        bind["sources"] = json!(sources);
+        bind["operations"] = json!(operations);
+        let server = started(&daemon, &["--tools", &bind.to_string()]).await;
+        let (replies, _) = session(server, &lines);
+        for (reply, word) in replies.iter().zip(words) {
+            let reply: Value = serde_json::from_str(reply).expect("a reply");
+            let result = &reply["result"];
+            let answer = &result["structuredContent"];
+            let report = &answer["sources"][0]["outcome"];
+            let answered = if report.is_null() {
+                &answer["outcome"]
+            } else {
+                report
+            };
+            assert_eq!(answered, word, "{operations:?} of {sources:?}: {reply}");
+            assert_eq!(result["content"][1]["text"], sentence(word));
+            assert!(result["isError"].is_null(), "{reply}");
+        }
+        assert_eq!(replies.len(), 2);
+    }
+}
+
+/// The memory switch holds for the server's life as the launch found it: a server bound while the project's memory is
+/// off finds nothing and reads `missing`, also where memory is on ahead of its first call, and a new server with the same
+/// launch serves the memory. A mode that opened its route again at a call would follow the switch.
+#[tokio::test]
+async fn a_server_keeps_the_memory_switch_its_launch_found() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let project = checkout(&daemon, "switched");
+    let mapped = |write: Value| json!({"workspace": "ws-switched", "directory": project, "existing_project": true, "write": write});
+    let written = json!({"put": {"name": "one", "memory": text("a lantern stands")}});
+    let kept = seeded(&daemon, &mapped(written).to_string()).await;
+    let tier = project_tier(&daemon, &project);
+    switch_memory(
+        &daemon,
+        &project,
+        &tier,
+        r#"{"memory": {"enabled": false}}"#,
+    )
+    .await;
+    let mut bind = bind("launch", "ws-switched")["bind"].take();
+    bind["directory"] = json!(project);
+    bind["existing_project"] = json!(true);
+    let launch = ["--tools", &bind.to_string()];
+    let mut off = started(&daemon, &launch).await;
+    // A reply shows the server bound, ahead of the switch.
+    let ping = request(0, "ping", json!({})).to_string();
+    assert_eq!(result(&mut off, &ping), json!({}));
+    switch_memory(&daemon, &project, &tier, ON).await;
+    let mut on = Process::start(daemon.fixture.root(), &launch);
+    assert_eq!(result(&mut on, &ping), json!({}));
+    let answers = |server: &mut Process| {
+        let lines = [find_call(1, "lantern"), read_call(2, &kept["object_id"], 1)];
+        lines.map(|line| result(server, &line)["structuredContent"].take())
+    };
+    let [found, read] = answers(&mut off);
+    assert_eq!(
+        (&found["results"], &read["outcome"]),
+        (&json!([]), &json!("missing"))
+    );
+    assert_eq!(found["sources"][0]["outcome"], "complete");
+    let [found, read] = answers(&mut on);
+    assert_eq!(found["results"][0]["key"], kept["object_id"], "{found}");
+    assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!((off.finish().0, on.finish().0), (0, 0));
 }
