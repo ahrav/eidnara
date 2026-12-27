@@ -10,6 +10,8 @@ const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
 
 mod compact_references;
 use compact_references::ReferenceIds;
+mod unanswered;
+pub(super) use unanswered::RETAINED_BYTES_BOUND;
 
 // The comparison build changes this encoding policy to measure extraction cost and
 // quality; canonical fallbacks still protect individual requests.
@@ -23,6 +25,8 @@ pub(crate) struct NativeCaptureState {
     waits: CaptureWaits,
     /// The statement readings of sources awaiting extraction.
     readings: super::reading::Readings,
+    /// The sources whose last extractions got no answer.
+    unanswered: unanswered::Unanswered,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
@@ -52,14 +56,16 @@ impl Default for CaptureWaits {
 }
 
 impl NativeCaptureState {
-    /// Releases the reading held for a source that completed.
+    /// Releases what is held of a source that completed: its reading and its ends without an answer.
     pub(crate) fn forget_reading(&mut self, rowid: i64) {
         self.readings.forget(rowid);
+        self.unanswered.forget(rowid);
     }
 
-    /// Releases the readings held for the sources of a deleted session.
+    /// Releases what is held of the sources of a deleted session: their readings and their ends without an answer.
     pub(crate) fn forget_session_readings(&mut self, session_id: &str) {
         self.readings.forget_session(session_id);
+        self.unanswered.forget_session(session_id);
     }
 
     /// Leaves the leases that `route` claimed to the next claim of their queue. A harness can lose
@@ -75,6 +81,11 @@ impl NativeCaptureState {
 
 #[cfg(test)]
 impl NativeCaptureState {
+    /// How many sources have an end without an answer noted.
+    pub(crate) fn unanswered_for_test(&self) -> usize {
+        self.unanswered.held_for_test()
+    }
+
     pub(crate) fn set_waits_for_test(&mut self, waits: CaptureWaits) {
         self.waits = waits;
     }
@@ -1075,18 +1086,70 @@ impl CaptureWork {
                     return respond(json!({"state":"store_failed"}));
                 }
             }
+            if error == "provider_unavailable" && self.rest_behind_silence(&plan.jobs, now).is_err()
+            {
+                return respond(json!({"state":"store_failed"}));
+            }
             return respond(json!({"state":"pending"}));
         }
         // An unrecorded store error would leave these jobs immediately eligible again.
         let jobs = plan.jobs.clone();
         match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements) {
-            Ok(()) => respond(json!({"state":"processed"})),
+            Ok(answered) => {
+                self.end_doubtful_rests(&answered, now);
+                respond(json!({"state":"processed"}))
+            }
             Err(code) => {
                 reportln!("daemon: native memory capture submission failed: {code}");
                 if self.failed(&jobs, "store_failed", now).is_err() {
                     return respond(json!({"state":"store_failed"}));
                 }
                 respond(json!({"state":"pending"}))
+            }
+        }
+    }
+
+    /// Moves the stage of each of `jobs`, whose extraction got no answer, and pauses those of them that rest now
+    /// ([`unanswered`]).
+    fn rest_behind_silence(&self, jobs: &[CaptureJob], now: i64) -> Result<(), MemoryStoreError> {
+        let queue = self.reading_queue();
+        let resting = {
+            let mut state = self.native.lock().expect("native capture leases mutex");
+            state.unanswered.note_silence(queue, jobs, now)
+        };
+        for (job, until_ms) in resting {
+            self.store.pause_memory_capture(job.row(), until_ms)?;
+        }
+        // One whose session was deleted while the call was out has been let go of ahead of this.
+        for job in jobs {
+            if !self.store.memory_capture_awaits_extraction(job.row())? {
+                let mut state = self.native.lock().expect("native capture leases mutex");
+                state.unanswered.forget(job.rowid);
+            }
+        }
+        Ok(())
+    }
+
+    /// A model has answered for the sources of the rows `answered`, so each rest of another one that an outage can have
+    /// brought ends. One that the store does not end goes on to its own end.
+    fn end_doubtful_rests(&self, answered: &[i64], now: i64) {
+        let queue = self.reading_queue();
+        let ended = {
+            let mut state = self.native.lock().expect("native capture leases mutex");
+            state.unanswered.note_answer(queue, answered, now)
+        };
+        let project = self.project();
+        for rest in ended {
+            let row = memory_store::memory_capture::CaptureRow {
+                project: &project,
+                job_id: &rest.job_id,
+                rowid: rest.rowid,
+            };
+            let has_ended = self.store.end_memory_capture_pause(row, rest.until_ms);
+            if has_ended.is_err() {
+                reportln!(
+                    "daemon: native memory capture: a source goes on resting behind an outage"
+                );
             }
         }
     }
@@ -1189,20 +1252,36 @@ impl CaptureWork {
         Ok(true)
     }
 
+    /// Whether each of `jobs` goes behind the other sources. Behind a start of the daemon the store stands in for the
+    /// ends without an answer that were noted before it.
+    fn recall_and_ask_if_all_go_behind(&self, jobs: &[CaptureJob]) -> Result<bool, &'static str> {
+        for job in jobs {
+            let has_forgotten = {
+                let state = self.native.lock().expect("native capture leases mutex");
+                state.unanswered.has_forgotten(job)
+            };
+            let got_no_answer = has_forgotten
+                && (self.store.last_extraction_got_no_answer(job.row()))
+                    .map_err(|_| "store_failed")?;
+            if got_no_answer {
+                let mut state = self.native.lock().expect("native capture leases mutex");
+                state.unanswered.recall(self.reading_queue(), job, now_ms());
+            }
+        }
+        let state = self.native.lock().expect("native capture leases mutex");
+        Ok(jobs.iter().all(|job| state.unanswered.goes_behind(job)))
+    }
+
     fn next_native_plan(
         &self,
         compact_references: bool,
     ) -> Result<Option<(NativePlan, String)>, &'static str> {
         let project = self.project();
+        let session =
+            (self.binding.config.capture_keeps_to_session).then_some(self.binding.session.as_str());
         let jobs = self
             .store
-            .pending_memory_captures_for(
-                &project,
-                &self.binding.harness,
-                now_ms(),
-                (self.binding.config.capture_keeps_to_session)
-                    .then_some(self.binding.session.as_str()),
-            )
+            .pending_memory_captures_for(&project, &self.binding.harness, now_ms(), session)
             .map_err(|_| "store_failed")?;
         // Once the held readings are at a bound, the slots of this queue's
         // sources that left the queue with no completion are released.
@@ -1254,15 +1333,45 @@ impl CaptureWork {
         if models.is_empty() {
             return Ok(None);
         }
+        // A source that goes behind the others waits while there are any, so such
+        // sources come to be the oldest and can fill the window. Then the first
+        // window behind it that holds another one takes its place.
+        let mut all_go_behind = self.recall_and_ask_if_all_go_behind(&unprepared)?;
+        let mut last = unprepared.last().map(|job| job.rowid);
+        while let Some(behind) = last.filter(|_| all_go_behind) {
+            let further = (self.store)
+                .pending_memory_capture_sources_behind(
+                    &project,
+                    &self.binding.harness,
+                    now_ms(),
+                    session,
+                    behind,
+                )
+                .map_err(|_| "store_failed")?;
+            last = further.last().map(|job| job.rowid);
+            all_go_behind = self.recall_and_ask_if_all_go_behind(&further)?;
+            if !all_go_behind {
+                unprepared = further;
+            }
+        }
         // The model and the request shape follow the head's failures since its
-        // last pause; a batch shares both, so it holds only sources at the
-        // head's stage. The rest wait for the next drain call rather than
-        // skipping their own primary attempt.
-        let stage = unprepared[0].failures_since_pause();
-        unprepared.retain(|job| job.failures_since_pause() == stage);
+        // last pause and its ends without an answer ([`unanswered`]); a batch
+        // shares both, so it holds only sources at the head's stage. The rest
+        // wait for the next drain call rather than skipping their own primary
+        // attempt.
+        let stage = {
+            let state = self.native.lock().expect("native capture leases mutex");
+            let unanswered = &state.unanswered;
+            // One that goes behind the others joins none of them either.
+            let turn = |job: &CaptureJob| (unanswered.goes_behind(job), unanswered.stage(job));
+            unprepared.sort_by_key(|job| turn(job).0);
+            let first = turn(&unprepared[0]);
+            unprepared.retain(|job| turn(job) == first);
+            first.1
+        };
         // A provider that stops an answer judges the whole request, so each
-        // recorded failure sends a smaller one. After one failure the head
-        // source leaves its batch: the sources that failed beside it keep
+        // failure sends a smaller one. After one failure the head source
+        // leaves its batch: the sources that failed beside it keep
         // their place in the queue and are each extracted alone by a later
         // call. After two, the stored rows leave its prompt as well. The
         // third failure pauses the source, and the pause ends at a batch
@@ -1272,6 +1381,8 @@ impl CaptureWork {
         if stage >= 1 {
             unprepared.truncate(1);
         }
+        // A batch stands in the order of arrival, whoever leads it.
+        unprepared.sort_by_key(|job| job.rowid);
         // A member of the chain that no request can name gives way to the
         // first, with a report, since it is never asked.
         let next = stage as usize % models.len();
@@ -1479,13 +1590,14 @@ impl CaptureWork {
         )))
     }
 
+    /// Returns the rows of the sources that the answer could be read for.
     fn accept_native_output(
         &self,
         plan: NativePlan,
         output: &str,
         now: i64,
         settlements: &JobSettlements,
-    ) -> Result<(), &'static str> {
+    ) -> Result<Vec<i64>, &'static str> {
         // If `states` rejects a quotation that has standing, its approved
         // replacement targets become contest candidates.
         let proses: Vec<super::Prose<'_>> = plan
@@ -1509,12 +1621,18 @@ impl CaptureWork {
             Ok(decisions) => decisions,
             Err(reason) => {
                 reportln!("daemon: native memory capture output rejected: {reason}");
-                return self.failed(&plan.jobs, "extraction_failed", now);
+                self.failed(&plan.jobs, "extraction_failed", now)?;
+                return Ok(Vec::new());
             }
         };
+        let answered = (plan.jobs.iter().zip(&decisions))
+            .filter(|(_, decision)| decision.is_ok())
+            .map(|(job, _)| job.rowid)
+            .collect();
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
-        self.freeze_and_publish(&plan, &proses, decisions, &head, settlements, now)
+        self.freeze_and_publish(&plan, &proses, decisions, &head, settlements, now)?;
+        Ok(answered)
     }
 
     /// Settles the answer's links across the sources that are still queued,
