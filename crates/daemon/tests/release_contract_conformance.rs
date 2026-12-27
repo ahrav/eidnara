@@ -740,18 +740,22 @@ fn the_texts_for_a_full_daemon_have_the_number_of_its_connections() {
     );
 }
 
-/// The portable contract's Deployment section pairs the reason of a data root that is too long, and of one the rule
-/// refuses, with the remediation the release file gives that reason. A sentence that names another remediation, or a
-/// reason the release file does not hold, fails here.
+/// The portable contract's Deployment section pairs the reason of a data root that is too long, of one the rule
+/// refuses, and of a start whose copy a limit on file size refused, with the remediation the release file gives that
+/// reason. A sentence that names another remediation, or a reason the release file does not hold, fails here.
 #[test]
-fn the_portable_contract_pairs_each_data_root_reason_with_its_remediation() {
+fn the_portable_contract_pairs_three_reasons_with_their_remediations() {
     let document = include_str!("../../../docs/portable-contract.md");
     let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
     let contract = release_file("host-release.json");
     let failing = contract["cli"]["reasons"]["failing_by_precedence"]
         .as_array()
         .expect("the failing reasons");
-    for reason in ["data_dir_too_long", "data_dir_insecure"] {
+    for reason in [
+        "data_dir_too_long",
+        "data_dir_insecure",
+        "native_payload_invalid",
+    ] {
         let entry = failing.iter().find(|entry| entry["id"] == reason);
         let remediation = entry.and_then(|entry| entry["remediation"].as_str());
         let remediation = remediation.unwrap_or_else(|| panic!("{reason} has no remediation"));

@@ -98,7 +98,6 @@ impl ReferenceIds {
                     contested,
                     current_work,
                     lead: _,
-                    stated_in: _,
                 } = row;
                 Offered {
                     id,
@@ -175,6 +174,9 @@ impl ReferenceIds {
                     }
                     for target in source.given_way.iter_mut().flat_map(|(p, f)| [p, f]) {
                         canonical(target)?;
+                    }
+                    for part in &mut source.repeated_parts {
+                        canonical(&mut part.target)?;
                     }
                     Ok(source)
                 })

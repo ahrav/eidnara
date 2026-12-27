@@ -489,7 +489,6 @@ impl Fixture {
             profile: ModelProfile {
                 model: MODEL.to_string(),
                 max_tokens: self.max_tokens,
-                temperature: None,
             },
             credential_id: CREDENTIAL_ID.to_string(),
             permits: Arc::clone(&self.permits),

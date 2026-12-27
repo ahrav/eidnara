@@ -277,6 +277,11 @@ The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0,
 install gives the daemon no copy, and the plugin log names the reason. A daemon that it starts goes on with a copy from
 before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by itself.
 
+Name each model by the whole id in Pi's list, as in `openai/gpt-6.3-astra`; the region, vendor, date and version of an
+Amazon Bedrock id can be left out, but not the region `us-gov.` of GovCloud, nor a `-v2` that ends the id, which belongs
+to the name. For another short name Pi would take a different model. Eidnara refuses that one, goes on with the next
+model you configured, and says in the session and in `/eidnara-status` which name Pi does not have.
+
 For OpenCode, install release 1.19.6: with npm (`npm install -g opencode-ai@1.19.6`), with OpenCode's own install
 script, or from its release archive for Linux x64. All three hold the same program. The daemon makes its OpenCode model
 calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of another release, or one that a
@@ -395,9 +400,27 @@ What a fresh install does:
   way. `eidnara doctor` tells the same of the last run of all sessions of a harness, from the daemon's start on; it does
   not ask a daemon that `host.connection_file` names. It names no model where your model chain has changed since that
   run.
-- The daemon's model calls take no proxy and no company certificate from your environment (`HTTPS_PROXY`, `NO_PROXY`,
-  `NODE_EXTRA_CA_CERTS`). Where the provider can be reached only through one, they fail with the same effect, while the
-  harness itself goes on answering.
+- The daemon passes the starter's network settings to the harnesses that make its model calls: `HTTPS_PROXY`,
+  `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and a copy of the certificates from `NODE_EXTRA_CA_CERTS`.
+  For Pi, `httpProxy` of your own Pi settings counts too. The daemon keeps the settings until it stops; a session that
+  joins does not replace them. The model client and its bypass list decide whether a call uses a proxy. With only
+  `ALL_PROXY` (or `all_proxy`), Pi's own Bedrock and Codex calls use it, but its other model calls do not. Set
+  `HTTPS_PROXY` for those calls. A proxy that opens the traffic by a certificate of its own, as many companies run
+  one, can read the text of calls that use it. Where one side has a proxy or certificate setting and the other has
+  none, the OpenCode TUI or Pi says once what can follow for the calls. It does not find two different
+  proxies. After a change, or where you leave the network that needs the proxy, close every harness, run
+  `eidnara daemon stop`, and start the harness again. A certificate file that is missing, larger than 512 KiB or
+  without a certificate stops no start: the OpenCode TUI or Pi says so once, and the calls trust the usual roots alone.
+  `eidnara daemon doctor` names the settings of the daemon and this terminal, never a value. A proxy's password goes
+  to the proxy as it does from your harness, in the clear where its address begins with `http://`.
+  Write the scheme on a proxy address that holds a login. One without it is refused, and no call is made.
+- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
+  of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak
+  HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later with another address folds through the first
+  one, and says so once where the host is another. After a change, close every harness, run `eidnara daemon stop`, and
+  start again. `eidnara daemon doctor` names the host in use, and never the rest of the address, which can hold a key.
+  An `endpoint_url` in the AWS config file, which your Pi follows too, does not reach the daemon: set one of the two
+  variables. With `AWS_PROFILE`, a profile that has this option or `services` keeps the daemon off.
 - When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
   model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
   steps; a headless run writes it to the plugin log alone.
@@ -467,7 +490,13 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   exits 0 at the end of its input. Start such a gateway anew.
 
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
-  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. It waits for no reader while
+  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. The line of an answer holds
+  at least `event`, which reads `answered`, `request_id` where the request's line yielded one, `outcome`, `duration_us`
+  and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the coverage word of the source
+  `memory` for a Find (`denied` where the Find does not name `memory`), and the refusal word or the outcome word for a
+  Read. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds
+  `event` alone: `input_ended` with status 0, `daemon_lost` with status 1. The gateway waits for no reader while
   it serves, so read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a
   `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms for a reader of the lines that
   still wait, and one built from this checkout's source waits up to 2 s; what is left then is lost. Under a data root
@@ -519,14 +548,15 @@ touch "$contract/data/eidnara/portable-seeding.marker" &&
   host gateway --seed '{"workspace":"ws-1","existing_project":false,"write":{"put":{"name":"first","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
 ```
 
-It prints the memory's `object_id` and `revision`. Right after a start the store may not be ready yet: the statement then
+It prints the memory's `object_id`, which is its key in Find and Read, and its `revision`.
+Right after a start the store may not be ready yet: the statement then
 answers `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again for as long as it
 answers with that reason, which for a large store can be minutes. Where it answers `unavailable` with the reason
 `store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` with its
 arguments again, and send the statement as before. Where it then answers the same reason, the restart has not helped: the
 daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, has the cause and the store's file in its
-`store open failed` line, and for a foreign or damaged store the way on. Once the statement has
-printed the `object_id` and the `revision`, run the client:
+`store open failed` line, unless the daemon lost that line, and for a foreign or damaged store the way on. Once the
+statement has printed the `object_id` and the `revision`, run the client:
 
 ```bash
 XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
@@ -554,8 +584,11 @@ A seeding statement is one JSON object:
 - The `memory` of a `put` or a `correct` holds `category`, `summary`, `rationale`, `source_kind` and `lineage`, each a
   string. The `category` and the `lineage` are not blank, and the `source_kind` is a word the daemon takes, such as
   `assistant` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.
-- The `predecessor` of a `correct` and the `memory` of a `retire` hold the `object_id` and the `revision` of the memory's
-  latest head, which is what the `put` or `correct` that last changed that memory printed. A statement sent again to the
+- The `predecessor` of a `correct` and the `memory` of a `retire` hold the `object_id` and the `revision` that the `put`
+  or `correct` that last changed that memory printed. A `put` prints the memory's key, which the memory keeps. A
+  `correct` prints the id of the new version, which is no key: a Read of that pair answers `changed` and names the key,
+  and a Read of the key with the printed revision answers the content. The key with that revision, as Find and Read give
+  them, is refused here with `not_found`. A `retire` prints the pair it was given. A statement sent again to the
   same project in the same store prints what its first send printed and names no newer head: any other `retire` or
   `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. With
   `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
@@ -569,7 +602,12 @@ commit request of the statement, and the daemon refuses a request over 1 MiB of 
 answers `seeding rejected (host.invalid_params); nothing was written`, and is refused again when it is sent again. To
 build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`.
 
-A second repository takes both crates at the release's tag and runs the suite against the pinned build:
+From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
+manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
+platform it passes without that run. It needs Rust 1.98, which the checkout's `rust-toolchain.toml` selects.
+
+A second repository, with Rust 1.98 or newer, takes both crates at the release's tag and runs the suite against the
+pinned build:
 
 ```toml
 [dev-dependencies]
@@ -581,23 +619,84 @@ portable-conformance = { git = "https://github.com/ahrav/eidnara", tag = "contra
 use portable_conformance::{BuildProvider, fixtures_dir, run_dir};
 use std::os::unix::fs::DirBuilderExt;
 
-let data = std::env::temp_dir().join(format!("contract-{}", std::process::id())); // new for each run
-std::fs::DirBuilder::new().mode(0o700).create(&data).unwrap();
+// The data root is new for each call: the first of these names that the call itself can make, with mode 0700.
+let data = (0..1000)
+    .map(|n| std::env::temp_dir().join(format!("contract-{}-{n}", std::process::id())))
+    .find(|name| std::fs::DirBuilder::new().mode(0o700).create(name).is_ok())
+    .expect("a data root in the temporary directory");
 let fixtures = fixtures_dir();
-let repository = fixtures.ancestors().nth(3).unwrap(); // the checkout cargo made
+let repository = fixtures.ancestors().nth(3).unwrap(); // the checkout that cargo made for the git dependency
 let mut provider = BuildProvider::from_release(repository, &data).unwrap();
-let report = run_dir(&mut provider, &fixtures, "the revision of your host").unwrap();
-assert!(report.passed, "{:#?}", report.cases);
-provider.stop().unwrap();
+let report = run_dir(&mut provider, &fixtures, "the revision of your host");
+provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 std::fs::remove_dir_all(&data).unwrap();
+let report = report.unwrap();
+assert!(report.passed, "{:#?}", report.cases);
+assert_eq!(report.not_served.len(), 6, "{:#?}", report.not_served); // a passing report can leave more cases not served
 ```
+
+The pinned build stands in the repository and not in the crates: `fixtures.ancestors().nth(3)` is the checkout that
+cargo makes for a git dependency. Where the crates are vendored or come from elsewhere, give `from_release` the root of
+a checkout of the tag. Or call `BuildProvider::from_build_file` with the build's file and the `launcher` and
+`payload_dir` that the manifest names; it checks no sum, so check the file against the manifest's `build.sha256` first.
+
+A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
+`contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
+`portable-conformance-<process id>-…`. Another user of that directory can make such names, and a run that still lives
+has them too. Take a name only where `ls -ld` of it, with no slash behind the name, begins with `drwx------` and names
+you as the owner, and where `ps -p <process id>` shows no process of that run; run nothing from any other name and
+remove nothing of it. Where the run was in another container or on another host than your shell, `ps` cannot show its
+process: take its names only once the job itself reads as ended. An unpacked build that still holds `build.base32` or
+`build.tar.xz` may be half unpacked: run nothing from it. Any other unpacked build of that process id serves each data
+root of that process id, since each is the same pinned build. For each data root run
+`XDG_DATA_HOME="<the data root>" "<the unpacked build>/build/build/payload/bin/eidnara-host" stop`, both paths as
+`realpath` prints them. A line that holds `"ok":true` says that the daemon is stopped or that none ran: see the same
+command with `status` read `stopped`. A line that holds `lifecycle_busy`, beside whatever state, says that nothing was
+stopped: send the command again for up to 30 seconds, as **Stopping** above says. Behind any other line remove nothing,
+and go on as **Stopping** and **A daemon that makes no progress** say, with the data root in the place of
+`$contract/data` and this launcher in the place of `host`. Remove the directories of a process id, by the names you
+checked, only once each of its data roots reads `stopped`. Where a provider's drop says on standard error that a daemon
+may still run, its line names the data root and the directory of the unpacked build: the same steps end that daemon.
 
 The run passes 31 cases, and `report.not_served` holds the 6 that the manifest's `not_served` lists. They need a source
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
 `find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A provider
-of your own implements `Provider`, and a client of yours runs through `ThroughClient` or `ThroughProgram`. The contract leaves
+of your own implements `Provider`. The contract leaves
 it to a provider which records a bounded scan reads; the cases with a scan bound hold a provider to the latest write first, a
 correction counting as a write.
+
+A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
+`let mut provider` to `provider.stop().unwrap();` become these.
+
+```rust
+let provider = BuildProvider::from_release(repository, &data).unwrap();
+let program = vec!["bun".into(), "run".into(), "/path/to/filter.ts".into()]; // your program and its own arguments
+let mut through = portable_conformance::ThroughProgram::new(provider, program, Vec::new(), data.clone()); // the last: a directory of yours for the named pipes
+let report = run_dir(&mut through, &fixtures, "the revision of your host");
+println!("{report:#?}");
+// Panics where a program that the last case left open ends wrongly. The provider's drop stops the
+// daemon or says on standard error that it may still run. Once it is stopped, remove the data root.
+let mut provider = through.into_inner().unwrap();
+provider.stop().unwrap(); // a daemon that did not stop keeps its data root
+```
+
+`ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
+arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
+its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that
+the contract does not define, and no other line. At the end of its input it ends its gateway and exits with 0 within 10
+seconds. Where its client has no answer for a Bind, it writes none and ends, and the step fails. A step that fails ends
+the program and its process group, and the gateway's next step starts the program anew. The same program stands in a
+gateway's place behind a launcher of your own, which `BuildProvider::new` takes in a `Launch`: the launcher runs a call
+whose first argument is `gateway` and whose second is not `--seed` through the program, with the build's `eidnara-host`
+and the call's arguments behind the program's own, and hands every other call (`start`, `search status`,
+`gateway --seed`, `stop`) to that `eidnara-host` unchanged. There the program ends as a gateway ends, with 0 at the end
+of its input and 1 behind a lost daemon, and the launcher runs with the `env` of its `Launch` and the data root as its
+whole environment. The `start_args` of that `Launch` are what follows `start` in this section's first block:
+`--payload-dir` and `--payload-manifest-digest`, each with its value. A client in Rust that implements `CaseClient` runs
+through `ThroughClient`.
+
+From the root of the `contract-release-1` checkout, not the second repository, run
+`cargo doc --locked -p portable-conformance --no-deps` and open `target/doc/portable_conformance/index.html`.
 
 ## Turning Eidnara off
 
@@ -743,9 +842,10 @@ plugin instance, and in Pi with a UI at the end of the turn, one for each reason
 has it too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice.
 `eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
 `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
-full, has the cause in its `kernel store open failed` line. For `store_unavailable`, repair that cause and run
-`eidnara daemon restart`, since the daemon does not try the open again by itself. A single failed read of an open store
-can bring the same notice, writes no such line, and can pass by the next request. For `store_unsupported`, section 5 of
+full, has the cause in its `kernel store open failed` line, unless the daemon lost that line. For `store_unavailable`,
+repair that cause and run `eidnara daemon restart`, since the daemon does not try the open again by itself. A single
+failed read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
+`store_unsupported`, section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 

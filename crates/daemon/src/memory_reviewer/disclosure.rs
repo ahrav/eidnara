@@ -4,7 +4,7 @@
 //!
 //! Order matters because each step's authority is a different owner's. The Kernel re-judges every disclosed reference at the current clock and validates the execution hold over the whole evidence set before the sender opens a connection, so a revoked input never produces even a handshake, and once more after the handshake, so an input revoked while it was in flight never reaches the marker. The Memory Store commits the attempt marker under the hold's own job and generation, rechecks claim, deadlines, cutoff, and cancellation, and hands the prepared bytes over exactly once inside its own connection ownership; the handoff touches no store and encodes nothing, so the connection is never held across an allocation or a wait. The network wait begins only after both stores have released and ends no later than the attempt deadline the marker committed under. A commit that fails sends nothing; a recheck that lapses leaves the charged marker and sends nothing; a provider failure ends the attempt and never sends again. Text is released only when the provider reports the requested model and the ledger records the attempt complete.
 //!
-//! The complete API and model profile (canonical model id, `max_tokens`, `temperature` or its omission) is bound to the marker through the body digest: the profile is serialized into the body, and the marker records that body's digest and byte length.
+//! The complete API and model profile (canonical model id and `max_tokens`) is bound to the marker through the body digest: the profile is serialized into the body, and the marker records that body's digest and byte length.
 
 use std::ops::Range;
 use std::time::Duration;
@@ -41,12 +41,11 @@ pub const CLASSIFIER_PROVIDER: &str = "harness-classifier";
 /// The credential a classifier request's marker names: the one the harness's model registry holds for the classifier.
 pub const CLASSIFIER_CREDENTIAL_ID: &str = "harness-registry";
 
-/// The complete API and model profile of one request: the requested canonical model id and the exact sampling values or their omission. It is serialized into the body before dispatch and bound to the marker through the body digest; nothing resolves an alias or asks the provider what it means.
+/// The complete API and model profile of one request: the requested canonical model id and the output-token cap. It is serialized into the body before dispatch and bound to the marker through the body digest; nothing resolves an alias or asks the provider what it means.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelProfile {
     pub model: String,
     pub max_tokens: u32,
-    pub temperature: Option<f64>,
 }
 
 /// The deployment owner's startup approval of provider retention and finite work exposure for one provider, model, credential, and pair of store incarnations. `provider` and `credential_id` are compared against [`Sender::provider_identity`] and [`Sender::credential_id`], so an approval for one host or credential never authorizes a sender dialing another host or presenting another credential. Account facts are inputs; nothing here infers retention guarantees. A restored store or a new incarnation carries a different pair and needs a new approval.
@@ -250,7 +249,6 @@ pub fn prepare_body(
             content,
         }],
         max_tokens: profile.max_tokens,
-        temperature: profile.temperature,
     };
     let body = sender
         .body(&request)
@@ -762,7 +760,6 @@ impl Disclosure<'_> {
                     content: prompt.clone(),
                 }],
                 max_tokens: stage_one::MAX_TOKENS,
-                temperature: None,
             })
             .map_err(unsent)?;
         let marker = AttemptMarker {

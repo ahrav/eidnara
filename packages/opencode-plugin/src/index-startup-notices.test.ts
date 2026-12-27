@@ -16,6 +16,7 @@ import { HostClient } from "./shared/host-client";
 import * as hostLifecycle from "./shared/host-lifecycle";
 import { STORAGE_UNAVAILABLE_NOTICE } from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
+import { certificatesNotice, networkNotice } from "./shared/network-report";
 import {
     __resetNotificationStateForTests,
     drainNotifications,
@@ -161,6 +162,7 @@ describe("automatic startup notices", () => {
         state?: string,
         obstacle?: string,
     ) => void;
+    let tellNetwork: (notice: string) => void;
     const sockets: WebSocket[] = [];
 
     beforeEach(() => {
@@ -190,6 +192,7 @@ describe("automatic startup notices", () => {
         lazyStartSpy = spyOn(moduleTransport, "createLazyManagedDemandStart").mockImplementation(
             (options) => {
                 refuseStart = (...refusal) => options.onRefusal?.(...refusal);
+                tellNetwork = (notice) => options.onNetworkNotice?.(notice);
                 return async () => ({
                     ok: managedStartOk,
                     reason: managedStartOk ? "started" : "harness_unavailable",
@@ -435,6 +438,44 @@ describe("automatic startup notices", () => {
 
             expect(first.notifications.map((n) => n.type)).toContain("marker-0");
             expect(toasts(first.notifications)).toEqual([]);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test.each([
+        [
+            "the user's certificates",
+            certificatesNotice("file_missing"),
+            "⚠️ Eidnara's daemon lacks certificates",
+            "NODE_EXTRA_CA_CERTS (file_missing)",
+        ],
+        [
+            "this terminal's proxy",
+            networkNotice(
+                { network: { taken: [], left_out: {} } },
+                { HTTPS_PROXY: "p" },
+                "opencode",
+            ) ?? "",
+            "⚠️ Eidnara's daemon has other network settings",
+            "the daemon's model calls do not get this terminal's proxy and can fail where the network needs one",
+        ],
+    ])("a daemon without %s is a toast of its own, which that very start does not drop", async (_, notice, title, text) => {
+        realRpcServer = true;
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            tellNetwork(notice);
+            managedStartOk = true;
+            const demandStart = configuredDemandStart();
+            await demandStart({ origin: "plugin" as never, capability: "context" });
+
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toMatchObject([
+                { title, message: expect.stringContaining(text) },
+            ]);
+            const second = await tui(directory, "ses_B");
+            expect(toasts(second.notifications)).toEqual([]);
         } finally {
             await disposeInstance(hooks, directory);
         }

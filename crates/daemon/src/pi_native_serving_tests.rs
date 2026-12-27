@@ -2127,3 +2127,82 @@ async fn a_listed_file_keeps_native_pi_m0_at_rank_32_and_rebuilds_it_at_rank_33(
         "{rebuilt}"
     );
 }
+
+/// The answer of a Pi pass and `session.status` name each configured model that Pi does not have, and say whether the summarizer has another. A name the user has changed is gone from both while the Pi backend still remembers it, and an OpenCode session hears nothing of Pi's models.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pi_session_is_told_which_configured_models_pi_does_not_have() {
+    let summarizers = |chain: &[&str]| DaemonConfig {
+        model_chain: chain.iter().map(|model| (*model).to_owned()).collect(),
+        ..default_test_config()
+    };
+    let missing = "openai/gpt-6";
+    let whole = "openai/gpt-6.3-astra";
+    let mut stage1 = summarizers(&[whole]);
+    stage1.memory_reviewer.stage1_model = Some(missing.to_owned());
+    let native = DaemonConfig {
+        compaction_enabled: false,
+        ..summarizers(&[missing])
+    };
+    let told = |summarizer_stopped: bool| {
+        json!({
+            "models": [{ "named": missing, "taken": whole }],
+            "summarizer_stopped": summarizer_stopped,
+        })
+    };
+    for (case, harness, config, expected) in [
+        (
+            "a fallback is left",
+            "pi",
+            summarizers(&[missing, whole]),
+            Some(told(false)),
+        ),
+        (
+            "no model is left",
+            "pi",
+            summarizers(&[missing]),
+            Some(told(true)),
+        ),
+        ("the reviewer's own model", "pi", stage1, Some(told(false))),
+        ("Pi compacts by itself", "pi", native, Some(told(false))),
+        ("the name was changed", "pi", summarizers(&[whole]), None),
+        (
+            "another harness",
+            "opencode",
+            summarizers(&[missing, whole]),
+            None,
+        ),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) = handler_with_store(producer, config);
+        let refused = host_runtime::model_execution::pi::RefusedModels::default();
+        let handler = handler.with_refused_models(refused.clone());
+        // The route was opened while the configuration named the missing model alone.
+        let mut bound = binding_with_harness(project.to_str().unwrap(), harness, "ses");
+        bound.config = summarizers(&[missing]);
+        handler.bind_route(test_route(7), bound);
+        let rows = pi_rows(&[ck("m1", 1, "hello")]);
+        let status = || {
+            tool_body(handler.handle_session_status_value(
+                test_route(7),
+                &json!({ "method": "session.status", "session_id": "ses" }),
+            ))
+        };
+
+        let before = serve(&handler, &rows, 100, 50_000).await;
+        assert!(
+            before["history_summarizer"].get("refused_models").is_none(),
+            "{case}: {before}"
+        );
+        assert!(status().get("refused_models").is_none(), "{case}");
+
+        refused.record(missing, whole);
+        refused.record("openai/gpt-6.1", "openai/gpt-6.1-terra");
+        let pass = serve(&handler, &rows, 100, 50_000).await;
+        assert_eq!(
+            pass["history_summarizer"].get("refused_models"),
+            expected.as_ref(),
+            "{case}"
+        );
+        assert_eq!(status().get("refused_models"), expected.as_ref(), "{case}");
+    }
+}

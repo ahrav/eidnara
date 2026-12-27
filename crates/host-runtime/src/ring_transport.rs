@@ -184,6 +184,13 @@ pub struct RingTransport {
     /// ceiling refused rather than reading one aggregate count.
     refusals: Mutex<std::collections::BTreeMap<&'static str, u64>>,
     backings: Arc<BackingRegistry>,
+    /// How many endpoint threads have run to their end and dropped their own hold on both charges, and the wake of the
+    /// connections that wait for room. A charge can still stand behind that: a lease of the host's or a quarantine
+    /// holds it.
+    room_given: Arc<(Mutex<u64>, std::sync::Condvar)>,
+    /// How often a connection that waits for room looks for it where nothing wakes it: [`ROOM_LOOK`], and longer in
+    /// the test of the wake.
+    room_look: Duration,
     /// Shared with each endpoint thread so a caught panic is counted after
     /// the thread has already left `run_endpoint`.
     endpoint_panics: Arc<AtomicU64>,
@@ -369,7 +376,9 @@ impl From<RingUnavailable> for PrepareError {
     }
 }
 
-/// How often a connection that waits for the room of another one looks for it.
+/// How often a connection that waits for the room of another one looks for it where nothing wakes it. An endpoint that
+/// ends wakes it; a lease of the host's that returns behind its endpoint, a quarantined peer that lets go, and an
+/// endpoint that fails at its start are found by the look.
 const ROOM_LOOK: Duration = Duration::from_millis(10);
 
 impl RingTransport {
@@ -400,6 +409,8 @@ impl RingTransport {
             exhaustions: AtomicU64::new(0),
             refusals: Mutex::new(std::collections::BTreeMap::new()),
             backings: Arc::new(BackingRegistry::default()),
+            room_given: Arc::default(),
+            room_look: ROOM_LOOK,
             endpoint_panics: Arc::new(AtomicU64::new(0)),
             direct_serialize_failures: Arc::new(AtomicU64::new(0)),
             publish_hook: Mutex::new(None),
@@ -632,6 +643,10 @@ impl RingTransport {
             &self.admission
         };
         let admission = loop {
+            // Both are read ahead of the look: the look that refuses then starts at `room_by` or behind it, and an
+            // endpoint that ends behind the look ends the wait below.
+            let is_last = StdInstant::now() >= room_by;
+            let given = *self.room_given.0.lock().expect("room lock");
             // A quarantined peer that has let go since the last pass gives its capacity back here.
             self.backings.prune(|_| {});
             let error = match limits.admit(&self.profile, None) {
@@ -639,8 +654,13 @@ impl RingTransport {
                 Err(error) => error,
             };
             let refusal = PrepareError::of(error);
-            if refusal == PrepareError::NoRoom && StdInstant::now() < room_by {
-                std::thread::sleep(ROOM_LOOK);
+            if refusal == PrepareError::NoRoom && !is_last {
+                let (count, wake) = &*self.room_given;
+                let count = count.lock().expect("room lock");
+                // The wait ends at `room_by`, and the last look follows it at once.
+                let look = room_by.saturating_duration_since(StdInstant::now());
+                let look = look.min(self.room_look);
+                drop(wake.wait_timeout_while(count, look, |now| *now == given));
                 continue;
             }
             self.exhaustions.fetch_add(1, Ordering::Relaxed);
@@ -688,6 +708,7 @@ impl RingTransport {
         };
         let endpoint_panics = Arc::clone(&self.endpoint_panics);
         let backing_registry = Arc::clone(&self.backings);
+        let room_given = Arc::clone(&self.room_given);
         #[cfg(any(test, feature = "test-support"))]
         let fail_transfer = Arc::clone(&self.fail_next_descriptor_transfer);
         #[cfg(test)]
@@ -772,6 +793,9 @@ impl RingTransport {
                 // The endpoint has exited, so `io` completes now; the charges settle below, after
                 // the peer-release wait, without delaying the caller.
                 let _ = done_tx.send(());
+                // The endpoint's own descriptors close ahead of the refund, the runtime's here and the doorbells' below,
+                // so a connection that takes this room does not find them still open.
+                drop(runtime);
                 // The backing refunds only once both doorbells read end-of-file, which proves the
                 // peer dropped its rings and every lease. An orderly peer tears its rings down right
                 // after Goodbye, so the wait is short; a peer that keeps a mapping past the grace
@@ -779,6 +803,8 @@ impl RingTransport {
                 let quarantined = !await_peer_release(&doorbells, PEER_RELEASE_GRACE);
                 if quarantined {
                     backing_registry.quarantine(&rings, doorbells, Arc::clone(&backing_admission));
+                } else {
+                    drop(doorbells);
                 }
                 drop(rings);
                 #[cfg(test)]
@@ -800,6 +826,10 @@ impl RingTransport {
                 // the worker charge refunds with the thread.
                 drop(backing_admission);
                 drop(worker_admission);
+                // Every connection that waits for room looks again now, and not at its next look. All of them are woken:
+                // both classes wait on the one count, and the pass above can have returned other charges too.
+                *room_given.0.lock().expect("room lock") += 1;
+                room_given.1.notify_all();
             });
         if spawned.is_err() {
             return Err(PrepareError::Unavailable);
@@ -1023,29 +1053,10 @@ async fn run_endpoint(
         if finish.is_cancelled() {
             finishing = true;
         }
-        // Returns and consumptions since the last pass settle credits and may unblock a ticket.
-        if publisher.pump(&rings.first).is_err() {
-            fail(
-                &mut inbound,
-                &mut queue,
-                &root,
-                ReadClose::Corrupt("shared-memory publish failed"),
-            );
-            return;
-        }
-        // Where this loop reads the stall rule, behind the pump above: the park's stall wake
-        // returns here, and sustained inbound traffic, which keeps the loop from the park, is read
-        // here on each pass. The ingress-budget wait reads it in place and hands its close back.
-        if held
-            .as_ref()
-            .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&watch.egress)))
-        {
-            fail(
-                &mut inbound,
-                &mut queue,
-                &root,
-                ReadClose::Corrupt(HELD_EGRESS),
-            );
+        // Returns and consumptions since the last pass settle credits and may unblock a ticket. Sustained inbound
+        // traffic, which keeps this loop from its park, meets the stall rule here on each pass.
+        if let Err(close) = publisher.pump_or_retire(&rings.first, held.as_ref()) {
+            fail(&mut inbound, &mut queue, &root, close);
             return;
         }
         let mut received = false;
@@ -1255,24 +1266,18 @@ fn fail(
 }
 
 // Teardown must not depend on the receiver draining: a full channel under `discard` or `root` cancellation yields instead of blocking the endpoint.
-/// Hands `event` to the receiver. `pending_deadline` is the earliest deadline of a ticket the
-/// publisher still holds, if any: the delivery wait can outlast it while the receiver is not
-/// draining, and a ticket past its deadline retires the generation from here as well.
+/// Hands `event` to the receiver, for as long as [`publish_while`] lets it wait.
 async fn deliver(
     inbound: &InboundSender,
-    queue: &SenderQueue,
+    discard: &CancellationToken,
     root: &CancellationToken,
-    pending_deadline: Option<Instant>,
     event: Result<InboundEvent, ReadClose>,
 ) -> Result<(), ReadClose> {
     tokio::select! {
         biased;
         sent = inbound.send(event) => sent.map_err(|_| ReadClose::Cancelled),
-        () = queue.discard.cancelled() => Err(ReadClose::Cancelled),
+        () = discard.cancelled() => Err(ReadClose::Cancelled),
         () = root.cancelled() => Err(ReadClose::Cancelled),
-        () = tokio::time::sleep_until(pending_deadline.unwrap_or_else(Instant::now)), if pending_deadline.is_some() => {
-            Err(ReadClose::Corrupt("shared-memory publish failed"))
-        }
     }
 }
 
@@ -1305,10 +1310,9 @@ async fn receive_one(
     .await
 }
 
-/// Receives one peer frame. Its wait for the ingress budget retires the generation under the stall
-/// rule `held`, read behind a pump as the endpoint's loop reads it. The wait for the receiver does
-/// not: the endpoint publishes nothing while it waits there, so frames it holds then are no
-/// peer's stall.
+/// Receives one peer frame. Both of its waits, for the ingress budget and for the host's own receiver, run through
+/// [`publish_while`]: the endpoint publishes to a peer that reads during either, and a peer that leaves a frame
+/// unwritten for the bound of the stall rule `held` while another waits is retired there.
 #[allow(clippy::too_many_arguments)]
 async fn receive_one_held(
     rings: &DuplexRing,
@@ -1332,37 +1336,68 @@ async fn receive_one_held(
     let header = decode_header(&lease.wire_header())
         .map_err(|_| ReadClose::Corrupt("invalid shared-memory header"))?;
     validate_inbound_header(header)?;
+    let discard = queue.discard.clone();
     if header.ty == FrameType::Request && header.channel == 0 && header.len > MAX_CONTROL_BODY_LEN {
         lease
             .release()
             .map_err(|_| ReadClose::Corrupt("shared-memory completion failed"))?;
-        deliver(
-            inbound,
-            queue,
-            root,
-            publisher
-                .has_pending()
-                .then(|| publisher.earliest_deadline()),
-            Ok(InboundEvent::Rejected(RejectedFrame { corr: header.corr })),
-        )
-        .await?;
+        let rejected = Ok(InboundEvent::Rejected(RejectedFrame { corr: header.corr }));
+        let delivery = deliver(inbound, &discard, root, rejected);
+        publish_while(rings, queue, publisher, capacity, held, delivery).await?;
         return Ok(true);
     }
 
     let deadline = Instant::now() + budget_wait;
-    let discard = queue.discard.clone();
-    let charge = ingress.charge(header.len);
-    tokio::pin!(charge);
-    let charge = loop {
-        // A blocked ticket parks on capacity readiness during the budget wait too; otherwise a
-        // peer return while handlers hold the budget would publish nothing until the deadline.
+    let charge = async {
+        tokio::select! {
+            biased;
+            // An available budget charges before the lifecycle arms are polled, so a frame committed before read cancellation still drains; only a frame that must wait for budget yields to cancellation.
+            // With no charge the declared body exceeds the ingress budget's capacity outright; no release can admit it.
+            charge = ingress.charge(header.len) => charge.map(Some).ok_or(ReadClose::Overloaded),
+            // Read cancellation stops only the read side: dropping `lease` discards the frame and `Ok(false)` lets the writer keep draining.
+            () = read_cancel.cancelled() => Ok(None),
+            // The endpoint loop observes `discard` and exits; the dropped lease discards the frame.
+            () = discard.cancelled() => Ok(None),
+            // The peer and transport are healthy; only the ingress budget is
+            // saturated. Overloaded retires the generation without branding
+            // it corrupt, so the admission charge releases cleanly.
+            () = tokio::time::sleep_until(deadline) => Err(ReadClose::Overloaded),
+        }
+    };
+    let Some(charge) = publish_while(rings, queue, publisher, capacity, held, charge).await? else {
+        return Ok(false);
+    };
+    // The lease travels with the frame; the private copy happens where the request's work
+    // ledgers can join it, and the block returns from there.
+    let received = Ok(InboundEvent::Frame(InboundFrame::new(
+        header, lease, charge,
+    )));
+    let delivery = deliver(inbound, &discard, root, received);
+    publish_while(rings, queue, publisher, capacity, held, delivery).await?;
+    Ok(true)
+}
+
+/// Runs `wait`, a wait of the receive side, to its end while the endpoint goes on publishing: it takes queued frames
+/// while the publisher has room for them and pumps as the peer returns capacity. A ticket past its frame deadline and
+/// the stall rule `held`, read behind each pump, end the wait and retire the generation from here as they do at the
+/// endpoint's own park.
+async fn publish_while<T>(
+    rings: &DuplexRing,
+    queue: &mut SenderQueue,
+    publisher: &mut Publisher,
+    capacity: &tokio::io::unix::AsyncFd<OwnedFd>,
+    held: &mut Option<StallWatch>,
+    wait: impl Future<Output = Result<T, ReadClose>>,
+) -> Result<T, ReadClose> {
+    tokio::pin!(wait);
+    loop {
+        // A blocked ticket parks on capacity readiness during `wait` too; otherwise a peer return
+        // would publish nothing until its end.
         let capacity_armed = if publisher.has_pending() {
             match publisher.arm_capacity_wait(&rings.first) {
                 Ok(true) => true,
                 Ok(false) => {
-                    if publisher.pump(&rings.first).is_err() {
-                        return Err(ReadClose::Corrupt("shared-memory publish failed"));
-                    }
+                    publisher.pump_or_retire(&rings.first, held.as_ref())?;
                     continue;
                 }
                 Err(()) => return Err(ReadClose::Corrupt("shared-memory capacity wait failed")),
@@ -1373,29 +1408,9 @@ async fn receive_one_held(
         let holding = holding_since(held.as_ref(), publisher);
         tokio::select! {
             biased;
-            // An available budget charges before the lifecycle arms are polled, so a frame committed before read cancellation still drains; only a frame that must wait for budget yields to cancellation.
-            charge = &mut charge => match charge {
-                Some(charge) => break charge,
-                // The declared body exceeds the ingress budget's capacity outright; no release can admit it.
-                None => return Err(ReadClose::Overloaded),
-            },
-            // Read cancellation stops only the read side: dropping `lease` discards the frame and `Ok(false)` lets the writer keep draining.
-            () = read_cancel.cancelled() => return Ok(false),
-            // The endpoint loop observes `discard` and exits; the dropped lease discards the frame.
-            () = discard.cancelled() => return Ok(false),
-            () = tokio::time::sleep_until(deadline) => {
-                // The peer and transport are healthy; only the ingress budget is
-                // saturated. Overloaded retires the generation without branding
-                // it corrupt, so the admission charge releases cleanly.
-                return Err(ReadClose::Overloaded);
-            }
+            ended = &mut wait => return ended,
             queued = queue.recv(), if publisher.can_accept() => match queued {
-                Some(queued) => {
-                    publisher.push(queued);
-                    if publisher.pump(&rings.first).is_err() {
-                        return Err(ReadClose::Corrupt("shared-memory publish failed"));
-                    }
-                }
+                Some(queued) => publisher.push(queued),
                 None => return Err(ReadClose::Cancelled),
             },
             ready = capacity.readable(), if capacity_armed => {
@@ -1406,43 +1421,15 @@ async fn receive_one_held(
                 if rings.first.complete_capacity_wait().is_err() {
                     return Err(ReadClose::Corrupt("shared-memory capacity wait failed"));
                 }
-                if publisher.pump(&rings.first).is_err() {
-                    return Err(ReadClose::Corrupt("shared-memory publish failed"));
-                }
             },
             () = tokio::time::sleep_until(publisher.earliest_deadline()), if publisher.has_pending() => {
                 return Err(ReadClose::Corrupt("shared-memory publish failed"));
             }
-            () = held_beside_waiters(held.as_mut(), holding) => {
-                // As at the endpoint's park: a pump first, so a block the peer returned since
-                // the wait was armed publishes its frame before the rule is read.
-                if publisher.pump(&rings.first).is_err() {
-                    return Err(ReadClose::Corrupt("shared-memory publish failed"));
-                }
-                if held
-                    .as_ref()
-                    .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&watch.egress)))
-                {
-                    return Err(ReadClose::Corrupt(HELD_EGRESS));
-                }
-            }
+            // The stall wake retires nothing itself: the pump below comes ahead of the rule.
+            () = held_beside_waiters(held.as_mut(), holding) => {}
         }
-    };
-    // The lease travels with the frame; the private copy happens where the request's work
-    // ledgers can join it, and the block returns from there.
-    deliver(
-        inbound,
-        queue,
-        root,
-        publisher
-            .has_pending()
-            .then(|| publisher.earliest_deadline()),
-        Ok(InboundEvent::Frame(InboundFrame::new(
-            header, lease, charge,
-        ))),
-    )
-    .await?;
-    Ok(true)
+        publisher.pump_or_retire(&rings.first, held.as_ref())?;
+    }
 }
 
 /// Which pool inventory a queued frame draws from. Pure-header controls use the reserved
@@ -1461,7 +1448,8 @@ fn inventory_for(header: &EnvelopeHeader, body_len: usize, terminal_capacity: u6
 
 /// The rule that retires a connection holding the shared egress budget unread: its oldest
 /// unwritten frame that holds bytes of `egress` (or, with its pending set full, its oldest frame of
-/// any charge) has stood for `bound` while a charge of another connection waits on `egress`.
+/// any charge) has stood for `bound` while a wait beside it stands on `egress`, a charge of another
+/// connection or the host's drain ([`ByteBudget::wait_to_drain`]).
 pub(crate) struct HeldEgress {
     pub(crate) egress: ByteBudget,
     pub(crate) bound: Duration,
@@ -1481,9 +1469,12 @@ struct StallWatch {
 /// Why a writer retires under [`HeldEgress`].
 const HELD_EGRESS: &str = "shared-memory peer held the egress budget unread";
 
+/// What the host's log says of that retirement. It names no connection and nothing of its frames.
+const HELD_EGRESS_LINE: &str = "eidnara-host: closed a connection that left answers unread past the stall bound while another answer or the host's stop waited";
+
 impl StallWatch {
     /// Whether the frame that entered the pending set at `oldest` has stood for the bound while
-    /// another connection's charge waits.
+    /// a wait beside this writer stands.
     fn due(&self, oldest: Option<StdInstant>) -> bool {
         oldest.is_some_and(|oldest| oldest.elapsed() >= self.bound)
             && self.egress.waits_beside(self.writer)
@@ -1500,7 +1491,7 @@ fn holding_since(held: Option<&StallWatch>, publisher: &Publisher) -> Option<Std
 }
 
 /// Resolves once [`StallWatch::due`] holds: at the bound of the frame that entered the pending set
-/// at `oldest` while another connection's charge waits, or when such a wait begins later. Pending
+/// at `oldest` while a wait beside this writer stands, or when such a wait begins later. Pending
 /// without a watch or a frame.
 async fn held_beside_waiters(held: Option<&mut StallWatch>, oldest: Option<StdInstant>) {
     let (Some(held), Some(oldest)) = (held, oldest) else {
@@ -1741,6 +1732,19 @@ impl Publisher {
                     index += 1;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// Pumps, then reads the stall rule `held` on what is left, so that a frame is never held against a peer that has
+    /// returned a block for it. The one place that reads a writer's retirement under the rule and reports it; the caller
+    /// retires the generation with the close in `Err`.
+    fn pump_or_retire(&mut self, ring: &Ring, held: Option<&StallWatch>) -> Result<(), ReadClose> {
+        self.pump(ring)
+            .map_err(|()| ReadClose::Corrupt("shared-memory publish failed"))?;
+        if held.is_some_and(|watch| watch.due(self.oldest_drawing_on(&watch.egress))) {
+            crate::reportln!("{HELD_EGRESS_LINE}");
+            return Err(ReadClose::Corrupt(HELD_EGRESS));
         }
         Ok(())
     }
@@ -2460,7 +2464,7 @@ mod tests {
                 leases.push(lease);
             }
         }
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         while leases.len() < count {
             assert!(
                 tokio::time::Instant::now() < deadline,
@@ -3441,15 +3445,213 @@ mod tests {
         drop(held);
     }
 
-    /// The wait for the host's own receiver publishes nothing, so the stall rule does not run
-    /// there: a pending egress frame past the bound, with another connection waiting, does not
-    /// retire the writer while delivery is blocked. A rule read in that wait retires a peer for
-    /// frames the endpoint is not publishing and fails here.
+    /// Has the peer send one request more than the receiver's channel takes, the last of them a control request over the
+    /// profile's cap where `oversize`, and returns once the endpoint has taken the last from the ring, which it then waits
+    /// to hand over, as the frame or as its rejection, for as long as nobody reads the channel.
+    async fn block_the_delivery(peer: &RingClientEndpoint, oversize: bool) {
+        let last = HELD_QUEUE_FRAMES as u64 + 1;
+        for corr in 1..=last {
+            let (channel, epoch, len) = if oversize && corr == last {
+                (0, 0, MAX_CONTROL_BODY_LEN + 1)
+            } else {
+                (7, 1, 1)
+            };
+            peer.send(
+                EnvelopeHeader {
+                    len,
+                    ty: FrameType::Request,
+                    flags: Flags::new(false, Priority::Interactive, false),
+                    channel,
+                    epoch,
+                    corr,
+                },
+                &vec![1; len as usize],
+                StdInstant::now() + Duration::from_secs(10),
+            )
+            .expect("peer publishes a request");
+        }
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while peer.to_host.inventory().descriptors_outstanding > 0 {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the endpoint takes every request"
+            );
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+
+    /// The stall rule holds while the endpoint waits to hand a request to the host's own receiver: a peer that takes
+    /// nothing is retired at the bound inside that wait, though the receiver's channel stays full. A delivery wait that
+    /// reads no rule keeps the writer to its 30 s frame deadline and fails here.
     #[tokio::test]
-    async fn a_blocked_delivery_does_not_retire_the_writer_under_the_stall_rule() {
+    async fn a_stopped_holder_is_retired_at_the_bound_inside_a_delivery_wait() {
+        retired_inside_a_delivery_wait(false, false).await;
+    }
+
+    /// The same while the endpoint waits to hand over the rejection of a control request over the profile's cap. A wait
+    /// that covers the handing over of frames alone fails here.
+    #[tokio::test]
+    async fn a_stopped_holder_is_retired_at_the_bound_inside_the_wait_to_hand_over_a_rejection() {
+        retired_inside_a_delivery_wait(true, false).await;
+    }
+
+    /// The same for a frame that the wait itself takes from the queue, with nothing unwritten as the wait begins: the
+    /// frame's own entry starts its bound. A wait that reads its oldest frame once, as it begins, never wakes for this
+    /// one and keeps the writer to its frame deadline.
+    #[tokio::test]
+    async fn a_frame_taken_inside_a_delivery_wait_is_held_to_the_bound_from_its_own_entry() {
+        retired_inside_a_delivery_wait(false, true).await;
+    }
+
+    /// `late` sends the frame that holds the egress byte only once the delivery is blocked, beside another connection's
+    /// charge for that byte.
+    async fn retired_inside_a_delivery_wait(oversize: bool, late: bool) {
+        let bound = Duration::from_secs(1);
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let ingress = ByteBudget::new(1 << 20);
+        let frame_deadline = Duration::from_secs(30);
+        let behind = u64::from(!late);
+        let (prepared, peer, _leases, (egress, mut spent), mut sent) =
+            writer_held_by_its_peer(&transport, bound, behind, true, ingress, frame_deadline).await;
+        let PreparedRing {
+            sender,
+            mut receiver,
+            io,
+            ..
+        } = prepared;
+        block_the_delivery(&peer, oversize).await;
+        let other = sender.id().wrapping_add(1_000_000);
+        let waiter = tokio::spawn(async move { egress.charge_for(1, other).await });
+        if late {
+            let mut held = frame(FrameType::StreamData, 7, 100, b"held");
+            held.charge = spent.split(1).expect("a byte for the frame");
+            sent = tokio::time::Instant::now();
+            sender.send(held).await.expect("the frame queues");
+        }
+        tokio::time::timeout(Duration::from_secs(10), io)
+            .await
+            .expect("the holder is retired inside the delivery wait");
+        assert!(
+            sent.elapsed() >= bound,
+            "retired after {:?}, before the bound",
+            sent.elapsed()
+        );
+        for _ in 0..HELD_QUEUE_FRAMES {
+            assert!(receiver.recv().await.is_ok(), "a request handed over");
+        }
+        let closed = receiver.recv().await;
+        assert!(matches!(closed, Err(ReadClose::Corrupt(HELD_EGRESS))));
+        waiter.abort();
+    }
+
+    /// A writer's discard ends an endpoint that waits to hand a request over while nobody reads the receiver's channel:
+    /// the test cancels nothing else. A delivery that looks at the root alone stands there until the host is torn down.
+    #[tokio::test]
+    async fn a_discard_ends_an_endpoint_that_waits_to_hand_a_request_over() {
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let PreparedRing {
+            descriptor,
+            descriptors,
+            sender,
+            receiver: _receiver,
+            io,
+            ..
+        } = transport
+            .prepare(
+                ByteBudget::new(1 << 20),
+                HELD_QUEUE_FRAMES,
+                Duration::from_secs(30),
+            )
+            .expect("ring prepares");
+        let peer = RingClientEndpoint::attach_with_descriptors(&descriptor, descriptors)
+            .expect("peer attaches");
+        block_the_delivery(&peer, false).await;
+        sender.discard();
+        tokio::time::timeout(Duration::from_secs(10), io)
+            .await
+            .expect("the discard ends the endpoint inside the delivery wait");
+    }
+
+    const STALL_LINES_CHILD_ENV: &str = "EIDNARA_HOST_RING_STALL_LINES_CHILD";
+    const STALL_LINES_CHILD_PUBLISHED: &str =
+        "the ring stall lines' child published into returned room";
+    const STALL_LINES_CHILD_END: &str = "the ring stall lines' child is done";
+
+    /// The line of a stall retirement is written where a writer is retired and nowhere else. A second run of this binary
+    /// first has a stall wake publish into room that the peer had returned, which retires nobody, and then has a holder
+    /// retired inside a delivery wait: its standard error holds no line for the first and one for the second. A host
+    /// that writes the line where the rule is due ahead of its pump, or in the wait and again in the endpoint's loop,
+    /// fails here.
+    #[test]
+    fn a_stall_line_is_written_once_for_a_retirement_and_not_for_a_wake_that_publishes() {
+        use std::io::BufRead as _;
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "ring_transport::tests::stall_lines_child",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(STALL_LINES_CHILD_ENV, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("the child starts");
+        // The child ends itself at its own bound, which ends this read, and stays until its last report is read here.
+        let mut lines = Vec::new();
+        for line in std::io::BufReader::new(child.stderr.take().unwrap()).lines() {
+            let line = line.expect("the child's standard error reads to its last report");
+            lines.push(line);
+            if lines
+                .last()
+                .is_some_and(|line| line == STALL_LINES_CHILD_END)
+            {
+                break;
+            }
+        }
+        drop(child.stdin.take());
+        let status = child.wait().expect("the child ends");
+        assert!(status.success(), "the child failed: {lines:#?}");
+        // The host's queue keeps the child's own marks in order with its reports.
+        let reports = lines.iter().filter(|line| {
+            line.starts_with("eidnara-host") || line.starts_with("the ring stall lines'")
+        });
+        assert_eq!(
+            reports.collect::<Vec<_>>(),
+            [
+                STALL_LINES_CHILD_PUBLISHED,
+                HELD_EGRESS_LINE,
+                STALL_LINES_CHILD_END
+            ]
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "a child role that its parent test starts"]
+    async fn stall_lines_child() {
+        if std::env::var_os(STALL_LINES_CHILD_ENV).is_none() {
+            return;
+        }
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(90));
+            std::process::exit(1);
+        });
+        a_stall_wake_publishes_and_retires_nobody().await;
+        crate::reportln!("{STALL_LINES_CHILD_PUBLISHED}");
+        retired_inside_a_delivery_wait(false, false).await;
+        crate::reportln!("{STALL_LINES_CHILD_END}");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+
+    /// The first case of [`stall_lines_child`]: a frame stands blocked past the stall bound with nobody waiting, the peer
+    /// returns a block whose doorbell the wait never reads, and another connection's charge then begins to wait. The
+    /// stall wake is the first to pump behind the return, with the rule due ahead of that pump: it publishes the frame,
+    /// whose bytes reach the waiter, and the wait ends with the grant and retires nobody.
+    async fn a_stall_wake_publishes_and_retires_nobody() {
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let consumer = rings.first.attachment().unwrap().attach().unwrap();
-        let held = exhaust_smallest_class(&rings.first, &consumer);
+        let mut held = exhaust_smallest_class(&rings.first, &consumer);
         let egress = ByteBudget::new(2);
         let mut publisher = Publisher::new(
             &rings.first,
@@ -3461,10 +3663,6 @@ mod tests {
         blocked.charge = egress.try_charge(2).expect("the budget's bytes");
         publisher.push(blocked);
         publisher.pump(&rings.first).expect("blocked pump");
-        let waiter = tokio::spawn({
-            let egress = egress.clone();
-            async move { egress.charge_for(1, u64::MAX).await }
-        });
         let bound = Duration::from_millis(100);
         let mut watch = Some(StallWatch {
             begun: egress.wait_begun(),
@@ -3472,6 +3670,239 @@ mod tests {
             egress: egress.clone(),
             bound,
         });
+        let (_sender, mut queue) =
+            frame_sender(1, CancellationToken::new(), Duration::from_secs(30));
+        let capacity = capacity_fd(&rings);
+        let (granted, grant) = tokio::sync::oneshot::channel();
+        let ended = {
+            let grant = async { grant.await.map_err(|_| ReadClose::Cancelled) };
+            let publishing = publish_while(
+                &rings,
+                &mut queue,
+                &mut publisher,
+                &capacity,
+                &mut watch,
+                grant,
+            );
+            tokio::pin!(publishing);
+            assert!(
+                tokio::time::timeout(bound * 2, &mut publishing)
+                    .await
+                    .is_err(),
+                "with nobody waiting the frame stands past the bound"
+            );
+            assert_eq!(egress.available(), 0, "the frame still holds its bytes");
+            return_unseen(&rings, &mut held);
+            assert!(
+                tokio::time::timeout(bound * 2, &mut publishing)
+                    .await
+                    .is_err(),
+                "the wait reads no doorbell for the return"
+            );
+            assert_eq!(egress.available(), 0, "nothing pumps ahead of the waiter");
+            tokio::spawn({
+                let egress = egress.clone();
+                async move {
+                    let charge = egress.charge_for(1, u64::MAX).await;
+                    let _ = granted.send(());
+                    charge
+                }
+            });
+            tokio::time::timeout(Duration::from_secs(10), publishing).await
+        };
+        assert!(
+            matches!(ended, Ok(Ok(()))),
+            "the wake publishes, and the wait ends with the waiter's grant: {ended:?}"
+        );
+        assert!(!publisher.has_pending(), "the wake published the frame");
+        assert_published(&consumer, 1, b"blocked");
+        drop(held);
+    }
+
+    /// A peer that reads is published to while the endpoint waits to hand its request over: the frame blocked on the
+    /// ring and one queued behind it land once the peer returns its blocks, their bytes reach another connection, and
+    /// every request is handed over once the receiver reads again. A delivery wait that publishes nothing holds both
+    /// frames and their bytes for as long as it lasts and fails here.
+    #[tokio::test]
+    async fn a_peer_that_reads_is_published_to_inside_a_delivery_wait() {
+        published_to_inside_a_delivery_wait(false).await;
+    }
+
+    /// The same while the endpoint waits to hand over a rejection, which arrives in its turn once the receiver reads. One
+    /// that is dropped at the full channel fails here, where the retirement alone would pass.
+    #[tokio::test]
+    async fn a_peer_that_reads_is_published_to_inside_the_wait_to_hand_over_a_rejection() {
+        published_to_inside_a_delivery_wait(true).await;
+    }
+
+    async fn published_to_inside_a_delivery_wait(oversize: bool) {
+        let bound = Duration::from_secs(20);
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let ingress = ByteBudget::new(1 << 20);
+        let frame_deadline = Duration::from_secs(30);
+        let (prepared, peer, leases, (egress, mut spent), _sent) =
+            writer_held_by_its_peer(&transport, bound, 1, true, ingress, frame_deadline).await;
+        let PreparedRing {
+            sender,
+            mut receiver,
+            io: _io,
+            ..
+        } = prepared;
+        block_the_delivery(&peer, oversize).await;
+        let mut queued = frame(FrameType::StreamData, 7, 200, b"queued");
+        queued.charge = spent.split(1).expect("a byte for the queued frame");
+        sender.send(queued).await.expect("the frame queues");
+        let other = sender.id().wrapping_add(1_000_000);
+        let waiter = tokio::spawn(async move { egress.charge_for(2, other).await });
+        drop(leases);
+        let granted = tokio::time::timeout(Duration::from_secs(10), waiter).await;
+        assert!(
+            matches!(granted, Ok(Ok(Some(_)))),
+            "both frames' bytes reach the other connection inside the delivery wait"
+        );
+        for (corr, body) in [(100, b"held".as_slice()), (200, b"queued")] {
+            assert_published(&peer.from_host, corr, body);
+        }
+        let last = HELD_QUEUE_FRAMES as u64 + 1;
+        for corr in 1..=last {
+            let event = tokio::time::timeout(Duration::from_secs(10), receiver.recv()).await;
+            let handed_over = match &event {
+                Ok(Ok(InboundEvent::Frame(frame))) => {
+                    frame.header.corr == corr && !(oversize && corr == last)
+                }
+                Ok(Ok(InboundEvent::Rejected(rejected))) => {
+                    rejected.corr == corr && oversize && corr == last
+                }
+                _ => false,
+            };
+            assert!(handed_over, "request {corr} is handed over");
+        }
+        assert!(!sender.is_retired());
+    }
+
+    /// A queue with a `Ping` on it, and a publish hook that has the peer take each `Ping` as it lands and, short of `most`
+    /// of them, queues the next one ahead of the wait's next pass, so a frame stands ready at every pass. Also returns
+    /// the count of `Ping`s published. A ring stays on its thread, and this one runs both the test and the hook.
+    fn a_ping_ready_at_every_pass(
+        consumer: Ring,
+        most: u64,
+    ) -> (SenderQueue, PublishHook, Arc<AtomicU64>) {
+        let (sender, queue) = frame_sender(1, CancellationToken::new(), Duration::from_secs(30));
+        let queue_a_ping = move || {
+            let ping = sender.send(frame(FrameType::Ping, 0, 1, &[]));
+            let mut ping = std::pin::pin!(tokio::task::unconstrained(ping));
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(
+                matches!(
+                    ping.as_mut().poll(&mut context),
+                    std::task::Poll::Ready(Ok(_))
+                ),
+                "the queue takes a Ping"
+            );
+        };
+        queue_a_ping();
+        thread_local! {
+            static PEER: std::cell::OnceCell<Ring> = const { std::cell::OnceCell::new() };
+        }
+        assert!(PEER.with(|peer| peer.set(consumer).is_ok()));
+        let pings = Arc::new(AtomicU64::new(0));
+        let published = Arc::clone(&pings);
+        let hook: PublishHook = Arc::new(move |ty, _| {
+            assert_eq!(ty, FrameType::Ping, "the held frame stays unpublished");
+            let landed = published.fetch_add(1, Ordering::SeqCst) + 1;
+            let ping = PEER.with(|peer| peer.get().unwrap().try_receive().unwrap());
+            ping.expect("the Ping landed").release().unwrap();
+            if landed < most {
+                queue_a_ping();
+            }
+        });
+        (queue, hook, pings)
+    }
+
+    /// The shared wait looks at its own wait ahead of the queue in each pass: with a `Ping` ready on the queue at every
+    /// pass, 64 of them one behind the other, it ends once its wait does, at the wait's tenth poll, with `Ping`s still
+    /// to come. A helper that polls its wait behind its other arms reaches it only once the host has no frame left to
+    /// send, and holds the receive side until then: it takes all 64 first and fails here.
+    #[tokio::test]
+    async fn the_shared_wait_ends_with_its_wait_though_a_frame_is_ready_at_every_pass() {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let consumer = rings.first.attachment().unwrap().attach().unwrap();
+        let (mut queue, hook, pings) = a_ping_ready_at_every_pass(consumer, 64);
+        let mut publisher = Publisher::new(
+            &rings.first,
+            8,
+            Duration::from_secs(30),
+            PublishObservers::with_hook(hook),
+        );
+        let capacity = capacity_fd(&rings);
+        let mut polls = 0;
+        let wait = std::future::poll_fn(|context| {
+            polls += 1;
+            if polls < 10 {
+                context.waker().wake_by_ref();
+                return std::task::Poll::Pending;
+            }
+            std::task::Poll::Ready(Ok(()))
+        });
+        let mut no_rule = None;
+        let ended = publish_while(
+            &rings,
+            &mut queue,
+            &mut publisher,
+            &capacity,
+            &mut no_rule,
+            wait,
+        );
+        let ended = tokio::time::timeout(Duration::from_secs(10), ended).await;
+        let pings = pings.load(Ordering::SeqCst);
+        assert!(
+            matches!(ended, Ok(Ok(()))),
+            "the wait ends at its tenth poll: {ended:?} behind {pings} Pings"
+        );
+        assert_eq!(
+            pings, 9,
+            "one Ping in each of the nine passes ahead of the wait's end, with more to come"
+        );
+    }
+
+    /// The ingress-budget wait reads the stall rule behind each of its pumps. A `Ping` stands ready on the queue at
+    /// every pass, so the arms behind the queue's never run, the stall wake among them, and the writer retires at the
+    /// bound all the same. A wait that reads the rule behind its stall wake alone ends at its own deadline here.
+    #[tokio::test]
+    async fn an_ingress_wait_with_a_frame_ready_at_every_pass_retires_its_writer_at_the_bound() {
+        let bound = Duration::from_secs(2);
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let consumer = rings.first.attachment().unwrap().attach().unwrap();
+        let held = exhaust_smallest_class(&rings.first, &consumer);
+        let (mut queue, hook, pings) = a_ping_ready_at_every_pass(consumer, u64::MAX);
+        let egress = ByteBudget::new(2);
+        let mut publisher = Publisher::new(
+            &rings.first,
+            8,
+            Duration::from_secs(30),
+            PublishObservers::with_hook(hook),
+        );
+        let mut blocked = frame(FrameType::StreamData, 7, 1, b"blocked");
+        blocked.charge = egress.try_charge(2).expect("the budget's bytes");
+        let taken = StdInstant::now();
+        publisher.push(blocked);
+        publisher.pump(&rings.first).expect("blocked pump");
+        let mut watch = Some(StallWatch {
+            begun: egress.wait_begun(),
+            writer: 0,
+            egress: egress.clone(),
+            bound,
+        });
+        let mut begun = egress.wait_begun();
+        let waiter = tokio::spawn({
+            let egress = egress.clone();
+            async move { egress.charge_for(1, u64::MAX).await }
+        });
+        tokio::time::timeout(Duration::from_secs(10), begun.changed())
+            .await
+            .expect("the charge that waits is signalled")
+            .expect("the budget stands");
+        assert!(egress.waits_beside(0), "the wait stands beside writer 0");
         let header = EnvelopeHeader {
             len: 1,
             ty: FrameType::Request,
@@ -3483,56 +3914,101 @@ mod tests {
         let mut reservation = rings.second.try_reserve(1, header.encode()).unwrap();
         reservation.write(&[7]).unwrap();
         reservation.commit(1).unwrap();
-        let (_sender, mut queue) =
-            frame_sender(1, CancellationToken::new(), Duration::from_secs(1));
+        let ingress = ByteBudget::new(1);
+        let _spent = ingress.try_charge(1).expect("the ingress byte is free");
         let (inbound, _received) = mpsc::channel(1);
-        inbound
-            .try_send(Err(ReadClose::CleanEof))
-            .expect("fill the inbound channel");
-        let (ingress, capacity) = (ByteBudget::new(1024), capacity_fd(&rings));
         let (root, read_cancel) = (CancellationToken::new(), CancellationToken::new());
-        let delivered = tokio::time::timeout(
-            bound * 6,
-            receive_one_held(
+        let capacity = capacity_fd(&rings);
+        let closed = receive_one_held(
+            &rings,
+            &mut queue,
+            &mut publisher,
+            &capacity,
+            &inbound,
+            &ingress,
+            Duration::from_secs(10),
+            &mut watch,
+            &root,
+            &read_cancel,
+        );
+        let closed = tokio::time::timeout(Duration::from_secs(30), closed)
+            .await
+            .expect("the ingress wait ends by its own deadline at the latest");
+        assert!(
+            matches!(closed, Err(ReadClose::Corrupt(HELD_EGRESS))),
+            "the stall rule ends the wait: {closed:?} after {:?}",
+            taken.elapsed()
+        );
+        assert!(taken.elapsed() >= bound, "{:?}", taken.elapsed());
+        assert!(
+            pings.load(Ordering::SeqCst) > 1,
+            "the wait took a Ping and the one queued behind it"
+        );
+        waiter.abort();
+        drop(held);
+    }
+
+    /// The shared wait takes queued frames only while the publisher's pending set has room, as the endpoint's own park
+    /// does: with the head blocked and five frames on the queue, a pending set of two takes two and leaves three on the
+    /// queue, whose own bound holds their senders, and a pending set of eight takes all five. A wait that takes whatever
+    /// the queue offers holds five frames in a set of two and fails here.
+    #[tokio::test]
+    async fn the_shared_wait_takes_no_more_queued_frames_than_the_pending_set_holds() {
+        for (pending_set, taken) in [(2, 2), (8, 5)] {
+            let rings = DuplexRing::create(&ring_profile()).unwrap();
+            let consumer = rings.first.attachment().unwrap().attach().unwrap();
+            let held = exhaust_smallest_class(&rings.first, &consumer);
+            let (sender, mut queue) =
+                frame_sender(8, CancellationToken::new(), Duration::from_secs(30));
+            for corr in 1..=5 {
+                sender
+                    .send(frame(FrameType::StreamData, 7, corr, b"queued"))
+                    .await
+                    .expect("the queue takes the frame");
+            }
+            let mut publisher = Publisher::new(
+                &rings.first,
+                pending_set,
+                Duration::from_secs(30),
+                PublishObservers::default(),
+            );
+            let capacity = capacity_fd(&rings);
+            // Ends at its tenth poll and asks for the next one each time: the helper polls it once in each of its passes,
+            // more of them than there are frames to take.
+            let mut polls = 0;
+            let wait = std::future::poll_fn(|context| {
+                polls += 1;
+                if polls < 10 {
+                    context.waker().wake_by_ref();
+                    return std::task::Poll::Pending;
+                }
+                std::task::Poll::Ready(Ok(()))
+            });
+            let mut no_rule = None;
+            let ended = publish_while(
                 &rings,
                 &mut queue,
                 &mut publisher,
                 &capacity,
-                &inbound,
-                &ingress,
-                Duration::from_secs(30),
-                &mut watch,
-                &root,
-                &read_cancel,
-            ),
-        )
-        .await;
-        assert!(
-            delivered.is_err(),
-            "the delivery wait does not retire the writer: {delivered:?}"
-        );
-        assert!(
-            watch
-                .as_ref()
-                .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&egress))),
-            "the rule was due all along"
-        );
-        // The peer returned its blocks while delivery was blocked. At the wait's end the endpoint
-        // pumps ahead of its reading of the rule, which publishes the frame: the rule is no
-        // longer due, and the peer goes on.
-        drop(held);
-        publisher.pump(&rings.first).expect("pump");
-        assert!(
-            !publisher.has_pending(),
-            "the returned block takes the frame"
-        );
-        assert!(
-            !watch
-                .as_ref()
-                .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&egress))),
-            "a frame published at the wait's end is held against nobody"
-        );
-        waiter.abort();
+                &mut no_rule,
+                wait,
+            );
+            let ended = tokio::time::timeout(Duration::from_secs(10), ended)
+                .await
+                .expect("the wait ends at its tenth poll");
+            assert!(ended.is_ok(), "{ended:?}");
+            assert_eq!(
+                publisher.pending.len(),
+                taken,
+                "of five queued frames, a pending set of {pending_set} holds {taken}"
+            );
+            let left: Vec<u64> = std::iter::from_fn(|| queue.try_recv().ok())
+                .map(|frame| decode_header(&frame.bytes).unwrap().corr)
+                .collect();
+            let expected: Vec<u64> = (taken as u64 + 1..=5).collect();
+            assert_eq!(left, expected, "the rest stand on the queue in their order");
+            drop(held);
+        }
     }
 
     /// A peer return during the ingress-budget wait publishes the blocked ticket instead of
@@ -4666,6 +5142,135 @@ mod tests {
         assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
     }
 
+    /// Starts a connection that waits for room for an hour at the most, on a thread of its own, and returns once that
+    /// thread has given the processor up in its wait, or has ended: whether it got its rings, its task, and its count of
+    /// voluntary switches from ahead of the wait. A first run through a refused look, the status file or a send can wait
+    /// for the disk, and each such wait counts as a voluntary switch, so the thread runs each once ahead of the count.
+    /// One that the wait never lets go stays in it, on no runtime's thread.
+    fn waiting_for_room(
+        transport: Arc<RingTransport>,
+    ) -> (std::sync::mpsc::Receiver<bool>, rustix::thread::Pid, u64) {
+        let prepare = move |room_by: StdInstant| {
+            let budget = ByteBudget::new(1 << 20);
+            transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
+        };
+        let (started, start) = std::sync::mpsc::channel();
+        let (done, answer) = std::sync::mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            let task = rustix::thread::gettid();
+            assert!(prepare(StdInstant::now()).is_err(), "the room is taken");
+            for _ in 0..2 {
+                started.send((task, voluntary_switches(task))).unwrap();
+            }
+            let prepared = prepare(StdInstant::now() + Duration::from_secs(3600));
+            let _ = done.send(prepared.is_ok());
+        });
+        let (task, before) = start.iter().nth(1).expect("the waiting thread's start");
+        let parked = (0..5_000).any(|_| {
+            std::thread::sleep(Duration::from_millis(1));
+            waiter.is_finished() || voluntary_switches(task) > before
+        });
+        assert!(parked, "the waiting thread gave the processor up");
+        (answer, task, before)
+    }
+
+    /// Rejects a wait that finds the room of an endpoint that ends at its next look alone: the next look is an hour away
+    /// here, so the end itself has to wake the connection that waits. While the first connection has the room the
+    /// waiting thread stays parked for ten looks of the usual period: a wait that sleeps one such period at a time gives
+    /// the processor up ten times and fails, and one that spins between its looks never gives it up and fails too.
+    #[test]
+    fn an_endpoint_that_ends_wakes_the_connection_that_waits_for_its_room() {
+        let mut transport = RingTransport::for_ring_profile(per_connection_limits());
+        transport.room_look = Duration::from_secs(3600);
+        let transport = Arc::new(transport);
+        let first = transport
+            .prepare(ByteBudget::new(1 << 20), 8, Duration::from_secs(1))
+            .expect("ring prepares");
+        let (woken, task, before) = waiting_for_room(Arc::clone(&transport));
+        std::thread::sleep(10 * ROOM_LOOK);
+        let early = woken.try_recv();
+        assert_eq!(early.ok(), None, "the first one still has the room");
+        let parks = voluntary_switches(task) - before;
+        assert!(
+            parks <= 3,
+            "the waiting thread parked {parks} times while the first one had the room"
+        );
+        first.root.cancel();
+        drop(first);
+        let woken = woken.recv_timeout(Duration::from_secs(10));
+        assert_eq!(
+            woken.ok(),
+            Some(true),
+            "the end of the first one woke the wait"
+        );
+    }
+
+    /// Rejects a wait that looks again only where an endpoint's end wakes it, or only at its deadline: room that comes
+    /// back with no wake, here a charge that no endpoint holds, is found by the look of the usual period.
+    #[test]
+    fn a_connection_that_waits_finds_room_that_comes_back_with_no_wake() {
+        let transport = Arc::new(RingTransport::for_ring_profile(per_connection_limits()));
+        let held = transport.admission.admit(&transport.profile, None);
+        let held = held.expect("the one room");
+        let (found, _, _) = waiting_for_room(Arc::clone(&transport));
+        drop(held);
+        let found = found.recv_timeout(Duration::from_secs(10));
+        assert_eq!(found.ok(), Some(true), "the look found the room");
+    }
+
+    /// Rejects a wait that parks for a whole look where less is left until `room_by`: the look is an hour away here, and
+    /// the connection that waits is refused at its deadline, once.
+    #[test]
+    fn a_connection_that_waits_for_room_is_refused_at_its_deadline_and_not_at_its_next_look() {
+        let mut transport = RingTransport::for_ring_profile(per_connection_limits());
+        transport.room_look = Duration::from_secs(3600);
+        let transport = Arc::new(transport);
+        let waiter = Arc::clone(&transport);
+        let prepare = move |room_by: StdInstant| {
+            let budget = ByteBudget::new(1 << 20);
+            waiter.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
+        };
+        let _first = prepare(StdInstant::now()).expect("ring prepares");
+        let (done, refused) = std::sync::mpsc::channel();
+        // A thread of its own: one that parks for the hour stays in its wait.
+        std::thread::spawn(move || {
+            let refused = prepare(StdInstant::now() + Duration::from_millis(50));
+            let _ = done.send(matches!(refused, Err(PrepareError::NoRoom)));
+        });
+        let refused = refused.recv_timeout(Duration::from_secs(10));
+        assert_eq!(refused.ok(), Some(true), "the wait ended at its deadline");
+        assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
+    }
+
+    /// Rejects a wait that starts again in full, and one that gives up, on a wake that brings no room: the look is an
+    /// hour away here, the host's own connection ends while another client waits, and that client is refused at its
+    /// deadline.
+    #[test]
+    fn a_connection_woken_by_the_other_class_is_still_refused_at_its_deadline() {
+        let mut transport = RingTransport::for_host(1, 1).expect("two fit");
+        transport.room_look = Duration::from_secs(3600);
+        let prepare = move |room_by: StdInstant, is_own: bool| {
+            let budget = ByteBudget::new(1 << 20);
+            transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, is_own)
+        };
+        let _client = prepare(StdInstant::now(), false).expect("the room of a client");
+        let own = prepare(StdInstant::now(), true).expect("its own room");
+        let room_by = StdInstant::now() + Duration::from_millis(300);
+        let (done, refused) = std::sync::mpsc::channel();
+        // A thread of its own: one that parks for the hour stays in its wait.
+        std::thread::spawn(move || {
+            let refused = prepare(room_by, false);
+            let _ = done.send(matches!(refused, Err(PrepareError::NoRoom)));
+        });
+        // The wake comes once the other client waits, and well ahead of its deadline.
+        std::thread::sleep(Duration::from_millis(100));
+        own.root.cancel();
+        drop(own);
+        let refused = refused.recv_timeout(Duration::from_secs(10));
+        assert_eq!(refused.ok(), Some(true), "the wait ended at its deadline");
+        assert!(StdInstant::now() >= room_by, "and not ahead of it");
+    }
+
     /// Rejects one room for both: other clients would take that of the host's own process, behind connections that have
     /// ended and whose peers still hold their rings.
     #[tokio::test]
@@ -4805,23 +5410,31 @@ mod tests {
     /// processor up once or twice for a peer that writes thirty wake tokens to each of its rings and lets go
     /// behind them. The test takes a third time as slack. A wait that each token wakes, or that looks at the
     /// doorbells every 10 ms, gives it up some thirty times and fails, and so does a wait that spins, which
-    /// never gives it up.
+    /// never gives it up. A peer that writes the same tokens and keeps both ends is not released: a wait that
+    /// takes a doorbell which a token made readable for one at its end answers that it is.
     #[test]
-    fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
+    fn the_wait_for_a_peers_release_parks_past_wake_tokens_until_end_of_file() {
         use std::io::Write;
-        let (released, parked) = wait_beside(Duration::from_secs(30), |mut ends| {
+        let tokens = |ends: &mut [UnixStream; 2]| {
             for _ in 0..30 {
                 std::thread::sleep(Duration::from_millis(10));
-                for end in &mut ends {
+                for end in ends.iter_mut() {
                     end.write_all(&[1]).unwrap();
                 }
             }
-        });
+        };
+        let (released, parked) = wait_beside(Duration::from_secs(30), |mut ends| tokens(&mut ends));
         assert!(released);
         assert!(
             (1..=3).contains(&parked),
             "the waiting thread parked {parked} times"
         );
+        let mut kept = None;
+        let (released, _) = wait_beside(Duration::from_millis(100), |mut ends| {
+            tokens(&mut ends);
+            kept = Some(ends);
+        });
+        assert!(!released, "the peer wrote tokens and kept both of its ends");
     }
 
     /// The two doorbells share one grace of 1 s, and a peer has all of it. One that lets its first ring go 0.3 s
