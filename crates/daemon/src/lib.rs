@@ -4863,7 +4863,7 @@ impl Handler {
                 Arc::clone(&kernel),
             )),
             producer_factory: factory,
-            native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),

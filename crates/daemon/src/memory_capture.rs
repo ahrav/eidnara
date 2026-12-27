@@ -2875,6 +2875,8 @@ struct CaptureWork {
     commit_wait: Duration,
     /// How long one publication scans the project's statement records.
     statement_scan: Duration,
+    /// How long the word of the user's file holds behind the look.
+    word_holds: Duration,
     judging: crate::block_order::Starter,
     pasted_text: UserConsent,
     capture_consent: UserConsent<CaptureWord>,

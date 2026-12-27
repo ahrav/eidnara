@@ -989,10 +989,13 @@ async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_wor
             tokio::spawn(async move { answer(&handler, "memory.capture.next", json!({})).await })
         };
         tokio::task::block_in_place(|| asked_last.recv().unwrap());
-        for _ in 0..200 {
-            if store.unread_captures_are_held_for_test() {
-                break;
-            }
+        // The claim comes first however slow the host is: what follows waits until it holds what waits unread.
+        let until = Instant::now() + Duration::from_secs(30);
+        while !store.unread_captures_are_held_for_test() {
+            assert!(
+                Instant::now() < until,
+                "{case}: the claim issues its work and holds nothing"
+            );
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         let ends = {
@@ -1038,6 +1041,9 @@ async fn a_yes_that_is_older_than_a_second_when_the_queue_has_answered_hands_out
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let (file, looks) = (core.capture_consent.clone(), Mutex::new(0));
     let held_store = Arc::clone(&store);
+    // The test's own handlers let a word hold for longer than the product does.
+    let of_the_product = crate::memory_capture::CaptureWaits::default();
+    (core.native_capture.lock().unwrap()).set_waits_for_test(of_the_product);
     core.capture_consent = crate::memory_capture::UserConsent::of(move || {
         let word = file.word();
         let mut looks = looks.lock().unwrap();

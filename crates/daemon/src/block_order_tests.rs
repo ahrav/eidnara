@@ -778,7 +778,7 @@ async fn a_reply_is_recorded_under_the_kernel_writer_within_its_wait() {
         crate::memory_capture::CaptureWaits {
             plan_commit_budget: Duration::from_secs(10),
             commit_wait: Duration::from_millis(100),
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
     seed(&handler, &project, 0..1);

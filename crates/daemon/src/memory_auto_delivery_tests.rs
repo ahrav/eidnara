@@ -4561,7 +4561,7 @@ fn waits(handler: &Handler, plan_commit_budget: Duration, commit_wait: Duration)
         crate::memory_capture::CaptureWaits {
             plan_commit_budget,
             commit_wait,
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
 }
@@ -4571,7 +4571,7 @@ fn production_waits(handler: &Handler) {
         .native_capture
         .lock()
         .unwrap()
-        .set_waits_for_test(crate::memory_capture::CaptureWaits::default());
+        .set_waits_for_test(crate::memory_capture::CaptureWaits::for_test());
 }
 
 /// Makes the one plan the queue holds what an earlier build froze for the
@@ -4758,7 +4758,7 @@ async fn a_plan_whose_record_scan_is_cut_completes_and_the_next_plan_runs() {
     handler.native_capture.lock().unwrap().set_waits_for_test(
         crate::memory_capture::CaptureWaits {
             statement_scan: Duration::ZERO,
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
     let digest = kernel_routes::ProjectBinding::new(&project)
@@ -4822,7 +4822,7 @@ async fn a_statement_whose_record_scan_is_cut_reaches_no_block_through_its_conte
     handler.native_capture.lock().unwrap().set_waits_for_test(
         crate::memory_capture::CaptureWaits {
             statement_scan: Duration::ZERO,
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
     capture(

@@ -39,16 +39,15 @@ pub(crate) struct NativeCaptureState {
 /// How long capture publication waits: one call's shared allowance for
 /// committing frozen plans, the longest one publication waits for the capture
 /// gate and the Kernel writer, and how long it scans the project's statement
-/// records.
+/// records. `word_holds` is how long the last look at the queue may wait behind
+/// the word of the user's file, which can change meanwhile.
 #[derive(Clone, Copy)]
 pub(crate) struct CaptureWaits {
     pub(crate) plan_commit_budget: Duration,
     pub(crate) commit_wait: Duration,
     pub(crate) statement_scan: Duration,
+    pub(crate) word_holds: Duration,
 }
-
-/// How long the last look at the queue may wait behind the word of the user's file, which can change meanwhile.
-const WORD_HOLDS: Duration = Duration::from_secs(1);
 
 impl Default for CaptureWaits {
     fn default() -> Self {
@@ -56,6 +55,18 @@ impl Default for CaptureWaits {
             plan_commit_budget: super::PLAN_COMMIT_BUDGET,
             commit_wait: super::COMMIT_WAIT,
             statement_scan: super::STATEMENT_SCAN,
+            word_holds: Duration::from_secs(1),
+        }
+    }
+}
+
+#[cfg(test)]
+impl CaptureWaits {
+    /// The product's, but for a word that a loaded host does not outlast between two steps of a claim.
+    pub(crate) fn for_test() -> Self {
+        Self {
+            word_holds: Duration::from_secs(600),
+            ..Self::default()
         }
     }
 }
@@ -86,6 +97,13 @@ impl NativeCaptureState {
 
 #[cfg(test)]
 impl NativeCaptureState {
+    pub(crate) fn for_test() -> Self {
+        Self {
+            waits: CaptureWaits::for_test(),
+            ..Self::default()
+        }
+    }
+
     /// How many sources have an end without an answer noted.
     pub(crate) fn unanswered_for_test(&self) -> usize {
         self.unanswered.held_for_test()
@@ -321,6 +339,7 @@ impl HandlerCore {
             plan_commit_budget: waits.plan_commit_budget,
             commit_wait: waits.commit_wait,
             statement_scan: waits.statement_scan,
+            word_holds: waits.word_holds,
             judging: self.block_order_starter(),
             pasted_text: self.pasted_text.clone(),
             capture_consent: self.capture_consent.clone(),
@@ -547,7 +566,7 @@ impl HandlerCore {
                 let _issuing = work.store.hold_unread_captures();
                 let is_due = is_permitted
                     && work.awaits_extraction(&plan.jobs).unwrap_or(false)
-                    && asked.elapsed() <= WORD_HOLDS;
+                    && asked.elapsed() <= work.word_holds;
                 let mut state = state.lock().expect("native capture leases mutex");
                 let lease = (state.leases.get_mut(&guard.key)).filter(|lease| {
                     lease.token == guard.token && lease.expires > Instant::now()
