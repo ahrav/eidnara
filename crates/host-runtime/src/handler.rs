@@ -176,7 +176,7 @@ pub enum AddressDifference {
 pub type AddressDifferences = BTreeMap<&'static str, AddressDifference>;
 
 /// What the host found when it compared what a route shows with its own.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RouteDifferences {
     pub credentials: CredentialDifferences,
     pub addresses: AddressDifferences,
@@ -825,12 +825,18 @@ pub trait HostHandler: Send + Sync + 'static {
         async { Ok(()) }
     }
 
-    /// Compares the credentials that `identity` claims, and the addresses that it states, with the host's, for the answer
-    /// to its `route.open`. `None` means that the host compares nothing for the route's harness. The host asks behind an
-    /// accepted bind alone: the first claim for a provider that the host holds no credential for is remembered, and so is
-    /// the first address under the host's own claim or under that one, and a route that was refused must set neither.
-    fn route_differences(&self, _identity: &RouteIdentity) -> Option<RouteDifferences> {
-        None
+    /// [`Self::bind`], with the comparison of the credentials that `identity` claims and the addresses that it states with
+    /// the host's, for the answer to its `route.open`. `None` means that the host compares nothing for the route's harness.
+    /// A handler compares behind an accepted bind alone: the first claim for a provider that the host holds no credential
+    /// for is remembered, and so is the first address under the host's own claim or under that one, and a route that was
+    /// refused must set neither. It compares once, since another route can set one between two comparisons.
+    fn bind_compared(
+        &self,
+        route: RouteHandle,
+        target: RouteTarget,
+        identity: RouteIdentity,
+    ) -> impl Future<Output = (BindOutcome, Option<RouteDifferences>)> + Send {
+        async move { (self.bind(route, target, identity).await, None) }
     }
 
     /// The question for the `harness_unavailable` subreason with which this host refuses every model call of the route's
