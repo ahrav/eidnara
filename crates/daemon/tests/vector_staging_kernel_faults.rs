@@ -2,7 +2,7 @@
 //!
 //! Two mechanisms run:
 //! - A file-size limit (`RLIMIT_FSIZE`) in a re-executed child with `SIGXFSZ` ignored. The write that crosses the limit returns a short count and the next one `EFBIG`, so the copy loop's short-write handling and the write-failure path run on real syscall results. This runs everywhere.
-//! - A size- and inode-limited `tmpfs` mounted in an unprivileged user and mount namespace. Data and inode exhaustion return a real `ENOSPC` from `write`, `openat`, or `mkdirat`. The test is ignored because it needs `unshare -Urm`; CI runs it in its own step.
+//! - A size- and inode-limited `tmpfs` mounted in an unprivileged user and mount namespace. Data and inode exhaustion return a real `ENOSPC` from `write`, `openat`, or `mkdirat`. The test is ignored because it needs `unshare -Urm`; CI runs it in its own step. The mount test of the run-directory sweep runs in the same kind of namespace and cuts no staging.
 //!
 //! Neither mechanism exercises a failed `fsync`, write-back error, quota (`EDQUOT`), or power loss: `tmpfs` syncs nothing, and the development host's kernel is built without `CONFIG_TMPFS_QUOTA`. Those cells stay unmet here.
 
@@ -429,23 +429,31 @@ fn run_space_cells() {
     assert!(trace.contains(&after_write(ROWS_FILE)), "{trace:?}");
 }
 
-const SPACE_CHILD: &str = "EIDNARA_KERNEL_SPACE_CHILD";
+/// Set in the environment of a test that runs again in a namespace of its own.
+const NAMESPACE_CHILD: &str = "EIDNARA_KERNEL_NAMESPACE_CHILD";
 
 /// Each exhaustion cell consumes free data blocks or inodes of a `tmpfs` just before one staging step, so that step's `write`, `openat`, or `mkdirat` gets the kernel's `ENOSPC`. The `tmpfs` is larger than the store's lifecycle reserve, so the store's own free-space check passes before the cell consumes the space.
 #[test]
 #[ignore = "needs an unprivileged user and mount namespace (`unshare -Urm`)"]
 fn kernel_storage_exhaustion_at_every_staged_write_reports_insufficient_storage_and_recovers() {
-    if std::env::var_os(SPACE_CHILD).is_some() {
+    if std::env::var_os(NAMESPACE_CHILD).is_some() {
         run_space_cells();
         return;
     }
+    run_again_in_a_namespace(
+        "kernel_storage_exhaustion_at_every_staged_write_reports_insufficient_storage_and_recovers",
+    );
+}
+
+/// Runs the ignored test `name` of this binary again as root of a user and mount namespace of its own, with [`NAMESPACE_CHILD`] set and `TMPDIR` in a fresh `tmpfs`, and asserts that it ran and passed.
+fn run_again_in_a_namespace(name: &str) {
     let mount = tempfile::tempdir().unwrap();
     let exe = std::env::current_exe().unwrap();
-    // The store refuses ancestors it does not own, and every host directory belongs to an unmapped root inside the namespace, so the child runs chrooted into the `tmpfs` with the host's system directories and the test binary's directory bound in.
+    // The stores refuse ancestors they do not own, and every host directory belongs to an unmapped root inside the namespace, so the child runs chrooted into the `tmpfs` with the host's system directories and the test binary's directory bound in.
     let script = r#"
         root=$0; exe_dir=$1; exe_name=$2; shift 2
         mount -t tmpfs -o size=320m,nr_inodes=4096,mode=0700 eidnara-faults "$root" || exit 101
-        for dir in /usr /lib /lib64 /bin /sbin /etc /dev; do
+        for dir in /usr /lib /lib64 /bin /sbin /etc /dev /proc; do
             if [ -L "$dir" ]; then ln -s "$(readlink "$dir")" "$root$dir"
             elif [ -d "$dir" ]; then mkdir -p "$root$dir" && mount --rbind "$dir" "$root$dir" || exit 102
             fi
@@ -463,11 +471,11 @@ fn kernel_storage_exhaustion_at_every_staged_write_reports_insufficient_storage_
             exe.parent().unwrap().to_str().unwrap(),
             exe.file_name().unwrap().to_str().unwrap(),
             "--exact",
-            "kernel_storage_exhaustion_at_every_staged_write_reports_insufficient_storage_and_recovers",
+            name,
             "--ignored",
             "--nocapture",
         ])
-        .env(SPACE_CHILD, "1")
+        .env(NAMESPACE_CHILD, "1")
         .output()
         .unwrap();
     assert!(
@@ -480,6 +488,91 @@ fn kernel_storage_exhaustion_at_every_staged_write_reports_insufficient_storage_
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         stdout.contains("1 passed"),
-        "the child ran the exhaustion cells: {stdout}"
+        "the child ran the test: {stdout}"
     );
+}
+
+/// What a start's sweep leaves of a dead run's directory with a mount one level below it.
+#[derive(Debug, PartialEq, Eq)]
+struct SweptAroundAMount {
+    row: &'static str,
+    answer: Result<usize, std::io::ErrorKind>,
+    file_below_the_mount: bool,
+    own_file: bool,
+    mount_point: bool,
+}
+
+/// Sweeps a run directory of a dead owner that holds a file and a mount point. The mount is a `tmpfs`, or a bind of a directory beside the state root, whose device is the run directory's own.
+fn sweep_around_a_mount(row: &'static str, bind: bool) -> SweptAroundAMount {
+    use std::os::unix::fs::MetadataExt;
+
+    use host_runtime::model_execution::subprocess::group_registry::{
+        StateRoot, sweep_orphaned_run_dirs,
+    };
+
+    let data = tempfile::tempdir().unwrap();
+    let state = StateRoot::resolve(Some(data.path())).unwrap();
+    let orphan = state
+        .run_root()
+        .unwrap()
+        .join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
+    let own = orphan.join("prompt.txt");
+    let point = orphan.join("mounted");
+    fs::create_dir_all(&point).unwrap();
+    fs::write(&own, b"a dead run's").unwrap();
+    let source = data.path().join("source");
+    fs::create_dir(&source).unwrap();
+    let mut mount = std::process::Command::new("mount");
+    if bind {
+        mount.arg("--bind").arg(&source);
+    } else {
+        mount.args(["-t", "tmpfs", "eidnara-below"]);
+    }
+    assert!(mount.arg(&point).status().unwrap().success(), "{row}");
+    let device = |path: &Path| fs::metadata(path).unwrap().dev();
+    assert_eq!(device(&point) == device(&orphan), bind, "{row}");
+    let below = point.join("kept.txt");
+    fs::write(&below, b"another's").unwrap();
+
+    let answer = sweep_orphaned_run_dirs(&state).map_err(|error| error.kind());
+    SweptAroundAMount {
+        row,
+        answer,
+        file_below_the_mount: below.exists(),
+        own_file: own.exists(),
+        mount_point: point.exists(),
+    }
+}
+
+/// A mount below a dead run's directory holds what no host of this product wrote. The start's sweep removes the run's own file, keeps the mount with everything below it, and answers the kernel's error for a mount point. The bind mount has its parent's device, so a walk that compares devices alone empties it.
+#[test]
+#[ignore = "needs an unprivileged user and mount namespace (`unshare -Urm`)"]
+fn a_mount_below_an_orphaned_run_directory_keeps_its_files() {
+    if std::env::var_os(NAMESPACE_CHILD).is_none() {
+        run_again_in_a_namespace("a_mount_below_an_orphaned_run_directory_keeps_its_files");
+        return;
+    }
+    let swept = [("a tmpfs", false), ("a bind of the same file system", true)]
+        .map(|(row, bind)| sweep_around_a_mount(row, bind));
+    let gone: Vec<String> = swept
+        .iter()
+        .filter(|row| !row.file_below_the_mount)
+        .map(|row| {
+            format!(
+                "{}: the file below the mount is gone, and the sweep answered {:?}",
+                row.row, row.answer
+            )
+        })
+        .collect();
+    assert!(gone.is_empty(), "{}", gone.join("\n"));
+    for row in swept {
+        let kept = SweptAroundAMount {
+            row: row.row,
+            answer: Err(std::io::ErrorKind::ResourceBusy),
+            file_below_the_mount: true,
+            own_file: false,
+            mount_point: true,
+        };
+        assert_eq!(row, kept);
+    }
 }
