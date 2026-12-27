@@ -15839,7 +15839,7 @@ fn window_refusal(request: &TransformRequest, error: transform::TransformError) 
         transform::TransformError::InvalidWindow(message) => invalid_params_error(message),
         // A store error from the handler's resolution in `start_transform_pass`.
         other => PreparedOutcome::Error {
-            code: "transform_failed".to_string(),
+            code: other.code().to_string(),
             message: other.to_string(),
         },
     }
@@ -34124,7 +34124,7 @@ mod tests {
             .expect("the count")
     }
 
-    /// Gives the stored frozen set of `ses` one more unit, under `key`, as another build can write one.
+    /// Gives the stored frozen set of `ses` one more unit under `key`.
     async fn with_foreign_unit(handler: &Handler, store: &MemoryStore, key: &str) {
         let served = call_transform(handler, vec![ck("m1", 1, "turn 1")]).await;
         assert_eq!(served["status"], "ok", "{served}");

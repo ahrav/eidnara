@@ -123,7 +123,7 @@ fn stored_rows(store: &MemoryStore) -> Vec<(String, Vec<String>)> {
         .unwrap()
 }
 
-/// A handler whose store holds the session as `road` needs it, with a side-channel item that is due, and the request.
+/// A handler whose store holds the session as `road` needs it, and the request that takes the road.
 fn on(road: &Road, foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
     let (handler, store, dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
@@ -204,7 +204,7 @@ async fn is_refused(road: Road) {
     let (handler, store, _dir, body) = on(&road, true);
     owe_a_side_channel_item(&store);
     refuses(&handler, &store, body).await;
-    // Another road of the same session: the anchor that this window lacks is not asked for.
+    // Another road of the same session: no segment survives in this window.
     let before = stored_rows(&store);
     let elsewhere = request(turns(&["m8", "m9"]));
     let (code, _) = error_frame(call_transform_outcome(&handler, elsewhere).await);
@@ -218,16 +218,12 @@ async fn is_taken(road: Road) {
     owe_a_side_channel_item(&store);
     call_transform_request(&handler, body).await;
     assert!((road.taken)(&store), "{:?}", load(&store));
-    let untried: i64 = store
-        .with_conn_for_test(|conn| {
-            conn.query_row(
-                "SELECT COUNT(*) FROM history_summarizer_side_channel_outbox WHERE attempt_count = 0",
-                [],
-                |row| row.get(0),
-            )
-        })
-        .unwrap();
-    assert_eq!(untried, 0, "the pass drains the session's side channels");
+    let drained = store.due_side_channel_markers();
+    assert_eq!(
+        drained.len(),
+        1,
+        "the pass drains the session's side channels"
+    );
     assert_eq!(unsupported_sessions(&handler.health().await), 0);
 }
 
@@ -256,6 +252,14 @@ fn last_recut(store: &MemoryStore) -> String {
 fn fold_sequences(store: &MemoryStore) -> Vec<i64> {
     let folds = store.load_history_segments("ses").unwrap();
     folds.iter().map(|fold| fold.sequence).collect()
+}
+
+fn changing_authority() -> Road {
+    Road {
+        native: true,
+        meta: json!({ "eidnara_folds": true }),
+        ..Road::default()
+    }
 }
 
 roads! {
@@ -289,12 +293,10 @@ roads! {
         ..Road::default()
     };
     a_change_of_fold_authority: Road {
-        native: true,
-        meta: json!({ "eidnara_folds": true }),
         taken: |store| {
             last_recut(store).starts_with("fold authority reset") && fold_sequences(store).is_empty()
         },
-        ..Road::default()
+        ..changing_authority()
     };
     a_window_with_no_surviving_segment: Road {
         messages: turns(&["m2", "m3"]),
@@ -338,7 +340,7 @@ roads! {
 fn descending(foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
     let road = Road {
         boundary: "",
-        folds: Vec::new(),
+        folds: vec![comp(1, 1, 1, "s1", "history of ses")],
         messages: vec![lineage_summary_user(), ck("m2", 2, "turn m2")],
         body: switched(),
         ..Road::default()
@@ -349,14 +351,13 @@ fn descending(foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, V
 fn plant_conversation(store: &MemoryStore, session: &str, foreign: bool, meta: Value) {
     let meta = merged(json!({ "eidnara_folds": true }), &meta);
     plant(store, session, foreign, "", &meta);
+    let history = comp(1, 1, 2, "p2", &format!("history of {session}"));
+    store.replace_history_segments(session, &[history]).unwrap();
 }
 
-const SES: &str = r#"[Text("ses")"#;
-
-fn cache_rows(store: &MemoryStore) -> Vec<String> {
-    let mut rows = stored_rows(store);
-    rows.retain(|(table, _)| table == "cache_state");
-    rows.remove(0).1
+fn histories(store: &MemoryStore) -> Vec<String> {
+    let folds = store.load_history_segments("ses").unwrap();
+    folds.into_iter().map(|fold| fold.content).collect()
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -377,49 +378,149 @@ fn plant_between(store: &MemoryStore, foreign: bool, body: &mut Value) {
     body["constituents"] = json!([["prior", "between", 1], ["between", "ses", 2]]);
 }
 
+/// A column of a stored row, a text in it, and what a build that this one does not know has there.
+type Damage = (&'static str, &'static str, &'static str);
+
+const FOREIGN_UNIT: Damage = ("core_state", r#""key":"m1""#, r#""key":"of-a-newer-build""#);
+const KEYLESS_UNIT: Damage = ("core_state", r#""key":"m1""#, r#""name":"m1""#);
+const POSITIONAL_UNIT: Damage = (
+    "core_state",
+    r#""frozen_units":["#,
+    r#""frozen_units":[["cav:x","terse_text_compression","p","lineage","1"],"#,
+);
+const NO_DAMAGE: Damage = ("core_state", r#""m1""#, r#""m1""#);
+const UNDECODABLE: Damage = ("core_state", r#""lineage""#, r#""of-a-newer-build""#);
+const UNDECODABLE_META: Damage = (
+    "meta",
+    r#""last_render_config":"cfg0""#,
+    r#""last_render_config":7"#,
+);
+const NO_JSON: Damage = ("core_state", r#""boundary_id":"#, r#""boundary_id""#);
+const NO_ORDINAL: Damage = (
+    "meta",
+    r#""newest_live_ordinal":3"#,
+    r#""newest_live_ordinal":0"#,
+);
+
+fn damage(store: &MemoryStore, session: &str, (column, known, foreign): Damage) {
+    let changed = store
+        .with_fenced_conn_for_test(|tx| {
+            tx.execute(
+                &format!(
+                    "UPDATE cache_state SET {column} = replace({column}, ?1, ?2)
+                      WHERE session_id = ?3 AND instr({column}, ?1)"
+                ),
+                [known, foreign, session],
+            )
+        })
+        .unwrap();
+    assert_eq!(changed, 1);
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_from_a_conversation_of_an_unknown_shape_is_left_for_a_build_that_knows_it() {
-    let known = (false, "lineage");
-    let undecodable = (false, "of-a-newer-build");
-    let foreign = (true, "lineage");
-    for ((prior_is_foreign, durability), between) in [
-        (foreign, None),
-        (foreign, Some(false)),
-        (undecodable, Some(false)),
-        (known, Some(true)),
-    ] {
-        let case = format!("prior: {prior_is_foreign} {durability}, between: {between:?}");
+    let cases: [&[(&str, Damage)]; 15] = [
+        &[("prior", FOREIGN_UNIT)],
+        &[("prior", KEYLESS_UNIT)],
+        &[("prior", POSITIONAL_UNIT)],
+        &[("prior", UNDECODABLE)],
+        &[("prior", UNDECODABLE_META)],
+        &[("prior", FOREIGN_UNIT), ("between", NO_DAMAGE)],
+        &[("prior", UNDECODABLE), ("between", NO_DAMAGE)],
+        &[("prior", UNDECODABLE_META), ("between", NO_DAMAGE)],
+        &[("prior", NO_DAMAGE), ("between", FOREIGN_UNIT)],
+        &[("prior", NO_DAMAGE), ("between", KEYLESS_UNIT)],
+        &[("prior", NO_DAMAGE), ("between", UNDECODABLE_META)],
+        &[("prior", NO_JSON)],
+        &[("prior", NO_JSON), ("between", NO_DAMAGE)],
+        &[("prior", UNDECODABLE_META), ("between", FOREIGN_UNIT)],
+        &[("prior", UNDECODABLE_META), ("between", NO_ORDINAL)],
+    ];
+    for damages in cases {
+        let case = format!("{damages:?}");
+        let two_edges = damages.len() == 2;
         let (handler, store, _dir, mut body) = descending(false);
-        plant_conversation(&store, "prior", prior_is_foreign, json!({}));
-        rewrite_core(&store, "prior", r#""lineage""#, &format!("{durability:?}"));
-        if let Some(between_is_foreign) = between {
-            plant_between(&store, between_is_foreign, &mut body);
+        plant_conversation(&store, "prior", false, json!({}));
+        if two_edges {
+            plant_between(&store, false, &mut body);
         }
-        let conversations = || {
-            let rows = cache_rows(&store);
-            rows.into_iter()
-                .filter(|row| !row.starts_with(SES))
-                .collect::<Vec<_>>()
+        for (session, done) in damages {
+            damage(&store, session, *done);
+        }
+        let others = || {
+            let mut rows = stored_rows(&store);
+            for (_, rows) in &mut rows {
+                rows.retain(|row| {
+                    !row.starts_with(r#"[Text("ses"), Integer("#) || row.contains("history of")
+                });
+            }
+            rows
         };
-        let before = conversations();
+        let before = others();
         let core = load(&store).core;
+        let submitted = body["messages"].as_array().unwrap().clone();
+        let submitted: Vec<_> = submitted.iter().map(|message| &message["ck"]).collect();
         for pass in 1..=2 {
             let answer = call_transform_request(&handler, body.clone()).await;
             assert_eq!(answer["action"], "PASSTHROUGH", "{case}: {answer}");
+            assert_eq!(answer["messages"], json!(submitted), "{case}");
             assert!(
                 answer.get("lineage_switch_consumed_id").is_none(),
                 "{case}: {answer}"
             );
-            assert_eq!(conversations(), before, "{case}");
+            assert_eq!(others(), before, "{case}");
             let ses = load(&store);
             assert_eq!(ses.core, core, "{case}");
             assert_eq!(
                 ses.meta.lineage_descent_counters.pending_build_skew, pass,
                 "{case}"
             );
-            assert!(!ses.meta.descent_completed, "{case}");
         }
         assert_eq!(unsupported_sessions(&handler.health().await), 0, "{case}");
+
+        for (session, (column, known, foreign)) in damages {
+            damage(&store, session, (column, foreign, known));
+        }
+        let answer = call_transform_request(&handler, body).await;
+        assert_eq!(
+            answer["lineage_switch_consumed_id"], 101,
+            "{case}: {answer}"
+        );
+        let source = if two_edges { "between" } else { "prior" };
+        assert_eq!(
+            histories(&store)[0],
+            format!("history of {source}"),
+            "{case}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_is_left_pending_on_a_row_whose_text_is_no_utf_8() {
+    for change in [
+        "core_state = replace(core_state, 'stored m1', CAST(x'ff' AS TEXT))",
+        "meta = replace(meta, 'cfg0', CAST(x'ff' AS TEXT))",
+    ] {
+        for two_edges in [false, true] {
+            let (handler, store, _dir, mut body) = descending(false);
+            plant_conversation(&store, "prior", false, json!({}));
+            if two_edges {
+                plant_between(&store, false, &mut body);
+            }
+            let sql = format!("UPDATE cache_state SET {change} WHERE session_id = 'prior'");
+            store
+                .with_fenced_conn_for_test(|tx| tx.execute(&sql, []))
+                .unwrap();
+            let answer = call_transform_request(&handler, body).await;
+            assert_eq!(answer["action"], "PASSTHROUGH", "{change}: {answer}");
+            let version = store
+                .with_conn_for_test(|conn| {
+                    let sql = "SELECT row_version FROM cache_state WHERE session_id = 'prior'";
+                    conn.query_row(sql, [], |row| row.get::<_, i64>(0))
+                })
+                .unwrap();
+            assert_eq!(version, 1, "{change}: nothing fences it");
+        }
     }
 }
 
@@ -446,6 +547,7 @@ async fn a_descent_from_conversations_of_a_known_shape_goes_on() {
             descended.lineage_descent_source_key.as_deref(),
             Some(source)
         );
+        assert_eq!(histories(&store)[0], format!("history of {source}"));
         let fenced = store.load("prior").unwrap().meta;
         assert_eq!(fenced.revert_epoch, 1, "the descent fences it");
     }
@@ -459,17 +561,22 @@ async fn a_switch_that_takes_nothing_from_a_conversation_of_an_unknown_shape_is_
     };
     let (handler, store, _dir, body) = on(&road, false);
     plant_conversation(&store, "prior", true, json!({}));
-    let before = store.load("prior").unwrap();
+    let row_of_prior = || {
+        let mut rows = stored_rows(&store);
+        rows.retain(|(table, _)| table == "cache_state");
+        let start = r#"[Text("prior")"#;
+        rows.remove(0)
+            .1
+            .into_iter()
+            .find(|row| row.starts_with(start))
+    };
+    let before = row_of_prior();
     let answer = call_transform_request(&handler, body).await;
     assert_eq!(
         answer["lineage_descent_disposition"], "already_bootstrapped",
         "{answer}"
     );
-    let after = store.load("prior").unwrap();
-    assert_eq!(
-        (after.row_version, after.core),
-        (before.row_version, before.core)
-    );
+    assert_eq!(row_of_prior(), before);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -495,41 +602,107 @@ async fn a_descent_whose_fold_is_owed_is_refused_once_the_session_has_an_unknown
     refuses(&handler, &store, body).await;
 }
 
-/// Rewrites the text of a stored core, for what no value of this build's types can hold.
-fn rewrite_core(store: &MemoryStore, session: &str, from: &str, to: &str) {
-    let changed = store
+#[tokio::test(flavor = "current_thread")]
+async fn a_unit_that_is_told_by_no_known_key_is_of_an_unknown_shape() {
+    let units = r#""frozen_units":["#;
+    let queued = r#""pending_changes":[{"key":"of-a-newer-build","kind":"k","frozen_payload":"p","durability_class":"lineage"}],"frozen_units":["#;
+    let initialized = r#""initialized":true"#;
+    let renamed: Damage = ("core_state", r#""frozen_units":"#, r#""units":"#);
+    let of_no_fold = json!({ "eidnara_folds": true, "initialized": false });
+    let cases: [(Option<&Value>, &[Damage]); 11] = [
+        (None, &[FOREIGN_UNIT]),
+        (None, &[KEYLESS_UNIT]),
+        (None, &[POSITIONAL_UNIT]),
+        (None, &[("core_state", r#""key":"m1""#, r#""key":1"#)]),
+        (None, &[("core_state", units, r#""frozen_units":["m0","#)]),
+        (None, &[("core_state", units, queued)]),
+        (None, &[renamed]),
+        (Some(&of_no_fold), &[renamed]),
+        (None, &[("meta", initialized, r#""once":true"#)]),
+        (None, &[("meta", initialized, r#""initialized":1"#)]),
+        (
+            None,
+            &[(
+                "meta",
+                initialized,
+                r#""initialized":true,"bootstrap_seed_fold_pending":1"#,
+            )],
+        ),
+    ];
+    for (meta, damages) in cases {
+        let mut road = changing_authority();
+        road.meta = meta.unwrap_or(&road.meta).clone();
+        let (handler, store, _dir, body) = on(&road, false);
+        for done in damages {
+            damage(&store, "ses", *done);
+        }
+        owe_a_side_channel_item(&store);
+        refuses(&handler, &store, body).await;
+    }
+    let road = Road {
+        meta: of_no_fold,
+        ..changing_authority()
+    };
+    let (handler, store, _dir, body) = on(&road, false);
+    let positional = r#"[1,"m1#0",[["m0","k","p","lineage",""],["of-a-newer-build","k","p","lineage",""]],[],false]"#;
+    store
         .with_fenced_conn_for_test(|tx| {
-            tx.execute(
-                "UPDATE cache_state SET core_state = replace(core_state, ?1, ?2)
-                  WHERE session_id = ?3 AND instr(core_state, ?1)",
-                [from, to, session],
-            )
+            tx.execute("UPDATE cache_state SET core_state = ?1", [positional])
         })
         .unwrap();
-    assert_eq!(changed, 1);
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn a_unit_whose_key_has_another_name_is_of_an_unknown_shape() {
-    let (handler, store, _dir, body) = on(&Road::default(), false);
-    rewrite_core(&store, "ses", r#""key":"m0""#, r#""name":"m0""#);
     refuses(&handler, &store, body).await;
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn the_refusal_comes_ahead_of_the_answers_that_ask_for_another_request() {
+    let gone = json!({ "boundary": { "mid": "m1", "sequence": 99 } });
+    let of_a_subagent = merged(switched(), &json!({ "is_subagent": true }));
+    let malformed = merged(switched(), &json!({ "descent_edge_id": 0 }));
+    for (body, action) in [
+        (gone, "BOUNDARY_UNKNOWN"),
+        (of_a_subagent, "PASSTHROUGH"),
+        (malformed, "PASSTHROUGH"),
+    ] {
+        let road = Road {
+            body,
+            ..Road::default()
+        };
+        let (handler, _store, _dir, body) = on(&road, false);
+        let answer = call_transform_request(&handler, body).await;
+        assert_eq!(answer["action"], action, "{answer}");
+        let (handler, store, _dir, body) = on(&road, true);
+        refuses(&handler, &store, body).await;
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn each_refused_session_counts_once() {
+    let (handler, store, dir, body) = on(&Road::default(), true);
+    let project = dir.path().join("project");
+    handler.bind_route(test_route(8), binding(project.to_str().unwrap(), "child"));
+    plant(&store, "child", true, "", &json!({ "initialized": false }));
+    let of_child = merged(
+        body.clone(),
+        &json!({ "session_id": "child", "is_subagent": true }),
+    );
+    for (channel, body, count) in [(7, &body, 1), (8, &of_child, 2), (7, &body, 2)] {
+        let outcome = handler
+            .handle_transform_applied_for_test(test_route(channel), body.clone())
+            .await;
+        assert_eq!(error_frame(outcome).0, "session_state_unsupported");
+        assert_eq!(unsupported_sessions(&handler.health().await), count);
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn a_core_that_this_build_cannot_decode_is_not_reset() {
-    let authority = Road {
-        native: true,
-        meta: json!({ "eidnara_folds": true }),
-        ..Road::default()
-    };
     let window = Road {
         messages: turns(&["m2", "m3"]),
         ..Road::default()
     };
-    for road in [authority, window] {
+    for road in [changing_authority(), window] {
         let (handler, store, _dir, body) = on(&road, false);
-        rewrite_core(&store, "ses", r#""lineage""#, r#""of-a-newer-build""#);
+        damage(&store, "ses", UNDECODABLE);
         let before = stored_rows(&store);
         let (code, message) = error_frame(call_transform_outcome(&handler, body).await);
         assert_eq!(code, "transform_failed", "{message}");

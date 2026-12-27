@@ -630,7 +630,7 @@ fn lineage_copy_links_source_scans_without_rescanning_and_survives_source_deleti
             compaction_observed: true,
             anchor: Some(&anchor),
             now_ms: 2,
-            knows_shape: &|_, _| true,
+            knows_shape: &|_| true,
         })
         .unwrap();
     assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);

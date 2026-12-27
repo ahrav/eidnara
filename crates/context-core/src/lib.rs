@@ -74,9 +74,9 @@ pub enum PassPlan {
 
 /// Selects one pass without rendering or mutating state.
 ///
-/// Check order defines precedence. Bootstrap and recognized migration shapes
-/// precede unknown-shape rejection. Hard triggers precede reconciliation, which
-/// precedes soft deltas. This function does not panic or perform I/O.
+/// Check order defines precedence. The caller's shape decides first, and the caller has judged a
+/// set with a unit that it does not know as [`PersistedShape::Unknown`]. Hard triggers precede
+/// reconciliation, which precedes soft deltas. This function does not panic or perform I/O.
 pub fn classify(input: &ClassifierInput) -> PassPlan {
     match input.shape {
         PersistedShape::Fresh => return PassPlan::Hard,
