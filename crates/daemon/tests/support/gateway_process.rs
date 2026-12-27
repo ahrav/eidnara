@@ -1,5 +1,5 @@
-//! An `eidnara-host gateway` process under a data root, driven by lines on its standard input, and the request
-//! lines the gateway tests send it.
+//! An `eidnara-host gateway` process under a data root, driven by lines on its standard input, the request lines the
+//! gateway tests send it, and a run of the host's erase command.
 
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
@@ -221,6 +221,26 @@ pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
         .env_clear()
         .env("XDG_DATA_HOME", data_root);
     command
+}
+
+/// `eidnara-host workspace erase-record` with `args` under `data_root`, in an environment that holds nothing else.
+pub fn erase_command(data_root: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(BIN);
+    command
+        .args(["workspace", "erase-record"])
+        .args(args)
+        .env_clear()
+        .env("XDG_DATA_HOME", data_root);
+    command
+}
+
+/// Runs `command` to its end with no input: its status, standard output and standard error.
+pub fn ended(mut command: Command) -> (i32, String, String) {
+    let output = command.stdin(Stdio::null()).output();
+    let output = output.expect("eidnara-host runs");
+    let text = |bytes| String::from_utf8(bytes).expect("UTF-8 output");
+    let status = output.status.code().expect("an exit by itself");
+    (status, text(output.stdout), text(output.stderr))
 }
 
 /// A put of `summary` under `name` in `workspace`, as the memory tool writes one.

@@ -1,7 +1,8 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, answers Find and Read over the workspace's memory, and seeds test
-//! memory through the daemon's commit. [`serve`] frames the three as a process does, one line in and one line out;
-//! [`serve_arrivals`] does the same over the lines an [`Ingress`] reads ahead, and sheds a line its client gave up.
+//! memory and erases one memory for an operator through the daemon's commit. [`serve`] frames the three as a process
+//! does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads ahead, and
+//! sheds a line its client gave up.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own.
@@ -147,6 +148,7 @@
     clippy::disallowed_methods
 )]
 
+mod erase;
 mod find;
 mod identity;
 mod read;
@@ -166,6 +168,7 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
+pub use erase::RecordErase;
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]

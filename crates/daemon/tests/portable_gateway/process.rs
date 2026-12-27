@@ -999,6 +999,16 @@ fn only_a_serving_gateway_starts_the_program_twice() {
         &["probe"],
         &["stop"],
         &["search", "status"],
+        &[
+            "workspace",
+            "erase-record",
+            "--workspace",
+            "w",
+            "--key",
+            "k",
+            "--operator",
+            "o",
+        ],
         &["install-search-admission", "absent", "absent"],
         &["aws-credential-helper"],
         &["gateway", "--help"],
@@ -1171,6 +1181,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         "build-profile",
         "install-search-admission",
         "search",
+        "workspace",
         "--version",
         "--help",
     ] {
@@ -1191,6 +1202,10 @@ fn help_exits_0_with_the_usage_in_lines() {
         (
             &["search", "--help"],
             "search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>",
+        ),
+        (
+            &["workspace", "--help"],
+            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");
