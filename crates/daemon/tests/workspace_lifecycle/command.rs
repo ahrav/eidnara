@@ -362,7 +362,7 @@ fn marked<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
 }
 
 /// A wrong argument is a usage error: status 2, no line on standard output, and the reason with the usage behind it on
-/// standard error. The bounds themselves pass, and the run then ends for want of a daemon.
+/// standard error. A value at its bound passes, and the run then ends for want of a daemon or of the directory.
 #[test]
 fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
     let root = tempfile::tempdir().expect("a data root");
@@ -413,14 +413,22 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
     }
-    for (name, value) in [
-        ("--operator", "o".repeat(512)),
-        ("--workspace", "w".repeat(256)),
+    // Each at its bound passes the parser, and the run ends where it would with any other value: a directory of one
+    // name that long resolves to none, and no daemon runs.
+    let unreachable = "daemon_unreachable";
+    for (name, value, word) in [
+        ("--operator", "o".repeat(512), unreachable),
+        ("--workspace", "w".repeat(256), unreachable),
+        (
+            "--directory",
+            format!("/{}", "d".repeat(4095)),
+            "directory_unresolved",
+        ),
     ] {
         let (status, _, stderr) = run(&marked(name, &value));
         let refused =
-            "eidnara-host workspace: erase refused with daemon_unreachable; nothing was written\n";
-        assert_eq!((status, stderr.as_str()), (1, refused), "{name}");
+            format!("eidnara-host workspace: erase refused with {word}; nothing was written\n");
+        assert_eq!((status, stderr), (1, refused), "{name}");
     }
 }
 
@@ -524,6 +532,24 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         open.display().to_string().replace('\n', "?")
     );
     check(erase_command(&open, &args), &nothing(&insecure));
+    // What lies beneath an accepted root is the daemon's to judge. A runtime directory that others can read is a fault
+    // there, which the look at the root's namespace reports; the command goes on and finds no daemon.
+    let lower = tempfile::tempdir().unwrap();
+    let lower = std::fs::canonicalize(lower.path()).unwrap();
+    let runtime = host_runtime::runtime_dir_path(Some(&lower)).unwrap();
+    std::fs::create_dir_all(&runtime).unwrap();
+    for (directory, mode) in [(runtime.parent().unwrap(), 0o700), (&*runtime, 0o755)] {
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    let fault = host_runtime::NamespaceAnchor::capture(Some(&lower)).err();
+    assert!(
+        matches!(&fault, Some(host_runtime::InstanceError::Insecure { path, .. }) if *path == runtime),
+        "{fault:?}"
+    );
+    check(
+        erase_command(&lower, &args),
+        &nothing("erase refused with daemon_unreachable"),
+    );
 
     let host = Scripted {
         answer: Arc::new(Mutex::new(Ok(Value::Null))),
@@ -561,6 +587,15 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         Ok(json!({"state": {"kind": "invalid", "reason": "not_found"}, member: value}))
     };
     let withheld = "unrecognized_answer: reason_withheld";
+    // One run against the scripted host: its line, its one request, and its one route with the harness `cli`.
+    let answered = |args: &[&str], answer, line: &str| {
+        *host.answer.lock().unwrap() = answer;
+        host.requests.lock().unwrap().clear();
+        host.routes.lock().unwrap().clear();
+        check(erase_command(&root, args), line);
+        assert_eq!(host.requests.lock().unwrap().len(), 1);
+        assert_eq!(*host.routes.lock().unwrap(), ["cli"]);
+    };
     for (answer, line) in [
         (
             state("invalid", "not_found"),
@@ -578,10 +613,13 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         (state("unavailable", "Zebrine: zebrine-key"), unknown("unavailable: reason_withheld")),
         (state("invalid", "internal"), unknown("invalid: internal")),
         (state("invalid", "zebrine-key"), nothing("erase rejected (invalid: reason_withheld)")),
+        (state("invalid", "zebrine-workspace"), nothing("erase rejected (invalid: reason_withheld)")),
         (rejected("receipt", json!({"commit_seq": 7})), unknown("invalid: not_found")),
         (rejected("erase", done()), unknown("invalid: not_found")),
         (Err("handler_failed"), unknown("host.handler_failed: reason_withheld")),
         (state("stale", "lag"), unknown(withheld)),
+        (with("/state", json!({"kind": "unavailable", "reason": "store_busy"})), unknown("unavailable: store_busy")),
+        (with("/state", json!({"kind": "stale"})), unknown(withheld)),
         (with("/receipt", Value::Null), unknown(withheld)),
         (with("/receipt/replayed", Value::Null), unknown(withheld)),
         (with("/known_as_of", json!(8)), unknown(withheld)),
@@ -594,12 +632,29 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         (applied(json!({"state": "begun", "joined": []})), unknown(withheld)),
     ] {
         println!("{answer:?}");
-        *host.answer.lock().unwrap() = answer;
-        host.requests.lock().unwrap().clear();
-        host.routes.lock().unwrap().clear();
-        check(erase_command(&root, &args), &line);
-        assert_eq!(host.requests.lock().unwrap().len(), 1);
-        assert_eq!(*host.routes.lock().unwrap(), ["cli"]);
+        answered(&args, answer, &line);
+    }
+
+    // A reason or a failed call's code that is spelled as the operator's id is withheld, as one spelled as the key or
+    // the workspace is. Each operator here is a word, which the one of the other runs is not.
+    for (operator, answer, line) in [
+        (
+            "host.zebrine_busy",
+            state("unavailable", "host.zebrine_busy"),
+            unknown("unavailable: reason_withheld"),
+        ),
+        (
+            "host.zebrine_busy",
+            Err("zebrine_busy"),
+            unknown("reason_withheld: reason_withheld"),
+        ),
+        (
+            "host.server_busy",
+            Err("server_busy"),
+            nothing("erase refused with reason_withheld"),
+        ),
+    ] {
+        answered(&marked("--operator", operator), answer, &line);
     }
 
     let later = json!({"state": "pending", "cause": "a_later_cause", "joined": ["one"], "more": 1});
@@ -616,7 +671,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
-    // The last run of the table, and the two applied ones.
+    // The last run ahead of the applied ones, and those two.
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
     assert_eq!(requests.len(), 3);
     let mut request = requests.remove(2);

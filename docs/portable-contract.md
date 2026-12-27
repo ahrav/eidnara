@@ -1248,13 +1248,14 @@ Release 1 pins one build of this product. That build's gateway serves:
   `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
   the same operation key makes no further commit of the request and checks again.
 
-  Neither answer certifies that the text is absent from every file. The erase does not reach copies in Kernel pages
-  freed by earlier builds, stored histories or prompts of sessions that were shown the record, cited source messages,
-  staged review facts, review proposals that wrote no revision of the record, or host copies such as backups. The
-  store keeps object ids, source kind, source id, decision kind and links, and each commit's operation key,
-  `request_digest`, `actor` and `cause`. A party that holds the store's file or the daemon's key can confirm a guess
-  of an erased text by that digest, where the writer made it over the text, or by a write repeated under the operation
-  key; the id of a captured memory is a digest too, over the text it was taken from among other members.
+  Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
+  freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
+  histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
+  proposals that wrote no revision of the record, or host copies such as backups. The store keeps object ids, source
+  kind, source id, decision kind and links, and each commit's operation key, `request_digest`, `actor` and `cause`. A
+  party that holds the store's file or the daemon's key can confirm a guess of an erased text by that digest, where
+  the writer made it over the text, or by a write repeated under the operation key; the id of a captured memory is a
+  digest too, over the text it was taken from among other members.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
