@@ -1459,6 +1459,83 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         });
     }
 
+    test("an answer says that the same line is under way while its commit has no answer yet", async () => {
+        const h = harness();
+        const line = args("mark_stale", "mem_verified");
+        const give = (input: MemoryMarkArgs, readListed?: () => Promise<undefined>) =>
+            runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(`${SESSION}-under-way`, input),
+                repeats: true,
+                actor: "user:test",
+                args: input,
+                readListed,
+            });
+        const call = h.transport.call.bind(h.transport);
+        const sent = Promise.withResolvers<void>();
+        const answers = Promise.withResolvers<void>();
+        h.transport.call = async (request) => {
+            if ((request.body as { preview?: boolean }).preview) return call(request);
+            sent.resolve();
+            await answers.promise;
+            return call(request);
+        };
+        let other: ReturnType<typeof give> | undefined;
+        // The first line is judged, and then the same one is confirmed elsewhere in the session and sent.
+        const asked = await give(line, async () => {
+            other = give({ ...line, confirmed: true });
+            await sent.promise;
+            return undefined;
+        });
+        expect(asked).toMatchObject({ kind: "needs_confirmation", open: "sent" });
+        answers.resolve();
+        expect(await other).toMatchObject({ kind: "applied", replayed: false });
+        // With its verdict the send is under way no more.
+        h.transport.call = call;
+        expect(await give(line)).toMatchObject({ kind: "unchanged" });
+
+        // A commit that is refused for certain leaves nothing open either.
+        const reject = args("explicit_reject", "mem_verified", true);
+        h.transport.call = async (request) => {
+            if (!(request.body as { preview?: boolean }).preview)
+                h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            return call(request);
+        };
+        const refused = await give(reject);
+        expect(refused).toMatchObject({ kind: "refused", step: "commit" });
+        expect(refused).not.toHaveProperty("open");
+        h.transport.call = call;
+        expect(await give({ ...reject, confirmed: false })).not.toHaveProperty("open");
+    });
+
+    test("a refusal that is certain keeps the lost send of the same line open", async () => {
+        const h = harness();
+        const line = args("mark_stale", "mem_verified");
+        const give = (input: MemoryMarkArgs, confirm?: () => Promise<boolean>) =>
+            runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(`${SESSION}-lost-beside`, input),
+                repeats: true,
+                actor: "user:test",
+                args: input,
+                confirm,
+            });
+        // The first line is judged. While its dialog is open, the same one is sent and lost, and then its own commit is refused.
+        const refused = await give(line, async () => {
+            const answersCome = lose(h, "answer");
+            expect(await give({ ...line, confirmed: true })).toMatchObject({ open: "sent" });
+            answersCome();
+            h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            return true;
+        });
+        expect(refused).toMatchObject({ kind: "refused", step: "commit", open: "sent" });
+        expect(await give({ ...line, confirmed: true })).toMatchObject({
+            kind: "applied",
+            replayed: true,
+        });
+        expect(h.kernel.receipts.size).toBe(1);
+    });
+
     test("the same line in another project of the session says nothing of the first", async () => {
         const h = harness();
         const { answersCome, land } = hold(h);

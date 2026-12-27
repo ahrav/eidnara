@@ -335,6 +335,8 @@ function relaxes(result: DispositionResult): boolean {
  */
 const unsettledCommits = new Map<string, string>();
 const MAX_UNSETTLED_COMMITS = 100;
+/** The key of each commit that is sent and has no answer yet, once for each send. It settles nothing, and only an answer that is given meanwhile reads it. */
+const commitsUnderWay: string[] = [];
 
 /** A session can change its project, and the same line in another one names another memory. */
 function unsettledKey({ client, operationId }: MemoryMarkInput): string {
@@ -362,12 +364,13 @@ function outcomeUnknown(state: MemoryState): boolean {
     return state.kind === "unavailable" && state.reason === "outcome_unknown";
 }
 
-/** `runMemoryMarkCommand` checks `unsettledCommits` after `judgeMark` returns because a commit for the same `unsettledKey(input)` can become unsettled during the wait. */
+/** `runMemoryMarkCommand` checks `unsettledCommits` and `commitsUnderWay` after `judgeMark` returns because a commit for the same `unsettledKey(input)` can begin or lose its answer during the wait. */
 export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const outcome = await judgeMark(input);
     const isDone = outcome.kind === "applied" || outcome.kind === "unchanged";
-    if (isDone || !unsettledCommits.has(unsettledKey(input))) return outcome;
-    return { open: "sent", ...outcome };
+    const key = unsettledKey(input);
+    const isOpen = unsettledCommits.has(key) || commitsUnderWay.includes(key);
+    return isDone || !isOpen ? outcome : { open: "sent", ...outcome };
 }
 
 async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
@@ -471,7 +474,11 @@ async function commitMark(
     visibilityChanged?: boolean,
 ): Promise<MemoryMarkOutcome> {
     if (input.isCancelled?.()) return refused("commit", { kind: "cancelled" }, earlier && "sent");
-    const committed = await input.client.commit(commit);
+    const key = unsettledKey(input);
+    commitsUnderWay.push(key);
+    const committed = await input.client.commit(commit).finally(() => {
+        commitsUnderWay.splice(commitsUnderWay.indexOf(key), 1);
+    });
     if (!isAvailable(committed)) {
         const lost = outcomeUnknown(committed.state);
         if (lost) keepUnsettled(input, commit.operationId);
