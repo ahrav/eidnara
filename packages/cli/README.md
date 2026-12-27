@@ -82,9 +82,9 @@ that is under way can still finish. Setup does not ask where the key is in that 
 already, and shows it; where `memory` or `memory.pasted_text` is there and is no
 object, which it names and leaves as it is; where the plugins refuse that file, as
 with a key that they do not know, or where it is above 1 MiB, and it says nothing
-of that at this point; where no block would be kept, as with memory or capture turned off; or
-without a terminal, which it says ahead of its first question. It leaves the key as
-it is then.
+of that at this point; or where no block would be kept, as with memory or capture turned
+off. It leaves the key as it is then. Without a terminal on its standard
+input setup does not run: it says so, asks nothing, writes nothing and ends with status 1.
 
 Setup takes the user configuration once, ahead of its first question, and stops
 there if it could not write the file back as it is, as with a property that stands
