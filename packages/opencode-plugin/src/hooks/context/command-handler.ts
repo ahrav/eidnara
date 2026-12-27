@@ -348,7 +348,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
 }
 
 /**
- * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the prompt as a user message, with the researcher's block, when it returns one, in a second, synthetic text part that the model receives and that the capture readers named at `sendUserPrompt` leave out of the user's text.
+ * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the prompt as a user message, with the researcher's block, when it returns one, in a second, synthetic text part that the model receives and that the capture readers named at `sendUserPrompt` leave out of the user's text. The researcher takes its time, and capture can have been off when the prompt was typed, so the message keeps that time.
  */
 async function executeAugmentation(
     deps: ReplyDeps & {
@@ -365,6 +365,7 @@ async function executeAugmentation(
     userPrompt: string,
     promptContext: NotificationParams,
 ): Promise<never> {
+    const typedAt = Date.now();
     const target = { command: "eidnara-aug", sessionId };
     if (!deps.context_researcher?.config) {
         reply(
@@ -424,6 +425,7 @@ async function executeAugmentation(
             prompt,
             promptContext,
             augmentation,
+            typedAt,
         );
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);

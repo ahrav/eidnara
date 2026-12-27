@@ -3061,8 +3061,21 @@ pub struct HandlerCore {
     open_load_bound: Duration,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
+    /// The user's consent to capture, beside the copy of it that a route keeps, with the models that the user's file names now. The workers of capture ask for it ahead of what they store or hand out, and nothing of a pass waits for it.
+    capture_consent: memory_capture::UserConsent<memory_capture::switch::CaptureWord>,
+    /// What `capture_consent` has found so far, as the one mark that the store keeps of it.
+    capture_switch: Arc<memory_capture::switch::CaptureSwitch>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
-    pasted_text: memory_capture::PastedTextKey,
+    pasted_text: memory_capture::UserConsent,
+    /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
+    #[cfg(test)]
+    capture_yeses: Arc<std::sync::atomic::AtomicUsize>,
+    /// The change time of the file that `capture_consent` says yes by, in such a handler.
+    #[cfg(test)]
+    capture_changed_ms: Arc<std::sync::atomic::AtomicI64>,
+    /// The models that `capture_consent` finds in such a handler: the first of these at each look, until the last one is left.
+    #[cfg(test)]
+    named_models: Arc<Mutex<std::collections::VecDeque<config::CaptureModels>>>,
     /// What `pasted_text` reads in a handler built with a fixed configuration.
     #[cfg(test)]
     pasted_text_switch: Arc<std::sync::atomic::AtomicBool>,
@@ -3928,6 +3941,14 @@ impl Handler {
     }
 }
 
+/// The base directories of the user's configuration, as the environment names them now.
+fn config_home() -> (Option<String>, Option<String>) {
+    (
+        std::env::var("XDG_CONFIG_HOME").ok(),
+        std::env::var("HOME").ok(),
+    )
+}
+
 impl HandlerCore {
     /// Runs MemoryReviewer passes until one settles nothing and returns the runs settled; `None` before the store-open task has spawned the worker. A harness calls it between sessions so every review the last session caused has ended before the next begins.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
@@ -4167,10 +4188,12 @@ impl Handler {
             None => Arc::new(MissingProducerFactory),
         };
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
+        let store = Arc::new(Mutex::new(None));
+        let capture_switch = memory_capture::switch::CaptureSwitch::new(Arc::clone(&store));
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
-            store: Arc::new(Mutex::new(None)),
+            store,
             store_open: Arc::new(StoreOpenCoordinator::new()),
             kernel: Arc::clone(&kernel),
             memory_reviewer_status: Arc::default(),
@@ -4212,12 +4235,18 @@ impl Handler {
             open_load_bound: OPEN_LOAD_BOUND,
             #[cfg(test)]
             fixed_config: None,
-            pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
-                (
-                    std::env::var("XDG_CONFIG_HOME").ok(),
-                    std::env::var("HOME").ok(),
-                )
-            }),
+            capture_consent: memory_capture::UserConsent::of_capture(config_home, &capture_switch),
+            capture_switch,
+            pasted_text: memory_capture::UserConsent::of_user_tier(
+                config_home,
+                ConfigCache::pasted_text_enabled,
+            ),
+            #[cfg(test)]
+            capture_yeses: Arc::default(),
+            #[cfg(test)]
+            named_models: Arc::default(),
+            #[cfg(test)]
+            capture_changed_ms: Arc::default(),
             #[cfg(test)]
             pasted_text_switch: Arc::default(),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -4378,6 +4407,7 @@ impl HandlerCore {
         let memory_reviewer_home = Arc::clone(&self.memory_reviewer_home);
         let memory_reviewer_worker = Arc::clone(&self.memory_reviewer_worker);
         let review_producers = Arc::clone(&self.producer_factory);
+        let capture_consent = self.capture_consent.clone();
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
             .memory_reviewer_host
@@ -4521,6 +4551,7 @@ impl HandlerCore {
                                 rejection: Default::default(),
                                 switched: memory_reviewer::worker::SwitchedReview::through(
                                     review_producers,
+                                    capture_consent,
                                     Some(claims_published),
                                     review_classifiers,
                                 ),
@@ -4787,13 +4818,20 @@ impl Handler {
         session_resolver: Arc<dyn SessionResolver>,
     ) -> Self {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
+        let capture_yeses = Arc::new(std::sync::atomic::AtomicUsize::new(usize::MAX));
+        let named_models = Arc::new(Mutex::new(std::collections::VecDeque::from([
+            config::CaptureModels::Any,
+        ])));
+        let capture_changed_ms = Arc::<std::sync::atomic::AtomicI64>::default();
         let pasted_text_switch = Arc::new(std::sync::atomic::AtomicBool::new(
             config.memory_pasted_text,
         ));
+        let store = Arc::new(Mutex::new(None));
+        let capture_switch = memory_capture::switch::CaptureSwitch::new(Arc::clone(&store));
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
-            store: Arc::new(Mutex::new(None)),
+            store,
             store_open: Arc::new(StoreOpenCoordinator::new()),
             kernel: Arc::clone(&kernel),
             memory_reviewer_status: Arc::default(),
@@ -4833,7 +4871,43 @@ impl Handler {
             tier_reader: Arc::new(config::read_tier),
             open_loads: Arc::default(),
             open_load_bound: OPEN_LOAD_BOUND,
-            pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
+            capture_consent: {
+                use std::sync::atomic::Ordering::SeqCst;
+                let left = Arc::clone(&capture_yeses);
+                let changed = Arc::clone(&capture_changed_ms);
+                let named = Arc::clone(&named_models);
+                let switch = Arc::clone(&capture_switch);
+                memory_capture::UserConsent::of(move || {
+                    switch.look(|| {
+                        let is_yes = left
+                            .try_update(SeqCst, SeqCst, |yeses| yeses.checked_sub(1))
+                            .is_ok();
+                        if !is_yes {
+                            return config::CaptureSetting::No {
+                                in_jsonc: true,
+                                unread: false,
+                            };
+                        }
+                        let changed_ms = changed.load(SeqCst);
+                        let nanoseconds = changed_ms % 1_000 * 1_000_000 + 1;
+                        let mut named = named.lock().expect("named models mutex");
+                        let models = named.front().cloned().expect("a look finds models");
+                        if named.len() > 1 {
+                            named.pop_front();
+                        }
+                        config::CaptureSetting::Yes {
+                            in_jsonc: true,
+                            changed: config::Changed::at((changed_ms / 1_000, nanoseconds)),
+                            models,
+                        }
+                    })
+                })
+            },
+            capture_switch,
+            capture_yeses,
+            named_models,
+            capture_changed_ms,
+            pasted_text: memory_capture::UserConsent::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -10408,6 +10482,9 @@ impl HandlerCore {
         };
         if let Some(observed) = &env.named_files {
             self.keep_named_files(&env.binding, observed, env.pass_now);
+        }
+        if !env.parsed.is_subagent {
+            self.look_at_the_switch(&env.binding);
         }
         if pass.result.fold_authority.settles_first_pass
             && let Some(bind_seq) = env.fold_authority.bind_seq
@@ -20533,6 +20610,8 @@ mod tests {
     mod blocking_unit_tests;
     #[path = "candidate_pass_tests.rs"]
     mod candidate_pass_tests;
+    #[path = "capture_consent_tests.rs"]
+    mod capture_consent_tests;
     #[path = "compression_fidelity_corpus.rs"]
     mod compression_fidelity_corpus;
     #[path = "compression_fidelity_observation.rs"]
@@ -26201,6 +26280,8 @@ mod tests {
         block_purge: std::sync::atomic::AtomicBool,
         await_timeouts: Mutex<Vec<Duration>>,
         on_await_output: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+        /// Whether a start is sent once more behind an end that nobody knows, where the gate lets it, as the real producer does.
+        repeats_unknown: std::sync::atomic::AtomicBool,
         /// Runs once, on entry to the next `start`, before it is counted.
         on_start: Mutex<Option<Box<dyn FnOnce() + Send>>>,
         /// Scripted `status` answers; `Active` once the queue is drained.
@@ -26302,6 +26383,38 @@ mod tests {
                 .expect("output bounds mutex")
                 .push(max_output_tokens);
             self.start(session_id, system, prompt, model).await
+        }
+
+        async fn start_with_generation_gated(
+            &mut self,
+            session_id: &str,
+            system: &str,
+            prompt: &str,
+            model: &str,
+            max_output_tokens: u32,
+            gate: &(dyn Fn() -> bool + Sync),
+        ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            let mut ended = history_summarizer_producer::send_refused();
+            for is_repeat in [false, true] {
+                if !gate() {
+                    break;
+                }
+                let started = self
+                    .start_with_generation(session_id, system, prompt, model, max_output_tokens)
+                    .await;
+                let repeats = !is_repeat && self.state.repeats_unknown.load(Ordering::SeqCst);
+                match started {
+                    Err(error)
+                        if repeats
+                            && error.send_outcome()
+                                == Some(history_summarizer_producer::HistorySummarizerSendOutcome::OutcomeUnknown) =>
+                    {
+                        ended = error;
+                    }
+                    started => return started,
+                }
+            }
+            Err(ended)
         }
 
         async fn start(
@@ -53587,9 +53700,11 @@ mod tests {
             core_bytes > 4 * meta_bytes,
             "{core_bytes} core vs {meta_bytes} meta bytes"
         );
+        // This session was opened with capture off, and the user's file says yes, so each of its passes has the daemon
+        // read its mark of that switch, off the pass. The mark has a row of its own.
         let reads: Vec<_> = work
             .iter()
-            .filter(|run| run.sql.contains("cache_state"))
+            .filter(|run| run.sql.contains("cache_state") && !run.sql.contains("$.capture_mark"))
             .collect();
         assert!(!reads.is_empty());
         for run in reads {

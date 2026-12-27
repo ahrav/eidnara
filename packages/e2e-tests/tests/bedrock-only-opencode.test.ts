@@ -449,7 +449,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             120_000,
             diagnostics,
         );
-        // OpenCode kept the flag on the stored block and left the prompt unflagged.
+        // OpenCode kept the flag on the stored block, left the prompt unflagged and kept when it was typed.
         expect(
             (stored.parts ?? [])
                 .filter((part) => typeof part.text === "string")
@@ -458,10 +458,11 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                     part.text?.startsWith(TAG) ?? false,
                     part.synthetic === true,
                     part.ignored === true,
+                    typeof part.metadata?.["eidnara-typed-at"],
                 ]),
         ).toEqual([
-            [true, false, false, false],
-            [false, true, true, false],
+            [true, false, false, false, "number"],
+            [false, true, true, false, "undefined"],
         ]);
         await waitFor(
             "a conversation request whose last user message holds the prompt and the block",
