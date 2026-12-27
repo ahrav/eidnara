@@ -608,7 +608,7 @@ fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
             let key = Value::from(&*read.key).to_string();
             (DECOYS_OF_READ, values.to_vec(), ("KEY", key))
         }
-        // The far end refuses a `reach` by itself, and writes no line ahead of that refusal.
+        // The far end refuses a `reach` by itself, and no row of these three variations is for one.
         Request::Reach(_) => return Vec::new(),
     };
     let id = Value::from(request.request_id());
@@ -659,7 +659,8 @@ pub(crate) fn serve<P: Provider>(
             return;
         }
         let request = decode_request(&line);
-        let mut decoys = (request.as_ref()).map_or_else(|_| Vec::new(), |sent| decoys(sent, vary));
+        let ahead_of = |request| self::decoys(request, vary);
+        let mut decoys = request.as_ref().map(ahead_of).unwrap_or_default();
         let answer = match request {
             Ok(Request::Bind(request)) => forwarded(inner, seen, |provider| {
                 let offered = request.versions.clone();

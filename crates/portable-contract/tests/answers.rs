@@ -1741,6 +1741,7 @@ const FOUND: &str = r#"{"request_id":"r-1","results":[{"source":"memory","key":"
 const CONTENT: &str = r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#;
 const CHANGED: &str = r#"{"request_id":"r-1","outcome":"changed","key":"k","revision":1}"#;
 const MISSING: &str = r#"{"request_id":"r-1","outcome":"missing"}"#;
+const REACHED: &str = r#"{"request_id":"h-1","outcome":"reached"}"#;
 
 fn reading<T: Serialize + Answer>(line: &str) -> Option<Value> {
     let answer: T = decode_answer(line.as_bytes())?;
@@ -1755,6 +1756,7 @@ fn reads(base: &str, member: &str, written: &str, verdict: Option<&str>) {
     let read = match base {
         BOUND | REFUSED => reading::<BindAnswer>(&line),
         FOUND => reading::<FindAnswer>(&line),
+        REACHED => reading::<ReachAnswer>(&line),
         _ => reading::<ReadAnswer>(&line),
     };
     let expected = verdict.map(|text| {
@@ -1900,6 +1902,7 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
         (REFUSED, "b-1"),
         (FOUND, "r-1"),
         (MISSING, "r-1"),
+        (REACHED, "h-1"),
     ] {
         for bytes in [0, 129] {
             let written = format!(r#""request_id":"{}""#, text(bytes));
