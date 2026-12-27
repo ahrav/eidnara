@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { COMPACTION_ENABLED_PATH } from "../../config/agent-disable";
-import type { ContextResearcherConfig } from "../../config/schema/eidnara";
+import { type ContextResearcherConfig, shownFilePath } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
+import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
@@ -108,6 +110,26 @@ const DIALOG_PAGE_ROWS = 3;
  * show it as what became of the command. The text stays out of the error's message and stack, which
  * OpenCode puts into the traces it exports.
  * */
+/**
+ * Names the project of a session's memory for `/eidnara-status`. Below a checkout's root the block, capture and
+ * list bind the session's directory while search and the sidebar's count bind the Git root, so both are named.
+ */
+function memoryProjectLines(sessionDirectory: string): string[] {
+    let own = sessionDirectory;
+    try {
+        own = realpathSync.native(sessionDirectory);
+    } catch {
+        // A directory that is gone keeps the spelling the session has.
+    }
+    const searched = resolveProjectRootDirectory(sessionDirectory);
+    if (searched === own) return ["### Memory Project", `- ${shownFilePath(own)}`];
+    return [
+        "### Memory Project",
+        `- Block, capture and list: ${shownFilePath(own)}`,
+        `- Search and the count: ${shownFilePath(searched)}`,
+    ];
+}
+
 function throwSentinel(command: string, answer?: string): never {
     const sentinel = new Error(`${SENTINEL_PREFIX}${command.toUpperCase()}_HANDLED__`) as Error &
         Record<string, unknown>;
@@ -742,6 +764,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                lines.push("", ...memoryProjectLines(projectRoot));
                 if (deps.memoryNotice) lines.push("", `**Memory:** ${deps.memoryNotice}`);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;

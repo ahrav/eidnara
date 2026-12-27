@@ -1,6 +1,9 @@
 /// <reference types="bun-types" />
 
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -576,6 +579,33 @@ describe("createEidnaraCommandHandler", () => {
             expect(calls.map((call) => [call.method, call.projectRoot])).toEqual([
                 ["session.status", "/repos/ses-routed"],
             ]);
+        });
+
+        // Rejects a status that names one project for a session below a checkout's root, where the block, capture and
+        // list bind the session's directory and search binds the Git root; at the root one line names both.
+        it("names the project of the session's memory, and both where the directory lies below a Git root", async () => {
+            const base = mkdtempSync(join(tmpdir(), "status-project-"));
+            try {
+                const root = realpathSync(base);
+                const below = join(root, "services", "api");
+                mkdirSync(join(root, ".git"));
+                mkdirSync(below, { recursive: true });
+                const at = async (directory: string) =>
+                    answerOf(
+                        setup(() => STATUS_RESPONSE, {
+                            resolveProjectRoot: async () => directory,
+                        }).run("eidnara-status", "ses-status-project"),
+                    );
+
+                expect(await at(below)).toContain(
+                    `### Memory Project\n- Block, capture and list: ${below}\n- Search and the count: ${root}`,
+                );
+                const atRoot = await at(root);
+                expect(atRoot).toContain(`### Memory Project\n- ${root}`);
+                expect(atRoot).not.toContain("Search and the count");
+            } finally {
+                rmSync(base, { recursive: true, force: true });
+            }
         });
 
         it("renders the fold authorities by source, with a pending one, and publishes none of it", async () => {

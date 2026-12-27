@@ -7,6 +7,7 @@ import {
     visibleWidth,
     wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     MAX_EXECUTE_THRESHOLD,
@@ -98,6 +99,8 @@ interface StatusDialogDetail {
     memoryTruncated?: boolean;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
+    /** The project whose memories `memoryCount` counts: the root the session's block, capture and search bind. */
+    memoryProject: string;
     pendingOpsCount: number;
     /** Absent where the last read failed. The counts are then those of the read before it. */
     history_summarizerRunning?: boolean;
@@ -312,6 +315,14 @@ class StatusDialogComponent implements Component {
     }
 }
 
+/** Names the project of the count. A path too long for the row keeps its end, where two checkouts of one repository differ. */
+function memoryProjectLine(project: string, innerWidth: number): string {
+    const label = "Memory of ";
+    const shown = shownFilePath(project);
+    const room = Math.max(1, innerWidth - label.length);
+    return `${label}${shown.length > room ? `…${shown.slice(shown.length - room + 1)}` : shown}`;
+}
+
 function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): string[] {
     const pctColor =
         s.usagePercentage >= 80 ? "error" : s.usagePercentage >= 65 ? "warning" : "accent";
@@ -364,6 +375,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     lines.push(
         `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
     );
+    lines.push(memoryProjectLine(s.memoryProject, innerWidth));
     lines.push(
         `HistorySummarizer: ${
             s.history_summarizerRunning === undefined
@@ -550,6 +562,7 @@ export function buildPiStatusDetail(
         memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now())).length,
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
+        memoryProject: resolveProjectRootDirectory(ctx.cwd),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),

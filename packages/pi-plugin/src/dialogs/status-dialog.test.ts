@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
@@ -603,5 +606,41 @@ describe("Pi status dialog", () => {
             fake.kernel.snapshot("explicit_search"),
         );
         expect(detail.memoryCount).toBe(2);
+    });
+
+    // Rejects a dialog that names the working directory, or cuts a long path at its end: below a checkout's
+    // root both would name another project than the one whose memories the count beside it counts.
+    it("names the project of the memory count by its root, and keeps the end of a path it must cut", async () => {
+        const base = mkdtempSync(join(tmpdir(), "status-project-"));
+        try {
+            const root = join(
+                base,
+                "a-directory-with-a-long-name-that-the-row-cannot-hold",
+                "repo",
+            );
+            const below = join(root, "services", "api");
+            mkdirSync(join(root, ".git"), { recursive: true });
+            mkdirSync(below, { recursive: true });
+            const sessionId = "ses-status-project";
+            const detail = buildPiStatusDetail(
+                fakePi,
+                { ...reservedWindowContext(sessionId), cwd: below } as never,
+                deps(),
+                sessionId,
+                fakeKernelResolver().kernel.snapshot("explicit_search"),
+            );
+            expect(detail.memoryProject).toBe(realpathSync(root));
+
+            const { ctx, text } = renderingContext(sessionId, 60);
+            (ctx as { cwd: string }).cwd = below;
+            await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(DAEMON_STATUS));
+            const line = text()
+                .split("\n")
+                .find((row) => row.includes("Memory of "));
+            expect(line).toMatch(/Memory of ….*-the-row-cannot-hold\/repo\s*│?\s*$/u);
+            expect(line).not.toContain("services");
+        } finally {
+            rmSync(base, { recursive: true, force: true });
+        }
     });
 });
