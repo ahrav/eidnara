@@ -23,7 +23,10 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { resolveProjectIdentityForSession } from "@eidnara/opencode/features/context/project-identity";
+import {
+    resolveProjectIdentityForSession,
+    resolveProjectRootDirectory,
+} from "@eidnara/opencode/features/context/project-identity";
 import {
     configureManagedDemandStart,
     createLazyManagedDemandStart,
@@ -51,7 +54,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
     pi.on("session_start", async () => {
         try {
             const { config: cfg, registrationPromptSurface } = loadPiConfig({
-                cwd: process.cwd(),
+                cwd: resolveProjectRootDirectory(process.cwd()),
             });
 
             registerEidnaraTools(pi, {

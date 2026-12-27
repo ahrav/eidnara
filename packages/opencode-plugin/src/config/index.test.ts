@@ -1,11 +1,16 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
+import * as nodeFs from "node:fs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { parseConfigJsonc } from "../shared/jsonc-parser";
-import { isCompactionEnabled } from "./agent-disable";
+import {
+    isCompactionEnabled,
+    isContextResearcherRunnable,
+    isHistorySummarizerRunnable,
+} from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import {
     type ConfigAdmission,
@@ -17,8 +22,11 @@ import {
     loadPluginConfig,
     loadPluginConfigDetailed,
     loadProjectTierAdmission,
+    loadSessionAdmission,
+    loadSessionConfigDetailed,
     loadUserTierConfigDetailed,
     loadUserTierConfigText,
+    sessionConfigRoot,
 } from "./index";
 import * as pruneModule from "./prune-config-leaf";
 import { EidnaraConfigSchema, REMOVED_CONFIG_KEYS, UnknownConfigKeyError } from "./schema/eidnara";
@@ -323,6 +331,68 @@ describe("loadPluginConfig — secret redaction", () => {
         );
         expect(result.context_researcher?.disable).toBe(true);
         expect(result.configWarnings?.join("\n")).toContain("injection_budget_tokens");
+    });
+
+    it("hands the host no command value that the schema refused", () => {
+        const pruned = loadWithUserConfig(
+            '{"command": {"x": {"template": "t", "subtask": "yes"}, "y": {"template": "u"}}}',
+        );
+        expect(pruned.command).toEqual({ x: { template: "t" }, y: { template: "u" } });
+
+        // The template is required, so the recovery fails and the load takes the defaults.
+        const refused = '{"command": {"x": {"template": 5}}}';
+        expect(loadWithUserConfig(refused).command).toBeUndefined();
+        const ofAProject = loadDetailedWithTierFiles({}, { "eidnara.jsonc": refused });
+        expect(ofAProject.config.command).toBeUndefined();
+    });
+
+    it("does not run a context_researcher whose disable has a wrong form", () => {
+        for (const disable of ["true", 1, null]) {
+            const result = loadWithUserConfig(
+                JSON.stringify({ context_researcher: { model: "a/b", disable } }),
+            );
+
+            expect({ disable, runs: isContextResearcherRunnable(result) }).toEqual({
+                disable,
+                runs: false,
+            });
+        }
+    });
+
+    it("runs a context_researcher whose disable is right and whose other leaf has a wrong form", () => {
+        for (const disable of [undefined, false]) {
+            const result = loadWithUserConfig(
+                JSON.stringify({
+                    context_researcher: { model: "a/b", timeout_ms: "soon", disable },
+                }),
+            );
+
+            expect({ disable, runs: isContextResearcherRunnable(result) }).toEqual({
+                disable,
+                runs: true,
+            });
+            expect(result.context_researcher?.model).toBe("a/b");
+        }
+    });
+
+    it("leaves a history_summarizer whose disable has a wrong form on, as Pi's loader does", () => {
+        const result = loadWithUserConfig(
+            JSON.stringify({ history_summarizer: { model: "a/b", disable: "true" } }),
+        );
+
+        expect(isHistorySummarizerRunnable(result)).toBe(true);
+        expect(normalizeSummarizerChain(result.history_summarizer)).toEqual(["a/b"]);
+    });
+
+    it("keeps the block of a context_researcher whose disable has a wrong form, turned off, and says so", () => {
+        const result = loadWithUserConfig(
+            JSON.stringify({ context_researcher: { model: "a/b", disable: "true" } }),
+        );
+
+        expect(result.context_researcher).toMatchObject({ model: "a/b", disable: true });
+        expect(result.configWarnings).toEqual([
+            '[user config] "context_researcher": invalid nested field(s) "disable", using defaults for those. The agent stays off: its disable counts as true.',
+        ]);
     });
 
     it("recovers an invalid NESTED field without wiping valid siblings in the same block", () => {
@@ -630,16 +700,23 @@ describe("loadPluginConfigDetailed — combined outcome", () => {
 });
 
 describe("loadPluginConfigDetailed — substituted text never reaches diagnostics", () => {
-    it("withholds a substituted key from substitutionFailures[].keyPath", () => {
+    it.each([
+        ["{env:EIDNARA_TEST_KEY_PATH_SECRET}", ""],
+        ["v1.{env:EIDNARA_TEST_KEY_PATH_SECRET}", "v1."],
+        ["{file:./value.txt}", ""],
+    ])("withholds a substituted key from substitutionFailures[].keyPath: %s", (key, ahead) => {
         expect(process.env.EIDNARA_TEST_UNSET_TEMPLATE).toBeUndefined();
-        const result = loadDetailedWithUserAndProjectConfig(
-            '{"command": {"{env:EIDNARA_TEST_KEY_PATH_SECRET}": {"template": "{env:EIDNARA_TEST_UNSET_TEMPLATE}"}}}',
-            "{}",
+        const result = loadDetailedWithTierFiles(
+            {
+                "eidnara.jsonc": `{"command": {"${key}": {"template": "{env:EIDNARA_TEST_UNSET_TEMPLATE}"}}}`,
+                "value.txt": "keypath-secret-that-must-not-leak",
+            },
+            { "eidnara.jsonc": "{}" },
             { EIDNARA_TEST_KEY_PATH_SECRET: "keypath-secret-that-must-not-leak" },
         );
 
         expect(Object.keys(result.config.command ?? {})).toEqual([
-            "keypath-secret-that-must-not-leak",
+            `${ahead}keypath-secret-that-must-not-leak`,
         ]);
         expect(
             result.substitutionFailures
@@ -1003,6 +1080,150 @@ describe("tier readers name the refused file and key path", () => {
                     `${chosen}: failed to read config: ${fault}`,
                 );
             }
+            // A whole `eidnara.json` beside it is not the tier's file.
+            fs.rmSync(`${base}.json`);
+            writeFileSync(`${base}.json`, "{}");
+            expect(findTierFile(base)).toBe(`${base}.jsonc`);
+
+            writeFileSync(`${base}.json`, '{"memory": {"enabled": false}, "no_such_key": 1}');
+            const { config, admission } = loadUserTierConfigDetailed(`${base}.jsonc`);
+            expect(config.memory.enabled).toBe(false);
+            for (const refused of [admission, loadProjectTierAdmission(dir)]) {
+                expect(refused.status === "unresolved" && refused.reason).toContain(
+                    `"no_such_key" in ${base}.json.`,
+                );
+            }
+        });
+    });
+
+    it("a text that gives no object is judged alone, whatever file stands beside its path", () => {
+        withTierDir((dir) => {
+            const path = join(dir, "eidnara.jsonc");
+            writeFileSync(
+                `${path.slice(0, -1)}`,
+                '{"memory": {"enabled": false}, "no_such_key": 1}',
+            );
+
+            const { config, admission } = loadUserTierConfigText(path, "[]");
+
+            expect(config.memory.enabled).toBe(true);
+            expect(admission).toEqual({
+                status: "unresolved",
+                reason: `${path}: failed to load config: config top level must be a JSON object, got array`,
+            });
+        });
+    });
+
+    it("a session takes the root's file only where the user who runs it owns the root", () => {
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const root = fs.realpathSync(home);
+            const sub = join(root, "sub");
+            for (const dir of [".git", ".eidnara", "sub"]) fs.mkdirSync(join(root, dir));
+            const command = '{ "command": { "review": { "template": "run it" } } }';
+            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), command);
+            const commandsOf = () => loadSessionConfigDetailed(sub).config.command;
+            expect(sessionConfigRoot(sub)).toBe(root);
+            expect(Object.keys(commandsOf() ?? {})).toEqual(["review"]);
+
+            const owner = fs.statSync(root).uid;
+            const user = spyOn(process, "getuid").mockReturnValue(owner + 1);
+            try {
+                expect(sessionConfigRoot(sub)).toBe(sub);
+                expect(commandsOf()).toBeUndefined();
+                writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), "{");
+                expect(loadSessionAdmission(sub)).toEqual({ status: "admitted" });
+                // The root goes between the search for it and the look at its owner.
+                user.mockImplementation(() => {
+                    fs.renameSync(root, `${root}-gone`);
+                    return owner;
+                });
+                expect(sessionConfigRoot(sub)).toBe(sub);
+                fs.renameSync(`${root}-gone`, root);
+            } finally {
+                user.mockRestore();
+            }
+
+            // The look is at the root's owner: the session's own directory is its user's here, and the root another's.
+            const stat = fs.statSync;
+            const owned = spyOn(nodeFs, "statSync").mockImplementation(((path, options) => {
+                const stats = stat(path, options as undefined);
+                if (path === root) stats.uid = owner + 1;
+                return stats;
+            }) as typeof fs.statSync);
+            try {
+                expect(stat(sub).uid).toBe(process.getuid?.() ?? Number.NaN);
+                expect(sessionConfigRoot(sub)).toBe(sub);
+            } finally {
+                owned.mockRestore();
+            }
+        });
+    });
+
+    it("a session goes by the file at the checkout's root and names first a file that the session's own directory holds beside it", () => {
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const root = join(fs.realpathSync(home), "checkout");
+            const place = (dir: string, text: string) => {
+                fs.mkdirSync(join(root, dir, ".eidnara"), { recursive: true });
+                writeFileSync(join(root, dir, ".eidnara", "eidnara.jsonc"), text);
+            };
+            place(".", '{ "toast_duration_ms": "slow" }');
+            fs.mkdirSync(join(root, ".git"));
+            place("sub", '{ "memory": { "enabled": false } }');
+            fs.mkdirSync(join(root, "bare"));
+            fs.mkdirSync(join(root, "linked"));
+            fs.symlinkSync("../.eidnara", join(root, "linked", ".eidnara"));
+            fs.symlinkSync("checkout", join(home, "alias"));
+            const ofTheRoot = expect.stringContaining(
+                '"toast_duration_ms": invalid value (string, 4 chars), using default 5000.',
+            );
+
+            const { config } = loadSessionConfigDetailed(join(root, "sub"));
+            expect(config.memory.enabled).toBe(true);
+            expect(config.configWarnings).toEqual([
+                expect.stringContaining(
+                    `${join(root, "sub", ".eidnara", "eidnara.jsonc")} is not the project's file: the plugin goes by the checkout's root, ${root}.`,
+                ),
+                ofTheRoot,
+            ]);
+            for (const start of [
+                root,
+                join(root, "bare"),
+                join(root, "linked"),
+                join(home, "alias"),
+            ]) {
+                const { configWarnings } = loadSessionConfigDetailed(start).config;
+                expect({ start, configWarnings }).toEqual({ start, configWarnings: [ofTheRoot] });
+            }
+
+            // The daemon folds no new session by a file that it refuses, so the plugin takes no fold either.
+            expect(loadSessionAdmission(join(root, "sub"))).toEqual({ status: "admitted" });
+            place("sub", "{");
+            const refused = loadSessionConfigDetailed(join(root, "sub"));
+            const reason = `${join(root, "sub", ".eidnara", "eidnara.jsonc")}: failed to load config: Invalid JSONC`;
+            expect(refused.admission).toEqual({ status: "unresolved", reason });
+            expect(refused.config.compaction.enabled).toBe(false);
+            expect(refused.config.configWarnings?.slice(1)).toEqual([
+                `[config] ${unresolvedConfigurationWarning(reason)}`,
+                ofTheRoot,
+            ]);
+            expect(loadSessionAdmission(join(root, "sub"))).toEqual({
+                status: "unresolved",
+                reason,
+            });
+            // A root's file that does not load stays the refusal, also beside a session's own file that loads.
+            place(".", "{");
+            place("sub", '{ "memory": { "enabled": false } }');
+            const ofTheRootsFile = `${join(root, ".eidnara", "eidnara.jsonc")}: failed to load config: Invalid JSONC`;
+            expect(loadSessionConfigDetailed(join(root, "sub")).admission).toEqual({
+                status: "unresolved",
+                // Pi's loader, which the cross-run puts in this one's place, ends the sentence in other words.
+                reason: expect.stringContaining(ofTheRootsFile),
+            });
+            place(".", '{ "no_such_key": 1 }');
+            const atRoot = loadSessionAdmission(join(root, "bare"));
+            expect(atRoot.status === "unresolved" && atRoot.reason).toContain('"no_such_key"');
         });
     });
 });

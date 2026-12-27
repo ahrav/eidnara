@@ -132,7 +132,6 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
             "user: a link to itself",
             "user: a directory in the file's place",
             "user: an empty eidnara.jsonc beside a false eidnara.json",
-            "user: a self-linked eidnara.jsonc beside a false eidnara.json",
             "project: an empty file",
             "project: a false cut short",
             "project: an array at the top",
@@ -141,7 +140,6 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
             "project: a link to itself",
             "project: a directory in the file's place",
             "project: an empty eidnara.jsonc beside a false eidnara.json",
-            "project: a self-linked eidnara.jsonc beside a false eidnara.json",
         ],
     },
     {

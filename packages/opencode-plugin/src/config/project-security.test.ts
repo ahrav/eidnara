@@ -5,6 +5,7 @@ import {
     keepMemorySwitchOptOuts,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
+import { EidnaraConfigSchema } from "./schema/eidnara";
 
 describe("stripUnsafeProjectConfigFields", () => {
     // Each row plants one user-tier-only field in a project config and proves
@@ -1132,7 +1133,8 @@ describe("constrainProjectThresholdOverrides", () => {
 
 describe("keepMemorySwitchOptOuts", () => {
     const config = (enabled: boolean, auto_promote: boolean) => ({
-        memory: { enabled, auto_promote },
+        enabled: true,
+        memory: { ...EidnaraConfigSchema.parse({}).memory, enabled, auto_promote },
     });
 
     it("names every tier that holds the restored false and only ever writes false", () => {
@@ -1151,8 +1153,12 @@ describe("keepMemorySwitchOptOuts", () => {
         const untouched = config(true, false);
         expect(
             keepMemorySwitchOptOuts(untouched, [
-                { tier: "user", raw: { memory: { enabled: "false", auto_promote: true } } },
-                { tier: "project", raw: { memory: false } },
+                {
+                    tier: "user",
+                    raw: { enabled: "false", memory: { enabled: "false", auto_promote: true } },
+                },
+                { tier: "project", raw: { enabled: false, memory: false } },
+                { tier: "project", raw: { memory: { auto_capture: false } } },
             ]),
         ).toEqual([]);
         expect(untouched).toEqual(config(true, false));

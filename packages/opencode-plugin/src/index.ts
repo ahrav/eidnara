@@ -6,7 +6,7 @@ import {
     buildHiddenAgentRegistrations,
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
-import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
+import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { unresolvedConfigurationWarning } from "./config/fold-authority";
@@ -173,7 +173,7 @@ const server: Plugin = async (ctx) => {
     }
     let loadedPluginConfig: LoadResultDetailed;
     try {
-        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+        loadedPluginConfig = loadSessionConfigDetailed(ctx.directory);
     } catch (error) {
         if (!(error instanceof UnknownConfigKeyError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);

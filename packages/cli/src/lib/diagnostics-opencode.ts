@@ -4,7 +4,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import { loadSessionConfigDetailed, sessionConfigRoot } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -110,7 +110,7 @@ export interface DiagnosticReport {
     projectOpencodeConfig: ProjectOpenCodeConfigReport;
     /** User tier under `$XDG_CONFIG_HOME/eidnara/`. */
     eidnaraConfig: EidnaraConfigTier;
-    /** Project tier under `<cwd>/.eidnara/`; its overrides win over the user tier. */
+    /** Project tier under `.eidnara/` at the root of the checkout that holds `cwd`; its overrides win over the user tier. */
     projectConfig: EidnaraConfigTier;
     conflicts: {
         disposition: ConflictDisposition;
@@ -529,7 +529,8 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const opencodeConfig = readUserOpenCodeConfigs(configPaths.configDir);
     const tuiConfig = configPaths.tuiConfig ? readConfig(configPaths.tuiConfig) : { value: null };
     const eidnaraConfig = readUserEidnaraConfigTier();
-    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(cwd), "project");
+    const root = sessionConfigRoot(cwd);
+    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");
 
     const logPath = getEidnaraLogPath("opencode");
     // A link is measured as itself: nothing reads the log through one, and what it points to is no log of ours.
@@ -544,7 +545,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     let eidnaraEnabled = true;
     let configurationLoads = false;
     try {
-        const { config, admission } = loadPluginConfigDetailed(cwd);
+        const { config, admission } = loadSessionConfigDetailed(cwd);
         configurationLoads = true;
         eidnaraEnabled = config.enabled !== false;
         foldAuthority = foldAuthorityOf({ config, admission });
