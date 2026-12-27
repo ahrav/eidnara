@@ -7557,6 +7557,37 @@ async fn an_abandonment_after_the_cleanup_envelope_ends_releases_the_consumer_an
     daemon.shutdown().await;
 }
 
+/// A call that starts inside the envelope and whose release waits for the kernel until the envelope has ended marks the record too, since no time is left for the cleanup.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_abandonment_whose_release_waits_out_the_envelope_marks_the_record() {
+    let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
+    leave_the_disable_pending(&daemon, route).await;
+    let ends = envelope_end(&home);
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let store = daemon.store();
+    owner.tap_slice_events_for_test(move |event| {
+        if !matches!(event, SliceEvent::AbandonmentAuthorized) {
+            return;
+        }
+        assert!(ends - now() > 2_000, "the call starts inside the envelope");
+        let (held, wait) = std::sync::mpsc::channel();
+        let store = Arc::clone(&store);
+        std::thread::spawn(move || {
+            store.with_readers_held_for_test(|| {
+                held.send(()).unwrap();
+                std::thread::sleep(until(ends));
+            });
+        });
+        wait.recv().unwrap();
+    });
+    let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "a slow release" });
+    let abandoned = operator_call(&daemon, route, "search.lifecycle.abandon", abandon).await;
+    assert_eq!(abandoned["kind"], "abandoned", "{abandoned}");
+    assert_eq!(abandoned["record"]["deregistered"], true, "{abandoned}");
+    assert!(now() >= ends);
+    daemon.shutdown().await;
+}
+
 /// A first call releases the consumer inside the envelope and the disable's cleanup does not run. The retry behind the envelope's end marks the record and abandons nothing a second time; the next one finds nothing to abandon.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once() {
@@ -7698,12 +7729,6 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     .await;
     assert_eq!(abandoned["kind"], "abandoned", "{abandoned}");
     assert_eq!(abandoned["record"]["deregistered"], true, "{abandoned}");
-    let audit = (
-        "operator-1".to_owned(),
-        "an erase waits".to_owned(),
-        checkpoint.unwrap(),
-    );
-    assert_eq!(abandonments(&home, &consumer), [audit]);
     let answer = erase().await;
     assert_eq!(
         answer["erase"],
@@ -7711,6 +7736,12 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     );
     assert_eq!(answer["receipt"]["replayed"], true);
     assert!(!artifact.exists());
+    let audit = (
+        "operator-1".to_owned(),
+        "an erase waits".to_owned(),
+        checkpoint.unwrap(),
+    );
+    assert_eq!(abandonments(&home, &consumer), [audit]);
     let recovered = operator_call(
         &daemon,
         route,
@@ -7722,13 +7753,20 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     daemon.shutdown().await;
 }
 
-/// Waits until the cleanup envelope of the Disabled record under `home` has ended.
-async fn envelope_ends(home: &Path) {
+/// When the cleanup envelope of the Disabled record under `home` ends.
+fn envelope_end(home: &Path) -> i64 {
     let ControlState::Disabled(disabled) = control(home) else {
         panic!("a Disabled record");
     };
-    let left = disabled.episodes.expect("a cleanup envelope").deadline - now();
-    tokio::time::sleep(Duration::from_millis(u64::try_from(left).unwrap_or(0) + 1)).await;
+    disabled.episodes.expect("a cleanup envelope").deadline
+}
+
+fn until(ends: i64) -> Duration {
+    Duration::from_millis(u64::try_from(ends - now()).unwrap_or(0) + 1)
+}
+
+async fn envelope_ends(home: &Path) {
+    tokio::time::sleep(until(envelope_end(home))).await;
 }
 
 fn kernel_rows(home: &Path) -> rusqlite::Connection {
