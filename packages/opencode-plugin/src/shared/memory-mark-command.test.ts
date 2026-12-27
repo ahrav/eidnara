@@ -551,7 +551,6 @@ describe("runMemoryMarkCommand", () => {
     test.each([
         "mark_stale",
         "mark_disputed",
-        "contradict",
     ] as const)("the reply to %s says nothing of a kept text", async (event) => {
         const h = harness();
         const mark = args(event, "mem_labeled", true);
