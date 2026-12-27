@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
+import { bedrockEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
 import { installFitsClosure } from "../../shared/harness-closure-fit";
@@ -52,7 +53,10 @@ import {
     isPersistentStartRefusal,
     remediationForReason,
 } from "../../shared/host-lifecycle/contract";
-import { withStartedSettings } from "../../shared/host-lifecycle/managed-policy";
+import {
+    bedrockEndpointObservation,
+    withStartedSettings,
+} from "../../shared/host-lifecycle/managed-policy";
 import {
     type ConnectionFileSelector,
     defaultConnectionFileSelector,
@@ -62,7 +66,13 @@ import { startingEnvironment } from "../../shared/host-lifecycle/starting-enviro
 import { log, logFact } from "../../shared/logger";
 import type { MovedAddresses } from "../../shared/moved-address";
 import { networkNotice } from "../../shared/network-report";
-import { type AddressSource, askAddresses, movedAddresses } from "../../shared/provider-address";
+import {
+    type AddressSource,
+    askAddresses,
+    bedrockByVariable,
+    movedAddresses,
+    startedWith,
+} from "../../shared/provider-address";
 import { isRecord } from "../../shared/record-type-guard";
 import type { Withheld } from "../../shared/runner-notice";
 import type { ModuleMethod } from "./module-wire";
@@ -159,6 +169,38 @@ let configuredManagedDemandStart: ManagedDemandStart | undefined;
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
     addresses === undefined ? MODEL_EXECUTION_PROVIDERS : Object.keys(addresses);
+
+/** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
+const bedrockEndpoints = new Map<string, ShownEndpoint>();
+const BEDROCK_QUESTION_MS = 2_000;
+
+/**
+ * What a Pi that was started with `environment` moves by a variable, for a session at the daemon behind `client`. A
+ * daemon that does not answer, or has not measured its model calls yet, counts as one that does not call the address,
+ * and is asked again at the next call.
+ */
+async function movedByVariable(
+    client: HostClient,
+    environment: Readonly<Record<string, string | undefined>>,
+    timeoutMs: number,
+    expectedDaemonId: Uint8Array | undefined,
+): Promise<MovedAddresses> {
+    const daemon = () => Buffer.from(client.authenticated?.daemonId ?? []).toString("hex");
+    let endpoint = bedrockEndpoints.get(daemon());
+    if (endpoint === undefined) {
+        try {
+            const { metrics } = await client.hostStatus({
+                timeoutMs,
+                ...(expectedDaemonId ? { expectedDaemonId } : {}),
+            });
+            endpoint = bedrockEndpointObservation(metrics);
+            if (endpoint !== undefined && daemon() !== "") bedrockEndpoints.set(daemon(), endpoint);
+        } catch {
+            // The route that opens next meets the same daemon, and its failure has the words for it.
+        }
+    }
+    return bedrockByVariable(endpoint, environment);
+}
 
 function snapshotCredentialSource(
     env: Record<string, string | undefined>,
@@ -1498,7 +1540,6 @@ export class HostModuleTransport {
         const routeKey = `${sessionId}\0${projectRoot}`;
         // The harness is asked while the connection comes, and a connection that is refused is the reason that counts.
         const asked = askAddresses(projectRoot, this.addresses);
-        const addressesNow = () => movedAddresses(projectRoot, this.addresses);
         // The cache reads a route only after connection settlement, and its generation must match the current connection.
         const connection = await this.ensureConnected(
             deadline,
@@ -1515,6 +1556,24 @@ export class HostModuleTransport {
                 "learning where the harness sends its calls",
                 () => detached("while the harness was asked where it sends its calls"),
             );
+        const started =
+            getHarness() === "pi" ? startedWith(projectRoot, this.addresses) : undefined;
+        const byVariable =
+            started && bedrockEndpoint(started) !== undefined
+                ? await untilAborted(
+                      movedByVariable(
+                          client,
+                          started,
+                          deadline.stageBudgetMs(BEDROCK_QUESTION_MS),
+                          expectedDaemonId,
+                      ),
+                      signal,
+                  )
+                : {};
+        const addressesNow = (): MovedAddresses | undefined => {
+            const named = movedAddresses(projectRoot, this.addresses);
+            return named && { ...byVariable, ...named };
+        };
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
         this.assertGoesOn(generation, assertSessionOpen);
         // The connection can come in the turn in which the caller leaves, who opens no route then.

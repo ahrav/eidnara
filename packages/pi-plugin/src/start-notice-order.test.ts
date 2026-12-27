@@ -15,7 +15,7 @@ import {
     STORAGE_UNAVAILABLE_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { movedAddresses } from "@eidnara/opencode/shared/provider-address";
+import { movedAddresses, startedWith } from "@eidnara/opencode/shared/provider-address";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -152,6 +152,9 @@ describe("Pi start notice delivery order", () => {
         const project = resolveProjectRootDirectory(process.cwd());
         expect(movedAddresses(project)).toBeUndefined();
         expect(own?.current()).toBeUndefined();
+        // A variable of the start can name an address for Bedrock, which the transport compares with the daemon's.
+        expect(own?.environment).toBeDefined();
+        expect(startedWith(project)).toBe(own?.environment);
 
         const gateway = "https://gateway.example";
         const models = [{ provider: "openai", id: "m", baseUrl: "https://api.openai.com/v1" }];
@@ -203,6 +206,7 @@ describe("Pi start notice delivery order", () => {
             for (const handler of handlers.get("session_start") ?? [])
                 await Promise.resolve(handler({}, ctx)).catch(() => undefined);
             expect(movedAddresses(project)).toEqual({ anthropic: "https://gateway.example" });
+            expect(startedWith(project)).toBeDefined();
         } finally {
             process.exitCode = exitCode ?? 0;
         }

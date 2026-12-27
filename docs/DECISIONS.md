@@ -1218,10 +1218,10 @@ repository, on the evaluation host.
   `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`. It reads them from the environment
   its process was started with, `/proc/self/environ`, and `AWS_BEDROCK_FORCE_HTTP1` beside them. Both go to the daemon
   with the credentials, on standard input, and from it to a Pi child that calls Bedrock. The status and the doctors show
-  scheme, host and port of the address. For a Pi session whose environment names another host the daemon makes no Bedrock
-  call (D89). For one that names none it goes on, to its own address: the user gave it that one, so no text goes where the
-  user has named nothing, and a Pi that is started without the shell's variables keeps its summaries. Each is told once,
-  in the notice of D48, with both hosts and what follows.
+  scheme, host and port of the address. For a Pi session whose environment names another host the daemon makes no
+  Bedrock call (D89). For one that names none it goes on, to its own address: the user gave it that one, so no text goes
+  where the user has named nothing, and a Pi that is started without the shell's variables keeps its summaries. Each is
+  told once, in the notice of D48, with both hosts and what follows.
 - Reason: a Pi child starts with an empty environment, so for a user with a gateway the harness called the gateway and
   the daemon sent their history to the public address. Pi speaks HTTP/2 to Bedrock unless `AWS_BEDROCK_FORCE_HTTP1` is
   `1`, so without that one a gateway of HTTP/1.1 alone would still fail for the daemon.
@@ -1915,9 +1915,10 @@ repository, on the evaluation host.
   registry, which has what `models.json` and the extensions set. One model with another address moves its provider. A
   `region` for Bedrock in OpenCode's configuration other than that of the environment is another address too, since the
   daemon calls the latter. Pi's list names one region for Bedrock and its client passes over it, so no region is
-  compared there. A Bedrock address in Pi that `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` names as well is the daemon's own
-  (D67). A model of Pi's under `google-antigravity` counts for Google, whom the daemon calls for it, and each host of
-  `googleapis.com` is its own.
+  compared there. A variable that names Bedrock's address where Pi started counts where the daemon does not call that
+  host, which the plugin asks the daemon itself once (D67). A daemon that has not told it yet counts as one that does
+  not. A `baseUrl` in `models.json` that is the same as the variable's goes by that answer. A model of Pi's under
+  `google-antigravity` counts for Google, whom the daemon calls for it, and each host of `googleapis.com` is its own.
 - The provider's own address, written out, is no other one: https, one of its hosts, no port and no login. OpenCode's
   list has Bedrock addresses with `${AWS_REGION}` in them, which are the provider's as well.
 - While the harness has not answered, each of the four counts as called elsewhere. The first call of an instance waits
@@ -1943,10 +1944,10 @@ repository, on the evaluation host.
   leaves the session without summaries though the second could give them. Messages that an earlier version queued stay
   in the queue. A daemon of an earlier release that runs on without a key beside this plugin can take the zeros for a
   first claim, until it is started anew. Where `models.json` cannot be read, Pi itself calls the providers' own
-  addresses and says so, and Eidnara goes by that. A Pi that has `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` and joins a daemon
-  which was started without it has its summaries made at the public address, with the notice of D67. Not seen are a
-  plugin of OpenCode's that puts its own `fetch` in the place of the provider's, `endpoint_url` in the AWS config file,
-  an address that Pi gets with a sign-in, and a gateway that only the name server or the network knows.
+  addresses and says so, and Eidnara goes by that. Of Bedrock's address by a variable the host alone is compared, since
+  the daemon tells no more of its own. Not seen are a plugin of OpenCode's that puts its own `fetch` in the place of the
+  provider's, `endpoint_url` in the AWS config file, an address that Pi gets with a sign-in, and a gateway that only the
+  name server or the network knows.
 - Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
   credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
 - Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what

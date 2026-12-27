@@ -56,6 +56,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
         // The child is a process of its own, and its route counts for the project as any other.
         watchAddresses(resolveProjectRootDirectory(process.cwd()), {
             current: () => piAddresses(ctx.modelRegistry.getAll(), started),
+            environment: started,
         });
         try {
             const { config: cfg, registrationPromptSurface } = loadPiConfig({

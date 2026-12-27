@@ -122,6 +122,20 @@ describe("credential notices", () => {
             expect(text).not.toMatch(/user|secret|pa@ss/);
         }
 
+        setHarness("pi");
+        expect(
+            routeNotices().answered(
+                chain("amazon-bedrock/m"),
+                { credentialDifferences: { "amazon-bedrock": "differs" } },
+                DAEMON,
+                { "amazon-bedrock": gateway },
+            ),
+        ).toEndWith(
+            "Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, close every harness, run " +
+                "`eidnara daemon stop`, and start again.",
+        );
+        _resetHarnessForTesting();
+
         // No model is named, or the provider is none of the chain.
         expect(moved({}, gateway, "differs")).toBeUndefined();
         expect(moved(chain("openai/gpt-test"), gateway, "differs")).toBeUndefined();

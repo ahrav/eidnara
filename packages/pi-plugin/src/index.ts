@@ -632,6 +632,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const environment = piNetworkEnvironment();
     const addresses: AddressSource = {
         current: () => registry && piAddresses(registry.getAll(), environment),
+        environment,
     };
     let unserved: UnservedAddresses | undefined;
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.

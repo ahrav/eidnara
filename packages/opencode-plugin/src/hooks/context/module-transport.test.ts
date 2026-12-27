@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
+import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
 import {
     _resetProcessAwsSourceForTesting,
     Deadline,
@@ -3185,6 +3186,7 @@ describe("a provider whose address the harness moved", () => {
             told,
             moved,
             closed,
+            client,
             transport,
             meanwhile: (then: () => void) => {
                 onOpen = then;
@@ -3259,6 +3261,86 @@ describe("a provider whose address the harness moved", () => {
         expect(closed).toHaveLength(1);
         expect(closed[0]).not.toBe(route);
         expect(told).toEqual([["anthropic", { openai: GATEWAY }]]);
+    });
+
+    test("have Bedrock's in a Pi whose variable names a host that the daemon does not call", async () => {
+        setHarness("pi");
+        const environment = { AWS_ENDPOINT_URL: "https://u:secret@gw.corp/v1" };
+        const status = (bedrock_endpoint?: string) => ({
+            components: {
+                model_execution: { metrics: bedrock_endpoint ? { bedrock_endpoint } : {} },
+            },
+        });
+        const bedrock = { "amazon-bedrock": environment.AWS_ENDPOINT_URL };
+        let id = 100;
+        const at = (metrics: () => Record<string, unknown>, source: AddressSource) => {
+            const claims = claiming(source);
+            const asked: unknown[] = [];
+            id += 1;
+            Object.assign(claims.client, {
+                authenticated: { daemonVer: "test", daemonId: Uint8Array.of(id) },
+                hostStatus: async () => {
+                    asked.push(id);
+                    return { ...(await ownBuildStatus()), metrics: metrics() };
+                },
+            });
+            claims.transport.ensureConnected = async () => ({
+                ...over(claims.transport, claims.client),
+                expectedDaemonId: Uint8Array.of(id),
+            });
+            return { ...claims, asked };
+        };
+        const pi = { current: () => ({}), environment };
+        try {
+            const without = at(() => status(), pi);
+            await without.open();
+            await without.open();
+            expect(without.moved).toEqual(["amazon-bedrock"]);
+            expect(without.told).toEqual([["anthropic", bedrock]]);
+            // What a daemon has told holds for as long as it runs.
+            expect(without.asked).toHaveLength(1);
+
+            const same = at(() => status("https://gw.corp"), pi);
+            await same.open();
+            expect(same.moved).toEqual([""]);
+
+            // One that has not measured its model calls yet is asked again.
+            let metrics: Record<string, unknown> = {};
+            const young = at(() => metrics, pi);
+            await young.open();
+            metrics = status("https://gw.corp");
+            await young.open();
+            expect(young.moved).toEqual(["amazon-bedrock", ""]);
+
+            // The memory tools' transport serves every session of the process.
+            const stop = watchAddresses(tmpdir(), pi);
+            const shared = at(() => status(), undefined as unknown as AddressSource);
+            await shared.open();
+            stop();
+            expect(shared.moved).toEqual(["amazon-bedrock"]);
+
+            // Models.json goes first, the provider's own address is none, and without a variable nobody is asked.
+            const both = at(() => status(), {
+                ...pi,
+                current: () => ({ "amazon-bedrock": GATEWAY }),
+            });
+            await both.open();
+            expect(both.told).toEqual([["anthropic", { "amazon-bedrock": GATEWAY }]]);
+            const own = "https://bedrock-runtime.eu-central-1.amazonaws.com";
+            const written = at(() => status(), { ...pi, environment: { AWS_ENDPOINT_URL: own } });
+            await written.open();
+            expect(written.moved).toEqual([""]);
+            const plain = at(() => status(), { ...pi, environment: {} });
+            await plain.open();
+            expect([plain.moved, plain.asked]).toEqual([[""], []]);
+            // OpenCode asks none of these variables.
+            _resetHarnessForTesting();
+            const other = at(() => status(), pi);
+            await other.open();
+            expect([other.moved, other.asked]).toEqual([[""], []]);
+        } finally {
+            _resetHarnessForTesting();
+        }
     });
 
     test("are those of the instance that a transport serves, and by the directory where it serves several", async () => {

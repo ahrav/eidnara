@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { bedrockEndpoint } from "./bedrock";
+import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
 import type { ModelExecutionProvider } from "./host-client/types";
 import { type MovedAddresses, urlOf } from "./moved-address";
@@ -124,6 +124,20 @@ export function piAddresses(models: readonly unknown[], env: Environment): Moved
     return moved;
 }
 
+/**
+ * The address for Bedrock that a Pi names by a variable of `environment`, where the daemon with the address `daemon` does
+ * not call that host, or has not told its own.
+ */
+export function bedrockByVariable(
+    daemon: ShownEndpoint | undefined,
+    environment: Environment,
+): MovedAddresses {
+    const address = bedrockElsewhere(daemon, environment);
+    return address === undefined || isOwn(OWN_HOSTS["amazon-bedrock"], address)
+        ? {}
+        : { "amazon-bedrock": address };
+}
+
 /** What one plugin instance knows of its harness's addresses. */
 export interface AddressSource {
     /** `undefined` while the harness has not said. */
@@ -132,6 +146,8 @@ export interface AddressSource {
     readonly known?: Promise<unknown>;
     /** Asks the harness once more, where it has not said and nobody asks it already. */
     readonly ask?: () => void;
+    /** What a Pi was started with. A variable of it can name an address for Bedrock that the daemon does not have. */
+    readonly environment?: Environment;
 }
 
 /** How long the first call of an instance waits for its harness. */
@@ -181,6 +197,11 @@ export function _resetAddressesForTesting(): void {
 function sourcesFor(directory: string, own: AddressSource | undefined): AddressSource[] {
     const source = own ?? watched.get(directory);
     return source ? [source] : [...watched.values()];
+}
+
+/** The environment that the Pi of a session in `directory` was started with. */
+export function startedWith(directory: string, own?: AddressSource): Environment | undefined {
+    return sourcesFor(directory, own).find(({ environment }) => environment)?.environment;
 }
 
 /** `undefined` where one of the sources does not know, or where nobody registered any. */
