@@ -273,6 +273,30 @@ export function connectionFilePath(dataRoot: string): string {
 }
 
 /**
+ * What the launcher refuses in one of the daemon's two records under `run`, the connection file and the lifecycle
+ * record, whose name the host's `lifecycle.rs` holds: each is the user's own regular file under one name, and nobody
+ * else can open or write it. A record that is not there, or that cannot be looked at, is none at fault here.
+ */
+export function runtimeRecordFault(dataRoot: string): StagingFault | undefined {
+    for (const name of [CONNECTION_FILE_NAME, "host-lifecycle.json"]) {
+        const record = path.join(runtimeDirPath(dataRoot), name);
+        let stat: Stats;
+        try {
+            stat = lstatSync(record);
+        } catch {
+            continue;
+        }
+        if (!stat.isFile() || stat.nlink !== 1)
+            return { directory: record, fault: "it is no regular file under one name" };
+        if (stat.uid !== process.geteuid?.())
+            return { directory: record, fault: `it belongs to user id ${stat.uid}` };
+        if ((stat.mode & 0o077) !== 0)
+            return { directory: record, fault: "it is open to other users", cure: "chmod go-rwx" };
+    }
+    return undefined;
+}
+
+/**
  * The connection file a managed daemon publishes to. A refused root has no connection file.
  * Application storage is consulted only when no lifecycle root was selected.
  */

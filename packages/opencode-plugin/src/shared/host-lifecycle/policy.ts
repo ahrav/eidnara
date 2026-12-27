@@ -75,6 +75,7 @@ import {
     resolveLifecycleDataRoot,
     rootFaultOf,
     runtimeDirPath,
+    runtimeRecordFault,
 } from "./paths";
 import { startingEnvironment } from "./starting-environment";
 
@@ -641,11 +642,11 @@ export class HostLifecyclePolicy {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (result.ok) return undefined;
         if (!data.ok) return refusedRootObstacle(data);
-        return startObstacle(
-            result.reason,
-            data.root,
-            this.rootFaults.get(result) ?? this.stagingFault,
-        );
+        const known = this.rootFaults.get(result) ?? this.stagingFault;
+        // The launcher answers `wedged` for a record under `run` that it refuses, and its answer names no file.
+        const fault =
+            known ?? (result.reason === "wedged" ? runtimeRecordFault(data.root) : undefined);
+        return startObstacle(result.reason, data.root, fault);
     }
 
     /**
