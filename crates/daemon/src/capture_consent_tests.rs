@@ -898,6 +898,138 @@ async fn a_message_that_is_dropped_while_a_claim_asks_the_file_goes_to_no_model(
     }
 }
 
+/// A claim has asked the queue for the last time and is about to issue what it holds. A drop, or the deletion of the session,
+/// waits until it has: nothing is issued behind a drop that the user has been told of. That holds for a batch, and for each
+/// of the two readings.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_work() {
+    let (batch, reading, changes) = (
+        crate::memory_capture::CAPTURE_SYSTEM_PROMPT,
+        crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT,
+        crate::memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT,
+    );
+    for (work, deletes) in [batch, reading, changes]
+        .into_iter()
+        .flat_map(|work| [(work, false), (work, true)])
+    {
+        let case = format!("deletes {deletes}, {work:.60}");
+        let (mut handler, store, _dir, project) = capturing().await;
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.statement_reading = crate::config::StatementReadingConfig {
+            enabled: work != batch,
+            changes: work == changes,
+            ..Default::default()
+        };
+        handler.bind_route(test_route(7), binding);
+        let (asks_last, asked_last) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let looks = Arc::new(Mutex::new(None::<u32>));
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let (file, leases) = (
+            core.capture_consent.clone(),
+            Arc::clone(&core.native_capture),
+        );
+        let (held, counted) = (Mutex::new(Some(held)), Arc::clone(&looks));
+        core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+            let mut looks = counted.lock().unwrap();
+            // A claim asks at its begin, and once more ahead of the issue, which needs the leases that are taken here.
+            if let Some(looks) = looks.as_mut() {
+                *looks += 1;
+                if *looks == 2 {
+                    let leases = Arc::clone(&leases);
+                    let held = held.lock().unwrap().take().unwrap();
+                    let (holds, holding) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let _leases = leases.lock().unwrap();
+                        holds.send(()).unwrap();
+                        let _ = held.recv();
+                    });
+                    holding.recv().unwrap();
+                    asks_last.send(()).unwrap();
+                }
+            }
+            file.word()
+        });
+        let submit = async |work: &Value, output: Value| {
+            let fields = json!({"lease": work["lease"], "model": work["model"], "output": output.to_string()});
+            answer(&handler, "memory.capture.submit", fields).await
+        };
+        let offer = async |id: &str, text: &str| {
+            let messages = json!({"messages": [{"id": id, "role": "user", "text": text}]});
+            let taken = answer(&handler, "memory.capture", messages).await;
+            assert_eq!(taken["state"], "accepted", "{case}: {taken}");
+        };
+        let next = async || answer(&handler, "memory.capture.next", json!({})).await;
+        offer("u1", "House rules:\n- squash before merging").await;
+        if work == changes {
+            // A change is read where a stored statement can be meant.
+            let said = json!({"statements": [{"quote": "squash before merging", "holds": "lasting",
+                "speaker": "user", "category": "PROJECT_RULES"}]});
+            submit(&next().await, said).await;
+            let nothing =
+                json!({"version": 1, "decisions": [{"message_id": "source_1", "memories": []}]});
+            submit(&next().await, nothing).await;
+            assert_eq!(next().await["state"], "ready", "{case}");
+            offer("u2", "no squash before merging from now on").await;
+            submit(&next().await, json!({"statements": []})).await;
+        } else if work == batch {
+            offer("u2", "Releases are cut on Mondays from now on.").await;
+        }
+        let queued = || {
+            let queued = store.unprepared_in_queue(&capture_key(&project), "pi");
+            queued.unwrap().0
+        };
+        let waiting = queued();
+        assert_eq!(waiting, if work == batch { 2 } else { 1 }, "{case}");
+
+        *looks.lock().unwrap() = Some(0);
+        let handler = Arc::new(handler);
+        let claim = {
+            let handler = Arc::clone(&handler);
+            tokio::spawn(async move { answer(&handler, "memory.capture.next", json!({})).await })
+        };
+        tokio::task::block_in_place(|| asked_last.recv().unwrap());
+        for _ in 0..200 {
+            if handler.capture_commit_gate.try_lock().is_err() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let ends = {
+            let handler = Arc::clone(&handler);
+            let request = if deletes {
+                json!({"method": "session.delete", "session_id": "ses"})
+            } else {
+                json!({"method": "memory.capture.drop", "session_id": "ses", "all": false,
+                    "preview": false})
+            };
+            tokio::spawn(async move {
+                tool_body(
+                    handler
+                        .dispatch_value_for_test(test_route(7), request)
+                        .await,
+                )
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let ahead_of_the_issue = queued();
+        release.send(()).unwrap();
+        let (claimed, ended) = (claim.await.unwrap(), ends.await.unwrap());
+        assert_eq!(claimed["system"], work, "{case}: {claimed}");
+        assert_eq!(
+            ahead_of_the_issue, waiting,
+            "{case}: taken out of the queue ahead of the issue"
+        );
+        let expected = if deletes { json!(true) } else { json!(waiting) };
+        assert_eq!(
+            ended[if deletes { "ok" } else { "count" }],
+            expected,
+            "{case}: {ended}"
+        );
+        assert_eq!(queued(), 0, "{case}");
+    }
+}
+
 /// The user's file has said yes, and the last look at the queue waits for the store for longer than that word holds: the
 /// user can have said no since. The batch goes to nobody, no try is counted, and the next claim is handed it.
 #[tokio::test]

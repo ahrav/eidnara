@@ -15,6 +15,8 @@ pub(super) const RETAINED_BYTES_BOUND: u64 =
 /// every writer of a session's text or facts holds it while it writes, so that no deletion runs
 /// between two writes of one hold. A `memory.capture` request and the checkpoint of a transform ask what
 /// the gate guards whether their session is gone; the other writers ask fences of their own.
+/// `memory.capture.next` holds it from its last question to the queue until it has handed the work out, and a drop
+/// of what waits holds it for its write. So neither a drop nor a deletion ends between that question and the hand-out.
 ///
 /// Every holder takes a poisoned gate's guard and leaves the poison as it is, so the gate's own poison ends no
 /// later holder. The ids stay whole, since [`DeletedSessions::insert`] is their one change and does not panic

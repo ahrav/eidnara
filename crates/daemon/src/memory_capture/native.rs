@@ -518,35 +518,6 @@ impl HandlerCore {
                     Err(_) => return respond(json!({"state":"store_failed"})),
                 },
             }
-            // The claim and the record of the dispatch can each wait for another writer, so the user's file is asked behind
-            // them. That can last as well, and meanwhile a drop, a deletion or its age can take a source out of the queue.
-            // So the queue is asked behind the file, and a wait there ends the word of the file. Nobody may wait for the
-            // batch any more by then. A batch that goes to nobody takes its record back: behind a no, for a model that the
-            // user has taken out meanwhile, for a source that is gone, and where the request was cancelled.
-            let word = consent.word();
-            let asked = Instant::now();
-            let is_permitted =
-                (word.models()).is_some_and(|named| plan.kind.permits(named, &plan.model));
-            if !is_permitted
-                || !work.awaits_extraction(&plan.jobs).unwrap_or(false)
-                || asked.elapsed() > WORD_HOLDS
-                || !wanted.load(Ordering::Acquire)
-            {
-                if plan.kind == PlanKind::Extraction {
-                    for job in &plan.jobs {
-                        if let Err(error) = work.store.withdraw_memory_capture_attempt(job.row()) {
-                            reportln!(
-                                "daemon: a memory capture attempt that went to no model stays counted: {error}"
-                            );
-                        }
-                    }
-                }
-                return if word.is_yes() {
-                    respond(json!({"state":"pending"}))
-                } else {
-                    word.refusal()
-                };
-            }
             let (system, max_output_tokens) = match plan.kind {
                 PlanKind::Reading => (
                     super::reading::STATEMENT_READING_SYSTEM_PROMPT,
@@ -561,30 +532,63 @@ impl HandlerCore {
             let response = json!({"state":"work", "lease":guard.token, "model":plan.model,
                 "system":system,"prompt":prompt,
                 "max_output_tokens":max_output_tokens,"max_output_bytes":MAX_CAPTURE_OUTPUT_BYTES,"max_duration_ms":90_000});
-            let mut state = state.lock().expect("native capture leases mutex");
-            // A reading whose request was cancelled while its source was
-            // checked is handed to nobody, so it counts no issue.
-            if plan.kind != PlanKind::Extraction && !wanted.load(Ordering::Acquire) {
-                return respond(json!({"state":"pending"}));
-            }
-            let Some(lease) = state
-                .leases
-                .get_mut(&guard.key)
-                .filter(|lease| lease.token == guard.token && lease.expires > Instant::now())
-            else {
-                return respond(json!({"state":"stale"}));
+            // The claim and the record of the dispatch can each wait for another writer, so the user's file is asked behind
+            // them. That can last as well, and meanwhile a drop, a deletion or its age can take a source out of the queue.
+            // So the queue is asked behind the file, and a wait there ends the word of the file. Nobody may wait for the
+            // batch any more by then.
+            let word = consent.word();
+            let asked = Instant::now();
+            let is_permitted =
+                (word.models()).is_some_and(|named| plan.kind.permits(named, &plan.model));
+            let unissued = {
+                // Each of the three takes a source out under this gate. It is held from the question to the queue until the
+                // work is issued, so one of them has come ahead of both, or it comes behind both and cannot call it back.
+                let _issuing = (work.commit_gate.lock()).unwrap_or_else(PoisonError::into_inner);
+                let is_due = is_permitted
+                    && work.awaits_extraction(&plan.jobs).unwrap_or(false)
+                    && asked.elapsed() <= WORD_HOLDS;
+                let mut state = state.lock().expect("native capture leases mutex");
+                let lease = (state.leases.get_mut(&guard.key)).filter(|lease| {
+                    lease.token == guard.token && lease.expires > Instant::now()
+                });
+                match lease {
+                    Some(lease) if is_due && wanted.load(Ordering::Acquire) => {
+                        // The lease clock starts when work is issued, so the advertised
+                        // execution window fits however long preparation waited.
+                        lease.expires = Instant::now() + LEASE_DURATION;
+                        // A reading counts as issued once its work is handed out.
+                        let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.rowid));
+                        lease.plan = Some(plan);
+                        lease.displaced = None;
+                        match (kind, read) {
+                            (PlanKind::Reading, Some(rowid)) => state.readings.issue(rowid),
+                            (PlanKind::Changes, Some(rowid)) => state.readings.issue_changes(rowid),
+                            (PlanKind::Extraction, _) | (_, None) => {}
+                        }
+                        None
+                    }
+                    lease => Some((plan, lease.is_none())),
+                }
             };
-            // The lease clock starts when work is issued, so the advertised
-            // execution window fits however long preparation waited.
-            lease.expires = Instant::now() + LEASE_DURATION;
-            // A reading counts as issued once its work is handed out.
-            let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.rowid));
-            lease.plan = Some(plan);
-            lease.displaced = None;
-            match (kind, read) {
-                (PlanKind::Reading, Some(rowid)) => state.readings.issue(rowid),
-                (PlanKind::Changes, Some(rowid)) => state.readings.issue_changes(rowid),
-                (PlanKind::Extraction, _) | (_, None) => {}
+            // A batch that goes to nobody takes its record back: behind a no, for a model that the user has taken out
+            // meanwhile, for a source that is gone, where the request was cancelled, and where its lease lapsed.
+            if let Some((plan, is_stale)) = unissued {
+                if plan.kind == PlanKind::Extraction {
+                    for job in &plan.jobs {
+                        if let Err(error) = work.store.withdraw_memory_capture_attempt(job.row()) {
+                            reportln!(
+                                "daemon: a memory capture attempt that went to no model stays counted: {error}"
+                            );
+                        }
+                    }
+                }
+                return if !word.is_yes() {
+                    word.refusal()
+                } else if is_stale {
+                    respond(json!({"state":"stale"}))
+                } else {
+                    respond(json!({"state":"pending"}))
+                };
             }
             guard.retained = true;
             respond(response)
