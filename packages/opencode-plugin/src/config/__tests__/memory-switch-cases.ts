@@ -6,10 +6,8 @@
  */
 import {
     chmodSync,
-    existsSync,
     mkdirSync,
     mkdtempSync,
-    readdirSync,
     readFileSync,
     rmSync,
     symlinkSync,
@@ -234,22 +232,27 @@ function place(dir: string, files: Record<string, FileSpec>): void {
 
 /**
  * The files of the state that hold a `false` at `memory.enabled` and that a plugin reads: of each tier the `eidnara.jsonc`
- * where one stands, else the `eidnara.json`. It opens each file itself, so a file that gives no object is none of them.
+ * where one stands and can be read, else the `eidnara.json`. It opens each file itself, so a file that gives no object is
+ * none of them.
  */
 function filesTurningOff(dirs: Record<MemoryOffSource["tier"], string>): MemoryOffSource[] {
     return (["user", "project"] as const).flatMap((tier) => {
-        const names = existsSync(dirs[tier]) ? readdirSync(dirs[tier]) : [];
-        const name = ["eidnara.jsonc", "eidnara.json"].find((each) => names.includes(each));
-        if (name === undefined) return [];
-        const shownPath = join(dirs[tier], name);
-        try {
-            const written = parseConfigJsonc<{ memory?: { enabled?: unknown } }>(
-                readFileSync(shownPath, "utf8"),
-            );
-            return written.memory?.enabled === false ? [{ tier, shownPath }] : [];
-        } catch {
-            return [];
+        for (const name of ["eidnara.jsonc", "eidnara.json"]) {
+            const shownPath = join(dirs[tier], name);
+            let text: string;
+            try {
+                text = readFileSync(shownPath, "utf8");
+            } catch {
+                continue;
+            }
+            try {
+                const written = parseConfigJsonc<{ memory?: { enabled?: unknown } }>(text);
+                return written.memory?.enabled === false ? [{ tier, shownPath }] : [];
+            } catch {
+                return [];
+            }
         }
+        return [];
     });
 }
 

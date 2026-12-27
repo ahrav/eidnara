@@ -673,7 +673,7 @@ export function constrainProjectMemorySwitches(args: {
     return warnings;
 }
 
-/** A decoded config tier, the name a restored-switch warning gives it, and its file's path as the loader opened it. */
+/** A decoded config tier, the name a restored-switch warning gives it, and the path of the file that `raw` was read from. */
 export interface MemoryOptOutTier {
     tier: "user" | "project";
     raw: Record<string, unknown>;
@@ -744,8 +744,8 @@ export function loadBeside<T>(path: string, load: (beside: string) => T | null):
  * literal `false` of `enabled` and below `memory`, and the user's whole `pi` and `system_prompt_injection`, so that
  * neither a plugin nor a project turns on or widens what that file turns off or restricts. A `context_researcher` that
  * the user's file sets up in any way stays off. The daemon keeps the `false` of `memory.enabled` and then promotes nothing either (`read_discovered` in
- * `crates/daemon/src/config.rs`). A file with an unknown key comes back whole and under its own name, and the loader's
- * check of the keys refuses it.
+ * `crates/daemon/src/config.rs`). A file with an unknown key comes back whole, and the loader's check of the keys refuses
+ * it. The tier's path is then that of the `eidnara.json`, so that a text on a value names the file that holds it.
  */
 export function optOutsBeside(beside: TierText | null): Partial<TierText> {
     if (!beside) return {};
@@ -766,7 +766,7 @@ export function optOutsBeside(beside: TierText | null): Partial<TierText> {
         if (beside.tokensSubstituted && Object.hasOwn(config, key)) off[key] = config[key];
     // The file that cannot be read may turn the agent off, and a block without `disable` runs on the host's model.
     if (off.context_researcher !== undefined) off.context_researcher = { disable: true };
-    return { config: off };
+    return { path, config: off };
 }
 
 /**
