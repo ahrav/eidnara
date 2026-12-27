@@ -135,7 +135,7 @@
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
 //! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
-//! escapes; the same holds for every [`seed`] call. The probe speaks for the daemon only where both processes see
+//! escapes; the same holds for every [`seed`] and [`RecordErase::send`] call. The probe speaks for the daemon only where both processes see
 //! one filesystem. The cure for the mapped residual, which a later release may take, is the daemon pinning the
 //! identity it admitted, carried in the route's admission facts.
 

@@ -518,7 +518,10 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
-    let mut request = host.requests.lock().unwrap().pop().unwrap();
+    // The last run of the table, and the two applied ones.
+    let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
+    assert_eq!(requests.len(), 3);
+    let mut request = requests.remove(2);
     let bound = request.as_object_mut().unwrap();
     assert!(
         bound
