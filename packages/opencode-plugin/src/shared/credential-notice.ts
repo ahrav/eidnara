@@ -20,6 +20,7 @@ import {
     movedCause,
     movedRemedy,
     NO_KEY,
+    NOT_TOLD,
     OTHER_THAN_FIRST,
     TYPE_COMPACT,
     UNKNOWN_ADDRESS,
@@ -317,7 +318,8 @@ export function createRouteNotices(
                 const lost = loss(config, provider, difference, word, runs);
                 const address =
                     difference === "address" && word ? ADDRESS_WORDS[word] : addresses[provider];
-                if (lost === undefined) {
+                // The next call asks the daemon again, and only its answer says whether the user has anything to do.
+                if (lost === undefined || address === NOT_TOLD) {
                     waiting.delete(provider);
                     continue;
                 }

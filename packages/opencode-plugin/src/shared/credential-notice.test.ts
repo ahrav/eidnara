@@ -14,6 +14,7 @@ import { readRouteAnswer } from "./host-client/route-answer";
 import {
     credentialName,
     NO_KEY,
+    NOT_TOLD,
     OTHER_LIBRARY,
     OTHER_THAN_FIRST,
     UNSTATED_ADDRESS,
@@ -714,6 +715,26 @@ describe("credential notices", () => {
             // No user has seen the notice, so a later answer with the same difference makes it again.
             expect(answered(anthropic, { anthropic: "differs" }, daemon)).toBeDefined();
         }
+    });
+
+    test("nothing is told while the daemon has not said its address, and the difference is once it has", () => {
+        setHarness("pi");
+        const notices = routeNotices();
+        const shown: string[] = [];
+        const answered = (address: string) => {
+            const told = notices.answered(
+                chain("amazon-bedrock/m"),
+                { credentialDifferences: { "amazon-bedrock": "differs" } },
+                DAEMON,
+                { "amazon-bedrock": address },
+            );
+            notices.deliver((text) => shown.push(text) > 0);
+            return told;
+        };
+        expect(answered(NOT_TOLD)).toBeUndefined();
+        expect(shown).toEqual([]);
+        expect(answered("https://gateway.example")).toContain("to gateway.example, and Eidnara's");
+        expect(shown).toHaveLength(1);
     });
 
     test("what waits goes unshown once the latest route loses nothing by the difference", () => {

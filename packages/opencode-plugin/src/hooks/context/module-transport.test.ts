@@ -1,5 +1,6 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
 import {
+    chmodSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -45,6 +46,7 @@ import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
+import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
@@ -1959,6 +1961,87 @@ describe("the connection of one process", () => {
         }
     });
 
+    test("reports the user's connection file that is not there, and no other file that fails", async () => {
+        const directory = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-named-file-"));
+        const file = (name: string, content?: string, mode = 0o600): string => {
+            const path = join(directory, name);
+            if (content === undefined) return path;
+            writeFileSync(path, content);
+            chmodSync(path, mode);
+            return path;
+        };
+        const publication = JSON.stringify({
+            setup_socket: join(directory, "gone.sock"),
+            key: Array.from({ length: 32 }, () => 7),
+            daemon_id: Array.from({ length: 16 }, () => 9),
+            pid: 4_242,
+            daemon_ver: "eidnara-host/0.1.0",
+        });
+        const cases: [string, string, boolean, string?][] = [
+            ["absent", file("absent.json"), true, "not_found"],
+            [
+                "in a directory that is absent",
+                join(directory, "none", "host.json"),
+                true,
+                "not_found",
+            ],
+            ["of a daemon that is gone", file("gone.json", publication), false],
+            [
+                "refused for its mode",
+                file("open.json", publication, 0o644),
+                false,
+                "insecure_permissions",
+            ],
+            ["no publication", file("empty.json", "{}"), false],
+        ];
+        try {
+            for (const [name, connectionFile, isAbsent, code] of cases) {
+                const reported: string[] = [];
+                const check = startCheck().demandStart;
+                const demandStart = Object.assign(check, {
+                    reportAbsentConnectionFile: (path: string) => reported.push(path),
+                });
+                const named = internals(new HostModuleTransport({ connectionFile, demandStart }));
+                await expect(status(named)).rejects.toMatchObject(code ? { code } : {});
+                expect([name, reported]).toEqual([name, isAbsent ? [connectionFile] : []]);
+
+                const managed = internals(new HostModuleTransport({ demandStart }));
+                managed.connectionFile = connectionFile;
+                await expect(status(managed)).rejects.toThrow();
+                expect([name, reported.length]).toEqual([name, isAbsent ? 1 : 0]);
+            }
+        } finally {
+            closeProcessHostClients();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    test("dials the user's connection file again half a minute behind any failed dial, as its notice says", async () => {
+        const directory = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-named-pause-"));
+        let now = 1_000;
+        const clock = spyOn(performance, "now").mockImplementation(() => now);
+        try {
+            const named = internals(
+                new HostModuleTransport({
+                    connectionFile: join(directory, "absent.json"),
+                    demandStart: startCheck().demandStart,
+                }),
+            );
+            // The pause doubles from a second, so eight failed dials reach its longest.
+            for (let failed = 0; failed < 8; failed++) {
+                await expect(status(named)).rejects.toMatchObject({ code: "not_found" });
+                await expect(status(named)).rejects.toMatchObject({
+                    code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+                });
+                now += 30_000;
+            }
+        } finally {
+            clock.mockRestore();
+            closeProcessHostClients();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     test("asks for no route where the question for the build fails, and names no other build", async () => {
         await overOneFile(async ({ transport, bring }) => {
             const routeOpen = mock(async () => new RouteHandle(7, 1));
@@ -3029,6 +3112,7 @@ describe("a local close wins over recovery", () => {
         const handler = createEidnaraCommandHandler({
             moduleClient: instance,
             isSubagentSession: () => false,
+            researcherOffText: "",
         });
 
         const wrapup = transport.call({
@@ -3531,6 +3615,34 @@ describe("a provider whose address the harness moved", () => {
             await young.open();
             expect(young.moved).toEqual(["amazon-bedrock", ""]);
             expect(young.stated).toEqual([openai, both]);
+            // The first answer says that nobody knows yet, and not that the two differ.
+            expect(young.told).toEqual([
+                ["anthropic", { "amazon-bedrock": NOT_TOLD }],
+                ["anthropic", {}],
+            ]);
+
+            // The claim is the same where it calls another host in the end, and the user is told all the same.
+            metrics = {};
+            const elsewhere = at(() => metrics, pi);
+            await elsewhere.open();
+            metrics = status("https://other.corp");
+            await elsewhere.open();
+            expect(elsewhere.moved).toEqual(["amazon-bedrock", "amazon-bedrock"]);
+            expect(elsewhere.stated).toEqual([openai, openai]);
+            expect(elsewhere.told.at(-1)).toEqual(["anthropic", bedrock]);
+
+            // A bind that is tried again while the daemon starts asks again as well.
+            metrics = {};
+            const starting = at(() => metrics, pi);
+            starting.meanwhile(() => {
+                if (starting.moved.length > 1) return;
+                metrics = status("https://gw.corp");
+                throw new HostCallError("terminal", "not yet", "module_reloading");
+            });
+            await starting.open();
+            expect(starting.moved).toEqual(["amazon-bedrock", ""]);
+            expect(starting.stated).toEqual([openai, both]);
+            expect(starting.told).toEqual([["anthropic", {}]]);
 
             // The memory tools' transport serves every session of the process.
             const stop = watchAddresses(tmpdir(), pi);
@@ -5255,11 +5367,8 @@ describe("managed startup envelope harness closures", () => {
             async () =>
                 ({ result: { ok, reason: "healthy", checks: [], ...daemon }, ...outcome }) as never,
         );
-        const own = {
-            HTTPS_PROXY: "http://proxy.corp",
-            AWS_ENDPOINT_URL: "https://gw.corp",
-            OTHER: "a",
-        };
+        const proxied = { HTTPS_PROXY: "http://proxy.corp", OTHER: "a" };
+        let own: Record<string, string> = { ...proxied, AWS_ENDPOINT_URL: "https://gw.corp" };
         const told: string[] = [];
         const [openCode, pi] = ["@eidnara/opencode", "@eidnara/pi"].map((parentPackageName) => {
             const start = createLazyManagedDemandStart({
@@ -5283,7 +5392,8 @@ describe("managed startup envelope harness closures", () => {
             await openCode?.();
             await pi?.();
             expect(told).toEqual([]);
-            daemon = { network: { taken: [], left_out: {} }, bedrock_endpoint: null };
+            daemon = { network: { taken: [], left_out: {} }, bedrock_endpoint: "https://gw.corp" };
+            own = proxied;
             // Eidnara is off then, and the notice that says so stands alone.
             outcome = { storage: "unavailable", storageReported: true };
             await pi?.();

@@ -1,4 +1,4 @@
-import { shownPlainText } from "../../config/schema/eidnara";
+import { shownFilePath, shownPlainText } from "../../config/schema/eidnara";
 import {
     type AwsProfileSource,
     AwsSourceError,
@@ -8,6 +8,9 @@ import {
 import { logFact } from "../logger";
 import { readRegularFileSync } from "../regular-file";
 import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
+import { OTHER_INSTALL_REMEDY, unconfirmedDaemon } from "./unconfirmed-daemon";
+
+export { OTHER_INSTALL_REMEDY, unconfirmedDaemon };
 
 const REPEATED_TIMEOUT_ANNOUNCE_COUNT = 3;
 
@@ -117,26 +120,23 @@ export function harnessHint(env: Readonly<Record<string, string | undefined>>): 
     return `${subject} supplies credentials through credential_process. The daemon accepts SSO profiles, role profiles, including a role whose source profile holds static keys, or the AWS_* environment credentials when AWS_PROFILE is unset.`;
 }
 
-/** The advice that stands beside an obstacle. A launcher that its directory keeps out has the reason of a damaged package, and a new install meets the same directory. */
+/** The advice that stands beside an obstacle. A launcher that its directory keeps out has the reason of a damaged package, and a new install meets the same directory. Where this build has not run yet, a restart is no step. */
 export function adviceBeside<T>(reason: string, advice: T, obstacle?: string): T | null {
-    return reason === "native_payload_invalid" && obstacle !== undefined ? null : advice;
+    const isAnswered = ["native_payload_invalid", "native_probe_unavailable"].includes(reason);
+    return isAnswered && obstacle !== undefined ? null : advice;
 }
 
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
-/** Says how to stop the daemon and does not name `eidnara doctor`, which reports a running daemon of another install as healthy. */
-export const OTHER_INSTALL_REMEDY =
-    "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. " +
-    "If this comes back and you use two harnesses, install the same release for both.";
 
 /** Where the daemon's log is, in a user's own words: the plugin's log has the same name and another directory. */
 const DAEMON_LOG = "~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME)";
 
 export const STORAGE_UNAVAILABLE_NOTICE =
     "Eidnara is off in this process: its daemon is running, but its memory store did not open (storage_unavailable). " +
-    `The \`store open failed\` line in ${DAEMON_LOG} has the cause; once that is ` +
+    `The \`store open failed\` line in ${DAEMON_LOG} gives the kind of failure; once that is ` +
     "repaired, run `eidnara daemon restart`. The Memory Store reset in section 5 of " +
-    "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md is for a store of an earlier " +
-    "baseline; it discards session summaries and notes, not your statements.";
+    "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md moves one of an earlier " +
+    "baseline aside: messages, summaries, prompts, notes; statements stay.";
 
 /**
  * The notice of a terminal for which the running daemon has no connection. The number is
@@ -148,24 +148,32 @@ export const CONNECTIONS_FULL_NOTICE =
     "Close another terminal, wait half a minute, and send your next message here.";
 
 export const KERNEL_UNSUPPORTED_NOTICE =
-    "Eidnara's project memory is off: the daemon runs, but this build cannot use the Kernel store that holds " +
-    "stored statements (kernel_unavailable: store_unsupported), so this session starts without them. " +
-    `The \`kernel store open failed\` line in ${DAEMON_LOG} has the cause. If it offers an empty store, the Kernel reset in section 5 of ` +
+    "Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: store_unsupported). " +
+    `The \`kernel store open failed\` line in ${DAEMON_LOG}, or where a host.connection_file daemon was started, ` +
+    "names the file and the kind of failure. If it offers an empty store, the Kernel reset in section 5 of " +
     "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md has the steps; it gives up " +
-    "the statements.";
+    "the stored statements.";
 
 /** The notice for a Kernel store that did not open for a reason that can pass, or for a read of an open one that gave the same answer. */
 export const KERNEL_UNAVAILABLE_NOTICE =
-    "Eidnara's project memory is off: the daemon runs, but the Kernel store that holds stored statements " +
-    "could not be opened or read (kernel_unavailable: store_unavailable), so this session goes on without " +
-    "them. `eidnara daemon doctor` shows the store's state. Where the store did not open, the `kernel store " +
-    `open failed\` line in ${DAEMON_LOG} has the cause; once that is ` +
-    "repaired, run `eidnara daemon restart`.";
+    "Eidnara's project memory is off: the Kernel store could not be opened or read (kernel_unavailable: " +
+    "store_unavailable). `eidnara daemon doctor` shows its state. Where the store did not open, the `kernel store " +
+    `open failed\` line in ${DAEMON_LOG} names the file and the kind of failure: check that file, its disk and ` +
+    "what else holds the store, then run `eidnara daemon restart`. For a host.connection_file daemon, do this where " +
+    "it was started.";
 
 /** For the daemon of a `host.connection_file`, which `eidnara daemon stop` does not end. */
 export const NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE =
     "Eidnara is off in this process: the daemon that your host.connection_file names is of another build " +
     "(incompatible_daemon). Stop it where it was started, start this install's there, and send your next message.";
+
+/**
+ * For a `host.connection_file` that is not there. The log gets it as it stands, and a user reads the path behind it.
+ * Eidnara starts no daemon for that setting.
+ */
+export const CONNECTION_FILE_ABSENT_NOTICE =
+    "Eidnara is off in this process: the file that host.connection_file names is not there, so messages go out without " +
+    "Eidnara. Start its daemon, wait half a minute, and send the next one. Or take that setting out and open the harness again.";
 
 /** Shown once in a session whose pass the daemon refused with `session_state_unsupported`. */
 export const SESSION_STATE_UNSUPPORTED_NOTICE =
@@ -181,22 +189,6 @@ export const KERNEL_NOTICES: Readonly<Record<KernelStoreRefusal, string>> = {
     store_unavailable: KERNEL_UNAVAILABLE_NOTICE,
 };
 
-/**
- * The advice for a start that a running daemon refused because the daemon is not confirmed as this
- * install's, as after an upgrade without `eidnara daemon stop`. Returns `undefined` for every other refusal.
- * A damaged package and a damaged generation of the running daemon give the same state and reason, so the
- * text does not say which of the three it is. Callers put this advice ahead of the result's remediation,
- * because a reinstall alone leaves the same daemon running.
- * Pass the result of a start only: a restart with a damaged package gives the same state and reason, and
- * leaves the running daemon in service.
- */
-export function unconfirmedDaemon(state: string | undefined, reason: string): string | undefined {
-    const unconfirmed = reason === "native_payload_invalid" || reason === "incompatible_daemon";
-    return state === "running" && unconfirmed
-        ? `The daemon that runs is not confirmed as this install's. It can be from before an upgrade. ${OTHER_INSTALL_REMEDY}`
-        : undefined;
-}
-
 export function managedStartNotice(
     reason: string,
     remediation: string | null,
@@ -206,10 +198,9 @@ export function managedStartNotice(
     obstacle = "",
 ): string {
     if (reason === "connections_full") return CONNECTIONS_FULL_NOTICE;
-    const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
     const unconfirmed = unconfirmedDaemon(state, reason);
-    if (unconfirmed)
-        return `Eidnara is off in this process (${reason}). ${unconfirmed} ${suggested}`.trimEnd();
+    if (unconfirmed) return `Eidnara is off in this process (${reason}). ${unconfirmed}`;
+    const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
     const lead =
         attempts > 1
             ? `Eidnara is off in this process: its daemon did not start or gave no answer in ${attempts} attempts (${reason}).`
@@ -227,7 +218,8 @@ export function managedStartNotice(
 /**
  * Each announcer delivers each persistent refusal reason once, and each retried timeout reason once it
  * has recurred `REPEATED_TIMEOUT_ANNOUNCE_COUNT` times. Refusals received before listener registration
- * are queued for the first listener. A listener takes the notice to show, and the one to log, which names no path.
+ * are queued for the first listener. A listener takes the notice to show, the one to log, which names no path, and whether
+ * it says that this process gets no daemon, as one about a start that only ran out of its time does not.
  */
 export function createStartRefusalAnnouncer(
     env: () => Readonly<Record<string, string | undefined>>,
@@ -235,23 +227,24 @@ export function createStartRefusalAnnouncer(
     const announced = new Set<string>();
     const timeouts = new Map<string, number>();
     const countedAttempts = new WeakSet<object>();
-    const pending: [string, string][] = [];
-    let deliver: ((notice: string, logged: string) => void) | undefined;
+    type Told = [notice: string, logged: string, isWithoutDaemon: boolean];
+    const pending: Told[] = [];
+    let deliver: ((...told: Told) => void) | undefined;
     // Apart from the start's reasons, which are strings of the daemon's.
     const told = new Set<string>();
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
-    const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
-        void (async () => listener(notice, logged))().catch(() => undefined);
+    const hand = (listener: NonNullable<typeof deliver>, ...message: Told): void => {
+        void (async () => listener(...message))().catch(() => undefined);
     };
-    const emit = (notice: string, logged = notice): void => {
-        if (deliver) hand(deliver, notice, logged);
-        else pending.push([notice, logged]);
+    const emit = (...message: Told): void => {
+        if (deliver) hand(deliver, ...message);
+        else pending.push(message);
     };
-    const once = (key: string, notice: string): void => {
+    const once = (key: string, notice: string, isWithoutDaemon = false, logged = notice): void => {
         if (told.has(key)) return;
         told.add(key);
-        emit(notice);
+        emit(notice, logged, isWithoutDaemon);
     };
     return {
         /** Refusals that share an `attempt` came from one native start or probe and count once. */
@@ -262,7 +255,7 @@ export function createStartRefusalAnnouncer(
             state?: string,
             obstacle?: string,
         ): void {
-            if (announced.has(reason)) return;
+            if (announced.has(unconfirmedDaemon(state, reason) ?? reason)) return;
             let attempts = 1;
             if (RETRIED_TIMEOUT_REASONS.has(reason)) {
                 if (attempt) {
@@ -275,22 +268,29 @@ export function createStartRefusalAnnouncer(
             } else if (!isPersistentStartRefusal(reason)) {
                 return;
             }
-            announced.add(reason);
+            announced.add(unconfirmedDaemon(state, reason) ?? reason);
             logFact("start_refused", { reason });
             const advice = adviceBeside(reason, remediation, obstacle);
             const notice = (known?: string): string =>
                 managedStartNotice(reason, advice, env(), attempts, state, known);
             const shown = obstacle && shownPlainText(obstacle, Number.POSITIVE_INFINITY);
-            emit(notice(shown), notice());
+            emit(notice(shown), notice(), isPersistentStartRefusal(reason));
         },
-        storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE),
-        foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE),
+        storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE, true),
+        foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, true),
+        connectionFileAbsent: (file: string) =>
+            once(
+                "connection file",
+                `${CONNECTION_FILE_ABSENT_NOTICE} The file: ${shownFilePath(file)}`,
+                true,
+                CONNECTION_FILE_ABSENT_NOTICE,
+            ),
         network: (notice: string) => once("network", notice),
         kernelRefused: (refusal: KernelStoreRefusal) =>
             once(`kernel ${refusal}`, KERNEL_NOTICES[refusal]),
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;
-            for (const [notice, logged] of pending.splice(0)) hand(listener, notice, logged);
+            for (const message of pending.splice(0)) hand(listener, ...message);
         },
     };
 }

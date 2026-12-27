@@ -522,6 +522,68 @@ async fn a_yes_older_than_the_no_counts_from_the_look_that_found_it() {
     assert_eq!(reply["jobs"].as_array().map(Vec::len), Some(1), "{reply}");
 }
 
+/// Capture that comes on again behind a no is told with each answer until a harness says that its user saw it. A harness
+/// that told of an earlier time settles nothing of a later one, a restart of the daemon keeps what is untold, and capture
+/// that was never off tells nothing.
+#[tokio::test]
+async fn capture_that_came_on_again_is_told_until_a_harness_says_that_the_user_saw_it() {
+    use crate::config::{CaptureModels, CaptureSetting, Changed};
+    use crate::memory_capture::switch::{CaptureSwitch, CaptureWord};
+
+    let (handler, _store, _dir, _project) = capturing().await;
+    let came_on = async || {
+        let messages = json!({"messages": [said("m1", Some(now_ms()))]});
+        let reply = answer(&handler, "memory.capture", messages).await;
+        assert_eq!(reply["state"], "accepted", "{reply}");
+        reply.get("came_on_ms").map(|at| at.as_i64().unwrap())
+    };
+    let told = async |at: i64| {
+        let reply = answer(&handler, "memory.capture", json!({"told_ms": at})).await;
+        assert_eq!(reply, json!({"state": "accepted", "jobs": []}));
+    };
+    assert_eq!(came_on().await, None);
+
+    let mut last = None;
+    for _ in 0..2 {
+        handler.capture_yeses.store(0, SeqCst);
+        assert_eq!(offer(&handler, &[said("m1", None)]).await.0, "disabled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        handler.capture_yeses.store(usize::MAX, SeqCst);
+        let at = came_on().await;
+        assert!(at > last, "{at:?} {last:?}");
+        told(last.unwrap_or(1)).await;
+        assert_eq!(came_on().await, at);
+
+        let anew = CaptureSwitch::new(Arc::clone(&handler.store));
+        let word = anew.look(|| CaptureSetting::Yes {
+            in_jsonc: true,
+            changed: Changed::NEVER,
+            models: CaptureModels::Any,
+        });
+        let CaptureWord::Yes { read_from, .. } = word else {
+            panic!("{word:?}");
+        };
+        assert_eq!(read_from.untold_since(), at);
+
+        told(at.unwrap()).await;
+        assert_eq!(came_on().await, None);
+        last = at;
+    }
+    for wrong in [
+        json!({"told_ms": "1"}),
+        json!({"told_ms": 1, "messages": [said("m1", None)]}),
+    ] {
+        let mut request = json!({"method": "memory.capture", "session_id": "ses"});
+        let fields = wrong.as_object().unwrap().clone();
+        request.as_object_mut().unwrap().extend(fields);
+        let refused = handler.handle_memory_capture(test_route(7), &request).await;
+        assert!(
+            matches!(refused, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
+            "{wrong}: {refused:?}"
+        );
+    }
+}
+
 /// Returns once every job that `handler` has started is over.
 pub(super) async fn settled(handler: &HandlerCore) {
     handler.tasks.close();
@@ -719,7 +781,8 @@ async fn a_status_that_the_user_did_not_ask_for_looks_at_no_file() {
 }
 
 /// The status calls capture on where the user's file has just said so. It says of a file that gave no answer that it gave
-/// none, and nothing where the store lost the word or where the session has another key than the daemon.
+/// none, and nothing where the store lost the word or where the session has another key than the daemon. Where the project's
+/// file turned capture off as the session was bound, it is off whatever the look found.
 #[tokio::test]
 async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() {
     use crate::memory_capture::switch::CaptureWord;
@@ -740,9 +803,13 @@ async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() 
         let mut binding = capture_binding(&project, "pi");
         let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
         assert_eq!(says, with_our_key, "{looked:?}");
+        // As a bind holds a session for its keys, and as the project's file turns capture off for one.
         binding.config.keep_text_from_models();
-        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
-        assert_eq!(says, with_another, "{looked:?}");
+        for (held, says) in [(true, with_another), (false, Some("off"))] {
+            binding.config.session_keys.held = held;
+            let said = HandlerCore::capture_says(looked.clone(), &store, &binding);
+            assert_eq!(said, says, "{looked:?}, held: {held}");
+        }
     }
 }
 
@@ -827,12 +894,12 @@ async fn a_pass_of_a_deleted_session_stores_nothing_for_capture() {
 async fn an_open_session_gives_no_message_to_a_model_that_the_user_has_taken_out() {
     let named = |models: &[&str]| config::CaptureModels::Named {
         chain: models.iter().map(|model| (*model).into()).collect(),
-        reader: None,
+        reading: Default::default(),
         reviewers: Vec::new(),
     };
     let to_read = config::CaptureModels::Named {
         chain: ["new/d".to_owned()].into(),
-        reader: Some("gone/a".into()),
+        reading: reads_with(Some("gone/a")),
         reviewers: Vec::new(),
     };
     for (looks, model) in [
@@ -1129,6 +1196,115 @@ async fn a_yes_that_is_older_than_a_second_when_the_queue_has_answered_hands_out
     assert_eq!(attempts(), [1]);
 }
 
+/// The statement reading on, with `model` as its own.
+fn reads_with(model: Option<&str>) -> config::StatementReadingConfig {
+    config::StatementReadingConfig {
+        enabled: true,
+        model: model.map(String::from),
+        changes: false,
+    }
+}
+
+/// The user turns the statement reading off while a session is open that was opened with it. The message goes to its
+/// extraction then, and nobody is asked for the reading, neither its own model nor the chain. Where the no comes while the
+/// request is made ready, that one is not handed out and counts no try.
+#[tokio::test]
+async fn an_open_session_asks_nobody_for_a_reading_that_the_user_has_turned_off() {
+    use crate::memory_capture::{
+        CAPTURE_SYSTEM_PROMPT as BATCH, STATEMENT_READING_SYSTEM_PROMPT as READING,
+    };
+    let on = reads_with(Some("test/reader"));
+    let off = config::StatementReadingConfig {
+        enabled: false,
+        ..on.clone()
+    };
+    type Asked = &'static [(&'static str, &'static str)];
+    let cases: [(Vec<_>, Asked); 4] = [
+        (vec![on.clone()], &[(READING, "test/reader")]),
+        (vec![off.clone()], &[(BATCH, "test/model")]),
+        (vec![Default::default()], &[(BATCH, "test/model")]),
+        (vec![on.clone(), off], &[("", ""), (BATCH, "test/model")]),
+    ];
+    for (looks, asked) in cases {
+        let case = format!("{looks:?}");
+        let (handler, store, _dir, project) = capturing().await;
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.statement_reading = on.clone();
+        handler.bind_route(test_route(7), binding);
+        answer(&handler, "memory.capture", rule()).await;
+        let named = |reading| config::CaptureModels::Named {
+            chain: ["test/model".to_owned()].into(),
+            reading,
+            reviewers: Vec::new(),
+        };
+        *handler.named_models.lock().unwrap() = looks.into_iter().map(named).collect();
+        for (system, model) in asked {
+            let next = answer(&handler, "memory.capture.next", json!({})).await;
+            if system.is_empty() {
+                assert_eq!(next, json!({"state": "pending"}), "{case}");
+                let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
+                let attempts: Vec<_> = queued.unwrap().iter().map(|job| job.attempts).collect();
+                assert_eq!(attempts, [0], "{case}");
+                continue;
+            }
+            assert_eq!(next["system"].as_str(), Some(*system), "{case}: {next}");
+            assert_eq!(next["model"].as_str(), Some(*model), "{case}: {next}");
+        }
+    }
+}
+
+/// The user turns the change reading alone off while a session is open that was opened with it. The message is still read
+/// for what it states, and it goes to its extraction then, with no request in between.
+#[tokio::test]
+async fn an_open_session_asks_nobody_for_a_change_reading_that_the_user_has_turned_off() {
+    use crate::memory_capture::{CAPTURE_SYSTEM_PROMPT, STATEMENT_CHANGE_SYSTEM_PROMPT};
+    for (changes, system) in [
+        (true, STATEMENT_CHANGE_SYSTEM_PROMPT),
+        (false, CAPTURE_SYSTEM_PROMPT),
+    ] {
+        let (handler, _store, _dir, project) = capturing().await;
+        let mut binding = capture_binding(&project, "pi");
+        let reading = |changes| config::StatementReadingConfig {
+            changes,
+            ..reads_with(None)
+        };
+        binding.config.statement_reading = reading(true);
+        handler.bind_route(test_route(7), binding);
+        let offer = async |id: &str, text: &str| {
+            let messages = json!({"messages": [{"id": id, "role": "user", "text": text}]});
+            let taken = answer(&handler, "memory.capture", messages).await;
+            assert_eq!(taken["state"], "accepted", "{changes}: {taken}");
+        };
+        let next = async || answer(&handler, "memory.capture.next", json!({})).await;
+        let answers = async |output: Value| {
+            let work = next().await;
+            let fields = json!({"lease": work["lease"], "model": work["model"], "output": output.to_string()});
+            answer(&handler, "memory.capture.submit", fields).await
+        };
+        // A change is read where a stored statement can be meant.
+        offer("u1", "House rules:\n- squash before merging").await;
+        answers(
+            json!({"statements": [{"quote": "squash before merging", "holds": "lasting",
+            "speaker": "user", "category": "PROJECT_RULES"}]}),
+        )
+        .await;
+        answers(json!({"version": 1, "decisions": [{"message_id": "source_1", "memories": []}]}))
+            .await;
+        assert_eq!(next().await["state"], "ready", "{changes}");
+
+        let named = config::CaptureModels::Named {
+            chain: ["test/model".to_owned()].into(),
+            reading: reading(changes),
+            reviewers: Vec::new(),
+        };
+        *handler.named_models.lock().unwrap() = [named].into();
+        offer("u2", "no squash before merging from now on").await;
+        answers(json!({"statements": []})).await;
+        let work = next().await;
+        assert_eq!(work["system"].as_str(), Some(system), "{changes}: {work}");
+    }
+}
+
 /// The statement reading has a model of its own, which the user has taken out. The chain reads the message in its place.
 #[tokio::test]
 async fn a_statement_reading_whose_model_is_taken_out_is_asked_of_the_chain() {
@@ -1144,7 +1320,7 @@ async fn a_statement_reading_whose_model_is_taken_out_is_asked_of_the_chain() {
         answer(&handler, "memory.capture", rule()).await;
         let named = config::CaptureModels::Named {
             chain: ["test/model".to_owned()].into(),
-            reader: Some(reader.into()),
+            reading: reads_with(Some(reader)),
             reviewers: Vec::new(),
         };
         *handler.named_models.lock().unwrap() = [named].into();

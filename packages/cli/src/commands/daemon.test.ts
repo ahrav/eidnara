@@ -7,6 +7,7 @@ import {
     type LifecycleCommand,
 } from "@eidnara/opencode/shared/host-lifecycle";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
+import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
@@ -334,6 +335,45 @@ describe("daemon command contract", () => {
         expect(thrown).toBeUndefined();
     });
 
+    test("status and doctor call no daemon of another build healthy, and name the step", async () => {
+        const storage = {
+            id: "readiness.storage",
+            status: "pass",
+            reason: "healthy",
+            remediation: null,
+        } as const;
+        for (const command of ["status", "doctor"] as const) {
+            const another = result(command, {
+                ok: false,
+                reason: "native_payload_invalid",
+                remediation: "reinstall_eidnara",
+                checks: [storage],
+            });
+            const text = renderDaemonHuman(another);
+            expect(text).toStartWith(
+                `Daemon ${command}: running (native_payload_invalid)\nThe daemon `,
+            );
+            expect(text).toContain("run `eidnara daemon stop`");
+            const check = await daemonStorageCheck(async () => another);
+            expect(check?.status).toBe("fail");
+            expect(check?.message).toContain("run `eidnara daemon stop`");
+        }
+    });
+
+    test("status calls the state unknown where this build has not run yet, and names no restart", () => {
+        const unread = result("status", {
+            ok: false,
+            state: "wedged",
+            reason: "native_probe_unavailable",
+            remediation: "run_daemon_restart",
+        });
+        const text = renderDaemonHuman(unread, "It has not run here yet.");
+        expect(text).toStartWith(
+            "Daemon status: unknown (native_probe_unavailable)\nIt has not run here yet.",
+        );
+        expect(text).not.toContain("restart");
+    });
+
     test("doctor fails where no daemon can start, and one that merely does not run is no fault", async () => {
         const line = (state: DaemonResultV1["state"], reason: DaemonReason, obstacle?: string) => {
             const failing = hostRelease.cli.reasons.failing_by_precedence;
@@ -353,13 +393,13 @@ describe("daemon command contract", () => {
                 message: `No daemon can start (${reason}). Remediation: ${remediation}.`,
             });
         }
-        // A daemon from before an upgrade keeps the daemon of this install from starting. Doctor says how to stop the old one, as a refused start does.
+        // A daemon from before an upgrade keeps the daemon of this install from starting. Doctor says how to replace the old one, as a refused start does.
         const older = await line("running", "incompatible_daemon");
         expect(older?.status).toBe("fail");
         expect(older?.message).toStartWith(
             "No daemon can start (incompatible_daemon). The daemon ",
         );
-        expect(older?.message).toContain("run `eidnara daemon stop`");
+        expect(older?.message).toContain(OTHER_INSTALL_REMEDY);
         // Every harness uses Eidnara's directories, so a closed directory is a failure whichever package found it. A new install would meet the same closed directory, so doctor advises no reinstall.
         for (const [reason, advice] of [
             ["data_dir_insecure", " Remediation: secure_data_directory."],
@@ -385,10 +425,25 @@ describe("daemon command contract", () => {
             );
         }
         const unread = await line("wedged", "native_probe_unavailable");
-        expect(unread?.status).toBe("warn");
-        expect(unread?.message).not.toContain("wedged");
-        // A daemon that the user starts by hand serves no harness, so doctor does not advise to start one by hand.
-        expect(unread?.message).not.toContain("run_daemon_restart");
+        // The warning also comes where no daemon runs, and it advises no restart there, because that restart starts a daemon by hand, which holds no harness.
+        expect(unread).toEqual({
+            status: "warn",
+            reason: "native_probe_unavailable",
+            message:
+                "The daemon's state could not be read (native_probe_unavailable), as behind an upgrade. If Eidnara is off, " +
+                "close every harness. After an update of Eidnara alone with the daemon left running, run `eidnara daemon restart` " +
+                "with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release " +
+                "the daemon was started with. In every other case, or where the restart answers `harness_unavailable`, run `eidnara daemon stop`. Then open the harness again.",
+        });
+        // The notice of a plugin gives the same two commands in the same order, so neither text changes them alone.
+        const commands = (text?: string) => text?.match(/`eidnara [^`]+`/g);
+        expect(commands(OTHER_INSTALL_REMEDY)).toEqual([
+            "`eidnara daemon restart`",
+            "`eidnara daemon stop`",
+        ]);
+        expect(commands(unread?.message)).toEqual(commands(OTHER_INSTALL_REMEDY));
+        const notRun = await line("wedged", "native_probe_unavailable", "It has not run here yet.");
+        expect(notRun).toMatchObject({ status: "warn", message: "It has not run here yet." });
         expect(await line("starting", "starting")).toEqual({
             status: "info",
             reason: "starting",
@@ -512,7 +567,7 @@ describe("daemon command contract", () => {
         expect(await daemonStorageCheck(async () => noStorage)).toBeUndefined();
     });
 
-    test("a start that a daemon not confirmed as ours refuses names the stop ahead of the advice", async () => {
+    test("a start that a daemon not confirmed as ours refuses names how to replace it ahead of the advice", async () => {
         const refused = (command: LifecycleCommand) =>
             result(command, {
                 ok: false,
@@ -533,8 +588,9 @@ describe("daemon command contract", () => {
         const text = h.stdout.pop();
         expect(text).toContain(
             "\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
-                "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, " +
-                "and open the harness again. If this comes back and you use two harnesses, " +
+                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, " +
+                "API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
+                "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, " +
                 "install the same release for both.\nRemediation: reinstall_eidnara\n",
         );
         expect(text).toContain(

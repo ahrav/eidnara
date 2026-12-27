@@ -150,16 +150,20 @@ pedantic.** Two things were wrong. First, `protected_tags` and
 and consumed as Rust request fields, so "does nothing here" is false for them.
 `rust-mode-transform.ts:1355` sends `protected_tags` and `:1398` sends
 `clear_reasoning_age` on one call path, `:2031` and `:2014` send the same pair on
-another, and `transform.rs:682-684` and `:693-697` declare them as
+another, and `crates/daemon/src/transform.rs:683-685` and `:694-698` declare them as
 `#[serde(default = ...)]` fields on the request struct. Second, three keys were
 filed as "absent everywhere", which is true of `crates/daemon/src` and false of
-the workspace: `history_summarizer_timeout_ms` is read at `pi-plugin/src/index.ts:690` and
-threaded through `:1345`, `:1361`, `:1424`; `history_budget_percentage` at
-`pi-plugin/src/index.ts:725` and `:1277`; `output_reserve` at lines 427 and 600
-of `pi-plugin/src/config/index.ts`. These discovery-time lines come from the
-source tree the catalog was copied from, which this repository does not hold, so
-they are unverified here; in the current tree the `setOutputReserveConfig`
-import and call are `packages/pi-plugin/src/config/index.ts:44` and `:522`.
+the workspace: the Pi plugin's `index.ts` read `history_summarizer_timeout_ms`
+once and threaded it through three calls, and read `history_budget_percentage`
+twice; its `config/index.ts` read `output_reserve` twice. That is of the source
+tree the catalog was copied from, which this repository does not hold, so it is
+unverified here. In the current tree
+`packages/pi-plugin/src/transform/pi-pass-inputs.ts#piPassFields` reads
+`history_budget_percentage`,
+`packages/pi-plugin/src/config/index.ts#loadPiConfigDetailed` hands
+`output_reserve` to `setOutputReserveConfig`, and no code reads
+`history_summarizer_timeout_ms` beside the schema and the rule that keeps it out
+of a project's file.
 "Absent" was a statement about one crate wearing the clothes of a statement about
 the product.
 
@@ -170,7 +174,7 @@ has to preserve:
 | Route | Count | Members | What a defect here means |
 | --- | --- | --- | --- |
 | **Parsed by the Rust config reader** | 24 | every row of the table below whose "Takes effect here?" is `Yes`, including the four undocumented-but-effective leaves and, at the snapshot, the deprecated `memory.budget_tokens`. The current reader does not read `memory.budget_tokens`, `memory.user_profile_budget_tokens`, `memory_classifier.inject_docs`, the `review-user-memories` schedule, `user_memories.enabled`, or `prompt_surface.guidance_override_text`; those rows below keep the snapshot. | `config.rs` is the authority. A bound or default that disagrees with `CONFIGURATION.md` (source-catalog path, not present at HEAD) is a real divergence in this crate, and 7 of these are divergent: `execute_threshold_percentage` scalar, `memory.injection_budget_tokens`, `memory.auto_search.min_prompt_chars`, `terse_text_compression.min_chars`, the `review-user-memories` schedule, `history_summarizer.model` with `fallback_models`, and `cache_ttl` |
-| **Request-supplied** | 2 | `protected_tags`, `clear_reasoning_age` | Not inert. The value arrives per pass on the transform request (`transform.rs:682-697`) from the TypeScript sender (`rust-mode-transform.ts:1355`, `:1398`, `:2014`, `:2031`), and `config.rs` correctly does not parse it. **These are the keys the Rust-first migration must preserve**, because the sender is the thing being replaced. A hardwired Rust constant standing in for either — `DEFAULT_PROTECTED_TAGS` at `lib.rs:603` — is a fallback for a *missing request field*, not a config gap |
+| **Request-supplied** | 2 | `protected_tags`, `clear_reasoning_age` | Not inert. The value arrives per pass on the transform request (`crates/daemon/src/transform.rs:683-698`) from the TypeScript sender (`rust-mode-transform.ts:1355`, `:1398`, `:2014`, `:2031`), and `config.rs` correctly does not parse it. **These are the keys the Rust-first migration must preserve**, because the sender is the thing being replaced. A hardwired Rust constant standing in for either — `DEFAULT_PROTECTED_TAGS` at `lib.rs:603` — is a fallback for a *missing request field*, not a config gap |
 | **TypeScript-only** | 6 | `execute_threshold_percentage` object form, `execute_threshold_tokens`, `commit_cluster_trigger.enabled`, `commit_cluster_trigger.min_clusters`, `history_summarizer_timeout_ms`, `history_budget_percentage`, `output_reserve` (7 leaf names, 6 documented keys, since the object form shares a key with the scalar) | The key is honoured, in TypeScript, by code the Rust reader never consults. Verified per key: the `commit_cluster_trigger` pair is parsed by `plugin/src/config/schema/eidnara.ts` and consumed by `pi-plugin/src/context-handler.ts`, while Rust hardwires `DEFAULT_COMMIT_CLUSTER_TRIGGER_ENABLED` and `DEFAULT_MIN_COMMIT_CLUSTERS` (`lib.rs:605`, `:607`) at `:4962-4963` and never reads either. **This is the class the Rust-first decision actually threatens**: a key that works today only because a TypeScript component is in the path |
 | **Truly absent from both** | 0 | none | Checked per key. Every leaf in the documented table has a consumer somewhere in the workspace, in Rust, in TypeScript, or on the request. The pre-disposition "absent everywhere: 3" bucket is empty once the search leaves `crates/daemon/src` |
 
@@ -335,7 +339,7 @@ that source-catalog contract, not a census of all current user-facing docs.
 | --- | --- | --- | --- | --- |
 | `execute_threshold_percentage` (scalar) | `65.0` (`config.rs:21`, `config.rs:115`) | `65`, range `20-90` (`CONFIGURATION.md:167` (source-catalog path, not present at HEAD)) | `clamp(1.0, 90.0)` (`config.rs:750-752`); project tier may only raise (`config.rs:682-686`, `config.rs:734-744`) | Yes. **Divergent**: documented lower bound `20`, enforced `1` |
 | `execute_threshold_percentage` (object form) | not parsed | documented, example at `:791` | none | **No.** `number_at` (`config.rs:963-968`) returns `None` for an object; 4b's `sel-per-model-and-token-thresholds-inert-in-module` |
-| `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:6795-6802`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
+| `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`crates/daemon/src/transform.rs:6842-6849`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
 | `compaction.enabled` | `true` (`config.rs:116`) | `true` (`:172`) | none; user-only (`config.rs:663-672`) | Yes, user tier (`config.rs:812-816`); project warns (`config.rs:729-732`) |
 | `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs#tier_class` in the current tree). In the current tree a value that is no boolean, and a `memory` that is no object, read as `false` in either tier with a warning (`memory_enabled_at`), and so does an opt-out under one of the keys that `switch_keys` names, such as `enabled` at the top level, which a load from a file names in a warning (`key_warning`), but for a user's literal `"enabled": false`; a tier that parsed and is rejected keeps its opt-out |
 | `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`); in the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps `500` through `20000` and warns and keeps the default outside it | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). Divergent at the snapshot: neither documented bound existed |
@@ -345,8 +349,8 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `memory.auto_search.enabled` | `true` (`config.rs:58`) | `true` (`:682`) | none | Yes, both tiers (`config.rs:822-826`, `config.rs:717-733`) |
 | `memory.auto_search.score_threshold` | `0.6` (`config.rs:34`) | `0.6`, prose range `0.3-0.95` (`:683`, `:706`) | `clamp(0.3, 0.95)`, silent (`config.rs:827-831`) | Yes. Bound matches the prose; the clamp is invisible to the caller |
 | `memory.auto_search.min_prompt_chars` | `20` (`config.rs:35`) | `20`, **no range documented** (`:684`, `:707`) | `clamp(5, 500)` (`config.rs:832-836`); a `0` is silently discarded by `positive_usize_at` (`config.rs:955-961`) | Yes. **Divergent**: an undocumented bound and an undocumented discard |
-| `terse_text_compression.enabled` | `false` (`config.rs:74`) | `false` (`:724`) | none | Yes, both tiers (`config.rs:837-841`, `config.rs:717-733`) |
-| `terse_text_compression.min_chars` | `500` (`config.rs:37`, `config.rs:75`) | `500`, **no range documented** (`:725`) | `clamp(100, 10_000)` (`config.rs:842-846`); a `0` discarded (`config.rs:955-961`) | Yes. **Divergent**: undocumented bound |
+| `terse_text_compression.enabled` | `false` (`config.rs:74`) | `false` (`:724`) | none | Yes, both tiers (`config.rs:837-841`, `config.rs:717-733`). In the current tree a project may only turn it off; a project `true` over a user `false` or no user value warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs#tier_class`) |
+| `terse_text_compression.min_chars` | `500` (`config.rs:37`, `config.rs:75`) | `500`, **no range documented** (`:725`) | `clamp(100, 10_000)` (`config.rs:842-846`); a `0` discarded (`config.rs:955-961`) | Yes. **Divergent**: undocumented bound. In the current tree a project may only raise it; a lower project value warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs#tier_class`) |
 | `smart_drops` | `false` (`config.rs:128`) | `false` (`:752`) | none | Yes, both tiers (`config.rs:890-894`, `config.rs:717-733`) |
 | `memory_classifier.inject_docs` | `true` (`config.rs:125`) | `true` (`:501`) | none | No in the current reader: the key is not read, so document injection stays on. A user leaves the block out with an empty `project_docs.files` list |
 | `temporal_awareness` | `true` (`config.rs:126`) | `true` (`:650`) | none | Yes, both tiers (`config.rs:900-904`, `config.rs:717-733`) |
@@ -354,13 +358,13 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `history_summarizer.model`, `history_summarizer.fallback_models` | empty chain (`config.rs:114`) | documented with **no user-only marker** (`:448-449`) | `dedup_preserving_order` (`config.rs:750-753`, `config.rs:950-953`) | Yes, user-only and privileged (`config.rs:627-693`, read at `config.rs:788-806`); project warns (`config.rs:729-732`) |
 | `history_summarizer.module_model`, `history_summarizer.module_fallback_models` | absent | **undocumented** | `dedup_preserving_order` (`config.rs:753`, `config.rs:950-953`) | Yes, user-only (`config.rs:659-672`); a non-empty module model selects the module chain instead of the plugin chain (`config.rs:774-806`) |
 | `history_summarizer.context_limit_tokens` | `128_000` (`config.rs:32`, `config.rs:122`) | **undocumented** | `> 0` via `positive_usize_at` (`config.rs:955-961`), applied at `config.rs:885-889` | Yes, user-only (`config.rs:668-672`); project warns (`config.rs:729-732`) |
-| `cache_ttl` (string or object) | `"5m"` (`config.rs:129`) | `"5m"` (`:163`), **no user-only marker** | parse is total; invalid falls back to `DEFAULT_CACHE_TTL_MS` (`scheduler.rs:771-773`); `"never"` maps to `u64::MAX` (`scheduler.rs:365-368`) | Yes, user-only and privileged (`config.rs:627-693`, read at `config.rs:924-945`); project warns (`config.rs:729-732`); the TypeScript strip removes it from project config (`project-security.ts:391-396`). `"0"` produces zero ms: hard expiry needs a positive prior timestamp and positive elapsed time (`scheduler.rs:400-407`), and later scheduler gates still apply (`scheduler.rs:689-732`) |
+| `cache_ttl` (string or object) | `"5m"` (`config.rs:129`) | `"5m"` (`:163`), **no user-only marker** | parse is total; invalid falls back to `DEFAULT_CACHE_TTL_MS` (`scheduler.rs:771-773`); `"never"` maps to `u64::MAX` (`scheduler.rs:365-368`) | Yes, user-only and privileged (`config.rs:627-693`, read at `config.rs:924-945`); project warns (`config.rs:729-732`); the TypeScript strip removes it from project config (`packages/opencode-plugin/src/config/project-security.ts:392-397`). `"0"` produces zero ms: hard expiry needs a positive prior timestamp and positive elapsed time (`scheduler.rs:400-407`), and later scheduler gates still apply (`scheduler.rs:689-732`) |
 | `prompt_surface.guidance_override_path` | `None` (`config.rs:127`) | documented, user-only (`:75`, `:80-88`) | must be a readable section with exactly one marker (documented at `CONFIGURATION.md:88`) | Yes, from the user tier after merging (`config.rs:278-279`, `config.rs:408-490`); project warns (`config.rs:729-732`) |
 | `prompt_surface.guidance_override_text` | `None` (`config.rs:127`) | **undocumented** | snapshot: exactly one guidance marker | No in the current reader: the text key is not read. Guidance comes from `prompt_surface.guidance_override_path` |
 | `commit_cluster_trigger.enabled` | not parsed | `true` (`:237`) | none from config | The daemon supplies constant `true` (`lib.rs:642`, `lib.rs:5003`). TypeScript routing in the original catalog is historical, not verified by this reader audit |
 | `commit_cluster_trigger.min_clusters` | not parsed | `3`, **minimum `1`** (`:232`, `:238`) | none from config | The daemon supplies constant `3` (`lib.rs:643`, `lib.rs:5004`). The boundary consumes it at `boundary.rs:814-819` |
-| `protected_tags` | not parsed by `config.rs` | `20`, range `1-100` (`:165`) | no config-reader bound; the request default is `20` (`transform.rs:797-799`) | It has a request field (`transform.rs:629-631`), so absence from config does not mean the value cannot arrive |
-| `clear_reasoning_age` | not parsed by `config.rs` | `50` (`:169`) | no config-reader bound | It has a request field (`transform.rs:640-644`) and a default helper (`transform.rs:765-767`); absence from config is not product-wide absence |
+| `protected_tags` | not parsed by `config.rs` | `20`, range `1-100` (`:165`) | no config-reader bound; the request default is `20` (`crates/daemon/src/transform.rs:798-800`) | It has a request field (`crates/daemon/src/transform.rs:630-632`), so absence from config does not mean the value cannot arrive |
+| `clear_reasoning_age` | not parsed by `config.rs` | `50` (`:169`) | no config-reader bound | It has a request field (`crates/daemon/src/transform.rs:641-645`) and a default helper (`crates/daemon/src/transform.rs:766-768`); absence from config is not product-wide absence |
 | `history_summarizer_timeout_ms` | not parsed | `300_000` (`:170`) | none from this reader | Not in the consumed-key table (`config.rs:588-618`). The historical TypeScript-consumer lead is outside this reader audit |
 | `history_budget_percentage` | not parsed | `0.15`, range `0.05-0.5` (`:171`) | none from this reader | Not in the consumed-key table (`config.rs:588-618`). No product-wide absence claim is made |
 | `output_reserve` | not parsed | automatic; `0` disables (`:164`, `:308-315`) | none from this reader | Not in the consumed-key table (`config.rs:588-618`). Its historical cross-component routing lead is not a config-reader implementation claim |
@@ -375,16 +379,17 @@ registered keys (`config.rs:560-586`). Nine display rows describe a shape or key
 this reader does not parse. That is a parser census, not a product-wide defect
 count. The snapshot columns count the census at `74044960e`; the last column
 counts `tier_class()` and `privileged()` in the current tree, where
-`memory.enabled` and `memory.auto_promote` are project-raise-only and
-privileged.
+`memory.enabled`, `memory.auto_promote` and `memory.auto_capture` are
+project-raise-only and privileged, and `terse_text_compression.enabled` and
+`terse_text_compression.min_chars` are project-raise-only and not privileged.
 
 | Reader classification | Keys at the snapshot | Evidence at the snapshot | Keys in the current tree |
 | --- | --- | --- | --- |
 | User-only | 14 | `config.rs:659-672` | 25 (`crates/daemon/src/config.rs#tier_class`) |
-| Project-allowed | 9 | `config.rs:673-681` | 7 (`crates/daemon/src/config.rs#tier_class`) |
-| Project-raise-only | 2 | `config.rs:682-692` | 3 (`crates/daemon/src/config.rs#tier_class`) |
-| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 35 (`crates/daemon/src/config.rs#pointer`) |
-| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 24 (`crates/daemon/src/config.rs#privileged`) |
+| Project-allowed | 9 | `config.rs:673-681` | 5 (`crates/daemon/src/config.rs#tier_class`) |
+| Project-raise-only | 2 | `config.rs:682-692` | 6 (`crates/daemon/src/config.rs#tier_class`) |
+| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 36 (`crates/daemon/src/config.rs#pointer`) |
+| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 25 (`crates/daemon/src/config.rs#privileged`) |
 
 The source-catalog nine/thirteen-defect debate and 24-key route matrix are
 historical framing, preserved in the
@@ -610,33 +615,44 @@ Exercised: partial - snapshot evidence at `74044960e`: the hostile fixture at
 effective values, but derives its expected ignored-key count from `tier_class`;
 the pointer inventory at `:1820-1855` checks registration, not policy. In the
 current tree the hostile fixture
-(`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 35 registered keys with
+(`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 36 registered keys with
 the same derived count, and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
 (`crates/daemon/src/config.rs#project_tier_may_only_turn_memory_and_auto_promote_off`) asserts four rows for each memory
 switch with literal expectations: user false with project true, user true with
-project false, and no user tier with project true and with project false. No
+project false, and no user tier with project true and with project false.
+`a_project_turns_text_compression_off_and_not_on`
+(`crates/daemon/src/config.rs#a_project_turns_text_compression_off_and_not_on`) and
+`a_project_raises_the_length_for_text_compression_and_does_not_lower_it`
+(`crates/daemon/src/config.rs#a_project_raises_the_length_for_text_compression_and_does_not_lower_it`)
+assert the two keys of the compression with literal expectations. No
 single independent per-key oracle covers this whole contract.
 Guarantee: A project may override only `memory.auto_search.enabled`,
 `memory.auto_search.score_threshold`, `memory.auto_search.min_prompt_chars`,
-`terse_text_compression.enabled`, `terse_text_compression.min_chars`,
-`smart_drops`, and `temporal_awareness`, raise `execute_threshold_percentage`,
-turn `memory.enabled` or `memory.auto_promote` off; all other consumed keys are user-tier only.
+`smart_drops`, and `temporal_awareness`, raise `execute_threshold_percentage`
+or `terse_text_compression.min_chars`, and turn `memory.enabled`,
+`memory.auto_promote`, `memory.auto_capture` or
+`terse_text_compression.enabled` off; all other consumed keys are user-tier only.
 Check: `always` - compare user-only and user-plus-project resolutions against
 the fixed permissions above, not against `tier_class()` or `privileged()`.
-For valid project values, assert the seven allowed leaves take the parsed
-project value, the effective threshold never decreases, and a closed
-user-memory gate never opens. For `memory.enabled` and `memory.auto_promote`,
-which both default to true, assert that a project true over a user false keeps
+For valid project values, assert the five allowed leaves take the parsed
+project value, the effective threshold and the effective
+`terse_text_compression.min_chars` never decrease, and a closed
+user-memory gate never opens. For `terse_text_compression.enabled`, which
+defaults to false, assert that a project true over a user false or over no user
+value keeps false and emits one warning, and that a project false over a user
+true applies with no warning. For `memory.enabled`, `memory.auto_promote` and
+`memory.auto_capture`, which all default to true, assert that a project true over a user false keeps
 false and emits one warning, a project false over a user true applies with no
 warning, a project value equal to the user's emits none, and an unset user tier
 with a project true reads the default true. Assert that these 25 keys keep their
 user-only effects: `history_summarizer.module_model`,
 `history_summarizer.module_fallback_models`, `history_summarizer.model`,
-`history_summarizer.fallback_models`, `compaction.enabled`,
+`history_summarizer.fallback_models`, `history_summarizer.disable`,
+`compaction.enabled`,
 `memory.auto_inject.enabled`, `memory.injection_budget_tokens`,
 `history_summarizer.context_limit_tokens`,
-`project_docs.files`, `memory.auto_capture`, `memory.pasted_text.enabled`,
+`project_docs.files`, `memory.pasted_text.enabled`,
 `source_capture.enabled`, `contradiction_candidates.enabled`,
 `verifier.enabled`, `memory_reviewer.enabled`, `memory_reviewer.model`,
 `memory_reviewer.stage1_model`, `memory_reviewer.apply`,
@@ -653,9 +669,11 @@ directions to distinguish rejection from a no-op. The 25-key fixture and the
 every tier resolution must obey the same policy.
 Fault/timing angle: none.
 Required faults and enabling state: distinct valid user and project values for
-each consumed key, a lower project threshold, and for each of `memory.enabled` and
-`memory.auto_promote` a user `false` against a project `true` and a user `true`
-against a project `false`. The production path reads project values from
+each consumed key, a lower project threshold, a lower project
+`terse_text_compression.min_chars`, and for each of `memory.enabled`,
+`memory.auto_promote`, `memory.auto_capture` and `terse_text_compression.enabled`
+a user `false` against a project `true` and a user `true` against a project
+`false`. The production path reads project values from
 `.eidnara/eidnara.jsonc`; no injected fault is required.
 Confidence: high - [evidence](evidence/dec-a-project-tier-can-write-leaves-outside-the-documented-allow-list.md).
 Verified against the working tree based on
@@ -663,9 +681,10 @@ Verified against the working tree based on
 `config.rs:657-693` match the policy that tree implemented, and `:710-755`
 applies the tiers through them. The build-time assertion at `:696-708` rejects
 privileged keys classified as project-allowed; it does not pin the exact
-permissions of every key. In the current reader the seven allowed leaves are
-`ProjectAllowed`, the threshold and both memory switches are `ProjectRaiseOnly`,
-and the other consumed keys are `UserOnly`. `user_memories.enabled` is not a key.
+permissions of every key. In the current reader the five allowed leaves are
+`ProjectAllowed`, the threshold, the three memory switches and the two keys of
+`terse_text_compression` are `ProjectRaiseOnly`, and the other consumed keys are
+`UserOnly`. `user_memories.enabled` is not a key.
 The evidence separates these implementation facts from the independent contract and retains the discovery
 history as historical evidence only.
 Existing check: at the snapshot, `config.rs:1297-1302` covers raising and
@@ -675,7 +694,7 @@ temporal-flag override; `:1637-1666` covers attempts to open a closed gate and
 the unchanged closed gate; `:1671-1700` pins all twelve privileged key names
 there, including all four budget keys; `:1705-1815` and `:1820-1855` are the
 hostile fixture and pointer inventory described above. In the current tree,
-`privileged_keys_are_the_model_budget_and_schedule_levers` pins the 24 privileged
+`privileged_keys_are_the_model_budget_and_schedule_levers` pins the 25 privileged
 names that remain, and `user_memory_keys_are_not_read` asserts that the old
 user-memory keys leave collection off and add no warning in the merge, while a
 load from a file names them among the keys that the schema does not hold;
@@ -685,7 +704,10 @@ loader tests named "project memory switches" in the OpenCode and Pi
 `config/index.test.ts` files assert the rule in the plugins, including the
 agreeing-false row. For a non-boolean project value over a user `false`, both
 loaders warn; the daemon warns for `memory.enabled`, and reads no value and stays
-silent for `memory.auto_promote`; the effective value is `false` in all three.
+silent for `memory.auto_promote` and `memory.auto_capture`; the effective value is
+`false` in every case. The tests of both files whose names hold "the
+compression of older text" and "the length for that compression" assert the rule
+for `terse_text_compression`.
 Where neither tier holds a literal `false`, the daemon reads such a
 `memory.enabled` as `false`, and a loader that returns a configuration reads
 `true`. For `memory.enabled` alone,
@@ -695,7 +717,8 @@ Status `unaudited` for each check; their presence is
 not a full independent policy oracle.
 Impact: a policy regression can let repository configuration select a model,
 widen an input budget, change unattended-task controls, replace trusted
-guidance, or turn memory or auto-promotion back on without the user's consent.
+guidance, turn memory or auto-promotion back on, or have the user's older text
+shortened with a loss of words, without the user's consent.
 Deriving the oracle from the same classification can hide that regression.
 Open questions: None.
 
@@ -799,7 +822,7 @@ Required faults and enabling state: a per-model map keyed only by a
 `provider/*` wildcard, with distinct wildcard and default values. Compare a TTL
 map with a scheduler percentage map through direct calls. The daemon's config
 adapter selects a scalar threshold, not the scheduler map path
-(`transform.rs:6795-6802`).
+(`crates/daemon/src/transform.rs:6842-6849`).
 Confidence: high - [evidence](evidence/dec-a-model-key-lookup-walk-has-two-implementations-that-disagree.md).
 The TTL walk includes the wildcard (`config.rs:354-410`); the scheduler walk
 does not (`scheduler.rs:810-830`), and its consumers fall back to `default`
@@ -1542,19 +1565,21 @@ anything in this crate, so a producer change that dropped the memo would
 destabilise every ordinal-keyed piece of Rust state with no Rust-side
 detection.
 Required faults and enabling state: none. A window into the tail of a long
-session is the whole enabling state: the producer bases the numbering on a
-canonical count (`module-wire.ts:1028-1031`), so a fifteen-message window of a
-500-message session carries ordinals around 501-515. `module-wire.test.ts:180`
-pins `absolute_ordinal: 501` as a real value.
+session is the whole enabling state: the producer based the numbering on a
+canonical count, so a fifteen-message window of a 500-message session carried
+ordinals around 501-515. In the current tree
+`packages/opencode-plugin/src/hooks/context/module-wire.ts#encodeOpenCodeMessagesToCk`
+sends no ordinal, and the test "carries no ordinal in the CK message or its
+meta" in `module-wire.test.ts` pins that.
 Confidence: high - [evidence](evidence/codec-b-absolute-ordinal-is-harness-supplied-and-never-validated.md).
 `codec/opencode.rs:52-60` read at `HEAD`; the fallback is
 `provisional_base.saturating_add(index).saturating_add(1)`, so the fallback is
 dense and monotonic and the explicit path is unconstrained. The producer was
-then read, which changed the finding: `module-wire.ts:1027-1034` numbers from
-`canonicalCount` or an explicit `provisionalBase`, never from an array index;
-`:999-1018` states that a synthetic message "borrows the preceding canonical
-ordinal instead of consuming a slot", so duplicate ordinals are deliberate;
-`:1017` assigns `0` when there is no resolved predecessor.
+then read, which changed the finding: the encoder in the `module-wire.ts` of that
+time numbered from `canonicalCount` or an explicit `provisionalBase`, never from
+an array index; it stated that a synthetic message "borrows the preceding
+canonical ordinal instead of consuming a slot", so duplicate ordinals were
+deliberate; and it assigned `0` when there was no resolved predecessor.
 `boundary.rs:687-691` computes `total_message_count` as `max()` with
 `unwrap_or(ordered.len() as u64)` at `:691`, which is direct evidence the
 consumer reads `max()` as a count. `codec/pi.rs:52` and `:45` confirmed to use
@@ -1631,7 +1656,7 @@ Required faults and enabling state: for the collision half, one OpenCode
 message with two byte-identical parts. For the trust half, a wire ingress message
 carrying `provider_extras["_eidnara_codec"]` with plausible `blockIndex`,
 `nativeIndex`, and `decodedFingerprint` values; `TransformRequest.messages` is
-`Vec<IngressMessage>` (`transform.rs:781`) and `WireBlock`'s `Deserialize`
+`Vec<IngressMessage>` (`crates/daemon/src/transform.rs:782`) and `WireBlock`'s `Deserialize`
 (`memory-store/src/lib.rs:207-221`) reads `provider_extras` verbatim.
 Confidence: high - [evidence](evidence/codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity.md).
 `codec/sidecar.rs:148-151` gives the namespace and three keys as plain string
@@ -1642,8 +1667,10 @@ check. `decoded_block_fingerprint` at `:151-156` calls
 `canonical.mark_modified()` at `:154`, which clears `original`
 (`memory-store/src/lib.rs:261-263`), so the hash covers `kind` plus
 `provider_extras` only and is blind to the retained pass-through bytes the wire
-contract at `memory-store/src/lib.rs:92-95` exists to preserve.
-`block_is_unchanged` at `:192-196` is fingerprint-only. The mitigating fact was
+contract at `crates/memory-store/src/lib.rs:93-96` exists to preserve.
+`block_is_unchanged` in `codec/sidecar.rs` was fingerprint-only; in the current
+tree `crates/daemon/src/codec/sidecar.rs#block_is_unchanged` compares the block
+with its decoded one by `crates/daemon/src/codec/sidecar.rs#decoded_matches`. The mitigating fact was
 checked and holds: the harness decoders never route input into
 `_eidnara_codec`, since `block_with_metadata` (`codec/opencode.rs:567-577`)
 writes under the `"opencode"` key, so the forged-stamp path is reachable from
@@ -1759,7 +1786,7 @@ multiset of `callID` values across all `tool` parts has no repeats.
 not a code point that must never execute, it is a check that must never find
 anything.
 Fault/timing angle: none temporal. The ordering that matters is layer ordering:
-the wire-level guard runs first on `ServedSlot` (`transform.rs:12810`), the
+the wire-level guard runs first on `ServedSlot` (`crates/daemon/src/transform.rs#enforce_unique_tool_use_ids`), the
 wire-level guard runs last on the encoded JSON (`codec/opencode.rs:370`). A
 duplicate introduced *by encoding* is visible only to the second guard, and the
 encoder's own comment at `:750-753` describes exactly that case: "two
@@ -1774,16 +1801,18 @@ Confidence: high - [evidence](evidence/codec-b-wire-level-tool-use-uniqueness-gu
 `crates/daemon/src/codec/opencode.rs#assert_unique_tool_use_ids`: the whole
 body stands inside `if cfg!(debug_assertions)`, so in release the function does
 nothing. Compared
-against `transform.rs:12810-12827`, which `debug_assert!`s at `:12822` and then
-calls `drop_later_tool_uses` at `:12826`, which only a build without
+against `crates/daemon/src/transform.rs#enforce_unique_tool_use_ids`, which `debug_assert!`s and then
+calls `crates/daemon/src/transform.rs#drop_later_tool_uses`, which only a build without
 `debug_assertions` reaches with a duplicate. It drops the later duplicate, and
 its paired result where the call's message keeps no other block. So the two same-named guards
 diverge in release, and the divergence is in the direction that leaves the wire
 unprotected. Two independent `duplicate_tool_use_locations` implementations
 exist, `crates/daemon/src/codec/opencode.rs#duplicate_tool_use_locations` over `MessageV2Json` and
-`transform.rs:12682` over `ServedSlot`.
-Existing check: partial and at the wrong layer. `transform.rs:25449` and
-`:25459` exercise `enforce_unique_tool_use_ids` including its heal path.
+`crates/daemon/src/transform.rs#duplicate_tool_use_locations` over `ServedSlot`.
+Existing check: partial and at the wrong layer.
+`crates/daemon/src/transform.rs#duplicate_tool_use_belt_panics_in_test_builds` and
+`crates/daemon/src/transform.rs#duplicate_tool_use_belt_drops_later_owner_and_result_in_release`
+exercise `enforce_unique_tool_use_ids` including its heal path.
 `whole_array_tool_use_guard_rejects_both_id_collision_directions`
 (`crates/daemon/src/codec/opencode.rs#whole_array_tool_use_guard_rejects_both_id_collision_directions`)
 exercises `assert_unique_tool_use_ids` in debug builds alone, on hand-built

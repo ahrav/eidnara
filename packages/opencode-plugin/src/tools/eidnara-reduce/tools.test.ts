@@ -46,7 +46,7 @@ describe("createEidnaraReduceTools", () => {
                 toolContext(),
             );
 
-            expect(result).toBe("Queued: drop §3§.");
+            expect(result).toBe("Queued: drop §3§. User text is not eligible for a drop.");
             expect(calls).toHaveLength(1);
             expect(calls[0]).toMatchObject({ sessionId: "ses-1", drop: "3" });
         });
@@ -62,7 +62,7 @@ describe("createEidnaraReduceTools", () => {
 
             const rustResult = await rustTools.eidnara_reduce.execute({ drop: "3-5" }, rustContext);
 
-            expect(rustResult).toBe("Queued: drop 3-5.");
+            expect(rustResult).toBe("Queued: drop 3-5. User text is not eligible for a drop.");
             expect(calls[0]).toMatchObject({ drop: "3-5" });
             expect(calls[0]).not.toHaveProperty("projectRoot");
             expect(calls[0]?.commandId).toBe("oc-ses-1-call-1");
@@ -130,7 +130,9 @@ describe("createEidnaraReduceTools", () => {
 
             const result = await tools.eidnara_reduce.execute({ drop: "1,99" }, toolContext());
 
-            expect(result).toBe("Queued: drop §1§; tags 99 not found.");
+            expect(result).toBe(
+                "Queued: drop §1§; tags 99 not found. User text is not eligible for a drop.",
+            );
             expect(result).not.toContain("§99§");
         });
 
@@ -148,7 +150,9 @@ describe("createEidnaraReduceTools", () => {
                 toolContext(),
             );
 
-            expect(result).toBe("Queued: drop §1§-§3§, §7§; tags 4, 5, 99 not found.");
+            expect(result).toBe(
+                "Queued: drop §1§-§3§, §7§; tags 4, 5, 99 not found. User text is not eligible for a drop.",
+            );
         });
 
         it("names already-queued tags separately so only newly queued targets read as queued", async () => {
@@ -163,7 +167,9 @@ describe("createEidnaraReduceTools", () => {
 
             const result = await tools.eidnara_reduce.execute({ drop: "1, 2, 99" }, toolContext());
 
-            expect(result).toBe("Queued: drop §2§; tags 1 already queued; tags 99 not found.");
+            expect(result).toBe(
+                "Queued: drop §2§; tags 1 already queued; tags 99 not found. User text is not eligible for a drop.",
+            );
         });
 
         it("reports unknown tags when every accepted tag was already queued", async () => {

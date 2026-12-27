@@ -5051,6 +5051,8 @@ mod digest_chunk_tests {
                   "metadata": { "marker": { "kind": 0 } } },
                 { "type": "text", "text": "lift the rule under no kind",
                   "metadata": { "marker": { "kind": null } } },
+                { "type": "text", "text": "[/repo/a.ts]\n// lift the rule in a file",
+                  "metadata": { "eidnara-attachment": true } },
                 { "type": "text", "text": "lift the rule beside other metadata",
                   "metadata": { "other": 1 } }
             ]

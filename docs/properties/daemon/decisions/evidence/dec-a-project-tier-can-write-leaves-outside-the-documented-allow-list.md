@@ -16,8 +16,8 @@ The [PR's decisions](https://github.com/ahrav/eidnara/pull/330) establish the
 tier policy of that snapshot, which kept `memory.enabled` and
 `memory.auto_promote` project-allowed. [#1308](https://github.com/ahrav/eidnara/pull/1308)
 replaces that decision for these two switches only: a project may only turn
-either off, as `docs/host-wire-protocol.md:1735-1736` and the schema descriptions
-(`packages/opencode-plugin/src/config/schema/eidnara.ts:792` and `:819`) state.
+either off, as Section 7.9 of `docs/host-wire-protocol.md` and the schema descriptions
+of both keys in `packages/opencode-plugin/src/config/schema/eidnara.ts` state.
 Source and tests establish implementation evidence. The absent source-catalog
 `CONFIGURATION.md` is not current evidence. A Rust reference labeled "in the
 current tree" names a definition, a reference to a `packages/`
@@ -31,9 +31,11 @@ the sources of their time.
 `tier_class()` (`:657-693`) assigns 14 to `UserOnly`, nine to
 `ProjectAllowed`, and two to `ProjectRaiseOnly`. These counts describe the
 source snapshot, not the expected policy used by the check. In the current tree,
-`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 25 of 35 keys
-to `UserOnly`, seven to `ProjectAllowed`, and three to `ProjectRaiseOnly`:
-`execute_threshold_percentage`, `memory.enabled`, and `memory.auto_promote`.
+`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 25 of 36 keys
+to `UserOnly`, five to `ProjectAllowed`, and six to `ProjectRaiseOnly`:
+`execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`,
+`memory.auto_capture`, `terse_text_compression.enabled`, and
+`terse_text_compression.min_chars`.
 
 `merge_tiers_with_warnings` (`:710-755`) applies the user tier first, then
 examines each supplied project key. A user-only key warns without calling
@@ -43,13 +45,25 @@ holds. A changed but rejected candidate warns; an unchanged candidate does not.
 The effective threshold is clamped to `[1, 90]` after the merge.
 
 The predicates at `:682-692` require a higher threshold or a gate transition
-from open to closed. In the current tree the predicates for `memory.enabled`
-and `memory.auto_promote` (`crates/daemon/src/config.rs#tier_class`) require the
-switch to go from true to false, and a rejected value warns with "project tier
-may only turn it off" (`crates/daemon/src/config.rs#TURN_OFF_ONLY_REFUSAL`). The TypeScript
+from open to closed. In the current tree the predicates for `memory.enabled`,
+`memory.auto_promote` and `memory.auto_capture`
+(`crates/daemon/src/config.rs#tier_class`) require the switch to go from
+true to false, and a rejected value warns with "project tier
+may only turn it off" (`crates/daemon/src/config.rs#TURN_OFF_ONLY_REFUSAL`). The predicate for
+`terse_text_compression.enabled` is of that form and has that warning, over a
+default of false. The one for `terse_text_compression.min_chars` requires a
+higher value, and a lower one warns with "project tier may only raise it"
+(`crates/daemon/src/config.rs#RAISE_ONLY_REFUSAL`). The loaders hold both keys to
+the same through `constrainProjectTextCompression`
+(`packages/opencode-plugin/src/config/project-security.ts#constrainProjectTextCompression`),
+which also removes, with a warning, a project length that is no whole number
+from the user's own through 10000. The daemon differs for two of these: it
+reads a whole number above 10000 as 10000, and reads no value from one that is no
+whole number and stays silent. Neither shortens more than the user asked for.
+For the switches of memory the TypeScript
 loaders reach the same effective values before the merge through
 `constrainProjectMemorySwitches`
-(`packages/opencode-plugin/src/config/project-security.ts:649-665`), which
+(`packages/opencode-plugin/src/config/project-security.ts#constrainProjectMemorySwitches`), which
 removes any project leaf other than a literal `false` over a user `false`. The
 daemon and the loaders differ for a `memory.enabled` that is no boolean. Over a
 user `false` all three warn, and the effective value is `false`. Where neither
@@ -63,17 +77,17 @@ memory as if the key were not there.
 
 The loaders keep a literal `false` through schema recovery with
 `keepMemorySwitchOptOuts`
-(`packages/opencode-plugin/src/config/project-security.ts:680-704`). A parse
+(`packages/opencode-plugin/src/config/project-security.ts#keepMemorySwitchOptOuts`). A parse
 that falls back to schema defaults restores the switches from its own input, so
 a user-tier parse keeps the user's `false` (OpenCode
-`packages/opencode-plugin/src/config/index.ts:308`, Pi
-`packages/pi-plugin/src/config/index.ts:273`). A merged parse that cannot be
+`packages/opencode-plugin/src/config/index.ts:309`, Pi
+`packages/pi-plugin/src/config/index.ts:274`). A merged parse that cannot be
 repaired returns a clone of the validated user tier and ignores the project
-config for that load (`packages/opencode-plugin/src/config/index.ts:437`,
-`packages/pi-plugin/src/config/index.ts:405`). After the merged parse, each
+config for that load (`packages/opencode-plugin/src/config/index.ts:438`,
+`packages/pi-plugin/src/config/index.ts:406`). After the merged parse, each
 loader restores a `false` from the decoded user tier or the sanitized project
-tier (`packages/opencode-plugin/src/config/index.ts:648`,
-`packages/pi-plugin/src/config/index.ts:559`); in Pi this also restores a
+tier (`packages/opencode-plugin/src/config/index.ts:652`,
+`packages/pi-plugin/src/config/index.ts:560`); in Pi this also restores a
 project `false` that the fallback to a user block dropped.
 
 The schedule is user-only (`config.rs:667`), so a project cannot
@@ -90,14 +104,15 @@ alias, `memory.user_profile_budget_tokens`, and
 forbids `ProjectAllowed` for a privileged key. It does not enforce the complete
 policy: changing a user-only key to raise-only, or changing an unprivileged
 key's class, needs an independent expected result to detect it. In the current
-tree `privileged()` (`crates/daemon/src/config.rs#privileged`) names 24 keys,
+tree `privileged()` (`crates/daemon/src/config.rs#privileged`) names 25 keys,
 including `memory.enabled` and `memory.auto_promote`, so a change of either
 switch to `ProjectAllowed` fails to compile.
 
 The daemon reads project config itself (`:262-274`), so TypeScript filtering
 does not replace the Rust policy. TypeScript independently removes project
-`cache_ttl` (`project-security.ts:391-396`) and
-`memory.injection_budget_tokens` (`:405-417`). The guidance path is resolved
+`cache_ttl` (`packages/opencode-plugin/src/config/project-security.ts:392-397`) and
+`memory.injection_budget_tokens`
+(`packages/opencode-plugin/src/config/project-security.ts#stripUnsafeProjectConfigFields`). The guidance path is resolved
 after the merge from the user tier only (`config.rs:278-279`, `:408-419`);
 its `apply_key` arm intentionally does nothing (`:921-923`).
 
@@ -157,9 +172,9 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   reads. It does not establish permissions or detect a `Value::get` read or a
   runtime-built pointer that bypasses the table.
 - In the current tree, `privileged_keys_are_the_model_budget_and_schedule_levers`
-  (`crates/daemon/src/config.rs#privileged_keys_are_the_model_budget_and_schedule_levers`) pins 24 privileged names, including
-  both memory switches, and the hostile fixture
-  (`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 35 registered keys with
+  (`crates/daemon/src/config.rs#privileged_keys_are_the_model_budget_and_schedule_levers`) pins 25 privileged names, including
+  the three memory switches, and the hostile fixture
+  (`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 36 registered keys with
   a warning count derived from the classes.
 - In the current tree, `project_tier_may_only_turn_memory_and_auto_promote_off`
   (`crates/daemon/src/config.rs#project_tier_may_only_turn_memory_and_auto_promote_off`) asserts four rows for each memory
@@ -171,6 +186,14 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   switches" assert the agreeing-false row, a non-boolean project value over a
   user `false` (the loaders warn; the daemon warns for `memory.enabled` alone),
   both switches in one project block, and the opt-outs through schema recovery.
+- In the current tree, `a_project_turns_text_compression_off_and_not_on`
+  (`crates/daemon/src/config.rs#a_project_turns_text_compression_off_and_not_on`) asserts six pairs of
+  the two tiers, among them no user tier with project `true`, which reads `false`
+  with the exact warning, and
+  `a_project_raises_the_length_for_text_compression_and_does_not_lower_it`
+  (`crates/daemon/src/config.rs#a_project_raises_the_length_for_text_compression_and_does_not_lower_it`)
+  asserts five project lengths over a user's 900. The loader tests of both
+  plugins assert the rule for their own merge.
 - In the current tree,
   `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` loads sequences
   of both files through one configuration cache and asserts `memory.enabled`, the
@@ -212,7 +235,7 @@ claim; the current disposition follows them.
 - Sources examined: `config.rs:132-133` (both default `true`); the consumers,
   `inject_docs` gating the `<project-docs>` sub-block (`project_docs.rs` per the
   scope map at `:342`) and `temporal_awareness` gating the temporal gap overlay
-  (`transform.rs:8172-8206` `temporal_gap_prefix`).
+  (`crates/daemon/src/transform.rs:8251-8285` `temporal_gap_prefix`).
 - Findings: a project can only turn them off, which removes content rather than
   adding it. `inject_docs: false` from a project means the repository declines to
   have its own `ARCHITECTURE.md` and `STRUCTURE.md` injected, which is a coherent
@@ -227,7 +250,7 @@ claim; the current disposition follows them.
 - Sources examined: the PR's explicit decision to retain `smart_drops` and
   `temporal_awareness` as project-allowed; `config.rs:657-693`; the merge at
   `:710-755`; the tests listed above; for the two memory switches, #1308,
-  `docs/host-wire-protocol.md:1735-1736`, and the schema descriptions named in
+  Section 7.9 of `docs/host-wire-protocol.md`, and the schema descriptions named in
   the source snapshot section.
 - Findings: the policy explicitly permits both flags, denies project docs
   injection and schedules, and only lets a project close the user-memory gate.

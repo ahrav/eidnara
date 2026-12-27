@@ -21,7 +21,12 @@ use crate::memory_reviewer::lifecycle::{ActivationState, MemoryReviewerStatus};
 use crate::memory_reviewer::model_request::Providers;
 use crate::memory_reviewer::review_cycle::Walk;
 use crate::memory_reviewer::settlement::list_review_outcomes;
-use crate::memory_reviewer::worker::{MemoryReviewerHost, SwitchedReview, Worker, module_projects};
+use crate::memory_reviewer::worker::{
+    MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
+};
+
+#[path = "who_is_asked_tests.rs"]
+mod who_is_asked_tests;
 
 const FIRST: u16 = 31;
 const SECOND: u16 = 32;
@@ -417,23 +422,29 @@ impl Rig {
             let text = work["request"].as_str().unwrap();
             assert!(text.starts_with(r#"{"state":{"memory":{"text":"#), "{text}");
             let request: Value = serde_json::from_str(text).unwrap();
-            let strongest = request["state"]["later"][0]["id"].clone();
-            let submitted = self
-                .call(json!({
-                    "method": SUBMIT, "session_id": "s1", "classifier": CLASSIFIER,
-                    "lease": work["lease"],
-                    "answers": {
-                        "changes": { "type": "bool", "probability": changes },
-                        "relation": { "type": "choice", "choice": "replaces", "probabilities": {}, "confidence": 1.0 },
-                        "work_ended": { "type": "bool", "probability": 0.0 },
-                        "strongest": { "type": "choice", "choice": strongest, "probabilities": {}, "confidence": 1.0 },
-                    },
-                }))
-                .await;
-            assert_eq!(submitted, json!({"state": "processed"}));
+            self.answer_classifier(&work, changes).await;
             requests.push(request);
         }
         (drain.await.unwrap(), requests)
+    }
+
+    /// Answers the classifier request `work` as a harness does, with `changes` as the probability of a change.
+    async fn answer_classifier(&self, work: &Value, changes: f64) {
+        let request: Value = serde_json::from_str(work["request"].as_str().unwrap()).unwrap();
+        let strongest = &request["state"]["later"][0]["id"];
+        let submitted = self
+            .call(json!({
+                "method": SUBMIT, "session_id": "s1", "classifier": CLASSIFIER,
+                "lease": work["lease"],
+                "answers": {
+                    "changes": { "type": "bool", "probability": changes },
+                    "relation": { "type": "choice", "choice": "replaces", "probabilities": {}, "confidence": 1.0 },
+                    "work_ended": { "type": "bool", "probability": 0.0 },
+                    "strongest": { "type": "choice", "choice": strongest, "probabilities": {}, "confidence": 1.0 },
+                },
+            }))
+            .await;
+        assert_eq!(submitted, json!({"state": "processed"}));
     }
 
     fn active_review_holds(&self) -> usize {
@@ -546,6 +557,7 @@ fn new_worker(
             }),
             handler.capture_consent.clone(),
             handler.review_reads.clone(),
+            memory_by_root(handler.config_loader()),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
             Some(Arc::new(move || claims.claims_feed_search())),
             Arc::clone(&handler.review_classifiers),
@@ -3280,6 +3292,37 @@ async fn a_switch_turned_off_in_the_user_tier_ends_review_at_the_next_pass() {
     assert_eq!(listed(&off), [None]);
 }
 
+/// A review records a user's sentence as a row of its own only where the root's own load has each switch of capture on as well, since a project's file can turn each of them off.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_project_that_turns_capture_off_has_no_sentence_recorded_by_a_review() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let user_tier = switch_config(ReviewApply::Contest);
+    let records = || {
+        module_projects(&rig.store, &rig.handler.bindings, Some(&user_tier))
+            .into_iter()
+            .map(|route| route.review.map(|review| review.record_sentences))
+            .collect::<Vec<_>>()
+    };
+    let of_the_root = |change: fn(&mut DaemonConfig)| {
+        let mut bindings = rig.handler.bindings.lock().unwrap();
+        for bound in bindings.by_route.values_mut() {
+            bound.binding.config = switch_config(ReviewApply::Contest);
+            change(&mut bound.binding.config);
+        }
+    };
+    of_the_root(|_| {});
+    assert_eq!(records(), [Some(true)]);
+    let off: [fn(&mut DaemonConfig); 3] = [
+        |config| config.memory_enabled = false,
+        |config| config.auto_promote = false,
+        |config| config.memory_auto_capture = false,
+    ];
+    for change in off {
+        of_the_root(change);
+        assert_eq!(records(), [Some(false)]);
+    }
+}
+
 /// A project that names a classifier whose harness asks for no classifier work has its stage 1 decided by the small chat model, as a project that names none.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn without_a_harness_that_answers_classifier_work_the_small_chat_model_decides() {
@@ -5857,6 +5900,72 @@ async fn no_memory_is_reviewed_behind_the_users_no_to_reviews() {
     assert_eq!(rig.drain().await, 1, "it waits for a review that is on");
 }
 
+/// A no to memory in the file of a project, or in the one at the root of its checkout, stands for what is stored there
+/// too: it is asked ahead of each review, so it needs no new session, and the review comes once memory is on again. A no to
+/// capture or to promotion speaks of what is said from now on, and the review goes on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_memory_off() {
+    for at_the_checkout in [false, true] {
+        let rig = Rig::open(ReviewApply::Propose).await;
+        rig.state_rules(&[THURSDAY, LINTER]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        let above = if at_the_checkout {
+            let above = rig.project.parent().unwrap();
+            std::fs::create_dir(above.join(".git")).unwrap();
+            above
+        } else {
+            rig.project.as_path()
+        };
+        std::fs::create_dir_all(above.join(".eidnara")).unwrap();
+        let write = |text: &str| {
+            std::fs::write(above.join(".eidnara/eidnara.jsonc"), text).unwrap();
+        };
+        let cache = std::sync::Mutex::new(crate::config::ConfigCache::default());
+        let load = move |root: &Path| {
+            let of_the_root = |root: Option<&Path>, held: &_| {
+                root.and_then(|root| crate::config::read_tier(Some(root), held))
+            };
+            crate::config::ConfigCache::effective_for_project(&cache, &of_the_root, root)
+        };
+        let mut worker = rig.restarted();
+        Arc::get_mut(&mut worker).unwrap().switched.memory_by_root = Some(memory_by_root(load));
+
+        rig.flagged(&[RETIRE_CITING_LATER]);
+        let case = format!("at the checkout's root: {at_the_checkout}");
+        for off in [
+            r#"{ "memory": { "enabled": false } }"#,
+            r#"{ "enabled": false }"#,
+        ] {
+            write(off);
+            let settled = worker.drain(&CancellationToken::new()).await;
+            assert_eq!(settled, 0, "{case}, {off}");
+            assert!(rig.attempts().is_empty(), "{case}, {off}");
+        }
+        write(r#"{ "memory": { "auto_capture": false, "auto_promote": false } }"#);
+        let settled = worker.drain(&CancellationToken::new()).await;
+        assert_eq!(settled, 1, "{case}: the review that waited");
+        assert_eq!(rig.attempts().len(), 2, "{case}");
+    }
+}
+
+/// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its
+/// memories wait until it is there again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_while_the_directory_of_its_project_is_away() {
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    let away = rig.project.with_extension("away");
+    std::fs::rename(&rig.project, &away).unwrap();
+    assert_eq!(rig.drain().await, 0);
+    assert!(rig.attempts().is_empty());
+    std::fs::rename(&away, &rig.project).unwrap();
+    assert_eq!(rig.drain().await, 1, "the review that waited");
+}
+
 /// Where the store does not say since when capture is on, the review sends nothing and does not take the session for read, so its correction counts once the store answers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_session_whose_capture_time_cannot_be_read_stays_to_be_reviewed() {
@@ -7107,39 +7216,42 @@ async fn propose_keeps_the_per_memory_review() {
     assert!(rig.block().await.contains(&stated(THURSDAY)));
 }
 
-/// With capture's consent off, the pass records no sentence of its own: a finding no captured row of the message holds is left unwritten.
+/// A project's file turns capture off for its root, and the user's own leaves it on. What the user says there is sent to no review and changes no statement, and the pass covers it: once the project's file lets capture be, no request brings it either.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn with_capture_consent_off_the_pass_records_no_sentence() {
-    let rig = thursday_stated().await;
-    let off = DaemonConfig {
-        memory_auto_capture: false,
-        ..detection_config()
-    };
-    for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
-        rig.handler.bind_route(
-            test_route(channel),
-            SessionBinding {
-                config: off.clone(),
-                ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
-            },
-        );
-    }
+async fn a_message_said_while_the_projects_file_had_capture_off_is_sent_to_no_review() {
     let later = "Branches are cut on Tuesdays from now on.";
-    rig.publish_later("later-1", 1_700_000_000_000, later).await;
-    rig.settle_capture().await;
-    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
-    rig.drain().await;
-    assert_eq!(
-        detection_attempts(&rig).len(),
-        2,
-        "the pass asked the model after the opt-out"
-    );
-    assert!(
-        rig.state.await_results.lock().unwrap().is_empty(),
-        "and read its grounded answer"
-    );
-    assert!(rig.block().await.contains(&stated(THURSDAY)));
-    assert!(searched(&rig, later).await.is_empty());
+    let turned_off: [fn(&mut DaemonConfig); 3] = [
+        |config| config.memory_auto_capture = false,
+        |config| config.auto_promote = false,
+        |config| config.memory_enabled = false,
+    ];
+    for turn_off in turned_off {
+        let rig = thursday_stated().await;
+        let bind = |config: &DaemonConfig| {
+            for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
+                rig.handler.bind_route(
+                    test_route(channel),
+                    SessionBinding {
+                        config: config.clone(),
+                        ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
+                    },
+                );
+            }
+        };
+        let mut off = detection_config();
+        turn_off(&mut off);
+        bind(&off);
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "behind the no");
+        bind(&detection_config());
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "and once it is out");
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+        assert!(searched(&rig, later).await.is_empty());
+    }
 }
 
 /// A later sentence capture already holds as a delivered row of the message is the row the change names: the block holds the sentence once and the pass records no copy.

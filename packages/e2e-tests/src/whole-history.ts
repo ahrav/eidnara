@@ -38,7 +38,7 @@ export interface Request {
 }
 
 /** How Pi begins the text of its own compaction row, whose summary can be a history that Eidnara wrote. */
-const PI_COMPACTED =
+export const PI_COMPACTED =
     "The conversation history before this point was compacted into the following summary:";
 
 /** The daemon names a block of a message by its position behind the id. */

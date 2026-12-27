@@ -9,7 +9,7 @@ import {
 } from "./host-client/credential-fingerprint";
 import { NOT_MOVED } from "./host-client/provider-address-form";
 import type { ModelExecutionProvider, ProviderAddresses } from "./host-client/types";
-import { type MovedAddresses, OTHER_LIBRARY, urlOf } from "./moved-address";
+import { type MovedAddresses, NOT_TOLD, OTHER_LIBRARY, urlOf } from "./moved-address";
 import { isRecord } from "./record-type-guard";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -36,6 +36,8 @@ const OPENCODE_VARIABLES: Readonly<Partial<Record<ModelExecutionProvider, string
  * It is measured for each release that `release/production-inputs.lock.json` pins, and a test turns red with a new one:
  * ask `GET /config/providers` of it, as a user who set nothing but keys, once with the catalog from the network and once
  * with the program's own (`OPENCODE_DISABLE_MODELS_FETCH=1`), and note each `api.npm` that has no `api.url`.
+ * Measure then too under which name its Google client reads the key: `run_opencode` in
+ * `crates/host-runtime/src/model_execution/opencode.rs` hands the key on by that name, and no test asks a real OpenCode.
  */
 const OPENCODE_CLIENTS: Readonly<Record<ModelExecutionProvider, string>> = {
     anthropic: "@ai-sdk/anthropic",
@@ -286,14 +288,15 @@ export function piAddresses(
 
 /**
  * The address for Bedrock that a Pi names by a variable of `environment`, where the daemon with the address `daemon` does
- * not call that host, or has not told its own.
+ * not call that host, and {@link NOT_TOLD} in its place where the daemon has not told its own.
  */
 export function bedrockByVariable(
     daemon: ShownEndpoint | undefined,
     environment: Environment,
 ): MovedAddresses {
     const address = bedrockElsewhere(daemon, environment);
-    return address === undefined ? {} : { "amazon-bedrock": address };
+    if (address === undefined) return {};
+    return { "amazon-bedrock": daemon === undefined ? NOT_TOLD : address };
 }
 
 /** What one plugin instance knows of its harness's addresses. */

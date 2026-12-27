@@ -13,6 +13,8 @@ use host_runtime::model_execution::backend::{
     BackendEvent, BackendRequest, BackendTerminal, EventSink, Harness, LlmExecutionBackend,
     SinkStatus,
 };
+use host_runtime::model_execution::config::MAX_PI_PROVIDER_EXTENSIONS;
+use host_runtime::model_execution::opencode::{OpenCodeBackend, OpenCodeRuntime};
 use host_runtime::model_execution::pi::{PI_CHILD_RUNTIME_ENV, PiBackend, PiRuntimeDescriptor};
 use host_runtime::model_execution::subprocess::EnvSnapshot;
 use host_runtime::model_execution::subprocess::group_registry::StateRoot;
@@ -1324,14 +1326,71 @@ fn without<'a>(switches: &[(&'a str, &'a str)], name: &str) -> Vec<(&'a str, &'a
         .collect()
 }
 
+/// The variable that marks the child of the peer test.
+const PEER_CHILD_ENV: &str = "EIDNARA_PROVIDER_PEER_CHILD";
+
+/// The runs of [`child_runs_the_closure_hook_at_a_provider_peer`] report the reason of each refused case, and of no
+/// other case, on the standard error of the process that makes them. That process is a child of this binary, whose
+/// output this test reads: a report on the test binary's own standard error stands inside the line with which the
+/// test runner names this test and its result. The child waits for the end of its input, since a report that still
+/// waits when a process ends is dropped.
+#[test]
+#[ignore = "requires the Pi closure roots; run explicitly in release qualification"]
+fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
+    use std::io::BufRead as _;
+    use std::process::Stdio;
+    let mut child = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        .args(["--exact", "child_runs_the_closure_hook_at_a_provider_peer"])
+        .args(["--ignored", "--nocapture"])
+        .env(PEER_CHILD_ENV, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the child runs");
+    let mut said = Vec::new();
+    for line in std::io::BufReader::new(child.stderr.take().expect("stderr")).lines() {
+        let line = line.expect("a line of text");
+        if line.ends_with(" every run ended") {
+            drop(child.stdin.take());
+        }
+        said.push(line);
+    }
+    let output = child.wait_with_output().expect("the child ends");
+    assert!(
+        output.status.success(),
+        "{said:#?}\n{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    // A report stands behind its time and a blank.
+    let reported: Vec<&str> = said
+        .iter()
+        .filter_map(|line| line.split_once(' '))
+        .map(|(_time, text)| text)
+        .filter(|text| text.starts_with("eidnara-host: run "))
+        .collect();
+    assert_eq!(
+        reported,
+        [
+            "eidnara-host: run config-in-place-of-the-cap-anthropic: the Pi payload hook refused the request: no output-token field the request's model API reads; refusing to send without generation controls",
+            "eidnara-host: run throwing-messages-anthropic: the Pi payload hook refused the request: the provider payload could not be checked or rewritten",
+            "eidnara-host: run second-cap-spelling-google: the Pi payload hook refused the request: unsupported config.httpOptions.extraBody.generationConfig.max_output_tokens",
+            "eidnara-host: run plain-openai: the Pi payload hook refused the request: another model",
+        ]
+    );
+}
+
 /// The daemon's Pi launch of the pinned closure against a local provider peer. A trusted provider extension in the
 /// closure, loaded ahead of the payload hook, points the Anthropic, Google, and OpenAI providers at the peer and
 /// plays the earlier extension each case names. A case that sends reaches the peer once, with the admitted bound
 /// where its provider reads it, and with no temperature but one that the earlier extension wrote; a refused case ends
 /// the child before any request reaches the peer, which records every request it receives.
 #[test]
-#[ignore = "requires the Pi closure roots; run explicitly in release qualification"]
-fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
+#[ignore = "a child role that its parent test starts"]
+fn child_runs_the_closure_hook_at_a_provider_peer() {
+    if std::env::var_os(PEER_CHILD_ENV).is_none() {
+        return;
+    }
     let pi_install = PathBuf::from(
         std::env::var_os("EIDNARA_PI_CLOSURE_INSTALL_ROOT")
             .expect("EIDNARA_PI_CLOSURE_INSTALL_ROOT"),
@@ -1566,6 +1625,14 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
         error.message,
         "pi has no model openai/gpt-5.3; it would use openai/gpt-5.3-codex"
     );
+    // The child's own bound, where the report below is dropped and its parent goes on waiting for it.
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        eprintln!("the child outlasted its bound");
+        std::process::exit(1);
+    });
+    host_runtime::reportln!("every run ended");
+    let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut Vec::new());
 }
 
 /// The trusted provider extension of the peer test. `@BASE_URL@` and `@CASE_FILE@` stand for JSON strings, and the
@@ -2601,6 +2668,93 @@ fn revalidate_resolving_hands_out_the_descriptors_it_verified() {
             .map(|error| error.detail()),
         Some("closure node hash diverges from manifest")
     );
+}
+
+/// The health of the host asks for a standing answer twice a minute. It goes by the inode, the size and the times of
+/// each file that was verified, so a change in place shows at once, and what only a whole verification sees shows once
+/// a call has made one. Behind a "no" each question is a whole verification, until one passes.
+#[test]
+fn a_standing_answer_goes_by_the_files_that_were_verified() {
+    const ENTRYPOINT: &str = "node_modules/pi/dist/cli.js";
+    let (temp, _source, candidate) = setup();
+    let store = HarnessClosureStore::open(&temp.path().join("closures")).expect("store");
+    let materialized = store
+        .materialize(&candidate, &BTreeSet::new())
+        .expect("materialize");
+    // Each backend holds a handle of its own, as in the daemon.
+    let handle = || std::sync::Arc::new(store.validate(materialized.digest()).expect("validate"));
+    let env = || EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot");
+    let state_root = || StateRoot::resolve(Some(temp.path())).expect("state root");
+    let opencode = OpenCodeBackend::new(
+        OpenCodeRuntime {
+            closure: handle(),
+            executable_node: "bin/node".to_owned(),
+        },
+        env(),
+        state_root(),
+    );
+    let pi_with = |provider_extension_nodes| {
+        PiBackend::new(
+            PiRuntimeDescriptor {
+                closure: handle(),
+                interpreter_node: "bin/node".to_owned(),
+                entrypoint_node: ENTRYPOINT.to_owned(),
+                provider_extension_nodes,
+            },
+            env(),
+            state_root(),
+        )
+    };
+    let pi = pi_with(Vec::new());
+    let backends: [(&dyn LlmExecutionBackend, Harness); 2] =
+        [(&opencode, Harness::OpenCode), (&pi, Harness::Pi)];
+    let files = materialized.path().join("files");
+    // No launch opens this one by its name.
+    let file = files.join("node_modules/pi/dist/helper.js");
+    let sound = std::fs::read(&file).expect("the helper");
+    let mut changed = sound.clone();
+    changed[0] ^= 1;
+    let changed_at = || {
+        let now = std::fs::metadata(&file).expect("the helper");
+        (now.ctime(), now.ctime_nsec())
+    };
+    // Two writes within one tick of the kernel's clock have the same time.
+    let write = |bytes: &[u8]| {
+        let before = changed_at();
+        while changed_at() == before {
+            std::fs::write(&file, bytes).expect("write in place");
+        }
+    };
+    let beside = files.join("beside");
+    let broken = Some("closure_incomplete");
+    for (backend, harness) in backends {
+        let standing = || backend.standing_reason(harness);
+        assert_eq!(standing(), None, "{harness:?}: as it was verified");
+        write(&changed);
+        assert_eq!(standing(), broken, "{harness:?}: changed in place");
+        write(&sound);
+        assert_eq!(standing(), None, "{harness:?}: verified anew");
+        std::fs::write(&beside, b"").expect("a file that no manifest lists");
+        assert_eq!(standing(), None, "{harness:?}: nothing was verified");
+        assert_eq!(backend.unavailable_reason(harness), broken, "{harness:?}");
+        assert_eq!(standing(), broken, "{harness:?}: a call has found it");
+        std::fs::remove_file(&beside).expect("it goes");
+        assert_eq!(standing(), None, "{harness:?}: verified anew");
+    }
+    // A run would refuse this one for its extensions, though each of them is in the closure.
+    let extension = "node_modules/provider/a.js".to_owned();
+    assert_eq!(
+        pi_with(vec![extension; MAX_PI_PROVIDER_EXTENSIONS + 1]).standing_reason(Harness::Pi),
+        Some("extension_budget_exceeded")
+    );
+    std::fs::rename(materialized.path(), temp.path().join("aside")).expect("the closure goes");
+    for (backend, harness) in backends {
+        assert_eq!(
+            backend.standing_reason(harness),
+            broken,
+            "{harness:?}: gone"
+        );
+    }
 }
 
 /// A node large enough for the pipelined hash validates when intact and fails on a one-byte change, like a small node.

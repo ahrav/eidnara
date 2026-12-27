@@ -23,6 +23,7 @@ import {
 import type { LoadOutcome } from "./load-outcome";
 import {
     constrainProjectMemorySwitches,
+    constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     loadBeside,
@@ -545,7 +546,7 @@ export function loadSessionConfigDetailed(directory: string): LoadResultDetailed
         (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
     );
     if (left !== undefined && own !== roots) {
-        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
         if (loaded.admission.status === "admitted") loaded.admission = admission;
         const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
@@ -604,14 +605,17 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         projectRaw = { ...projectLoaded.config };
         // Every sanitizer warning marks a project value the loader did not accept as written.
         const stripWarnings = stripUnsafeProjectConfigFields(projectRaw);
-        const memoryWarnings = constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig });
+        const switchWarnings = [
+            ...constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig }),
+            ...constrainProjectTextCompression({ projectRaw, trustedBaseConfig }),
+        ];
         mergedRaw = deepMergeRawConfig(mergedRaw, projectRaw);
         const thresholdWarnings = constrainProjectThresholdOverrides({
             mergedRaw,
             projectRaw,
             trustedBaseConfig,
         });
-        const sanitizerWarnings = [...stripWarnings, ...memoryWarnings, ...thresholdWarnings];
+        const sanitizerWarnings = [...stripWarnings, ...switchWarnings, ...thresholdWarnings];
         projectSanitized = sanitizerWarnings.length > 0;
         for (const warning of sanitizerWarnings) {
             allWarnings.push(`[project config] ${warning}`);

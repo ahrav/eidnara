@@ -1247,7 +1247,11 @@ async fn judging_ends_where_the_user_turned_capture_off_or_took_the_model_out() 
     // The model that the drain is given stands in the file for the reading of statements alone.
     let named_to_read = || CaptureModels::Named {
         chain: Arc::from([]),
-        reader: Some("test/model".into()),
+        reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            model: Some("test/model".into()),
+            changes: false,
+        },
         reviewers: Vec::new(),
     };
     let on = usize::MAX;

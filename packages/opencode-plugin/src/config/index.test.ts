@@ -1163,6 +1163,25 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
+    it("a session below a checkout's root offers nothing to capture where the root's file turns memory or capture off", async () => {
+        const { memoryAutoCaptureEnabled } = await import("../shared/memory-capture");
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const root = fs.realpathSync(home);
+            const sub = join(root, "sub");
+            for (const dir of [root, sub]) fs.mkdirSync(join(dir, ".eidnara"), { recursive: true });
+            fs.mkdirSync(join(root, ".git"));
+            const place = (dir: string, memory: Record<string, boolean>) =>
+                writeFileSync(join(dir, ".eidnara", "eidnara.jsonc"), JSON.stringify({ memory }));
+            place(sub, { enabled: true, auto_capture: true });
+            const offers = [{}, { enabled: false }, { auto_capture: false }].map((memory) => {
+                place(root, memory);
+                return memoryAutoCaptureEnabled(loadSessionConfigDetailed(sub).config);
+            });
+            expect(offers).toEqual([true, false, false]);
+        });
+    });
+
     it("a project's file defines no command, at a checkout's root and in a session's own directory, and the user's command stays", () => {
         withTierDir((home) => {
             const fs = require("node:fs") as typeof import("node:fs");
@@ -1634,6 +1653,62 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
     });
 });
 
+describe("loadPluginConfigDetailed: a project and the compression of older text", () => {
+    it("turns it off and not on, and keeps the length that the project names", () => {
+        const ignored =
+            "[project config] ignoring /terse_text_compression/enabled from project tier; the user config does not turn it on, and a project may only turn it off";
+        const file = (enabled: unknown, min_chars?: number) => ({
+            "eidnara.jsonc": JSON.stringify({ terse_text_compression: { enabled, min_chars } }),
+        });
+        for (const [user, project, enabled, warnings] of [
+            [{}, true, false, [ignored]],
+            [file(false), true, false, [ignored]],
+            [file(false), "yes", false, [ignored]],
+            [file(true), true, true, []],
+            [file(true), false, false, []],
+            [{}, false, false, []],
+        ] as const) {
+            const { config } = loadDetailedWithTierFiles({ ...user }, file(project, 700));
+            expect([
+                user,
+                project,
+                config.terse_text_compression,
+                config.configWarnings ?? [],
+            ]).toEqual([user, project, { enabled, min_chars: 700 }, [...warnings]]);
+        }
+    });
+});
+
+describe("loadPluginConfigDetailed: a project and the length for that compression", () => {
+    it("raises it and does not lower it, and a refused one leaves the user's own", () => {
+        const ignored =
+            "[project config] ignoring /terse_text_compression/min_chars from project tier; a project may only raise it, to 10000 at most";
+        const file = (block: object) => ({
+            "eidnara.jsonc": JSON.stringify({ terse_text_compression: block }),
+        });
+        for (const [project, min_chars, warnings] of [
+            [{ min_chars: 100 }, 900, [ignored]],
+            [{ enabled: true, min_chars: 899 }, 900, [ignored]],
+            [{ min_chars: 900 }, 900, []],
+            [{ min_chars: 2_000 }, 2_000, []],
+            // The schema refuses these, and its default is below the user's length.
+            [{ min_chars: 50_000 }, 900, [ignored]],
+            [{ min_chars: 2_000.5 }, 900, [ignored]],
+            [{ min_chars: "2000" }, 900, [ignored]],
+            [{ min_chars: null }, 900, [ignored]],
+            [{}, 900, []],
+        ] as const) {
+            const user = file({ enabled: true, min_chars: 900 });
+            const { config } = loadDetailedWithTierFiles(user, file(project));
+            expect([project, config.terse_text_compression, config.configWarnings ?? []]).toEqual([
+                project,
+                { enabled: true, min_chars },
+                [...warnings],
+            ]);
+        }
+    });
+});
+
 describe("loadPluginConfigDetailed: project memory switches", () => {
     type Switches = { enabled: boolean; auto_promote: boolean };
     const switches = (enabled: boolean, auto_promote: boolean): Switches => ({
@@ -1657,7 +1732,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     const ignoredCommand = IGNORED_PROJECT_COMMAND;
 
     it("applies a project false for memory.enabled and memory.auto_promote, keeps a user-tier false over a project true or a non-boolean, and attributes each rejection to the project", () => {
-        for (const leaf of bothLeaves) {
+        for (const leaf of [...bothLeaves, "auto_capture"] as const) {
             const load = (user: boolean | undefined, project: unknown) => {
                 const result = loadDetailedWithTierFiles(
                     user === undefined

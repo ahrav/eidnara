@@ -90,6 +90,12 @@ describe("README search claim", () => {
         );
     });
 
+    test("the bullet on moved and copied checkouts says that another worktree, clone or submodule has none of a project's statements", () => {
+        expect(bullet(read("README.md"), "Moved and copied checkouts")).toContain(
+            "a second clone, a second worktree (`git worktree add`), a submodule. No command copies the statements of another one. A new project at the path of an earlier one is given the earlier one's statements.",
+        );
+    });
+
     test("the Project memory bullet credits the list of named files to Pi's recorder, not to extraction", () => {
         const memory = bullet(read("README.md"), "Project memory");
         expect(memory).toContain("extract what the user stated: standing rules and open work.");
