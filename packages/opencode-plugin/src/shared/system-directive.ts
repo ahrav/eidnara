@@ -61,9 +61,11 @@ export function removeSystemInjections(text: string): string {
  * `text` without the blocks that plugins put into a user's message, for a reader that takes the rest
  * as the user's words. A block counts only where its marker opens a line, and a reminder only where
  * it is closed as well, so a sentence that quotes a marker keeps its words. A text that holds no
- * block comes back as it stands. The daemon's `holds_injected_block` reads the same blocks.
+ * block comes back as it stands, and of a prompt that a plugin sent under the initiator comment
+ * nothing does. The daemon's `holds_injected_block` reads the same blocks.
  */
 export function removeInjectedBlocks(text: string): string {
+    if (text.includes(OMO_INTERNAL_INITIATOR_MARKER)) return "";
     const kept = removeNotices(
         removeBlocksStartingWith(text, nextReminder, reminderEnd, opensLine),
         opensLine,

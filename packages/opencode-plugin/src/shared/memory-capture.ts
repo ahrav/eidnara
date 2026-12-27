@@ -1072,12 +1072,20 @@ function rejectedRepeats(response: unknown): string[] {
     return [...new Set<string>(memories)].slice(0, MAX_REJECTED_REPEATS);
 }
 
-/** What the user is told, in the session where they stated them, of the rules kept out. */
+/** What the user is told, in the session where they stated them, of the rules kept out. The command and each id have a
+ * line to themselves, since the command takes a word whole, a comma behind an id included. */
 export function rejectedRepeatNotice(memories: readonly string[]): string {
     const mark = `/${MEMORY_MARK_COMMAND} mark_stale`;
     return memories.length === 1
-        ? `You took this rule out of memory before, so it stays out. To bring it back, try ${mark} ${memories[0]}, then state it again.`
-        : `You took these rules out of memory before, so they stay out. To bring one back, try ${mark} with its id, then state it again: ${memories.join(", ")}.`;
+        ? [
+              "You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:",
+              `${mark} ${memories[0]}`,
+          ].join("\n")
+        : [
+              "You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:",
+              `${mark} ID`,
+              ...memories,
+          ].join("\n");
 }
 
 /** Native auth/model execution stays in the harness. Only bounded proposals go

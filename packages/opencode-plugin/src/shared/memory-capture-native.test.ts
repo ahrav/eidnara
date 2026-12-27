@@ -535,10 +535,10 @@ describe("memory capture drain", () => {
             ["second", [second]],
         ]);
         expect(rejectedRepeatNotice([first])).toBe(
-            `You took this rule out of memory before, so it stays out. To bring it back, try /eidnara-memory-mark mark_stale ${first}, then state it again.`,
+            `You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale ${first}`,
         );
         expect(rejectedRepeatNotice([first, second])).toBe(
-            `You took these rules out of memory before, so they stay out. To bring one back, try /eidnara-memory-mark mark_stale with its id, then state it again: ${first}, ${second}.`,
+            `You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:\n/eidnara-memory-mark mark_stale ID\n${first}\n${second}`,
         );
     });
 

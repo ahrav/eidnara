@@ -318,6 +318,12 @@ fn line_comment(part: &Value) -> Option<&str> {
         .as_str()
 }
 
+/// Whether `text` is white space alone, as the plugin's `blank` reads it: U+FEFF is white space to JavaScript and not to Rust.
+fn is_blank(text: &str) -> bool {
+    text.chars()
+        .all(|character| character.is_whitespace() || character == '\u{feff}')
+}
+
 /// A part's id as a capture id holds it: itself where it is 1 to 128 ASCII letters, digits, `-` or `_`, else the lowercase hex SHA-256 of its bytes. The plugin derives the same key.
 fn part_key(id: &str) -> Cow<'_, str> {
     let plain = (1..=128).contains(&id.len())
@@ -365,7 +371,7 @@ fn question_answers<'v>(
             .map(Value::as_str)
             .collect::<Option<Vec<_>>>()?;
         for (place, answer) in given.iter().enumerate() {
-            if !labels.contains(answer) && !answer.trim().is_empty() {
+            if !labels.contains(answer) && !is_blank(answer) {
                 let id = format!("opencode-question-answer#{key}#{index}#{place}");
                 typed.push((id, *answer));
             }
@@ -518,7 +524,7 @@ pub fn opencode_units_within(
             && let Some(comment) = line_comment(part)
         {
             if let Some(id) = part.get("id").and_then(Value::as_str)
-                && !comment.trim().is_empty()
+                && !is_blank(comment)
                 && !has_marker_kind(part.get("metadata"))
                 && !kept.keep(session.message_unit(
                     &format!("opencode-line-comment#{}", part_key(id)),

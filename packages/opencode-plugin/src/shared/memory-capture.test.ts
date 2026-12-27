@@ -1373,7 +1373,7 @@ describe("OpenCode question answers and line comments", () => {
                 name: string;
                 message: { info: { id: string; role: CaptureMessage["role"] } };
                 own: string | null;
-                entries: { id: string; text: string }[];
+                entries: { id: string; text: string; revision: string }[];
             }[];
         };
         expect(parity.cases.length).toBeGreaterThan(0);
@@ -1383,12 +1383,14 @@ describe("OpenCode question answers and line comments", () => {
             expect({
                 name,
                 read: read.map(({ id, role, text }) => ({ id, role, text })),
+                times: read.slice(own === null ? 0 : 1).map((entry) => entry.created_at_ms),
             }).toEqual({
                 name,
                 read: [
                     ...(own === null ? [] : [{ id, role, text: own }]),
                     ...entries.map(({ id, text }) => ({ id, role: "user" as const, text })),
                 ],
+                times: entries.map(({ revision }) => Number(revision)),
             });
         }
     });

@@ -425,7 +425,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     sessionId,
                     type: "toast",
                     payload: {
-                        message: `${text} ${list} names it once more.`,
+                        message: `${text}\nYou find this again behind ${list}`,
                         variant: "warning",
                         duration: REPEATS_TOAST_MS,
                     },

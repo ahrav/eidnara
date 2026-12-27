@@ -2762,7 +2762,7 @@ describe("eidnara hook", () => {
                 {
                     type: "toast",
                     payload: {
-                        message: `${rejectedRepeatNotice([memory])} /eidnara-memory-mark names it once more.`,
+                        message: `${rejectedRepeatNotice([memory])}\nYou find this again behind /eidnara-memory-mark`,
                         duration: 30_000,
                     },
                 },

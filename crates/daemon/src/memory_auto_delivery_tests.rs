@@ -2688,7 +2688,8 @@ async fn fridays_repeated(handler: &Handler, project: &Path) -> (String, String)
 
 /// The session where a rejected rule is stated again is told of it once, with the
 /// memory rejected first, when its own drain ends. The session whose drain
-/// extracted and committed the repeat is told nothing.
+/// extracted and committed the repeat is told nothing, and neither is a session with
+/// the same id in another project or in the other harness.
 #[tokio::test]
 async fn a_rejected_rule_stated_again_is_told_once_where_it_was_said() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
@@ -2702,6 +2703,20 @@ async fn a_rejected_rule_stated_again_is_told_once_where_it_was_said() {
         ready(Value::Null),
         "the session that did the work"
     );
+    let elsewhere = tempfile::tempdir().unwrap();
+    bind(&handler, 34, elsewhere.path(), "says", capture_config());
+    let other_harness = binding_with_harness(project.to_str().unwrap(), "opencode", "says");
+    let config = capture_config();
+    handler.bind_route(
+        test_route(35),
+        SessionBinding {
+            config,
+            ..other_harness
+        },
+    );
+    for channel in [34, 35] {
+        assert_eq!(drained(&handler, channel, "says").await, ready(Value::Null));
+    }
     assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
     assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
 }

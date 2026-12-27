@@ -1122,8 +1122,9 @@ stand as `Unanswered` when there are none, then
 `. You can now continue with the user's answers in mind.` A part that differs in any
 of this offers nothing, such as one a plugin changed or one whose output the
 host's cap on tool output cut. An answer that equals a label of its question is a
-choice among the agent's words and offers nothing either. Each other answer that is
-not blank is an entry of role `user` whose `text` is the answer alone and whose `id`
+choice among the agent's words and offers nothing either. An answer or a comment
+(below) is blank where it holds nothing but white space and U+FEFF. Each other answer
+that is not blank is an entry of role `user` whose `text` is the answer alone and whose `id`
 is `opencode-question-answer#<key>#<question>#<answer>`: the two places count from
 0, and `<key>` is the part's `id` where that is 1 to 128 ASCII letters, digits, `-`
 or `_`, and else the lowercase hex SHA-256 of its UTF-8 bytes. The plugin passes over
@@ -1147,20 +1148,38 @@ that nobody typed it, or that names an unknown command, offers no comment. An an
 or a comment of more than 16 KiB is split like any other message, and no statement in
 a fragment is approved as one of a whole message is.
 
-A `pi` transform also checkpoints the text of its window, and the daemon splits
-and scans a long message of it by the same rule. Pi gives the wire
-role `user` to bash executions, extension messages, and branch and compaction
-summaries, and it stores the body of a prompt template or a skill as the
-user's message; a window message is a source only when its wire role and its
-own native row's role are both `assistant`. A transform of another serializer
-profile, one that carries no native rows, and one whose native rows and
-messages differ in number each yield no source. The native role names the kind
-of Pi entry; it does not show who composed the text of a `user` entry, and the row's `userTyped` (section 7.10.3) can say that the plugin does not offer the text as the user's, never that the user typed it, and source capture takes no text from the row's `typedLine`, so the
-user's text reaches memory capture from the Pi plugin alone, which offers this process's pairing for the entry (for a typing input event of a session with an
-interface, the event's text or, for `/eidnara-aug`'s send, the prompt given to the command; or nothing), else the entry's latest record that holds another text than the stored text (one that holds no text offers nothing), else the entry's stored text. The OpenCode plugin offers for a user message the line the user typed for a command, in place of the command's body; the message of a command that OpenCode runs in a child session holds no text. Where `opencode acp` serves an editor, OpenCode joins the text parts of a message that begins with a slash into that line and writes each run of white space as one space, so an attached file or selection stands in the arguments. The plugin's line ends there ahead of the first `[` that opens an absolute path, or a URI with no white space and a lower-case scheme of at least two characters, and that is closed within 4,200 characters by a `]` with a space or nothing behind it; what the user typed behind an attachment goes with it. The prompt that `/eidnara-aug` sends is offered as `/eidnara-aug <words>`, cut in the same way, where it holds such an attachment, and as it stands where it holds none. It offers nothing for a message that `opencode run` posted from its own server, and otherwise the text of the message's parts that are neither synthetic nor ignored. Of those it leaves out a part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, and the blocks that plugins put into a part: a known notice whose marker opens a line, up to the next blank line (for a `[SYSTEM DIRECTIVE:` the lists behind one included), and a `<system-reminder>` that opens a line and is closed. Where `opencode acp` serves an editor it also leaves out a part whose first line is alone in brackets and is an absolute path that holds no `] `, with or without a line number, or a URI with no white space and a lower-case scheme of at least two characters. OpenCode writes such a line over an attached file or selection; an attachment with another first line is offered as the user's text. As such a message arrives, the plugin records `true` under `eidnara-attachment` in the `metadata` of each part that it leaves out so, and a part with that record is left out in every process, since only the one that serves the editor knows that an editor sent it. Any other value is no record. OpenCode does not say who wrote a part, so text that a plugin adds with no such sign is offered as the user's.
-Optional `model` is a nonempty provider/model identifier of at most 512 bytes
-without control characters. A checkpoint never invokes a model, with or
-without this hint.
+A `pi` transform also checkpoints the text of its window, and the daemon splits and scans a long message of it by the
+same rule. Pi gives the wire role `user` to bash executions, extension messages, and branch and compaction summaries,
+and it stores the body of a prompt template or a skill as the user's message; a window message is a source only when its
+wire role and its own native row's role are both `assistant`. A transform of another serializer profile, one that
+carries no native rows, and one whose native rows and messages differ in number each yield no source. The native role
+names the kind of Pi entry; it does not show who composed the text of a `user` entry, and the row's `userTyped` (section
+7.10.3) can say that the plugin does not offer the text as the user's, never that the user typed it, and source capture
+takes no text from the row's `typedLine`, so the user's text reaches memory capture from the Pi plugin alone, which
+offers this process's pairing for the entry (for a typing input event of a session with an interface, the event's text
+or, for `/eidnara-aug`'s send, the prompt given to the command; or nothing), else the entry's latest record that holds
+another text than the stored text (one that holds no text offers nothing), else the entry's stored text. The OpenCode
+plugin offers for a user message the line the user typed for a command, in place of the command's body; the message of a
+command that OpenCode runs in a child session holds no text. Where `opencode acp` serves an editor, OpenCode joins the
+text parts of a message that begins with a slash into that line and writes each run of white space as one space, so an
+attached file or selection stands in the arguments. The plugin's line ends there ahead of the first `[` that opens an
+absolute path, or a URI with no white space and a lower-case scheme of at least two characters, and that is closed
+within 4,200 characters by a `]` with a space or nothing behind it; what the user typed behind an attachment goes with
+it. The prompt that `/eidnara-aug` sends is offered as `/eidnara-aug <words>`, cut in the same way, where it holds such
+an attachment, and as it stands where it holds none. It offers nothing for a message that `opencode run` posted from its
+own server, and otherwise the text of the message's parts that are neither synthetic nor ignored. Of those it leaves out
+a part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, a part that holds the comment
+`<!-- OMO_INTERNAL_INITIATOR -->`, under which a plugin sends a prompt of its own, and the blocks that plugins put into
+a part: a known notice whose marker opens a line, up to the next blank line (for a `[SYSTEM DIRECTIVE:` the lists behind
+one included), and a `<system-reminder>` that opens a line and is closed. Where `opencode acp` serves an editor it also
+leaves out a part whose first line is alone in brackets and is an absolute path that holds no `] `, with or without a
+line number, or a URI with no white space and a lower-case scheme of at least two characters. OpenCode writes such a
+line over an attached file or selection; an attachment with another first line is offered as the user's text. As such a
+message arrives, the plugin records `true` under `eidnara-attachment` in the `metadata` of each part that it leaves out
+so, and a part with that record is left out in every process, since only the one that serves the editor knows that an
+editor sent it. Any other value is no record. OpenCode does not say who wrote a part, so text that a plugin adds with no
+such sign is offered as the user's. Optional `model` is a nonempty provider/model identifier of at most 512 bytes
+without control characters. A checkpoint never invokes a model, with or without this hint.
 
 An OpenCode command that runs in a subagent is stored as one `subtask` part,
 which has no place for the typed line. Where the user typed arguments, and no
