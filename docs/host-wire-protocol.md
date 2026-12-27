@@ -2125,7 +2125,8 @@ which still waits, and `elsewhere` what waits in the other projects of the harne
 always 0 with `all`. Beside them `review_of` stands where the user's own file, as it reads
 at the call, has `memory_reviewer.enabled` on with a model and does not turn it off by
 `history_summarizer.disable`: `"sessions"` under `review` `session` and an `apply` other than `propose`, and
-`"memories"` under any other setting. It is `"unanswered"` where that file gave no answer within two seconds.
+`"memories"` under any other setting. It is `"unanswered"` where that file gave no answer within two seconds,
+and where it holds a key that the schema does not name at its top, in `memory` or in `memory_reviewer`.
 There is no such member
 otherwise. A client says then, in its question and in its receipt, that this review can still send the
 messages to its model and change a memory by them, or that nobody could tell whether one is on. A `through` belongs to the count that gave it: the

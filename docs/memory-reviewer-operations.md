@@ -62,7 +62,7 @@ user's file ahead of each request and ahead of what it writes, and the review of
 memory, so one that has begun still ends. The review of single memories rests while memory is off for the project: ahead
 of each memory it loads the project's configuration (`memory_by_root` in `worker.rs`), so a `false` for `memory.enabled`
 or `enabled` in the user's file, in the project's or in the one at the root of its checkout holds from the next memory
-on, without a new session, and the jobs that wait stay Ready. It rests as well while the project's directory is away, as on a disk that is not mounted, since a no can lie there that nobody reads. A no to `memory.auto_capture` or `memory.auto_promote`
+on, without a new session, and the jobs that wait stay Ready. It rests as well while the project's directory is away, as on a disk that is not mounted, since a no can lie there that nobody reads. Both reviews rest while the user's file holds a key that the schema does not name at its top, in `memory`, in `history_summarizer` or in `memory_reviewer`, since that can be a misspelled no. A no to `memory.auto_capture` or `memory.auto_promote`
 does not stop it. The settings are `memory_reviewer.model`, the `provider/model` every review request names: each
 session review request under `review: session`, and each proposal request under `review: memory` or `apply: propose`
 (absent, the first model of the History Summarizer's chain); `memory_reviewer.stage1_model`, the `provider/model` of the

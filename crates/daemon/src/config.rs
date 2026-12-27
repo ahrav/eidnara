@@ -168,7 +168,7 @@ impl ReviewScope {
 /// Which review reads what a user said from the store of sources, by the settings of the worker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ReviewReads {
-    /// The user's file gave no answer in time.
+    /// The user's file gave no answer in time, or holds a key that Eidnara does not know.
     #[default]
     Unanswered,
     Nothing,
@@ -1222,13 +1222,22 @@ impl ConfigCache {
     }
 
     /// [`DaemonConfig::review_reads`] by the user tier as it stands at this call, as the worker goes by it. A tier that the
-    /// merge cannot resolve reviews nothing.
+    /// merge cannot resolve reviews nothing. A key that Eidnara does not know, where it can be a misspelled no to memory, to
+    /// the summarizer or to the review itself, leaves open what the user wants, as it does for capture and for a summary.
     pub fn review_reads(
         &mut self,
         xdg_config_home: Option<&str>,
         home: Option<&str>,
     ) -> ReviewReads {
-        self.user_tier(xdg_config_home, home).review_reads()
+        let reads = self.user_tier(xdg_config_home, home).review_reads();
+        let is_understood = self.user.value.as_ref().is_none_or(|tier| {
+            holds_known_keys(tier) && holds_known_keys_in(tier, "memory_reviewer")
+        });
+        if is_understood || reads == ReviewReads::Nothing {
+            reads
+        } else {
+            ReviewReads::Unanswered
+        }
     }
 
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
@@ -9579,6 +9588,40 @@ mod tier_cache_consent {
         std::fs::write(&user, off).unwrap();
         filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(mtime)).unwrap();
         assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
+    }
+
+    /// A key that Eidnara does not know can be a misspelled no, so no review reads anything until the file is right. A key
+    /// that the plugins knew once is none, and a review that is off stays off.
+    #[test]
+    fn what_a_review_reads_is_open_while_the_file_holds_a_key_that_nobody_knows() {
+        let home = tempfile::tempdir().unwrap();
+        let user = home.path().join("eidnara").join("eidnara.jsonc");
+        std::fs::create_dir_all(user.parent().unwrap()).unwrap();
+        let mut cache = ConfigCache::default();
+        for (document, reads) in [
+            (r#"{ REVIEW } }"#, ReviewReads::Memories),
+            (
+                r#"{ "memory": { "auto_captured": false }, REVIEW } }"#,
+                ReviewReads::Unanswered,
+            ),
+            (
+                r#"{ "memory.auto_capture": false, REVIEW } }"#,
+                ReviewReads::Unanswered,
+            ),
+            (r#"{ REVIEW, "enable": false } }"#, ReviewReads::Unanswered),
+            (
+                r#"{ "transform_mode": "rust", REVIEW } }"#,
+                ReviewReads::Memories,
+            ),
+            (r#"{ "nope": 1 }"#, ReviewReads::Nothing),
+            (r#"{ REVIEW } }"#, ReviewReads::Memories),
+        ] {
+            let review =
+                r#""memory_reviewer": { "enabled": true, "review": "memory", "model": "one/a""#;
+            std::fs::write(&user, document.replace("REVIEW", review)).unwrap();
+            let found = cache.review_reads(home.path().to_str(), None);
+            assert_eq!(found, reads, "{document}");
+        }
     }
 
     #[test]
