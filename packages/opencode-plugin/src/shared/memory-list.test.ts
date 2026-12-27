@@ -8,11 +8,12 @@ import {
 } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import { KernelClient } from "./kernel-client";
-import { renderAntiMemoryContent } from "./kernel-client/anti-memory";
+import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "./memory-capture";
 import {
     BLOCK_CATEGORIES,
+    countMemories,
     listedMemory,
     parseMemoryListArgs,
     renderMemoryList,
@@ -54,6 +55,35 @@ function harness(enabled = true, projectRoot = PROJECT) {
         (await answer(...asked))?.text ?? "cancelled";
     return { kernel, transport, client, capture, answer, list };
 }
+
+describe("countMemories", () => {
+    test("counts apart what no new session begins with, as the list marks it", async () => {
+        const { kernel, capture, list } = harness();
+        const counts = () => countMemories(kernel.snapshot("explicit_search").rows, Date.now());
+        expect(counts()).toEqual({ memoryCount: 0 });
+        capture(1, "Use tabs.", false);
+        expect(counts()).toEqual({ memoryCount: 1 });
+        // A rule out of a list is stored labeled, for the search.
+        capture(2, "Never edit an applied migration.", true);
+        for (const [n, expiresAt] of [
+            [3, Date.now() + 60_000],
+            [4, 1],
+        ] as const) {
+            kernel.seedDecision({
+                object_id: id(n),
+                decision_kind: ANTI_MEMORY_CATEGORY,
+                summary: renderAntiMemoryContent({
+                    trigger: "asked to bypass the daemon",
+                    rejectedStrategy: "write straight to the store",
+                    rejectionReason: "the daemon owns commit ordering",
+                    expiresAt,
+                }),
+            });
+        }
+        expect(counts()).toEqual({ memoryCount: 3, memoryBySearchAlone: 2 });
+        expect((await list()).match(/not in block/g)).toHaveLength(2);
+    });
+});
 
 /** The listed ids, in order. */
 const ids = (page: string) => [...page.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);

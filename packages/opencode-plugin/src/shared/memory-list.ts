@@ -22,6 +22,7 @@ import {
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { ownProjectLines } from "./memory-project";
+import type { SidebarSnapshot } from "./rpc-types";
 
 const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
@@ -81,6 +82,20 @@ function entersBlock(row: ReadRow): boolean {
 /** How many of `rows` are memories that the list calls "block". One that is marked stale is labeled, so it is none of them. */
 export function blockMemoryCount(rows: readonly ReadRow[]): number {
     return rows.filter((row) => isMemoryDecisionRow(row) && entersBlock(row)).length;
+}
+
+/** What a status counts of the `rows` of one read: those that the explicit search serves, and how many of them reach no new session. */
+export function countMemories(
+    rows: readonly ReadRow[],
+    nowMs: number,
+): Pick<SidebarSnapshot, "memoryCount" | "memoryBySearchAlone"> {
+    // An expired anti-memory stays out, as in the list and the search.
+    const served = rows.filter((row) => isServedMemoryDecisionRow(row, nowMs));
+    const bySearchAlone = served.filter((row) => !entersBlock(row)).length;
+    return {
+        memoryCount: served.length,
+        ...(bySearchAlone > 0 ? { memoryBySearchAlone: bySearchAlone } : {}),
+    };
 }
 
 /** What a line of the list says of a row, and all that words are looked for in beside its id. */

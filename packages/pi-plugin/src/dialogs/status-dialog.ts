@@ -25,7 +25,6 @@ import {
     formatThresholdPercent,
 } from "@eidnara/opencode/shared/format-threshold";
 import {
-    isServedMemoryDecisionRow,
     type KernelClientResolver,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
@@ -33,7 +32,7 @@ import {
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
-import { blockMemoryCount } from "@eidnara/opencode/shared/memory-list";
+import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
@@ -113,6 +112,8 @@ interface StatusDialogDetail {
     memoryCount: number;
     /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
     memoryTruncated?: boolean;
+    /** How many of `memoryCount` no new session begins with: the agent finds them by a search. */
+    memoryBySearchAlone?: number;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
     /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
@@ -602,8 +603,7 @@ export function buildPiStatusDetail(
         inputTokens,
         systemPromptTokens: systemPromptTokens === null ? null : calibrated.systemTokens,
         history_segmentCount,
-        // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
-        memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, now)).length,
+        ...countMemories(memory.rows, now),
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
         ...(deps.projectIdentity

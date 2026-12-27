@@ -661,15 +661,26 @@ describe("Pi status dialog", () => {
             object_id: `mem_${"1".repeat(32)}`,
             decision_kind: "NAMING",
             summary: "One memory.",
+            labeled: false,
         });
         const { ctx, text, reset } = renderingContext(sessionId, 90);
 
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("· memories 1 ");
+        expect(text()).toMatch(/· memories 1 {2,}/);
         expect(fake.transport.calls[0]?.body).toMatchObject({
             surface: "explicit_search",
             gated: true,
         });
+
+        fake.kernel.seedDecision({
+            object_id: `mem_${"4".repeat(32)}`,
+            decision_kind: "NAMING",
+            summary: "One out of a list.",
+            labeled: true,
+        });
+        reset();
+        await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
+        expect(text()).toContain("· memories 2, 1 by search alone ");
 
         fake.transport.fileExists = false;
         reset();
@@ -688,6 +699,7 @@ describe("Pi status dialog", () => {
                 object_id: `mem_${"3".repeat(32)}`,
                 decision_kind: "NAMING",
                 summary: "One memory.",
+                labeled: false,
             });
             fake.kernel.gatedSurfaceStates.set("explicit_search", state);
             const { ctx, text } = renderingContext(sessionId, 110);
@@ -849,7 +861,7 @@ describe("Pi status dialog", () => {
             for (const outside of [{ labeled: true }, { disposition: "stale" }] as const) {
                 fake.kernel.seedDecision({ ...row, ...outside });
                 const rows = await rowsAt(tree.first, 78, undefined, undefined, fake);
-                expect(rows).toContain("Counts: 0 history_segments · memories 1");
+                expect(rows).toContain("Counts: 0 history_segments · memories 1 by search alone");
                 expect(rows.join(" ")).not.toContain("This checkout was made");
             }
             fake.kernel.seedDecision(row);

@@ -58,7 +58,6 @@ import {
 import { unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
-    isServedMemoryDecisionRow,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
     stateKey,
@@ -70,7 +69,7 @@ import {
     memoryExtractionNotice,
     memoryStatusText,
 } from "../shared/memory-capture";
-import { blockMemoryCount } from "../shared/memory-list";
+import { blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
@@ -528,11 +527,7 @@ export function buildSidebarSnapshot(
                 : 0;
         const summarizing = summarizerRunning(moduleStatus);
 
-        // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
-        const memoryNowMs = Date.now();
-        const memoryCount = memory
-            ? memory.rows.filter((row) => isServedMemoryDecisionRow(row, memoryNowMs)).length
-            : 0;
+        const memoryCounts = countMemories(memory?.rows ?? [], Date.now());
         const memoryTruncated = memory?.truncated === true;
         const memoryState = memory ? stateKey(memory.state) : null;
 
@@ -638,7 +633,7 @@ export function buildSidebarSnapshot(
                 : { fold_authority: ownership.foldAuthority }),
             systemPromptTokens: calibrated.systemTokens,
             history_segmentCount,
-            memoryCount,
+            ...memoryCounts,
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
             ...(memory && memory.state.kind !== "disabled"

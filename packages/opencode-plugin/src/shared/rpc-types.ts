@@ -48,6 +48,8 @@ export interface SidebarSnapshot {
     memoryCount: number;
     /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
     memoryTruncated?: boolean;
+    /** How many of `memoryCount` no new session begins with: the agent finds them by a search. */
+    memoryBySearchAlone?: number;
     /** The kernel's state key for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: string | null;
     /** The end of the root that the read behind `memoryCount` goes by, as a row shows it; absent where memory is off. */
@@ -119,14 +121,27 @@ export function formatMemoryCount(
     return `${snapshot.memoryCount}${snapshot.memoryTruncated ? "+" : ""}`;
 }
 
-/** A state that keeps the canonical rows back stands alone, and a snapshot without one says `unknown`: a zero means that a read counted none. */
+/**
+ * A state that keeps the canonical rows back stands alone, and a snapshot without one says `unknown`: a zero means that a
+ * read counted none. A rule that came as a list or as a question is stored for the search alone. The user who sees the
+ * number go up would take it for one that each new session begins with.
+ */
 export function formatMemoryStatus(
-    snapshot: Pick<SidebarSnapshot, "memoryCount" | "memoryTruncated" | "memoryState">,
+    snapshot: Pick<
+        SidebarSnapshot,
+        "memoryCount" | "memoryBySearchAlone" | "memoryTruncated" | "memoryState"
+    >,
 ): string {
-    const state = snapshot.memoryState;
+    const { memoryState: state, memoryCount, memoryBySearchAlone = 0, memoryTruncated } = snapshot;
     if (!state) return "unknown";
-    if (state === "available") return formatMemoryCount(snapshot);
-    return leavesCanonicalRows(state) ? `${formatMemoryCount(snapshot)} (${state})` : state;
+    const count = formatMemoryCount(snapshot);
+    const part =
+        memoryBySearchAlone < memoryCount
+            ? `${count}, ${memoryBySearchAlone}${memoryTruncated ? "+" : ""}`
+            : count;
+    const counted = memoryBySearchAlone > 0 ? `${part} by search alone` : count;
+    if (state === "available") return counted;
+    return leavesCanonicalRows(state) ? `${counted} (${state})` : state;
 }
 
 export interface StatusDetail extends SidebarSnapshot {
