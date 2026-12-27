@@ -9195,6 +9195,42 @@ async fn a_pass_hands_off_its_bound_of_the_last_results_that_its_memo_holds() {
     assert_eq!(handler.failure_memo.lock().unwrap().active_for_test(), 0);
 }
 
+/// A command that failed while the user had capture off leaves no record once
+/// it is on again, and no later pass judges it. The same holds for one that was
+/// called while capture was off, or at a time that nobody knows, and ended
+/// behind that.
+#[tokio::test]
+async fn a_command_that_failed_while_capture_was_off_leaves_no_record() {
+    let (handler, store, _dir, project) = delivery_handler(failure_config()).await;
+    let mark = memory_store::CaptureMark {
+        on_since_ms: Some(1_999),
+        ..Default::default()
+    };
+    store.keep_capture_mark(mark).unwrap();
+    let runs = [
+        failed_run("call-1", "cargo test -p api", 1_999),
+        failed_run("call-2", "cargo test -p web", 2_000),
+        failed_run("call-3", "make lint", 2_001),
+        failed_run("call-4", "npm run build", 2_002),
+    ];
+    let window = || {
+        let mut rows = command_rows(&runs);
+        let mut calls = rows
+            .iter_mut()
+            .filter(|row| row["message"]["role"] == "assistant");
+        calls.nth(2).unwrap()["message"]["timestamp"] = json!(1_999);
+        let untimed = calls.next().unwrap()["message"].as_object_mut().unwrap();
+        assert!(untimed.remove("timestamp").is_some());
+        native_window("s1", rows)
+    };
+    assert_eq!(record_window(&handler, &project, "s1", &window()).await, 1);
+    let rows = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].0.contains("1970-01-01T00:00:02.000Z"), "{rows:?}");
+    let binding = failure_binding(&project, "pi", "s1");
+    assert!(handler.failure_checkpoint(&binding, &window()).is_none());
+}
+
 /// A pass copies at most 8 MiB of command lines and marked outputs for its
 /// task. Marked results of 64 KiB each fill that after 127 of them, so the
 /// pass hands off those and leaves the later ones, a small one included,

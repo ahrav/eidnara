@@ -538,7 +538,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         };
         waitingLines.add(waiting);
         const id = `opencode-command-${randomUUID()}`;
-        void offerUserMessages(sessionId, [{ id, role: "user", text: line }], offer)
+        const said = { id, role: "user", text: line, created_at_ms: Date.now() } as const;
+        void offerUserMessages(sessionId, [said], offer)
             .then(
                 (outcome) => {
                     if (outcome === "closed") closed();

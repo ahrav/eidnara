@@ -13,6 +13,7 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     piCaptureMessages,
+    piUserOffer,
 } from "./memory-capture";
 
 const message: CaptureMessage = {
@@ -310,7 +311,7 @@ describe("capture native source adapters", () => {
         };
         const summary = { ...answer, info: { ...answer.info, id: "s", summary: true } };
         expect([...openCodeCaptureMessages([summary, answer])]).toEqual([
-            { id: "a", role: "assistant", text: "A decision" },
+            { id: "a", role: "assistant", text: "A decision", created_at_ms: 1 },
         ]);
     });
 
@@ -407,6 +408,100 @@ describe("capture native source adapters", () => {
         expect(CAPTURE_MAX_AGE_MS).toBe(48 * 60 * 60 * 1000);
     });
 
+    it("dates each message by its start, and leaves a time that the daemon refuses out", () => {
+        const at = Date.parse("2026-09-20T12:00:00.000Z");
+        const pi = (timestamp: unknown, message: Record<string, unknown> = {}) =>
+            [
+                ...piCaptureMessages([
+                    {
+                        type: "message",
+                        id: "m",
+                        timestamp,
+                        message: { role: "assistant", content: "Done.", ...message },
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        // Pi writes the entry of an answer at its end, and its message holds the start.
+        expect(pi(new Date(at + 60_000).toISOString(), { timestamp: at })).toEqual([at]);
+        expect(pi(new Date(at).toISOString())).toEqual([at]);
+        const openCode = (time: Record<string, unknown>) =>
+            [
+                ...openCodeCaptureMessages([
+                    {
+                        info: { id: "m", role: "assistant", time },
+                        parts: [{ type: "text", text: "Done." }],
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        expect(openCode({ created: at, completed: at + 60_000 })).toEqual([at]);
+        for (const refused of [-1, 1.5, 2 ** 53, "soon", null]) {
+            expect(pi(undefined, { timestamp: refused }), String(refused)).toEqual([undefined]);
+            expect(openCode({ created: refused, completed: at })).toEqual([undefined]);
+        }
+        const large = { ...message, text: "abc\n".repeat(20_000), created_at_ms: at };
+        const dates = [...captureFragments(large)].map((fragment) => fragment.created_at_ms);
+        expect(dates.length).toBeGreaterThan(1);
+        expect(new Set(dates)).toEqual(new Set([at]));
+    });
+
+    it("dates a message of more parts than a call takes arguments", () => {
+        const part = (at: number) => ({
+            type: "text",
+            text: "",
+            metadata: { "eidnara-typed-at": at },
+        });
+        const parts = new Array(1_200_000).fill(part(4_000));
+        parts.push(part(0), { type: "text", text: "Go." });
+        const info = (id: string) => ({ id, role: "user", time: { created: 5_000 } });
+        const next = { info: info("next"), parts: [{ type: "text", text: "And test." }] };
+        const offered = [...openCodeCaptureMessages([{ info: info("m"), parts }, next])];
+        expect(offered.map((message) => message.created_at_ms)).toEqual([0, 5_000]);
+
+        const records = new Array(1_200_000).fill({ text: "Go.", at: 4_000 });
+        records.push({ text: "Go.", at: 0 });
+        expect(piUserOffer("Go.", undefined, records)).toEqual({ text: "Go.", at: 0 });
+    });
+
+    it("dates what /eidnara-aug sent by the time at which it was typed", () => {
+        const made = 5_000;
+        const openCode = (at: unknown, role = "user") =>
+            [
+                ...openCodeCaptureMessages([
+                    {
+                        info: { id: "m", role, time: { created: made, completed: made } },
+                        parts: [
+                            { type: "text", text: "Go.", metadata: { "eidnara-typed-at": at } },
+                        ],
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        const pi = (at: unknown, paired?: number) =>
+            [
+                ...piCaptureMessages(
+                    [
+                        {
+                            type: "message",
+                            id: "m",
+                            message: { role: "user", content: "Go.", timestamp: made },
+                        },
+                        {
+                            type: "custom",
+                            customType: "eidnara-typed",
+                            data: { entry: "m", text: "Go.", at },
+                        },
+                    ],
+                    paired === undefined ? {} : { typed: () => ({ text: "Go.", at: paired }) },
+                ),
+            ].map((message) => message.created_at_ms);
+        expect([openCode(4_000), pi(4_000), pi(undefined, 4_000), pi(4_500, 4_000)]).toEqual(
+            Array.from({ length: 4 }, () => [4_000]),
+        );
+        // A later time, and a value that is no time, leave the message its own.
+        for (const other of [6_000, -1, 1.5, "4000", null, undefined])
+            expect([openCode(other), pi(other)], String(other)).toEqual([[made], [made]]);
+        expect(openCode(4_000, "assistant")).toEqual([made]);
+    });
+
     it("offers a Pi user entry's pairing, else its record, else its stored text", () => {
         const user = (id: string) => ({
             type: "message",
@@ -449,7 +544,11 @@ describe("capture native source adapters", () => {
             },
         ];
         const typed = (id: string) =>
-            id === "paired-none" ? null : id === "paired-text" ? "/release v3" : undefined;
+            id === "paired-none"
+                ? { text: null }
+                : id === "paired-text"
+                  ? { text: "/release v3" }
+                  : undefined;
         expect([...piCaptureMessages(entries, { typed })]).toEqual([
             { id: "paired-text", role: "user", text: "/release v3" },
             { id: "recorded", role: "user", text: "/release v2" },

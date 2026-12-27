@@ -165,7 +165,7 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
             entries
                 .filter((entry) => entry.type === "custom" && entry.customType === "eidnara-typed")
                 .map((entry) => entry.data),
-        ).toEqual([{ entry: expanded?.id, text: TYPED }]);
+        ).toEqual([{ entry: expanded?.id, text: TYPED, at: expect.any(Number) }]);
         // The transform's row of the expanded entry carried the plugin's record, so source
         // capture admits the stored body as text nobody vouches for, not as the user's words.
         const admitted = (entryId: string) => {

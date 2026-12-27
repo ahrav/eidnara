@@ -2,6 +2,7 @@
 //! validation, frozen plans, and publication; no credentials cross this API.
 
 use super::*;
+use memory_store::MemoryStoreError;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -429,9 +430,9 @@ impl HandlerCore {
                     preparing();
                 }
             }
-            let disabled = || respond(json!({"state":"disabled"}));
-            if !consent.enabled() {
-                return disabled();
+            let word = consent.word();
+            if !word.is_yes() {
+                return word.refusal();
             }
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (plan, prompt),
@@ -486,8 +487,8 @@ impl HandlerCore {
             // The claim and the record of the dispatch can each wait for another writer. This look is the last thing that
             // waits ahead of the text's way to a model, and it can last until nobody waits for the batch any more. A batch
             // that goes to nobody takes its record back: behind a no, and where the request was cancelled.
-            let is_on = consent.enabled();
-            if !is_on || !wanted.load(Ordering::Acquire) {
+            let word = consent.word();
+            if !word.is_yes() || !wanted.load(Ordering::Acquire) {
                 if plan.kind == PlanKind::Extraction {
                     for job in &plan.jobs {
                         if let Err(error) = work.store.withdraw_memory_capture_attempt(job.row()) {
@@ -497,10 +498,10 @@ impl HandlerCore {
                         }
                     }
                 }
-                return if is_on {
+                return if word.is_yes() {
                     respond(json!({"state":"pending"}))
                 } else {
-                    disabled()
+                    word.refusal()
                 };
             }
             let (system, max_output_tokens) = match plan.kind {
@@ -672,8 +673,9 @@ impl HandlerCore {
         match kernel_routes::blocking(move || {
             let _guard = guard;
             // The model has answered, and nothing of the answer is kept behind a no.
-            if !consent.enabled() {
-                return respond(json!({"state":"disabled"}));
+            let word = consent.word();
+            if !word.is_yes() {
+                return word.refusal();
             }
             work.settle(plan, output.as_deref(), error.as_deref(), &settlements)
         })

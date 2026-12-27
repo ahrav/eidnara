@@ -842,11 +842,15 @@ in every project. An earlier version that the running daemon accepted stands in 
 Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
 `opencode attach` clients use, since the plugin reads the file when the server starts. In Pi a new session is enough.
 
-To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` into your own file. This stops the reading
-of messages in open sessions too: a batch of them that is with the model already is finished there, its answer is not
-kept if capture is still off when it comes, and no other goes out. What was queued or said meanwhile is not erased:
-turned on again, Eidnara can still read what an open session holds of it, your own words for 48 hours. A file of your
-own that Eidnara cannot read counts as off here.
+To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` into your own file. This stops the
+reading of messages in open sessions too: a batch of them that is with the model already is finished there, its answer
+is not kept if capture is still off when it comes, and no other goes out. What is said while it is off is not read
+later either: once capture is on again, a session is read from the last change of your file on. That passes over an
+earlier message of it too, if Eidnara had not taken it in by then; what it had taken in stays queued and is read.
+`memory.enabled` and `memory.auto_promote` in your own file count the same way, and a file of your own that Eidnara
+cannot read counts as off here. Turning Eidnara itself off, with `"enabled": false`, does not: it does not see the
+session then, and once it is back it can read what was said in the last 48 hours. So to keep an evening out of memory,
+turn capture off and not Eidnara.
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends

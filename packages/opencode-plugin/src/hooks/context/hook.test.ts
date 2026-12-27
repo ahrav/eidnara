@@ -127,6 +127,8 @@ function installOneRawMessage(sessionId: string): MessageLike[] {
 
 // A prompt of a session with no name is let go at once, but where a test says otherwise.
 const NAME_WAIT = { ...__nameWaitForTest };
+/** An offered message without the time that it carries. */
+const withoutTime = ({ id, role, text }: CaptureMessage) => ({ id, role, text });
 beforeEach(() => {
     __nameWaitForTest.forMs = 0;
 });
@@ -461,7 +463,8 @@ describe("eidnara hook", () => {
             const offered = () =>
                 fake.calls
                     .filter((call) => call.method === "memory.capture")
-                    .flatMap((call) => (call.body as { messages: unknown[] }).messages);
+                    .flatMap((call) => (call.body as { messages: CaptureMessage[] }).messages)
+                    .map(withoutTime);
             return { hook, fake, offered };
         }
 
@@ -700,7 +703,11 @@ describe("eidnara hook", () => {
                 `user: ${LINE}`,
                 `user: ${LINE}`,
             ]);
-            for (const { id } of lines) expect(id).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
+            for (const { id, created_at_ms } of lines) {
+                expect(id).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
+                // OpenCode gives the hook no time, and the daemon can pass over a message without one.
+                expect(Math.abs(Date.now() - (created_at_ms ?? 0))).toBeLessThan(60_000);
+            }
             expect(new Set(lines.map(({ id }) => id)).size).toBe(2);
         });
 
@@ -720,7 +727,9 @@ describe("eidnara hook", () => {
             const { submit, idle, offered } = subtaskHook();
             await submit("native-one", ARGUMENTS, parts());
             await idle();
-            expect(offered()).toEqual([{ id: "native-one", role: "user", text: LINE }]);
+            expect(offered().map(withoutTime)).toEqual([
+                { id: "native-one", role: "user", text: LINE },
+            ]);
         });
 
         const captureOff = {
@@ -1557,13 +1566,11 @@ describe("eidnara hook", () => {
             return { hook, client };
         }
 
-        function capturedMessages(fake: FakeModuleClient): Array<{ id: string; text: string }> {
+        function capturedMessages(fake: FakeModuleClient): CaptureMessage[] {
             return fake.calls
                 .filter((call) => call.method === "memory.capture")
-                .flatMap(
-                    (call) =>
-                        (call.body as { messages: Array<{ id: string; text: string }> }).messages,
-                );
+                .flatMap((call) => (call.body as { messages: CaptureMessage[] }).messages)
+                .map(withoutTime);
         }
 
         it("offers a command's typed line, not its body, when a new hook reads the stored transcript", async () => {
