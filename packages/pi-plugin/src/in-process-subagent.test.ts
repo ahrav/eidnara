@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { createCountingPi } from "./__tests__/test-utils";
 import {
+    EIDNARA_PI_PARENT_MEMORY_ENV,
     forgetServedMemoryBlock,
+    handedMemoryBlockMessage,
     rememberServedMemoryBlock,
     serveParentsMemoryBlock,
 } from "./in-process-subagent";
@@ -31,7 +33,7 @@ function served(handler: unknown, sessionId: string, cwd = process.cwd()): strin
     );
 }
 
-afterEach(forgetServedMemoryBlock);
+afterEach(() => forgetServedMemoryBlock());
 
 describe("a subagent that runs as a session inside the process", () => {
     // Rejected: a handler that serves the newest block at each request, which changes the start
@@ -62,5 +64,35 @@ describe("a subagent that runs as a session inside the process", () => {
         expect(served(handler, "no memory")).toEqual(["Change the schema."]);
         rememberServedMemoryBlock("/another/project", m0(BLOCK));
         expect(served(handler, "elsewhere")).toEqual(["Change the schema."]);
+    });
+});
+
+describe("a subagent that runs as a Pi of its own and gets no pass of the daemon", () => {
+    const text = (message: Record<string, unknown> | undefined) =>
+        (message?.content as { text: string }[] | undefined)?.[0]?.text;
+
+    // Rejected: a block of another project, and a variable so long that no process could start.
+    it("starts with the block that the Pi which started it handed on, for the same project", () => {
+        const parent: Record<string, string | undefined> = {};
+        rememberServedMemoryBlock(HERE, m0(BLOCK), parent);
+        const child = { ...parent };
+        expect(text(handedMemoryBlockMessage("child", process.cwd(), child))).toBe(BLOCK);
+        // Chosen once: what the variable holds later does not move the session's first message.
+        child[EIDNARA_PI_PARENT_MEMORY_ENV] = undefined;
+        expect(text(handedMemoryBlockMessage("child", process.cwd(), child))).toBe(BLOCK);
+        expect(
+            handedMemoryBlockMessage("elsewhere", "/another/project", { ...parent }),
+        ).toBeUndefined();
+        expect(handedMemoryBlockMessage("unmarked", process.cwd(), {})).toBeUndefined();
+    });
+
+    it("is handed nothing where the process serves no block, or one too long for a variable", () => {
+        const parent: Record<string, string | undefined> = {};
+        rememberServedMemoryBlock(HERE, m0(BLOCK), parent);
+        rememberServedMemoryBlock(HERE, m0(""), parent);
+        expect(EIDNARA_PI_PARENT_MEMORY_ENV in parent).toBe(false);
+        const long = `<project-memory>\n${"x".repeat(70_000)}\n</project-memory>`;
+        rememberServedMemoryBlock(HERE, m0(long), parent);
+        expect(EIDNARA_PI_PARENT_MEMORY_ENV in parent).toBe(false);
     });
 });

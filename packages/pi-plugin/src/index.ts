@@ -110,6 +110,7 @@ import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
 import { type LoadPiConfigResult, loadPiConfig } from "./config";
 import {
     forgetServedMemoryBlock,
+    handedMemoryBlockMessage,
     rememberServedMemoryBlock,
     serveParentsMemoryBlock,
 } from "./in-process-subagent";
@@ -1155,7 +1156,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 }
             }
             if (result.missing && ctx.hasUI) tellMissingTurns(ctx, result.missing);
-            if (!result.messages) return undefined;
+            if (!result.messages) {
+                // A subagent's session that the daemon gave no pass, as one past its sixteen
+                // connections, starts with the block that the Pi which started it was served.
+                const first = isSubagentSession(ctx)
+                    ? handedMemoryBlockMessage(sessionId, ctx.cwd)
+                    : undefined;
+                return first
+                    ? { messages: [first, ...event.messages] as unknown as typeof event.messages }
+                    : undefined;
+            }
             // These messages have no project memory; the notice shows at the turn's end.
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
                 startRefusals.kernelRefused(result.outcome.kernelStoreRefused);
