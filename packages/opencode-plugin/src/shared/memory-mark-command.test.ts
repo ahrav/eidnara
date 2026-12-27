@@ -1634,12 +1634,12 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(await give({ ...reject, confirmed: false })).not.toHaveProperty("open");
     });
 
-    test("a send is under way until its own answer comes, and a mark that is done is open no more", async () => {
+    function sends(session: string) {
         const h = harness();
         const give = (input: MemoryMarkArgs) =>
             runMemoryMarkCommand({
                 client: h.client,
-                operationId: memoryMarkOperationId(`${SESSION}-two-sends`, input),
+                operationId: memoryMarkOperationId(`${SESSION}-${session}`, input),
                 repeats: true,
                 actor: "user:test",
                 args: input,
@@ -1647,10 +1647,10 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         const call = h.transport.call.bind(h.transport);
         /** Each commit that is sent waits for its own answer, which the daemon gives ahead of the wait once `recorded` is set. */
         let waits = Promise.withResolvers<() => void>();
-        let recorded = false;
+        const daemon = { recorded: false };
         h.transport.call = async (request) => {
             if ((request.body as { preview?: boolean }).preview) return call(request);
-            const early = recorded ? await call(request) : undefined;
+            const early = daemon.recorded ? await call(request) : undefined;
             await new Promise<void>((answer) => waits.resolve(answer));
             return early ?? call(request);
         };
@@ -1662,6 +1662,39 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
             if (answer === undefined) throw new Error("the line sent no commit");
             return { outcome, answer };
         };
+        return { h, give, send, daemon };
+    }
+
+    test("an answer ends the send that it answers, whichever of two lines was sent first", async () => {
+        const lines = [
+            args("mark_stale", "mem_verified"),
+            args("quarantine", "mem_labeled"),
+        ] as const;
+        // An answer that struck the newest entry would fail where the first line is answered, and one that struck the oldest where the second is.
+        for (const [answered, waiting] of [
+            [0, 1],
+            [1, 0],
+        ] as const) {
+            const { h, give, send } = sends(`own-answer-${answered}`);
+            const sent = [await send(lines[0]), await send(lines[1])] as const;
+            // A refusal leaves the memory as it was, so the line asks again, and says then whether a send of it is open.
+            h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            sent[answered].answer();
+            expect(await sent[answered].outcome).toMatchObject({ kind: "refused" });
+            const again = await give(lines[answered]);
+            expect(again).toMatchObject({ kind: "needs_confirmation" });
+            expect(again).not.toHaveProperty("open");
+            expect(await give(lines[waiting])).toMatchObject({
+                kind: "needs_confirmation",
+                open: "sent",
+            });
+            sent[waiting].answer();
+            expect(await sent[waiting].outcome).toMatchObject({ kind: "applied" });
+        }
+    });
+
+    test("a send is under way until its own answer comes, and a mark that is done is open no more", async () => {
+        const { h, give, send, daemon } = sends("two-sends");
         const line = args("mark_stale", "mem_verified");
         const first = await send(line);
         const second = await send(line);
@@ -1691,7 +1724,7 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(h.kernel.receipts.size).toBe(2);
 
         // The daemon has recorded a mark whose answer is on its way, so the same line changes nothing and is not open.
-        recorded = true;
+        daemon.recorded = true;
         const reject = args("explicit_reject", "mem_verified");
         const late = await send(reject);
         const unchanged = await give(reject);
