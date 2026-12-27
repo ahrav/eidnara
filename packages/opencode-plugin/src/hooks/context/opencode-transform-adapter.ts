@@ -17,6 +17,7 @@ import {
     type PromptSurfaceRuntime,
     promptSurfaceWireFields,
 } from "../../shared/prompt-surface-runtime";
+import { deleteDaemonSession } from "../../shared/session-deletions";
 import type { WindowGeometryResult } from "../../shared/window-geometry";
 import {
     type AddedParts,
@@ -1194,15 +1195,11 @@ export function createRustModeTransform(
             servedAsSubagent.delete(sessionId);
             captureAdmission.requestCancel(sessionId, `rust session ${sessionId} cleared`);
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
-            options.moduleClient.closeSession?.(sessionId);
-            if (options.moduleClient.deleteSession) {
-                void options.moduleClient
-                    .deleteSession(sessionId, projectRoot)
-                    .catch((error) => {
-                        sessionLog.warn(sessionId, "rust module session deletion failed:", error);
-                    })
-                    .finally(() => options.moduleClient.closeSession?.(sessionId));
-            }
+            const { moduleClient } = options;
+            moduleClient.closeSession?.(sessionId);
+            void deleteDaemonSession(moduleClient, sessionId, projectRoot).catch((error) => {
+                sessionLog.warn(sessionId, "rust module session deletion failed:", error);
+            });
         },
         getState(sessionId: string): Readonly<RustSessionState> {
             return { ...client.state(sessionId), ...turnState(sessionId) };

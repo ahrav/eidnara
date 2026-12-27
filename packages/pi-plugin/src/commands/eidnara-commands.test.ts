@@ -184,6 +184,30 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain(
             "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was refused",
         );
+        const { pi: other, run: runOther } = harness();
+        const unservedAddresses = () => ({ openai: "https://gateway.example" });
+        registerCtxStatusCommand(other, { ...statusDeps(module.client), unservedAddresses });
+        expect((await runOther("eidnara-status")).at(-1)?.text).toContain(
+            "Your configuration sends the calls to openai to gateway.example",
+        );
+        // A daemon that the user has named is started again where it was started.
+        const { pi: third, run: runThird } = harness();
+        const bedrock = fakeModuleClient(() => ({
+            result: {
+                ...DAEMON_STATUS,
+                history_summarizer: {
+                    model_failures: [{ model: "amazon-bedrock/m", cause: "harness_unavailable" }],
+                },
+            },
+        }));
+        registerCtxStatusCommand(third, {
+            ...statusDeps(bedrock.client),
+            unservedAddresses: () => ({ "amazon-bedrock": "https://gateway.example" }),
+            isNamedDaemon: true,
+        });
+        const named = (await runThird("eidnara-status")).at(-1)?.text;
+        expect(named).toContain("your host.connection_file names again where it was started");
+        expect(named).not.toContain("daemon stop");
     });
 
     it("says in the text how many messages wait for a model", async () => {

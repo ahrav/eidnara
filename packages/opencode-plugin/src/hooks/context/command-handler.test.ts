@@ -693,6 +693,23 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("says of a provider at another address that the daemon does not call it", async () => {
+            const { run } = setup(
+                () => ({
+                    ...STATUS_RESPONSE,
+                    history_summarizer: {
+                        model_failures: [{ model: "openai/gpt-6", cause: "harness_unavailable" }],
+                    },
+                }),
+                { unservedAddresses: () => ({ openai: "https://gateway.example" }) },
+            );
+            const text = await answerOf(run("eidnara-status", "ses-status-moved"));
+            expect(text).toContain(
+                "Your configuration sends the calls to openai to gateway.example",
+            );
+            expect(text).not.toContain("verified copy");
+        });
+
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {
             const { run } = setup(() => ({
                 ...STATUS_RESPONSE,

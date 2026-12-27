@@ -21,7 +21,10 @@ import {
 } from "./daemon-session-routes";
 import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
 
-export type StatusProjectSettings = Omit<StatusDialogDeps, "kernelClient">;
+export type StatusProjectSettings = Omit<
+    StatusDialogDeps,
+    "kernelClient" | "unservedAddresses" | "isNamedDaemon"
+>;
 
 export type RegisterCtxStatusDeps = DaemonSessionDeps &
     Pick<StatusDialogDeps, "kernelClient"> & {
@@ -44,6 +47,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
             }
             const dialogDeps: StatusDialogDeps = {
                 kernelClient: deps.kernelClient,
+                unservedAddresses: deps.unservedAddresses,
+                isNamedDaemon: deps.isNamedDaemon,
                 ...deps.resolveProjectSettings(ctx),
             };
 
@@ -102,7 +107,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 }
                 if (daemonStatus) {
                     const value = daemonStatus as Record<string, unknown>;
-                    lines.push("", formatRustStatusText(value));
+                    const unserved = deps.unservedAddresses?.();
+                    lines.push("", formatRustStatusText(value, unserved, deps.isNamedDaemon));
                     // A daemon limit that differs from `usableSoft` would put two denominators on one status, so the derivation renders only when the daemon limit is absent or agrees.
                     const daemonLimit = statusContextLimitTokens(value);
                     if (
