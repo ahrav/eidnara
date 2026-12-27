@@ -388,6 +388,14 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     let hers = alice.read(json!({})).await;
     assert_eq!(object_ids(&hers), ["own-3", "shared-later"]);
     assert_eq!(object_ids(&bob.read(json!({})).await), ["shared-later"]);
+    // The successor is stored as hers and by her, and the fold's survivor as it was written.
+    let hers = Some("alice".to_owned());
+    for (id, applies_to) in [("own-3", hers.clone()), ("shared-later", None)] {
+        let author = hers.clone();
+        let expected = (id.to_owned(), DecisionAttribution { author, applies_to });
+        let stored = (daemon.store()).decision_attributions_as_of(&[id.to_owned()], daemon.tip());
+        assert_eq!(stored.unwrap(), [expected]);
+    }
     daemon.shutdown().await;
 }
 
