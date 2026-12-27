@@ -111,6 +111,14 @@
             ]
         },
         {
+            "path": "tests/gateway-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a provider that the user's OpenCode calls at a gateway: at a daemon with the session's own key and the product's answer to a claim, no summary leaves for the provider's address, nothing typed is queued, and /eidnara-status names the gateway, beside a session at the provider's own address whose summary the same daemon makes, and beside the same session at a daemon that takes its claim, where what is typed is queued and read at the gateway",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/incident-pool-green.test.ts",
             "tier": "rust-only",
             "rationale": "baseline-green incident variants executed in isolation through the incident-pool runner",

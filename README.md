@@ -52,7 +52,8 @@ sessions, and a long session keeps working inside its context window.
   `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer
   only names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that
   the answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can
-  store it as a new rule. After `explicit_reject` or `quarantine` no read shows the memory. If it is a rule of yours
+  store it as a new rule. A rule stays in memory where you undo the message in which you typed it, or go back ahead of
+  that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the memory. If it is a rule of yours
   that capture had approved for the block, the same words stated again are normally kept out as well; a memory stored
   for search alone is only hidden. To take that back, run the command that the reply to it names, then state the rule
   again: it is normally stored as a new memory with its own id. That command is refused if the memory has no valid
@@ -145,12 +146,16 @@ sessions, and a long session keeps working inside its context window.
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
   the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
-  Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
-  credentials. No command erases one saved statement or the memory of one project: a mark can take a memory out of the
-  block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. All of
-  it at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. The harness's own
-  transcripts and any backup of yours are outside the store. An earlier version kept a second, redacted copy of what was
-  said beside each summary. This one keeps none, and deletes the old copies by itself in the background.
+  Text is redacted for secrets before it is stored. Your harness reads the memories out of your messages, at the address
+  and with the sign-in that it has itself. Every other model call of Eidnara's, as for a summary, is the daemon's: it
+  goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
+  the daemon was started with, and not for a session whose harness calls that provider elsewhere. No command erases one
+  saved statement or the memory of one project: a mark can take a memory out of the block and of search and leaves its
+  text in the store, and deleting a session keeps the statements saved from it. All of it at once can be deleted, as
+  [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
+  daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
+  backup of yours are outside the store. An earlier version kept a second, redacted copy of what was said beside each
+  summary. This one keeps none, and deletes the old copies by itself in the background.
   The store belongs to one account and tells no people apart: a rule saved to a project's memory can reach the sessions
   of everyone who works on that project in the account. Give each person an `XDG_DATA_HOME` of their own;
   [Supported harnesses and platform](#supported-harnesses-and-platform) says how, and what stays behind. Pi keeps
@@ -226,6 +231,10 @@ back to a prompt from before the missing turns. That leaves what came after this
 
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
 npm registry.
+
+Build them from the newest [release](https://github.com/ahrav/eidnara/releases): in a clone of this repository, take its
+tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
+hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
 
 Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, and
 `npm`.
@@ -481,13 +490,36 @@ What a fresh install does:
   `eidnara daemon doctor` names the settings of the daemon and this terminal, never a value. A proxy's password goes
   to the proxy as it does from your harness, in the clear where its address begins with `http://`.
   Write the scheme on a proxy address that holds a login. One without it is refused, and no call is made.
-- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
-  of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak
-  HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later with another address folds through the first
-  one, and says so once where the host is another. After a change, close every harness, run `eidnara daemon stop`, and
-  start again. `eidnara daemon doctor` names the host in use, and never the rest of the address, which can hold a key.
-  An `endpoint_url` in the AWS config file, which your Pi follows too, does not reach the daemon: set one of the two
-  variables. With `AWS_PROFILE`, a profile that has this option or `services` keeps the daemon off.
+- Where your configuration sends the calls to a provider to another address, as to the gateway of a company, Eidnara's
+  daemon does not follow it there, and it calls that provider for no such session. That goes for Anthropic, OpenAI,
+  Google and Bedrock. In OpenCode it is a `baseURL` or `endpoint` in any of its configurations, `ANTHROPIC_BASE_URL` or
+  `OPENAI_BASE_URL` in its environment, a `region` for Bedrock other than `AWS_REGION`, or another client library
+  (`npm`) with no address beside it; in Pi it is a `baseUrl` in `models.json` or from an extension. The session gets no
+  summaries by that provider. Where it is one of the providers that your configuration has Eidnara ask, nothing that you
+  type in the session becomes a memory by itself either. While you have named no summarizer model, that goes for each of
+  the four. Once you have named one whose provider you call at its own address, a session that goes on has its last 48
+  hours read. The memory tool, the notes and the search go on. The same holds for as long as OpenCode has not said where
+  it calls its providers, which can take a moment after its start. A notice names the address or the library once, and
+  so does the status behind a summary that was not made. Where `eidnara setup` turned OpenCode's own compaction off,
+  OpenCode does not compact such a session either: type `/compact` when the conversation is too long for the model, name
+  a first summarizer model whose provider you call by its own library at its own address, or name none and then run
+  `eidnara setup` again. A second model of the chain does not step in for the first one here. Messages that an earlier
+  version queued in such a session can still go out with another session of the project. Eidnara cannot see a plugin of
+  OpenCode's or an extension of Pi's that makes the calls in a way of its own, a client library (`npm`) in OpenCode's
+  configuration that passes over the address beside it, an `endpoint_url` or `use_fips_endpoint` in the AWS config file,
+  or a gateway that only your network knows.
+- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else
+  `AWS_ENDPOINT_URL`, of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true`
+  there, and speak HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later and names another host gets
+  no summaries by Bedrock, and nothing that you type in it becomes a memory by itself. The same goes for a Pi whose
+  `models.json` has a `baseUrl` for `amazon-bedrock`, unless these variables name that address for it and for the
+  daemon, for a Pi with `AWS_USE_FIPS_ENDPOINT=true`, unless the daemon has that FIPS host in the first of them, and for
+  one that names an address where that of the daemon has an `@` behind its host. One that names none folds through the
+  daemon's address. Each says so once. After a change, close every harness, run `eidnara daemon stop`, and start again;
+  a daemon that your `host.connection_file` names is started again where it was started. `eidnara daemon doctor` names
+  the host in use, and never the rest of the address, which can hold a key. An `endpoint_url` in the AWS config file,
+  which your Pi follows too, does not reach the daemon: set one of the two variables. With `AWS_PROFILE`, a profile that
+  has this option or `services` keeps the daemon off.
 - When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
   model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
   steps; a headless run writes it to the plugin log alone.

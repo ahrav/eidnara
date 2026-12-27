@@ -48,6 +48,7 @@ import { createSessionHooksAsync } from "./plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
+import { namedForDaemon, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
 import { createRouteNotices } from "./shared/credential-notice";
@@ -62,8 +63,10 @@ import {
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
+import { unservedAddresses } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
+import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 
@@ -94,7 +97,8 @@ Object.assign(managedDemandStart, lazyDemandStart);
  */
 let liveInstances = 0;
 
-const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut);
+/** The notices about a route that this process has shown, whichever of its instances did. */
+const shownRouteNotices = new Set<string>();
 
 const MAX_SHOWN_START_NOTICE_CHARS = 512;
 /** OpenCode shows a toast for five seconds by default, too short for a text of several sentences that comes once. */
@@ -170,6 +174,7 @@ const server: Plugin = async (ctx) => {
         );
         return {};
     }
+    const userFile = userFileMark();
     let loadedPluginConfig: LoadResultDetailed;
     try {
         loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
@@ -254,14 +259,30 @@ const server: Plugin = async (ctx) => {
     }
 
     const liveSessionState = createLiveSessionState(ctx.directory);
+    const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
+    const addresses = openCodeAddressSource(
+        () =>
+            refreshModelLimitsFromApi(liveSessionState.modelLimits, ctx.client, {
+                retries: 3,
+                retryDelayMs: 1000,
+            }),
+        process.env,
+        namedForDaemon(pluginConfig, userFile),
+    );
+    liveSessionState.modelLimits.onProviders = addresses.found;
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
-        (answer, daemonId) => {
-            const notice = routeNotices.answered(pluginConfig, answer, daemonId);
+        (answer, daemonId, moved) => {
+            liveSessionState.unservedAddresses = unservedAddresses(
+                moved,
+                answer.credentialDifferences,
+            );
+            const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             routeNotices.deliver((text) => showTuiToast(routeToast(text)));
         },
+        addresses,
     );
     // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
     const lifetime = new AbortController();
@@ -331,10 +352,9 @@ const server: Plugin = async (ctx) => {
         // The refresh runs fire-and-forget so it never blocks plugin initialization.
         //
         // Do NOT refresh periodically. A later refresh can lower a limit during an active session.
-        void refreshModelLimitsFromApi(liveSessionState.modelLimits, ctx.client, {
-            retries: 3,
-            retryDelayMs: 1000,
-        });
+        const unwatch = watchAddresses(ctx.directory, addresses);
+        lifetime.signal.addEventListener("abort", unwatch, { once: true });
+        addresses.ask();
     }
 
     if (conflictResult && conflictResult.disposition !== "none") {

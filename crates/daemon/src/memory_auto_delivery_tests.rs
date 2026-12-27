@@ -21573,7 +21573,13 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             1,
             &metered_decode::unbounded_reserve(),
         );
-        assert_eq!(checkpoint.is_none(), apart, "{case}");
+        // The look at the user's file says no to the one of a session that is held, and stores nothing of it.
+        let stored = match checkpoint {
+            Some(checkpoint) => checkpoint.run().await,
+            None => 0,
+        };
+        assert_eq!(stored == 0, apart, "{case}");
+        assert_eq!(queue_counts(&store, &project).0 > queued, !apart, "{case}");
         let failed = command_window("s2", &[failed_run("call-1", "cargo test -p api", 1_000)]);
         let failure = handler.failure_checkpoint(&binding, &failed);
         assert_eq!(failure.is_none(), apart, "{case}");
@@ -21602,6 +21608,90 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             let (_, binding) = bindings.review_roots()[project.as_path()];
             assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
         }
+    }
+}
+
+/// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the
+/// file decide then and not those of the bind: nothing of the session waits for a model of that provider that is named
+/// later, and a session that was held for one is taken again once the file names none. Capture that the user had off as
+/// the session was opened stays off for it.
+#[tokio::test]
+async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
+    use host_runtime::CredentialDifference::Differs;
+    const MOVED: &str = "openai";
+    const OWN: &str = "anthropic";
+    for (at_bind, now, on, taken) in [
+        (OWN, MOVED, true, false),
+        (OWN, OWN, true, true),
+        (MOVED, OWN, true, true),
+        (MOVED, MOVED, true, false),
+        (MOVED, OWN, false, false),
+    ] {
+        let case = format!("{at_bind} at the bind, {now} now, capture on: {on}");
+        let config = DaemonConfig {
+            model_chain: vec![format!("{at_bind}/test")],
+            memory_auto_capture: on,
+            ..capture_config()
+        };
+        let (handler, store, _dir, project) = delivery_handler(config.clone()).await;
+        handler.bind_session(
+            test_route(SECOND),
+            kernel_route_fixtures::route_identity(&project, "pi", "s2"),
+            Some(&std::collections::BTreeMap::from([(MOVED, Differs)])),
+            (
+                Arc::new(config),
+                kernel_routes::ProjectBinding::new(&project),
+            ),
+        );
+        let named = crate::config::CaptureModels::Named {
+            chain: [format!("{now}/test")].into(),
+            reader: None,
+            reviewers: Vec::new(),
+        };
+        *handler.named_models.lock().unwrap() = [named].into();
+
+        let offer = json!({
+            "method": "memory.capture",
+            "session_id": "s2",
+            "messages": [{"id": "m2", "role": "user", "text": THURSDAY}],
+        });
+        let offered = body(
+            handler
+                .handle_memory_capture(test_route(SECOND), &offer)
+                .await,
+        );
+        let state = if taken { "accepted" } else { "disabled" };
+        assert_eq!(offered["state"], state, "{case}");
+        let queued = queue_counts(&store, &project).0;
+        assert_eq!(queued > 0, taken, "{case}");
+
+        let binding = handler.bindings.lock().unwrap().by_route[&test_route(SECOND)]
+            .binding
+            .clone();
+        let said = [capture_ingress("m3", "assistant", ASSISTANT_NOTE, 1)];
+        let checkpoint = handler.capture_checkpoint(
+            Arc::clone(&store),
+            &binding,
+            &capture_transform_request(&said),
+            1,
+            &metered_decode::unbounded_reserve(),
+        );
+        if let Some(checkpoint) = checkpoint {
+            assert_eq!(checkpoint.run().await > 0, taken, "{case}");
+        }
+        assert_eq!(queue_counts(&store, &project).0 > queued, taken, "{case}");
+
+        let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+        let lease = body(
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await,
+        );
+        assert_eq!(lease["state"] != "disabled", taken, "{case}: {lease}");
+
+        let looked = Some(handler.capture_consent.word());
+        let says = HandlerCore::capture_says(looked, &store, &binding);
+        assert_eq!(says, taken.then_some("on"), "{case}");
     }
 }
 

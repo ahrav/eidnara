@@ -4,6 +4,7 @@ import {
     parseRefusedModels,
     type RustModeModuleClient,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
+import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import {
     awsCredentialsHealth,
     formatAwsCredentialsHealth,
@@ -19,6 +20,10 @@ export interface DaemonSessionDeps {
     moduleClient: RustModeModuleClient;
     /** Why compaction is off, by the configuration at the start; `undefined` while it is on. No command reads the configuration anew. */
     compactionOff?: string;
+    /** What the daemon does not call for this process's sessions, by its answer to their latest route. */
+    unservedAddresses?: () => UnservedAddresses | undefined;
+    /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
+    isNamedDaemon?: boolean;
 }
 
 export type DaemonSessionMethod = Parameters<RustModeModuleClient["call"]>[0]["method"];
@@ -102,7 +107,11 @@ export function statusContextLimitTokens(value: Record<string, unknown>): number
     return typeof limit === "number" && limit > 0 ? limit : undefined;
 }
 
-export function formatRustStatusText(value: Record<string, unknown>): string {
+export function formatRustStatusText(
+    value: Record<string, unknown>,
+    unserved?: UnservedAddresses,
+    isNamedDaemon?: boolean,
+): string {
     const tokens = statusInputTokens(value);
     const limit = statusContextLimitTokens(value);
     const coverage = value.coverage_ordinal == null ? "none" : String(value.coverage_ordinal);
@@ -110,7 +119,13 @@ export function formatRustStatusText(value: Record<string, unknown>): string {
     const history_segments =
         typeof value.history_segment_count === "number" ? value.history_segment_count : 0;
     const refused = parseRefusedModels(value.refused_models);
-    const notice = summarizerNotice(value.history_summarizer, "Pi", refused);
+    const notice = summarizerNotice(
+        value.history_summarizer,
+        "Pi",
+        refused,
+        unserved,
+        isNamedDaemon,
+    );
     return [
         "### Module Cache",
         `- Usage: ${tokens.toLocaleString()}${limit === undefined ? " tokens" : ` / ${limit.toLocaleString()} tokens`}`,

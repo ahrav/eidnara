@@ -6293,4 +6293,66 @@ describe("rust-mode guidance fetch", () => {
         expect(guidance.signal).toBeInstanceOf(AbortSignal);
         expect(output.system).toEqual(["host prompt\n\n## Eidnara\n\nGuidance block."]);
     });
+
+    describe("a session deleted while the daemon is off", () => {
+        const NEXT_IDLE = {
+            event: { type: "session.idle", properties: { sessionID: "ses-next" } },
+        };
+
+        /** An OpenCode process in which the user deletes a session that the daemon does not take. */
+        async function deleteWhileOff(): Promise<void> {
+            const fake = createFakeModuleClient();
+            fake.deleteSession.mockImplementation(async () => {
+                throw new Error("the daemon is off");
+            });
+            const deps = createDeps({ rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            const info = { id: "ses-gone", directory: "/client/repo" };
+            await hook.event({ event: { type: "session.deleted", properties: { info } } });
+            await Bun.sleep(0);
+            expect(fake.deleteSession).toHaveBeenCalledTimes(1);
+        }
+
+        it("is deleted once at the end of a later turn, of any project and with capture off", async () => {
+            useTempDataHome("hook-deletion-noted-");
+            await deleteWhileOff();
+            const fake = createFakeModuleClient();
+            const deps = createDeps({
+                client: createClientMock(undefined, "/other/repo"),
+                directory: "/other/repo",
+                rustModeModuleClient: fake.client,
+            });
+            deps.config.memory = {
+                enabled: true,
+                auto_capture: false,
+                injection_budget_tokens: 1_000,
+            };
+            const hook = requireHook(createEidnaraHook(deps));
+            await hook.event(NEXT_IDLE);
+            await hook.event(NEXT_IDLE);
+            expect(fake.deleteSession.mock.calls).toEqual([["ses-gone", "/client/repo"]]);
+            expect(fake.closeSession).toHaveBeenCalledWith("ses-gone");
+        });
+
+        it("is deleted ahead of the turn's extraction, which could read its messages", async () => {
+            useTempDataHome("hook-deletion-ahead-");
+            await deleteWhileOff();
+            const order: string[] = [];
+            const fake = createFakeModuleClient(({ method }) => {
+                order.push(method);
+                return { state: method === "memory.capture.next" ? "ready" : "accepted" };
+            });
+            fake.deleteSession.mockImplementation(async () => {
+                order.push("session.delete");
+            });
+            const client = createClientMock(undefined, "/client/repo");
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            await hook.event(NEXT_IDLE);
+            await hook.memoryCaptureDrain.settle();
+            expect(order[0]).toBe("session.delete");
+            expect(order).toContain("memory.capture.next");
+        });
+    });
 });

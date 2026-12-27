@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
+import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
 import { installFitsClosure } from "../../shared/harness-closure-fit";
@@ -24,6 +25,7 @@ import {
     leaseProcessHostClient,
     MODEL_EXECUTION_CREDENTIAL_NAMES,
     MODEL_EXECUTION_CREDENTIAL_VALUE_CAP_BYTES,
+    MODEL_EXECUTION_PROVIDERS,
     Priority,
     type ProcessClientLease,
     processAwsSource,
@@ -51,7 +53,10 @@ import {
     isPersistentStartRefusal,
     remediationForReason,
 } from "../../shared/host-lifecycle/contract";
-import { withStartedSettings } from "../../shared/host-lifecycle/managed-policy";
+import {
+    bedrockEndpointObservation,
+    withStartedSettings,
+} from "../../shared/host-lifecycle/managed-policy";
 import {
     type ConnectionFileSelector,
     defaultConnectionFileSelector,
@@ -63,7 +68,16 @@ import {
     unconfirmedDaemonOf,
 } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { log, logFact } from "../../shared/logger";
+import type { MovedAddresses } from "../../shared/moved-address";
 import { networkNotice } from "../../shared/network-report";
+import {
+    type AddressSource,
+    askAddresses,
+    bedrockByVariable,
+    movedAddresses,
+    sourceFor,
+    startedWith,
+} from "../../shared/provider-address";
 import { isRecord } from "../../shared/record-type-guard";
 import type { Withheld } from "../../shared/runner-notice";
 import type { ModuleMethod } from "./module-wire";
@@ -122,10 +136,22 @@ export interface HostModuleTransportOptions {
     requestTimeoutMs?: number;
     demandStart?: ManagedDemandStart;
     onRouteAnswer?: RouteAnswerListener;
+    /**
+     * Where the harness of the one instance that this transport serves sends its calls. Without it the transport serves
+     * several, and looks for the instance of the session's directory.
+     */
+    addresses?: AddressSource;
 }
 
-/** Receives what the host answered about each route that opens, beside the handle. */
-export type RouteAnswerListener = (answer: RouteAnswer, daemonId: Uint8Array | undefined) => void;
+/**
+ * Receives what the host answered about each route that opens, beside the handle, and the addresses that the route
+ * claimed. A route that opens before these are known has none, and no comparison of credentials.
+ */
+export type RouteAnswerListener = (
+    answer: RouteAnswer,
+    daemonId: Uint8Array | undefined,
+    addresses: MovedAddresses | undefined,
+) => void;
 
 export interface LazyManagedDemandStartOptions {
     declaringModuleUrl: string;
@@ -149,6 +175,52 @@ export interface LazyManagedDemandStartOptions {
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
+
+/** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
+const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
+    addresses === undefined ? MODEL_EXECUTION_PROVIDERS : Object.keys(addresses);
+
+/**
+ * The version of what a route claims by `env` and `addresses`. While these are not known it claims as if each provider
+ * were moved, and an answer that names all of them has a version of its own, or nobody would be told of it.
+ */
+function claimVersion(
+    env: Record<string, string | undefined>,
+    addresses: MovedAddresses | undefined,
+): string {
+    const version = managedCredentialSourceVersion(env, movedProviders(addresses));
+    return addresses === undefined ? `unknown ${version}` : version;
+}
+
+/** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
+const bedrockEndpoints = new Map<string, ShownEndpoint>();
+const BEDROCK_QUESTION_MS = 2_000;
+
+/**
+ * The address that the daemon behind `client` calls Bedrock at. `undefined` of one that does not answer, or has not
+ * measured its model calls yet: it is asked again at the next call.
+ */
+async function bedrockEndpointOf(
+    client: HostClient,
+    timeoutMs: number,
+    expectedDaemonId: Uint8Array | undefined,
+): Promise<ShownEndpoint | undefined> {
+    const daemon = () => Buffer.from(client.authenticated?.daemonId ?? []).toString("hex");
+    let endpoint = bedrockEndpoints.get(daemon());
+    if (endpoint === undefined) {
+        try {
+            const { metrics } = await client.hostStatus({
+                timeoutMs,
+                ...(expectedDaemonId ? { expectedDaemonId } : {}),
+            });
+            endpoint = bedrockEndpointObservation(metrics);
+            if (endpoint !== undefined && daemon() !== "") bedrockEndpoints.set(daemon(), endpoint);
+        } catch {
+            // The route that opens next meets the same daemon, and its failure has the words for it.
+        }
+    }
+    return endpoint;
+}
 
 function snapshotCredentialSource(
     env: Record<string, string | undefined>,
@@ -176,12 +248,15 @@ function managedAwsSource(env: Record<string, string | undefined>): AwsSourceSel
 
 /**
  * The owner source is selected once per process, so a route's version and its claims derive from
- * that capture whichever credential snapshot `env` carries.
+ * that capture whichever credential snapshot `env` carries. `moved` are the providers that the harness calls elsewhere.
  */
-export function managedCredentialSourceVersion(env: Record<string, string | undefined>): string {
+export function managedCredentialSourceVersion(
+    env: Record<string, string | undefined>,
+    moved: readonly string[] = [],
+): string {
     const harness = getHarness();
     return harness === "opencode" || harness === "pi"
-        ? sourceClaimVersion(harness, env, managedAwsSource(process.env))
+        ? sourceClaimVersion(harness, env, managedAwsSource(process.env), moved)
         : "";
 }
 
@@ -514,7 +589,7 @@ export function createLazyManagedDemandStart(
                 options.onStorageUnavailable?.();
             } else {
                 const harness = harnessForParentPackage(options.parentPackageName);
-                const notice = networkNotice(outcome.result, started, harness);
+                const notice = networkNotice(outcome.result, started, harness, process.env);
                 if (notice !== undefined) options.onNetworkNotice?.(notice);
             }
         }
@@ -907,6 +982,7 @@ export class HostModuleTransport {
     private readonly moduleId: string;
     private readonly requestTimeoutMs: number;
     private readonly onRouteAnswer: RouteAnswerListener | undefined;
+    private readonly addresses: AddressSource | undefined;
     private client: HostClient | null = null;
     /** This transport's part in `client`, which other transports of the process can hold as well. */
     private lease: ProcessClientLease | null = null;
@@ -968,12 +1044,19 @@ export class HostModuleTransport {
         this.requestTimeoutMs = options.requestTimeoutMs ?? MODULE_SEND_TIMEOUT_MS;
         this.demandStart = options.demandStart ?? configuredManagedDemandStart;
         this.onRouteAnswer = options.onRouteAnswer;
+        this.addresses = options.addresses;
     }
 
     /** If the listener throws, the user gets no notice, and the route is used all the same. */
-    private reportAnswer(client: HostClient, route: RouteHandle): void {
+    private reportAnswer(
+        client: HostClient,
+        route: RouteHandle,
+        addresses: MovedAddresses | undefined,
+    ): void {
         try {
-            this.onRouteAnswer?.(route, client.authenticated?.daemonId);
+            const { harnessUnavailable } = route;
+            const answer = addresses ? route : { harnessUnavailable };
+            this.onRouteAnswer?.(answer, client.authenticated?.daemonId, addresses);
         } catch (error) {
             log("[eidnara] notice about a route's answer failed:", error);
         }
@@ -1477,6 +1560,9 @@ export class HostModuleTransport {
         const projectRoot = this.canonicalRoot(rawProjectRoot);
         // One identity may legitimately have multiple filesystem routes, such as worktrees. Reusing a route across roots would bind a session to the wrong tree.
         const routeKey = `${sessionId}\0${projectRoot}`;
+        // The harness is asked while the connection comes, and a connection that is refused is the reason that counts.
+        const source = sourceFor(sessionId, this.addresses);
+        const asked = askAddresses(projectRoot, source);
         // The cache reads a route only after connection settlement, and its generation must match the current connection.
         const connection = await this.ensureConnected(
             deadline,
@@ -1486,6 +1572,31 @@ export class HostModuleTransport {
         );
         if (connected) Object.assign(connected, connection);
         const { client, expectedDaemonId, generation } = connection;
+        if (asked)
+            await this.beforeDeadline(
+                untilAborted(asked, signal),
+                deadline,
+                "learning where the harness sends its calls",
+                () => detached("while the harness was asked where it sends its calls"),
+            );
+        // The client of a Pi reads its variables at each call, and an extension can set one behind Pi's start.
+        const environments = () =>
+            getHarness() === "pi" ? [startedWith(projectRoot, source) ?? {}, process.env] : [];
+        const endpoint = environments().some((env) => calledEndpoint(env) !== undefined)
+            ? await untilAborted(
+                  bedrockEndpointOf(
+                      client,
+                      deadline.stageBudgetMs(BEDROCK_QUESTION_MS),
+                      expectedDaemonId,
+                  ),
+                  signal,
+              )
+            : undefined;
+        const addressesNow = (): MovedAddresses | undefined => {
+            const named = movedAddresses(projectRoot, source);
+            const byVariable = environments().map((env) => bedrockByVariable(endpoint, env));
+            return named && Object.assign({}, ...byVariable, named);
+        };
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
         this.assertGoesOn(generation, assertSessionOpen);
         // The connection can come in the turn in which the caller leaves, who opens no route then.
@@ -1493,7 +1604,7 @@ export class HostModuleTransport {
             throw signal.reason ?? new Error("module transport call aborted");
         }
         // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
-        const credentialSourceVersion = managedCredentialSourceVersion(process.env);
+        const credentialSourceVersion = claimVersion(process.env, addressesNow());
         // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
         const fence = expectedDaemonId === undefined ? {} : { expectedDaemonId };
         const existing = this.routes.get(routeKey);
@@ -1549,10 +1660,12 @@ export class HostModuleTransport {
             let refused: HostCallError | undefined;
             let route: RouteHandle;
             let bindVersion: string;
+            let addresses: MovedAddresses | undefined;
             for (;;) {
-                // One credential-source snapshot, so `bindVersion` identifies the credentials sent to `routeOpen`.
+                // One snapshot of the credentials and the addresses, so `bindVersion` identifies what `routeOpen` claims.
                 const credentialSource = snapshotCredentialSource(process.env);
-                bindVersion = managedCredentialSourceVersion(credentialSource);
+                addresses = addressesNow();
+                bindVersion = claimVersion(credentialSource, addresses);
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
                 const trying = client.routeOpen(target, identity, {
@@ -1560,6 +1673,7 @@ export class HostModuleTransport {
                     sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
+                    moved: movedProviders(addresses),
                 });
                 const last = refused;
                 try {
@@ -1572,7 +1686,10 @@ export class HostModuleTransport {
                               () => last,
                           )
                         : await trying;
-                    break;
+                    // The harness can have named another address while the route opened, which claims the credential then.
+                    if (claimVersion(credentialSource, addressesNow()) === bindVersion) break;
+                    void client.closeRoute(route).catch(() => undefined);
+                    assertWanted();
                 } catch (error) {
                     // The try can find the time over by itself, ahead of the timer that ends the wait for it.
                     const unsent =
@@ -1611,7 +1728,7 @@ export class HostModuleTransport {
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
-            this.reportAnswer(client, route);
+            this.reportAnswer(client, route, addresses);
             return { ...connection, route, routeKey, projectRoot };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
@@ -2248,10 +2365,12 @@ export const __moduleTransportTest = {
 export function createHostModuleClient(
     connectionFile: string | undefined,
     onRouteAnswer?: RouteAnswerListener,
+    addresses?: AddressSource,
 ): HostModuleClient {
     const transport = new HostModuleTransport({
         ...(connectionFile === undefined ? {} : { connectionFile }),
         ...(onRouteAnswer ? { onRouteAnswer } : {}),
+        ...(addresses ? { addresses } : {}),
     });
     return {
         call: (args) => transport.call(args),

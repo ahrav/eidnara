@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
 import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
+import { OTHER_LIBRARY } from "./moved-address";
 import {
     parseFailedRuns,
     refusedModelNotices,
@@ -126,13 +127,66 @@ describe("summarizerNotice", () => {
         const harness = text("Pi", ["openai/gpt-6", "harness_unavailable"]);
         // A session of the release brings a daemon that runs its copy. Other credentials need another daemon.
         expect(harness).toEndWith(
-            "Install the release of Pi that Eidnara's README names, and open Pi again. If the daemon was started with other " +
+            "Where the copy is missing, install the release of Pi that Eidnara's README names, and open Pi again. If the daemon was started with other " +
                 "credentials, close every harness, run `eidnara daemon stop`, and start again.",
         );
         expect(harness).not.toContain("Or choose another model");
         expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
             "Choose a model of one of these with `eidnara setup`.",
         );
+    });
+
+    it("says of a provider with another address that the daemon does not call it, whatever the last try gave", () => {
+        const failures = [
+            { model: "anthropic/claude-a", cause: "harness_unavailable" },
+            { model: "openai-codex/gpt-6", cause: "unavailable" },
+        ];
+        const gateway = "https://me:secret@gateway.example/a/key";
+        const status = { model_failures: failures.slice(0, 1) };
+        const shown = summarizerNotice(status, "OpenCode", undefined, { anthropic: gateway });
+        expect(shown?.text).toBe(
+            "The last try to summarize this session failed. Your configuration sends the calls to anthropic to " +
+                "gateway.example, and Eidnara's daemon does not use that address, so it does not call `anthropic/claude-a`. " +
+                "Name a summarizer model of a provider that you call at its own address, or none and run `eidnara setup` " +
+                "again. When the conversation is too long for the model, type /compact.",
+        );
+        expect(shown?.short).toBe(
+            "Last summary failed: the daemon does not call anthropic/claude-a at your address",
+        );
+        const library = summarizerNotice(status, "OpenCode", undefined, {
+            anthropic: OTHER_LIBRARY,
+        });
+        expect(library?.text).toBe(
+            "The last try to summarize this session failed. OpenCode calls anthropic through another client library than " +
+                "the provider's own, and Eidnara's daemon does not use that library, so it does not call " +
+                "`anthropic/claude-a`. Name a summarizer model of a provider that OpenCode calls through the provider's own " +
+                "library, or none and run `eidnara setup` again. When the conversation is too long for the model, type " +
+                "/compact.",
+        );
+        expect(library?.short).toBe(
+            "Last summary failed: OpenCode calls anthropic/claude-a through another client library",
+        );
+        // While nothing is known, the daemon asks no model, whether the last try failed or not.
+        const unknown = summarizerNotice({}, "OpenCode", undefined, "unknown");
+        expect(unknown?.short).toBe("No summaries: OpenCode has not named its providers yet");
+        expect(unknown?.text).toContain("so Eidnara's daemon calls no model for this session");
+        // Another provider's address changes nothing, and a name that every object has is none.
+        const plain = summarizerNotice(status, "OpenCode");
+        expect(summarizerNotice(status, "OpenCode", undefined, { openai: gateway })).toEqual(plain);
+        expect(plain?.text).toContain("verified copy");
+        const odd = { model_failures: [{ model: "constructor/a", cause: "unavailable" }] };
+        expect(summarizerNotice(odd, "Pi")?.text).toContain("gave no answer in time");
+
+        // Pi's own name of the provider counts, and Pi compacts by itself.
+        const pi = summarizerNotice({ model_failures: failures }, "Pi", undefined, {
+            anthropic: gateway,
+            openai: gateway,
+        })?.text;
+        expect(pi).toContain("so it does not call `openai-codex/gpt-6`. Name a summarizer model");
+        expect(pi).toEndWith(
+            "or none, and Pi compacts by itself unless you turned that off in its own settings.",
+        );
+        expect(pi).not.toContain("Eidnara tries again by itself");
     });
 
     it("names each model of the chain and says a shared step once", () => {
@@ -250,7 +304,22 @@ describe("summarizerNotice", () => {
         );
         expect(named).toContain("`anthropic/claude-haiku-4-5` answered with a summary");
         expect(named).toContain("Set `OPENAI_API_KEY` in the environment");
-        expect(summarizerDoctorText(failed, "OpenCode", chain)).toContain("gave no answer in time");
+        // The doctor cannot ask the harness for its addresses, and the daemon makes no call at a moved one.
+        const moved =
+            " calls that provider at an address that you moved, which the daemon does not use: `/eidnara-status` in that session names it then.";
+        expect(named).toEndWith(`Or Pi${moved}`);
+        const answered = summarizerDoctorText(failed, "OpenCode", chain);
+        expect(answered).toContain("gave no answer in time");
+        expect(answered).not.toContain("you moved");
+        const uncalled = [{ position: 1, cause: "harness_unavailable" }];
+        const refused = summarizerDoctorText(
+            { opencode: { model_chain_digest, models: uncalled } },
+            "OpenCode",
+            chain,
+        );
+        expect(refused).toContain("It can lack a verified copy of OpenCode");
+        expect(refused).toContain("Where the copy is missing, install the release of OpenCode");
+        expect(refused).toEndWith(`Or OpenCode${moved}`);
         expect(summarizerDoctorText({ pi: failed.pi }, "OpenCode", chain)).toBeUndefined();
         expect(summarizerDoctorText(undefined, "Pi", chain)).toBeUndefined();
         expect(summarizerDoctorText(failed, "Pi", [])).toBeUndefined();
