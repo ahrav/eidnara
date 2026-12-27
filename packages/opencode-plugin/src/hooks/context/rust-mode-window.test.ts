@@ -1726,6 +1726,36 @@ describe("a host longer than the window cap by fold authority", () => {
         }
     });
 
+    it("sends no boundary again behind a lost answer while other sessions leave a distant prompt no room", async () => {
+        const sessionId = `crowded-long-turn-${Date.now()}`;
+        const { client, bodies, cursors } = fakeDaemon({
+            transform: (body, index) => {
+                if (index === 0) throw new Error("the connection is lost");
+                return keepAll(body, null);
+            },
+        });
+        const captureAdmission = new TransformCaptureAdmission();
+        const transform = createRustModeTransform(deps(false), {
+            moduleClient: client,
+            captureAdmission,
+        });
+        const { goOn, messages } = longTurn(sessionId);
+        goOn.parts[0]!.text = "word ".repeat(1_000_000);
+        const send = () => transform.run(sessionId, { messages: [...messages] });
+        expect((await send())?.kind).toBe("declined");
+
+        const other = captureAdmission.admit("other");
+        if (!("lease" in other)) throw new Error("admission declined");
+        other.lease.reserve(captureAdmission.remainingBytes - 4_000_000);
+        expect((await send())?.kind).toBe("declined");
+        expect(bodies).toHaveLength(1);
+        other.lease.release();
+
+        expect((await send())?.kind).toBe("applied");
+        expect(bodies.map((body) => body.boundary)).toEqual([null, null]);
+        expect(cursors).toHaveLength(1);
+    });
+
     for (const [when, learned, first] of [
         ["ahead of the window of its first pass", "in preflight", CAP_BLOCKS + 1],
         ["behind a window that ended at the cap", "later", CAP_BLOCKS],
