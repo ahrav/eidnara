@@ -11,6 +11,7 @@ import {
     MESSAGES_WAIT_WHILE_OFF,
     memoryAutoCaptureEnabled,
 } from "./memory-capture";
+import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "./setup-answers";
 
 type NoticeConfig = Parameters<typeof memoryAutoCaptureEnabled>[0] &
     Parameters<typeof isCompactionEnabled>[0] & { enabled?: boolean };
@@ -35,7 +36,7 @@ export function summarizerOffNotice(config: NoticeConfig): string | undefined {
     const isPi = getHarness() === "pi";
     const compacts = isPi
         ? "Pi compacts by itself unless you turned that off in its own settings."
-        : "OpenCode's own compaction stays off where `eidnara setup` turned it off: run it again and keep the settings, or type /compact in a long session.";
+        : `OpenCode's own compaction stays off where setup turned it off: run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session.`;
     return (
         `${SUMMARIZER_DISABLED} in your eidnara.jsonc. Earlier releases did not read that key, and this one does: ` +
         `Eidnara ${off.join(" and ")}. ${compacts} ` +

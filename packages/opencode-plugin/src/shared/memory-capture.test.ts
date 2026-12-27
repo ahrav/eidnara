@@ -186,8 +186,11 @@ describe("memory extraction notice", () => {
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, MEMORY_EXTRACTION_WAITS_STATUS]) {
             expect(text).toStartWith("Memory extraction waits for a summarizer model. ");
-            expect(text).toEndWith(" run: eidnara setup");
         }
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(
+            "Run `eidnara setup` and answer `Choose a summarizer model`.",
+        );
+        expect(MEMORY_EXTRACTION_WAITS_STATUS).toEndWith("To choose one, run: eidnara setup");
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
         expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
         // A footer shows one line of 80 columns or so.
@@ -254,7 +257,9 @@ describe("the notice of text that no model reads", () => {
             "The oldest message has waited 5 days; after seven it is not kept.",
         );
         expect(notices[0]).toContain("set memory.auto_capture to false in eidnara.jsonc");
-        expect(notices[0]).toEndWith(" run: eidnara setup");
+        expect(notices[0]).toEndWith(
+            " run `eidnara setup` and answer `Choose a summarizer model`.",
+        );
     });
 
     it("names the model that gives no answer, and the way to another one", () => {
@@ -268,7 +273,9 @@ describe("the notice of text that no model reads", () => {
             "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days; after seven it is not kept. ",
         );
         expect(notices[0]).not.toContain("no model is set");
-        expect(notices[0]).toEndWith("To set another one, run: eidnara setup");
+        expect(notices[0]).toEndWith(
+            "For another one, run `eidnara setup` and answer `Choose a summarizer model`.",
+        );
     });
 
     it("names the key where the user has turned the summarizer off", () => {

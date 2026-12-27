@@ -1,3 +1,5 @@
+import { NO_SUMMARIZER_ANSWER, SETUP_FOR_OPENCODE } from "./setup-answers";
+
 /**
  * Where the user's harness sends the calls of a provider, for those that it does not send to the provider itself. A
  * person with a gateway has it so that no text goes past it. The daemon calls the provider itself, so a session claims
@@ -130,11 +132,12 @@ export function movedRemedy(
             : "only models of providers that you call at their own address, which get the text";
     const restart = restartStep(isNamedDaemon);
     if (isRegion(address)) return `Set AWS_REGION to that region where OpenCode starts, ${restart}`;
-    if (!isPi) return `Name no summarizer model and run \`eidnara setup\` again, or ${other}`;
+    if (!isPi)
+        return `In ${SETUP_FOR_OPENCODE} answer \`${NO_SUMMARIZER_ANSWER}\`, or name ${other}`;
     const variable =
         provider === "amazon-bedrock"
             ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
               `in place of AWS_USE_FIPS_ENDPOINT, ${restart}`
             : "";
-    return `Name no summarizer model, and Pi compacts by itself unless you turned that off in its own settings. Or name ${other}${variable}`;
+    return `In \`eidnara setup --harness pi\` answer \`${NO_SUMMARIZER_ANSWER}\`, and Pi compacts by itself unless you turned that off in its own settings. Or name ${other}${variable}`;
 }

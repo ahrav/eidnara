@@ -67,8 +67,8 @@ class MockPrompts implements PromptIO {
     interactive?: boolean;
     /** The answer on pasted blocks. Unset, it is the one that setup gives to Enter. */
     keepPasted?: boolean;
-    /** Asks for another summarizer model where a chain stands. */
-    choosesModel = false;
+    /** The answer on the summarizer. Unset, a chain that stands is kept, and where none does a model is chosen. */
+    summarizer?: "keep" | "model" | "remove";
     beforeConfirm?: (message: string) => void;
     readonly asked: string[] = [];
     readonly summarizerNotesAtQuestion: string[][] = [];
@@ -136,8 +136,9 @@ class MockPrompts implements PromptIO {
 
     async selectOne(message: string, options: SelectOption[]): Promise<string> {
         this.recordSummarizerQuestion(message);
-        if (this.choosesModel && message === "History summarizer") return "model";
         const recommended = options.find((option) => option.recommended);
+        if (message === "History summarizer")
+            return this.summarizer ?? recommended?.value ?? "model";
         return (recommended ?? options[0]).value;
     }
 
@@ -264,7 +265,8 @@ describe("Pi settings rollback", () => {
                 const newer = `{ "packages": [${JSON.stringify(installedPiPackage())}], "theme": "dark" }`;
                 // Setup reports the registration as soon as it is written, ahead of the write that fails.
                 prompts.log.success = (message) => {
-                    writeFileSync(settingsPath, newer);
+                    if (!message.startsWith("HistorySummarizer:"))
+                        writeFileSync(settingsPath, newer);
                     return prompts.messages.push(`success:${message}`);
                 };
 
@@ -572,7 +574,7 @@ describe("runSetup", () => {
         };
         // The confirmations are configurePi=true and context_researcherEnabled=false.
         const prompts = new MockPrompts({ confirms: [true, false] });
-        prompts.choosesModel = true;
+        prompts.summarizer = "model";
 
         const code = await runSetup({ prompts, env });
 
@@ -1016,9 +1018,11 @@ describe("runSetup", () => {
             return question.includes("history_summarizer.model") ? picked : normal;
         });
         expect(await runSetup({ prompts, env })).toBe(0);
-        expect(prompts.summarizerNotesAtQuestion).toEqual([
-            [expect.stringContaining(direct ? "ChatGPT login" : "not an Antigravity login")],
-        ]);
+        // The question what becomes of the chain, and the one for the model.
+        const note = [
+            expect.stringContaining(direct ? "ChatGPT login" : "not an Antigravity login"),
+        ];
+        expect(prompts.summarizerNotesAtQuestion).toEqual([note, note]);
         expect(prompts.summarizerNotesAtQuestion[0]?.[0]).toContain("already queued and due");
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
             history_summarizer: { model: string };
@@ -1117,7 +1121,7 @@ describe("runSetup", () => {
             },
         };
         const prompts = new MockPrompts({ confirms: [true, false], texts: [copilot] });
-        prompts.choosesModel = true;
+        prompts.summarizer = "model";
         const typed = spyOn(prompts, "text");
 
         expect(await runSetup({ prompts, env, dryRun })).toBe(1);
@@ -1323,6 +1327,103 @@ describe("runSetup", () => {
         expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
     });
 
+    it.each([
+        ["Enter alone", undefined, {}, {}],
+        [
+            "Enter alone, with the summarizer turned off",
+            undefined,
+            { model: "openai/gpt-6", disable: true },
+            { model: "openai/gpt-6", disable: true },
+        ],
+        [
+            "No summarizer",
+            "remove",
+            {
+                model: "openai/gpt-6",
+                fallback_models: ["openai/gpt-6-mini"],
+                module_model: "openai/gpt-6",
+                module_fallback_models: "openai/gpt-6-mini",
+                variant: "high",
+            },
+            { variant: "high" },
+        ],
+    ] as const)("names no summarizer model by %s, and says what waits then", async (_name, answer, block, written) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(configPath), { recursive: true });
+        mkdirSync(agentDir, { recursive: true });
+        writeFileSync(configPath, JSON.stringify({ history_summarizer: block }));
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5", "openai/gpt-6"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts =
+            answer === undefined
+                ? new EnterPrompts()
+                : new MockPrompts({ confirms: [false, false] });
+        prompts.summarizer = answer;
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        const config = parseJsonc(readFileSync(configPath, "utf-8"));
+        expect(config.history_summarizer).toEqual(written);
+        const said = prompts.messages.join("\n");
+        expect(said).toMatch(/warn:The proposed user configuration .* memory extraction waits\./);
+        expect(said).not.toContain("existing chain kept");
+        expect(said.includes("it takes out history_summarizer.module_model and ")).toBe(
+            answer === "remove",
+        );
+        // What is missing is the last line of all, behind the one that ends each run.
+        const again = 'run this again and choose "Choose a summarizer model".';
+        const none = "Eidnara makes no summaries and no memories.";
+        expect(prompts.messages.slice(-2)).toEqual([
+            "message:Start a Pi session",
+            answer === undefined && "disable" in block
+                ? `outro:history_summarizer.disable is true: ${none} To have them, take that key out of the file, or ${again}`
+                : `outro:No summarizer model is named: ${none} To name one, ${again}`,
+        ]);
+        expect(prompts.asked.some((message) => message.startsWith("Keep pasted blocks"))).toBe(
+            false,
+        );
+    });
+
+    it("says nothing of a missing model where one stands, also in a file that does not load", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(configPath), { recursive: true });
+        mkdirSync(agentDir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const named = { history_summarizer: { model: "openai/gpt-6" } };
+        for (const document of [named, { ...named, future_option: 1 }, { enabled: false }]) {
+            writeFileSync(configPath, JSON.stringify(document));
+            const prompts = new EnterPrompts();
+
+            expect(await runSetup({ prompts, env })).toBe(0);
+
+            expect(prompts.messages.at(-1)).toBe("outro:Start a Pi session");
+            expect(prompts.messages.join("\n")).not.toContain("names no summarizer model");
+        }
+    });
+
     it("says that OpenCode needs its setup too where the first summarizer meets OpenCode's own compaction", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
@@ -1349,7 +1450,13 @@ describe("runSetup", () => {
                 openCodeUser = user,
                 openCodeProject = {},
                 eidnara = {},
-            }: { openCodeUser?: object; openCodeProject?: object; eidnara?: object },
+                summarizer,
+            }: {
+                openCodeUser?: object;
+                openCodeProject?: object;
+                eidnara?: object;
+                summarizer?: "remove";
+            },
             dryRun = false,
             savedMeanwhile?: object,
         ) => {
@@ -1360,6 +1467,7 @@ describe("runSetup", () => {
             for (const [path, text] of files) writeFileSync(path, text);
             writeFileSync(config, JSON.stringify(eidnara));
             const prompts = new MockPrompts({ confirms: [false, false] });
+            prompts.summarizer = summarizer;
             // Behind the moment at which setup has taken the file.
             prompts.beforeConfirm = (message) => {
                 if (savedMeanwhile && message.startsWith("Enable context_researcher"))
@@ -1387,6 +1495,17 @@ describe("runSetup", () => {
                 false,
             );
             expect(await run({ openCodeUser: { ...user, plugin: [] } })).toBe(false);
+            // The last chain goes: OpenCode compacts by itself, or its setup had turned that off and nothing does.
+            const last = {
+                eidnara: { history_summarizer: { model: "anthropic/claude-haiku-4-5" } },
+                summarizer: "remove",
+            } as const;
+            expect(await run(last)).toBe(false);
+            const off = { openCodeUser: { ...user, compaction: { auto: false } } };
+            expect(await run({ ...last, ...off })).toBe(true);
+            expect(await run({ ...off, summarizer: "remove" })).toBe(false);
+            // A block that names no model is no chain, so this one is the first.
+            expect(await run({ eidnara: { history_summarizer: { variant: "high" } } })).toBe(true);
             // Registered by the project alone, as OpenCode loads it too.
             const elsewhere = {
                 openCodeUser: { ...user, plugin: [] },
@@ -1620,7 +1739,7 @@ describe("runSetup", () => {
         const run = async (block: object, dryRun: boolean) => {
             const { env, configPath, text } = setupOver({ history_summarizer: block });
             const prompts = new MockPrompts({ confirms: [true, false] });
-            prompts.choosesModel = true;
+            prompts.summarizer = "model";
             expect(await runSetup({ prompts, env, dryRun })).toBe(0);
             const lines = prompts.messages
                 .filter((line) => line.includes("your answer on the summarizer"))

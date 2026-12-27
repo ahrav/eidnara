@@ -4,6 +4,7 @@ import { detectConfigFile, parseConfigJsonc, readJsoncFile } from "./jsonc-parse
 import { log } from "./logger";
 import { getOpenCodeConfigPaths } from "./opencode-config-dir";
 import { isRecord } from "./record-type-guard";
+import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "./setup-answers";
 
 /** `readJsoncFile` does not validate parsed JSON, so consumers check runtime types before iterating. */
 interface OpenCodeConfig {
@@ -172,7 +173,7 @@ export function detectConflicts(
 
 /** The same with its one cause, and what brings a compaction back. Setup turns OpenCode's own on where Eidnara's is off. */
 export function noFoldAuthorityReason(cause: string): string {
-    return `nothing compacts a session: ${cause}, and OpenCode's compaction.auto is false. Run \`eidnara setup\` again, or type /compact in a long session`;
+    return `nothing compacts a session: ${cause}, and OpenCode's compaction.auto is false. Run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session`;
 }
 
 export const NO_FOLD_AUTHORITY_REASON =

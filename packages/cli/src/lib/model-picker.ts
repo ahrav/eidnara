@@ -5,6 +5,13 @@ import {
 } from "@eidnara/opencode/config/fold-authority";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { MODEL_EXECUTION_PROVIDERS } from "@eidnara/opencode/shared/host-client/credential-fingerprint";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
+import {
+    CHOOSE_MODEL_ANSWER,
+    KEEP_ANSWER,
+    NO_SUMMARIZER_ANSWER,
+} from "@eidnara/opencode/shared/setup-answers";
+import { removeModuleChain } from "./agent-config";
 import type { PromptIO, SelectOption } from "./prompts";
 
 export type ModelRole = "history_summarizer" | "context-researcher";
@@ -155,6 +162,22 @@ async function pickSummarizerModel(
     return accepted;
 }
 
+/** Takes each key that names a summarizer model out of `document`, the user's file at `path`, as {@link removeModuleChain}. */
+export function removeSummarizerChain(
+    document: Record<string, unknown>,
+    path: string,
+    report: ((notice: string) => void) | undefined,
+): void {
+    const block = document.history_summarizer;
+    if (!isRecord(block)) return;
+    removeModuleChain(block, path, report);
+    delete block.model;
+    delete block.fallback_models;
+}
+
+const WITHOUT_MODEL_COPY =
+    "Without a model no history is folded, and no memory is taken from what you say.";
+
 /** `keep` leaves every summarizer chain key as found; `remove` deletes all four. */
 export type SummarizerChoice =
     | { kind: "model"; model: string }
@@ -162,9 +185,9 @@ export type SummarizerChoice =
     | { kind: "remove" };
 
 /**
- * Asks what becomes of the summarizer chain. A chain that stands in the user's file is the first answer,
- * so that a second run of setup by Enter leaves it. `existing` is the `history_summarizer` of that file. `undefined`
- * where the model that was named cannot serve.
+ * Asks what becomes of the summarizer chain. Enter leaves the user's file as it is, so a model gets the text of the
+ * sessions only where the user chose one, now or before. Nothing is recommended where no model stands. `existing` is the
+ * `history_summarizer` of that file. `undefined` where the model that was named cannot serve.
  */
 export async function pickSummarizer(
     prompts: PromptIO,
@@ -173,31 +196,22 @@ export async function pickSummarizer(
     harness: "pi" | "opencode",
 ): Promise<SummarizerChoice | undefined> {
     const copy = ROLE_COPY.history_summarizer;
-    prompts.note(harness === "pi" ? `${copy.blurb}\n\n${PI_CAPTURE_COPY}` : copy.blurb, copy.title);
     const existingChain = normalizeSummarizerChain(existing);
     const cause = emptyChainCause(existing);
     const stands = existingChain.length > 0;
-    if (harness === "pi" && !stands) {
-        const model = await pickSummarizerModel(prompts, allModels);
-        return model === undefined ? undefined : { kind: "model", model };
-    }
+    const blurb = stands ? copy.blurb : `${copy.blurb}\n${WITHOUT_MODEL_COPY}`;
+    prompts.note(harness === "pi" ? `${blurb}\n\n${PI_CAPTURE_COPY}` : blurb, copy.title);
     const keep: SelectOption = {
         label: stands
-            ? `Keep the existing summarizer chain (${existingChain.join(", ")})`
-            : `Keep the existing summarizer settings (${cause === SUMMARIZER_DISABLED ? cause : "no model is configured"})`,
+            ? `${KEEP_ANSWER} chain (${existingChain.join(", ")})`
+            : `${KEEP_ANSWER} settings (${cause === SUMMARIZER_DISABLED ? cause : "no model is configured"})`,
         value: "keep",
         recommended: stands,
     };
-    const choose: SelectOption = {
-        label: "Choose a summarizer model",
-        value: "model",
-        recommended: !stands,
-    };
     const choice = await prompts.selectOne("History summarizer", [
-        ...(stands ? [keep, choose] : [choose, keep]),
-        ...(harness === "opencode"
-            ? [{ label: "No summarizer: remove every summarizer model field", value: "remove" }]
-            : []),
+        keep,
+        { label: CHOOSE_MODEL_ANSWER, value: "model" },
+        { label: `${NO_SUMMARIZER_ANSWER}: remove every summarizer model field`, value: "remove" },
     ]);
     if (choice === "keep") return { kind: "keep" };
     if (choice === "remove") return { kind: "remove" };
