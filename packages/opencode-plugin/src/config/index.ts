@@ -422,7 +422,6 @@ function pluginConfigFromParse(
         return {
             ...retryParsed.data,
             disabled_hooks: disabledHooks,
-            command,
             configWarnings: [...preMigrationWarnings, ...warnings],
         };
     }
@@ -441,7 +440,6 @@ function pluginConfigFromParse(
     return {
         ...defaults,
         disabled_hooks: disabledHooks,
-        command,
         configWarnings: [...preMigrationWarnings, ...warnings],
     };
 }

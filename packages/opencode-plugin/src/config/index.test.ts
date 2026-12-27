@@ -318,6 +318,19 @@ describe("loadPluginConfig — secret redaction", () => {
         expect(result.configWarnings?.join("\n")).toContain("injection_budget_tokens");
     });
 
+    it("hands the host no command value that the schema refused", () => {
+        const pruned = loadWithUserConfig(
+            '{"command": {"x": {"template": "t", "subtask": "yes"}, "y": {"template": "u"}}}',
+        );
+        expect(pruned.command).toEqual({ x: { template: "t" }, y: { template: "u" } });
+
+        // The template is required, so the recovery fails and the load takes the defaults.
+        const refused = '{"command": {"x": {"template": 5}}}';
+        expect(loadWithUserConfig(refused).command).toBeUndefined();
+        const ofAProject = loadDetailedWithTierFiles({}, { "eidnara.jsonc": refused });
+        expect(ofAProject.config.command).toBeUndefined();
+    });
+
     it("does not run a context_researcher whose disable has a wrong form", () => {
         for (const disable of ["true", 1, null]) {
             const result = loadWithUserConfig(
