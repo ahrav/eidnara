@@ -12,17 +12,17 @@ References were first verified at the #1157 branch tip (the commit that adds
 this file; its parent is `d85de937b`) and are re-verified at the #1162 branch
 tip; those into `crates/daemon/src/lib.rs` are verified at the tree of #1718.
 
-- Hook: `crates/daemon/src/lib.rs:11047` in the settle step, after any rerun,
+- Hook: `crates/daemon/src/lib.rs:11102` in the settle step, after any rerun,
   when the final response committed, the pass has memory on, by its route and by
   the member it carries, and no serve took the touch (`touch_wanted`,
   `crates/daemon/src/lib.rs#touch_wanted`). The touch runs once the
   response is built, after the pass's breadcrumbs
   (`after_pass`, `crates/daemon/src/lib.rs#after_pass`; `AfterPass::run`,
-  `crates/daemon/src/lib.rs:3824`), with a Kernel wait of its own, in an
+  `crates/daemon/src/lib.rs:3826`), with a Kernel wait of its own, in an
   after-pass job when a slot is free and on the pass's own thread when none
   is. A pass that
   handed its serve to a tracked job sets `touch_delegated`
-  (`crates/daemon/src/lib.rs:10778`) and the job touches after its serve
+  (`crates/daemon/src/lib.rs:10833`) and the job touches after its serve
   attempt, whatever the serve answered,
   (`touch_after_serve` (`crates/daemon/src/use_outcome_writer.rs:390`)).
 - Update: `crates/kernel/src/use_outcome.rs:45-49` selects the live records with
