@@ -31,6 +31,7 @@ import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { PI_INSTALLERS_LAUNCHER } from "../lib/__tests__/pi-installer-launcher";
 import { NO_SETTINGS } from "../lib/configuration-tier";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
@@ -1999,7 +2000,7 @@ describe("Pi doctor", () => {
 
         const same = await run(need);
         expect(same.output).toContain(
-            `PASS Pi runs on Node.js ${need}, as the daemon's own Pi calls need it`,
+            `PASS Pi runs on Node.js ${need}, the release that the daemon's own Pi calls need. The daemon compares the file `,
         );
         expect(same.output).not.toContain(lost);
 
@@ -2014,7 +2015,14 @@ describe("Pi doctor", () => {
             join(root, ".config", "eidnara", "eidnara.jsonc"),
             JSON.stringify({ enabled: true, host: { connection_file: "/srv/x/connection.json" } }),
         );
-        expect((await run("22.19.0")).output).toContain(`${warning}.\n`);
+        const named = await run("22.19.0");
+        expect(named.output).toContain("INFO Your host.connection_file names a daemon. ");
+        for (const word of ["Node.js 22.19.0", "npm install", lost])
+            expect(named.output).not.toContain(word);
+        writeFileSync(
+            join(root, ".config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ enabled: true }),
+        );
 
         const untold = await run(null);
         expect(untold.output).toContain(
@@ -2065,7 +2073,7 @@ describe("Pi doctor", () => {
                 writeFileSync(join(install, source_path), "#!/usr/bin/env node\n");
                 return join(install, source_path);
             };
-            const has = `PASS Pi ${version} has the files that the daemon's own Pi calls need`;
+            const has = `PASS Pi ${version} has its packages where the daemon's own Pi calls need them, each at its release. The daemon compares the files as it copies them`;
             const lost = "Without a copy from before the daemon folds no history of Pi sessions.";
             const step = (release: string | undefined) =>
                 `Run \`npm install -g @earendil-works/pi-coding-agent@${release}\` (where PATH finds another Pi, put that one first), and open Pi again.\n`;
@@ -2082,7 +2090,7 @@ describe("Pi doctor", () => {
             const launcher = join(agent, "bin", "pi");
             const linked = join(release, "node_modules", ".bin", "pi");
             for (const file of [launcher, linked]) mkdirSync(dirname(file), { recursive: true });
-            writeFileSync(launcher, "#!/bin/sh\n");
+            writeFileSync(launcher, PI_INSTALLERS_LAUNCHER);
             writeFileSync(join(agent, "install", "current-version"), `${version}\n`);
             symlinkSync(lay(release, "beside"), linked);
             const onPath = join(root, "managed", "pi");
@@ -2107,10 +2115,15 @@ describe("Pi doctor", () => {
             expect(itsOwn.output).not.toContain(byPath);
             expect((await run(npm, version, "22.19.0")).output).toContain(byPath);
 
+            // The next Pi of the installer, which no lock names yet, on the Node.js of the installer: one release in both lines.
+            const next = await run(onPath, "999.0.0", "22.19.0");
+            const told = [...next.output.matchAll(/pi-coding-agent@([^`]+)`/g)].map(([, of]) => of);
+            expect(told).toEqual(Array(2).fill(releases.at(-1)));
+
             rmSync(join(release, "node_modules", "jiti"), { recursive: true });
             const neither = await run(onPath);
             expect(neither.output).toContain(
-                `WARN The daemon's own Pi calls need files of Pi ${version} that are not where npm or Pi's own installer ` +
+                `WARN The daemon's own Pi calls need packages of Pi ${version} that are not where npm or Pi's own installer ` +
                     `lays them: ${own}/node_modules/jiti is missing or linked. ${lost} ${step(version)}`,
             );
             expect(neither.output).not.toContain(has);
@@ -2137,11 +2150,14 @@ describe("Pi doctor", () => {
             expect(whole.output).not.toContain("from before");
             rmSync(copy, { recursive: true });
 
-            // A launcher that does not show where Pi lies: nothing is said.
-            const shim = join(root, "shim");
+            // A launcher that does not show where Pi lies: one line says so, also where an install lies beside it.
+            const shim = join(agent, "bin", "shim");
             writeFileSync(shim, "#!/bin/sh\n");
             const untold = await run(shim);
-            expect(untold.output).not.toContain("has the files that");
+            expect(untold.output).toContain(
+                "INFO The launcher of this Pi does not show where Pi lies, so doctor did not look for the packages ",
+            );
+            expect(untold.output).not.toContain("has its packages");
             expect(untold.output).not.toContain(lost);
 
             const other = await run(npm, "1.99.0");
@@ -2149,6 +2165,24 @@ describe("Pi doctor", () => {
                 `WARN The daemon's own Pi calls need Pi ${anyRelease(releases)}, and this is Pi 1.99.0. ${lost} ${step(releases.at(-1))}`,
             );
             expect(other.code).toBe(under.code);
+
+            // No session brings the files of this Pi to a daemon that the user's file names.
+            writeFileSync(
+                join(root, ".config", "eidnara", "eidnara.jsonc"),
+                JSON.stringify({
+                    enabled: true,
+                    host: { connection_file: "/srv/x/connection.json" },
+                }),
+            );
+            for (const [pi, of] of [
+                [npm, "1.99.0"],
+                [onPath, version],
+            ] as const) {
+                const named = await run(pi, of, "22.19.0");
+                expect(named.output).toContain("INFO Your host.connection_file names a daemon. ");
+                for (const word of ["npm install", lost, "its packages"])
+                    expect([word, named.output.includes(word)]).toEqual([word, false]);
+            }
         },
     );
 

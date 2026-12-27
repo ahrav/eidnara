@@ -362,12 +362,37 @@ export function harnessForParentPackage(parentPackageName: string): ClosureHarne
     return null;
 }
 
+/**
+ * Whether the launcher of Pi's own installer started this Pi on the Node.js that the installer brought, which it puts
+ * ahead of PATH. The launcher leaves its directory in `PI_MANAGED_INSTALL_ROOT`. Each child inherits that, so this Pi has
+ * to be one of the releases there, and its Node.js the one that the launcher takes.
+ */
+function isInstallersNode(
+    executable: string,
+    entrypoint: string | undefined,
+    resolvePath: (path: string) => string,
+    env: Readonly<Record<string, string | undefined>>,
+): boolean {
+    const install = env.PI_MANAGED_INSTALL_ROOT;
+    const data = env.XDG_DATA_HOME || (env.HOME && `${env.HOME}/.local/share`);
+    if (!install || !data || entrypoint === undefined) return false;
+    try {
+        return (
+            resolvePath(entrypoint).startsWith(`${resolvePath(`${install}/releases`)}/`) &&
+            resolvePath(executable) === resolvePath(`${data}/pi-node/current/bin/node`)
+        );
+    } catch {
+        return false;
+    }
+}
+
 function closureCandidate(
     closure: HarnessClosure,
     executable: string,
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
+    env: Readonly<Record<string, string | undefined>>,
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
     | { withheld: string; otherRelease?: true; otherNode?: Withheld["otherNode"] } {
@@ -386,8 +411,9 @@ function closureCandidate(
         ) {
             return {
                 withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
-                // Pi's own installer lays the Node.js that it brings there.
-                otherNode: executable.includes("/pi-node/") ? "brought" : true,
+                otherNode: isInstallersNode(executable, entrypoint, resolvePath, env)
+                    ? "brought"
+                    : true,
             };
         }
         const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
@@ -440,11 +466,12 @@ function runnerOffer(
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
+    env: Readonly<Record<string, string | undefined>> = process.env,
 ): RunnerOffer {
     // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
     // release than the one that runs here.
     const attempts = closures.map((closure) =>
-        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
+        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion, env),
     );
     // Where no closure fits, the reason that counts is that of the one whose release is installed.
     const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
@@ -523,6 +550,7 @@ export function buildManagedStartupEnvelope(
             entrypoint,
             resolvePath,
             interpreterVersion,
+            env,
         );
         candidate = offer.candidate;
         if (offer.withheld !== undefined) reportWithheld(harness, offer.withheld.reason);

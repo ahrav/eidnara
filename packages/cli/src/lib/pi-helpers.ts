@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { closeSync, openSync, readSync, realpathSync, statSync } from "node:fs";
+import {
+    closeSync,
+    constants,
+    fstatSync,
+    openSync,
+    readSync,
+    realpathSync,
+    statSync,
+} from "node:fs";
 
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -172,10 +180,14 @@ export function getPiVersion(piPath: string, timeout = 10_000): string | null {
     }
 }
 
-/** The command in the first line of the script at `path`, without its `#!`; empty for a file that begins otherwise. */
+/**
+ * The command in the first line of the script at `path`, without its `#!`; empty for a file that begins otherwise, and
+ * for what is no regular file. The open does not wait for the other end of a named pipe.
+ */
 function scriptInterpreter(path: string): string[] {
-    const file = openSync(path, "r");
+    const file = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
     try {
+        if (!fstatSync(file).isFile()) return [];
         const head = Buffer.alloc(256);
         const text = head.toString("utf8", 0, readSync(file, head, 0, head.length, 0));
         return /^#!\s*(\S.*)/.exec(text)?.[1].trim().split(/\s+/) ?? [];
@@ -184,21 +196,30 @@ function scriptInterpreter(path: string): string[] {
     }
 }
 
+/** The launcher of Pi's own installer has some 1,800 bytes. */
+const MAX_LAUNCHER_BYTES = 64 * 1024;
+
 /**
  * What the launcher of Pi's own installer runs. That is a shell script at `bin/pi` of Pi's directory: it takes the release
  * that `install/current-version` names. `brought` is the directory of the Node.js that the installer brought, where there
- * is one: the script puts it ahead of the user's PATH. `undefined` where `piPath` is another launcher.
+ * is one: the script puts it ahead of the user's PATH. `undefined` where the launcher at `piPath` does not name these
+ * files, whatever lies beside it. A script that names them and does something else with them is not told apart.
  */
 function managedPi(piPath: string): { script: string; brought: string | undefined } | undefined {
     try {
-        const install = join(dirname(dirname(realpathSync(piPath))), "install");
+        const launcher = realpathSync(piPath);
+        const text = readRegularFileSync(launcher, MAX_LAUNCHER_BYTES);
+        if (!text.includes("/install/current-version")) return undefined;
+        const install = join(dirname(dirname(launcher)), "install");
         const release = readRegularFileSync(join(install, "current-version"), 256).trim();
         if (!/^(?!\.\.?$)[\w.+-]+$/.test(release)) return undefined;
         const bin = join(install, "releases", release, "node_modules", ".bin");
         const script = realpathSync(join(bin, "pi"));
         const data = process.env.XDG_DATA_HOME || join(absoluteHomeDir() ?? "/", ".local", "share");
         const brought = join(data, "pi-node", "current", "bin");
-        return { script, brought: isExecutableFile(join(brought, "node")) ? brought : undefined };
+        const comesFirst =
+            text.includes("/pi-node/current/bin") && isExecutableFile(join(brought, "node"));
+        return { script, brought: comesFirst ? brought : undefined };
     } catch {
         return undefined;
     }

@@ -4900,15 +4900,48 @@ describe("managed startup envelope harness closures", () => {
                 `Node 24.20.0 is not the pinned Node ${productionInputs.harness_runtimes.node}`,
                 "24.20.0",
             );
-            // Pi's own installer brings a Node.js where the user has none, and its launcher takes that one.
-            const brought = __moduleTransportTest.runnerOffer(
-                piClosures,
-                "/home/user/.local/share/pi-node/v22.19.0/bin/node",
-                `${fit.root}/${install.source_path}`,
-                (path) => path,
-                "22.19.0",
-            );
-            expect(brought.withheld?.otherNode).toBe("brought");
+            // Pi's own installer brings a Node.js where the user has none. Its launcher takes that one and names its
+            // directory, which each child inherits, and the link `current` can lead to a directory of any name.
+            const managed = "/home/user/.pi/agent/install";
+            const release = `${managed}/releases/1.2.3`;
+            const broughtNode = "/opt/node-v22.19.0/bin/node";
+            const resolve = (path: string) => {
+                if (path.startsWith("/gone/")) throw new Error("ENOENT");
+                const links: Record<string, string> = {
+                    "/home/user/.local/share/pi-node/current/bin/node": broughtNode,
+                    "/data/pi-node/current/bin/node": "/data/pi-node/v22/bin/node",
+                };
+                return links[path] ?? path;
+            };
+            const home = { HOME: "/home/user", PI_MANAGED_INSTALL_ROOT: managed };
+            for (const [node, pi, env, otherNode] of [
+                [broughtNode, release, home, "brought"],
+                [
+                    "/data/pi-node/v22/bin/node",
+                    release,
+                    { ...home, XDG_DATA_HOME: "/data" },
+                    "brought",
+                ],
+                // Another Node.js that PATH found, a Pi of npm below such a shell, and one without the launcher's word.
+                ["/usr/bin/node", release, home, true],
+                [broughtNode, "/usr/local/lib", home, true],
+                [broughtNode, release, { HOME: "/home/user" }, true],
+                ["/home/user/.local/share/pi-node/v22/bin/node", "/usr/local/lib", {}, true],
+                [broughtNode, release, { ...home, PI_MANAGED_INSTALL_ROOT: "/gone/install" }, true],
+            ] as const) {
+                const offer = __moduleTransportTest.runnerOffer(
+                    piClosures.map((of) => ({
+                        ...of,
+                        source_roots: ["runtime"],
+                    })),
+                    node,
+                    `${pi}/${install.source_path}`,
+                    resolve,
+                    "22.19.0",
+                    env,
+                );
+                expect([node, pi, offer.withheld?.otherNode]).toEqual([node, pi, otherNode]);
+            }
             const defaults: string[] = [];
             buildManagedStartupEnvelope(
                 "@eidnara/pi",

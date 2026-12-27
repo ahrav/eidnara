@@ -192,64 +192,72 @@ interface LockedPi {
 const LOCKED_PI: LockedPi & { readonly also_qualified?: readonly LockedPi[] } =
     productionInputs.harnesses.pi;
 
-/**
- * Whether the Pi at `piPath` has the files that a Pi session brings the daemon for its own Pi calls, looked for as the
- * plugin does. It says nothing of a Pi whose launcher does not show where it lies.
- */
-function addPiFiles(
-    results: CheckResult[],
-    piPath: string,
-    version: string,
-    connectionFile: string | undefined,
-): void {
+/** The release of Pi that doctor has the user install: the installed one where the lock names it, else the newest of ours. */
+function releaseToInstall(version: string): string {
     const releases = pinnedReleases(LOCKED_PI);
-    const again = connectionFile === undefined ? ", and open Pi again" : "";
-    const install = (release: string | undefined) =>
-        `Run \`npm install -g @earendil-works/pi-coding-agent@${release}\` (where PATH finds another Pi, put that one first)${again}.`;
+    return releases.includes(version) ? version : (releases.at(-1) ?? LOCKED_PI.version);
+}
+
+/**
+ * Whether the Pi at `piPath` has the packages that a Pi session brings the daemon for its own Pi calls, looked for as the
+ * plugin does: their places, names and releases. The daemon alone compares the files.
+ */
+function addPiFiles(results: CheckResult[], piPath: string, version: string): void {
+    const install = `Run \`npm install -g @earendil-works/pi-coding-agent@${releaseToInstall(version)}\` (where PATH finds another Pi, put that one first), and open Pi again.`;
     const locked = [LOCKED_PI, ...(LOCKED_PI.also_qualified ?? [])].find(
         (release) => release.version === version,
     );
     if (locked === undefined) {
+        const releases = anyRelease(pinnedReleases(LOCKED_PI));
         add(
             results,
             "warn",
-            `The daemon's own Pi calls need Pi ${anyRelease(releases)}, and this is Pi ${version}. ${FOLDS_NOTHING} ${install(releases.at(-1))}`,
+            `The daemon's own Pi calls need Pi ${releases}, and this is Pi ${version}. ${FOLDS_NOTHING} ${install}`,
         );
         return;
     }
     const { source_path, packages } = locked.closure.anchors["pi-install"];
     const entrypoint = piEntrypoint(piPath);
-    if (!entrypoint?.endsWith(`/${source_path}`)) return;
+    if (!entrypoint?.endsWith(`/${source_path}`)) {
+        add(
+            results,
+            "info",
+            "The launcher of this Pi does not show where Pi lies, so doctor did not look for the packages that the daemon's own Pi calls need",
+        );
+        return;
+    }
     const fit = installFitsClosure(entrypoint.slice(0, -source_path.length - 1) || "/", packages);
     if (fit.fits)
-        add(results, "pass", `Pi ${version} has the files that the daemon's own Pi calls need`);
+        add(
+            results,
+            "pass",
+            `Pi ${version} has its packages where the daemon's own Pi calls need them, each at its release. The daemon compares the files as it copies them`,
+        );
     else
         add(
             results,
             "warn",
-            `The daemon's own Pi calls need files of Pi ${version} that are not where npm or Pi's own installer lays them: ${fit.directory} ${fit.reason}. ${FOLDS_NOTHING} ${install(version)}`,
+            `The daemon's own Pi calls need packages of Pi ${version} that are not where npm or Pi's own installer lays them: ${fit.directory} ${fit.reason}. ${FOLDS_NOTHING} ${install}`,
         );
 }
 
 /**
  * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from a Pi session on that
- * version, whether the session starts the daemon or joins it, and keeps its copy. Behind a `connectionFile` no session
- * brings it one. `brought` is the release of a Pi whose installer brought the Node.js: no PATH changes that one.
+ * version, whether the session starts the daemon or joins it, and keeps its copy. `brought` is the release of Pi to install
+ * where Pi's installer brought the Node.js: no PATH changes that one.
  */
-function addPiNode(
-    results: CheckResult[],
-    node: string | null,
-    connectionFile: string | undefined,
-    brought: string | undefined,
-): void {
+function addPiNode(results: CheckResult[], node: string | null, brought: string | undefined): void {
     const pinned = productionInputs.harness_runtimes.node;
     const need = `the daemon's own Pi calls need Node.js ${pinned} from nodejs.org`;
     if (node === null)
         add(results, "info", `The Node.js that runs this Pi could not be told; ${need}`);
     else if (node === pinned)
-        add(results, "pass", `Pi runs on Node.js ${node}, as the daemon's own Pi calls need it`);
+        add(
+            results,
+            "pass",
+            `Pi runs on Node.js ${node}, the release that the daemon's own Pi calls need. The daemon compares the file with the one from nodejs.org as it copies it`,
+        );
     else {
-        const again = connectionFile === undefined ? ", and open Pi again" : "";
         const step =
             brought === undefined
                 ? `Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)`
@@ -257,7 +265,7 @@ function addPiNode(
         add(
             results,
             "warn",
-            `Pi runs on Node.js ${node}, and ${need}. ${FOLDS_NOTHING} ${step}${again}.`,
+            `Pi runs on Node.js ${node}, and ${need}. ${FOLDS_NOTHING} ${step}, and open Pi again.`,
         );
     }
 }
@@ -364,13 +372,19 @@ async function runHealthChecks(options: {
             add(results, "pass", `Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
             const connectionFile = configuredConnectionFile(options.cwd);
             const ofThisPi: CheckResult[] = [];
-            addPiFiles(ofThisPi, pi.path, version, connectionFile);
-            addPiNode(
-                ofThisPi,
-                options.deps.getPiNodeVersion(pi.path),
-                connectionFile,
-                piBroughtItsNode(pi.path) ? version : undefined,
-            );
+            if (connectionFile === undefined) {
+                addPiFiles(ofThisPi, pi.path, version);
+                addPiNode(
+                    ofThisPi,
+                    options.deps.getPiNodeVersion(pi.path),
+                    piBroughtItsNode(pi.path) ? releaseToInstall(version) : undefined,
+                );
+            } else
+                add(
+                    ofThisPi,
+                    "info",
+                    "Your host.connection_file names a daemon. No session brings that one the files of this Pi or its Node.js, so doctor did not look at them",
+                );
             const served = ofThisPi.filter(({ status }) => status !== "warn");
             const copied =
                 served.length < ofThisPi.length ? copiedRelease("pi", connectionFile) : undefined;
