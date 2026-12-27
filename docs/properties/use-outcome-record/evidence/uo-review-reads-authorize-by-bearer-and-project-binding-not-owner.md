@@ -17,7 +17,8 @@ revision.
 
 - Guarantee under test: `review.*` reads authorize by the connection bearer key
   and the route's project binding; the wire has no owner principal, and an
-  observational `cli` route reads the same answers.
+  observational `cli` route reads the same answers as another route under the same
+  memory switch (#1810).
 - Existing check:
   `review_operations_are_disabled_without_module_authority_and_list_and_read_receipts_under_it`
   (`crates/daemon/tests/memory_reviewer_wire.rs:15`);

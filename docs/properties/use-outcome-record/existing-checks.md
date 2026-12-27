@@ -7,10 +7,11 @@ belongs to `/low-level-systems:defensive-assertions-and-invariant-guards`.
 The checks ran in the #1157 PR's gate run, except the five
 `canonical_memory.rs` checks listed after
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`, which later
-changes added; that test ran there with its body of that tip, which
+changes added, and the check in `memory_off_tests.rs`, which #1810 added; the
+budget test ran there with its body of that tip, which
 predates the `ALSO_IN_MEMORY` element. Every location was read at the
 #1157 branch tip, except the `canonical_memory.rs` rows, which were read at
-`70f28772b`.
+`70f28772b`, and the rows that name their definition, among them the one of #1810.
 
 ## Kernel
 
@@ -75,9 +76,9 @@ predates the `ALSO_IN_MEMORY` element. Every location was read at the
 | `rows_of_one_id_enter_the_revision_in_category_order` | `crates/daemon/src/canonical_memory.rs:2302` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
 | `the_element_is_served_as_no_object_and_enters_the_revision` | `crates/daemon/src/canonical_memory.rs:2635` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
 | `a_subagent_pass_under_native_authority_reports_native_authority` | `crates/daemon/src/fold_authority_handler_tests.rs:143` | `uo-subagent-pass-serves-no-composition-under-eidnara-folds` | unaudited |
-| `route_teardown_keeps_an_admitted_checkpoint_alive` | `crates/daemon/src/lib.rs:26869` | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | unaudited |
-| `session_delete_waits_for_the_capture_gate_off_the_runtime_worker` | `crates/daemon/src/lib.rs:28031` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
-| `history_summarizer_diagnostics_omit_project_memory_when_memory_is_disabled_or_not_fired` | `crates/daemon/src/lib.rs:41615` | `uo-consent-gate-source-is-the-route-frozen-config` | unaudited |
+| `route_teardown_keeps_an_admitted_checkpoint_alive` | `crates/daemon/src/lib.rs#route_teardown_keeps_an_admitted_checkpoint_alive` | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | unaudited |
+| `session_delete_waits_for_the_capture_gate_off_the_runtime_worker` | `crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `history_summarizer_diagnostics_omit_project_memory_when_memory_is_disabled_or_not_fired` | `crates/daemon/src/lib.rs#history_summarizer_diagnostics_omit_project_memory_when_memory_is_disabled_or_not_fired` | `uo-consent-gate-source-is-the-route-frozen-config` | unaudited |
 | `the_acceptance_gate_opens_only_for_an_owner_only_record_of_the_live_pair` | `crates/daemon/src/memory_reviewer/activation.rs:385` | `uo-activation-gate-closes-on-kernel-baseline-or-incarnation-change` | unaudited |
 | `the_gate_opens_only_for_a_matching_attested_owner_only_record` | `crates/daemon/src/memory_reviewer/activation.rs:448` | `uo-activation-gate-closes-on-kernel-baseline-or-incarnation-change` | unaudited |
 | `the_maintenance_slice_expires_use_outcomes_with_the_activation_gate_closed` | `crates/daemon/src/memory_reviewer/lifecycle.rs:870` | `uo-p-sweep-retires-only-expired-uncited-rows` | unaudited |
@@ -129,6 +130,7 @@ predates the `ALSO_IN_MEMORY` element. Every location was read at the
 | `review_operations_are_disabled_without_module_authority_and_list_and_read_receipts_under_it` | `crates/daemon/tests/memory_reviewer_wire.rs:15` | `uo-review-reads-authorize-by-bearer-and-project-binding-not-owner` | unaudited |
 | `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route` | `crates/daemon/tests/memory_reviewer_wire.rs:260` | `uo-review-reads-authorize-by-bearer-and-project-binding-not-owner` | unaudited |
 | `review_use_outcome_counts_serves_and_later_disputes_of_one_decision` | `crates/daemon/tests/memory_reviewer_wire.rs:686` | `uo-review-reads-authorize-by-bearer-and-project-binding-not-owner`, `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
+| `a_route_whose_memory_is_off_hands_out_and_stores_nothing` | `crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
 | `review_use_outcome_reads_the_kernel_under_a_bounded_budget` | `crates/daemon/tests/memory_reviewer_wire.rs:795` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
 | `a_memory_disabled_pass_takes_no_canonical_read` | `crates/daemon/tests/transform_canonical_memory.rs:349` | `uo-memory-disabled-route-takes-no-canonical-read` | unaudited |
 | `transform_composes_project_memory_from_canonical_rows_and_observes_absence` | `crates/daemon/tests/transform_canonical_memory.rs:46` | `uo-served-rows-are-the-frozen-m0-rows-between-hard-folds`, `uo-composition-freeze-persists-at-every-hard-fold-site`, `uo-known-as-of-is-the-tip-bound-read-sequence` | unaudited |

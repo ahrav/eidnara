@@ -14,7 +14,7 @@ the link between a marker and its test is the Observed column.
 | A family at another baseline | available; `crates/kernel/tests/fixtures/prior_kernel_baseline.sql` |
 | Two disposition events in one commit | available by SQL and through the admission API |
 | A CAS conflict inside a fold | available; the one-shot per-session attempt hook |
-| A fault between the memory-store commit of a fold and the Kernel write | available; the per-handler `use_outcome_fault` injection, taken at the hand-off (`crates/daemon/src/lib.rs:9916`) |
+| A fault between the memory-store commit of a fold and the Kernel write | available; the per-handler `use_outcome_fault` injection, taken at the hand-off (`crates/daemon/src/lib.rs#record_use_outcome`) |
 | A stop between the stores on `session.delete` | available; `stop_after_retirement` |
 | A Kernel Starting or Unavailable at a read or write | available; the Kernel coordinator test states |
 | A config reload between bind and a later pass or wrapup | available |
@@ -56,7 +56,7 @@ the link between a marker and its test is the Observed column.
 | `uo-p-producer-matches-request-subagent-flag` | A subagent request on the additive engine with a Canonical read; a primary on each engine. |
 | `uo-p-deleted-at-iff-session-delete-kernel-step` | A delete with the Kernel available; one with it starting; a route close without delete. |
 | `uo-p-last-transform-at-monotone-per-committing-pass` | A committing then a non-committing pass; a Kernel unavailable at the write. |
-| `uo-p-counts-exact-and-unavailable-not-zero` | A Kernel starting; one decision served to two sessions with one later dispute. |
+| `uo-p-counts-exact-and-unavailable-not-zero` | A Kernel starting; one decision served to two sessions with one later dispute; a served decision asked for on a route whose memory is off. |
 
 ## Coverage markers
 

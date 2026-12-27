@@ -761,8 +761,9 @@ the budget and a chain whose first model fails. The probe bound needs the
 scripted producer's `status` blocked under a `timeout_ms` both request legs
 share, since the digest covers `timeout_ms`.
 Confidence: high - [evidence](evidence/memory_classifier-dispatched-attempt-always-settles-through-the-receipt.md).
-The default route dispatches `memory_classifier.run_task` without a feature or configuration
-gate (`crates/daemon/src/lib.rs`, `dispatch_value_with_inbound_bytes`). The
+The default route dispatches `memory_classifier.run_task` without a feature gate
+(`crates/daemon/src/lib.rs`, `dispatch_value_with_inbound_bytes`); its handler refuses a route
+whose memory is off with `authority_not_module`, ahead of the store. The
 exhausted-chain, success, and unknown receipt completions distinguish all three
 transition results; the known-result
 fallback accepts only `Applied` and otherwise tries unknown settlement

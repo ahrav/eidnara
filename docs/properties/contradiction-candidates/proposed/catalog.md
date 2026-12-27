@@ -317,7 +317,7 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only - `capture_after_response`
-(`crates/daemon/src/lib.rs:9463`) offers a pass only when the route's frozen
+(`crates/daemon/src/lib.rs#capture_after_response`) offers a pass only when the route's frozen
 `contradiction_candidates.enabled` and a memory store are both present.
 Status: active
 Exercised: partial - #1167, `crates/daemon/src/candidate_pass_tests.rs`:
@@ -653,7 +653,7 @@ Open questions:
 Type: safety
 Reachability: explicit-config-only - the daemon starts the MemoryReviewer
 cleanup loop whenever the memory store opens
-(`crates/daemon/src/lib.rs:4116`), and each pass runs the sweep through
+(`crates/daemon/src/lib.rs#begin_store_open`), and each pass runs the sweep through
 `pass_then_sweep` (`crates/daemon/src/memory_reviewer/lifecycle.rs:482`),
 which returns before any table statement unless the user tier sets
 `contradiction_candidates.enabled`.
@@ -769,8 +769,9 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only - the read answers rows only for a route
-whose frozen `contradiction_candidates.enabled` is true
-(`crates/daemon/src/contradiction_candidates/read.rs:225`).
+whose frozen `contradiction_candidates.enabled` is true and whose memory is on
+(`crates/daemon/src/contradiction_candidates/read.rs:227`, a line read for #1810
+as the others of that file here).
 Status: active
 Exercised: yes - #1168,
 `review_candidates_pages_live_rows_and_answers_each_terminal`
@@ -809,7 +810,7 @@ its Kernel incarnation and matcher digest equal the reader's, and its
 `publish_tip` is at or below `as_of`
 (`crates/daemon/src/contradiction_candidates/read.rs:192` `is_current`); every
 other row on the page is counted `read_filtered_stale`
-(`crates/daemon/src/contradiction_candidates/read.rs:311`). The TypeScript
+(`crates/daemon/src/contradiction_candidates/read.rs:313`). The TypeScript
 parser refuses an item with any other key set
 (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:673`).
 Check: `always` - every answered page satisfies the key, order, bound, and
@@ -871,21 +872,23 @@ each terminal by name and `disabled` as a plain statement
 (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1666`). Not
 constructed: a failing authority lookup (dependency fault F18 has no seam).
 Guarantee: after the scope, Kernel-readiness, and body checks, a route whose
-frozen flag is false, or a root whose memories authority is not MODULE,
-answers `disabled` (`crates/daemon/src/contradiction_candidates/read.rs:225`,
-`:247` through `module_authority`, `:182-190`), and the page read judges the
+frozen flag is false or whose memory is off (#1810;
+`crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing`),
+or a root whose memories authority is not MODULE,
+answers `disabled` (`crates/daemon/src/contradiction_candidates/read.rs:227`,
+`:249` through `module_authority`, `:182-190`), and the page read judges the
 route's authority again in the connection that reads the page, so an
 authority that drains or moves after the entry check answers `disabled`
-(`:274`, `:288`; `crates/daemon/src/candidate_pass_tests.rs:2342`), and a
+(`:276`, `:290`; `crates/daemon/src/candidate_pass_tests.rs:2342`), and a
 decision that is not live answers after the authority is judged once more, so
-a drain during the judgment answers `disabled` before `not_live` (`:264-265`;
+a drain during the judgment answers `disabled` before `not_live` (`:266-267`;
 `crates/daemon/src/candidate_pass_tests.rs:2383`); an uninstalled Memory
 Store, or one that fails the authority lookup or the page read, answers
-`store_unavailable` (`crates/daemon/src/contradiction_candidates/read.rs:229`,
-`:188`, `:285`);
+`store_unavailable` (`crates/daemon/src/contradiction_candidates/read.rs:231`,
+`:188`, `:287`);
 the read's budget runs from its admission, so a read queued behind a saturated
 blocking pool past its budget answers `store_unavailable` as soon as it runs
-(`:240`; `crates/daemon/src/candidate_pass_tests.rs:2448`); an unready Kernel
+(`:242`; `crates/daemon/src/candidate_pass_tests.rs:2448`); an unready Kernel
 or a failed Kernel read answers the kernel routes' state; an eligible decision
 with no rows answers an empty page; no terminal or state renders as a page.
 Check: `always` - the four conditions answer four distinct shapes; the
@@ -930,7 +933,7 @@ user-tier rewrite keeps its value
 corrected by symbol from lines 1270, 2654, and 2858. A bound route keeps the
 value it was bound with
 (`a_route_keeps_the_candidate_flag_it_was_bound_with_and_health_reports_the_block`,
-`crates/daemon/src/lib.rs:21707`), which also shows the status block carrying
+`crates/daemon/src/lib.rs#a_route_keeps_the_candidate_flag_it_was_bound_with_and_health_reports_the_block`), which also shows the status block carrying
 the key with every counter zero. Pass arm (#1167):
 `a_route_without_consent_offers_no_pass_and_writes_no_row`
 (`crates/daemon/src/candidate_pass_tests.rs:253`) sets the offer's consent off
@@ -955,7 +958,7 @@ table (`:2187-2207`), shows the same route with the flag on answers
 `store_unavailable` (`:2214`), and, with the table back, shows a flag-on read
 runs a statement the ledger records on it (`:2228-2237`); the handler answers
 `disabled` before it reaches the store
-(`crates/daemon/src/contradiction_candidates/read.rs:225`). The `candidates`
+(`crates/daemon/src/contradiction_candidates/read.rs:227`). The `candidates`
 action renders the terminal as a plain statement in both harnesses
 (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1666`,
 `packages/pi-plugin/src/tools/eidnara-memory.test.ts:532`).
