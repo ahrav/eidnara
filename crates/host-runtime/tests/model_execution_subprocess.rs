@@ -357,6 +357,10 @@ fn main() {
             the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount,
         ),
         (
+            "the_sweep_answers_as_the_kernel_does_at_a_name_that_changes",
+            the_sweep_answers_as_the_kernel_does_at_a_name_that_changes,
+        ),
+        (
             "pi_auto_retry_supersedes_the_failed_attempts_terminal",
             pi_auto_retry_supersedes_the_failed_attempts_terminal,
         ),
@@ -661,8 +665,7 @@ mod fixture {
     }
 
     /// The fixture removes owner write permission from a populated private directory.
-    /// with no owner write bit fails `remove_dir_all` (children cannot be
-    /// The resulting `remove_dir_all` failure injects a cleanup failure.
+    /// The guard's removal then cannot unlink what stands in it, which injects a cleanup failure.
     fn sabotage_cleanup(args: &[String]) {
         let Some(private_file) = flag_value(args, "--system-prompt") else {
             return;
@@ -4985,22 +4988,30 @@ fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
     }
 }
 
-/// Sweeps a dead run's directory in a process whose `statx` calls on that directory `strace` answers as `injection` says. Returns the sweep's output and what the directory's file holds behind it. It needs `strace` on the `PATH`.
-fn sweep_with_statx(injection: &str) -> (std::process::Output, Option<Vec<u8>>) {
+const ORPHAN: &str = "model_execution-pi-ffffffffffffffff-2-1-000000000000dead";
+
+/// Sweeps one dead run's entry that `make` puts in the run root, in a process whose calls on `paths` `strace` answers as `answers` says. The paths of the kernel's own descriptors are matched whole, and a name that a call takes under a descriptor is matched as it is written. Returns the sweep's output and what the entry's file holds behind it. It needs `strace` on the `PATH`.
+fn sweep_under_strace(
+    make: impl Fn(&Path),
+    paths: impl Fn(&Path) -> Vec<PathBuf>,
+    answers: &[&str],
+) -> (std::process::Output, Option<Vec<u8>>) {
     let data = tempfile::tempdir().expect("data root");
     let state = StateRoot::resolve(Some(data.path())).expect("state root");
-    let root = state.run_root().expect("run root");
-    let orphan = root.join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
-    fs::create_dir(&orphan).expect("create orphan dir");
-    fs::write(orphan.join("prompt.txt"), b"KEPT").expect("seed orphan");
+    let orphan = state.run_root().expect("run root").join(ORPHAN);
+    make(&orphan);
     let trace = data.path().join("trace");
-    let output = std::process::Command::new("strace")
-        .args(["-f", "-qq", "-e", "trace=statx", "-e"])
-        .arg(format!("inject=statx:{injection}"))
-        .arg("-P")
-        .arg(&orphan)
-        .arg("-o")
-        .arg(&trace)
+    let mut strace = std::process::Command::new("strace");
+    strace
+        .args(["-f", "-qq", "-e", "signal=none", "-o"])
+        .arg(&trace);
+    for answer in answers {
+        strace.arg("-e").arg(format!("inject={answer}"));
+    }
+    for path in paths(&orphan) {
+        strace.arg("-P").arg(path);
+    }
+    let output = strace
         .arg(std::env::current_exe().expect("current exe"))
         .env(FIXTURE_MODE_ENV, "sweep_run_dirs")
         .env(STATE_ROOT_ENV, data.path())
@@ -5008,32 +5019,112 @@ fn sweep_with_statx(injection: &str) -> (std::process::Output, Option<Vec<u8>>) 
         .expect("the sweep's process starts under `strace`");
     assert!(output.status.success(), "the sweep's process: {output:?}");
     let trace = fs::read_to_string(&trace).expect("the trace");
-    assert!(trace.contains("INJECTED"), "no answer was given: {trace}");
+    for answer in answers {
+        let call = answer.split(':').next().expect("the call");
+        let given = |line: &str| line.contains(call) && line.contains("INJECTED");
+        assert!(trace.lines().any(given), "no {answer} was given: {trace}");
+    }
     (output, fs::read(orphan.join("prompt.txt")).ok())
 }
 
-/// Without `statx` the sweep cannot tell whether a directory stands on a mount of its own. It leaves the directory with its file, and its answer is neither the refusal of a mount point nor a removal.
-fn the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell() {
-    let (output, file) = sweep_with_statx("error=ENOSYS");
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "Other");
-    let told = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        told.contains("the mount of a directory cannot be told"),
-        "{told}"
-    );
-    assert_eq!(file.as_deref(), Some(&b"KEPT"[..]));
+fn make_a_run(orphan: &Path) {
+    fs::create_dir(orphan).expect("create orphan dir");
+    fs::write(orphan.join("prompt.txt"), b"KEPT").expect("seed orphan");
 }
 
-/// A btrfs subvolume has a device of its own and its parent's mount id, and nothing is mounted there. Here `strace` writes another device over the kernel's answer for the run directory and leaves the mount id behind it as it is.
-fn the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount() {
-    // `struct statx` up to `stx_mnt_id`: the mask of the basic fields and the mount id, fields that the sweep does not read, and the device's two numbers.
-    let mut answer = 0x17ff_u32.to_ne_bytes().to_vec();
+fn told(output: &std::process::Output) -> String {
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// The `statx` answer, written over the kernel's own, of a kernel before 5.8 for a directory with a device of its own: the mask of the basic fields, fields that the sweep does not read, the device's two numbers, and a mount id that the mask does not vouch for.
+fn statx_without_a_mount_id() -> String {
+    let mut answer = 0x7ff_u32.to_ne_bytes().to_vec();
     answer.resize(0x88, 0);
-    answer.extend([[0xff_u8; 4]; 2].as_flattened());
+    answer.extend([[0xff_u8; 8]; 2].as_flattened());
     let answer: String = answer.iter().map(|byte| format!("{byte:02x}")).collect();
-    let (output, file) = sweep_with_statx(&format!("poke_exit=@arg5={answer}"));
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "removed 1");
+    format!("statx:poke_exit=@arg5={answer}")
+}
+
+/// The sweep cannot tell whether a directory stands on a mount of its own where `statx` is refused, and where it gives no mount id and `/proc` gives none either. It leaves the directory with its file, and its answer is neither the refusal of a mount point nor a removal.
+fn the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell() {
+    let run = |orphan: &Path| vec![orphan.to_owned()];
+    let run_and_fdinfo = |orphan: &Path| {
+        let fdinfo = (3..32).map(|fd| format!("/proc/thread-self/fdinfo/{fd}").into());
+        fdinfo.chain([orphan.to_owned()]).collect()
+    };
+    let without_an_id = statx_without_a_mount_id();
+    for (output, file) in [
+        sweep_under_strace(make_a_run, run, &["statx:error=ENOSYS"]),
+        sweep_under_strace(
+            make_a_run,
+            run_and_fdinfo,
+            &[&without_an_id, "openat:error=ENOENT"],
+        ),
+    ] {
+        assert_eq!(told(&output), "Other");
+        let error = String::from_utf8_lossy(&output.stderr);
+        let cause = "the mount of a directory cannot be told";
+        assert!(error.contains(cause), "{error}");
+        assert_eq!(file.as_deref(), Some(&b"KEPT"[..]));
+    }
+}
+
+/// A btrfs subvolume has a device of its own and its parent's mount id, and nothing is mounted there. The sweep reads the id in `/proc` here, since the answer that `strace` writes over the kernel's has another device and no mount id.
+fn the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount() {
+    let run = |orphan: &Path| vec![orphan.to_owned()];
+    let (output, file) = sweep_under_strace(make_a_run, run, &[&statx_without_a_mount_id()]);
+    assert_eq!(told(&output), "removed 1");
     assert_eq!(file, None);
+}
+
+/// An entry can go, or a mount can take its place, between two calls on its name. A link that is gone behind the first refusal is no removal and no error. A directory in the run that cannot be opened answers as a mount point where it is one. Where it is gone it is no error, and the sweep meets the kernel's answer for the run directory, which still holds it here.
+fn the_sweep_answers_as_the_kernel_does_at_a_name_that_changes() {
+    let link = |orphan: &Path| {
+        std::os::unix::fs::symlink("absent", orphan).expect("a link");
+    };
+    let (output, _) =
+        sweep_under_strace(link, |_| vec![ORPHAN.into()], &["newfstatat:error=ENOENT"]);
+    assert_eq!(told(&output), "removed 0");
+
+    let run_with_a_directory = |orphan: &Path| {
+        make_a_run(orphan);
+        fs::create_dir(orphan.join("below")).expect("a directory in it");
+    };
+    // The directory that a call finds absent stands here all the same, so a sweep that acted on it once more would remove it, and the run directory with it.
+    for absent in ["unlinkat:error=ENOENT:when=1", "openat:error=ENOENT"] {
+        let below = |_: &Path| vec!["below".into()];
+        let (output, _) = sweep_under_strace(run_with_a_directory, below, &[absent]);
+        assert_eq!(told(&output), "DirectoryNotEmpty", "{absent}");
+    }
+    // The first `unlinkat` of the name takes it for a file, and the kernel answers that one.
+    for (errno, answered) in [("EBUSY", "ResourceBusy"), ("ENOENT", "DirectoryNotEmpty")] {
+        let (output, _) = sweep_under_strace(
+            run_with_a_directory,
+            |_| vec!["below".into()],
+            &[
+                "openat:error=EACCES",
+                &format!("unlinkat:error={errno}:when=2"),
+            ],
+        );
+        assert_eq!(told(&output), answered, "{errno}");
+    }
+
+    // The first error is the answer: the listing fails behind a directory that could not be opened.
+    let run_with_a_full_directory = |orphan: &Path| {
+        fs::create_dir_all(orphan.join("below")).expect("a directory in it");
+        fs::write(orphan.join("below/file"), b"").expect("its file");
+    };
+    let (output, _) = sweep_under_strace(
+        run_with_a_full_directory,
+        |orphan| vec!["below".into(), orphan.to_owned()],
+        &["openat:error=EACCES", "getdents64:error=EIO:when=2"],
+    );
+    assert_eq!(told(&output), "PermissionDenied");
+    // A listing that fails alone is an answer too: what it gave is gone, and what it did not give is not known.
+    let run = |orphan: &Path| vec![orphan.to_owned()];
+    let (output, _) = sweep_under_strace(make_a_run, run, &["getdents64:error=EIO:when=2"]);
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("os error 5"), "{error}");
 }
 
 /// An unresolvable closure node makes the harness unavailable before admission, and a run that reaches the adapter anyway fails with the same subreason without writing a private directory.

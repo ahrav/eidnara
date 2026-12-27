@@ -2,7 +2,7 @@
 //!
 //! Two mechanisms run:
 //! - A file-size limit (`RLIMIT_FSIZE`) in a re-executed child with `SIGXFSZ` ignored. The write that crosses the limit returns a short count and the next one `EFBIG`, so the copy loop's short-write handling and the write-failure path run on real syscall results. This runs everywhere.
-//! - A size- and inode-limited `tmpfs` mounted in an unprivileged user and mount namespace. Data and inode exhaustion return a real `ENOSPC` from `write`, `openat`, or `mkdirat`. The test is ignored because it needs `unshare -Urm`; CI runs it in its own step. The mount test of the run-directory sweep runs in the same kind of namespace and cuts no staging.
+//! - A size- and inode-limited `tmpfs` mounted in an unprivileged user and mount namespace. Data and inode exhaustion return a real `ENOSPC` from `write`, `openat`, or `mkdirat`. The test is ignored because it needs `unshare -Urm`; CI runs it in its own step. The mount tests of the run-directory sweep and of a private directory's guard, and the test of another user's file in the registry, run in the same kind of namespace and cut no staging.
 //!
 //! Neither mechanism exercises a failed `fsync`, write-back error, quota (`EDQUOT`), or power loss: `tmpfs` syncs nothing, and the development host's kernel is built without `CONFIG_TMPFS_QUOTA`. Those cells stay unmet here.
 
@@ -552,27 +552,82 @@ fn a_mount_below_an_orphaned_run_directory_keeps_its_files() {
         run_again_in_a_namespace("a_mount_below_an_orphaned_run_directory_keeps_its_files");
         return;
     }
-    let swept = [("a tmpfs", false), ("a bind of the same file system", true)]
-        .map(|(row, bind)| sweep_around_a_mount(row, bind));
-    let gone: Vec<String> = swept
-        .iter()
-        .filter(|row| !row.file_below_the_mount)
-        .map(|row| {
-            format!(
-                "{}: the file below the mount is gone, and the sweep answered {:?}",
-                row.row, row.answer
-            )
-        })
-        .collect();
-    assert!(gone.is_empty(), "{}", gone.join("\n"));
-    for row in swept {
-        let kept = SweptAroundAMount {
-            row: row.row,
-            answer: Err(std::io::ErrorKind::ResourceBusy),
-            file_below_the_mount: true,
-            own_file: false,
-            mount_point: true,
-        };
-        assert_eq!(row, kept);
+    let rows = [("a tmpfs", false), ("a bind of the same file system", true)];
+    let kept = rows.map(|(row, _)| SweptAroundAMount {
+        row,
+        answer: Err(std::io::ErrorKind::ResourceBusy),
+        file_below_the_mount: true,
+        own_file: false,
+        mount_point: true,
+    });
+    assert_eq!(
+        rows.map(|(row, bind)| sweep_around_a_mount(row, bind)),
+        kept
+    );
+}
+
+/// The guard of a run's own private directory removes by the sweep's walk: a mount below the directory keeps its file, the run's own file goes, and the cleanup answers the kernel's error for a mount point.
+#[test]
+#[ignore = "needs an unprivileged user and mount namespace (`unshare -Urm`)"]
+fn a_mount_below_a_private_directory_keeps_its_files() {
+    use host_runtime::model_execution::subprocess::{PrivateDir, group_registry::StateRoot};
+
+    if std::env::var_os(NAMESPACE_CHILD).is_none() {
+        run_again_in_a_namespace("a_mount_below_a_private_directory_keeps_its_files");
+        return;
     }
+    let data = tempfile::tempdir().unwrap();
+    let state = StateRoot::resolve(Some(data.path())).unwrap();
+    let guard = PrivateDir::create(&state, "guard").unwrap();
+    let own = guard.write_private("prompt.txt", b"a run's").unwrap();
+    let point = guard.path().join("mounted");
+    fs::create_dir(&point).unwrap();
+    let mount = std::process::Command::new("mount")
+        .args(["-t", "tmpfs", "eidnara-below"])
+        .arg(&point)
+        .status()
+        .unwrap();
+    assert!(mount.success());
+    let below = point.join("kept.txt");
+    fs::write(&below, b"another's").unwrap();
+
+    let answer = guard.cleanup().map_err(|failure| failure.kind);
+    assert_eq!(answer, Err(std::io::ErrorKind::ResourceBusy));
+    assert_eq!(fs::read(&below).unwrap(), b"another's");
+    assert!(!own.exists(), "the run's own file stands");
+}
+
+/// A file of another user under the name of a record still being written is no record of this host. Both readers of the registry answer the refusal of a published one, and the file stands. No other user can be had in the namespace, so a file of the host's root is bound to the name; it is old enough for a temp to go.
+#[test]
+#[ignore = "needs an unprivileged user and mount namespace (`unshare -Urm`)"]
+fn another_users_file_at_a_temps_name_fails_the_registry_readers() {
+    use std::os::unix::fs::MetadataExt;
+
+    use host_runtime::model_execution::subprocess::group_registry::{
+        StateRoot, own_residue, sweep_orphaned_groups,
+    };
+
+    if std::env::var_os(NAMESPACE_CHILD).is_none() {
+        run_again_in_a_namespace("another_users_file_at_a_temps_name_fails_the_registry_readers");
+        return;
+    }
+    let data = tempfile::tempdir().unwrap();
+    let state = StateRoot::resolve(Some(data.path())).unwrap();
+    state.run_root().unwrap();
+    let temp = state.path().join(".9-0000000000000001.tmp");
+    fs::write(&temp, b"").unwrap();
+    let mount = std::process::Command::new("mount")
+        .args(["--bind", "/etc/passwd"])
+        .arg(&temp)
+        .status()
+        .unwrap();
+    assert!(mount.success());
+    let owner = fs::metadata(&temp).unwrap().uid();
+    assert_ne!(owner, rustix::process::geteuid().as_raw());
+
+    let refused = "a registry record is not a regular file owned by this user";
+    let swept = sweep_orphaned_groups(&state).unwrap_err();
+    assert_eq!(swept.to_string(), refused);
+    assert_eq!(own_residue(&state).unwrap_err().to_string(), refused);
+    assert!(temp.exists());
 }
