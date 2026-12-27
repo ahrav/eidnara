@@ -199,6 +199,21 @@ describe("the addresses of a session", () => {
         expect(movedAddresses("/b")).toEqual({ anthropic: GATEWAY });
     });
 
+    it("of a transport that serves several instances are those of each one at the root or below it", () => {
+        watchAddresses("/repo", { current: () => ({}) });
+        const beside = watchAddresses("/repo-other", { current: () => ({ google: GATEWAY }) });
+        expect(movedAddresses("/repo")).toEqual({});
+        const nested = watchAddresses("/repo/service", { current: () => ({ anthropic: GATEWAY }) });
+        expect(movedAddresses("/repo")).toEqual({ anthropic: GATEWAY });
+        // The transport of the one at the root is given its own source, and keeps the calls.
+        expect(movedAddresses("/repo", { current: () => ({}) })).toEqual({});
+        nested();
+        watchAddresses("/repo/slow", { current: () => undefined });
+        expect(movedAddresses("/repo")).toBeUndefined();
+        beside();
+        expect(movedAddresses("/")).toBeUndefined();
+    });
+
     it("are waited for once, and are not guessed while OpenCode has not answered", async () => {
         const source = openCodeAddressSource(async () => {}, {});
         const first = askAddresses("/slow", source);
@@ -244,6 +259,33 @@ describe("the addresses of a session", () => {
         expect(source.current()).toEqual({ anthropic: GATEWAY });
         source.found(untouched(), 3);
         expect(source.current()).toEqual({});
+    });
+
+    it("follow a variable that is set behind OpenCode's answer, and stay where one that is taken back had them", () => {
+        const env: Record<string, string | undefined> = { AWS_REGION: "eu-central-1" };
+        const source = openCodeAddressSource(async () => {}, env);
+        const region = withOptions("amazon-bedrock", { region: "eu-central-1" });
+        source.found(region, 1);
+        expect(source.current()).toEqual({});
+        env.ANTHROPIC_BASE_URL = GATEWAY;
+        env.AWS_REGION = "us-east-1";
+        const moved = { anthropic: GATEWAY, "amazon-bedrock": "region eu-central-1" };
+        expect(source.current()).toEqual(moved);
+        // OpenCode keeps the client that it has made, whatever the variable says since then.
+        delete env.ANTHROPIC_BASE_URL;
+        env.AWS_REGION = "eu-central-1";
+        expect(source.current()).toEqual(moved);
+        source.found(region, 2);
+        expect(source.current()).toEqual(moved);
+        env.ANTHROPIC_BASE_URL = "https://second.example";
+        expect(source.current()?.anthropic).toBe("https://second.example");
+
+        const placed = openCodeAddressSource(async () => {}, env);
+        placed.found(withOptions("anthropic", { baseURL: "https://${LLM_HOST}/v1" }), 1);
+        env.LLM_HOST = "gateway.example";
+        expect(placed.current()).toHaveProperty("anthropic");
+        env.LLM_HOST = "api.anthropic.com";
+        expect(placed.current()).toHaveProperty("anthropic");
     });
 
     it("are not known where the harness's list has another form, and no error of it reaches the caller", () => {

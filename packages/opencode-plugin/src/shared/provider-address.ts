@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { sep } from "node:path";
 import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
 import type { ModelExecutionProvider } from "./host-client/types";
@@ -64,42 +65,66 @@ function setting(value: unknown): string | undefined {
     return text === "" ? undefined : text;
 }
 
+/** What OpenCode's configuration says of the address of one provider. */
+interface Configured {
+    provider: ModelExecutionProvider;
+    /** Each address that it names, once. Models by the hundred have a few between them. */
+    addresses: readonly string[];
+    /** The variable that the client asks for what the configuration leaves open. */
+    variable: string | undefined;
+    region: string | undefined;
+}
+
 /**
- * The moved addresses by OpenCode's answer to `config.providers()`, which has the settings of every configuration that
- * counts for the directory. OpenCode goes by the first of these that is named: `baseURL`, for Bedrock `endpoint`, the
- * address of the model, and the variable of its client. The daemon calls Bedrock in the region of the environment, so
- * another region is another address.
+ * The addresses in OpenCode's answer to `config.providers()`, which has the settings of every configuration that counts for
+ * the directory. OpenCode goes by the first of these that is named: `baseURL`, for Bedrock `endpoint`, the address of the
+ * model, and the variable of its client.
  */
-export function openCodeAddresses(providers: readonly unknown[], env: Environment): MovedAddresses {
-    const moved: Partial<Record<ModelExecutionProvider, string>> = {};
-    for (const provider of MODEL_EXECUTION_PROVIDERS) {
+function configured(providers: readonly unknown[]): Configured[] {
+    return MODEL_EXECUTION_PROVIDERS.map((provider) => {
         const entry = providers.find((candidate) => member(candidate, "id") === provider);
         const options = member(entry, "options");
         const isBedrock = provider === "amazon-bedrock";
-        const region = isBedrock ? setting(env.AWS_REGION) : undefined;
         const named =
             setting(member(options, "baseURL")) ??
             (isBedrock ? setting(member(options, "endpoint")) : undefined);
         const ofModels = Object.values(member(entry, "models") ?? {}).map((model) =>
             setting(member(member(model, "api"), "url")),
         );
-        const variable = OPENCODE_VARIABLES[provider];
-        const byVariable = variable && setting(env[variable]);
-        const addresses = named
-            ? [named]
-            : [
-                  ...ofModels,
-                  ofModels.every(Boolean) && ofModels.length > 0 ? undefined : byVariable,
-              ];
-        const hosts = OWN_HOSTS[provider];
-        const other = addresses.find(
-            (address) => address && !isOwn(hosts, filledIn(address, env), region),
+        const addresses = new Set(
+            named ? [named] : ofModels.filter((address) => address !== undefined),
         );
-        const otherRegion = region && setting(member(options, "region"));
+        const isLeftOpen = !named && (ofModels.length === 0 || !ofModels.every(Boolean));
+        return {
+            provider,
+            addresses: [...addresses],
+            variable: isLeftOpen ? OPENCODE_VARIABLES[provider] : undefined,
+            region: isBedrock ? setting(member(options, "region")) : undefined,
+        };
+    });
+}
+
+/**
+ * Those of `providers` that OpenCode calls elsewhere under `env`. The daemon calls Bedrock in the region of the
+ * environment, so another region is another address.
+ */
+function movedUnder(providers: readonly Configured[], env: Environment): MovedAddresses {
+    const moved: Partial<Record<ModelExecutionProvider, string>> = {};
+    for (const { provider, addresses, variable, region: named } of providers) {
+        const region = provider === "amazon-bedrock" ? setting(env.AWS_REGION) : undefined;
+        const byVariable = variable && setting(env[variable]);
+        const other = [...addresses, byVariable].find(
+            (address) => address && !isOwn(OWN_HOSTS[provider], filledIn(address, env), region),
+        );
         if (other) moved[provider] = other;
-        else if (otherRegion && otherRegion !== region) moved[provider] = `region ${otherRegion}`;
+        else if (region && named && named !== region) moved[provider] = `region ${named}`;
     }
     return moved;
+}
+
+/** The moved addresses by OpenCode's answer to `config.providers()` and the environment `env`. */
+export function openCodeAddresses(providers: readonly unknown[], env: Environment): MovedAddresses {
+    return movedUnder(configured(providers), env);
 }
 
 /**
@@ -191,10 +216,18 @@ export function _resetAddressesForTesting(): void {
     watched.clear();
 }
 
-/** The sources of sessions in `directory`, a resolved path: `own`, that of the directory, or else all of them. */
+/**
+ * The sources of sessions in `directory`, a resolved path: `own`, or else those of the directory and of each one below it,
+ * or else all of them. A transport that serves several instances names the root of the repository, whichever of them asks,
+ * and one can work in a directory below the root, behind a gateway of its own.
+ */
 function sourcesFor(directory: string, own: AddressSource | undefined): AddressSource[] {
-    const source = own ?? watched.get(directory);
-    return source ? [source] : [...watched.values()];
+    if (own) return [own];
+    const below = directory.endsWith(sep) ? directory : directory + sep;
+    const inside = [...watched]
+        .filter(([at]) => at === directory || at.startsWith(below))
+        .map(([, source]) => source);
+    return inside.length > 0 ? inside : [...watched.values()];
 }
 
 /** The environment that the Pi of a session in `directory` was started with. */
@@ -245,12 +278,16 @@ export function askAddresses(directory: string, own?: AddressSource): Promise<un
  * The source of an OpenCode instance. `read` asks `config.providers()`, and `found` takes each answer with the number
  * of its request: an answer counts however late it comes, but not behind that of a later request. One that is slow or
  * fails is asked again with the next call, since it would cost a user who moved nothing the whole session otherwise.
+ *
+ * The environment is read each time, since a plugin can set a variable behind the answer and OpenCode makes the client of
+ * a provider at its first use. It keeps that client, so a provider that a variable has moved once stays moved here.
  */
 export function openCodeAddressSource(
     read: () => Promise<unknown>,
     env: Environment = process.env,
 ) {
-    let moved: MovedAddresses | undefined;
+    let answer: readonly Configured[] | undefined;
+    let byVariable: MovedAddresses = {};
     let latest = 0;
     let isAsking = false;
     const first = Promise.withResolvers<void>();
@@ -266,10 +303,19 @@ export function openCodeAddressSource(
         found(providers: readonly unknown[], request: number): void {
             if (request < latest) return;
             latest = request;
-            moved = openCodeAddresses(providers, env);
+            answer = configured(providers);
             first.resolve();
         },
-        current: () => moved,
+        current(): MovedAddresses | undefined {
+            if (answer === undefined) return undefined;
+            const moved = movedUnder(answer, env);
+            const byConfiguration = movedUnder(answer, {});
+            const others = Object.entries(moved).filter(
+                ([name, address]) => !(name in byConfiguration) || address?.includes("${"),
+            );
+            byVariable = { ...byVariable, ...Object.fromEntries(others) };
+            return { ...byVariable, ...moved };
+        },
         known: first.promise,
     };
 }
