@@ -1316,6 +1316,40 @@ fn corrections_reject_cross_domain_replacements() {
     );
 }
 
+/// An observation's successor stands under its predecessor's scope object, as a decision's does: another scope and none
+/// are refused, and the same one is taken.
+#[test]
+fn an_observations_successor_stands_under_its_predecessors_scope() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let under = |index: i64, scope_id: Option<&str>| ObservationSpec {
+        scope_id: scope_id.map(str::to_string),
+        source_id: "observation".to_string(),
+        ..observation(index, "decision-object-1")
+    };
+    let seeded = store.commit(intent("seed", '2'), |envelope| {
+        envelope.insert_scope(branch_scope("left"))?;
+        envelope.insert_scope(branch_scope("right"))?;
+        envelope.insert_decision(decision(1))?;
+        envelope.insert_observation(under(1, Some("left")))?;
+        Ok(String::new())
+    });
+    seeded.unwrap();
+    for (key, scope_id, refused) in [
+        ("other", Some("right"), true),
+        ("none", None, true),
+        ("same", Some("left"), false),
+    ] {
+        let corrected = store.commit(intent(key, '3'), |envelope| {
+            envelope.correct_observation("observation-object-1", under(2, scope_id))?;
+            Ok(String::new())
+        });
+        let expected = refused.then_some(KernelError::InvalidInput);
+        assert_eq!(corrected.err(), expected, "{key}");
+    }
+}
+
 fn subject_request(object_id: &str, kind: EventKind) -> AdmissionRequest {
     AdmissionRequest {
         candidate_id: None,
