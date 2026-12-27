@@ -70,6 +70,8 @@ const SECOND_AT = Number(args.get("second-at") ?? "330");
  */
 const VARIANT = args.get("variant") ?? "plain";
 const COUNT = Number(args.get("count") ?? "3");
+/** The key that the first session runs under (Pi); the later sessions run under the fixture key. */
+const FIRST_KEY = args.get("first-key");
 /**
  * The signal that ends a harness at a close. `dispose` (OpenCode) first retires the instance as a quit of OpenCode's
  * terminal does, through the server's own `/instance/dispose`, for five seconds at most, and then sends SIGTERM.
@@ -629,7 +631,7 @@ async function main(): Promise<void> {
     const first = await open(
         VARIANT === "capture-off" ? { auto_capture: false } : {},
         root.workdir,
-        VARIANT === "other-key" ? "test-key-not-real-b" : undefined,
+        VARIANT === "other-key" ? "test-key-not-real-b" : FIRST_KEY,
     );
     t0.at = Date.now();
     const answered: Array<number | string> = [];

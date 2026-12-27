@@ -8,6 +8,7 @@
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
+import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
@@ -69,6 +70,10 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
+import {
+    MODEL_EXECUTION_PROVIDERS,
+    providerRowEntries,
+} from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
@@ -1869,11 +1874,28 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      */
     const CAPTURE_WAITS = "eidnara-capture-waits";
     const waitingMarked = new Set<string>();
+    /**
+     * Which credentials this process shows the daemon, as a digest under `salt`: the variables of each provider's row,
+     * as the daemon fingerprints them. The mark carries it with its salt, so that a session typed under one set of keys
+     * is read by no later session under another.
+     */
+    function credentialsDigest(salt: string): string {
+        const rows = MODEL_EXECUTION_PROVIDERS.map((provider) => [
+            provider,
+            providerRowEntries(provider, process.env) ?? null,
+        ]);
+        return createHash("sha256")
+            .update(salt)
+            .update("\0")
+            .update(JSON.stringify(rows))
+            .digest("hex");
+    }
     function markWaiting(sessionId: string | undefined): void {
         if (!sessionId || waitingMarked.has(sessionId)) return;
         waitingMarked.add(sessionId);
         try {
-            pi.appendEntry(CAPTURE_WAITS, { at: Date.now() });
+            const salt = randomUUID();
+            pi.appendEntry(CAPTURE_WAITS, { at: Date.now(), salt, keys: credentialsDigest(salt) });
         } catch (error) {
             warnFailed(sessionId, "memory capture mark not written:", error);
         }
@@ -1950,10 +1972,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             let offered = 0;
             let bytes = 0;
             let marked = 0;
+            let otherKeys = 0;
             for (const { file, size } of files) {
                 const entries = new Map<string, { parentId?: unknown }>();
                 let header: { id?: unknown; cwd?: unknown; parentSession?: unknown } | undefined;
                 let last: string | undefined;
+                let mark: { salt?: unknown; keys?: unknown } | undefined;
                 const stored = readRegularFileSync(file, MAX_REDO_BYTES);
                 bytes += size;
                 if (
@@ -1967,6 +1991,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         const entry = JSON.parse(line);
                         if (entry?.type === "session") header = entry;
                         else if (typeof entry?.id === "string") {
+                            // The mark is an entry of the branch as any other: a later entry names it as its parent.
+                            if (entry.type === "custom" && entry.customType === CAPTURE_WAITS)
+                                mark = entry.data;
                             entries.set(entry.id, entry);
                             last = entry.id;
                         }
@@ -1975,6 +2002,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     }
                 }
                 if (typeof header?.id !== "string" || header.cwd !== ctx.cwd) continue;
+                // The file's latest mark says under which credentials the session last offered. Another set reads none of it.
+                if (
+                    process.env.EIDNARA_REDO_MARK !== "none" &&
+                    process.env.EIDNARA_REDO_KEYS !== "none" &&
+                    !(typeof mark?.salt === "string" && mark.keys === credentialsDigest(mark.salt))
+                ) {
+                    otherKeys += 1;
+                    continue;
+                }
                 // A fork or a clone holds its parent's entries under their own ids. Those are the parent's to offer, as a
                 // running fork starts past its fork point; a parent that cannot be read leaves no way to tell them, and
                 // the copy is passed over.
@@ -2014,7 +2050,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 await captureCheckpoint({ ...scope, sessionId: header.id, messages });
             }
             info(
-                `memory capture redo: ${offered} message(s) of ${marked} marked among ${files.length} earlier session file(s), ${bytes} bytes, ${Date.now() - began} ms`,
+                `memory capture redo: ${offered} message(s) of ${marked} marked among ${files.length} earlier session file(s), ${otherKeys} under other credentials, ${bytes} bytes, ${Date.now() - began} ms`,
             );
             logFact(
                 "capture",

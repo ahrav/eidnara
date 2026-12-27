@@ -4177,6 +4177,103 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    /**
+     * A session file as Pi writes it: the header, then `branch`, each entry naming the one before it as its parent.
+     */
+    function sessionFile(
+        file: string,
+        header: Record<string, unknown>,
+        branch: readonly unknown[],
+    ): void {
+        const entries = branch as { id: string }[];
+        const lines = [
+            { type: "session", version: 3, cwd: process.cwd(), ...header },
+            ...entries.map((entry, index) => ({
+                ...entry,
+                parentId: index > 0 ? entries[index - 1]?.id : null,
+            })),
+        ];
+        writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+    }
+
+    /**
+     * A session whose one statement the daemon never took, so that the plugin marked it, written as an earlier
+     * session's file in `directory`; and a runtime of its own with a session of that directory about to start.
+     */
+    async function behindAnEarlierSession(directory: string) {
+        const earlier: unknown[] = [];
+        const first = await queueingSession(earlier);
+        first.daemon.away = true;
+        await first.turn("waiting");
+        first.call.mockRestore();
+        sessionFile(join(directory, "earlier.jsonl"), { id: "earlier" }, earlier);
+        const next = await queueingSession([]);
+        const offered: { session: unknown; ids: string[] }[] = [];
+        next.call.mockImplementation(async (input) => {
+            if (input.method !== "memory.capture") return { state: "ready" };
+            const body = input.body as { session_id: unknown; messages: { id: string }[] };
+            offered.push({ session: body.session_id, ids: body.messages.map(({ id }) => id) });
+            return { state: "accepted" };
+        });
+        Object.assign(next.ctx.sessionManager, {
+            getSessionDir: () => directory,
+            getSessionFile: () => join(directory, "now.jsonl"),
+        });
+        const start = async () => {
+            await handlerOf(next.registrations, "session_start")({ reason: "startup" }, next.ctx);
+            // The redo runs detached from the start; its calls are answered at once.
+            for (let waited = 0; waited < 50 && offered.length === 0; waited += 1)
+                await Bun.sleep(10);
+            await Bun.sleep(20);
+        };
+        return { earlier, offered, start, call: next.call };
+    }
+
+    it("offers at a session's start what an earlier session of the directory typed and the daemon never took, under that session, and nothing of a session with no mark, of another directory, or that a copy holds of its parent", async () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-redo-"));
+        const { earlier, offered, start, call } = await behindAnEarlierSession(directory);
+        try {
+            sessionFile(join(directory, "quiet.jsonl"), { id: "quiet" }, [
+                userEntry("quiet-1", "A statement of a session that offered nothing in vain."),
+            ]);
+            sessionFile(
+                join(directory, "elsewhere.jsonl"),
+                { id: "elsewhere", cwd: "/elsewhere" },
+                [...earlier],
+            );
+            // A clone: the parent's entries under their ids, then one of its own.
+            sessionFile(
+                join(directory, "copy.jsonl"),
+                { id: "copy", parentSession: join(directory, "earlier.jsonl") },
+                [...earlier, userEntry("copy-1", "A statement typed in the copy.")],
+            );
+            await start();
+            const bySession = new Map(offered.map(({ session, ids }) => [session, ids]));
+            expect([...bySession.keys()].sort()).toEqual(["copy", "earlier"]);
+            expect(bySession.get("earlier")).toEqual(["waiting", "waiting-answer"]);
+            expect(bySession.get("copy")).toEqual(["copy-1"]);
+        } finally {
+            call.mockRestore();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it("offers nothing at a session's start of an earlier session that was typed under other credentials", async () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-redo-"));
+        const { offered, start, call } = await behindAnEarlierSession(directory);
+        const key = process.env.ANTHROPIC_API_KEY;
+        try {
+            process.env.ANTHROPIC_API_KEY = `${key ?? ""}-of-another-account`;
+            await start();
+            expect(offered).toEqual([]);
+        } finally {
+            if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
+            else process.env.ANTHROPIC_API_KEY = key;
+            call.mockRestore();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     it("sends no message older than 48 hours behind a longer outage", async () => {
         const branch: ReturnType<typeof userEntry>[] = [];
         const { daemon, call, turn } = await queueingSession(branch);
