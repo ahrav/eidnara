@@ -733,8 +733,8 @@ pub(crate) struct Lost(());
 /// it, the daemon answers it with an error, or the answer holds no page. A ranked page whose call fails is asked for
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
-/// replacement of the connection that met the fault, and the next replacement waits. A daemon
-/// that refuses the last ask with `invalid_params` is marked as another build's.
+/// replacement of the connection that met the fault, and the next replacement waits. A daemon that refuses an ask with
+/// `invalid_params` and gives no page behind it is marked as another build's.
 ///
 /// A count on the answer to an ask without `top`, the second ask for a ranked page among them, is dropped, since
 /// nothing asked for it: a page this answers has a count only where it was asked for its best rows.

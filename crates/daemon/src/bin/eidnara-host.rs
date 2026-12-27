@@ -1298,6 +1298,8 @@ impl Runtime {
     }
 }
 
+/// What a running daemon's publication names of its build. The daemon wrote both and no handshake proves them; `start` and
+/// `restart` take the version of the handshake in the place of the published one.
 struct DaemonBuild {
     version: String,
     wire: Option<String>,
@@ -2567,7 +2569,10 @@ fn cmd_start(
             } else {
                 match probe() {
                     Ok(fresh) if runs_as(&fresh, daemon_id) => fresh,
-                    _ => return DaemonResult::new(command, false, "running", "lifecycle_busy"),
+                    fresh => {
+                        let state = fresh.map_or("running", |fresh| probe_state(fresh.state));
+                        return DaemonResult::new(command, false, state, "lifecycle_busy");
+                    }
                 }
             };
             let daemon = DaemonBuild {

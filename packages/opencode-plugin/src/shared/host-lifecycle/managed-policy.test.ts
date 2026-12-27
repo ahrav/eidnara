@@ -124,6 +124,7 @@ describe("managed authenticated compatibility probe", () => {
                         ? entry("model_execution", "0.2.0")
                         : candidate,
                 ),
+                model: { bedrock_endpoint: "https://gw.corp" },
                 calls,
             }),
             performance.now() + 1_000,
@@ -133,6 +134,7 @@ describe("managed authenticated compatibility probe", () => {
             ok: false,
             reason: "incompatible_module",
         });
+        expect(snapshot.bedrock_endpoint).toBe("https://gw.corp");
         expect(snapshot.evaluatedThrough).toBe("modules");
         expect(calls).toEqual(["host.status", "catalog.list"]);
     });

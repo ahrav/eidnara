@@ -325,6 +325,8 @@ const TIMEOUT_REASON: Record<LifecycleCommand, DaemonReason> = {
  * carries the warning that `eidnara-host status` adds to its own.
  */
 function withoutReport(result: DaemonResultV1): DaemonResultV1 {
+    // The refusal of another build's daemon stays the one thing that is said of it.
+    if (!result.ok) return result;
     const reason = "host_status_unobserved";
     const unobserved: DaemonCheck = {
         id: "readiness.transport",

@@ -26,6 +26,7 @@ use host_runtime::{
 };
 use host_runtime::{CompositeComponent, PrimaryComponent};
 use rustix::fs::OFlags;
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 use rustix::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
 use serde_json::Value;
 
@@ -43,6 +44,8 @@ const UNSUPPORTED_AND_LATCHED: &str = "unsupported-version-and-latched";
 /// The key of a test host that reports the healthy block and holds its root for [`SLOW_START`] before it publishes.
 const STARTS_SLOWLY: &str = "starts-slowly";
 const WIRE: &str = "wire:";
+/// [`STARTS_SLOWLY`] at a daemon that publishes no well-formed wire word.
+const FOREIGN_AND_SLOW: &str = "wire:slow";
 /// The key of a test host whose health names no component, which is what a host answers ahead of its first health
 /// sample.
 const NAMES_NO_COMPONENT: &str = "names-no-component";
@@ -183,7 +186,7 @@ fn status_query_test_host_reexecuted_by_the_parent() {
     }
     let handler = BlockHost {
         metrics: context_metrics(&key),
-        start_delay: if key == STARTS_SLOWLY {
+        start_delay: if key == STARTS_SLOWLY || key == FOREIGN_AND_SLOW {
             SLOW_START
         } else {
             Duration::ZERO
@@ -220,11 +223,13 @@ fn launcher_that_start_runs_under_the_argument_serve() {
     let Some(root) = role.as_ref().and_then(|role| std::fs::read(role).ok()) else {
         return;
     };
-    let root = PathBuf::from(String::from_utf8(root).expect("a UTF-8 data root"));
+    let role_text = String::from_utf8(root).expect("a UTF-8 role");
+    let (key, root) = role_text.split_once('\n').expect("a key and a data root");
+    let root = PathBuf::from(root);
     std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).expect("the startup envelope");
     let other = Command::new(std::env::current_exe().expect("test binary"))
         .args(HOST_ARGS)
-        .env(CHILD_BLOCK, STARTS_SLOWLY)
+        .env(CHILD_BLOCK, key)
         .env(CHILD_ROOT, &root)
         .stdin(Stdio::null())
         .spawn()
@@ -1488,25 +1493,31 @@ fn a_start_whose_own_child_has_ended_waits_on_where_another_child_holds_the_root
     if !cfg!(debug_assertions) {
         panic!("a payload unbound by a manifest stages in a debug build alone");
     }
-    let root = tempfile::tempdir().expect("root");
-    let data = root.path().join("data");
-    let home = root.path().join("home");
-    std::fs::create_dir(&home).expect("home");
-    std::fs::write(home.join(LAUNCHER_ROLE), data.to_str().expect("data root")).expect("role");
-    let launcher = std::env::current_exe().expect("test binary");
-    let payload = payload_with_launcher(&root.path().join("launcher"), &launcher);
-    let pid = home.join(OTHER_CHILD_PID);
-    let _other = Killed(&data, || std::fs::read_to_string(&pid).ok()?.parse().ok());
-    let env = [
-        ("HOME", home.to_str().expect("home")),
-        ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
-    ];
-    let (code, result, _) = run_with(&data, &["start", "--payload-dir", &payload], &env);
-    assert_eq!(
-        (code, &result["state"], &result["reason"]),
-        (1, &Value::from("running"), &Value::from("lifecycle_busy")),
-        "{result}"
-    );
+    for (key, reason) in [
+        (STARTS_SLOWLY, "lifecycle_busy"),
+        (FOREIGN_AND_SLOW, "incompatible_daemon"),
+    ] {
+        let root = tempfile::tempdir().expect("root");
+        let data = root.path().join("data");
+        let home = root.path().join("home");
+        std::fs::create_dir(&home).expect("home");
+        let role = format!("{key}\n{}", data.to_str().expect("data root"));
+        std::fs::write(home.join(LAUNCHER_ROLE), role).expect("role");
+        let launcher = std::env::current_exe().expect("test binary");
+        let payload = payload_with_launcher(&root.path().join("launcher"), &launcher);
+        let pid = home.join(OTHER_CHILD_PID);
+        let _other = Killed(&data, || std::fs::read_to_string(&pid).ok()?.parse().ok());
+        let env = [
+            ("HOME", home.to_str().expect("home")),
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
+        ];
+        let (code, result, _) = run_with(&data, &["start", "--payload-dir", &payload], &env);
+        assert_eq!(
+            (code, &result["state"], &result["reason"]),
+            (1, &Value::from("running"), &Value::from(reason)),
+            "{result}"
+        );
+    }
 }
 
 /// Z2 behind an answered handshake: a `stop` that authenticated and whose call stays without an outcome answers as

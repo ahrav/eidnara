@@ -764,7 +764,7 @@ describe("daemon command contract", () => {
             );
             expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(made ? 0 : 1);
             expect(h.calls).toEqual(["status", "restart"]);
-            const told = h.stdout.pop()?.includes("settings were not read");
+            const told = h.stdout.pop()?.includes("and did not tell its");
             expect(told).toBe(reason !== "healthy" && made);
         }
     });

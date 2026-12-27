@@ -665,19 +665,23 @@ describe("native invocation mapping", () => {
         };
         const readiness = { transport: { state: "ready", reason: "healthy" } } as const;
         try {
-            const seen = { wireDigest: wire, evaluatedThrough: "daemon", ...settings } as const;
-            const policy = policyFor({
-                env: { XDG_DATA_HOME: root },
-                launchTarget: { kind: "test-binary", path: binary },
-                readinessProbe: async () => ({
-                    ...compatibleObservation(),
-                    ...seen,
-                    readiness,
-                }),
-            });
-            const status = await policy.status();
-            expect(status).toMatchObject({ ok: false, reason: "incompatible_daemon", ...settings });
-            expect(status.versions.wire).toBe(wire);
+            for (const isRead of [true, false]) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => {
+                        if (!isRead) throw new Error("the daemon is full");
+                        const seen = { wireDigest: wire, evaluatedThrough: "daemon" } as const;
+                        return { ...compatibleObservation(), ...seen, ...settings, readiness };
+                    },
+                });
+                const status = await policy.status();
+                const told = isRead ? settings : {};
+                expect(status).toMatchObject({ ok: false, reason: "incompatible_daemon", ...told });
+                expect(status.versions.wire).toBe(wire);
+                const ids = status.checks.map((check) => check.id);
+                expect(ids.includes("readiness.transport")).toBe(isRead);
+            }
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

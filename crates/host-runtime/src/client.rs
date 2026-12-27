@@ -887,19 +887,16 @@ impl Client {
         if !recognized_keys_are_unique(body, HOST_STATUS_MEMBERS) {
             return None;
         }
-        let value = serde_json::from_slice::<Value>(body).ok()?;
-        if exceeds_control_depth(&value) {
-            return None;
-        }
-        if !nested_recognized_keys_are_unique(body, "metrics", &["components"]) {
-            return None;
-        }
         // Decoding `WireNames` from `body` gives `crate::wire_digest::published` the original JSON text of `wire_digest`.
         let names: WireNames = serde_json::from_slice(body).ok()?;
         if names.op != OP_HOST_STATUS {
             return None;
         }
-        let decoded = serde_json::from_value::<WireStatus>(value).ok();
+        let value = serde_json::from_slice::<Value>(body).ok().filter(|value| {
+            !exceeds_control_depth(value)
+                && nested_recognized_keys_are_unique(body, "metrics", &["components"])
+        });
+        let decoded = value.and_then(|value| serde_json::from_value::<WireStatus>(value).ok());
         let health = decoded
             .as_ref()
             .and_then(|status| HealthStatus::parse(&status.health));
@@ -4165,6 +4162,7 @@ mod tests {
             (word(&foreign), "fine", Some(Some(foreign.as_str()))),
             (String::new(), "fine", Some(None)),
             (raw, "ok", Some(None)),
+            (r#""wire_digest":1e999,"#.to_owned(), "ok", Some(None)),
             (word(own).repeat(2), "ok", None),
         ] {
             let body = format!(
