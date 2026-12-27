@@ -676,7 +676,7 @@ there, including all four budget keys; `:1705-1815` and `:1820-1855` are the
 hostile fixture and pointer inventory described above. In the current tree,
 `privileged_keys_are_the_model_budget_and_schedule_levers` pins the 24 privileged
 names that remain, and `user_memory_keys_are_not_read` asserts that the old
-user-memory keys leave collection off and add no warning in the merge, where a
+user-memory keys leave collection off and add no warning in the merge, while a
 load from a file names them among the keys that the schema does not hold;
 `project_tier_may_only_turn_memory_and_auto_promote_off` still asserts the four
 memory-switch rows above. That daemon test has no row whose project value equals the user's. The

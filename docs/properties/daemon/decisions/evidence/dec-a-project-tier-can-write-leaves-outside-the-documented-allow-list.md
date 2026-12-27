@@ -59,7 +59,7 @@ non-boolean project `memory.auto_promote` over a user `false` the loaders warn, 
 the daemon reads no value and stays silent; the effective value is `false`.
 For a project's `enabled` at the top level that is not `true` the daemon keeps
 the project's memory off, and the loaders drop the key with a warning and read
-memory on.
+memory as if the key were not there.
 
 The loaders keep a literal `false` through schema recovery with
 `keepMemorySwitchOptOuts`
