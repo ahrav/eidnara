@@ -379,7 +379,7 @@ Each entry is an object:
 
 | Field | Type | Bounds | Required |
 | --- | --- | --- | --- |
-| `source` | string | an alias; not `memory`, and no two entries name one | yes |
+| `source` | string | an alias; neither `memory` nor `host_records`, and no two entries name one | yes |
 | `workspace` | string | 1 to 256 bytes | yes |
 | `directory` | string | an absolute path of at most 4,096 bytes that starts with `/` and holds no NUL | no |
 | `existing_project` | boolean | `true` maps the workspace and needs `directory`; `false` reads as absent | no |
@@ -895,11 +895,11 @@ A client keeps these rules whatever the provider does:
 Requests are closed and answers are open.
 
 - **Closed requests.** A provider refuses a request field or word that the build does not define with
-  `malformed_request`, so a client learns at once that a build does not serve what it sent. Six places take any
-  word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a
-  candidate's `source`, which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of
-  `reach`, which is not `memory`. Every well-formed word there that the build does not serve, other than, under version
-  2, an alias that a `reach` has mapped, is served nowhere: a Read of such a source answers `denied`, a Find reports
+  `malformed_request`, so a client learns at once that a build does not serve what it sent. Six places take any word of
+  the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`,
+  which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of `reach`, which is neither
+  `memory` nor `host_records`. Every well-formed word there that the build does not serve, other than, under version 2,
+  an alias that a `reach` has mapped, is served nowhere: a Read of such a source answers `denied`, a Find reports
   `denied` for it, and a Find that carries `candidates` for it is refused at the ranges step.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
@@ -946,9 +946,9 @@ takes a new version.
 Version 2 stands beside version 1, and a build that serves both binds the highest version that both lists hold, as
 Bind's answer gives. A version 1 binding on such a build answers release 1's fixtures as release 1 does, reports each
 alias `denied`, and answers a `reach` `denied`, where a build that serves version 1 alone refuses the line with
-`malformed_request` and the request id the line yields. Within version 2 no build adds a source by name, since every
-source name but `memory` is the host's. In neither version does a member of a Find or a Read change what a binding
-reaches: a source name selects within it.
+`malformed_request` and the request id the line yields. Within version 2 no build adds a further source by name, since
+every source name but `memory` and `host_records` is the host's. In neither version does a member of a Find or a Read
+change what a binding reaches: a source name selects within it.
 
 Bind's request fields and their bounds never change, and Bind takes any operation word. The framing of one JSON
 object on a line, the `bind` member that carries Bind's request, and the members of Bind's refused answer that
