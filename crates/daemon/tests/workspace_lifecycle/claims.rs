@@ -18,7 +18,7 @@ use serde_json::json;
 
 use super::route::write;
 use super::scene::*;
-use super::support::kernel_daemon::{KernelDaemon, commit_request};
+use super::support::kernel_daemon::{KernelDaemon, commit_request, retire_decision};
 use super::support::query_route::commit_bounds;
 
 const OBJECTS: &str = "eidnara/context/kernel/artifacts/objects";
@@ -82,6 +82,31 @@ pub fn late_publisher(daemon: &KernelDaemon, object_id: &str) -> impl FnOnce() +
             publisher.publish(unit, NOW).unwrap();
         }
     }
+}
+
+/// The evidence that the materializer published for the bytes `text`.
+fn evidence_of(root: &Path, text: &str) -> String {
+    let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1";
+    kernel(root)
+        .query_row(sql, [sha256_hex(text.as_bytes())], |row| row.get(0))
+        .unwrap()
+}
+
+/// Has the live decision `decision_id` cite the evidence.
+fn cite(store: &KernelStore, decision_id: &str, evidence: &str) {
+    let cite = store.commit(intent("cite"), |envelope| {
+        let event = DecisionEventSpec {
+            event_kind: "support".to_string(),
+            payload: DecisionEventPayload {
+                summary: "cited".to_string(),
+            },
+            evidence_id: Some(evidence.to_string()),
+            recorded_at: NOW,
+        };
+        envelope.append_decision_event(decision_id, event)?;
+        Ok(String::new())
+    });
+    cite.unwrap();
 }
 
 /// How many objects of `kind` are live.
@@ -210,24 +235,8 @@ async fn an_artifact_that_a_live_record_cites_stays() {
     let operations = vec![insert("note", "note"), insert("citer", "citer")];
     write(&daemon, "notes", operations).await;
     materialize(&store);
-    let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1";
-    let digest = [sha256_hex(prose("notewhy", 12).as_bytes())];
-    let cited: String = kernel(root)
-        .query_row(sql, digest, |row| row.get(0))
-        .unwrap();
-    let cite = store.commit(intent("cite"), |envelope| {
-        let event = DecisionEventSpec {
-            event_kind: "support".to_string(),
-            payload: DecisionEventPayload {
-                summary: "cited".to_string(),
-            },
-            evidence_id: Some(cited.clone()),
-            recorded_at: NOW,
-        };
-        envelope.append_decision_event("dec-citer", event)?;
-        Ok(String::new())
-    });
-    cite.unwrap();
+    let cited = evidence_of(root, &prose("notewhy", 12));
+    cite(&store, "dec-citer", &cited);
     materialize(&store);
     let (descriptors, evidence) = (live(root, "observation"), live(root, "evidence"));
     let tip = daemon.tip();
@@ -245,6 +254,63 @@ async fn an_artifact_that_a_live_record_cites_stays() {
     assert_eq!(daemon.tip(), tip, "nothing is left to retire");
     assert!(object(&daemon, &prose("notewhy", 12)).is_file());
     assert!(!object(&daemon, &prose("note", 12)).exists());
+}
+
+/// A dispute that names evidence of the record keeps none of it: the erase retires the evidence and is done.
+#[tokio::test]
+async fn evidence_that_only_a_dispute_names_goes_with_the_record() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let operations = vec![insert("note", "note"), insert("disputed", "disputed")];
+    write(&daemon, "notes", operations).await;
+    materialize(&store);
+    let cited = evidence_of(root, &prose("notewhy", 12));
+    let dispute = json!({
+        "op": "disposition",
+        "object_id": "disputed",
+        "event": "mark_disputed",
+        "evidence_id": cited,
+    });
+    let disputed = write(&daemon, "dispute", vec![dispute]).await;
+    assert_eq!(disputed["dispositions"][0]["disposition"], "disputed");
+    let named = "SELECT COUNT(*) FROM admission_decisions
+                 WHERE evidence_id=?1 AND subject_object_id='disputed'";
+    let named: i64 = kernel(root)
+        .query_row(named, [&cited], |row| row.get(0))
+        .unwrap();
+    assert_eq!(named, 1, "the dispute's row names the evidence");
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
+    assert!(!object(&daemon, &prose("notewhy", 12)).exists());
+}
+
+/// A rejection of the decision that cites the evidence leaves it live, and the evidence stays with its artifact; the
+/// decision's retirement releases it.
+#[tokio::test]
+async fn evidence_that_a_rejected_decision_cites_stays_until_the_decision_is_retired() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let operations = vec![insert("note", "note"), insert("citer", "citer")];
+    write(&daemon, "notes", operations).await;
+    materialize(&store);
+    let cited = evidence_of(root, &prose("notewhy", 12));
+    cite(&store, "dec-citer", &cited);
+    let reject = json!({"op": "disposition", "object_id": "citer", "event": "explicit_reject"});
+    let rejected = write(&daemon, "reject", vec![reject]).await;
+    assert_eq!(rejected["dispositions"][0]["disposition"], "rejected");
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let held = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(held["erase"], pending("claim_artifacts"));
+    assert!(object(&daemon, &prose("notewhy", 12)).is_file());
+    write(&daemon, "retire", vec![retire_decision("citer")]).await;
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
+    assert!(!object(&daemon, &prose("notewhy", 12)).exists());
 }
 
 /// The claims' own commit is refused, its operation key spent by a direct writer, while the log is clear and no
