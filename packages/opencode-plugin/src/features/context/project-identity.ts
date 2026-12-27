@@ -588,6 +588,13 @@ export function resolveProjectIdentityForSession(
     directory: string,
     allowHomeProject = false,
 ): string | undefined {
+    if (!goesByHome(directory)) return resolveProjectIdentityOrFallback(directory);
+    // Sessions whose effective Git root is `$HOME` use the home identity.
+    // Treating a session whose effective Git root is `$HOME` as the home identity prevents child directories from bypassing the home opt-in through `$HOME/.git`.
+    return allowHomeProject ? directoryFallback(canonicalUserHomeDirectory()) : undefined;
+}
+
+export function goesByHome(directory: string): boolean {
     const canonicalHome = canonicalUserHomeDirectory();
     const physicalDirectory = physicalIdentityPath(directory);
     const canonicalDirectory = physicalDirectory ?? path.resolve(directory);
@@ -596,13 +603,7 @@ export function resolveProjectIdentityForSession(
             ? gitRootDirectory(canonicalDirectory)
             : nearestGitAncestor(physicalDirectory);
     const inheritsHomeRepository = gitRoot === canonicalHome;
-    if (canonicalDirectory === canonicalHome || inheritsHomeRepository) {
-        if (!allowHomeProject) return undefined;
-        // Sessions whose effective Git root is `$HOME` use the home identity.
-        // Treating a session whose effective Git root is `$HOME` as the home identity prevents child directories from bypassing the home opt-in through `$HOME/.git`.
-        return directoryFallback(canonicalHome);
-    }
-    return resolveProjectIdentityOrFallback(directory);
+    return canonicalDirectory === canonicalHome || inheritsHomeRepository;
 }
 
 export function __setProjectIdentityTestHooks(hooks: {

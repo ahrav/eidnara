@@ -7,7 +7,6 @@ import {
     visibleWidth,
     wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     MAX_EXECUTE_THRESHOLD,
@@ -34,7 +33,7 @@ import {
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
-import { ownProjectLines } from "@eidnara/opencode/shared/memory-project";
+import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
@@ -210,7 +209,7 @@ export async function readStatusMemory(
         sessionId,
         projectRoot: resolveProjectRootDirectory(directory),
     });
-    return readSearchMemorySnapshot(client, signal);
+    return { ...(await readSearchMemorySnapshot(client, signal)), projectRoot: client.projectRoot };
 }
 
 /**
@@ -327,18 +326,9 @@ class StatusDialogComponent implements Component {
     }
 }
 
-/**
- * A path too long for the row keeps its end, by which two checkouts of one repository differ. `shownFilePath` counts
- * UTF-16 units and the row counts columns, so the limit falls until the end fits.
- */
 function memoryRootRow(root: string, innerWidth: number): string {
     const label = "Memory of ";
-    const room = Math.max(1, innerWidth - label.length);
-    let shown = shownFilePath(root);
-    for (let limit = room; limit > 0 && visibleWidth(shown) > room; limit--) {
-        shown = shownFilePath(root, limit);
-    }
-    return `${label}${shown}`;
+    return `${label}${shownRootEnd(root, Math.max(1, innerWidth - label.length), visibleWidth)}`;
 }
 
 function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): string[] {
@@ -584,7 +574,7 @@ export function buildPiStatusDetail(
             : null;
     const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
-    const root = resolveProjectRootDirectory(ctx.cwd);
+    const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
 
     return {
         sessionId,

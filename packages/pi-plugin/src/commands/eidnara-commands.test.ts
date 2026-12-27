@@ -1,4 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
@@ -214,9 +216,9 @@ describe("Pi /eidnara-status", () => {
     it("says in the text whose memory the session has, and nothing for a session without a project", async () => {
         const tree = checkoutTree();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
-        const textAt = async (cwd: string, projectIdentity = "proj") => {
+        const textAt = async (cwd: string, projectIdentity = "proj", more = {}) => {
             const { pi, run } = harness();
-            const resolveProjectSettings = () => ({ projectIdentity });
+            const resolveProjectSettings = () => ({ projectIdentity, ...more });
             registerCtxStatusCommand(pi, { ...statusDeps(module.client), resolveProjectSettings });
             const [entry] = await run("eidnara-status", "", { cwd });
             return entry?.text ?? "";
@@ -227,7 +229,28 @@ describe("Pi /eidnara-status", () => {
             expect(await textAt(tree.belowLinked)).toEndWith(
                 `\n\n### Memory Project\n- ${tree.linked}\n${OWN_PROJECT_SENTENCE}`,
             );
-            expect(await textAt(tree.linked, "")).not.toMatch(/Memory Project|of its own/);
+            const section = `\n\n### Memory Project\n- ${tree.linked}\n${OWN_PROJECT_SENTENCE}`;
+            const withProject = await textAt(tree.linked);
+            expect(withProject).toEndWith(section);
+            const without = await textAt(tree.linked, "");
+            expect(without).toStartWith("## Eidnara Status\n");
+            expect(without).toBe(withProject.slice(0, -section.length));
+            const noticed = await textAt(tree.linked, "proj", { memoryNotice: "A notice." });
+            expect(noticed).toEndWith(`${section}\n\n**Memory:** A notice.`);
+            for (const [cwd, checkout, root] of [
+                [tree.below, tree.below, tree.first],
+                [tree.plain, tree.base, tree.plain],
+            ] as const) {
+                const moving = fakeModuleClient(() => {
+                    mkdirSync(join(checkout, ".git"));
+                    return { result: DAEMON_STATUS };
+                });
+                const { pi, run } = harness();
+                registerCtxStatusCommand(pi, statusDeps(moving.client));
+                const [during] = await run("eidnara-status", "", { cwd });
+                expect(moving.calls.map((call) => call.projectRoot)).toEqual([root]);
+                expect(during?.text).toEndWith(`\n\n### Memory Project\n- ${root}`);
+            }
         } finally {
             tree.remove();
         }

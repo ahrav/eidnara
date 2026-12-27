@@ -90,6 +90,7 @@ describe("the root that a search of the memories goes by", () => {
             `Memory search and the memory tool go by the memories of ${tree.first}; this session's block, capture and list go by ${tree.below}.`,
             `An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${tree.first} to list and change its memories.`,
             "",
+            "",
         ].join("\n");
         const miss = `${UNAVAILABLE}No results found for "unrelated" in the memories of ${tree.first}.`;
         const hit = `${UNAVAILABLE}Found 1 result for "staging import":`;
@@ -104,6 +105,47 @@ describe("the root that a search of the memories goes by", () => {
             const context = { sessionID: "ses-search", directory: tree.plain };
             const held = await executeEidnaraSearch(pinned, { query: "unrelated" }, context);
             expect(held.text).toBe(`${two}${miss}`);
+        } finally {
+            tree.remove();
+        }
+    });
+
+    it("a full answer below the root holds behind the two lines what the one at the root holds", async () => {
+        const tree = checkoutTree();
+        const summaries = [900, 500, 1].map((words, index) => ({
+            source: "history_segment_body",
+            title: `Part ${index}`,
+            snippet: "import ".repeat(words),
+        }));
+        const omitted: number[] = [];
+        try {
+            // Varying rule length tests that the two-line prefix preserves the root results even when the token budget forces omissions.
+            for (let words = 50; words < 70; words += 1) {
+                const { deps, kernel } = kernelHarness();
+                seedMany(kernel, 32, (n) => `Rule ${n} ${"staging import ".repeat(words)}`);
+                const searchAt = async (directory: string, found: object[]) => {
+                    const content = [{ type: "text", text: JSON.stringify(found) }];
+                    const execution = await executeEidnaraSearch(
+                        { ...deps, summaries: async () => ({ content }) },
+                        { query: "staging import", limit: 32 },
+                        { sessionID: "ses-search", directory },
+                    );
+                    if (execution.status !== "complete") throw new Error(execution.text);
+                    expect(execution.tokenCount).toBe(estimateTokens(execution.text));
+                    return execution;
+                };
+                for (const found of [[], summaries]) {
+                    const root = await searchAt(tree.first, found);
+                    const below = await searchAt(tree.below, found);
+                    const lead = below.text.length - root.text.length;
+                    expect(below.text.slice(lead)).toBe(root.text);
+                    expect(below.text.slice(0, lead)).toStartWith("Memory search and the memory");
+                    expect(below.delivered).toEqual(root.delivered);
+                    expect(below.omittedCount).toBe(root.omittedCount);
+                    omitted.push(root.omittedCount);
+                }
+            }
+            expect(Math.min(...omitted)).toBeGreaterThan(0);
         } finally {
             tree.remove();
         }

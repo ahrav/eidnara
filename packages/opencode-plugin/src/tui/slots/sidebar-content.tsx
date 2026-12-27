@@ -510,15 +510,12 @@ const SidebarContent = (props: {
             {collapsed() && (
                 <box width="100%" flexDirection="column">
                     {compactionOff() ? (
-                        <>
-                            <StatRow
-                                theme={props.theme}
-                                label="Memories"
-                                value={values().memories}
-                                accent
-                            />
-                            {rootRows()}
-                        </>
+                        <StatRow
+                            theme={props.theme}
+                            label="Memories"
+                            value={values().memories}
+                            accent
+                        />
                     ) : (
                         <>
                             <box width="100%" flexDirection="row" justifyContent="space-between">
@@ -544,6 +541,7 @@ const SidebarContent = (props: {
                             </box>
                         </>
                     )}
+                    {compactionOff() && rootRows()}
                 </box>
             )}
 

@@ -214,6 +214,8 @@ export interface KernelMemorySnapshot {
     knownAsOf: number | null;
     /** Mirrors the read's `truncated` flag: the daemon dropped rows to fit its per-read bounds, so `rows` is a capped prefix and counts derived from it are lower bounds. */
     truncated?: boolean;
+    projectRoot?: string;
+    blockRootUnknown?: boolean;
 }
 
 /** Resolves the client bound to one session and filesystem project root. */

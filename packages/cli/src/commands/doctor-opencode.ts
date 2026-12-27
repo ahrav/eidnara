@@ -604,8 +604,7 @@ export async function runDoctor(
     }
 
     const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
-    const allowsHome = loaded?.config.allow_home_project;
-    for (const line of doctorProjectLines(cwd, allowsHome)) log.info(line);
+    for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);
     const compactionEnabled = authority.kind === "eidnara";
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
     log.info(

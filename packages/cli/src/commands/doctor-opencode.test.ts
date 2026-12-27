@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     chmodSync,
@@ -602,11 +602,17 @@ describe("doctor OpenCode conflict repair", () => {
         const named = async (cwd: string) => {
             infos.length = 0;
             await runDoctor({ cwd });
+            expect(infos.some((message) => message.startsWith("Fold authority: "))).toBe(true);
             const at = infos.findIndex((message) => message.startsWith("Project: "));
             return at < 0 ? [] : infos.slice(at, at + 2);
         };
         const line = (project: string) =>
             `Project: ${project}. Memory is kept under this path; another worktree or clone has its own.`;
+        const git = mock((): never => {
+            throw new Error("the doctor asked git for a project's identity");
+        });
+        const hooks = { execFileSync: git as unknown as typeof execFileSync };
+        __setProjectIdentityTestHooks(hooks);
         try {
             const [project, next] = await named(tree.first);
             expect(project).toBe(line(tree.first));
@@ -618,11 +624,12 @@ describe("doctor OpenCode conflict repair", () => {
             expect(await named(tree.linked)).toEqual([line(tree.linked), OWN_PROJECT_SENTENCE]);
             // A session in the home directory has no project until the user's file allows one.
             const home = String(process.env.HOME);
-            __setProjectIdentityTestHooks({ homeDirectory: () => home });
+            __setProjectIdentityTestHooks({ ...hooks, homeDirectory: () => home });
             expect(await named(home)).toEqual([]);
             const file = join(home, ".config", "eidnara", "eidnara.jsonc");
             writeJsonc(file, { allow_home_project: true });
             expect((await named(home))[0]).toBe(line(realpathSync(home)));
+            expect(git).not.toHaveBeenCalled();
         } finally {
             __resetProjectIdentityForTests();
             infoSpy.mockRestore();
@@ -1407,6 +1414,10 @@ describe("doctor OpenCode without any home directory", () => {
             });
         });
         const { errors, successes, restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
         // The lookup of a session's project binds `homedir` by its name, past the spy.
         __setProjectIdentityTestHooks({ homeDirectory: () => os.homedir() });
 
@@ -1427,7 +1438,10 @@ describe("doctor OpenCode without any home directory", () => {
                     message.startsWith("Eidnara project eidnara.jsonc parse failed"),
                 ),
             ).toBe(true);
+            expect(infos.some((message) => message.startsWith("Fold authority: "))).toBe(true);
+            expect(infos.filter((message) => message.startsWith("Project: "))).toEqual([]);
         } finally {
+            infoSpy.mockRestore();
             restore();
             __resetProjectIdentityForTests();
             homedirSpy.mockRestore();

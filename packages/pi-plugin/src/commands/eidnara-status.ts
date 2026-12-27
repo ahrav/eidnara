@@ -53,6 +53,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 isNamedDaemon: deps.isNamedDaemon,
                 ...deps.resolveProjectSettings(ctx),
             };
+            const root = resolveProjectRootDirectory(ctx.cwd);
 
             const readDaemonStatus = async (looks: boolean) =>
                 (await callDaemonSession(deps, ctx, "session.status", {
@@ -135,10 +136,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                if (dialogDeps.projectIdentity) {
-                    const root = resolveProjectRootDirectory(ctx.cwd);
-                    lines.push("", ...statusProjectLines(root));
-                }
+                if (dialogDeps.projectIdentity) lines.push("", ...statusProjectLines(root, root));
                 const memory = [
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
                     memoryStatusText(daemonStatus, dialogDeps.memoryNotice),

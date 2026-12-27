@@ -560,7 +560,7 @@ const SidebarContent = props => {
         _$setProp(_el$46, "flexDirection", "column");
         _$insert(_el$46, (() => {
           var _c$1 = _$memo(() => !!compactionOff());
-          return () => _c$1() ? [_$createComponent(StatRow, {
+          return () => _c$1() ? _$createComponent(StatRow, {
             get theme() {
               return props.theme;
             },
@@ -569,7 +569,7 @@ const SidebarContent = props => {
               return values().memories;
             },
             accent: true
-          }), _$memo(rootRows)] : [(() => {
+          }) : [(() => {
             var _el$47 = _$createElement("box"),
               _el$48 = _$createElement("text"),
               _el$50 = _$createElement("text");
@@ -636,7 +636,11 @@ const SidebarContent = props => {
             });
             return _el$55;
           })()];
-        })());
+        })(), null);
+        _$insert(_el$46, (() => {
+          var _c$10 = _$memo(() => !!compactionOff());
+          return () => _c$10() && rootRows();
+        })(), null);
         return _el$46;
       })();
     })(), null);

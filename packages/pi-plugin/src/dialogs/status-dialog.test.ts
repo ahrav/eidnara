@@ -717,6 +717,40 @@ describe("Pi status dialog", () => {
             expect(linked[root + 1]).toBe(OWN_PROJECT_SENTENCE);
         });
 
+        it("wraps the sentence on a project of its own at the width of the overlay, and cuts none of it", async () => {
+            const rows = await rowsAt(tree.linked, 78);
+            const root = rows.findIndex((row) => row.startsWith("Memory of "));
+            const next = rows.findIndex((row) => row.startsWith("HistorySummarizer: "));
+            expect(next - root).toBeGreaterThan(2);
+            expect(rows.slice(root + 1, next).join(" ")).toBe(OWN_PROJECT_SENTENCE);
+        });
+
+        it("names the root of the read when the session's directory becomes a checkout during it", async () => {
+            const { ctx, rows, refresh, reset, dispose } = renderingContext("ses-moves", 200, true);
+            const { kernelClient } = fakeKernelResolver();
+            const reads: string[] = [];
+            const moving = deps((scope) => {
+                reads.push(scope.projectRoot);
+                mkdirSync(join(tree.below, ".git"), { recursive: true });
+                return kernelClient(scope);
+            });
+            const named = () =>
+                rows()
+                    .map((row) => row.replace(/^│ |\s*│$/g, ""))
+                    .filter((row) => row.startsWith("Memory of "));
+            const at = { ...ctx, cwd: tree.below } as never;
+            await showStatusDialog(fakePi, at, { ...moving, projectIdentity: "git:one" });
+            try {
+                expect(named()).toEqual([`Memory of ${tree.first}`]);
+                reset();
+                await refresh();
+                expect(named()).toEqual([`Memory of ${tree.below}`]);
+                expect(reads).toEqual([tree.first, tree.below]);
+            } finally {
+                dispose();
+            }
+        });
+
         it("a long path keeps its end", async () => {
             for (const name of ["a-long-name-of-a-directory", "長い名前のディレクトリ"]) {
                 const root = join(tree.base, name.repeat(3), "repo");

@@ -52,7 +52,7 @@ export interface SidebarSnapshot {
     memoryState: string | null;
     /** The end of the root that the read behind `memoryCount` goes by, as a row shows it; absent where memory is off. */
     memoryRoot?: string;
-    /** The same of the root that the session's block goes by, where it is another one. */
+    /** When `memoryRoots` returns a checkout and the block root is known, `blockRoot` shows the session path suffix and `memoryRoot` shows the checkout path suffix. */
     blockRoot?: string;
     pendingOpsCount: number;
     /** Every answer of the server says it. It is absent where the terminal shows an earlier answer in place of a failed read. */
