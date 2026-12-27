@@ -343,7 +343,9 @@ To update Eidnara, Pi or OpenCode, with either harness:
 Where the user configuration sets `host.connection_file`, `eidnara daemon stop` does not go by that file, and opening
 the harness starts no daemon: have the daemon that the file names stopped before the install, and the new one started
 before you open the harness, where it was started. A Pi session opened before that runs without the `<project-memory>`
-block and without memory, and no notice says so; `/eidnara-status` and `/eidnara-memory-mark list` say it when asked.
+block and without memory. Where the file is not there, as behind a stop, a Pi with an interface says so once; where an
+earlier one still stands, as behind a daemon that was killed, no notice comes. `/eidnara-status` and
+`/eidnara-memory-mark list` say it when asked.
 For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
 old release runs.
 
@@ -695,7 +697,7 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
 - **Data root.** `XDG_DATA_HOME` names it as an absolute path of at most 84 bytes. Give the build a root of its own and
   never one whose plugins run the product: memory there is reached through the installed product's own
   `eidnara-host gateway`. If a pinned daemon is running on the product's root, the product's `eidnara daemon status`
-  reports `running (incompatible_daemon)`, or `wedged (native_probe_unavailable)` where the installed product has not
+  reports `running (incompatible_daemon)`, or `unknown (native_probe_unavailable)` where the installed product has not
   started under that root yet, a Pi session can run without Eidnara, and `eidnara daemon stop` can stop that
   pinned daemon. You or root must own the root and every directory above it, and none of them may be writable by
   group or others unless it is sticky. A symbolic link at the root or on the way to it is followed only under the rule
