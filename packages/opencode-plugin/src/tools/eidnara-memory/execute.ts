@@ -806,6 +806,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         );
     }
     const targets = uniqueIds(args.objectIds);
+    refuseNamedFiles(targets);
     const supplied = (args.objectIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0);
     const seen = new Set<string>();
     const duplicates = new Set<string>();
@@ -831,7 +832,6 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             "merge requires content (with category) or antiMemory for the survivor; the targets' payloads are not combined automatically",
         );
     }
-    refuseNamedFiles(targets);
     // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote.
     const read = await readMemoryRowsChunked(
         client,

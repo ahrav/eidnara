@@ -693,12 +693,12 @@ describe("eidnara_memory on a named file's id", () => {
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "ARCHITECTURE", summary: "A." });
         const tool = harness(kernel);
         for (const [n, call] of [
-            { action: "archive", objectId: "nfu_1" },
-            { action: "archive", objectId: " dnf_1 " },
+            { action: "archive", objectId: `nfu_${"0123456789abcdef".repeat(2)}` },
+            { action: "archive", objectId: ` dnf_${"0123456789abcdef".repeat(2)} ` },
             { action: "revise", objectId: "nfu_1", content: "B." },
             { action: "revise", objectId: "dnf_1", content: "B." },
             { action: "merge", objectIds: ["mem_a", "nfu_1"], content: "AB." },
-            { action: "merge", objectIds: ["dnf_1", "mem_a"], content: "AB." },
+            { action: "merge", objectIds: ["dnf_1", "mem_a"] },
         ].entries()) {
             expect(await tool.execute(call, `call-named-${n}`)).toBe(
                 "Error: An id that begins with nfu_ or dnf_ is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
