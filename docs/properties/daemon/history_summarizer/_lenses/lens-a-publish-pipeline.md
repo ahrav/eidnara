@@ -1,5 +1,7 @@
 # Part 4a lens A: the publish pipeline, its state machine, and irreversibility
 
+<!-- line anchors: pinned -->
+
 Attention focus: what the history_summarizer pipeline writes, in what order, under what
 compare-and-swap, and what can be lost or double-applied. Content validation is
 a sibling lens's territory; this pass treats `validate_history_summarizer_output` as an
@@ -177,7 +179,9 @@ transaction commits, the store drains the queued side channels best effort
 - Optimistic snapshot fences exist for two of the three publish routes.
   `WrapupSnapshotPublicationFence` (`lib.rs:3288-3322`) and
   `ReattachSnapshotPublicationFence` (`lib.rs:3324-3359`) hold the transform
-  snapshot mutex across the check and the store write. The ordinary pressure
+  snapshot mutex across the check and the store write. The second is gone since: a
+  run that was taken up passes `None` too, so that a later pass does not have its
+  summary refused. The ordinary pressure
   firing deliberately passes `publication_fence: None` (`lib.rs:5165-5183`,
   reasoning in the comment at `:5178-5181`), and so does
   `prepare_wrapup_fire`'s task before `handle_session_wrapup_value` attaches one

@@ -1312,12 +1312,23 @@ repository, on the evaluation host.
 - Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." So the
   window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
   picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
-  fold moves the next window on, until one reaches the newest message. The window of a subagent's session goes to its
+  fold moves the next window on, until one reaches the newest message. The message that a summary ends on does not count
+  towards the cap, and one that reaches the cap alone is summarized alone. Where that one is longer than what a run of
+  the summarizer is given, it stays in the request until the provider's count has reached 95 percent of the model's hard
+  limit, the measure of the note below. The window of a subagent's session goes to its
   newest message at once, since the daemon folds no such session. A request whose window ends early says so
   (`suffix_follows`, section 7.10.3 of `docs/host-wire-protocol.md`), and the daemon then takes neither the window's
   last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
-  gone, the daemon changes nothing and asks for the array to its end. A run of the summarizer that fails takes nothing
-  out of the request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
+  gone, the daemon changes nothing and asks for the array to its end. A summary tells of the messages as they were when
+  it was made. Where one of them is edited under its id before the summary is in use, the summary goes and
+  the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a
+  message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A
+  tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in
+  use an edit is not seen. It is in use from the first answer of the daemon that holds it, also where that answer was
+  lost on its way and no request had it. The newest answer of a turn is compared once with what an earlier pass had
+  taken as settled, and an edit behind that is not seen either. The plugin measures a window on from the size of the
+  last one, and anew where a message of that one was edited. A run of the summarizer that fails takes nothing out of the
+  request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
   There is one exception, which is older than this decision and stays. Where eight runs that begin at the same message
   have failed, with one chain of models and one budget configured, a later run calls no model and publishes a note:
   "Messages 5-9 were not summarized". It waits until the provider's count has reached 95 percent of the model's hard
@@ -1334,6 +1345,15 @@ repository, on the evaluation host.
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
   can summarize would end all folding of the session.
+- What an edit does to the summaries: a summary stands for its messages by their numbers, and an undo, a deleted
+  message or a compaction by the harness moves the messages under them. So a request that shows the messages which a
+  summary stands for is asked whether they are still those. Where the last of them is not under its number, or where
+  one that no run can have read is among them, that summary and each later one is removed in the same request, and the
+  model gets the messages themselves until a run has summarized them again. OpenCode's own summary request is not
+  asked, since OpenCode leaves its newest messages out of it: the plugin sends the daemon nothing for it, and OpenCode's
+  messages stay as OpenCode cut them. Before, the daemon left such a summary in use for one more request, and a repeat
+  of the request, a crash or a run under way could go on from it, so a message that came in was in no request and under
+  no summary.
 - Reason: with no summary to start from and more than 400 blocks, the plugins sent the newest 400 and published the
   answer over the whole conversation. The daemon numbered the first of them 1, so nothing before it was in a request or
   could ever come under a summary. On main at `0c6d8440d` a session of 500 messages lost the first 101 when Eidnara met
@@ -1350,7 +1370,12 @@ repository, on the evaluation host.
 - Known limits: a session that was cut before this change and holds a summary stays cut, since its first summary begins
   behind the gap. A session that no model answers for keeps every message and reaches the end of the model's window,
   where the provider refuses the request, and so does one whose text the provider rejects for another reason than its
-  length; before, the front of its window was left out and nothing said so. While the window ends early there is no
+  length; before, the front of its window was left out and nothing said so. A run reads no message in parts. Of one that
+  is longer than what a run is given it reads the beginning, and the summary stands for the whole message, so the model
+  never sees the rest again. A message that fills its window alone comes to that at 95 percent of the limit, and until
+  then nothing behind it is summarized either. One that fits, but that no model finished within its time in four runs,
+  is asked for no more until then, since each run is paid. A long one that others follow in its window comes to it with
+  the first run, as before. While the window ends early there is no
   search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
   itself leaves out, or of the oldest summaries, which the history budget still drops. Since #1739 the daemon keeps
   the summary of OpenCode's own compaction where it is the first or second message of the window. That of an older one
@@ -1363,22 +1388,27 @@ repository, on the evaluation host.
   an entry of another one. It says so once for each such loss, behind an applied pass that began at the newest summary's
   end, and names the prompt where the branches part. It does not mend it, since everything behind that prompt would go
   out as messages at once.
-- Evidence: owner-queue rows 388, 396 and 397, the tests "meets a long OpenCode session for the first time and tells
-  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
+- Evidence: owner-queue rows 388, 396, 397 and 419, the tests "meets a long OpenCode session for the first time and
+  tells every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
   `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` and
   `a_revert_removes_a_summary_that_was_published_behind_the_undone_segments` in
-  `crates/daemon/src/transform/window_admission.rs`, and
-  `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in `crates/daemon/tests/fold_faults.rs`.
+  `crates/daemon/src/transform/window_admission.rs`,
+  `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in `crates/daemon/tests/fold_faults.rs`, and
+  `a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request` in `crates/daemon/src/transform.rs`.
+  For what an edit of the array does, the table of `crates/daemon/src/transform/fold_cells.rs`, which holds each state of
+  the stored summaries against each kind of request.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 
 - State: in force from 2026-12-25, for OpenCode and Pi while Eidnara folds.
 - Choice: ahead of a request the plugin takes the provider's own count of the latest one that the same model has
-  answered to the end, and adds or takes off the text by which the two differ, at 3.5 bytes a token. Where that passes
-  the model's limit and no run of the summarizer is alive, it gives the count to the daemon as the usage and asks once
-  more. By that the daemon does what it does at 95 percent: it drops old tool output and begins a run. The run leaves
-  out the newest answer of a turn that is under way: the daemon keeps no identity of it, and refuses a summary that was
-  made of a message without one. While a run is alive the plugin waits for its end, and looks once a second by
+  answered to the end, also where later ones were stopped or refused, and adds or takes off the text by which the two
+  differ, at 3.5 bytes a token. It counts what would go out: where what Eidnara puts in is too large to be sent, that is
+  the harness's own array, and one that fits waits for nothing. Where the count passes the model's limit and no run of
+  the summarizer is alive, the plugin gives it to the daemon as the usage and asks once more. By that the daemon does
+  what it does at 95 percent: it drops old tool output and begins a run. The run leaves out the newest answer of a turn
+  that is under way: the daemon keeps no identity of it, and refuses a summary that was made of a message without one.
+  While a run is alive the plugin waits for its end, and looks once a second by
   `session.status`, which begins no pass. The pass that waits keeps its answer. Where the run has ended, one pass more
   is sent, and the request goes out with what that one brings. Where that is still over the limit and has moved the
   fold, the next run is asked for and waited for as well, since a run takes 8,000 to 50,000 tokens and a long branch
@@ -1399,23 +1429,33 @@ repository, on the evaluation host.
 - Reason: people install Eidnara when a session is full. The first summary takes a call of a model, and until it is
   there the next step can pass the limit. OpenCode's own compaction is off then, so the turn ended in the provider's
   error. The harness's own compaction at that point is one call of a model too, and the user waits for it.
-- Not taken: to ask by the pass itself while a run is alive. Each pass takes the place of the one before it, and a run
-  that the daemon has taken up from an earlier process then loses its summary. To leave the oldest messages out until
+- Not taken: to ask by the pass itself while a run is alive. Each pass reads the whole window and takes the place of
+  the one before it, and the run of a wrapup then loses its summary. To leave the oldest messages out until
   they are summarized, with a sentence about it. They hold the task and the user's first rules, and the agent would
   work on without them for that time. The plugin's estimate of the whole request as the measure: it reads a session
   well before its limit as past it. A wait where the provider has already taken more than the limit that Eidnara knows,
   since that limit is then not the one that counts.
+- One rule for each run: a summary is stored under the fences of the store, be its run one that a pass of this process
+  began or one that a later pass took up. The latter had a fence of its own, which refused it as soon as another pass
+  had begun, so a paid summary could be lost, and it held on one road of two. If the moment has to be closed one day,
+  it is closed at the commit of the pass and for both. A run lives in the daemon's process and ends with it. Behind a
+  restart the daemon begins it once more, a minute after it has seen that it is gone, and that call is paid again.
+  `packages/e2e-tests/tests/summary-behind-a-lost-answer.test.ts` holds both.
 - Cost: a user can wait up to 90 seconds, and by a wrong count for nothing. Sixteen calls, of two models and over
-  37,000 or 90,000 tokens, took 11 to 34 seconds each, on one day and with no queue ahead of them.
+  37,000 or 90,000 tokens, took 11 to 34 seconds each, on one day and with no queue ahead of them. A summary can be
+  stored while a pass is under way that has one of its messages edited. That pass takes the summary away ahead of its
+  first use, and what was taken from it stays: its facts, and the job that it gave the memory reviewer. A summary that
+  is stored a moment ahead of such a pass has the same effects.
 - Known limits: where the two requests cannot be compared and the session has no summary, nothing is counted, as where
   the harness has compacted it or another model gave the latest answer. The same holds behind a start where an edit had
   taken every summary away before, since the daemon names none then. By the text alone a request between 100 and some
   107 percent of the limit goes out, and one of code up to some 147. For a first request behind a start in a session
-  without a summary, what Eidnara puts in is not counted, since the request before it can have held the same. A run
-  that takes longer or fails leaves a request that the provider can refuse. Text of another density than 3.5 bytes a
-  token moves the count, by the difference alone. The wait ends where OpenCode reports the session idle, which it does at
-  once when a turn is stopped (seen with 1.19.6).
-- Evidence: owner-queue row 397 and the tests under "a request that would pass the model's limit" in
+  without a summary, what Eidnara puts in is not counted, since the request before it can have held the same. An
+  answered request that went out without the daemon's answer is taken like one from before a start. A run that takes
+  longer or fails leaves a request that the provider can refuse. Text of another density than 3.5 bytes a token moves
+  the count, by the difference alone. The wait ends where OpenCode reports the session idle, which it does at once when
+  a turn is stopped (seen with 1.19.6).
+- Evidence: owner-queue rows 397 and 429, and the tests under "a request that would pass the model's limit" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.
 
 ### D81. A rule that the extractor calls a repeat in other words is stored beside the one it names
@@ -1490,9 +1530,10 @@ repository, on the evaluation host.
   look for the boundary has the five seconds of a call and not the one second that it has otherwise, and each try asks
   for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
   tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
-  summarizer since. A second pass would take that run's summary away. So behind such a one, and behind a busy session,
-  each try asks by `session.status` first, and the pass is sent again only where the daemon says that no run is alive.
-  A session whose folds the daemon leaves to another binding does not wait.
+  summarizer since. The next try sends its pass all the same and does not wait for that run: its summary is stored by the
+  fences of the store, also behind a later pass. That of a wrapup is not, and every pass ends it, the lost one as well as
+  the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
+  same messages. A session whose folds the daemon leaves to another binding does not wait.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
   a session that has a summary, a notice says so, once in a session. The reasons are a daemon that is gone, a look that
   fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
@@ -1537,13 +1578,13 @@ repository, on the evaluation host.
   summary call of the harness is always declined, since the harness keeps what comes of it.
 - Where the harness's own messages are too long: Pi compacts by itself behind a declined pass, with the last summaries
   that could be read or with a model. OpenCode does not while Eidnara folds, and each prompt of the session would end in
-  the provider's error. So there the daemon's answer goes out as it is. The plugin chooses between the
-  three in the pass that has the answer: another one would take away the summary of a run that the daemon follows. That
-  is so where the measure of D84 says it, where the model has refused the latest request for its length, or where a
-  request over the limit made room (D79) and the answer that was counted had a fold. Without a fold what Eidnara puts
-  ahead can alone bring the count over the limit, so the harness's own messages are measured. It stays so until a
-  history can be read, the conversation has fewer messages than it had then, another model is asked, or a larger limit
-  is known. Then the whole is judged anew. What went out so is not sent again for a summary call.
+  the provider's error. So there the daemon's answer goes out as it is. The plugin chooses between the three in the pass
+  that has the answer, so that none is made twice. That is so where the measure of D84 says it, where the model has
+  refused the latest request for its length, or where a request over the limit made room (D79) and the answer that was
+  counted had a fold. Without a fold what Eidnara puts ahead can alone bring the count over the limit, so the harness's
+  own messages are measured. It stays so until a history can be read, the conversation has fewer messages than it had
+  then, another model is asked, or a larger limit is known. Then the whole is judged anew. What went out so is not sent
+  again for a summary call.
 - The notice comes with the first such request, again behind each start of OpenCode, since the session stays in that
   state, again where a later fold has taken more messages from the model, and again behind a request that had everything
   in it. In a terminal that shows the session it names the prompt from which on the model has the messages, and what

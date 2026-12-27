@@ -575,18 +575,17 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                 "after the boundary",
             ]);
 
-            // m30 precedes the rendered boundary, so the boundary leaves the branch: the first
-            // pass reconciles and still serves the new prompt, and the next folds from m30.
+            // m30 precedes the rendered boundary, so the boundary leaves the branch: the pass that
+            // sees it folds from m30.
             await harness.session.navigateTree("m30");
             await harness.session.prompt("before the boundary");
-            const reconciling = (harness.requests.at(-1)?.messages ?? []).map(textOf);
-            // The deferring pass keeps the rendered m0 until the next pass truncates and refolds.
-            expect(segmentRanges(reconciling[0] as string)).toEqual(allRanges);
-            expect(reconciling.slice(2).map(untagged)).toEqual(["before the boundary"]);
-            await harness.session.prompt("again");
             const refolded = (harness.requests.at(-1)?.messages ?? []).map(textOf);
             expect(segmentRanges(refolded[0] as string)).toEqual(allRanges.slice(0, 15));
-            expect(refolded.slice(2).map(untagged)).toEqual(["before the boundary", "ok", "again"]);
+            expect(refolded.slice(2).map(untagged)).toEqual(["before the boundary"]);
+            await harness.session.prompt("again");
+            const steady = (harness.requests.at(-1)?.messages ?? []).map(textOf);
+            expect(segmentRanges(steady[0] as string)).toEqual(allRanges.slice(0, 15));
+            expect(steady.slice(2).map(untagged)).toEqual(["before the boundary", "ok", "again"]);
         } finally {
             await run.close();
             await f.stack.stop();
