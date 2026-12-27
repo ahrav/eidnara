@@ -30,7 +30,7 @@ use crate::injection::{
 use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1, m1_ahead_of_notes,
-    m1_revision_signal_timed, note_block,
+    m1_revision_signal_timed, mark_undone_notes, note_block,
 };
 use crate::memory_render::{
     M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
@@ -5031,6 +5031,14 @@ fn apply_once(
         meta
     });
     let todo_meta = without_undone.as_ref().unwrap_or(&loaded.meta);
+    // Ahead of the render, which can hand such a note out. It costs no pass: the note stays without the word then.
+    if may_remove_folds
+        && !req.suffix_follows
+        && array.ends_in_a_new_prompt()
+        && let Err(error) = mark_undone_notes(store, ctx.note_project_path, &req.session_id, array)
+    {
+        reportln!("daemon: a note of a turn that was taken back does not say so: {error}");
+    }
     let todo_injection_pending = todo_active
         && !req.is_subagent
         && injection_pending_after_capture(
@@ -26743,6 +26751,149 @@ pub(crate) mod tests {
                 ..ModuleMeta::default()
             };
             assert_eq!(TodoOwner::of(&meta, view, None), owner, "{messages:?}");
+        }
+    }
+
+    /// The agent writes a note, and the message behind which it did so is gone or stands at the last pass. The note
+    /// says that its turn was taken back where an undo took that message, to whichever session it comes. An edit that
+    /// hides the message says nothing of an undo, also where the user undoes a later turn in the same moment. A note
+    /// that the agent has rewritten since is of the turn in which it did.
+    #[test]
+    fn a_note_says_that_the_user_took_its_turn_back() {
+        const WORD: &str = "The user has taken back the turn in which this note was written";
+        let array = |names: &str| -> Vec<IngressMessage> {
+            let message = |(ordinal, name): (u64, &str)| {
+                if name.starts_with('a') {
+                    assistant_form(name, ordinal, &[name])
+                } else {
+                    item(name, ordinal, name)
+                }
+            };
+            (1..).zip(names.split(' ')).map(message).collect()
+        };
+        for (case, at, since, view, says_it) in [
+            ("its turn", "p0 a0 p1", "p0 a0 p1 a1", "p0 a0 n", true),
+            ("no pass since", "p0 a0 p1", "p0 a0 p1", "p0 a0 n", true),
+            (
+                "one ahead of it too",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 n",
+                true,
+            ),
+            ("every turn", "p0", "p0 a0 p1", "n", true),
+            (
+                "a later turn",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 n",
+                false,
+            ),
+            (
+                "a later turn, and written behind an answer",
+                "p0 a0 p1 a1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 n",
+                false,
+            ),
+            (
+                "no undo",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "an edit of the newest",
+                "p0 a0 p1",
+                "p0 a0 p1",
+                "p0 a0 a1 p2",
+                false,
+            ),
+            (
+                "an edit",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "an edit, and an undo",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2 a2 p3",
+                "p0 a0 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "a compaction",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "c a1 p2 a2 n",
+                false,
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let ask = |names: &str| {
+                let request = with_usage(req("writes", "cfg0", array(names)), 10, 100);
+                run(&s, &request, &spine());
+            };
+            ask(at);
+            let newest = s.load("writes").unwrap().meta.newest_live_block_id;
+            let note = s
+                .insert_project_note(memory_store::NoteWriteInput {
+                    project_path: "git:proj",
+                    route_project_root: None,
+                    session_id: Some("writes"),
+                    content: "Go on with the parser.",
+                    surface_condition: Some("when the build is green"),
+                    anchor_block_id: newest.as_deref(),
+                    anchor_ordinal: None,
+                    compiled_provider: None,
+                    compiled_config: None,
+                    compiled_at: None,
+                    compile_status: None,
+                    now_ms: 1,
+                })
+                .unwrap();
+            ask(since);
+            ask(view);
+            let stored = || {
+                s.get_note_by_id("git:proj", "writes", note.id)
+                    .unwrap()
+                    .unwrap()
+            };
+            let read = crate::render_notes(Vec::new(), vec![stored()], 0, 1, 0, true);
+            assert_eq!(read.contains(WORD), says_it, "{case}: {read}");
+            assert_eq!(stored().status_version, note.status_version, "{case}");
+
+            s.with_fenced_conn_for_test(|conn| {
+                conn.execute("UPDATE notes SET status = 'ready' WHERE id = ?1", [note.id])
+            })
+            .unwrap();
+            let (shown, _) =
+                claim_and_render_notes(&s, "git:proj", "another", "f", "p", 2).unwrap();
+            assert!(shown.contains("Go on with the parser."), "{case}: {shown}");
+            assert_eq!(shown.contains(WORD), says_it, "{case}: {shown}");
+
+            let now = stored();
+            let content = Some("Go on with the lexer.");
+            s.update_note_cas(
+                "git:proj",
+                now.id,
+                &now.status,
+                now.status_version,
+                content,
+                None,
+                None,
+                3,
+            )
+            .unwrap();
+            let rewritten = stored();
+            assert_eq!(rewritten.content, "Go on with the lexer.", "{case}");
+            assert!(!rewritten.is_undone(), "{case}");
+            let kept = (!says_it).then_some(newest).flatten();
+            assert_eq!(rewritten.anchor_block_id, kept, "{case}");
         }
     }
 

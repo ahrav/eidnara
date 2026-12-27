@@ -2006,8 +2006,13 @@ repository.
 - What goes with a turn beside it: its summaries with what was read from them, a summary that is being written, and the
   marks, hints and nudges, which hang on its blocks. What stays: a statement that capture read out of it, as README
   says; files and failed commands, which are facts of the project; a reduction that its agent made of an older
-  output, since the cached beginning would break; and a note with a condition, which comes back when the condition
-  holds. The last two are told to nobody.
+  output, since the cached beginning would break, which is told to nobody; and a note of the agent's own.
+- A note stays and says that the user has taken its turn back, in whichever session it comes up, since who undoes a turn
+  often asks for the same again. It names the newest message that the daemon knew when it was written. Behind an undo, a
+  note whose message is gone and stood behind the last one that the undo left gets the word in the place of that
+  message. The order is that in which the passes stored the messages, so a message that a fold or an edit took earlier
+  gives it to none. It is not said where the user goes back to the middle of the turn and the prompt stands, nor of a
+  note that the undone turn only rewrote. A note that is rewritten behind the undo loses the word.
 - Why a statement stays: a rule that the user said in two sessions is stored once, and nothing says where else it was
   said. Taken back with the first message it would be gone without a word, while one that stays is seen in the list and
   can be marked. OpenCode 1.19.6 reports a removed message in two cases: where the user sends a prompt behind an undo,
@@ -2027,7 +2032,7 @@ repository.
   `a_to_do_list_is_owned_by_the_newest_call_that_wrote_it`,
   `a_to_do_list_that_no_pass_has_placed_stays_behind_an_undo_of_a_later_turn`,
   `a_to_do_list_stays_where_the_session_says_that_it_was_switched`,
-  `a_to_do_pair_behind_the_summaries_goes_with_its_own_turn_alone` and
+  `a_to_do_pair_behind_the_summaries_goes_with_its_own_turn_alone`, `a_note_says_that_the_user_took_its_turn_back` and
   `a_to_do_list_stays_behind_the_fold_of_its_call` in `crates/daemon/src/transform.rs`, and
   `a_to_do_list_stays_behind_a_compaction_of_pi_s_own` in `crates/daemon/src/pi_native_serving_tests.rs`.
 

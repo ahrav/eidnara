@@ -19446,6 +19446,15 @@ fn format_tag_numbers(numbers: &[u64]) -> String {
         .join(", ")
 }
 
+/// Says of a note that the user has taken back the turn it was written in. The agent reads its own plan there.
+fn append_undone_line(out: &mut String, note: &StoredNote) {
+    if note.is_undone() {
+        out.push_str(
+            "\n  The user has taken back the turn in which this note was written, so it may not hold any more.",
+        );
+    }
+}
+
 /// Appends what a note waits for and, for a ready one, why it is ready. Each text is masked by itself, so that an
 /// update which sends the shown condition back is told from an edit.
 fn append_note_condition_lines(out: &mut String, note: &StoredNote, show_reason: bool) {
@@ -19486,6 +19495,7 @@ fn render_notes(
             .map(|ordinal| format!(" ↳ @msg {ordinal}"))
             .unwrap_or_default();
         let mut line = format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor);
+        append_undone_line(&mut line, note);
         if note.type_name == "smart" {
             append_note_condition_lines(&mut line, note, note.status == "ready");
         }
