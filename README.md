@@ -508,17 +508,17 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
   ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. The line of an answer holds
   at least `event`, which reads `answered`, `request_id` where the request's line yielded one, `outcome`, `duration_us`
-  and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the coverage word of the source
-  `memory` for a Find (`denied` where the Find does not name `memory`), and the refusal word or the outcome word for a
-  Read. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
-  answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds
-  `event` alone: `input_ended` with status 0, `daemon_lost` with status 1. The gateway waits for no reader while
-  it serves, so read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a
-  `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms for a reader of the lines that
-  still wait, and one built from this checkout's source waits up to 2 s; what is left then is lost. Under a data root
-  that is no absolute path, or that the check at its start finds refused, one plain line ahead of them says so. The
-  reference client leaves the line of each answer the gateway gave it on its own standard error. On the line of a
-  request that the gateway refused with
+  and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the least coverage word among
+  the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where it searched none), and the
+  refusal word or the outcome word for a Read. The two times are in microseconds: `duration_us` from the gateway's
+  take-up of the line to the end of the answer's write, `wait_us` from the gateway's read of the line's last byte to
+  that take-up. The line of the end holds `event` alone: `input_ended` with status 0, `daemon_lost` with status 1. The
+  gateway waits for no reader while it serves, so read the log while the gateway runs: a line that finds 1,024 waiting
+  is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms
+  for a reader of the lines that still wait, and one built from this checkout's source waits up to 2 s; what is left
+  then is lost. Under a data root that is no absolute path, or that the check at its start finds refused, one plain line
+  ahead of them says so. The reference client leaves the line of each answer the gateway gave it on its own standard
+  error. On the line of a request that the gateway refused with
   `malformed_request`, `fault` names the rule that the request broke and, where there is one, the member: correct the
   request there; no start helps. On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step
   that failed. It is no proof of the daemon's state; the usual case behind each word is:
@@ -864,13 +864,15 @@ store (one of another baseline, or a foreign or corrupt one), or that store coul
 `kernel.sqlite` that the daemon may not read, or one that stays locked); context management keeps running. The first
 request that goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported` in the first
 case and `kernel_unavailable: store_unavailable` in the second: in the OpenCode TUI at once, one for each reason and
-plugin instance, and in Pi with a UI at the end of the turn, one for each reason per load of the plugin. The plugin log
-has it too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice.
+plugin instance, and in Pi with a UI at the end of the turn, one for each reason per load of the plugin. In the second
+case, where the store did not open, that is once the daemon has stopped trying the open, which can be a minute or more
+behind its first try. The plugin log has it too, and a headless run has it there alone; with
+`memory.auto_inject.enabled` off there is no notice.
 `eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
 `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
 full, has the cause in its `kernel store open failed` line, unless the daemon lost that line. For `store_unavailable`,
-repair that cause and run `eidnara daemon restart`, since the daemon does not try the open again by itself. A single
-failed read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
+repair that cause and run `eidnara daemon restart`, since the daemon has then stopped trying the open. A single failed
+read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
 `store_unsupported`, where that line ends with "the store then starts empty", the Kernel reset in section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) has the steps for it. The statements that
 were saved are out of use then.

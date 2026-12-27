@@ -486,12 +486,13 @@ fn seeded_and_stopped() -> Host {
 }
 
 /// What `search status` and a Find say once the store's state reads `word` or `wait` has passed, and what they say
-/// three seconds after the fault is lifted.
-fn store_and_find(mut host: Host, mut trace: Trace, word: &str, wait: Duration) -> Arm {
+/// three seconds after the fault is lifted, or later where the state takes longer to read `then`.
+fn store_and_find(mut host: Host, mut trace: Trace, word: &str, wait: Duration, then: &str) -> Arm {
     let mut answered = vec![host.search_status_within(word, wait), host.found("alpha")];
     trace.lift();
     std::thread::sleep(Duration::from_secs(3));
-    answered.extend([host.search_status(), host.found("alpha")]);
+    let settled = host.search_status_within(then, Duration::from_secs(20));
+    answered.extend([settled, host.found("alpha")]);
     host.stop();
     let lines = trace.lines();
     Arm { answered, lines }
@@ -501,7 +502,8 @@ fn store_and_find(mut host: Host, mut trace: Trace, word: &str, wait: Duration) 
 const HELD: [&str; 1] = ["daemon: kernel store lease held; "];
 
 /// A start while the test holds the kernel store's lease, as a daemon that has not yet ended does. The lease is
-/// released once the log has met the daemon's line of it.
+/// released once the log has met the daemon's line of it. The daemon then tells once of the store that opened behind
+/// its wait, which the trace of the log's writes holds.
 fn start_behind_a_held_lease(refuse_log: bool) -> Arm {
     let mut host = seeded_and_stopped();
     let lease = std::fs::File::open(host.kernel_lease()).expect("the lease file");
@@ -511,7 +513,15 @@ fn start_behind_a_held_lease(refuse_log: bool) -> Arm {
     trace.meets(&HELD);
     assert_eq!(host.search_status(), "unavailable/store_starting");
     drop(lease);
-    store_and_find(host, trace, "open", Duration::from_secs(20))
+    trace.meets(&["daemon: kernel store opened after "]);
+    let arm = store_and_find(host, trace, "open", Duration::from_secs(20), "open");
+    let opened = |line: &&String| writes(line, "daemon: kernel store opened after ");
+    assert_eq!(
+        arm.lines.iter().filter(opened).count(),
+        1,
+        "one line of the store that opened behind its wait on a lease"
+    );
+    arm
 }
 
 /// A daemon that waits on a lease of the store that another process holds opens the store once the lease is free, and
@@ -525,8 +535,8 @@ fn a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_tak
     );
 }
 
-/// The line of a daemon whose kernel store did not open.
-const FAILED: [&str; 1] = ["daemon: kernel store open failed after "];
+/// The line of a daemon that tries its kernel store's open again.
+const ATTEMPTED: [&str; 1] = ["daemon: kernel store open attempt failed: "];
 
 /// A start whose kernel store refuses every write, as on a full volume, with the log taking its writes or refusing
 /// them too. A log that takes them is outside the trace, whose fault holds for each of its files.
@@ -540,39 +550,104 @@ fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
     }
     let trace = Trace::start(&mut host, &paths, true);
     if refuse_log {
-        trace.meets(&FAILED);
+        trace.meets(&ATTEMPTED);
     } else {
         // The daemon hands the line to a thread that writes it, so the log is read until the line stands in it.
-        let named = format!(": {:?}", host.kernel().join("kernel.sqlite"));
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let log = std::fs::read_to_string(host.log()).expect("the log");
-            if (log.lines().filter_map(text_of))
-                .any(|text| text.starts_with(FAILED[0]) && text.ends_with(&named))
-            {
+            if (log.lines().filter_map(text_of)).any(|text| text.starts_with(ATTEMPTED[0])) {
                 break;
             }
             assert!(
                 Instant::now() < deadline,
-                "no line of a failed open ends in {named}: {log}"
+                "no line of an open that is tried again: {log}"
             );
             std::thread::sleep(Duration::from_millis(250));
         }
     }
-    let settled = "unavailable/store_unavailable";
-    store_and_find(host, trace, settled, Duration::from_secs(15))
+    // The first attempt has ended behind its line, so a further refused write of the store's files is a later one's.
+    let refused = || {
+        let of_the_store =
+            |line: &&String| line.ends_with("(INJECTED)") && !line.starts_with("write(2, ");
+        trace.lines().iter().filter(of_the_store).count()
+    };
+    let first = refused();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while refused() == first {
+        assert!(
+            Instant::now() < deadline,
+            "no later attempt met the refused writes"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let tried = "unavailable/store_starting";
+    let arm = store_and_find(host, trace, tried, Duration::from_secs(15), "open");
+    if refuse_log {
+        let told = arm.lines.iter().filter(|line| writes(line, ATTEMPTED[0]));
+        assert_eq!(
+            told.count(),
+            1,
+            "the line stands for the first attempt alone"
+        );
+    }
+    arm
 }
 
-/// A daemon whose store did not open when it started reads `store_unavailable` until it is started again, and never
+/// A daemon whose store refuses writes when it starts tries the open again, reads `store_starting` meanwhile, and
+/// serves the Find once the volume has space. Its log tells of the first attempt alone.
+#[test]
+fn a_store_that_refuses_writes_for_a_while_opens_once_they_land_whether_or_not_the_log_takes_the_line()
+ {
+    hold(
+        start_on_a_kernel_store_that_refuses_writes,
+        &[
+            "unavailable/store_starting",
+            "unavailable, 0 results",
+            "open",
+            "complete, 1 results",
+        ],
+        &ATTEMPTED,
+    );
+}
+
+/// The line of a daemon whose kernel store did not open.
+const FAILED: [&str; 1] = ["daemon: kernel store open failed after "];
+
+/// A start whose kernel store's file is no database, which ends the open at its first attempt. The store's own bytes
+/// stand in the file again behind that, so an open that went on trying would open it.
+fn start_on_a_kernel_store_that_is_no_database(refuse_log: bool) -> Arm {
+    let mut host = seeded_and_stopped();
+    let store = host.kernel().join("kernel.sqlite");
+    let bytes = std::fs::read(&store).expect("the store's bytes");
+    std::fs::write(&store, [0x5a; 8192]).expect("the store's file");
+    let log = host.log();
+    let trace = Trace::start(&mut host, &[log], refuse_log);
+    trace.meets(&FAILED);
+    if !refuse_log {
+        let log = std::fs::read_to_string(host.log()).expect("the log");
+        let named = format!(": {store:?}");
+        assert!(
+            (log.lines().filter_map(text_of))
+                .any(|text| text.starts_with(FAILED[0]) && text.contains(&named)),
+            "no line of a failed open names {store:?}: {log}"
+        );
+    }
+    std::fs::write(&store, bytes).expect("the store's bytes");
+    let settled = "unavailable/store_unsupported";
+    store_and_find(host, trace, settled, Duration::from_secs(15), settled)
+}
+
+/// A daemon whose store did not open when it started reads `unavailable` until it is started again, and never
 /// `store_starting`, the word of a store that is still opening.
 #[test]
 fn a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_line() {
     hold(
-        start_on_a_kernel_store_that_refuses_writes,
+        start_on_a_kernel_store_that_is_no_database,
         &[
-            "unavailable/store_unavailable",
+            "unavailable/store_unsupported",
             "unavailable, 0 results",
-            "unavailable/store_unavailable",
+            "unavailable/store_unsupported",
             "unavailable, 0 results",
         ],
         &FAILED,
