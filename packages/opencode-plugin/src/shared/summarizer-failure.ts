@@ -146,9 +146,9 @@ const WORDS: Readonly<Record<string, Words>> = {
     harness_unavailable: {
         short: (model) => `the daemon could not call ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}. It can lack a verified copy of ${host}.`,
+            `The daemon could not call ${model}. It can lack a verified copy of ${host}, or a slow disk kept it from verifying one in time.`,
         step: (host) =>
-            `Install the release of ${host} that Eidnara's README names, and open ${host} again`,
+            `${TRIES_AGAIN}. If this stays, install the release of ${host} that Eidnara's README names, and open ${host} again`,
         otherModel: false,
     },
     too_long: {

@@ -128,7 +128,8 @@ describe("summarizerNotice", () => {
         const harness = text("Pi", ["openai/gpt-6", "harness_unavailable"]);
         // A session of the release brings a daemon that runs its copy.
         expect(harness).toEndWith(
-            "It can lack a verified copy of Pi. Install the release of Pi that Eidnara's README names, and open Pi again.",
+            "It can lack a verified copy of Pi, or a slow disk kept it from verifying one in time. Eidnara tries again by " +
+                "itself. If this stays, install the release of Pi that Eidnara's README names, and open Pi again.",
         );
         expect(harness).not.toContain("Or choose another model");
         expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
