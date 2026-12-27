@@ -107,7 +107,8 @@ What else OpenCode fetches when it starts is its own.
 ## Doctor
 
 `doctor` reports the harness installation, the plugin entry, the user and
-project configuration, configuration conflicts, the log file, history_summarizer
+project configuration, the project that the working directory's memory is kept
+under, configuration conflicts, the log file, history_summarizer
 dumps, whether the messages of your sessions can give pasted blocks for search
 (`memory.pasted_text.enabled`) and what keeps them from it, both by the files
 that doctor reads and not by what a running daemon has read, and one line on
@@ -128,7 +129,8 @@ makes doctor exit 1, and a harness configured with `host.connection_file`
 reports the check as not run. A configuration that does not load is a failure
 of its own; doctor then sees no `host.connection_file` in it and checks the
 managed daemon. One `doctor` run observes the daemon once for every harness.
-It writes nothing.
+It writes nothing. For Pi the project is the root of the checkout, for OpenCode
+the directory itself. No project is named where a session has none.
 `doctor --force` repairs configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
