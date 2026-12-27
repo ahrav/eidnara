@@ -63,6 +63,7 @@ import type {
     HostStatusSnapshot,
     ManagedCallOptions,
     ManagedRouteKind,
+    ProviderAddresses,
     PublicationDiagnostics,
     RequestOptions,
     RouteTarget,
@@ -168,6 +169,11 @@ interface WaitingGoodbye {
     /** Settles when the Goodbye is in the ring, when the ring refused it, or when the connection has ended. */
     readonly over: Promise<void>;
     readonly end: () => void;
+}
+
+/** What a `route.open` shows: the caller's identity, and what `routeOpen` was given of the harness's addresses. */
+interface ShownIdentity extends BindIdentity {
+    provider_addresses?: ProviderAddresses;
 }
 
 interface CachedManagedRoute {
@@ -540,6 +546,8 @@ export class HostClient {
             awsSource?: AwsSourceSelection;
             /** The providers that the harness calls elsewhere, or may; see `MOVED_CLAIM`. */
             moved?: readonly string[];
+            /** Where the harness calls each provider that the caller states one for. An entry outside the form of `provider-address-form.ts` is not sent. */
+            addresses?: ProviderAddresses;
             /** `null` omits the ambient `EIDNARA_MODULE_ID` / `EIDNARA_LAUNCH_NONCE` pair for this bind only; absent, the pair is read from the process environment. */
             consumerIdentity?: null;
         } = {},
@@ -548,16 +556,17 @@ export class HostClient {
         const sendBy = options.sendBy?.stage(this.routeOpenDeadlineMs);
         const deadline = Deadline.start(this.routeOpenDeadlineMs, this.clock);
         const active = await this.ensureConnection(sendBy ?? deadline, options.expectedDaemonId);
+        const shown = this.identityForConnection(
+            active,
+            identity,
+            options.credentialSource,
+            options.awsSource,
+            options.moved,
+        );
         return this.controlRouteOpen(
             active,
             target,
-            this.identityForConnection(
-                active,
-                identity,
-                options.credentialSource,
-                options.awsSource,
-                options.moved,
-            ),
+            { ...shown, provider_addresses: options.addresses ?? {} },
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
             sendBy,
@@ -1211,7 +1220,7 @@ export class HostClient {
     private controlRouteOpen(
         active: ActiveConnection,
         target: RouteTarget,
-        identity: BindIdentity,
+        identity: ShownIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
         sendBy?: Deadline,
@@ -1233,7 +1242,7 @@ export class HostClient {
     private async runRouteOpen(
         active: ActiveConnection,
         target: RouteTarget,
-        identity: BindIdentity,
+        identity: ShownIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
         sendBy: Deadline | undefined,
@@ -1628,7 +1637,7 @@ function encodeBody(body: unknown): DirectFrameBody {
 /* */
 function routeOpenBody(
     target: RouteTarget,
-    identity: BindIdentity,
+    identity: ShownIdentity,
     consumerIdentity: ConsumerIdentity | undefined,
 ): string {
     // A caller states nothing of an address outside the form, and the host would refuse the whole route for one.
@@ -1926,9 +1935,9 @@ function toManagedCallError(error: unknown): HostCallError {
     );
 }
 
-function byProviderKey(entries: Readonly<Record<string, string>> = {}): string {
+function credentialFingerprintKey(identity: BindIdentity): string {
     return JSON.stringify(
-        Object.entries(entries)
+        Object.entries(identity.credential_fingerprints ?? {})
             // Sort with UTF-16 code-unit comparison so the key does not depend on runtime collation.
             .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
     );
@@ -1936,11 +1945,7 @@ function byProviderKey(entries: Readonly<Record<string, string>> = {}): string {
 
 /** A route bound with no identity never matches, so the caller reopens it. */
 function sameCredentialFingerprints(current: BindIdentity, bound: BindIdentity | null): boolean {
-    return (
-        bound !== null &&
-        byProviderKey(current.credential_fingerprints) ===
-            byProviderKey(bound.credential_fingerprints)
-    );
+    return bound !== null && credentialFingerprintKey(current) === credentialFingerprintKey(bound);
 }
 
 /**
@@ -1957,8 +1962,7 @@ function routeCacheKey(
         identity.project_root,
         identity.harness,
         identity.session,
-        byProviderKey(identity.credential_fingerprints),
-        byProviderKey(identity.provider_addresses),
+        credentialFingerprintKey(identity),
         consumerIdentity ? [consumerIdentity.module_id, consumerIdentity.launch_nonce] : null,
     ]);
 }

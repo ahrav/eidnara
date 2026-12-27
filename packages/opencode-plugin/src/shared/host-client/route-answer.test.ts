@@ -36,9 +36,14 @@ test("the words for a route's addresses are read beside those for its credential
         mistral: "differs",
     };
     const addressDifferences = { anthropic: "absent_on_route", openai: "differs" } as const;
-    const answer = readRouteAnswer({ address_differences });
-    expect(answer).toEqual({ addressDifferences });
-    expect(new RouteHandle(7, 1, answer).addressDifferences).toEqual(addressDifferences);
+    const credential_differences = { google: "differs", openai: "absent_on_host" };
+    const answer = readRouteAnswer({ address_differences, credential_differences });
+    expect(answer).toEqual({
+        addressDifferences,
+        credentialDifferences: { google: "differs", openai: "absent_on_host" },
+        keyless: ["anthropic", "amazon-bedrock"],
+    });
+    expect(new RouteHandle(7, 1, answer)).toMatchObject(answer);
     expect(readRouteAnswer({ address_differences: {} })).toEqual({ addressDifferences: {} });
     // A host that compared nothing has not agreed.
     for (const nothing of [undefined, null, "differs"])

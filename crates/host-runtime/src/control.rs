@@ -1371,25 +1371,34 @@ mod tests {
         let taken = stated(every.clone()).expect("one entry for each provider");
         assert_eq!(serde_json::json!(taken), every);
 
-        for refused in [
-            serde_json::json!("hunter-two"),
-            serde_json::json!(["hunter-two"]),
-            serde_json::json!(false),
-            serde_json::json!({"hunter-two": "not_moved"}),
-            serde_json::json!({"anthropic": "not_moved", "openai-codex": "not_moved"}),
-            serde_json::json!({"anthropic": null}),
-            serde_json::json!({"anthropic": {"url": "https://gw.corp/hunter-two"}}),
-            serde_json::json!({"anthropic": "https://gw.corp?key=hunter-two"}),
-            serde_json::json!({"amazon-bedrock": "https://gw.corp/hunter-two"}),
+        let no_object = "provider_addresses must be an object";
+        let no_entry = "provider address is outside its form";
+        for (refused, expected) in [
+            (serde_json::json!("hunter-two"), no_object),
+            (serde_json::json!(["hunter-two"]), no_object),
+            (serde_json::json!(false), no_object),
+            (serde_json::json!({"hunter-two": "not_moved"}), no_entry),
+            (
+                serde_json::json!({"anthropic": "not_moved", "openai-codex": "not_moved"}),
+                no_entry,
+            ),
+            (serde_json::json!({"anthropic": null}), no_entry),
+            (
+                serde_json::json!({"anthropic": {"url": "https://gw.corp/hunter-two"}}),
+                no_entry,
+            ),
+            (
+                serde_json::json!({"anthropic": "https://gw.corp?key=hunter-two"}),
+                no_entry,
+            ),
+            (
+                serde_json::json!({"amazon-bedrock": "https://gw.corp/hunter-two"}),
+                no_entry,
+            ),
         ] {
-            let (code, message) = stated(refused.clone()).expect_err("outside the form");
-            assert_eq!(code, CODE_INVALID_CONTROL_REQUEST, "{refused}");
-            assert!(
-                ["hunter", "gw.corp", "codex"]
-                    .iter()
-                    .all(|part| !message.contains(part)),
-                "{message}"
-            );
+            let answer = stated(refused.clone()).expect_err("outside the form");
+            let expected = (CODE_INVALID_CONTROL_REQUEST, expected.to_owned());
+            assert_eq!(answer, expected, "{refused}");
         }
         for (member, is_taken) in [
             (r#""provider_addresses":{"openai":"not_moved"}"#, true),
@@ -1406,7 +1415,11 @@ mod tests {
             if is_taken {
                 assert!(matches!(action, ControlAction::RouteOpen { .. }), "{body}");
             } else {
-                assert_eq!(reject_code(action), CODE_INVALID_CONTROL_REQUEST, "{body}");
+                let refused = ControlAction::Reject {
+                    code: CODE_INVALID_CONTROL_REQUEST,
+                    message: "malformed control JSON".to_owned(),
+                };
+                assert_eq!(action, refused, "{body}");
             }
         }
     }

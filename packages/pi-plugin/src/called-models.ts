@@ -34,10 +34,12 @@ export function listedForSession(
     const isWithoutExtensions = argv.includes("--no-extensions") || argv.includes("-ne");
     if (!ctx || isWithoutExtensions) return [];
     const registry = ctx.modelRegistry;
-    return listedInPi(
-        calledModels(ctx),
-        (name) =>
-            registry.getRegisteredProviderConfig(name)?.streamSimple !== undefined ||
-            registry.getRegisteredNativeProvider(name) !== undefined,
-    );
+    return listedInPi(calledModels(ctx), (name) => {
+        const { streamSimple, classifiers = {} } = registry.getRegisteredProviderConfig(name) ?? {};
+        return (
+            streamSimple !== undefined ||
+            Object.keys(classifiers).length > 0 ||
+            registry.getRegisteredNativeProvider(name) !== undefined
+        );
+    });
 }

@@ -176,7 +176,7 @@ pub enum AddressDifference {
 pub type AddressDifferences = BTreeMap<&'static str, AddressDifference>;
 
 /// What the host found when it compared what a route shows with its own.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RouteDifferences {
     pub credentials: CredentialDifferences,
     pub addresses: AddressDifferences,

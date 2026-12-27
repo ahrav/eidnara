@@ -10,7 +10,8 @@ use std::{ffi::OsString, time::Duration};
 use host_runtime::CancellationToken;
 use host_runtime::model_execution::aws_source::AwsProfileSource;
 use host_runtime::model_execution::backend::{
-    BackendFuture, BackendRequest, EventSink, Harness, LlmExecutionBackend,
+    BackendFuture, BackendRequest, BackendTerminal, EventSink, FinishReason, Harness,
+    LlmExecutionBackend,
 };
 use host_runtime::model_execution::protocol::{self, Request};
 use host_runtime::model_execution::subprocess::EnvSnapshot;
@@ -1324,23 +1325,15 @@ fn pi_identity(claim: String, stated: Option<String>) -> RouteIdentity {
     }
 }
 
-/// The words of `component` for the credential and the address that `identity` shows of Anthropic.
-fn words(
-    component: &ModelExecutionComponent,
-    identity: &RouteIdentity,
-) -> [Option<&'static str>; 2] {
+/// What a component says of the credential and of the address that a route shows of Anthropic.
+type Words = (Option<CredentialDifference>, Option<AddressDifference>);
+
+fn words(component: &ModelExecutionComponent, identity: &RouteIdentity) -> Words {
     let found = component.route_differences(identity).expect("compared");
-    [
-        found.credentials.get("anthropic").map(|word| match word {
-            CredentialDifference::Differs => "differs",
-            CredentialDifference::AbsentOnHost => "absent_on_host",
-            CredentialDifference::AbsentOnRoute => "absent_on_route",
-        }),
-        found.addresses.get("anthropic").map(|word| match word {
-            AddressDifference::Differs => "differs",
-            AddressDifference::AbsentOnRoute => "absent_on_route",
-        }),
-    ]
+    (
+        found.credentials.get("anthropic").copied(),
+        found.addresses.get("anthropic").copied(),
+    )
 }
 
 /// First routes that open at once, each with an entry of its own: one of them has its claim and its entry kept, and never
@@ -1355,10 +1348,14 @@ fn of_first_routes_at_once_one_alone_has_its_address_kept() {
     let own = held
         .source_claim(&key, "pi", "anthropic", None)
         .expect("fingerprint");
-    let differs = Some("differs");
+    let differs = Some(AddressDifference::Differs);
     for (env, kept, other) in [
-        (Some(held), [None, None], [None, differs]),
-        (None, [Some("absent_on_host"), None], [differs, differs]),
+        (Some(held), (None, None), (None, differs)),
+        (
+            None,
+            (Some(CredentialDifference::AbsentOnHost), None),
+            (Some(CredentialDifference::Differs), differs),
+        ),
     ] {
         let routes: [RouteIdentity; ROUTES] = std::array::from_fn(|at| {
             let claim = match &env {
@@ -1395,6 +1392,9 @@ fn of_first_routes_at_once_one_alone_has_its_address_kept() {
                 (1, ROUTES - 1),
                 "round {round}: {told:?}"
             );
+            for (at, identity) in routes.iter().enumerate().rev() {
+                assert_eq!(words(&component, identity), told[at], "round {round}, {at}");
+            }
         }
     }
 }
@@ -1411,12 +1411,12 @@ async fn a_kept_address_outlives_its_route() {
     };
     let bound = component.bind(route, stating("not_moved")).await;
     assert!(matches!(bound, BindOutcome::Accept));
-    let absent = Some("absent_on_host");
-    assert_eq!(words(&component, &stating("not_moved")), [absent, None]);
+    let absent = Some(CredentialDifference::AbsentOnHost);
+    assert_eq!(words(&component, &stating("not_moved")), (absent, None));
     component.route_gone(route).await;
     assert_eq!(
         words(&component, &stating(GATEWAY)),
-        [absent, Some("differs")]
+        (absent, Some(AddressDifference::Differs))
     );
 }
 
@@ -1425,9 +1425,16 @@ async fn a_kept_address_outlives_its_route() {
 #[tokio::test]
 async fn a_route_whose_address_differs_has_its_calls_made_or_refused_by_its_credential() {
     let held = anthropic_key("frozen-secret");
-    let backend = ScriptedBackend::completing("out");
+    let started = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let prompts = Arc::clone(&started);
+    let backend = ScriptedBackend::with_behavior(move |request, _events, _cancel| {
+        prompts.lock().unwrap().push(request.prompt);
+        Box::pin(std::future::ready(BackendTerminal::Completed {
+            finish_reason: FinishReason::Completed,
+        }))
+    });
     let component = ModelExecutionComponent::new_with_credentials(
-        Arc::clone(&backend) as Arc<_>,
+        backend,
         held.clone(),
         None,
         support::model_execution::state_root(),
@@ -1472,20 +1479,23 @@ async fn a_route_whose_address_differs_has_its_calls_made_or_refused_by_its_cred
             u16::try_from(handle("route_channel")).expect("a channel"),
             u32::try_from(handle("route_epoch")).expect("an epoch"),
             "session.send",
-            send_params("prompt", None, "anthropic/model"),
+            send_params(session, None, "anthropic/model"),
         )
         .await;
         if is_made {
             assert_eq!(sent.ty, support::raw_client::TY_RESPONSE, "{session}");
         } else {
             assert_eq!(sent.error_code(), "credential_unavailable", "{session}");
+            assert_eq!(sent.json()["message"], "credential_snapshot_mismatch");
         }
     }
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    while backend.starts() < 3 && tokio::time::Instant::now() < deadline {
+    while started.lock().unwrap().len() < 3 && tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    assert_eq!(backend.starts(), 3, "the calls of the first three routes");
+    let mut started = started.lock().unwrap().clone();
+    started.sort();
+    assert_eq!(started, ["differs", "kept", "silent"]);
     drop(client);
     host.shutdown().await.expect("host shutdown");
 }

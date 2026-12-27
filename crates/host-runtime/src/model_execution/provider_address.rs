@@ -6,7 +6,8 @@
 use super::source_claim::PROFILE_PROVIDER;
 use super::subprocess::EnvSnapshot;
 
-/// The entry of a provider that the harness calls at the provider's own address.
+/// The entry of a provider that the harness calls at the provider's own address. Of Bedrock it says that the harness's own
+/// configuration names no other address than its environment does.
 pub const NOT_MOVED: &str = "not_moved";
 
 /// The most bytes of an address.

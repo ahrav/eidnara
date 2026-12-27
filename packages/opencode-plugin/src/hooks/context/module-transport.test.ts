@@ -19,7 +19,6 @@ import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
 import {
     _resetProcessAwsSourceForTesting,
-    type BindIdentity,
     Deadline,
     HostCallError,
     HostClient,
@@ -27,6 +26,7 @@ import {
     type HostClientOptions,
     MODEL_EXECUTION_CREDENTIAL_NAMES,
     MODEL_EXECUTION_CREDENTIAL_VALUE_CAP_BYTES,
+    type ProviderAddresses,
     processAwsSource,
     type RequestOptions,
     RouteHandle,
@@ -39,13 +39,14 @@ import {
     leaseProcessHostClient,
     type ProcessClientLease,
 } from "../../shared/host-client/owner";
+import { waitUntil } from "../../shared/host-client/test-support/frame-channel-contract";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
-import { type AddressSource, watchAddresses } from "../../shared/provider-address";
+import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
 import {
@@ -3161,11 +3162,11 @@ describe("a provider whose address the harness moved", () => {
             ...ownBuild,
             routeOpen: async (
                 _target: unknown,
-                identity: BindIdentity,
-                options: { moved: readonly string[] },
+                _identity: unknown,
+                options: { moved: readonly string[]; addresses?: ProviderAddresses },
             ) => {
                 moved.push(options.moved.join());
-                stated.push(identity.provider_addresses);
+                stated.push(options.addresses);
                 onOpen();
                 return {
                     channel: moved.length,
@@ -3260,16 +3261,16 @@ describe("a provider whose address the harness moved", () => {
         expect(stated).toEqual([{}, { anthropic: NOT_MOVED, openai: NOT_MOVED }]);
         // The claims are the same, and the route that stated less is closed.
         expect(moved).toEqual(["", ""]);
-        expect(closed).toHaveLength(1);
+        expect(closed.map(({ channel }) => channel)).toEqual([1]);
         expect(words).toEqual([{ openai: "absent_on_route" }, { openai: "absent_on_route" }]);
         addresses = { openai: GATEWAY };
         await open();
         expect(stated.slice(2)).toEqual([{ anthropic: NOT_MOVED }]);
-        // While nothing is known every provider can be elsewhere, so the route states none, and its answer is about none.
+        // While nothing is known every provider can be elsewhere, so the route states none.
         addresses = undefined;
         await open();
         expect(stated.slice(3)).toEqual([{}]);
-        expect(words.at(-1)).toBeUndefined();
+        expect(words.at(-1)).toEqual({ openai: "absent_on_route" });
         // A list that grows while the route opens has it opened again.
         addresses = {};
         meanwhile(() => {
@@ -3280,6 +3281,126 @@ describe("a provider whose address the harness moved", () => {
             { anthropic: NOT_MOVED, openai: NOT_MOVED },
             { anthropic: NOT_MOVED, google: NOT_MOVED, openai: NOT_MOVED },
         ]);
+    });
+
+    test("closes a route that stated less behind the requests that are under way on it, and with its session at once", async () => {
+        for (const isSessionClosed of [false, true]) {
+            const listed: ("google" | "openai")[] = ["openai"];
+            const { client, transport, closed, stated } = claiming({
+                current: () => ({}),
+                listed: () => listed,
+            });
+            const answers: ((value: unknown) => void)[] = [];
+            const channels: number[] = [];
+            Object.assign(client, {
+                request: (route: RouteHandle) => {
+                    channels.push(route.channel);
+                    return new Promise((resolve) => answers.push(resolve));
+                },
+            });
+            const call = (method: "transform" | "memory.capture" | "memory.capture.next") =>
+                transport.call({
+                    sessionId: "s",
+                    projectRoot: tmpdir(),
+                    method,
+                    body: { method },
+                });
+            const first = call("transform").catch((error: unknown) => error);
+            await waitUntil(() => channels.length === 1);
+            const beside = call("memory.capture.next").catch((error: unknown) => error);
+            await waitUntil(() => channels.length === 2);
+            listed.push("google");
+            // Another lane of the session shares the route, and opens it anew.
+            const second = call("memory.capture").catch((error: unknown) => error);
+            await waitUntil(() => channels.length === 3);
+            expect([channels, stated.length, closed]).toEqual([[1, 1, 2], 2, []]);
+            if (isSessionClosed) {
+                transport.closeSession("s");
+                expect(closed.map(({ channel }) => channel).sort()).toEqual([1, 2]);
+                for (const answer of answers) answer({ ok: true });
+                await Promise.all([first, beside, second]);
+                expect(closed).toHaveLength(2);
+                continue;
+            }
+            answers[0]?.({ ok: 1 });
+            expect(await first).toEqual({ ok: 1 });
+            await Bun.sleep(5);
+            expect(closed).toEqual([]);
+            answers[1]?.({ ok: 2 });
+            expect(await beside).toEqual({ ok: 2 });
+            await waitUntil(() => closed.length === 1);
+            expect(closed.map(({ channel }) => channel)).toEqual([1]);
+            answers[2]?.({ ok: 3 });
+            expect(await second).toEqual({ ok: 3 });
+        }
+    });
+
+    test("keeps a replaced route until the cleanup of a request that was given up on it has ended", async () => {
+        const listed: ("google" | "openai")[] = ["openai"];
+        const { client, transport, closed } = claiming({
+            current: () => ({}),
+            listed: () => listed,
+        });
+        const cleaned = Promise.withResolvers<void>();
+        const channels: number[] = [];
+        const givenUp = Promise.withResolvers<unknown>();
+        Object.assign(client, {
+            request: async (route: RouteHandle) => {
+                channels.push(route.channel);
+                return route.channel === 1 ? await givenUp.promise : { ok: true };
+            },
+        });
+        const call = (method: "transform" | "memory.capture") =>
+            transport.call({ sessionId: "s", projectRoot: tmpdir(), method, body: { method } });
+        const first = call("transform").catch((error: unknown) => error);
+        await waitUntil(() => channels.length === 1);
+        listed.push("google");
+        await call("memory.capture");
+        expect(channels).toEqual([1, 2]);
+        const error = new HostCallError("outcome_unknown", "given up", "aborted");
+        error.cleanup = cleaned.promise;
+        givenUp.reject(error);
+        expect(await first).toBe(error);
+        await Bun.sleep(5);
+        expect(closed).toEqual([]);
+        cleaned.resolve();
+        await waitUntil(() => closed.length === 1);
+        expect(closed.map(({ channel }) => channel)).toEqual([1]);
+    });
+
+    test("are for a shared transport those of the instance that took the session while the route opened", async () => {
+        const root = realpathSync(tmpdir());
+        const plain: AddressSource = { current: () => ({}), listed: () => ["openai"] };
+        const behind: AddressSource = {
+            current: () => ({ anthropic: GATEWAY }),
+            listed: () => ["google"],
+        };
+        const stops = [watchAddresses(root, plain), watchAddresses(join(root, "service"), behind)];
+        try {
+            await claiming(plain).open();
+            const shared = claiming(undefined as unknown as AddressSource);
+            let isTaken = false;
+            shared.meanwhile(() => {
+                if (!isTaken) sourceFor("s", behind);
+                isTaken = true;
+            });
+            await shared.open();
+            expect(shared.moved).toEqual(["", "anthropic"]);
+            expect(shared.stated).toEqual([{ openai: "not_moved" }, { google: "not_moved" }]);
+            expect(shared.closed.map(({ channel }) => channel)).toEqual([1]);
+            // So are they where the session changes hands ahead of that, while the connection comes.
+            sourceFor("s", plain);
+            const late = claiming(undefined as unknown as AddressSource);
+            const connected = late.transport.ensureConnected;
+            late.transport.ensureConnected = async (...args: Parameters<typeof connected>) => {
+                sourceFor("s", behind);
+                return await connected(...args);
+            };
+            await late.open();
+            expect([late.moved, late.stated]).toEqual([["anthropic"], [{ google: "not_moved" }]]);
+        } finally {
+            for (const stop of stops) stop();
+        }
     });
 
     test("are read behind the connection, and anew at each try of the bind", async () => {

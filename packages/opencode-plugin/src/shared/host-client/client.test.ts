@@ -35,7 +35,7 @@ import { FrameType } from "./protocol";
 import type { RouteHandle } from "./route-handle";
 import { serializedJsonText, serializeJsonBody } from "./serialized-json-body";
 import { MOVED_CLAIM, sourceClaims } from "./source-claim";
-import { AdmissionClass, type BindIdentity } from "./types";
+import { AdmissionClass, type BindIdentity, type ProviderAddresses } from "./types";
 
 async function waitUntil(check: () => boolean, timeoutMs = 3_000): Promise<void> {
     const startedAt = Date.now();
@@ -335,9 +335,8 @@ describe("HostClient", () => {
 
     test("a route states where its harness calls each provider, and nothing outside the form of an entry", async () => {
         const { client, daemon } = await connected({ credentialSource: {} });
-        const stated = async (provider_addresses?: BindIdentity["provider_addresses"]) => {
-            const identity = { ...IDENTITY, ...(provider_addresses ? { provider_addresses } : {}) };
-            const opening = client.routeOpen(MANAGED_TARGET, identity);
+        const stated = async (addresses?: ProviderAddresses) => {
+            const opening = client.routeOpen(MANAGED_TARGET, IDENTITY, addresses && { addresses });
             const request = await daemon.nextRequest();
             channel += 1;
             daemon.respond(request.header, {
@@ -346,7 +345,7 @@ describe("HostClient", () => {
                 route_epoch: ROUTE_EPOCH,
             });
             await opening;
-            return (request.json as unknown as { identity: BindIdentity }).identity;
+            return request.json.identity;
         };
         let channel = 10;
         const bedrock = { "amazon-bedrock": "not_moved" };
@@ -356,27 +355,6 @@ describe("HostClient", () => {
         // The host takes no address for Bedrock, and an empty map would state nothing.
         for (const nothing of [undefined, {}, { "amazon-bedrock": "https://gw.corp" }])
             expect(await stated(nothing)).not.toHaveProperty("provider_addresses");
-    });
-
-    test("a managed call uses no route that stated something else", async () => {
-        const { client, daemon } = await connected({ credentialSource: {} });
-        const call = async (entry: string, channel: number, opens: boolean) => {
-            const identity = { ...IDENTITY, provider_addresses: { openai: entry } };
-            const calling = client.call("mod", "ping", undefined, { identity });
-            if (opens) {
-                const { header, json } = await daemon.nextRequest();
-                expect(json).toMatchObject({ op: "route.open", identity });
-                const handle = { route_channel: channel, route_epoch: ROUTE_EPOCH };
-                daemon.respond(header, { op: "route.open", ...handle });
-            }
-            const routed = await daemon.nextRequest();
-            expect(routed.header.channel).toBe(channel);
-            daemon.respond(routed.header, { ok: true });
-            await calling;
-        };
-        await call("not_moved", 21, true);
-        await call("not_moved", 21, false);
-        await call("https://gw.corp", 22, true);
     });
 
     test("reopening after retirement derives credential_fingerprints from the current credential row", async () => {

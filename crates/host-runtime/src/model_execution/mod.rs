@@ -99,7 +99,7 @@ struct FirstShown {
     /// so two routes with different credentials are told apart there as well.
     claims: HashMap<(Harness, &'static str), String>,
     /// The first entry of `identity.provider_addresses` that came under the host's own claim, or under the one that
-    /// stands in its place.
+    /// stands in its place. That claim can come ahead of it, on a route that states nothing.
     addresses: HashMap<(Harness, &'static str), String>,
 }
 

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
+import { ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
     movedAddresses,
     piAddresses,
@@ -93,5 +95,44 @@ describe("the models whose addresses count for a session of Pi", () => {
             expect(stated(over)).toEqual({ openai: "not_moved" });
         // A registry that cannot be asked tells nothing, and the route opens all the same.
         expect(stated({ getRegisteredNativeProvider: undefined })).toEqual({});
+    });
+
+    it("are read from the registry that the pinned Pi builds, with what an extension registered there", async () => {
+        const calls = { classify: async () => Promise.reject(new Error("nobody calls it")) };
+        const handler = () => {
+            throw new Error("nobody calls it");
+        };
+        const all = ["anthropic", "google", "openai", "amazon-bedrock"];
+        for (const [register, without] of [
+            [() => undefined, []],
+            [(pi) => pi.registerProvider("anthropic", { headers: { a: "b" } }), []],
+            [
+                (pi) =>
+                    pi.registerProvider("anthropic", {
+                        api: "anthropic-messages",
+                        streamSimple: handler,
+                    }),
+                ["anthropic"],
+            ],
+            [
+                (pi) =>
+                    pi.registerProvider("openai", { classifiers: { "typesafe-classify": calls } }),
+                ["openai"],
+            ],
+            [(pi) => pi.registerProvider({ ...pi.getProvider("google") } as never), ["google"]],
+        ] as [(pi: ModelRegistry) => void, string[]][]) {
+            const runtime = await ModelRuntime.create({
+                credentials: new InMemoryCredentialStore(),
+                modelsPath: null,
+                refreshOnCreate: false,
+            });
+            const modelRegistry = new ModelRegistry(runtime);
+            register(modelRegistry);
+            const ctx = { model: undefined, modelRegistry };
+            expect(piAddresses(calledModels(ctx), {})).toEqual({});
+            expect([...listedForSession(ctx, ["node", "pi"])].sort()).toEqual(
+                all.filter((provider) => !without.includes(provider)).sort() as never,
+            );
+        }
     });
 });

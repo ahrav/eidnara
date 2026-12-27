@@ -5,7 +5,8 @@
  * The subagent entry registers only Eidnara tools intended for subagents.
  *
  * `EIDNARA_PI_SUBAGENT=1` makes `./index.ts` return before registering its handlers.
- * Child Pi processes keep extension discovery enabled for provider models and AFT tools.
+ * Child Pi processes keep extension discovery enabled for provider models and AFT tools, but for one with a configured
+ * allowlist and for the isolated retry, which run with `--no-extensions` and state no provider's address.
  * `EIDNARA_PI_SUBAGENT=1` prevents recursion by making the full entry return before registration.
  * The subagent entry is unguarded because child Pi processes must load its scoped tools.
  *

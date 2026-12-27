@@ -14,8 +14,6 @@ export interface BindIdentity {
     harness: string;
     session: string;
     credential_fingerprints?: CredentialFingerprints;
-    /** An entry outside the form of `provider-address-form.ts` is not sent, so the host hears nothing of that provider. */
-    provider_addresses?: ProviderAddresses;
 }
 
 /** The only keys `identity.credential_fingerprints` may carry on the wire. */

@@ -1,6 +1,9 @@
 import { MODEL_EXECUTION_PROVIDERS } from "./credential-fingerprint";
 
-/** The entry of a provider that the harness calls at the provider's own address. */
+/**
+ * The entry of a provider that the harness calls at the provider's own address. Of Bedrock it says that the harness's own
+ * configuration names no other address than its environment does.
+ */
 export const NOT_MOVED = "not_moved";
 
 const VISIBLE = /^[!-~]{1,4096}$/;
