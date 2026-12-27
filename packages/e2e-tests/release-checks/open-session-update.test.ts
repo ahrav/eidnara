@@ -143,7 +143,8 @@ async function walk(harness: Harness, isAtWork: boolean, ends: Ends): Promise<Wa
     let front: TlsFront | undefined;
     let user: User;
     if (harness === "Pi") {
-        user = piUser(install, peer, piClosureEntrypoint(ensurePiInstall()));
+        const pinned = piClosureEntrypoint(ensurePiInstall());
+        user = piUser(install, peer, () => pinned);
     } else {
         front = await startTlsFront(peer);
         ends.add(front.stop);

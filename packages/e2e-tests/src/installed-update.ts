@@ -92,6 +92,8 @@ export interface Terminal {
     prompt(text: string): Promise<void>;
     /** The end of what the harness and its plugin logged. */
     log(): string;
+    /** Whether the plugin has logged `text` since this user's first session. */
+    logged(text: string): boolean;
     close(): Promise<void>;
 }
 
@@ -116,11 +118,14 @@ const EIDNARA_CONFIG = {
 };
 const WINDOW = 30_000;
 
-const tail = (file: string): string =>
-    existsSync(file) ? readFileSync(file, "utf8").slice(-6_000) : "";
+const textOf = (file: string): string => (existsSync(file) ? readFileSync(file, "utf8") : "");
+const tail = (file: string): string => textOf(file).slice(-6_000);
 
-/** Pi's calls and its daemon's go to `peer` by the variable that both take the address from. */
-export function piUser(install: Install, peer: BedrockPeer, command: string): User {
+/**
+ * Pi's calls and its daemon's go to `peer` by the variable that both take the address from. `command` answers with the
+ * file that `pi` runs, at each opening.
+ */
+export function piUser(install: Install, peer: BedrockPeer, command: () => string): User {
     // The daemon binds a socket under its data directory, so that lies at the shorter path.
     const { dataDir, workdir } = createIsolatedEnv();
     const env = {
@@ -140,7 +145,7 @@ export function piUser(install: Install, peer: BedrockPeer, command: string): Us
             const rpc = new PiRpcClient({
                 mockProviderURL: "",
                 env,
-                command,
+                command: command(),
                 sessionFile,
                 modelContextLimit: WINDOW,
                 bedrock: {
@@ -153,8 +158,8 @@ export function piUser(install: Install, peer: BedrockPeer, command: string): Us
                 if (event.type === "extension_ui_request" && event.method === "notify")
                     told.push(String(event.message));
             });
-            const log = () =>
-                `${rpc.getStderr().slice(-3_000)}\n${tail(join(env.baseDir, "eidnara.log"))}`;
+            const logFile = join(env.baseDir, "eidnara.log");
+            const log = () => `${rpc.getStderr().slice(-3_000)}\n${tail(logFile)}`;
             await rpc.start();
             const { data } = await rpc.sendCommand<{ sessionId?: string; sessionFile?: string }>(
                 "get_state",
@@ -170,6 +175,7 @@ export function piUser(install: Install, peer: BedrockPeer, command: string): Us
                 sessionId: data.sessionId,
                 told,
                 log,
+                logged: (text) => textOf(logFile).includes(text),
                 close: () => rpc.shutdown(10_000),
                 async prompt(text) {
                     const end = rpc.waitForEvent(({ type }) => type === "agent_end", {
@@ -249,6 +255,7 @@ export function openCodeUser(install: Install, front: TlsFront): User {
                     sessionId: id,
                     told,
                     log,
+                    logged: (text) => textOf(logFile).includes(text),
                     close,
                     async prompt(text) {
                         const { error } = await client.session.prompt({
