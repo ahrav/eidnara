@@ -699,6 +699,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         todowriteEnabled,
         todowriteCommandEnabled: true,
         compactionOff,
+        foldsIn: (projectRoot) =>
+            PI_TRANSFORM_AVAILABLE &&
+            isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
     });

@@ -287,7 +287,7 @@ impl SessionBinding {
         self.harness == OBSERVATIONAL_HARNESS
     }
 
-    /// The memory switch as the configuration this route was opened with has it.
+    /// The memory switch as the configuration this route was opened with has it. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
     pub(crate) fn memory_on(&self) -> bool {
         self.config.memory_enabled
     }
@@ -3373,6 +3373,12 @@ struct LiveHistorySummarizerSession {
     /// Cancelled by `session.delete` so the firing drops its producer instead of finishing a
     /// model chain over a transcript that no longer exists.
     cancel: CancellationToken,
+    /// The ready snapshot that the summary of a wrapup's run is stored under, so not once a later pass has
+    /// begun. Any other run is stored under the store's own fences, also one of a wrapup that a restart has
+    /// ended: a pass looks at each fold ahead of its first use.
+    wrapup_generation: Option<u64>,
+    /// Cancelled by the pass that retires the snapshot of `wrapup_generation`. The run then ends.
+    retired: CancellationToken,
 }
 
 struct SessionSetGuard {
@@ -3381,6 +3387,7 @@ struct SessionSetGuard {
     token: Arc<()>,
     completion: Arc<Notify>,
     cancel: CancellationToken,
+    retired: CancellationToken,
 }
 
 impl Drop for SessionSetGuard {
@@ -3417,7 +3424,6 @@ enum PreparedHistorySummarizerAction {
 
 struct HistorySummarizerPrepareContext<'a> {
     now: i64,
-    snapshot_generation: u64,
     timings: &'a mut HistorySummarizerTriggerTimings,
     /// The pass's pinned canonical memory read, so the history_summarizer prompt and the
     /// m0 of the same pass compose from one snapshot. A firing of a pass that holds
@@ -3450,6 +3456,7 @@ impl Drop for HistorySummarizerTriggerTimer<'_> {
 
 struct WrapupPrepareContext {
     now: i64,
+    snapshot_generation: u64,
     project_path: String,
     allow_unknown_module_retry: bool,
 }
@@ -3576,52 +3583,7 @@ impl history_summarizer::HistorySummarizerPublicationFence for WrapupSnapshotPub
         // The lock prevents a transform from retiring the cached raw snapshot between validation and additive writes.
         let snapshots = self.snapshots.lock().expect("transform snapshots mutex");
         if !snapshots.ready_generation_matches(&self.session_id, self.generation) {
-            return Err(
-                memory_store::HistorySummarizerPublishError::CallerFenceRejected {
-                    reason: "transform snapshot generation changed before publication".to_string(),
-                },
-            );
-        }
-        let published = store.publish_history_summarizer_chunk(request);
-        #[cfg(test)]
-        if let Some(hook) = self
-            .after_store_publish
-            .lock()
-            .expect("publication fence write hook mutex")
-            .as_mut()
-        {
-            hook();
-        }
-        published
-    }
-}
-
-struct ReattachSnapshotPublicationFence {
-    snapshots: Arc<Mutex<TransformSnapshotCache>>,
-    session_id: String,
-    generation: u64,
-    #[cfg(test)]
-    after_store_publish: ConnectFailureCommitHook,
-}
-
-impl history_summarizer::HistorySummarizerPublicationFence for ReattachSnapshotPublicationFence {
-    fn publish(
-        &self,
-        store: &MemoryStore,
-        request: memory_store::HistorySummarizerPublishRequest<'_>,
-    ) -> Result<
-        memory_store::HistorySummarizerPublishResult,
-        memory_store::HistorySummarizerPublishError,
-    > {
-        // The lock prevents cache replacement between validation and additive writes.
-        // The lock prevents later transforms from replacing the request's selected messages before their history rows are stored.
-        let snapshots = self.snapshots.lock().expect("transform snapshots mutex");
-        if !snapshots.generation_present_in_flight_or_ready(&self.session_id, self.generation) {
-            return Err(
-                memory_store::HistorySummarizerPublishError::CallerFenceRejected {
-                    reason: "transform snapshot state changed after reattach started".to_string(),
-                },
-            );
+            return Err(history_summarizer::retired_snapshot());
         }
         let published = store.publish_history_summarizer_chunk(request);
         #[cfg(test)]
@@ -5684,18 +5646,29 @@ impl HandlerCore {
         running
     }
 
-    /// Whether this process follows a run of the session: one that it began, or one of an earlier
-    /// process that it has taken up.
+    /// Whether this process follows a run of the session whose summary can still be stored: one that it
+    /// began, or one of an earlier process that it has taken up. That of a wrapup cannot once a later pass
+    /// has begun, and there is nothing to wait for then.
     fn follows_history_summarizer_run(&self, session_id: &str) -> bool {
-        self.live_history_summarizer_sessions
+        let live = self
+            .live_history_summarizer_sessions
             .lock()
             .expect("live history_summarizer mutex")
-            .contains_key(session_id)
-            || self
+            .get(session_id)
+            .map(|run| run.wrapup_generation);
+        match live {
+            Some(None) => true,
+            Some(Some(generation)) => self
+                .transform_snapshots
+                .lock()
+                .expect("transform snapshots mutex")
+                .ready_generation_matches(session_id, generation),
+            None => self
                 .reattaching_sessions
                 .lock()
                 .expect("reattach mutex")
-                .contains_key(session_id)
+                .contains_key(session_id),
+        }
     }
 
     fn history_summarizer_active(
@@ -5828,6 +5801,7 @@ impl HandlerCore {
     fn try_claim_live_history_summarizer_session(
         &self,
         session_id: &str,
+        wrapup_generation: Option<u64>,
     ) -> LiveHistorySummarizerSessionClaim {
         let mut live = self
             .live_history_summarizer_sessions
@@ -5841,12 +5815,15 @@ impl HandlerCore {
         let token = Arc::new(());
         let completion = Arc::new(Notify::new());
         let cancel = CancellationToken::new();
+        let retired = CancellationToken::new();
         live.insert(
             session_id.to_string(),
             LiveHistorySummarizerSession {
                 token: Arc::clone(&token),
                 completion: Arc::clone(&completion),
                 cancel: cancel.clone(),
+                wrapup_generation,
+                retired: retired.clone(),
             },
         );
         LiveHistorySummarizerSessionClaim::Acquired(SessionSetGuard {
@@ -5855,7 +5832,32 @@ impl HandlerCore {
             token,
             completion,
             cancel,
+            retired,
         })
+    }
+
+    /// Ends the live run of a wrapup whose snapshot a later pass has retired: its summary can be stored nowhere, and
+    /// it holds the session's one place for a run. `false` where the live run is any other, or none. The token is
+    /// that run's own, so a run that has taken the place by then goes on.
+    fn end_retired_wrapup_run(&self, session_id: &str) -> bool {
+        let live = self
+            .live_history_summarizer_sessions
+            .lock()
+            .expect("live history_summarizer mutex")
+            .get(session_id)
+            .and_then(|run| Some((run.wrapup_generation?, run.retired.clone())));
+        let Some((generation, retired)) = live else {
+            return false;
+        };
+        let stands = self
+            .transform_snapshots
+            .lock()
+            .expect("transform snapshots mutex")
+            .ready_generation_matches(session_id, generation);
+        if !stands {
+            retired.cancel();
+        }
+        !stands
     }
 
     /// Cancels every history_summarizer firing or reattach running for `session_id`. A reattach
@@ -5935,7 +5937,6 @@ impl HandlerCore {
         &self,
         store: Arc<MemoryStore>,
         parsed: &TransformRequest,
-        snapshot_generation: u64,
         binding: &SessionBinding,
         projection: &crate::wire::FlatProjection,
         now: i64,
@@ -5948,7 +5949,11 @@ impl HandlerCore {
         else {
             return Some("authority_project_resolution_failed");
         };
-        let config = self.effective_config(binding);
+        let mut config = self.effective_config(binding);
+        // The load is shared with the config cache, so a pass that carries `false` turns memory off in a copy of it. The request's own member is read here: `binding` also holds the route's reading at its open, which recovery does not go by.
+        if !parsed.memory_enabled {
+            Arc::make_mut(&mut config).memory_enabled = false;
+        }
         let Ok(loaded) = store.load(&parsed.session_id) else {
             return Some("recovery_load_failed");
         };
@@ -6003,13 +6008,6 @@ impl HandlerCore {
 
         match phase {
             HistorySummarizerPhase::AwaitingProducer => {
-                let publication_fence = Arc::new(ReattachSnapshotPublicationFence {
-                    snapshots: Arc::clone(&self.transform_snapshots),
-                    session_id: session_id.clone(),
-                    generation: snapshot_generation,
-                    #[cfg(test)]
-                    after_store_publish: Arc::clone(&self.publication_fence_write_hook),
-                });
                 let factory = Arc::clone(&self.producer_factory);
                 let project_root = binding.project_root.clone();
                 let live: Vec<_> = projection
@@ -6091,7 +6089,7 @@ impl HandlerCore {
                                         memory_reviewer_handoff: memory_reviewer_handoff.as_ref(),
                                         now_ms: now,
                                         failure_backoff_at_ms: now + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS,
-                                        publication_fence: Some(publication_fence.as_ref()),
+                                        publication_fence: None,
                                         collect_user_memory_candidates: config
                                             .user_memory_collection_enabled,
                                         memory_enabled: config.memory_enabled,
@@ -6148,7 +6146,7 @@ impl HandlerCore {
                                 now_ms: now,
                                 failure_backoff_at_ms: now + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS,
                                 completion_now_ms: now_ms,
-                                publication_fence: Some(publication_fence.as_ref()),
+                                publication_fence: None,
                                 memory_reviewer_handoff: memory_reviewer_handoff.as_ref(),
                                 summarizer_run: Some(&summarizer_run),
                             },
@@ -6171,13 +6169,6 @@ impl HandlerCore {
             HistorySummarizerPhase::Firing
             | HistorySummarizerPhase::Validating
             | HistorySummarizerPhase::Publishing => {
-                let publication_fence = Arc::new(ReattachSnapshotPublicationFence {
-                    snapshots: Arc::clone(&self.transform_snapshots),
-                    session_id: session_id.clone(),
-                    generation: snapshot_generation,
-                    #[cfg(test)]
-                    after_store_publish: Arc::clone(&self.publication_fence_write_hook),
-                });
                 let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
                 let spawned = self.spawn_module_task(async move {
                     let _guard = if cancel.is_cancelled() { return } else { guard };
@@ -6197,7 +6188,7 @@ impl HandlerCore {
                                     now_ms: now,
                                     failure_backoff_at_ms: now
                                         + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS,
-                                    publication_fence: Some(publication_fence.as_ref()),
+                                    publication_fence: None,
                                     collect_user_memory_candidates: config
                                         .user_memory_collection_enabled,
                                     memory_enabled: config.memory_enabled,
@@ -6274,7 +6265,6 @@ impl HandlerCore {
     ) -> PreparedHistorySummarizerAction {
         let HistorySummarizerPrepareContext {
             now,
-            snapshot_generation,
             timings,
             project_memory,
         } = prepare;
@@ -6282,6 +6272,12 @@ impl HandlerCore {
             started_at: Instant::now(),
             timings,
         };
+        // Ahead of the load: a run that ends behind this look can have been under way in the state that is loaded. The
+        // run of a wrapup was told of its end when this pass began, so an emergency pass waits for no more than that end
+        // and can then begin one of its own.
+        let live_run = self
+            .live_history_summarizer_completion_wait(&parsed.session_id)
+            .map(|completion| (completion, self.end_retired_wrapup_run(&parsed.session_id)));
         let loaded = match store.load(&parsed.session_id) {
             Ok(loaded) => loaded,
             Err(e) => {
@@ -6348,9 +6344,10 @@ impl HandlerCore {
                 ..not_fired
             });
         }
-        // The next pass removes the folds of the messages that are gone. A run or an archive of this pass would stand
-        // behind those folds and count from their end, over messages that are in no fold then. The pass that removes
-        // them has cleared the mark by now, so it can begin the run itself.
+        // The pass left folds in use that its window disproves, as it does for a session that was switched or whose
+        // lineage anchor fails its check. A run or an archive of this pass would stand behind those folds and count from
+        // their end, over messages that are in no fold once they go. A pass that removes them has cleared the mark by
+        // now, so it can begin the run itself.
         if loaded.core.reconcile_pending {
             blocked("reconcile_pending");
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
@@ -6360,7 +6357,13 @@ impl HandlerCore {
         }
         // A consumer of native messages ends its window at the cap by itself and keeps what stands
         // behind it, so an archive would bound nothing there and only take messages away.
-        let archived = if parsed.keeps_unsummarized() {
+        // An archive starts behind the newest stored fold, as a run does, so it asks as one does.
+        let archives = !parsed.keeps_unsummarized()
+            && matches!(
+                transform::later_folds(&store, parsed),
+                Ok(transform::LaterFolds::Stand)
+            );
+        let archived = if !archives {
             Ok(None)
         } else {
             history_summarizer_archive::archive_window(
@@ -6394,11 +6397,12 @@ impl HandlerCore {
                 parsed.session_id
             ),
         }
-        if let Some(completion) = self.live_history_summarizer_completion_wait(&parsed.session_id) {
+        if let Some((completion, is_retired)) = live_run {
             blocked("busy");
+            let no_fire = if is_retired { "superseded" } else { "busy" };
             return PreparedHistorySummarizerAction::Busy {
                 diagnostics: HistorySummarizerDiagnostics {
-                    no_fire: Some("busy".to_string()),
+                    no_fire: Some(no_fire.to_string()),
                     ..not_fired
                 },
                 completion,
@@ -6409,14 +6413,7 @@ impl HandlerCore {
             // Before the spawn: the recovery task's own CAS must not race this write.
             blocked("busy");
             let no_fire = self
-                .maybe_spawn_reattach(
-                    Arc::clone(&store),
-                    parsed,
-                    snapshot_generation,
-                    binding,
-                    projection,
-                    now,
-                )
+                .maybe_spawn_reattach(Arc::clone(&store), parsed, binding, projection, now)
                 .unwrap_or("busy");
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
                 no_fire: Some(no_fire.to_string()),
@@ -6425,9 +6422,10 @@ impl HandlerCore {
         }
         // The pass asked this of the folds that it read. An earlier run can have published since, and the
         // next chunk starts behind the newest fold by its number. No run is under way now.
-        let moved = transform::folds_that_moved(&store, parsed);
-        if !matches!(moved, Ok(None)) {
-            let no_fire = match moved {
+        let later = transform::later_folds(&store, parsed);
+        if !matches!(later, Ok(transform::LaterFolds::Stand)) {
+            let no_fire = match later {
+                Ok(transform::LaterFolds::Disordered) => "assemble:folds_disordered",
                 Ok(_) => "assemble:folds_moved",
                 Err(error) => {
                     reportln!(
@@ -6525,18 +6523,37 @@ impl HandlerCore {
             .as_ref()
             .filter(|_| at_cap)
             .and_then(|durable| {
-                history_summarizer_archive::archive_cut(
-                    projection,
-                    last_history_segment_end_ordinal,
-                    |mid| durable.contains(mid),
-                )
+                let newest_end = last_history_segment_end_ordinal;
+                let is_persisted = |mid: &str| durable.contains(mid);
+                let may_end_on_last = parsed.suffix_follows
+                    && parsed.coverage.as_deref().is_some_and(|coverage| {
+                        let found = &coverage.resolved;
+                        history_summarizer_archive::begins_behind_newest(
+                            found.resolution,
+                            found.anchor.as_ref().map(|row| row.end_message),
+                            newest_end,
+                        )
+                    });
+                if may_end_on_last {
+                    history_summarizer_archive::archive_cut_through_last(
+                        projection,
+                        newest_end,
+                        is_persisted,
+                    )
+                } else {
+                    history_summarizer_archive::archive_cut(projection, newest_end, is_persisted)
+                }
             })
             .map(|cut| cut.end);
         let cold_import_cut = durable
             .as_ref()
             .filter(|_| cold)
             .and_then(|durable| {
-                history_summarizer_archive::cold_import_cut(projection, |mid| durable.contains(mid))
+                history_summarizer_archive::cold_import_cut(
+                    projection,
+                    parsed.suffix_follows,
+                    |mid| durable.contains(mid),
+                )
             })
             .map(|cut| cut.end);
         let trigger = {
@@ -6787,20 +6804,21 @@ impl HandlerCore {
             project_memory: firing.project_memory.clone(),
             ..not_fired.clone()
         };
-        let live_guard = match self.try_claim_live_history_summarizer_session(&parsed.session_id) {
-            LiveHistorySummarizerSessionClaim::Acquired(live_guard) => live_guard,
-            LiveHistorySummarizerSessionClaim::Busy(completion) => {
-                blocked("busy");
-                return PreparedHistorySummarizerAction::Busy {
-                    diagnostics: HistorySummarizerDiagnostics {
-                        reason: diagnostics.reason,
-                        no_fire: Some("busy".to_string()),
-                        ..not_fired
-                    },
-                    completion,
-                };
-            }
-        };
+        let live_guard =
+            match self.try_claim_live_history_summarizer_session(&parsed.session_id, None) {
+                LiveHistorySummarizerSessionClaim::Acquired(live_guard) => live_guard,
+                LiveHistorySummarizerSessionClaim::Busy(completion) => {
+                    blocked("busy");
+                    return PreparedHistorySummarizerAction::Busy {
+                        diagnostics: HistorySummarizerDiagnostics {
+                            reason: diagnostics.reason,
+                            no_fire: Some("busy".to_string()),
+                            ..not_fired
+                        },
+                        completion,
+                    };
+                }
+            };
         let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
         PreparedHistorySummarizerAction::FireReady(Box::new(PreparedHistorySummarizerFiring {
             diagnostics,
@@ -6873,6 +6891,7 @@ impl HandlerCore {
     ) -> PreparedWrapupAction {
         let WrapupPrepareContext {
             now,
+            snapshot_generation,
             project_path,
             allow_unknown_module_retry,
         } = context;
@@ -6895,19 +6914,8 @@ impl HandlerCore {
             ));
         }
         // As ahead of a run that a pass starts.
-        match transform::folds_that_moved(&store, parsed) {
-            Ok(None) => {}
-            Ok(Some(_)) => {
-                return PreparedWrapupAction::Failed(
-                    "a stored summary no longer stands in this session; the next message removes it"
-                        .to_string(),
-                );
-            }
-            Err(error) => {
-                return PreparedWrapupAction::Failed(format!(
-                    "the stored summaries could not be read: {error}"
-                ));
-            }
+        if let Some(refusal) = wrapup_fold_refusal(&store, parsed) {
+            return PreparedWrapupAction::Failed(refusal);
         }
         // The round's `now` is older than the load.
         let loaded_at = now_ms();
@@ -6980,7 +6988,10 @@ impl HandlerCore {
             }
             Err(error) => return PreparedWrapupAction::Failed(format!("assembly failed: {error}")),
         };
-        let live_guard = match self.try_claim_live_history_summarizer_session(&parsed.session_id) {
+        let live_guard = match self.try_claim_live_history_summarizer_session(
+            &parsed.session_id,
+            Some(snapshot_generation),
+        ) {
             LiveHistorySummarizerSessionClaim::Acquired(guard) => guard,
             LiveHistorySummarizerSessionClaim::Busy(completion) => {
                 return PreparedWrapupAction::Busy(completion);
@@ -7071,6 +7082,7 @@ impl HandlerCore {
             summarizer_run,
         } = task;
         let cancel = live_guard.cancel.clone();
+        let retired = live_guard.retired.clone();
         let _guard = live_guard;
         let failure_started_at_ms = firing.now_ms;
         let configured_failure_backoff_at_ms = firing.failure_backoff_at_ms;
@@ -7097,6 +7109,7 @@ impl HandlerCore {
                     trigger,
                 );
                 request.publication_fence = publication_fence.as_deref();
+                request.retired = Some(&retired);
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
                 request.credentials = Some(&credential_fingerprints);
@@ -8655,6 +8668,11 @@ impl HandlerCore {
                 "wrapup unavailable until a full session transform has been observed",
             );
         }
+        // A run can have published since the pass whose window this is, and what is left to fold is counted
+        // from behind the newest fold.
+        if let Some(refusal) = wrapup_fold_refusal(&store, &parsed) {
+            return Self::retryable_wrapup_response(RetryableWrapupReason::SnapshotStale, refusal);
+        }
         let projection = match transform::window_projection(&parsed).project() {
             Ok(projection) => projection,
             Err(error) => {
@@ -8802,6 +8820,10 @@ impl HandlerCore {
                 ));
                 break;
             }
+            if let Some(refusal) = wrapup_fold_refusal(&store, &parsed) {
+                failure = Some((RetryableWrapupReason::SnapshotStale, refusal));
+                break;
+            }
             let current_end = match store.max_history_segment_end_ordinal(&session_id) {
                 Ok(ordinal) => (ordinal > 0).then_some(ordinal as u64),
                 Err(error) => {
@@ -8822,6 +8844,7 @@ impl HandlerCore {
                 &plan.boundary,
                 WrapupPrepareContext {
                     now: round_now,
+                    snapshot_generation: ready.generation,
                     project_path: project_path.clone(),
                     allow_unknown_module_retry: unknown_module_observed_at.is_some(),
                 },
@@ -10026,7 +10049,7 @@ impl HandlerCore {
                 };
             }
         };
-        let (binding, bind_seq) = match self.resolve_bound_route(channel, &parsed.session_id) {
+        let (mut binding, bind_seq) = match self.resolve_bound_route(channel, &parsed.session_id) {
             Ok(bound) => bound,
             Err(BindingError::Unbound) => {
                 return PreparedOutcome::Error {
@@ -10042,6 +10065,8 @@ impl HandlerCore {
                 };
             }
         };
+        // The pass's copy alone takes the consumer's reading; the route keeps its own for the passes behind this one.
+        binding.config.memory_enabled &= parsed.memory_enabled;
         let _admission = match self.admit_pass() {
             Ok(admission) => admission,
             Err(outcome) => return outcome,
@@ -10308,6 +10333,8 @@ impl HandlerCore {
             intake.derived = snapshots.lease_derived(&intake.parsed.session_id);
             intake.snapshot_generation = snapshots.begin(&intake.parsed.session_id);
         }
+        // Told here, since a pass can be refused or fail ahead of its summarizer step.
+        self.end_retired_wrapup_run(&intake.parsed.session_id);
         let (env, start) = match self.start_transform_pass(intake) {
             Ok(started) => started,
             Err(outcome) => return UnitOutcome::Terminal(outcome),
@@ -11062,7 +11089,6 @@ impl HandlerCore {
             summarizer.projection,
             HistorySummarizerPrepareContext {
                 now: env.pass_now,
-                snapshot_generation: env.snapshot_generation,
                 timings,
                 project_memory: env.project_memory.as_ref(),
             },
@@ -11110,7 +11136,7 @@ impl HandlerCore {
     }
 
     /// Whether a committed pass's thread would touch the session's use-outcome records: a
-    /// Kernel is expected, the route has memory on, and no serve job took the touch.
+    /// Kernel is expected, the pass has memory on, and no serve job took the touch.
     fn touch_wanted(&self, env: &PassEnv) -> bool {
         self.kernel.expected()
             && env.binding.config.memory_enabled
@@ -13213,8 +13239,9 @@ impl HandlerCore {
         let binding = self
             .facade_binding(channel)
             .map_err(|_| session_unresolved_error())?;
-        let bound_session = binding.session.trim();
-        if bound_session.is_empty() {
+        // As it was bound, blanks around it and all: the transform and the store go by it.
+        let bound_session = binding.session.as_str();
+        if bound_session.trim().is_empty() {
             return Err(session_unresolved_error());
         }
 
@@ -13249,7 +13276,11 @@ impl HandlerCore {
         } else {
             match self
                 .session_resolver
-                .resolve_session(&binding.project_root, &binding.harness, bound_session)
+                .resolve_session(
+                    &binding.project_root,
+                    &binding.harness,
+                    bound_session.trim(),
+                )
                 .await
             {
                 Ok(Some(resolved)) => resolved.session_id,
@@ -13497,7 +13528,15 @@ impl HandlerCore {
         let Some(query) = non_empty_string_arg(args, "query") else {
             return tool_error_result("Error: 'query' is required for eidnara_search.");
         };
-        if let Err(error) = validate_string_cap(args, "query", MAX_QUERY_BYTES) {
+        // The plugins ask for the summaries alone, by words, with a question as long as their own tool takes. A daemon that
+        // does not know the member answers as without it.
+        let by_words = string_arg(args, "match") == Some("words");
+        let most = if by_words {
+            portable_contract::MAX_QUERY_BYTES
+        } else {
+            MAX_QUERY_BYTES
+        };
+        if let Err(error) = validate_string_cap(args, "query", most) {
             return tool_error_result(format!("Error: {error}."));
         }
         let limit = usize_arg(args, "limit").unwrap_or(8).clamp(1, 25);
@@ -13514,20 +13553,25 @@ impl HandlerCore {
         };
         let memory_project = facade_scope.memory_project_path.as_str();
         let conversation_key = facade_scope.conversation_key.as_str();
-        match memory_tool::search_history_segments_and_notes_for_session(
-            &store,
-            memory_project,
-            conversation_key,
-            query,
-            limit,
-        )
-        .await
-        {
+        let found = if by_words {
+            memory_tool::search_history_segments_by_words(&store, conversation_key, query, limit)
+                .await
+        } else {
+            memory_tool::search_history_segments_and_notes_for_session(
+                &store,
+                memory_project,
+                conversation_key,
+                query,
+                limit,
+            )
+            .await
+        };
+        match found {
             Ok(results) => {
                 let rendered = results
                     .into_iter()
                     .map(|result| {
-                        json!({
+                        let mut hit = json!({
                             "source": match result.source_kind {
                                 memory_tool::MemorySearchSourceKind::HistorySegmentTitle => "history_segment_title",
                                 memory_tool::MemorySearchSourceKind::HistorySegmentBody => "history_segment_body",
@@ -13540,7 +13584,11 @@ impl HandlerCore {
                             "title": result.title,
                             "status": result.note_status,
                             "surface_condition": result.surface_condition,
-                        })
+                        });
+                        if let Some((first, last)) = result.messages {
+                            hit["messages"] = json!([first, last]);
+                        }
+                        hit
                     })
                     .collect::<Vec<_>>();
                 mcp_text_result(Value::Array(rendered).to_string(), false)
@@ -19515,6 +19563,22 @@ fn history_summarizer_status_summary(
     "none".to_string()
 }
 
+/// Why a wrapup cannot count from the stored folds: one of them no longer stands in the window that the
+/// session's last pass left.
+fn wrapup_fold_refusal(store: &MemoryStore, parsed: &TransformRequest) -> Option<String> {
+    match transform::later_folds(store, parsed) {
+        Ok(transform::LaterFolds::Stand) => None,
+        Ok(transform::LaterFolds::Disordered) => {
+            Some("the stored summaries of this session are damaged".to_string())
+        }
+        Ok(_) => Some(
+            "a stored summary no longer stands in this session; the next message removes it"
+                .to_string(),
+        ),
+        Err(error) => Some(format!("the stored summaries could not be read: {error}")),
+    }
+}
+
 fn wrapup_has_remaining_messages(
     messages: &[Arc<crate::wire::IngressMessage>],
     last_history_segment_end: Option<u64>,
@@ -19989,7 +20053,7 @@ fn eidnara_memory_description() -> String {
 }
 
 fn eidnara_search_description() -> String {
-    "Keyword-search saved project memories, session notes, and summarized conversation history. This is literal word or phrase search, not semantic search; use it to find remembered facts or prior discussion snippets before answering.".to_string()
+    "Keyword-search this session's notes and the summaries of its conversation. This is literal search for one word or phrase, and with match \"words\" a search of the summaries by the words of a question, not semantic search; use it to find prior discussion snippets before answering.".to_string()
 }
 
 fn eidnara_note_description() -> String {
@@ -20113,8 +20177,13 @@ fn eidnara_search_schema() -> Value {
         "properties": {
             "query": {
                 "type": "string",
-                "maxLength": 1024,
-                "description": "Literal keyword or phrase to find in memories and summarized history."
+                "maxLength": portable_contract::MAX_QUERY_BYTES,
+                "description": "Literal keyword or phrase of at most 1024 bytes to find in notes and summarized history, or with match \"words\" a question of at most 4096 bytes."
+            },
+            "match": {
+                "type": "string",
+                "enum": ["words"],
+                "description": "Searches the summarized history alone, by the words of the query."
             },
             "limit": {
                 "type": "integer",
@@ -38694,6 +38763,128 @@ mod tests {
         assert_eq!(error_code(timeout), "session_resolve_timeout");
     }
 
+    /// The plugins' `eidnara_search` asks the facade for the summaries of its session by words. The literal search that the
+    /// facade has for other hosts finds nothing for such a question, and its answer has the members that it had.
+    #[tokio::test(flavor = "current_thread")]
+    async fn facade_eidnara_search_finds_a_summary_by_words_where_the_caller_asks_so() {
+        let producer = Arc::new(ProducerState::default());
+        let resolver =
+            FakeSessionResolver::with(&[("token", FakeResolve::Hit("session".to_string()))]);
+        let (handler, store, _dir, _project) =
+            handler_with_store_and_resolver(producer, default_test_config(), resolver);
+        handler.bind_route(test_route(7), binding("/repo", "token"));
+        store
+            .replace_history_segments(
+                "session",
+                &[StoredHistorySegment {
+                    sequence: 1,
+                    start_message: 1,
+                    end_message: 12,
+                    start_message_id: "m1#0".into(),
+                    end_message_id: "m12#0".into(),
+                    title: "The export".into(),
+                    content: "The user wants the report as a Parquet file.".into(),
+                    ..Default::default()
+                }],
+            )
+            .unwrap();
+        let ask = |arguments: Value| {
+            let handler = &handler;
+            async move {
+                let text = tool_text(call_facade(handler, "eidnara_search", arguments).await);
+                serde_json::from_str::<Value>(&text).unwrap()
+            }
+        };
+        let question = "which file did the report become";
+        assert_eq!(ask(json!({ "query": question })).await, json!([]));
+        let hits = ask(json!({ "query": question, "match": "words" })).await;
+        assert_eq!(
+            hits,
+            json!([{
+                "source": "history_segment_body",
+                "id": 1,
+                "snippet": "The user wants the report as a Parquet file.",
+                "category": null,
+                "sequence": 1,
+                "title": "The export",
+                "status": null,
+                "surface_condition": null,
+                "messages": [1, 12],
+            }])
+        );
+        let literal = ask(json!({ "query": "Parquet" })).await;
+        assert_eq!(literal[0]["source"], "history_segment_body");
+        assert!(literal[0].get("messages").is_none(), "{literal}");
+
+        let tools = manifest("context").provides[0]["tools"].clone();
+        let tools: Vec<prompt_surface::Tool> = serde_json::from_value(tools).unwrap();
+        let search = tools.iter().find(|tool| tool.name == "eidnara_search");
+        let schema = &search.unwrap().schema["properties"];
+        assert_eq!(schema["match"]["enum"], json!(["words"]));
+        assert_eq!(
+            schema["query"]["maxLength"],
+            json!(portable_contract::MAX_QUERY_BYTES)
+        );
+        // The words that tell the summary stand at the end of the longest question that the tool takes.
+        let longest = format!("{:>4096}", "a Parquet file");
+        let longest = longest.replacen("  ", "x ", 1);
+        assert_eq!(longest.len(), portable_contract::MAX_QUERY_BYTES);
+        assert_eq!(
+            ask(json!({ "query": longest, "match": "words" })).await,
+            hits
+        );
+        for too_long in [
+            json!({ "query": longest }),
+            json!({ "query": format!("{longest}s"), "match": "words" }),
+        ] {
+            let text = tool_text(call_facade(&handler, "eidnara_search", too_long).await);
+            assert!(text.contains("-byte limit"), "{text}");
+        }
+    }
+
+    /// The host takes a session id with a blank at its end for another one than without it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn facade_eidnara_search_reads_the_session_whose_id_the_route_was_bound_with() {
+        let (handler, store, _dir, _project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            FakeSessionResolver::with(&[]),
+        );
+        let sessions = [("ses", "The plain gate"), ("ses ", "The padded gate")];
+        for (session, title) in sessions {
+            let segment = StoredHistorySegment {
+                sequence: 1,
+                start_message: 1,
+                end_message: 2,
+                start_message_id: "m1#0".into(),
+                end_message_id: "m2#0".into(),
+                title: title.into(),
+                content: "The gate opens at nine.".into(),
+                ..Default::default()
+            };
+            store.replace_history_segments(session, &[segment]).unwrap();
+        }
+        let bind = |session: &str| {
+            let binding = binding_with_harness("/repo", OPENCODE_HARNESS, session);
+            handler.bind_route(test_route(7), binding);
+        };
+        for (session, title) in sessions {
+            bind(session);
+            for arguments in [
+                json!({ "query": "gate opens" }),
+                json!({ "query": "gate opens", "match": "words" }),
+            ] {
+                let text = tool_text(call_facade(&handler, "eidnara_search", arguments).await);
+                let hits: Vec<Value> = serde_json::from_str(&text).unwrap();
+                let titles: Vec<_> = hits.iter().map(|hit| &hit["title"]).collect();
+                assert_eq!(titles, [title], "{session:?}");
+            }
+        }
+        bind("  ");
+        let blank = call_facade(&handler, "eidnara_search", json!({ "query": "gate" })).await;
+        assert_eq!(error_code(blank), "session_unresolved");
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn facade_flat_envelope_precedence_keeps_kind_arm_and_gates_eidnara_reduce_name() {
         let producer = Arc::new(ProducerState::default());
@@ -38887,7 +39078,7 @@ mod tests {
                     "memory_project",
                 ],
             ),
-            ("eidnara_search", vec!["query", "limit"]),
+            ("eidnara_search", vec!["query", "match", "limit"]),
             (
                 "eidnara_note",
                 vec![
@@ -44965,11 +45156,9 @@ mod tests {
         let parsed = transform_request(messages, 1, 200_000);
         let projection = wire::project_messages(&parsed.messages).unwrap();
         let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
-        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
         let recovery = handler.maybe_spawn_reattach(
             Arc::clone(&store),
             &parsed,
-            generation,
             &binding,
             &projection,
             now_ms(),
@@ -48872,6 +49061,40 @@ mod tests {
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
     }
 
+    /// A wrapup counts what is left from behind the newest stored fold. Where the window of the last pass
+    /// shows that this one moved, it waits for the pass that removes it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_behind_a_fold_that_moved_asks_for_another_pass() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let messages = (1..=20)
+            .map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "text"))
+            .collect();
+        let passed =
+            call_transform_request(&handler, request_with_usage(messages, 1, 200_000)).await;
+        assert_eq!(passed["status"], "ok", "{passed}");
+        // It ends on m2 under the number 3.
+        let moved = StoredHistorySegment {
+            start_message_id: "m1#0".to_string(),
+            ..stored_comp(1, 1, 3, "m2", "moved")
+        };
+        store.append_history_segments("ses", &[moved]).unwrap();
+
+        let body = tool_body(
+            handler
+                .dispatch_value(
+                    test_route(7),
+                    json!({ "method": "session.wrapup", "session_id": "ses" }),
+                )
+                .await,
+        );
+        assert_eq!(body["disposition"], json!("retryable"), "{body}");
+        assert_eq!(body["reason"], json!("snapshot_stale"), "{body}");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+    }
+
     /// A segment can end on a tool result, so the next window opens on a result whose call the
     /// segment covers. The pass's ready snapshot projects that head as covered for wrapup too.
     #[tokio::test(flavor = "current_thread")]
@@ -50074,13 +50297,13 @@ mod tests {
     async fn live_history_summarizer_session_installs_the_completion_notify_before_busy_is_visible()
     {
         let handler = Handler::new();
-        let guard = match handler.try_claim_live_history_summarizer_session("ses") {
+        let guard = match handler.try_claim_live_history_summarizer_session("ses", None) {
             LiveHistorySummarizerSessionClaim::Acquired(guard) => guard,
             LiveHistorySummarizerSessionClaim::Busy(_) => {
                 panic!("first claim must acquire the live latch")
             }
         };
-        let mut completion = match handler.try_claim_live_history_summarizer_session("ses") {
+        let mut completion = match handler.try_claim_live_history_summarizer_session("ses", None) {
             LiveHistorySummarizerSessionClaim::Acquired(_) => {
                 panic!("a second claim must observe the existing live session")
             }
@@ -50104,6 +50327,8 @@ mod tests {
                 token: Arc::clone(&old_token),
                 completion: Arc::clone(&old_completion),
                 cancel: CancellationToken::new(),
+                wrapup_generation: None,
+                retired: CancellationToken::new(),
             },
         );
         let old_guard = SessionSetGuard {
@@ -50112,6 +50337,7 @@ mod tests {
             token: Arc::clone(&old_token),
             completion: Arc::clone(&old_completion),
             cancel: CancellationToken::new(),
+            retired: CancellationToken::new(),
         };
 
         let new_token = Arc::new(());
@@ -50122,6 +50348,8 @@ mod tests {
                 token: Arc::clone(&new_token),
                 completion: Arc::clone(&new_completion),
                 cancel: CancellationToken::new(),
+                wrapup_generation: None,
+                retired: CancellationToken::new(),
             },
         );
 
@@ -50140,6 +50368,7 @@ mod tests {
             token: new_token,
             completion: new_completion,
             cancel: CancellationToken::new(),
+            retired: CancellationToken::new(),
         });
         assert!(sessions.lock().unwrap().is_empty());
     }
@@ -50461,6 +50690,121 @@ mod tests {
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
     }
 
+    /// A pass that carries `memory_enabled` as `false` settles the reserved firing as one whose memory is disabled, and the run goes idle; the same pass with no member retains the reservation, also on a route that was opened with memory off. A pass that carries `true` turns on no memory that the recovery's own load reads as off.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers() {
+        for (opened, loaded, member, settled) in [
+            (true, true, None, false),
+            (false, true, None, false),
+            (true, true, Some(false), true),
+            (true, false, Some(true), true),
+        ] {
+            let case = format!("route {opened}, load {loaded}, member {member:?}");
+            let reading = |memory_enabled| DaemonConfig {
+                memory_enabled,
+                ..default_test_config()
+            };
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) = handler_with_store(producer, reading(loaded));
+            let mut route = binding(project.to_str().unwrap(), "ses");
+            route.config = reading(opened);
+            handler.bind_route(test_route(7), route);
+            seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+            seed_retained_reservation(&store);
+            let mut pass = request(big_messages());
+            if let Some(member) = member {
+                pass["memory_enabled"] = json!(member);
+            }
+
+            let recovering = call_transform_request(&handler, pass).await;
+            assert_eq!(recovering["history_summarizer"]["no_fire"], "recovering");
+            wait_for_reattach_to_finish(&handler).await;
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            let idle = run.state == HistorySummarizerPhase::Idle;
+            assert_eq!(idle, settled, "{case}");
+            assert_eq!(run.holds_reservation(), !settled, "{case}");
+            let told = format!("{:?}", run.last_failure);
+            assert_eq!(
+                told.contains("memory is disabled"),
+                settled,
+                "{case}: {told}"
+            );
+        }
+    }
+
+    /// A run that awaits its model's output when the pass looks at it, and that holds a reserved firing by the time the recovery's task loads it, is settled by that task as one whose memory is disabled where the pass carried `memory_enabled` as `false`, and where the recovery's own load reads memory as off under a pass that carried `true`. With both on, the task retains the reservation.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_carries_memory_off_settles_a_firing_reserved_behind_its_look() {
+        for (loaded, member, settled) in [
+            (true, true, false),
+            (true, false, true),
+            (false, true, true),
+        ] {
+            let case = format!("load {loaded}, member {member}");
+            let reading = DaemonConfig {
+                memory_enabled: loaded,
+                ..default_test_config()
+            };
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) = handler_with_store(producer, reading);
+            let messages = big_messages();
+            seed_awaiting(&store, &messages);
+            let mut parsed = transform_request(messages, 1, 200_000);
+            parsed.memory_enabled = member;
+            let projection = wire::project_messages(&parsed.messages).unwrap();
+            let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+            let look = handler.maybe_spawn_reattach(
+                Arc::clone(&store),
+                &parsed,
+                &binding,
+                &projection,
+                now_ms(),
+            );
+            assert_eq!(look, Some("reattaching"), "{case}");
+            // The task has not run yet, so its own load is the first to see the reservation.
+            seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+            seed_retained_reservation(&store);
+            wait_for_reattach_to_finish(&handler).await;
+
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            let idle = run.state == HistorySummarizerPhase::Idle;
+            assert_eq!(idle, settled, "{case}");
+            assert_eq!(run.holds_reservation(), !settled, "{case}");
+            let told = format!("{:?}", run.last_failure);
+            assert_eq!(
+                told.contains("memory is disabled"),
+                settled,
+                "{case}: {told}"
+            );
+        }
+    }
+
+    /// A pass that carries `memory_enabled` as `false` and reattaches to a run that awaits its model's output publishes the run's history and judges none of its facts; the same pass with no member judges them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_carries_memory_off_judges_no_fact_of_the_run_it_reattaches_to() {
+        for (member, judged) in [(None, true), (Some(false), false)] {
+            let producer = Arc::new(ProducerState::default());
+            let output = history_summarizer_output_with_fact(1, 3, "A fact with no citation.");
+            producer.outputs.lock().unwrap().push_back(output);
+            let (handler, store, _dir, _project) =
+                handler_with_store(producer, default_test_config());
+            seed_awaiting(&store, &big_messages());
+            let mut pass = request(big_messages());
+            if let Some(member) = member {
+                pass["memory_enabled"] = json!(member);
+            }
+
+            let answer = call_transform_request(&handler, pass).await;
+            assert_eq!(answer["history_summarizer"]["no_fire"], "reattaching");
+            wait_for_idle(&store).await;
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            assert_eq!(run.last_failure, None, "{member:?}");
+            let judgement = run.memory_reviewer_nonadmission.latest;
+            assert_eq!(judgement.is_some(), judged, "{member:?}: {judgement:?}");
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn a_retained_reserved_firing_is_taken_up_again_behind_a_backoff_end_stored_a_day_ahead()
     {
@@ -50503,14 +50847,12 @@ mod tests {
         let parsed = transform_request(big_messages(), 1, 200_000);
         let projection = wire::project_messages(&parsed.messages).unwrap();
         let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
-        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
 
         let stored_at = now_ms();
         store_history_summarizer_backoff(&store, stored_at + 3_600_000);
         let recovery = handler.maybe_spawn_reattach(
             Arc::clone(&store),
             &parsed,
-            generation,
             &binding,
             &projection,
             stored_at - 1_000,
@@ -50539,6 +50881,7 @@ mod tests {
             &plan.boundary,
             WrapupPrepareContext {
                 now: stored_at - 1_000,
+                snapshot_generation: 1,
                 project_path: project.to_str().unwrap().to_string(),
                 allow_unknown_module_retry: false,
             },
@@ -50564,12 +50907,10 @@ mod tests {
         let parsed = transform_request(messages, 1, 200_000);
         let projection = wire::project_messages(&parsed.messages).unwrap();
         let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
-        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
         assert_eq!(
             handler.maybe_spawn_reattach(
                 Arc::clone(&store),
                 &parsed,
-                generation,
                 &binding,
                 &projection,
                 now_ms(),
@@ -50594,106 +50935,243 @@ mod tests {
         assert_eq!(producer.await_outputs.load(Ordering::SeqCst), 0);
     }
 
-    #[derive(Clone, Copy)]
-    enum ReattachGenerationCase {
-        SupersededBeforeReattachSpawn,
-        FinishedReadyWithSameGeneration,
+    async fn is_run_alive(handler: &Handler) -> Value {
+        let status = json!({ "method": "session.status", "session_id": "ses" });
+        let answer = tool_body(handler.dispatch_value(test_route(7), status).await);
+        answer["history_summarizer"]["run_alive"].clone()
     }
 
-    async fn run_reattach_generation_case(
-        case: ReattachGenerationCase,
-    ) -> (
-        HistorySummarizerAdditiveRows,
-        HistorySummarizerAdditiveRows,
-        HistorySummarizerDurableState,
-        bool,
-    ) {
+    /// The summary of a run that an earlier process began is stored by the fences of the store alone, like that
+    /// of any run under pressure: a later pass keeps it, while each message that it tells is as it was.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_that_was_taken_up_is_stored_behind_a_later_pass_while_its_messages_stand() {
+        let edited =
+            "publish rejected: selected history_summarizer message m2 changed after firing";
+        let replaced = "publish rejected: selected history_summarizer message m2 left its place in the window after firing";
+        for (case, refusal) in [
+            ("no pass comes behind", None),
+            ("a message comes behind", None),
+            ("a message of its own is edited", Some(edited)),
+            ("a message of its own is replaced", Some(replaced)),
+        ] {
+            let producer = Arc::new(ProducerState::default());
+            producer.block_output.store(true, Ordering::SeqCst);
+            producer
+                .outputs
+                .lock()
+                .unwrap()
+                .push_back(history_summarizer_output(1, 3, "what the run told"));
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut messages = big_messages();
+            seed_awaiting(&store, &messages);
+            let first = call_transform(&handler, messages.clone()).await;
+            assert_eq!(
+                first["history_summarizer"]["no_fire"], "reattaching",
+                "{case}"
+            );
+            wait_for_count(&producer.await_outputs, 1).await;
+
+            match case {
+                "a message comes behind" => messages.push(ck("m81", 81, "go on")),
+                "a message of its own is edited" => messages[1] = ck("m2", 2, "another text"),
+                "a message of its own is replaced" => messages[1] = ck("n2", 2, "another text"),
+                _ => {}
+            }
+            if case != "no pass comes behind" {
+                let later = call_transform(&handler, messages).await;
+                assert_eq!(
+                    later["history_summarizer"]["no_fire"], "reattaching",
+                    "{case}"
+                );
+            }
+            assert_eq!(is_run_alive(&handler).await, json!(true), "{case}");
+
+            producer.block_output.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+            wait_for_idle(&store).await;
+            let stored = store.load_history_segments("ses").unwrap();
+            assert_eq!(stored.len(), usize::from(refusal.is_none()), "{case}");
+            let state = store.load("ses").unwrap().meta.history_summarizer;
+            assert_eq!(state.last_failure.as_deref(), refusal, "{case}");
+        }
+    }
+
+    /// A run that was taken up tells of three messages, and it is stored while a pass is under way that has `second`
+    /// in the place of the second one and has not said so yet. The pass begins anew behind the publication, takes the
+    /// fold away ahead of its first use, and sends `second` itself.
+    async fn a_run_is_stored_inside_a_pass_with(second: IngressMessage) -> ModuleMeta {
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         producer
             .outputs
             .lock()
             .unwrap()
-            .push_back(history_summarizer_output_with_fact(
-                1,
-                3,
-                "Reattached generation fact.",
-            ));
-        let (handler, store, _dir, project) =
+            .push_back(history_summarizer_output(1, 3, "what the run told"));
+        let (handler, store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        let messages = big_messages();
+        let mut messages = big_messages();
         seed_awaiting(&store, &messages);
-        let before = history_summarizer_additive_rows(&store, "ses", &project);
-        let hook_ran = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let hook_ran_for_hook = Arc::clone(&hook_ran);
-        let snapshots = Arc::clone(&handler.transform_snapshots);
-        let store_for_hook = Arc::clone(&store);
-        let messages_for_hook = messages.clone();
-        *handler
-            .between_transform_and_prepare
-            .lock()
-            .expect("interleave hook mutex") = Some(Box::new(move || {
-            hook_ran_for_hook.store(true, Ordering::SeqCst);
-            let mut snapshots = snapshots.lock().expect("transform snapshots mutex");
-            match case {
-                ReattachGenerationCase::SupersededBeforeReattachSpawn => {
-                    snapshots.begin("ses");
-                }
-                ReattachGenerationCase::FinishedReadyWithSameGeneration => {
-                    // Publication accepts a completed cache record whose numeric version is unchanged.
-                    let parsed = transform_request(messages_for_hook, 1, 200_000);
-                    let retained_bytes = serde_json::to_vec(&parsed).unwrap().len();
-                    let revert_epoch = store_for_hook.load("ses").unwrap().meta.revert_epoch;
-                    snapshots.finish_ready(
-                        "ses",
-                        1,
-                        Arc::new(parsed),
-                        revert_epoch,
-                        retained_bytes,
-                    );
-                    assert!(matches!(
-                        snapshots.entries.get("ses"),
-                        Some(TransformSnapshot::Ready { generation: 1, .. })
-                    ));
-                }
-            }
-        }));
-
-        let response = call_transform(&handler, messages).await;
-        assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
+        let first = call_transform(&handler, messages.clone()).await;
+        assert_eq!(first["history_summarizer"]["no_fire"], "reattaching");
         wait_for_count(&producer.await_outputs, 1).await;
-        producer.block_output.store(false, Ordering::SeqCst);
-        producer.notify.notify_waiters();
-        wait_for_idle(&store).await;
 
-        let after = history_summarizer_additive_rows(&store, "ses", &project);
-        let state = store.load("ses").unwrap().meta.history_summarizer;
-        (before, after, state, hook_ran.load(Ordering::SeqCst))
+        let (inside, published) = (Arc::clone(&producer), Arc::clone(&store));
+        transform::install_transform_attempt_hook("ses", move || {
+            inside.block_output.store(false, Ordering::SeqCst);
+            inside.notify.notify_waiters();
+            let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+            while published.load_history_segments("ses").unwrap().is_empty() {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the run was not stored inside the pass"
+                );
+                std::thread::sleep(TEST_WAIT_POLL);
+            }
+            // The pass begins a run of its own behind the fold that it takes away, and that one is not to be stored.
+            inside.block_output.store(true, Ordering::SeqCst);
+        });
+        messages[1] = second;
+        let later = call_transform(&handler, messages).await;
+
+        assert_eq!(later["status"], "ok", "{later}");
+        assert_eq!(later["boundary"], Value::Null, "{later}");
+        let served = serde_json::to_string(&later["messages"]).unwrap();
+        assert!(served.contains("another text"));
+        assert!(!served.contains("what the run told"));
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+        store.load("ses").unwrap().meta
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn reattach_snapshot_fence_rejects_pre_observation_supersession_and_accepts_ready() {
-        let (stale_before, stale_after, stale_state, stale_hook_ran) =
-            run_reattach_generation_case(ReattachGenerationCase::SupersededBeforeReattachSpawn)
-                .await;
-        assert!(stale_hook_ran, "the pre-reattach interleave hook must run");
-        assert_eq!(stale_after, stale_before);
-        assert_eq!(stale_state.state, HistorySummarizerPhase::Idle);
-        assert_eq!(stale_state.failure_backoff_at_ms, None);
-        assert_eq!(
-            stale_state.last_failure.as_deref(),
-            Some("publish rejected: transform snapshot state changed after reattach started")
-        );
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_run_that_is_stored_inside_a_pass_with_an_edited_message_goes_ahead_of_its_first_use()
+    {
+        let meta = a_run_is_stored_inside_a_pass_with(ck("m2", 2, "another text")).await;
+        let counters = meta.history_summarizer.counters;
+        assert_eq!(counters.superseded_before_activation, 1);
+    }
 
-        let (control_before, control_after, control_state, control_hook_ran) =
-            run_reattach_generation_case(ReattachGenerationCase::FinishedReadyWithSameGeneration)
-                .await;
+    /// The message was not edited, another one took its place. Both ends of the fold stand under their numbers, and
+    /// the new message has no stored identity that would tell of an edit.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_run_that_is_stored_inside_a_pass_with_a_replaced_message_hides_it_from_no_request() {
+        a_run_is_stored_inside_a_pass_with(ck("n2", 2, "another text")).await;
+    }
+
+    /// A wrapup over 80 messages whose run waits in `held_call`, for a model that does not answer.
+    async fn wrapup_whose_run_waits(
+        producer: &Arc<ProducerState>,
+        held_call: HeldCall,
+    ) -> (
+        Arc<Handler>,
+        Arc<MemoryStore>,
+        tempfile::TempDir,
+        tokio::task::JoinHandle<PreparedOutcome>,
+    ) {
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (blocked, reached) = held_call.of(producer);
+        blocked.store(true, Ordering::SeqCst);
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::clone(producer), default_test_config());
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        let handler = Arc::new(handler);
+        let wrapping = Arc::clone(&handler);
+        let wrapup = tokio::spawn(async move {
+            let request = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 5 });
+            wrapping.dispatch_value(test_route(7), request).await
+        });
+        wait_for_count(reached, 1).await;
+        (handler, store, dir, wrapup)
+    }
+
+    /// The run of `wrapup` ends though its model never answers, and leaves the session free for the next one.
+    async fn the_run_ends_with_its_wrapup(
+        producer: &ProducerState,
+        store: &MemoryStore,
+        wrapup: tokio::task::JoinHandle<PreparedOutcome>,
+    ) {
+        let answer = tokio::time::timeout(TEST_WAIT_BUDGET, wrapup)
+            .await
+            .expect("the wrapup still waits for its model");
+        let answer = tool_body(answer.unwrap());
+        assert_eq!(answer["reason"], json!("snapshot_stale"), "{answer}");
+        let cancels = producer.cancels.lock().unwrap().clone();
         assert!(
-            control_hook_ran,
-            "the same-generation control hook must run"
+            matches!(&cancels[..], [run] if run.ends_with(":run-1")),
+            "{cancels:?}"
         );
-        assert_ne!(control_after, control_before);
-        assert_eq!(control_state.state, HistorySummarizerPhase::Idle);
+        let ended = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(ended.state, HistorySummarizerPhase::Idle);
+        assert_eq!(ended.failure_backoff_at_ms, None);
+    }
+
+    /// The summary of a wrapup is stored under the snapshot that it was made from, and a pass retires that. So the
+    /// run is none to wait for from then on, by the answer of the pass and by the status alike. It ends while its
+    /// model is still at work, and the next pass has the place for a run of its own. The run is held in its start here,
+    /// where it cannot end, so the pass finds it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_later_pass_ends_the_run_of_a_wrapup_and_the_next_one_begins_its_own() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Start).await;
+        assert_eq!(is_run_alive(&handler).await, json!(true));
+
+        let later = call_transform(&handler, wrapup_messages(80, 800)).await;
+        assert_eq!(later["history_summarizer"]["no_fire"], "superseded");
+        assert_eq!(is_run_alive(&handler).await, json!(false));
+
+        producer.block_start.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        the_run_ends_with_its_wrapup(&producer, &store, wrapup).await;
+
+        let next = call_transform(&handler, wrapup_messages(80, 800)).await;
+        assert_eq!(next["history_summarizer"]["fired"], true, "{next}");
+        wait_for_count(&producer.starts, 2).await;
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+    }
+
+    /// A pass that is refused has retired the snapshot as well, and it never comes to its summarizer step.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_refused_pass_ends_the_run_of_a_wrapup_too() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Output).await;
+        let mut unknown = request(wrapup_messages(80, 800));
+        unknown["boundary"] = json!({ "mid": "m1", "sequence": 99 });
+        let refused = call_transform_request(&handler, unknown).await;
+        assert_eq!(refused["status"], "boundary_unknown", "{refused}");
+
+        the_run_ends_with_its_wrapup(&producer, &store, wrapup).await;
+        assert!(
+            handler
+                .live_history_summarizer_sessions
+                .lock()
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    /// An emergency pass waits for that end, and its own run is stored within the same request.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_emergency_pass_takes_the_place_of_a_wrapup_s_run_within_its_request() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Output).await;
+        let answers = Arc::clone(&producer);
+        *producer.on_start.lock().unwrap() = Some(Box::new(move || {
+            // What the wrapup's model would have said is asked for no more.
+            answers.outputs.lock().unwrap().clear();
+            answers.block_output.store(false, Ordering::SeqCst);
+        }));
+
+        let emergency =
+            call_transform_with_usage(&handler, wrapup_messages(80, 800), 48_000, 50_000).await;
+        assert_eq!(
+            emergency["history_summarizer"]["fired"], true,
+            "{emergency}"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 2);
+        assert!(!store.load_history_segments("ses").unwrap().is_empty());
     }
 
     /// `chunk_range` fixes the messages the producer saw. The reattach must rebuild that range without applying the live chunk budget, which can otherwise drop messages the model's segments cover and abandon a completed producer run.
@@ -50891,6 +51369,7 @@ mod tests {
             chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
                 chunk_start: 1,
                 chunk_end: 1,
+                chunk_head: None,
                 failures,
                 overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(
@@ -51010,6 +51489,7 @@ mod tests {
             chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
                 chunk_start: 1,
                 chunk_end: 1,
+                chunk_head: None,
                 failures,
                 overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(&[
@@ -51055,6 +51535,7 @@ mod tests {
         let before = |failures| memory_store::HistorySummarizerChunkRetry {
             chunk_start: 1,
             chunk_end: 1,
+            chunk_head: Some("m1".to_string()),
             failures,
             overruns: 0,
             model_chain_digest: history_summarizer::model_chain_digest(&chain),
@@ -51267,6 +51748,16 @@ mod tests {
     async fn status_diagnostics_surface_pending_history_summarizer_side_channel_failure() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let window = || {
+            vec![
+                ck("m20", 20, "covered"),
+                ck("m21", 21, "follow up"),
+                ck("m22", 22, "small reply"),
+            ]
+        };
+        // A run reads messages that a pass has seen, and the next pass asks that of each one under its summary.
+        let seen = call_transform_with_usage(&handler, window(), 1_000, 200_000).await;
+        assert_ne!(seen["history_summarizer"]["fired"], true, "{seen}");
         seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
         store.fail_next_history_summarizer_side_channel_for_test("event");
         let loaded = store.load("ses").unwrap();
@@ -51314,15 +51805,7 @@ mod tests {
         );
 
         tokio::time::sleep(Duration::from_millis(1_100)).await;
-        let _ = call_transform(
-            &handler,
-            vec![
-                ck("m20", 20, "covered"),
-                ck("m21", 21, "follow up"),
-                ck("m22", 22, "small reply"),
-            ],
-        )
-        .await;
+        let _ = call_transform(&handler, window()).await;
         assert_eq!(store.load_history_segment_events("ses").unwrap().len(), 1);
         let recovered =
             call_dispatch_request(&handler, json!({ "kind": "status", "session_id": "ses" })).await;

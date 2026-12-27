@@ -512,10 +512,19 @@ async fn a_call_uses_a_file_the_last_typed_message_names() {
     messages.extend(read("a1", 2, NOTES));
     messages.push(ck("s4-u1", 3, "Thanks."));
     assert_eq!(pass(&handler, &fork, &window("s4", &messages)), 0);
+
+    // The window can also end ahead of the message typed in the fork, which then follows it. The
+    // same rows as the whole session are its own turn.
+    messages.pop();
+    let mut request = window("s4", &messages);
+    request.suffix_follows = true;
+    assert_eq!(pass(&handler, &fork, &request), 0);
     assert_eq!(
         stored_paths(&handler, &project),
         ["docs/plan.md", "docs/plan.md"]
     );
+    request.suffix_follows = false;
+    assert_eq!(pass(&handler, &fork, &request), 1);
 }
 
 /// A session records files while its working directory is the project root, where the
@@ -1571,16 +1580,16 @@ async fn serve_pi(
     session: &str,
     rows: &[Value],
 ) -> Result<Value, String> {
-    serve_pi_from(handler, channel, session, rows, Value::Null).await
+    serve_pi_with(handler, channel, session, rows, json!({})).await
 }
 
-/// [`serve_pi`] for a window that declares `boundary` as the anchor its rows follow.
-async fn serve_pi_from(
+/// [`serve_pi`] for a request that also carries `members`.
+async fn serve_pi_with(
     handler: &Handler,
     channel: u16,
     session: &str,
     rows: &[Value],
-    boundary: Value,
+    members: Value,
 ) -> Result<Value, String> {
     let shared: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
     let messages = codec::pi::decode_pi_rows(&shared).unwrap().messages;
@@ -1589,8 +1598,9 @@ async fn serve_pi_from(
     request["native_messages"] = json!(rows);
     request["session_id"] = json!(session);
     request["working_directory"] = json!("");
-    request["boundary"] = boundary;
-    request.as_object_mut().unwrap().remove("base_revision");
+    let body = request.as_object_mut().unwrap();
+    body.remove("base_revision");
+    body.extend(members.as_object().unwrap().clone());
     match handler
         .handle_transform_applied_for_test(test_route(channel), request)
         .await
@@ -1629,8 +1639,8 @@ async fn a_pi_turn_served_over_the_routes_is_recorded_and_delivered() {
 
     // A window that follows an anchor the session's coverage does not hold is observed, shows
     // the read, and is refused when its window is resolved: the refused pass hands off nothing.
-    let unknown = json!({ "mid": "1a2b3c4d", "sequence": 99 });
-    let refused = serve_pi_from(&handler, WRITER, "writer", &pi_turn(true), unknown)
+    let unknown = json!({ "boundary": { "mid": "1a2b3c4d", "sequence": 99 } });
+    let refused = serve_pi_with(&handler, WRITER, "writer", &pi_turn(true), unknown)
         .await
         .unwrap();
     assert_eq!(refused["status"], "boundary_unknown", "{refused}");
@@ -1677,6 +1687,22 @@ async fn a_pi_turn_served_over_the_routes_is_recorded_and_delivered() {
         "{served}"
     );
     assert!(!served.contains("Tag the release"), "{served}");
+}
+
+/// A pass that carries `memory_enabled` as `false` records no named file; the same pass with no
+/// member records the file its calls used.
+#[tokio::test]
+async fn a_pass_that_carries_memory_off_records_no_named_file() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    for (members, recorded) in [(json!({ "memory_enabled": false }), 0), (json!({}), 1)] {
+        let served = serve_pi_with(&handler, WRITER, "writer", &pi_turn(true), members)
+            .await
+            .unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        assert_eq!(stored_records(&handler, &project).len(), recorded);
+    }
 }
 
 /// Stores a memory under `id` with the shape capture gives a statement of the user that
