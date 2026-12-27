@@ -80,11 +80,29 @@ fn install(root: &Path, named: &Value) -> Result<(), String> {
     let (path, anchor) = named.split_once('#').ok_or("names no anchor")?;
     let text = std::fs::read_to_string(part(root, &json!(path))?)
         .map_err(|cause| format!("gives {:?}", cause.kind()))?;
-    let mut fenced = false;
+    // A fence is closed by a line of its own sign alone, at least as long as the one that opened it.
+    let mut fence = None::<(char, usize)>;
     let heads = text.lines().any(|line| {
-        fenced ^= line.trim_start().starts_with("```");
+        let text = line.trim_start();
+        let sign = text.chars().next().filter(|sign| matches!(sign, '`' | '~'));
+        let behind = sign.map_or(text, |sign| text.trim_start_matches(sign));
+        let (sign, signs) = (sign.unwrap_or(' '), text.len() - behind.len());
+        match fence {
+            None if signs >= 3 => fence = Some((sign, signs)),
+            Some((opened, least)) => {
+                if sign == opened && signs >= least && behind.trim().is_empty() {
+                    fence = None;
+                }
+                return false;
+            }
+            None => {}
+        }
         let title = line.trim_start_matches('#');
-        !fenced && title.starts_with(' ') && title.len() < line.len() && anchor_of(title) == anchor
+        let level = line.len() - title.len();
+        fence.is_none()
+            && (1..=6).contains(&level)
+            && title.starts_with(' ')
+            && anchor_of(title) == anchor
     });
     heads.then_some(()).ok_or("names no heading".to_owned())
 }
@@ -181,7 +199,7 @@ fn a_manifest_with_one_fault_fails_the_check() {
         std::fs::copy(case.path(), copy).expect("a case file's copy");
     }
     std::fs::write(root.join("build.b32"), b"MFRGG").expect("a build file");
-    let guide = "# A guide\n\n```bash\n# a comment\n```\n\n## The build's start\n";
+    let guide = "# A guide\n\n```bash\n# a comment\n```\n\n````\n```\n# A long fence\n````\n\n~~~\n# A tilde fence\n~~~\n\n## The build's start\n";
     std::fs::write(root.join("guide.md"), guide).expect("the install text");
     // `printf MFRGG | sha256sum`
     let pin = "d6ec0367e3b311a901d60c8fb99c3ce7397ba348eb1fff51e88db0f5ee9910e9";
@@ -260,6 +278,16 @@ fn a_manifest_with_one_fault_fails_the_check() {
         (
             "/install",
             json!("guide.md#a-comment"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-long-fence"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-tilde-fence"),
             "install names no heading",
         ),
         (

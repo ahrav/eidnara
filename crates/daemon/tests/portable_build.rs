@@ -2308,8 +2308,9 @@ fn a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data
         let _ = Command::new("sh").args(["-c", "kill -9 $PPID"]).status();
         unreachable!("the signal ends this process");
     }
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let root = std::fs::canonicalize(scratch.path()).expect("its real path");
+    // Kept until the daemon reads stopped: the directory holds the only launcher that stops it.
+    let scratch = tempfile::tempdir().expect("a scratch directory").keep();
+    let root = std::fs::canonicalize(&scratch).expect("its real path");
     let data = root.join("data");
     std::fs::create_dir(&data).expect("the data root");
     let ended = Command::new(std::env::current_exe().expect("this test binary"))
@@ -2340,11 +2341,14 @@ fn a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data
             .env_clear()
             .env("XDG_DATA_HOME", &data)
             .output();
-        let printed = ran.expect("the launcher runs").stdout;
-        let printed: Value = serde_json::from_slice(&printed).expect("it prints JSON");
-        printed["state"].as_str().expect("a state").to_owned()
+        let printed = ran.map(|ran| ran.stdout).unwrap_or_default();
+        let printed: Value = serde_json::from_slice(&printed).unwrap_or_default();
+        printed["state"].as_str().unwrap_or("no state").to_owned()
     };
     let states = ["status", "stop", "status"].map(host);
+    if states[2] == "stopped" {
+        std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    }
     let signal = std::os::unix::process::ExitStatusExt::signal(&ended.status);
     assert_eq!(signal, Some(9), "{ended:?}");
     let own = [".eidnara-coordination", "eidnara", "portable-conformance"];

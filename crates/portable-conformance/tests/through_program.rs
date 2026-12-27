@@ -173,8 +173,6 @@ fn a_varied_failure_names_the_member_and_the_program() {
     let kept =
         "the program failed: the program's answer holds what its decoding does not keep, first at";
     let filter = client_filter().into_os_string();
-    let find = json!({"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 5,
-        "deadline_ms": 1000, "expect": {"count": 0}}});
     for (program, vary, at, expected) in [
         (
             "env".into(),
@@ -206,7 +204,7 @@ fn a_varied_failure_names_the_member_and_the_program() {
         let failing = failing(Duration::from_secs(120));
         let provider = ThroughProgram::new(failing, vec![program], Vec::new(), scratch.clone());
         let mut provider = provider.varied(&[vary]);
-        let report = run(&mut provider, &bind_and(find.clone()), HOST_REVISION);
+        let report = run(&mut provider, &bind_and_find(1000), HOST_REVISION);
         std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
         let result = &report.cases[0].result;
         let CaseResult::Fail { step, reason } = result else {
@@ -441,8 +439,12 @@ fn a_caller_s_directory_that_others_may_write_is_refused() {
         };
         let refused = format!("others may write {}, mode {mode:o}", resolved.display());
         assert_eq!(
-            (*step, reason.contains(&refused)),
-            (Some(1), true),
+            (
+                *step,
+                reason.contains(&refused),
+                reason.starts_with("the provider failed: ")
+            ),
+            (Some(1), true, true),
             "{reason}"
         );
         assert_eq!(left, Vec::<String>::new(), "what stays in it");
@@ -867,6 +869,26 @@ fn a_line_the_program_wrote_ahead_of_a_step_fails_that_step() {
         reason,
         "the program failed: the client's program wrote a line no step asked for"
     );
+}
+
+/// A program that has closed its input by its second line fails that step itself, at once and in words of its own.
+/// Rejects a form that lays the refused write on the provider.
+#[test]
+fn a_program_that_closed_its_input_takes_no_line() {
+    let closes = r#"sh "$@" < /dev/null > /dev/null &
+        IFS= read -r line; exec < /dev/null; printf '%s\n' '{"refusal":"malformed_request"}'
+        exec sleep 30"#;
+    let scratch = scratch("through-program-deaf");
+    let program = ["sh", "-c", closes].map(Into::into).to_vec();
+    let scripted = ScriptedProvider::new();
+    let mut provider = ThroughProgram::new(scripted, program, Vec::new(), scratch.clone());
+    let first = provider.bind("g", &a_bind());
+    let second = provider.bind("g", &a_bind()).err();
+    drop(provider);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert!(first.is_ok(), "the first Bind: {first:?}");
+    let said = "the program failed: the client's program took no line";
+    assert_eq!(second, Some(ProviderError(said.to_owned())));
 }
 
 /// A case with no close of its gateway ends its program as a close does, at the next `open` and where the provider
