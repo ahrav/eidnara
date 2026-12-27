@@ -775,25 +775,27 @@ fn decision_scope(
     envelope: &mut Envelope<'_>,
     project: &ProjectBinding,
     principal_only: bool,
-    scope_ready: &mut bool,
+    [shared_ready, hers_ready]: &mut [bool; 2],
     domains_ready: &mut HashSet<String>,
     refused: &mut Option<CommitFailure>,
 ) -> Result<(String, DecisionAttribution), KernelError> {
     let author = project.principal().map(str::to_owned);
     if !principal_only {
-        ensure_scope(envelope, project, scope_ready, domains_ready, refused)?;
+        ensure_scope(envelope, project, shared_ready, domains_ready, refused)?;
         let applies_to = None;
         return Ok((
             project.scope_id(),
             DecisionAttribution { author, applies_to },
         ));
     }
-    let expected = project
-        .principal_scope_spec(PROJECT_SCOPES_DOMAIN_ID)
-        .ok_or(KernelError::InvalidInput)?;
-    let scope_id = expected.scope_id.clone();
-    ensure_scope_object(envelope, expected, domains_ready, refused)?;
-    let applies_to = author.clone();
+    if !*hers_ready {
+        let expected = project
+            .principal_scope_spec(PROJECT_SCOPES_DOMAIN_ID)
+            .ok_or(KernelError::InvalidInput)?;
+        ensure_scope_object(envelope, expected, domains_ready, refused)?;
+        *hers_ready = true;
+    }
+    let (scope_id, applies_to) = (project.reader_id(), author.clone());
     Ok((scope_id, DecisionAttribution { author, applies_to }))
 }
 
@@ -1164,7 +1166,7 @@ fn apply(
     plan: &CommitPlan,
     refused: &mut Option<CommitFailure>,
 ) -> Result<String, KernelError> {
-    let mut scope_ready = false;
+    let mut scopes_ready = [false; 2];
     let mut domains_ready: HashSet<String> = HashSet::new();
     let mut result = CommitResult::default();
     for operation in &plan.operations {
@@ -1180,7 +1182,7 @@ fn apply(
                     envelope,
                     &plan.project,
                     spec.principal_only,
-                    &mut scope_ready,
+                    &mut scopes_ready,
                     &mut domains_ready,
                     refused,
                 )?;
@@ -1205,7 +1207,7 @@ fn apply(
                     envelope,
                     &plan.project,
                     spec.principal_only,
-                    &mut scope_ready,
+                    &mut scopes_ready,
                     &mut domains_ready,
                     refused,
                 )?;
@@ -1314,7 +1316,7 @@ fn apply(
                 ensure_scope(
                     envelope,
                     &plan.project,
-                    &mut scope_ready,
+                    &mut scopes_ready[0],
                     &mut domains_ready,
                     refused,
                 )?;
