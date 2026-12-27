@@ -1057,7 +1057,7 @@ impl ConfigCache {
         (began, ended): (Instant, Instant),
     ) -> bool {
         self.given_up.retain(|(path, missed)| {
-            let whole = read.value.as_ref().is_some_and(Value::is_object);
+            let whole = read.value.is_some() && !read.gives_no_object();
             let found = began >= *missed && read.path == *path && whole;
             !found
                 && ended.saturating_duration_since(*missed) < crate::OPEN_LOAD_BOUND + REMOVAL_WAIT
@@ -10130,6 +10130,34 @@ mod interleaved_loads {
             let config = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
             assert!(!config.memory_enabled, "user tier: {user_tier}");
             assert!(config.opt_out_missing, "user tier: {user_tier}");
+        }
+    }
+
+    /// An opt-out was given up, and its `eidnara.jsonc` is found again inside the wait as a link whose target cannot be looked up, with a `false` in the `eidnara.json` beside it. That `false` turns memory off for the load, and the first file is not back. So the next load, which finds neither, still has memory off. A cache that takes the failed read for the file's return ends the wait and answers it with memory on. The end of the wait is set by hand, ahead of the last load.
+    #[test]
+    fn a_failed_read_beside_an_opt_out_ends_no_wait_of_one_that_was_given_up() {
+        for user_tier in [true, false] {
+            let row = format!("user tier: {user_tier}");
+            let fixture = Fixture::new();
+            let file = fixture.tier_file(user_tier);
+            std::fs::remove_file(&file).unwrap();
+            assert!(fixture.load_discovered().memory_enabled, "{row}");
+            fixture.cache.lock().unwrap().given_up = vec![(file.clone(), Instant::now())];
+
+            let (plain, json) = (file.with_file_name("plain"), file.with_extension("json"));
+            std::fs::write(&plain, "").unwrap();
+            std::os::unix::fs::symlink(plain.join("target"), &file).unwrap();
+            std::fs::write(&json, MEMORY_OFF).unwrap();
+            assert!(!fixture.load_discovered().memory_enabled, "{row}: unread");
+
+            std::fs::remove_file(&file).unwrap();
+            std::fs::remove_file(&json).unwrap();
+            for (_, missed) in &mut fixture.cache.lock().unwrap().given_up {
+                *missed = Instant::now() + Duration::from_secs(60);
+            }
+            let config = fixture.load_discovered();
+            assert!(!config.memory_enabled, "{row}: in the wait");
+            assert!(config.opt_out_missing, "{row}: in the wait");
         }
     }
 
