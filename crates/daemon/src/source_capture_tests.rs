@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{ArtifactHandle, KernelStore, LiveDescriptor, SourceClass, Surface, TaintClass};
 
+use super::use_outcome_writer_tests::seed_memories;
 use super::*;
 use crate::harness_sources::MAX_SOURCE_BATCH_UNITS;
 use crate::source_capture::{Count, Settlement};
@@ -1900,6 +1901,57 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
             bytes_of(&store, row).is_empty(),
             row.detail.artifact_digest == kernel::source_identity::payload_id(b"")
         );
+    }
+}
+
+/// `session.delete` through a link, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under the link's spelling has sources under that as well, and they retire too.
+#[cfg(unix)]
+#[tokio::test]
+async fn session_delete_through_a_link_to_a_removed_root_retires_what_the_session_captured_there() {
+    for goes_on in [false, true] {
+        let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+        let store = kernel_store(&handler);
+        seed_memories(&store, &project, &[("mem-a", "Rule a.")]);
+        let mut window = vec![
+            opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+            opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+        ];
+        pass(&handler, transform_with(&window, "base-1")).await;
+        settle(&handler).await;
+        handler.use_outcome_writes.settled().await;
+        let digest_of = |root: &Path| kernel_routes::ProjectBinding::new(root).digest().to_owned();
+        let owned = |digest: &str| {
+            let rows = live_for_session(&store, SESSION);
+            let of_root = |row: &&LiveDescriptor| identity_of(row)[0] == ("project_id", digest);
+            rows.iter().filter(of_root).count()
+        };
+        let named = digest_of(&project);
+        assert!(owned(&named) >= 4);
+        let deleted_at = || {
+            let records = store.served_set(&named, "opencode", SESSION).unwrap();
+            let records = records.unwrap_or_default();
+            assert_eq!(records.len(), 1);
+            records[0].serve.deleted_at
+        };
+        assert_eq!(deleted_at(), None);
+
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+        std::fs::remove_dir_all(&project).unwrap();
+        let spelled = dir.path().join("home").join(project.file_name().unwrap());
+        rebind(&handler, &spelled, capture_config(true));
+        let through_link = digest_of(&spelled);
+        assert_ne!(through_link, named);
+        if goes_on {
+            window.push(opencode_user("msg_u2", 1_700_000_002_000, "and once more"));
+            pass(&handler, transform_with(&window, "base-2")).await;
+            settle(&handler).await;
+        }
+        assert_eq!(owned(&through_link) > 0, goes_on);
+
+        let deleted = delete_session(&handler, SESSION).await;
+        assert_eq!(deleted["ok"], true, "{deleted}");
+        assert_eq!([owned(&named), owned(&through_link)], [0, 0]);
+        assert!(deleted_at().is_some(), "the record is marked deleted");
     }
 }
 

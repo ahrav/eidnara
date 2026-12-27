@@ -8211,7 +8211,7 @@ impl HandlerCore {
 
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
-    /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages. The retired rows stay readable as history. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable.
+    /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages. The retired rows stay readable as history. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link behind the removal of the project's directory it does both again under the directory's own name.
     /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both until one closes or a transform is accepted.
@@ -8249,7 +8249,7 @@ impl HandlerCore {
     async fn delete_bound_session(
         self: &Arc<Self>,
         session_id: String,
-        binding: SessionBinding,
+        mut binding: SessionBinding,
         store: Option<Arc<MemoryStore>>,
     ) -> PreparedOutcome {
         if let Err(outcome) = self.ask_lineage(&session_id, &binding).await {
@@ -8286,6 +8286,11 @@ impl HandlerCore {
                 core.named_files.delete_session(&session_id);
                 // Captured sources retire and the session's use-outcome records are marked deleted before the memory rows go, so no deleted session keeps a live descriptor or reads as live.
                 core.delete_kernel_step(&binding, &session_id)?;
+                // For a root that was gone at its bind the session's lineage row holds the directory's own name, and what the session captured while the directory stood is under that.
+                if let Some(named) = binding.kernel_project.named.take() {
+                    binding.kernel_project = *named;
+                    core.delete_kernel_step(&binding, &session_id)?;
+                }
                 #[cfg(test)]
                 if core
                     .source_capture

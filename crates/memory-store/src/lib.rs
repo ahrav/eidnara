@@ -99,7 +99,8 @@ fn beneath_what_stands(root: &Path, links: u32) -> Option<PathBuf> {
     let first = real.join(names.next()?);
     match std::fs::read_link(&first) {
         Ok(target) => beneath_what_stands(&real.join(target).join(names), links.checked_sub(1)?),
-        Err(_) => Some(first.join(names)),
+        // Collected by its components: a digest of the name tells a trailing slash apart.
+        Err(_) => Some(first.join(names).components().collect()),
     }
 }
 
