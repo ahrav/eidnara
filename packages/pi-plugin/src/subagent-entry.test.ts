@@ -10,6 +10,10 @@ import eidnaraSubagentExtension from "./subagent-entry";
 it("a child in a subdirectory goes by the project's file at the checkout's root, as its parent does", async () => {
     const checkout = mkdtempSync(join(tmpdir(), "eidnara-pi-subagent-"));
     const previousCwd = process.cwd();
+    // The user's file is that of a home of the test's own, which holds none.
+    const previousEnv = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+    process.env.HOME = join(checkout, "home");
+    process.env.XDG_CONFIG_HOME = join(checkout, "home", ".config");
     try {
         const sub = join(checkout, "sub");
         for (const dir of [".git", ".eidnara"]) mkdirSync(join(checkout, dir));
@@ -27,6 +31,10 @@ it("a child in a subdirectory goes by the project's file at the checkout's root,
         expect(tools).not.toContain("todowrite");
     } finally {
         process.chdir(previousCwd);
+        for (const [key, value] of Object.entries(previousEnv)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
         rmSync(checkout, { recursive: true, force: true });
     }
 });
