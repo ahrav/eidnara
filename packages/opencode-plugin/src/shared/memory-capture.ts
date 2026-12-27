@@ -224,7 +224,7 @@ export const WAITING_MESSAGES_EXPIRE =
 export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To choose one, run: eidnara setup`;
 /** What becomes of messages while `history_summarizer.disable` is true and capture is on. */
 export const MESSAGES_WAIT_WHILE_OFF =
-    "What you say still waits for up to seven days, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
+    "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
 
