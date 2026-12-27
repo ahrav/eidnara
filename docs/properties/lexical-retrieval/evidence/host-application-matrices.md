@@ -27,7 +27,7 @@ Daemon side:
   `CommonTerms`, `RankBudget`, and `AcceptedBound` to the wire lane status.
 - `crates/daemon/tests/query_route_handler.rs:305`
   `the_running_daemon_serves_the_route_from_its_converged_family` asserts
-  `lanes.lexical.status == "complete"` (`:274`) on a fused answer whose
+  `lanes.lexical.status == "complete"` (`:317`) on a fused answer whose
   `entries` array is empty, so no lexical entry crosses the wire in that test.
 
 Host wire and application:

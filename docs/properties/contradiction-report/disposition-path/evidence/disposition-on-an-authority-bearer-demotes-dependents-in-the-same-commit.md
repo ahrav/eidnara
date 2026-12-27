@@ -27,7 +27,7 @@ on it (investigation log).
   `kernel_routes.rs:5577` quarantines `approval-1` (seeded by `seed_approval`,
   `kernel_routes.rs:4419-4450`, an `adr_accepted` decision admitted under
   `ExplicitUser`/`UserExplicit`) through the route under `source_kind:
-  "user"` and the commit is `available` (`kernel_routes.rs:5643-5644`).
+  "user"` and the commit is `available` (`kernel_routes.rs:5831-5832`).
 - `record_admission_inner` wraps the write in `with_authority_cascade`
   (`crates/kernel/src/admission.rs:1182-1197`); the bearer list is
   `[subject]` when `subject_grants_authority(subject)` (`:1213-1215`);
@@ -95,7 +95,7 @@ of the preview (`PreviewRun` reads served rows for the targets only,
   `disposition_cascade_demoted_dependents`, witnessed in one commit.
 
 `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
-(`crates/daemon/tests/kernel_routes.rs:6293`) constructs the first three
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`) constructs the first three
 items: a seeded approval, a dependent verified by `Verify` citing it
 through the store API, and a route dispute with evidence. It asserts the
 dispute refused without a write under `source_kind: "assistant"`, and an
@@ -154,7 +154,7 @@ read `kernel.read`.
   usage (`packages/opencode-plugin/src/shared/memory-mark-command.ts:56`)
   and its test (`memory-mark-command.test.ts:181`), and PR A's
   `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
-  (`crates/daemon/tests/kernel_routes.rs:6293`).
+  (`crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`).
 - Findings: the preview computes `current` and `projected` for the
   subject only and sets `visibility_changes` from that pair; dependents the
   commit demotes in the same `commit_seq` (asserted by the PR A route test)
