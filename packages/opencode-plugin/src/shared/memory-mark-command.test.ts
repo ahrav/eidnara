@@ -700,8 +700,24 @@ describe("runMemoryMarkCommand", () => {
         });
         expect(h.kernel.receipts.size).toBe(receipts);
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("quarantined");
-        expect(formatMemoryMarkOutcome(outcome, args("mark_stale", "mem_labeled"))).toContain(
-            "Denied",
+        const reply = formatMemoryMarkOutcome(outcome, args("mark_stale", "mem_labeled"));
+        expect(reply).toContain("Denied");
+        // The memory stays quarantined, and a `mark_stale`'s reply has no line on the kept text.
+        expect(reply).not.toContain(TEXT_STAYS);
+    });
+
+    test("a quarantine of a rejected memory changes no surface, and its reply still says that the text is kept", async () => {
+        const h = harness();
+        await run(h, args("explicit_reject", "mem_labeled", true));
+        const mark = args("quarantine", "mem_labeled");
+        const applied = await run(h, mark);
+        expect(applied).toMatchObject({
+            kind: "applied",
+            result: { previous_disposition: "rejected", disposition: "quarantined" },
+            visibilityChanged: false,
+        });
+        expect(formatMemoryMarkOutcome(applied, mark)).toContain(
+            `\n${TEXT_STAYS} quarantined.\nTo take it back, run:\n/`,
         );
     });
 

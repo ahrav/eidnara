@@ -358,6 +358,26 @@ describe("Pi /eidnara-memory-mark", () => {
             }
     });
 
+    it.each([
+        "explicit_reject",
+        "quarantine",
+    ])("says after %s that the text is kept, and shows none of it", async (event) => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+        });
+        expect((await h.run("list")).text).toContain("Always run clippy");
+        for (const title of ["Applied", "Unchanged"]) {
+            const reply = await h.run(`${event} mem_rule --yes`);
+            expect(reply.text).toStartWith(`## Eidnara Memory: ${title}\n\n`);
+            expect(reply.text).toContain("The memory's text stays in the store");
+            expect(reply.text).not.toContain("clippy");
+        }
+    });
+
     it("lists and marks the memories of the session's project alone, with ids the mark form takes", async () => {
         const h = harness();
         for (const [object_id, projectRoot] of [
