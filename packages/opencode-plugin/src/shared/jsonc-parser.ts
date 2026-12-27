@@ -223,6 +223,32 @@ function nodeToJsonValue(node: Node): unknown {
     }
 }
 
+/**
+ * The path of each key that an object of `node` holds more than once, one path for each. The last of them is the value
+ * that {@link parseConfigJsonc} gives and that the daemon reads, whole, and the others are lost.
+ */
+export function repeatedKeyPaths(
+    node: Node,
+    path: readonly (string | number)[] = [],
+): (string | number)[][] {
+    if (node.type === "array")
+        return (node.children ?? []).flatMap((child, index) =>
+            repeatedKeyPaths(child, [...path, index]),
+        );
+    if (node.type !== "object") return [];
+    const last = new Map<string, Node>();
+    const repeated = new Set<string>();
+    for (const { children: [key, value] = [] } of node.children ?? []) {
+        if (!value || typeof key?.value !== "string") continue;
+        if (last.has(key.value)) repeated.add(key.value);
+        last.set(key.value, value);
+    }
+    return [
+        ...[...repeated].map((key) => [...path, key]),
+        ...[...last].flatMap(([key, value]) => repeatedKeyPaths(value, [...path, key])),
+    ];
+}
+
 /** Sanitizes parsed JSONC to reject prototype-pollution keys. */
 export function parseConfigJsonc<T = unknown>(
     content: string,
