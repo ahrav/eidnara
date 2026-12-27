@@ -2457,6 +2457,11 @@ console.log(JSON.stringify(apply({ model: "m", max_output_tokens: 999 }, "openai
 console.log(JSON.stringify(apply({ modelId: "m", inferenceConfig: { maxTokens: 999 } }, "bedrock-converse-stream")));
 console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, topK: 3, httpOptions: { extraBody: { generationConfig: {} } } }),
   "google-generative-ai")));
+console.log(JSON.stringify(apply({ modelId: "m", inferenceConfig: {} }, "bedrock-converse-stream")));
+console.log(JSON.stringify(apply({ input: [], model: "m", max_output_tokens: 128000, prompt_cache_key: "k", store: false,
+  stream: true }, "openai-responses")));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 999, max_output_tokens: 65536, maxOutputTokens: 65536,
+  messages: [] }, "openai-completions")));
 "#,
         &[(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000")],
     );
@@ -2574,6 +2579,28 @@ console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, topK: 3, httpOpt
             "httpOptions": {"extraBody": {"generationConfig": {"maxOutputTokens": 32_000}}},
         })
     );
+
+    // A generation object of the payload that holds no bound gets it.
+    let unbounded = next("bedrock without a bound");
+    assert_eq!(
+        unbounded["inferenceConfig"],
+        serde_json::json!({"maxTokens": 32_000})
+    );
+    // Under an API key Pi names a bound in its Responses request, which leaves with the admitted one.
+    let responses = next("openai responses");
+    assert_eq!(
+        responses,
+        serde_json::json!({"input": [], "model": "m", "max_output_tokens": 32_000, "prompt_cache_key": "k",
+            "store": false, "stream": true})
+    );
+    // `openai-completions` reads `max_tokens` alone as well, and the hook rewrites each top-level bound beside it in
+    // a spelling that the request's API does not read.
+    let second = next("other spellings");
+    assert_eq!(
+        second,
+        serde_json::json!({"model": "m", "max_tokens": 32_000, "max_output_tokens": 32_000,
+            "maxOutputTokens": 32_000, "messages": []})
+    );
 }
 
 /// Pi's runner catches a handler's exception and sends the payload as it stood before that handler, so the driver
@@ -2635,16 +2662,21 @@ console.log(JSON.stringify(sent));"#
 
     let unread = "no output-token field the request's model API reads; refusing to send without generation controls";
     refused("", r#"{ foo: "bar" }"#, anthropic, &[limit], unread);
-    // A Responses payload without a bound stays refused, and the hook writes none: Pi leaves the bound out of an `openai` request where, by its source, the provider rejects the field.
+    // A Responses payload without a bound stays refused, and the hook writes none: Pi leaves the bound out of an `openai` request where, by its source, the provider rejects the field. A bound in `max_tokens`, which the Responses API does not read, is none.
     for api in ["openai-responses", "openai-codex-responses"] {
-        refused(
-            "",
+        for payload in [
             r#"{ input: [], model: "m", prompt_cache_key: "k", prompt_cache_options: undefined,
   prompt_cache_retention: undefined, store: false, stream: true }"#,
-            &format!(r#"{{ model: {{ api: "{api}" }} }}"#),
-            &[limit],
-            unread,
-        );
+            r#"{ input: [], model: "m", max_tokens: 9 }"#,
+        ] {
+            refused(
+                "",
+                payload,
+                &format!(r#"{{ model: {{ api: "{api}" }} }}"#),
+                &[limit],
+                unread,
+            );
+        }
     }
     // The bound counts only where the request's API reads it: Anthropic reads `max_tokens`, Bedrock
     // `inferenceConfig`, and the Google GenAI SDK `config`.
@@ -2759,6 +2791,16 @@ console.log(JSON.stringify(sent));"#
         &[],
         "missing or invalid EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS",
     );
+    // An empty variable would read as 0, and one that is no finite number would leave the request without a number.
+    for value in ["", "many", "Infinity"] {
+        refused(
+            "",
+            valid,
+            anthropic,
+            &[(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, value)],
+            "missing or invalid EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS",
+        );
+    }
     // A run that names its model sends nothing to another one, nor under a context that names none.
     let named = (MODEL_EXECUTION_MODEL_ENV, "openai/gpt-6");
     for (ctx, reason) in [
@@ -2885,7 +2927,7 @@ for (const line of readFileSync(process.env.NAMES, "utf8").trimEnd().split("\n")
     }
 }
 
-/// The runs of [`runs_that_the_hook_refused`] leave these lines on the standard error of the process that made them, and nothing else: the reason of a refusal in the host's own words, and no byte of an id or of a text that the host does not know. That standard error is the subject, so this binary runs again as a child, which waits for the end of its input: a line that still waits when a process ends is dropped.
+/// The runs of [`runs_that_the_hook_refused`] leave these lines on the standard error of the process that made them, each behind the time of a report, and nothing else: the reason of a refusal in the host's own words, and no byte of an id or of a text that the host does not know. That standard error is the subject, so this binary runs again as a child, which waits for the end of its input: a line that still waits when a process ends is dropped.
 fn pi_run_that_the_hook_refused_leaves_the_reason_in_the_log() {
     let data = tempfile::tempdir().expect("the child's data root");
     let mut child = std::process::Command::new(std::env::current_exe().expect("current exe"))
@@ -2900,11 +2942,15 @@ fn pi_run_that_the_hook_refused_leaves_the_reason_in_the_log() {
     let mut said = Vec::new();
     for line in BufReader::new(child.stderr.take().expect("stderr")).lines() {
         let line = line.expect("a line of text");
-        let text = line.split_once("Z ").map_or(&*line, |(_time, text)| text);
+        // A report stands behind its time, `YYYY-MM-DDTHH:MM:SSZ`; a line without one is kept whole and matches no report.
+        let text = match line.split_once(' ') {
+            Some((time, text)) if time.len() == 20 && time.ends_with('Z') => text.to_owned(),
+            _ => format!("no time: {line}"),
+        };
         if text == "every run ended" {
             drop(child.stdin.take());
         }
-        said.push(text.to_owned());
+        said.push(text);
     }
     assert!(child.wait().expect("the child ends").success(), "{said:?}");
     assert_eq!(
@@ -2915,13 +2961,16 @@ fn pi_run_that_the_hook_refused_leaves_the_reason_in_the_log() {
             "every run ended",
         ]
     );
-    // `hook_refusal` requires an exact reason on the last line that begins with the hook's prefix.
-    assert_eq!(
-        hook_refusal(
-            b"model_execution payload hook: unsupported config shape\nmodel_execution payload hook: unsupported provider payload shape and more\n"
-        ),
-        None
-    );
+    // `hook_refusal` requires a reason whole, from its first byte to its last, on the last line that begins with the hook's prefix, and the whole head of another model.
+    for unknown in [
+        &b"model_execution payload hook: unsupported config shape\nmodel_execution payload hook: unsupported provider payload shape and more\n"[..],
+        b"model_execution payload hook:  unsupported config shape\n",
+        b"model_execution payload hook: unsupported config shape \n",
+        b"model_execution payload hook: unsupported config\n",
+        b"model_execution payload hook: another model\n",
+    ] {
+        assert_eq!(hook_refusal(unknown), None, "{}", unknown.escape_ascii());
+    }
 }
 
 /// The child of the test above.
@@ -2939,6 +2988,12 @@ fn runs_that_the_hook_refused() {
     let another = PI_ANOTHER_MODEL_STATUS.to_string();
     let secret = format!("sk-{}\n", "q7".repeat(20));
     let behind_the_prefix = format!("model_execution payload hook: {secret}");
+    // The host stops a child at the bound of its standard error. It reads at most 8 KiB at a time and keeps each read that fits, so the first one, with the hook's line, is kept; behind a longer read nothing would be kept, and this run would hold nothing. The text cannot pass the bound of `quick_limits`: it travels in a credential's value, which ends at 16 KiB.
+    let limits = SubprocessLimits {
+        max_stderr_bytes: 8 * 1024,
+        ..quick_limits()
+    };
+    let past_the_bound = format!("{NO_BOUND}{}", "x".repeat(limits.max_stderr_bytes));
     let setup = RunSetup::new();
     for (run_id, status, stderr, expected) in [
         (
@@ -2970,12 +3025,24 @@ fn runs_that_the_hook_refused() {
                 None,
             ),
         ),
+        // A child that the host stopped has no exit status.
+        (
+            "stopped",
+            "1",
+            &*past_the_bound,
+            (
+                "pi backend exceeded its bounded output limit",
+                ErrorClass::Permanent,
+                None,
+            ),
+        ),
     ] {
-        let backend = pi_backend(
+        let backend = pi_backend_with_limits(
             &setup,
             &[(EXIT_ENV, status), (STDERR_ENV, stderr)],
             Vec::new(),
             None,
+            limits.clone(),
         );
         let mut asked = request(setup.project.path(), Harness::Pi, "anthropic/m", None);
         asked.run_id = run_id.to_owned();
