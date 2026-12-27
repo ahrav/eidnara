@@ -47,6 +47,9 @@ pub(crate) struct CaptureWaits {
     pub(crate) statement_scan: Duration,
 }
 
+/// How long the last look at the queue may wait behind the word of the user's file, which can change meanwhile.
+const WORD_HOLDS: Duration = Duration::from_secs(1);
+
 impl Default for CaptureWaits {
     fn default() -> Self {
         Self {
@@ -515,14 +518,20 @@ impl HandlerCore {
                     Err(_) => return respond(json!({"state":"store_failed"})),
                 },
             }
-            // The claim and the record of the dispatch can each wait for another writer. This look is the last thing that
-            // waits ahead of the text's way to a model, and it can last until nobody waits for the batch any more. A batch
-            // that goes to nobody takes its record back: behind a no, for a model that the user has taken out meanwhile,
-            // and where the request was cancelled.
+            // The claim and the record of the dispatch can each wait for another writer, so the user's file is asked behind
+            // them. That can last as well, and meanwhile a drop, a deletion or its age can take a source out of the queue.
+            // So the queue is asked behind the file, and a wait there ends the word of the file. Nobody may wait for the
+            // batch any more by then. A batch that goes to nobody takes its record back: behind a no, for a model that the
+            // user has taken out meanwhile, for a source that is gone, and where the request was cancelled.
             let word = consent.word();
+            let asked = Instant::now();
             let is_permitted =
                 (word.models()).is_some_and(|named| plan.kind.permits(named, &plan.model));
-            if !is_permitted || !wanted.load(Ordering::Acquire) {
+            if !is_permitted
+                || !work.awaits_extraction(&plan.jobs).unwrap_or(false)
+                || asked.elapsed() > WORD_HOLDS
+                || !wanted.load(Ordering::Acquire)
+            {
                 if plan.kind == PlanKind::Extraction {
                     for job in &plan.jobs {
                         if let Err(error) = work.store.withdraw_memory_capture_attempt(job.row()) {
