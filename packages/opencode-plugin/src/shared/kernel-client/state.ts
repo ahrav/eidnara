@@ -2,12 +2,14 @@
  * The daemon-produced members mirror `crates/daemon/src/kernel_routes/state.rs`
  * one to one; the literal sets below must stay byte-identical to that file's
  * serde output. The client-only members describe outcomes the daemon never
- * sees: the feature is off, the caller cancelled, or no daemon could be
+ * sees: the feature is off, the caller cancelled, a running daemon refused
+ * the start, or no daemon could be
  * reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
  * without guidance is a compile error.
  */
 
 import type { MemoryOffSource } from "../../config/project-security";
+import { UNCONFIRMED_DAEMON } from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
     "store_starting",
@@ -45,8 +47,12 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence or a response the transport lost after the request was sent. */
-export type UnavailableReason = DaemonUnavailableReason | "daemon_absent" | "outcome_unknown";
+/** `daemon_absent`, `daemon_unconfirmed` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, or a response the transport lost after the request was sent. */
+export type UnavailableReason =
+    | DaemonUnavailableReason
+    | "daemon_absent"
+    | "daemon_unconfirmed"
+    | "outcome_unknown";
 /** `unrecognized_state` is minted by the client for a `state` it cannot classify. */
 export type InvalidReason = DaemonInvalidReason | "unrecognized_state";
 
@@ -79,7 +85,7 @@ export function stateKey(state: MemoryState): StateKey {
 }
 
 export interface Guidance {
-    /** The text of a tool result. */
+    /** For a tool result: one sentence, or a few where the state names its cause and the way back. */
     tool: string;
 }
 
@@ -129,6 +135,9 @@ export const MEMORY_STATE_GUIDANCE = {
     },
     "unavailable:daemon_absent": {
         tool: "Memory is unavailable because the daemon is not running.",
+    },
+    "unavailable:daemon_unconfirmed": {
+        tool: UNCONFIRMED_DAEMON,
     },
     "unavailable:outcome_unknown": {
         tool: "The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.",

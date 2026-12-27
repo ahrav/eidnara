@@ -18,11 +18,15 @@ import type {
     SessionEntry,
     SessionMessageEntry,
 } from "@earendil-works/pi-coding-agent";
-import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
+import {
+    contextResearcherOffText,
+    isCompactionEnabled,
+} from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
-    emptyChainCause,
+    compactionOffText,
+    foldAuthorityOf,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
 import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
@@ -189,6 +193,10 @@ const managedDemandStart = createLazyManagedDemandStart({
     },
     onForeignDaemon: () => {
         startRefusals.foreignDaemon();
+        showCurrentStartNotices();
+    },
+    onAbsentConnectionFile: (file) => {
+        startRefusals.connectionFileAbsent(file);
         showCurrentStartNotices();
     },
     onNetworkNotice: (notice) => {
@@ -664,7 +672,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
-        compactionOff,
+        compactionOff: compactionOffText(foldAuthorityOf(loaded)),
         unservedAddresses: () => unserved?.(),
         isNamedDaemon: config.host?.connection_file !== undefined,
     };
@@ -904,6 +912,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxAugCommand(
         pi,
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
+        (ctx) => contextResearcherOffText(resolveCurrentProjectDeps(ctx).config),
         (text, given, ctx) => {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
@@ -927,7 +936,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     registerCtxStatusCommand(pi, {
         ...daemonSessionDeps,
-        compactionOffCause: emptyChainCause(config.history_summarizer),
         kernelClient,
         resolveProjectSettings: (ctx) => {
             const { projectIdentity: identity, config: cfg } = resolveCurrentProjectDeps(ctx);

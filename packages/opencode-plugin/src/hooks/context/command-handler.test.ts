@@ -56,6 +56,7 @@ function setup(
         moduleClient,
         isSubagentSession: () => false,
         showToast,
+        researcherOffText: "Nothing researches here.",
         ...extra,
     });
     const run = (command: string, sessionID: string, args = "", params = {}): Promise<void> =>
@@ -141,12 +142,12 @@ describe("createEidnaraCommandHandler", () => {
         it(`refuses /${command} without a daemon call when compaction is off`, async () => {
             const onFlush = mock(() => {});
             const { run, calls } = setup(undefined, {
-                compactionOff: true,
+                compactionOff: "a cause",
                 onFlush,
             });
 
             expect(await answerOf(run(command, "ses-compaction-off"))).toBe(
-                `/${command}: Unavailable\n\nEidnara compaction is disabled (compaction.enabled: false). /${command} manages compacted history and has no effect in this mode.`,
+                `/${command}: Unavailable\n\nEidnara compaction is disabled (a cause). /${command} manages compacted history and has no effect in this mode.`,
             );
             expect(calls).toHaveLength(0);
             expect(onFlush).not.toHaveBeenCalled();
@@ -190,12 +191,7 @@ describe("createEidnaraCommandHandler", () => {
             "Eidnara Wrapup: Completed",
             "Wrapped up. (2 rounds)",
         ],
-        [
-            "eidnara-aug",
-            undefined,
-            "/eidnara-aug: Not Configured",
-            "ContextResearcher is not configured.",
-        ],
+        ["eidnara-aug", undefined, "/eidnara-aug: Off", "Nothing researches here."],
     ] as const;
     const STARTING = { title: "Eidnara Wrapup", message: "Starting wrapup…", variant: "info" };
 
@@ -294,7 +290,7 @@ describe("createEidnaraCommandHandler", () => {
                 fails,
                 "/eidnara-flush: Unavailable",
                 "info",
-                { compactionOff: true },
+                { compactionOff: "a cause" },
             ],
             ["eidnara-recomp", fails, "Eidnara Recomp: Off", "info"],
             ["eidnara-wrapup", fails, "Eidnara Wrapup: Failed", "error"],
@@ -881,14 +877,14 @@ describe("createEidnaraCommandHandler", () => {
         it("labels compaction-off mode and reports a failed daemon call", async () => {
             const { run } = setup(
                 () => {
-                    throw new Error("daemon unavailable");
+                    throw Object.assign(new Error("daemon unavailable"), { code: "a_code" });
                 },
-                { compactionOff: true },
+                { compactionOff: "a cause" },
             );
 
             const text = await answerOf(run("eidnara-status", "ses-status-off"));
 
-            expect(text).toContain("**Compaction:** disabled (compaction.enabled: false)");
+            expect(text).toContain("**Compaction:** disabled at plugin startup (a cause) ");
             expect(text).toContain("Session status is unavailable: daemon unavailable");
         });
     });
@@ -896,7 +892,7 @@ describe("createEidnaraCommandHandler", () => {
     it("says that /eidnara-recomp is off, whatever the session and the arguments, and asks the daemon nothing", async () => {
         const settings: Partial<Deps>[] = [
             {},
-            { compactionOff: true },
+            { compactionOff: "a cause" },
             { isSubagentSession: () => true },
         ];
         for (const extra of settings)
