@@ -16,14 +16,16 @@
 //! answer of the case classes it: the case is not served exactly when that answer's capabilities lack one it
 //! needs. A run fails when one of its Bind answers lists a capability that a case not served lacked. A case that
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
-//! does not list it is sent neither statement: the release set holds a hidden record (`hide.json`), and the release 1
-//! build does not serve that case. No case holds what a merged or folded key answers, since no statement merges or
+//! does not list it is sent neither statement: two files of the release set hold a hidden record (`hide.json` and
+//! `host-records-beside-hidden.json`), and the release 1 build serves neither. No case holds what a merged or folded key answers, since no statement merges or
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
 //!
 //! A case of version 2 of the contract sends `reach` ([`ReachCall`]) on a binding of that version, and names a memory of
 //! a workspace it mapped under the alias that reaches it. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version. No case of the release is one:
-//! [`ScriptedProvider::both_versions`] serves this crate's own, and so does a build whose gateway binds version 2.
+//! [`ScriptedProvider::both_versions`] serves this crate's own, and so does a build whose gateway binds version 2. They fail behind
+//! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and one of them ranks records by their count of
+//! terms, where the contract leaves scoring to the provider.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
 //! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped

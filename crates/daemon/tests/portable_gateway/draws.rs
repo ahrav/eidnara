@@ -409,8 +409,9 @@ impl Provider for Wrapped {
     }
 }
 
-/// The scripted provider with its cautioned source, which lets it take a caution, answering as one that lists
-/// `memory` alone: its Bind lists that source alone, and a binding reaches no derived source under that name.
+/// The scripted provider with its cautioned source, which lets it take a caution, answering as one that serves
+/// `memory` alone: a binding reaches no derived source under that name. The runner compares what a Bind lists for
+/// `memory`.
 struct Cautioned(ScriptedProvider);
 
 impl Provider for Cautioned {
@@ -440,11 +441,7 @@ impl Provider for Cautioned {
         if sent.request.sources.is_empty() {
             sent.request.sources.push("other".to_owned());
         }
-        let mut answer = self.0.bind(gateway, &sent)?;
-        if let BindBody::Bound { capabilities, .. } = &mut answer.body {
-            capabilities.retain(|capability| capability.source == "memory");
-        }
-        Ok(answer)
+        self.0.bind(gateway, &sent)
     }
 
     fn find(

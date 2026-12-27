@@ -935,6 +935,8 @@ export interface TransformPassSource {
      * pass without it gets no share over the limit.
      */
     userBytesAt?(index: number): number | null | undefined;
+    /** The bytes that go out with either array and stand in no slot that a pass reads. */
+    besideBytes?(): number;
     /**
      * `true` for the harness's own summary call. It gets no share over the limit, since a summary
      * refused for its length leaves the session without its compaction, and it says nothing about
@@ -1067,6 +1069,8 @@ export type TransformPassOutcome =
           readonly isWithoutHistory?: true;
           /** What Eidnara adds does not fit the model's window. */
           readonly overLimit?: true;
+          /** The daemon's build does not know the session's stored state, and refused the pass for it. */
+          readonly sessionStateUnsupported?: true;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
            * known to have a summary, and nothing else was said of it.
@@ -2226,6 +2230,9 @@ export function createTransformSessionClient(
                     );
                 return bytes;
             };
+            const restBeside = (limit: number): number =>
+                behindWindow(end, limit * BYTE_BUDGET_BYTES_PER_TOKEN) +
+                (source.besideBytes?.() ?? 0);
             // The pass inputs come from the newest messages, wherever the window ends.
             behindWindow(Math.max(end, hostLength - NEWEST_SLOTS), 1);
             // The window is copied, inspected, and taped in one synchronous section.
@@ -2338,8 +2345,7 @@ export function createTransformSessionClient(
             // The trusted limit is resolved before the first decline a failed pass can fail open from.
             const reportedContextLimit = source.contextLimit(messages, end);
             // What goes out behind the window counts for the gate, and past the limit it counts no more.
-            if (reportedContextLimit !== undefined)
-                restBytes = behindWindow(end, reportedContextLimit * BYTE_BUDGET_BYTES_PER_TOKEN);
+            if (reportedContextLimit !== undefined) restBytes = restBeside(reportedContextLimit);
             // Tapes are never rebased: a verified prefix was declared at the retained basis anchor.
             // A disowned record, which every rerun reads, never fails open.
             const servedPrefix =
@@ -2759,10 +2765,7 @@ export function createTransformSessionClient(
                     recheckCapture("after-summary-wait");
                     assertPreviousOutput();
                     if (reportedContextLimit !== undefined)
-                        restBytes = behindWindow(
-                            end,
-                            reportedContextLimit * BYTE_BUDGET_BYTES_PER_TOKEN,
-                        );
+                        restBytes = restBeside(reportedContextLimit);
                     invocation = judge(...asked);
                     if (!invocation.ok) {
                         try {
@@ -2966,6 +2969,9 @@ export function createTransformSessionClient(
                 deliveries.attempted.size === 0
                     ? { overLimit: true as const }
                     : {}),
+                ...(isHostCallError(error) && error.code === "session_state_unsupported"
+                    ? { sessionStateUnsupported: true as const }
+                    : {}),
             };
             // What goes out now is the harness's own array. Where the model may not take that, the request waits for a
             // daemon that can still answer, in a session that Eidnara folds. A request that waited for a summary goes out,
@@ -3027,6 +3033,7 @@ export function createTransformSessionClient(
                 const isQuiet =
                     !isTooLong &&
                     !deliveries.outcome.overLimit &&
+                    !deliveries.outcome.sessionStateUnsupported &&
                     !hasBegun &&
                     !state.hasWaitedInVain;
                 const isMissing = lacksSummary(Boolean(state.boundary) || isUnreadable);

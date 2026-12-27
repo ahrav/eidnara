@@ -1,7 +1,7 @@
 //! Requests are closed: a line decodes only when it holds exactly the fields the contract defines, each within
 //! its bounds. Bind's `sources` and `operations`, a Find's `sources` and a Read's `source` take any word of the
 //! name form, a candidate's source is one of its Find's sources, and the source of an entry of `reach` is any such
-//! word but `memory`.
+//! word but `memory` and `host_records`.
 //!
 //! For a provider's log, a line of 64 KiB or less that holds an object at its root and that the decode has refused,
 //! other than unread or as no JSON, is read once more through the `Reader` of `json.rs`, to find the member at
@@ -20,7 +20,7 @@ use serde_json::error::Category;
 
 use crate::json::{Reader, text};
 use crate::{
-    DEADLINE_MS, HANDLE_BYTES, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
+    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
     MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
     MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, NAME_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
 };
@@ -169,7 +169,7 @@ pub struct ReachRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReachSource {
-    /// The alias: a source name other than `memory`, which no other entry holds.
+    /// The alias: a source name other than `memory` and `host_records`, which no other entry holds.
     pub source: String,
     pub workspace: String,
     #[serde(
@@ -321,9 +321,9 @@ pub enum Rule {
     WrongType,
     /// A value of the right type is outside its bounds. Also outside them are a word that `versions`, `sources` or
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
-    /// does not ask or repeats another's source and key, an entry of `reach` that names `memory` or repeats
-    /// another's source, and, which a provider finds behind the decoder, one that reaches a memory another name of the
-    /// binding reaches.
+    /// does not ask or repeats another's source and key, an entry of `reach` that names `memory` or
+    /// `host_records`, or repeats another's source, and, which a provider finds behind the decoder, one that reaches a
+    /// memory another name of the binding reaches.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
     /// know the build, so a provider finds this fault behind it.
@@ -334,7 +334,7 @@ impl Fault {
     /// The fault of a line refused unread, for a provider that discarded one over the bound.
     pub const UNREAD: Self = Self::of(Rule::Unread, None);
 
-    /// The fault of a Find with `candidates` for a build that takes none.
+    /// The fault of a Find whose `candidates` the build's capabilities do not take.
     pub const CANDIDATES_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("candidates"));
 
     /// The fault of a `reach` two of whose entries, or an entry and Bind, reach one memory.
@@ -590,6 +590,13 @@ impl FindRequest {
 }
 
 impl Candidate {
+    /// The text a provider matches the query's terms against: the fields joined by a line feed. No term of
+    /// [`query_terms`](crate::query_terms) holds a line feed, so none matches across two fields.
+    #[must_use]
+    pub fn matched_text(&self) -> String {
+        self.fields.join("\n")
+    }
+
     fn in_range(&self) -> bool {
         bytes_within(&self.key, KEY_BYTES)
             && self.revision <= MAX_REVISION
@@ -633,6 +640,7 @@ impl ReachSource {
     fn in_range(&self) -> bool {
         word_ok(&self.source)
             && self.source != "memory"
+            && self.source != HOST_RECORDS_SOURCE
             && bytes_within(&self.workspace, NAME_BYTES)
             && mapping_out_of_range(self.directory.as_deref(), self.existing_project).is_none()
     }

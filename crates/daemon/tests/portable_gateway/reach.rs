@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use portable_contract::{BindRequest, FindRequest, ReachRequest, ReachSource, Request};
+use portable_contract::{BindRequest, Candidate, FindRequest, ReachRequest, ReachSource, Request};
 use portable_gateway::{
     CallFailed, Cause, Daemon as Seam, Gateway, GatewayConfig, Received, Rows, Served, Unreachable,
     serve, unmapped_root,
@@ -232,9 +232,21 @@ impl Seam for Workspaces {
     }
 }
 
-/// A Bind of the workspace `own` at version 2 that allows Find, Read and a `reach` of `aliases`.
+/// The source of the candidates a Find carries.
+const HOST: &str = "host_records";
+
+fn candidate(key: &str, text: &str) -> Candidate {
+    Candidate {
+        source: HOST.to_owned(),
+        key: key.to_owned(),
+        revision: 1,
+        fields: vec![text.to_owned()],
+    }
+}
+
+/// A Bind of the workspace `own` at version 2 that allows Find, Read and a `reach` of `aliases`, and `host_records`.
 fn bind_of(own: &str, aliases: &[&str]) -> BindRequest {
-    let sources = ["memory"].iter().chain(aliases);
+    let sources = ["memory", HOST].iter().chain(aliases);
     BindRequest {
         sources: sources.map(|source| (*source).to_owned()).collect(),
         operations: ["find", "read", "reach"].map(str::to_owned).to_vec(),
@@ -270,6 +282,8 @@ struct Bound {
     gateway: Gateway<Workspaces>,
     double: Workspaces,
     handle: String,
+    /// What a Find of `host_records` carries.
+    candidates: Vec<Candidate>,
     began: Instant,
     scratch: tempfile::TempDir,
 }
@@ -288,6 +302,7 @@ impl Bound {
             gateway,
             double: double.clone(),
             handle,
+            candidates: Vec::new(),
             began,
             scratch,
         }
@@ -313,7 +328,9 @@ impl Bound {
             at: self.began + self.double.store().elapsed,
             unix_ms: 1_000_000,
         };
-        let request = find_over(&self.handle, sources, query, limit);
+        let mut request = find_over(&self.handle, sources, query, limit);
+        let is_host = sources.contains(&HOST);
+        request.candidates = is_host.then(|| self.candidates.clone());
         let answer = self.gateway.find(&request, received).await;
         without_id(serde_json::to_value(answer).unwrap(), "f-1")
     }
@@ -347,9 +364,13 @@ fn without_id(mut answer: Value, id: &str) -> Value {
 }
 
 fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
-    let results = results.iter().map(
-        |(source, key)| json!({"source": source, "key": key, "revision": 1, "label": "inferred"}),
-    );
+    let results = results.iter().map(|(source, key)| {
+        let mut result = json!({"source": source, "key": key, "revision": 1});
+        if *source != HOST {
+            result["label"] = json!("inferred");
+        }
+        result
+    });
     json!({"results": results.collect::<Vec<_>>(), "sources": reports})
 }
 
@@ -532,7 +553,8 @@ async fn a_route_lost_alone_is_its_sources_loss_and_a_lost_connection_the_gatewa
     double.write("ws-own", 2, "own", "alpha");
     double.write("ws-own", 1, "below", "alpha");
     let entries = [("a", "w-a"), ("b", "w-b")];
-    let sources = ["memory", "a", "b"];
+    let sources = ["memory", "a", "b", HOST];
+    let candidates = vec![candidate("two", "bravo alpha"), candidate("one", "alpha")];
     let (own, alias) = (unmapped_root("ws-own"), unmapped_root("w-b"));
     let ended = Some(CallFailed::RouteEnded);
     for (kind, fails) in [
@@ -542,14 +564,20 @@ async fn a_route_lost_alone_is_its_sources_loss_and_a_lost_connection_the_gatewa
         ("page", None),
     ] {
         double.store().failing = None;
-        let bound = Bound::reached(&double, &entries).await;
+        let mut bound = Bound::reached(&double, &entries).await;
+        bound.candidates.clone_from(&candidates);
         double.store().failing = Some((alias.clone(), kind, fails));
         // Ahead of the cut a lost source leaves its place to the next record, and behind it to none.
-        let mut results = vec![("a", "in-a"), ("memory", "own")];
+        let mut results = vec![(HOST, "two"), ("a", "in-a"), ("memory", "own")];
         results.extend((kind == "page").then_some(("memory", "below")));
-        let reports = vec![complete("memory"), complete("a"), word("b", "unavailable")];
+        let reports = vec![
+            complete("memory"),
+            complete("a"),
+            word("b", "unavailable"),
+            complete(HOST),
+        ];
         assert_eq!(
-            bound.find(&sources, "alpha bravo", 3).await,
+            bound.find(&sources, "alpha bravo", 4).await,
             found(&results, reports),
             "{kind} {fails:?}"
         );
@@ -562,7 +590,8 @@ async fn a_route_lost_alone_is_its_sources_loss_and_a_lost_connection_the_gatewa
     ] {
         double.store().failing = None;
         let mut bound = Bound::reached(&double, &entries).await;
-        let find = find_over(&bound.handle, &sources, "alpha bravo", 3);
+        let mut find = find_over(&bound.handle, &sources, "alpha bravo", 4);
+        find.candidates = Some(candidates.clone());
         let mut read = read_request(&bound.handle, "in-a", 1, 1000);
         read.source = "a".to_owned();
         double.store().failing = Some((root.clone(), kind, Some(failed)));
@@ -636,8 +665,10 @@ async fn one_find_over_four_workspaces_ranks_them_at_one_state_and_cuts_once() {
     assert_eq!(answer, found(&ranked, turned.map(complete).to_vec()));
 }
 
-/// SC2 over drawn stores: a Find of sources in a drawn order answers what one sort of all their records gives, by the
-/// count of terms, the commit, the source's place and the id. Commits are drawn from a few, so equal ranks are common.
+/// SC2 over drawn stores: a Find of sources in a drawn order, the host's candidates among them, answers what one sort
+/// of all their records gives, by the
+/// count of terms, the commit, the source's place and the id. A candidate has no commit and stands behind each memory
+/// that holds as many terms. Commits are drawn from a few, so equal ranks are common.
 #[tokio::test]
 async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
     const WORDS: [&str; 4] = ["alpha", "bravo", "charlie", "delta"];
@@ -646,21 +677,31 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
     for seed in 0..300 {
         let mut rng = Rng(seed);
         let double = Workspaces::default();
-        let mut order: Vec<(&str, &str)> = Vec::new();
-        for entry in entries {
-            order.insert(rng.below(order.len() + 1), entry);
+        let mut order: Vec<&str> = Vec::new();
+        for source in ["a", "b", "c", "d", HOST] {
+            order.insert(rng.below(order.len() + 1), source);
         }
-        order.truncate(1 + rng.below(4));
+        order.truncate(1 + rng.below(5));
+        let mut candidates = Vec::new();
         let mut expected = Vec::new();
-        for number in 0..rng.below(16) {
-            let (alias, workspace) = rng.pick(&entries);
+        for number in 0..rng.below(20) {
             let words = WORDS.into_iter().filter(|_| rng.chance(50));
             let words: Vec<&str> = words.collect();
+            let text = format!("{} noted", words.join(" "));
             let id = format!("{:02x}-{number}", rng.below(256));
-            let seq = 1 + rng.below(3) as i64;
-            double.write(workspace, seq, &id, &format!("{} noted", words.join(" ")));
+            let mut seq = 1 + rng.below(3) as i64;
+            let source = if rng.chance(25) {
+                candidates.push(candidate(&id, &text));
+                // Behind each memory that holds as many terms.
+                seq = 0;
+                HOST
+            } else {
+                let (alias, workspace) = rng.pick(&entries);
+                double.write(workspace, seq, &id, &text);
+                alias
+            };
             let matched = words.iter().filter(|word| **word != "delta").count();
-            if let Some(place) = order.iter().position(|(source, _)| *source == alias)
+            if let Some(place) = order.iter().position(|asked| *asked == source)
                 && matched > 0
             {
                 expected.push((3 - matched, 3 - seq, place, id));
@@ -673,23 +714,23 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             .filter(|pair| ranks(&pair[0]) == ranks(&pair[1]))
             .count();
         let limit = 1 + rng.below(8);
-        let sources: Vec<&str> = order.iter().map(|(source, _)| *source).collect();
         let results = expected.iter().take(limit);
         let results: Vec<(&str, &str)> = results
-            .map(|(_, _, place, id)| (sources[*place], id.as_str()))
+            .map(|(_, _, place, id)| (order[*place], id.as_str()))
             .collect();
-        let bound = Bound::reached(&double, &entries).await;
+        let mut bound = Bound::reached(&double, &entries).await;
+        bound.candidates = candidates;
         let answer = bound
-            .find(&sources, "alpha bravo charlie", limit as u32)
+            .find(&order, "alpha bravo charlie", limit as u32)
             .await;
-        let reports = sources.iter().map(|source| complete(source)).collect();
+        let reports = order.iter().map(|source| complete(source)).collect();
         assert_eq!(answer, found(&results, reports), "seed {seed}");
     }
     assert!(ties > 100, "{ties} equal ranks were drawn");
 }
 
 /// The sources of a Find share its one budget. A source that was decided ahead of the deadline keeps its report; one
-/// with a record that waits for its key at the deadline is `partial`, and no result is answered; one whose turn comes on
+/// with a record that waits for its key at the deadline is `partial`, and no memory is a result; one whose turn comes on
 /// a spent budget is `unavailable`, since no page of it was read.
 #[tokio::test]
 async fn the_sources_of_a_find_share_one_deadline() {
@@ -710,10 +751,13 @@ async fn the_sources_of_a_find_share_one_deadline() {
         (600, 4, vec![complete("a"), late("b"), late("c")]),
         (600, 1, vec![complete("a"), complete("b"), late("c")]),
         (600, 1, vec![complete("a"), late("c"), complete("b")]),
+        // The candidate was decided ahead of the scans, and stands in the cut behind `c`.
+        (600, 2, vec![late("c"), complete(HOST), complete("a")]),
     ];
     for (takes_ms, limit, reports) in cases {
         double.store().takes.clear();
-        let bound = Bound::reached(&double, &entries).await;
+        let mut bound = Bound::reached(&double, &entries).await;
+        bound.candidates = vec![candidate("mine", "alpha")];
         let takes = Duration::from_millis(takes_ms);
         double.store().takes.insert(unmapped_root("w-c"), takes);
         let sources = reports
@@ -721,10 +765,15 @@ async fn the_sources_of_a_find_share_one_deadline() {
             .map(|report| report["source"].as_str().unwrap().to_owned());
         let sources: Vec<String> = sources.collect();
         let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
+        let results: &[(&str, &str)] = if sources.contains(&HOST) {
+            &[(HOST, "mine")]
+        } else {
+            &[]
+        };
         let answer = bound.find(&sources, "alpha", limit).await;
         assert_eq!(
             answer,
-            found(&[], reports),
+            found(results, reports),
             "{takes_ms} ms at limit {limit} over {sources:?}"
         );
     }
@@ -786,8 +835,8 @@ async fn a_find_that_the_stores_first_commit_races_answers_from_the_store_withou
 }
 
 /// The line loop answers each `reach`, and its log names the answer's word, why a well-formed one is malformed and the
-/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find that names no `memory` is
-/// logged by the report of its first source.
+/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find is logged by the
+/// least report among the sources it searched, an alias's among them, and as `denied` where it searched none.
 #[tokio::test]
 async fn serve_answers_a_reach_and_logs_its_word_and_no_name() {
     let double = Workspaces::default();
@@ -803,8 +852,8 @@ async fn serve_answers_a_reach_and_logs_its_word_and_no_name() {
         both.clone(),
         both.clone(),
         both,
-        find(&["alias_two", "unlisted"]),
         find(&["unlisted", "alias_two"]),
+        find(&["unlisted"]),
         find(&["unlisted", "memory"]),
     ];
     let (served, answers, log) = bound.serve(&requests).await;
