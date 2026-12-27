@@ -4774,6 +4774,7 @@ describe("eidnara hook", () => {
             const elsewhere = { ...TOAST.body, message: REFUSED_UNFOLDED_ELSEWHERE_NOTICE };
             for (const [word, isUnfolded] of [
                 ["no_models", true],
+                ["eidnara_off", true],
                 ["compaction_off", true],
                 ["config_unread", true],
                 ["backoff", false],

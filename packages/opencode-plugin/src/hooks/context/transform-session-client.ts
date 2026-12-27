@@ -304,6 +304,7 @@ function reportsNativeAuthority(response: Record<string, unknown>): boolean | un
 /** By `no_fire`, what the user's own file says where it lets no new summary be made, for as long as it stands so. */
 const FILE_LETS_NONE: ReadonlySet<unknown> = new Set([
     "no_models",
+    "eidnara_off",
     "compaction_off",
     "config_unread",
 ]);
