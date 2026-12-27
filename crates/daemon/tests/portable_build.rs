@@ -1409,7 +1409,13 @@ fn a_child_output_past_its_bound_or_held_open_fails_the_start() {
 fn seed_said() -> Vec<(String, String)> {
     let unreachable = portable_gateway::SeedError::Refused(Refusal::DaemonUnreachable);
     let said = |error: portable_gateway::SeedError| error.to_string();
+    let rejected = said(portable_gateway::SeedError::Rejected("no".to_owned()));
     vec![
+        // A line behind the outcome's names a path, and a path can hold the words of another outcome.
+        (
+            "SAY_misnamed".to_owned(),
+            format!("{rejected}\nnone at /seeding outcome unknown (x)/run"),
+        ),
         ("SAY_unreachable".to_owned(), said(unreachable)),
         (
             "SAY_x".to_owned(),
@@ -1472,7 +1478,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     assert_eq!(said.lines().count(), 2, "{said}");
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
     let withheld = ["withheld"; 9].join(" ") + " ok";
-    let rows: [(&str, Option<&str>, usize); 11] = [
+    let rows: [(&str, Option<&str>, usize); 12] = [
         (&unreachable, None, 10),
         ("x ok", None, 2),
         ("x y x ok", None, 4),
@@ -1480,6 +1486,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("x x ok", Some("(x)"), 2),
         ("x y x y x y x y x ok", Some("(x)"), 9),
         ("rejected ok", Some("rejected (no)"), 1),
+        ("misnamed ok", Some("rejected (no)"), 1),
         ("withheld withheld unavailable unavailable ok", None, 5),
         (&withheld, Some("(reason_withheld)"), 9),
         ("kept kept ok", Some("(host.store.reason_withheld)"), 2),

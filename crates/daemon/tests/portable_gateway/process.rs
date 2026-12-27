@@ -459,12 +459,11 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     };
     let publication = runtime.join("connection.json");
     assert_eq!(refused, word);
-    assert!(
-        cause.starts_with("eidnara-host gateway: no daemon runs")
-            && cause.ends_with(publication.to_str().expect("UTF-8")),
-        "{told}"
-    );
-    quiet(&unpublished);
+    // The path is the test's own and can hold any word, so the statement's words are looked for ahead of it.
+    let cause = cause.strip_suffix(publication.to_str().expect("UTF-8"));
+    let cause = cause.expect("the path last");
+    assert!(cause.starts_with("eidnara-host gateway: no daemon runs"));
+    assert!(!cause.contains("amber") && !cause.contains("first") && !cause.contains(workspace));
     copy_publication(&daemon, elsewhere.path());
     daemon.await_live_connections(1).await;
     let misplaced = run(elsewhere.path(), &["--seed", &statement], b"");

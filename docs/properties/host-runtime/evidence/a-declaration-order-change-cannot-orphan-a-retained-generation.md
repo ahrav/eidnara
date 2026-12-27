@@ -64,7 +64,7 @@ Two consequences, with opposite detection properties.
 **Fail-closed, on retained generations.** A release moves
 `source_payload_manifest_sha256` up beside the other hashes. On the first start
 after upgrade, every retained generation whose manifest carries that field fails
-`:1025-1027`, so `validate` rejects it. The catalog's
+the canonical check of `crates/host-runtime/src/generation.rs#read_manifest_in_dir`, so `validate` rejects it. The catalog's
 `current-profile-never-names-an-unvalidatable-generation` then applies: the current
 profile names a digest that no longer validates. The operator sees
 `native_payload_invalid` for a payload that is byte-for-byte intact, and one line on

@@ -44,6 +44,10 @@ const PRODUCTION_INPUTS_LOCK_SHA256: &str =
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 const KEY_NAME: &str = "OPENAI_API_KEY";
 
+/// The line of a command whose output a full device refused.
+#[cfg(target_os = "linux")]
+const NOT_PRINTED: &str = "eidnara-host: the result was not printed: no storage space\n";
+
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
     format!("{:x}", sha2::Sha256::digest(bytes))
@@ -360,6 +364,8 @@ fn version_and_release_info_are_side_effect_free() {
             let asked = Command::new(&copy).arg("--version").output();
             asked.expect("the copy runs")
         };
+        let full = std::fs::OpenOptions::new().write(true).open("/dev/full");
+        let full = full.expect("/dev/full opens for writing");
         let printed = version_of_copy(0o700);
         assert_eq!(String::from_utf8_lossy(&printed.stdout), sum_of_copy);
         // The superuser reads a file of any mode.
@@ -368,7 +374,35 @@ fn version_and_release_info_are_side_effect_free() {
             assert_eq!(unread.status.code(), Some(1), "{unread:?}");
             assert_eq!(String::from_utf8_lossy(&unread.stdout), release);
             assert_eq!(String::from_utf8_lossy(&unread.stderr).lines().count(), 1);
+            // An output that is refused as well keeps the status and that line, and gets its own.
+            let mut refused = Command::new(&copy);
+            let refused = refused.arg("--version").stdout(full).output();
+            let refused = refused.expect("the copy runs");
+            assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+            let said = [&unread.stderr[..], NOT_PRINTED.as_bytes()].concat();
+            assert_eq!(refused.stderr, said);
         }
+
+        // The image that runs is hashed, also where no file stands at its path any more.
+        std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        let held = std::fs::File::open(&copy).expect("the copy opens");
+        std::fs::remove_file(&copy).expect("the copy goes");
+        let held = format!(
+            "/proc/{}/fd/{}",
+            std::process::id(),
+            std::os::fd::AsRawFd::as_raw_fd(&held)
+        );
+        let gone = Command::new(held).arg("--version").output().expect("runs");
+        assert_eq!(String::from_utf8_lossy(&gone.stdout), sum_of_copy);
+    }
+    // Under the dynamic loader the image that runs is the loader, whose sum is no build's.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+    {
+        let mut loader = Command::new("/lib64/ld-linux-x86-64.so.2");
+        let loaded = loader.args([BIN, "--version"]).output().expect("runs");
+        assert_eq!(loaded.status.code(), Some(1), "{loaded:?}");
+        assert_eq!(String::from_utf8_lossy(&loaded.stdout), release);
+        assert_eq!(String::from_utf8_lossy(&loaded.stderr).lines().count(), 1);
     }
 
     let info = run(&data, &["release-info"]);
@@ -450,6 +484,7 @@ fn start_without_staged_payload_fails_closed_in_production_mode() {
     let value = out.json();
     assert_result(&value, "start", false, "stopped", "native_payload_missing");
     assert_eq!(value["remediation"], "install_native_payload");
+    assert_eq!(out.stderr, "", "a root that holds no payload gets no line");
     // The failed start acquired the transaction lock but staged nothing.
     assert!(!data.join("eidnara").join("run").exists());
 }
@@ -478,6 +513,7 @@ fn restart_start_failure_from_stopped_reports_false_false() {
         "native_payload_invalid",
     );
     assert_eq!(effects(&value), (false, false));
+    cause_of(&out, Path::new("/nonexistent-eidnara-host-payload"));
 }
 
 /// A permanently held transaction lock is reported as `lifecycle_busy` once the lock wait expires.
@@ -647,6 +683,7 @@ fn dev_payload_without_explicit_test_self_exec_fails_closed() {
         "stopped",
         "native_payload_invalid",
     );
+    cause_of(&out, &data.join("eidnara/lifecycle"));
 }
 
 #[cfg(target_os = "linux")]
@@ -2703,6 +2740,7 @@ fn cause_of(refused: &CliOutput, path: &Path) -> String {
     assert_eq!(line.lines().count(), 1, "{line}");
     line.strip_prefix(&format!("eidnara-host: {reason}: "))
         .and_then(|line| line.strip_suffix(&format!(": {}", path.display())))
+        .filter(|cause| !cause.is_empty())
         .unwrap_or_else(|| panic!("no line of {reason} over {}: {line}", path.display()))
         .to_owned()
 }
@@ -2857,7 +2895,6 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
                 && check["reason"] == "native_payload_missing"),
         "the refused start reports the failing generation check: {refused}"
     );
-    janitor.active = false;
 
     // A start that names a digest names a payload, so it keeps the answer for one that does not fit.
     let named = run(
@@ -2874,13 +2911,16 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
     // With one staged file changed the generation is no whole one of another build.
     let staged = store.join("generations").join(current_digest(&data));
     let launcher = staged.join("payload/bin/eidnara-host");
-    let mut changed = std::fs::read(&launcher).expect("the staged launcher");
-    *changed.last_mut().expect("a byte") ^= 1;
-    std::fs::write(&launcher, changed).expect("a changed launcher of the same size");
+    let staged = std::fs::OpenOptions::new().write(true).open(&launcher);
+    let staged = staged.expect("the staged launcher");
+    let last = staged.metadata().expect("its size").len() - 1;
+    // The binary ends in its section table, whose last byte is no 'X'.
+    std::os::unix::fs::FileExt::write_all_at(&staged, b"X", last).expect("a changed last byte");
     for command in ["start", "restart"] {
         let cause = invalid(&run(&data, &[command]), command);
         assert!(cause.contains("hash diverges"), "{command}: {cause}");
     }
+    janitor.active = false;
     assert!(
         retained.0.validate(&retained.1).is_ok(),
         "a start refused for its generation keeps every retained closure"
@@ -3704,6 +3744,44 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
     );
 }
 
+/// A file system that stalls under a look that only explains a refusal costs the line its words and not the command its
+/// answer: the refused directory is named without what stands there, and a statement with no daemon gets no second line.
+/// The gate that each look waits at opens for nobody.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_look_that_stalls_withholds_no_refusal() {
+    let root = tempfile::tempdir().expect("root");
+    let gate = support::command_gate::gate_in(root.path());
+    let stalled = [("EIDNARA_LOOK_GATE", gate.to_str().expect("gate"))];
+    let ends = |data: &Path, args: &[&str]| {
+        let read = run(data, args);
+        let began = Instant::now();
+        let held = run_with_envelope_and_env(data, args, None, &stalled);
+        // Two looks at most of two seconds each, and a loaded host.
+        let took = began.elapsed();
+        assert!(took < Duration::from_secs(20), "{args:?} took {took:?}");
+        assert_eq!((held.code, &held.stdout), (read.code, &read.stdout));
+        assert_eq!(held.code, 1);
+        (read.stderr, held.stderr)
+    };
+    let shared = root.path().join("shared");
+    std::fs::create_dir(&shared).expect("directory");
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).expect("its mode");
+    for command in ["status", "stop", "start"] {
+        let (read, held) = ends(&shared, &[command]);
+        assert_ne!(held, read, "{command}: the look did not wait at the gate");
+        let named = format!(": {}\n", shared.display());
+        assert!(held.starts_with("eidnara-host: data_dir_insecure: ") && held.ends_with(&named));
+    }
+    let marked = root.path().join("marked");
+    std::fs::create_dir_all(marked.join("eidnara")).expect("managed directory");
+    std::fs::write(marked.join("eidnara/portable-seeding.marker"), b"").expect("marker");
+    let statement = support::gateway_process::put("ws-stalled", "name", "summary");
+    let (read, held) = ends(&marked, &["gateway", "--seed", &statement]);
+    assert_eq!((read.lines().count(), held.lines().count()), (2, 1));
+    assert_eq!(read.lines().next(), held.lines().next());
+}
+
 /// A standard error that is full and that nobody reads costs a command that answers an instance error neither its
 /// result nor its exit. `stop` maps this error with the lifecycle lock held, so a command that waited for the reader
 /// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
@@ -4037,6 +4115,10 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     make(&shared, 0o777);
     assert_insecure_root(&run(&shared, &start), "start", &shared);
     assert_insecure_root(&run(&shared, &["status"]), "status", &shared);
+    // Each command names a root without the separators that its spelling has too many.
+    for command in ["start", "status"] {
+        assert_insecure_root(&run(&shared.join(""), &[command]), command, &shared);
+    }
     let left = std::fs::read_dir(&shared).expect("data root").count();
     assert_eq!(left, 0, "a refused data root was written to");
 
@@ -4545,14 +4627,20 @@ fn file_sha256(path: &Path) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// Writes a development payload bound by `payload-manifest.json`: this build's `eidnara-host` as the launcher and
-/// one notices file. Returns the digest of the manifest's bytes.
+/// [`write_payload_bound_to`] this build's `eidnara-host`.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn write_bound_payload(dir: &Path) -> String {
+    write_payload_bound_to(dir, Path::new(BIN))
+}
+
+/// Writes a development payload bound by `payload-manifest.json`: `program` as the launcher and one notices file.
+/// Returns the digest of the manifest's bytes.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn write_payload_bound_to(dir: &Path, program: &Path) -> String {
     let launcher = dir.join("payload/bin/eidnara-host");
     let notices = dir.join("payload/notices.txt");
     std::fs::create_dir_all(launcher.parent().expect("launcher parent")).expect("payload dirs");
-    std::fs::copy(BIN, &launcher).expect("copy the real launcher into the payload");
+    std::fs::copy(program, &launcher).expect("copy the launcher into the payload");
     std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755))
         .expect("launcher mode");
     std::fs::write(&notices, b"bound notices").expect("payload notices");
@@ -4737,10 +4825,14 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest() {
+    require_debug_build();
     let root = tempfile::tempdir().expect("root");
     let data = root.path().join("data");
     let payload = root.path().join("source");
-    let digest = write_bound_payload(&payload);
+    // Nothing here is to start, so the launcher is a file that starts no daemon.
+    let program = root.path().join("program");
+    std::fs::write(&program, b"no program").expect("a launcher that does not run");
+    let digest = write_payload_bound_to(&payload, &program);
     let manifest_path = payload.join("payload-manifest.json");
     let manifest = std::fs::read(&manifest_path).expect("manifest");
     let cause = |dir: &Path, digest: &str, path: &Path| {
@@ -4771,27 +4863,60 @@ fn a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest() {
     let changed = cause(&payload, &digest, &payload);
     assert!(changed.contains("hash differs"), "{changed}");
 
-    // Of a path, a line break alone is written in another way.
-    let odd = root.path().join("no\n'ne");
-    let told = root.path().join("no\\n'ne/payload-manifest.json");
+    // Of a path, a character that a terminal acts on reads as a question mark, and a quote as it is.
+    let odd = root.path().join("no\n\u{1b}'ne");
+    let told = root.path().join("no??'ne/payload-manifest.json");
     assert_eq!(cause(&odd, &digest, &told), no_manifest);
+    std::fs::write(&manifest_path, b"").expect("an empty manifest");
+    let empty = cause(&payload, &sha256_hex(b""), &manifest_path);
 
-    let mut causes = vec![zeros, no_manifest, changed];
+    let mut causes = vec![zeros, no_manifest, changed, empty];
     let bound: Value = serde_json::from_slice(&manifest).expect("manifest");
     let canary = "zebrine";
     let mut files = bound["files"].clone();
     files[0]["path"] = Value::from(canary);
+    let cause_with = |member: &str, value: Value| {
+        let mut manifest = bound.clone();
+        match member.split_once('.') {
+            Some((of, member)) => manifest[of][member] = value,
+            None => manifest[member] = value,
+        }
+        let bytes = serde_json::to_vec(&manifest).expect("manifest");
+        std::fs::write(&manifest_path, &bytes).expect("another manifest");
+        cause(&payload, &sha256_hex(&bytes), &manifest_path)
+    };
     for (member, value) in [
         (canary, Value::from(1)),
         ("production_inputs_lock_sha256", Value::from(canary)),
         ("mode", Value::from(canary)),
         ("files", files),
     ] {
-        let mut manifest = bound.clone();
-        manifest[member] = value;
-        let bytes = serde_json::to_vec(&manifest).expect("manifest");
-        std::fs::write(&manifest_path, &bytes).expect("another manifest");
-        causes.push(cause(&payload, &sha256_hex(&bytes), &manifest_path));
+        causes.push(cause_with(member, value));
+    }
+    // Each other member that the launcher compares is refused, with the cause of its group.
+    let [.., unread, another_build, _, _] = &causes[..] else {
+        panic!("{causes:?}");
+    };
+    for (members, group) in [
+        (
+            &["release.version", "release_contract_sha256"][..],
+            another_build,
+        ),
+        (
+            &[
+                "schema",
+                "release.id",
+                "package.name",
+                "package.version",
+                "package.target",
+                "launcher",
+            ],
+            unread,
+        ),
+    ] {
+        for member in members {
+            assert_eq!(&cause_with(member, canary.into()), group, "{member}");
+        }
     }
     let told = causes.join("\n");
     assert!(
@@ -6097,10 +6222,9 @@ fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
             .write(true)
             .open("/dev/full")
             .expect("/dev/full opens for writing");
-        let refused = "eidnara-host: the result was not printed: no storage space\n";
         for (output, code, said, place) in [
             (Stdio::from(writer), code, "", "with no reader"),
-            (Stdio::from(full), 1, refused, "on a full device"),
+            (Stdio::from(full), 1, NOT_PRINTED, "on a full device"),
         ] {
             let out = host_command(&root, &[name])
                 .stdin(Stdio::null())
@@ -6113,5 +6237,18 @@ fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
                 "`{name}` {place}"
             );
         }
+    }
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    let full = std::fs::OpenOptions::new().write(true).open("/dev/full");
+    let full = full.expect("/dev/full opens for writing");
+    for (output, code, line) in [
+        (Stdio::from(writer), 0, ""),
+        (Stdio::from(full), 1, NOT_PRINTED),
+    ] {
+        let mut version = host_command(&root, &["--version"]);
+        let out = version.stdout(output).output().expect("eidnara-host runs");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!((out.status.code(), &*said), (Some(code), line), "--version");
     }
 }

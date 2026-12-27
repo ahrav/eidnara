@@ -532,8 +532,10 @@ impl BuildProvider {
                 return head.map_err(|cause| failed("the seeding mode's head", cause));
             }
             let said = String::from_utf8_lossy(&ran.stderr).trim().to_owned();
+            // The outcome is the first line; a line behind it can name a path that holds any words.
+            let line = said.lines().next().unwrap_or_default();
             let refused =
-                (said.split_once(SEED_REFUSED)).and_then(|(_, rest)| rest.split_once(';'));
+                (line.split_once(SEED_REFUSED)).and_then(|(_, rest)| rest.split_once(';'));
             if refused.is_some_and(|(word, _)| retryable(word))
                 && self.ready
                 && Instant::now() < deadline
@@ -542,7 +544,7 @@ impl BuildProvider {
                 thread::sleep(RESEND_PAUSE);
                 continue;
             }
-            let word = (said.split_once(SEED_UNKNOWN)).and_then(|(_, rest)| rest.split_once(')'));
+            let word = (line.split_once(SEED_UNKNOWN)).and_then(|(_, rest)| rest.split_once(')'));
             match word {
                 Some((word, _))
                     if unknown.as_deref() != Some(word) && unknown_sends < MAX_UNKNOWN_RESENDS =>
