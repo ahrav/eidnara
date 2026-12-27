@@ -508,17 +508,17 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
   ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. The line of an answer holds
   at least `event`, which reads `answered`, `request_id` where the request's line yielded one, `outcome`, `duration_us`
-  and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the coverage word of the source
-  `memory` for a Find (`denied` where the Find does not name `memory`), and the refusal word or the outcome word for a
-  Read. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
-  answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds
-  `event` alone: `input_ended` with status 0, `daemon_lost` with status 1. The gateway waits for no reader while
-  it serves, so read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a
-  `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms for a reader of the lines that
-  still wait, and one built from this checkout's source waits up to 2 s; what is left then is lost. Under a data root
-  that is no absolute path, or that the check at its start finds refused, one plain line ahead of them says so. The
-  reference client leaves the line of each answer the gateway gave it on its own standard error. On the line of a
-  request that the gateway refused with
+  and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the least coverage word among
+  the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where it searched none), and the
+  refusal word or the outcome word for a Read. The two times are in microseconds: `duration_us` from the gateway's
+  take-up of the line to the end of the answer's write, `wait_us` from the gateway's read of the line's last byte to
+  that take-up. The line of the end holds `event` alone: `input_ended` with status 0, `daemon_lost` with status 1. The
+  gateway waits for no reader while it serves, so read the log while the gateway runs: a line that finds 1,024 waiting
+  is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms
+  for a reader of the lines that still wait, and one built from this checkout's source waits up to 2 s; what is left
+  then is lost. Under a data root that is no absolute path, or that the check at its start finds refused, one plain line
+  ahead of them says so. The reference client leaves the line of each answer the gateway gave it on its own standard
+  error. On the line of a request that the gateway refused with
   `malformed_request`, `fault` names the rule that the request broke and, where there is one, the member: correct the
   request there; no start helps. On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step
   that failed. It is no proof of the daemon's state; the usual case behind each word is:
