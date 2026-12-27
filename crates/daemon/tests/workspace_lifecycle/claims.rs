@@ -18,6 +18,7 @@ use serde_json::json;
 
 use super::route::write;
 use super::scene::*;
+use super::support::data_files::holding;
 use super::support::kernel_daemon::{KernelDaemon, commit_request};
 use super::support::query_route::commit_bounds;
 
@@ -130,6 +131,16 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
     let again = write(&daemon, "erase", vec![erase("note-2")]).await;
     assert_eq!(again["erase"], done());
     assert_gone(root, &texts);
+    // An artifact's address is the SHA-256 of its bytes, and a claim's bytes are the record's text: a file that kept
+    // the address of an erased text, whole or as the two parts of an object's path, would tell whether a guess of the
+    // text is right. An erase that retires the evidence and leaves its row as it was written keeps both.
+    for text in &written {
+        let address = sha256_hex(text.as_bytes());
+        let kept = holding(root, &[&address, &address[2..]]);
+        assert_eq!(kept, [Vec::<String>::new(), Vec::new()], "{text}");
+    }
+    let lengths = "SELECT COUNT(*) FROM evidence_meta WHERE invalidated_commit_seq IS NOT NULL AND byte_length<>0";
+    assert_eq!(kernel(root).query_row(lengths, [], |row| row.get(0)), Ok(0));
     let tip = daemon.tip();
     let settled = write(&daemon, "erase", vec![erase("note-2")]).await;
     assert_eq!((&settled["erase"], daemon.tip()), (&done(), tip));
@@ -275,11 +286,14 @@ async fn a_claims_commit_that_failed_is_pending() {
     assert_eq!(again["erase"], done());
 }
 
-/// Another record's live evidence that names the same bytes keeps the artifact, and the erase is done.
+/// Another record's live evidence that names the same bytes keeps the artifact, and the erase is done. The erased
+/// record's rows lose the address with that `done`; the twin's keep it with the artifact, and lose it with the twin's
+/// erase. An erase that kept the address in its rows while live evidence names the bytes would never come back for
+/// it, and the address of both records' text would stand behind the twin's erase.
 #[tokio::test]
 async fn an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done() {
     let daemon = start().await;
-    let store = daemon.store();
+    let (root, store) = (daemon.data_home(), daemon.store());
     write(&daemon, "note", vec![insert("note", "same")]).await;
     write(&daemon, "twin", vec![insert("twin", "same")]).await;
     materialize(&store);
@@ -288,6 +302,19 @@ async fn an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done(
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
     assert!(published(&daemon, &prose("same", 12)));
+    let address = sha256_hex(prose("same", 12).as_bytes());
+    assert_eq!(holding(root, &[&address]), [[KERNEL_STORE]]);
+    let rows =
+        "SELECT COUNT(*),COUNT(invalidated_commit_seq) FROM evidence_meta WHERE artifact_digest=?1";
+    let rows = kernel(root).query_row(rows, [&address], |row| Ok((row.get(0)?, row.get(1)?)));
+    assert_eq!(rows, Ok((1, 0)), "the twin's live row alone");
+
+    write(&daemon, "erase-twin", vec![erase("twin")]).await;
+    materialize(&store);
+    let answer = write(&daemon, "erase-twin", vec![erase("twin")]).await;
+    assert_eq!(answer["erase"], done());
+    let kept = holding(root, &[&address, &address[2..]]);
+    assert_eq!(kept, [Vec::<String>::new(), Vec::new()]);
 }
 
 /// An ingest of the same bytes for another object is between its staged file and its reference while the erase runs:

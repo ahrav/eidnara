@@ -11,7 +11,7 @@ use kernel::applicability::EvalBudget;
 use kernel::source_identity::identity_digest;
 use kernel::{
     CommitIntent, Envelope, KernelError, KernelStore, ObjectRow, ObjectState, RemediationTarget,
-    SupersessionPredecessor, SupersessionPredecessors,
+    SupersessionPredecessor, SupersessionPredecessors, forgotten_artifact_address,
 };
 use serde_json::{Value, json};
 
@@ -234,9 +234,62 @@ pub(super) fn settle(
     } else if !log_is_empty {
         "write_ahead_log"
     } else {
-        return Ok(json!({"state": "done", "joined": record.joined}));
+        // Each fact of `done` holds, so no later call has to ask for an artifact by its address. Where rows are
+        // overwritten, the log holds them as they were until it is emptied once more.
+        match forget_addresses(store, &record, commit_seq, deadline) {
+            Ok(false) => return Ok(json!({"state": "done", "joined": record.joined})),
+            Ok(true) if store.checkpoint_truncate(deadline) == Ok(true) => {
+                return Ok(json!({"state": "done", "joined": record.joined}));
+            }
+            Ok(true) => "write_ahead_log",
+            Err(_) => "claim_artifacts",
+        }
     };
     Ok(json!({"state": "pending", "cause": cause, "joined": record.joined}))
+}
+
+/// Overwrites the artifact's address and length in each retired evidence row that the claim materializer published
+/// from the record, and answers whether it made a commit for it. A claim's artifact holds the record's text and nothing
+/// else, and an artifact's address is the SHA-256 of its bytes: the address and the length of an erased text would let
+/// a holder of the store test a guess of it. Evidence of another record that names the same bytes keeps its row, and
+/// the artifact with it while that evidence lives.
+fn forget_addresses(
+    store: &KernelStore,
+    record: &Record,
+    commit_seq: i64,
+    deadline: Instant,
+) -> Result<bool, KernelError> {
+    let (_, evidence) = published_ids(record.revisions.iter().chain(&record.copies))?;
+    let owed = |envelope: &Envelope<'_>| -> Result<Vec<&String>, KernelError> {
+        let mut rows = Vec::new();
+        for id in &evidence {
+            if let Some(standing) = envelope.evidence_standing(id)?
+                && !standing.live_evidence.contains(id)
+                && standing.artifact_digest != forgotten_artifact_address(id)
+            {
+                rows.push(id);
+            }
+        }
+        Ok(rows)
+    };
+    let (tip, rows) = store.preview(Instant::now() + READ_WAIT, |preview| owed(preview))?;
+    if rows.is_empty() {
+        return Ok(false);
+    }
+    let intent = CommitIntent {
+        producer: PRODUCER.to_owned(),
+        operation_key: format!("addresses:{commit_seq}@{tip}"),
+        request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
+        actor: "daemon".to_owned(),
+        cause: "erased record artifact addresses".to_owned(),
+    };
+    store.commit_before(deadline, intent, |envelope| {
+        for id in owed(&*envelope)? {
+            envelope.forget_artifact_address(id)?;
+        }
+        Ok(String::new())
+    })?;
+    Ok(true)
 }
 
 /// Retires the source descriptors and the evidence that the claim materializer published from the record, and has the
@@ -260,7 +313,10 @@ fn clear_claims(
         for id in &evidence {
             if let Some(standing) = preview.evidence_standing(id)? {
                 owed |= standing.retirable;
-                digests.insert(standing.artifact_digest);
+                // A row whose address an earlier call overwrote names no artifact.
+                if standing.artifact_digest != forgotten_artifact_address(id) {
+                    digests.insert(standing.artifact_digest);
+                }
             }
         }
         Ok((owed, digests))

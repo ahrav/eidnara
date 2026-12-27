@@ -641,6 +641,61 @@ impl Envelope<'_> {
         }))
     }
 
+    /// Overwrites, in the retired evidence object `object_id`, the address of the artifact it named with
+    /// [`forgotten_artifact_address`] of the object and its length with zero, and that address in each observation
+    /// that cites the evidence. An artifact's address is the SHA-256 of its bytes, so the address and the length of a
+    /// removed text are a test for a guess of that text. Other evidence that names the same artifact keeps its row as
+    /// it is. Returns whether a row changed: one that holds the forgotten address already changes none.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound` where no evidence row has the id, and `Conflict` where the evidence is live: its artifact stands,
+    /// and a reader finds it by the address.
+    pub fn forget_artifact_address(&mut self, object_id: &str) -> Result<bool, KernelError> {
+        self.guarded(|envelope| envelope.forget_artifact_address_inner(object_id))
+    }
+
+    fn forget_artifact_address_inner(&mut self, object_id: &str) -> Result<bool, KernelError> {
+        let (evidence_id, stored, live): (String, String, bool) = self
+            .tx
+            .query_row_cached(
+                "SELECT evidence_id,artifact_digest,invalidated_commit_seq IS NULL
+                 FROM evidence_meta WHERE object_id=?1",
+                [object_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(map_sqlite)?
+            .ok_or(KernelError::NotFound)?;
+        if live {
+            return Err(KernelError::Conflict);
+        }
+        let forgotten = forgotten_artifact_address(object_id);
+        if stored == forgotten {
+            return Ok(false);
+        }
+        let reference = format!("objects/{}/{}", &forgotten[..2], &forgotten[2..]);
+        self.tx
+            .execute_cached(
+                "UPDATE evidence_meta SET artifact_digest=?1,artifact_reference=?2,byte_length=0
+                 WHERE object_id=?3",
+                params![forgotten, reference, object_id],
+            )
+            .map_err(map_sqlite)?;
+        // A source descriptor names its payload by the same address, twice in its payload.
+        if crate::cas::is_artifact_digest(&stored) {
+            self.tx
+                .execute_cached(
+                    "UPDATE observations
+                     SET observation_payload=CAST(replace(CAST(observation_payload AS TEXT),?1,?2) AS BLOB)
+                     WHERE evidence_id=?3 AND instr(CAST(observation_payload AS TEXT),?1)>0",
+                    params![stored, forgotten, evidence_id],
+                )
+                .map_err(map_sqlite)?;
+        }
+        Ok(true)
+    }
+
     fn retire_evidence_inner(&mut self, object_id: &str) -> Result<RetirementOutcome, KernelError> {
         let object_id = identity_field(object_id)?;
         let mut object = load_live_typed_object(self.tx, &object_id.text, "evidence")?;
@@ -719,6 +774,14 @@ impl Envelope<'_> {
             deferred,
         })
     }
+}
+
+/// The address that stands in an evidence row in the place of a removed artifact's: a digest of the evidence object's
+/// id alone, so it says nothing of the bytes the artifact held.
+pub fn forgotten_artifact_address(object_id: &str) -> String {
+    crate::source_identity::identity_digest(
+        format!("forgotten-artifact-address\u{1f}{object_id}").as_bytes(),
+    )
 }
 
 /// An evidence object as [`Envelope::evidence_standing`] reads it.
