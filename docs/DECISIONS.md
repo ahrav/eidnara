@@ -1893,6 +1893,42 @@ repository, on the evaluation host.
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the
   daemon in both orders `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.
 
+### D89. A memory switch in another spelling turns memory off at the daemon
+
+- State: in force from the pull request that lands this entry.
+- Choice: the daemon reads as `memory.enabled` set to `false` a value that is `false` or no boolean under `enabled` at
+  the top level, under `memory.enabled` written as one key there, and under `enabled` inside `memory`. The names are
+  compared without letter case, and `enabled` with or without its last letter. The user's file does so for every route
+  opened afterwards, a project's file for that project. A `true` under another spelling sets nothing, but a top-level
+  `memory` in other letters that holds anything but an object, `true` among them, turns memory off in the same way. A
+  top-level `memory.auto_promote` that is `false` turns promotion off. Every other key at the top level or inside
+  `memory` that the schema does not hold gets a warning and changes nothing, but in the user's own file can turn capture
+  off. A Bind behind any of them is bound and not refused.
+- Reason: a mistaken off costs statements that can be said again, and memory that has gone out cannot be taken back
+  (D38).
+- Not taken: a warning alone. The file `{ "memory": { "enable": false } }` would stay served to every gateway, behind a
+  log line that nobody has a reason to open. Every unknown key inside `memory` as off: a daemon with that rule that
+  reads a newer product's file would lose memory at the first new key. A refused Bind: it would tell a host of the
+  user's switch.
+- Bound on the schema: a revision that has this rule names no other key that the rule would read as the switch or as the
+  block `memory`, and a test named under Evidence fails where `assets/eidnara.schema.json` holds one. Such a key would
+  turn memory off in each older build that has the rule.
+- Known limits: `enabeld`, `memory_enabled` and any other spelling do not turn memory off. A plugin runs on a
+  user's `enabled` that is no boolean and on a project's `enabled` that is not `true`, while the daemon withholds
+  memory. The pinned build of the portable contract's release 1 follows `memory.enabled` alone.
+- Evidence: `a_switch_in_another_spelling_turns_memory_off_and_never_on`,
+  `the_other_keys_that_the_schema_does_not_hold_are_named_and_change_no_more_than_the_rule_says`,
+  `the_products_switch_turns_memory_off_for_the_projects_its_file_covers_and_nothing_on`,
+  `a_refused_file_keeps_an_opt_out_in_another_spelling`,
+  `a_key_that_names_the_memory_switch_and_is_not_it_is_warned_of` and, for the bound on the schema,
+  `the_schema_holds_no_other_key_that_the_rule_reads_as_a_memory_switch` in `crates/daemon/src/config.rs`;
+  `the_record_is_what_the_loader_reads_of_every_state` there, over `memory-switch-cases.json`; and
+  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off`,
+  `a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_the_product_off`,
+  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters` and, for the
+  daemon's log, `the_daemons_log_names_the_key_that_turned_a_routes_memory_off` in
+  `crates/daemon/tests/portable_gateway/memory_off.rs`.
+
 ### D98. The store keeps no second copy of what was said
 
 - State: in force from 2026-12-27.

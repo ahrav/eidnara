@@ -75,7 +75,7 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
     rows: readonly string[];
 }> = [
     {
-        why: "Written to turn something off, by a name that no reader has. The daemon passes the unknown key over and serves memory; a plugin refuses the file (D22).",
+        why: "Written to turn something off, by a name or in a place that no schema holds. The daemon reads it as off and names the key in its log; a plugin refuses the file (D22).",
         reads: "refused",
         rows: [
             "user: a switch spelled Enabled",
@@ -88,12 +88,18 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
             "project: a switch spelled enable",
             "project: a section spelled Memory",
             "project: memory.auto_promote false as one key at the top",
+            "user: Enabled false at the top",
+            "user: memory.Enabled false as one key at the top",
+            "user: Memory false at the top",
+            "project: Enabled false at the top",
+            "project: memory.Enabled false as one key at the top",
+            "project: Memory false at the top",
         ],
     },
     {
-        why: "Written to turn Eidnara off. The daemon does not read the user's `enabled` and serves memory; a plugin takes it as its own switch and runs nothing.",
-        reads: { memory: "off" },
-        rows: ["user: enabled false at the top"],
+        why: "Written to turn Eidnara off in one project. The daemon keeps that project's memory off; a plugin follows the user's `enabled` alone, and ignores a project's with a warning.",
+        reads: { memory: "on" },
+        rows: ["project: enabled false at the top"],
     },
     {
         why: "An unknown key beside keys that are read. The daemon reads the switches as they are written, and where the key stands under `compaction` it withdraws the admission; a plugin refuses the file (D22).",
