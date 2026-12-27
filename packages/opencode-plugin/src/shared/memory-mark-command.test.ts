@@ -57,6 +57,8 @@ function harness() {
 
 const OID = "0123456789abcdef0123456789abcdef01234567";
 
+/** The hex characters of a named file's id, which the daemon cuts from a digest. */
+const NAMED_FILE_HEX = "58543811d6f363858f368626007af796";
 /** The README's sentence on a named file. */
 const NAMED_FILE_STAYS =
     "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.";
@@ -131,7 +133,7 @@ describe("parseMemoryMarkArgs", () => {
         expect(parseMemoryMarkArgs("mark_stale --force").ok).toBe(false);
     });
 
-    test("knows each prefix that the daemon gives the record of a named file", () => {
+    test("knows each prefix and the length of the ids that the daemon gives the record of a named file", () => {
         const rust = readFileSync(
             join(import.meta.dir, "../../../../crates/daemon/src/named_files.rs"),
             "utf8",
@@ -140,35 +142,43 @@ describe("parseMemoryMarkArgs", () => {
         if (!list) throw new Error("ID_PREFIXES not found in named_files.rs");
         const prefixes = [...(list[2] ?? "").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
         expect(prefixes).toHaveLength(Number(list[1]));
+        for (const n of prefixes.keys())
+            expect(rust).toContain(
+                `format!("{}{}", ID_PREFIXES[${n}], &identity[..${NAMED_FILE_HEX.length}])`,
+            );
         for (const prefix of prefixes)
-            expect(namedFileAnswer([`${prefix}1`])).toStartWith(
-                `An id that begins with ${prefixes.join(" or ")} is a named file's. `,
+            expect(namedFileAnswer([`${prefix}${NAMED_FILE_HEX}`])).toStartWith(
+                `An id of the form ${prefixes.join(" or ")} and 32 hex characters is a named file's. `,
             );
     });
 
     test("answers a named file's id with the README's sentence, whole", () => {
         const readme = readFileSync(join(import.meta.dir, "../../../../README.md"), "utf8");
         expect(readme.replace(/\s+/g, " ")).toContain(` ${NAMED_FILE_STAYS} `);
-        expect(namedFileAnswer(["nfu_1"])).toEndWith(` ${NAMED_FILE_STAYS}`);
+        expect(namedFileAnswer([`nfu_${NAMED_FILE_HEX}`])).toEndWith(` ${NAMED_FILE_STAYS}`);
     });
 
-    test("answers a named file's id by its prefix, and takes an encoded one and a memory's as before", () => {
+    test("answers a named file's id by its form, and takes an encoded one and a memory's as before", () => {
         for (const line of [
-            "explicit_reject nfu_1",
-            "quarantine dnf_1 --yes",
-            "contradict nfu_1",
+            `explicit_reject nfu_${NAMED_FILE_HEX}`,
+            `quarantine dnf_${NAMED_FILE_HEX} --yes`,
+            `contradict nfu_${NAMED_FILE_HEX}`,
         ]) {
             expect(parseMemoryMarkArgs(line)).toEqual({
                 ok: false,
-                message: `An id that begins with nfu_ or dnf_ is a named file's. ${NAMED_FILE_STAYS}`,
+                message: `An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. ${NAMED_FILE_STAYS}`,
             });
         }
         for (const [word, objectId] of [
-            ["--id=nfu_1", "nfu_1"],
-            ["--id=dnf_1", "dnf_1"],
-            ["mem_nfu_1", "mem_nfu_1"],
-            ["mem_dnf_1", "mem_dnf_1"],
-            ["nfu", "nfu"],
+            [`--id=nfu_${NAMED_FILE_HEX}`, `nfu_${NAMED_FILE_HEX}`],
+            [`--id=dnf_${NAMED_FILE_HEX}`, `dnf_${NAMED_FILE_HEX}`],
+            [`mem_nfu_${NAMED_FILE_HEX}`, `mem_nfu_${NAMED_FILE_HEX}`],
+            [`mem_${NAMED_FILE_HEX}`, `mem_${NAMED_FILE_HEX}`],
+            // A caller could give a memory such an id before the daemon kept the prefixes for itself.
+            ["nfu_1", "nfu_1"],
+            [`dnf_${NAMED_FILE_HEX}0`, `dnf_${NAMED_FILE_HEX}0`],
+            [`nfu_${NAMED_FILE_HEX.toUpperCase()}`, `nfu_${NAMED_FILE_HEX.toUpperCase()}`],
+            [`dnf_g${NAMED_FILE_HEX.slice(1)}`, `dnf_g${NAMED_FILE_HEX.slice(1)}`],
             ["nfd_0", "nfd_0"],
         ] as const) {
             expect(parseMemoryMarkArgs(`explicit_reject ${word}`)).toEqual({

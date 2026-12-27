@@ -358,7 +358,7 @@ describe("renderMemoryList", () => {
         const h = harness();
         // The list's read returns the daemon's record of a named file beside the memories.
         h.kernel.seedDecision({
-            object_id: "nfu_1",
+            object_id: "nfu_58543811d6f363858f368626007af796",
             decision_kind: "named_file_use",
             summary: "docs/plan.md",
             domain_id: "named-files",

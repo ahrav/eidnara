@@ -333,14 +333,29 @@ describe("Pi /eidnara-memory-mark", () => {
 
     it("answers a named file's id, plain and confirmed, and asks the daemon nothing", async () => {
         const h = harness();
-        for (const args of ["explicit_reject nfu_1", "mark_stale dnf_1 --yes"])
+        const hex = "58543811d6f363858f368626007af796";
+        for (const args of [`explicit_reject nfu_${hex}`, `mark_stale dnf_${hex} --yes`])
             expect((await h.run(args)).text).toContain(
                 "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
             );
         expect(h.transport.calls).toEqual([]);
         // An encoded id goes to the daemon as before.
-        await h.run("explicit_reject --id=nfu_1");
+        await h.run(`explicit_reject --id=nfu_${hex}`);
         expect(h.transport.calls).toHaveLength(1);
+    });
+
+    it("lists and marks a memory of an older store whose id has a named file's prefix and not its form", async () => {
+        const h = harness();
+        const hex = "58543811d6f363858f368626007af796";
+        for (const rest of ["1", hex.toUpperCase(), `g${hex.slice(1)}`])
+            for (const object_id of [`nfu_${rest}`, `dnf_${rest}`]) {
+                const summary = "User stated: Use tabs.";
+                h.kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary });
+                expect((await h.run(`list ${object_id}`)).text).toContain(`- ${object_id}\n`);
+                const marked = await h.run(`explicit_reject ${object_id} --yes`);
+                expect(marked.text).toContain(`by explicit_reject on ${object_id}\n`);
+                expect(h.kernel.objects.get(object_id)?.disposition).toBe("rejected");
+            }
     });
 
     it("lists and marks the memories of the session's project alone, with ids the mark form takes", async () => {

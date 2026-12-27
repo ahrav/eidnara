@@ -688,25 +688,36 @@ describe("eidnara_memory lifecycle and merge", () => {
 });
 
 describe("eidnara_memory on a named file's id", () => {
-    test("answers archive, revise and merge by the id's prefix and asks the daemon nothing", async () => {
+    test("answers archive, revise and merge by the id's form and asks the daemon nothing", async () => {
         const kernel = new FakeKernel();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "ARCHITECTURE", summary: "A." });
         const tool = harness(kernel);
+        const nfu = "nfu_58543811d6f363858f368626007af796";
+        const dnf = "dnf_58543811d6f363858f368626007af796";
         for (const [n, call] of [
-            { action: "archive", objectId: `nfu_${"0123456789abcdef".repeat(2)}` },
-            { action: "archive", objectId: ` dnf_${"0123456789abcdef".repeat(2)} ` },
-            { action: "revise", objectId: "nfu_1", content: "B." },
-            { action: "revise", objectId: "dnf_1", content: "B." },
-            { action: "merge", objectIds: ["mem_a", "nfu_1"], content: "AB." },
-            { action: "merge", objectIds: ["dnf_1", "mem_a"] },
+            { action: "archive", objectId: nfu },
+            { action: "archive", objectId: ` ${dnf} ` },
+            { action: "revise", objectId: nfu, content: "B." },
+            { action: "revise", objectId: dnf, content: "B." },
+            { action: "merge", objectIds: ["mem_a", nfu], content: "AB." },
+            { action: "merge", objectIds: [dnf, "mem_a"] },
         ].entries()) {
             expect(await tool.execute(call, `call-named-${n}`)).toBe(
-                "Error: An id that begins with nfu_ or dnf_ is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
+                "Error: An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
             );
         }
         expect(tool.transport.calls).toEqual([]);
-        expect(await tool.execute({ action: "get", objectIds: ["nfu_1"] }, "call-get")).toContain(
-            '"missingObjectIds":["nfu_1"]',
+        // An older store can hold a memory under an id that has a prefix and not the form.
+        for (const object_id of ["nfu_1", `dnf_${"A".repeat(32)}`, `nfu_${"g".repeat(32)}`]) {
+            kernel.seedDecision({ object_id, decision_kind: "ARCHITECTURE", summary: "Old." });
+            const reply = await tool.execute(
+                { action: "archive", objectId: object_id },
+                `call-${object_id}`,
+            );
+            expect(reply).toContain('"outcome":"applied"');
+        }
+        expect(await tool.execute({ action: "get", objectIds: [nfu] }, "call-get")).toContain(
+            `"missingObjectIds":["${nfu}"]`,
         );
         expect(await tool.execute({ action: "archive", objectId: "mem_a" }, "call-mem")).toContain(
             '"outcome":"applied"',

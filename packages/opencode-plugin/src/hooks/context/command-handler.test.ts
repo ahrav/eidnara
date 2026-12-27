@@ -1185,13 +1185,14 @@ describe("createEidnaraCommandHandler", () => {
 
         it("answers a named file's id, plain and confirmed, and asks the daemon nothing", async () => {
             const { answer, scopes } = marked();
-            for (const args of ["explicit_reject nfu_1", "mark_stale dnf_1 --yes"])
+            const hex = "58543811d6f363858f368626007af796";
+            for (const args of [`explicit_reject nfu_${hex}`, `mark_stale dnf_${hex} --yes`])
                 expect(await answer(args)).toContain(
                     "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
                 );
             expect(scopes).toEqual([]);
             // An encoded id goes to the daemon as before.
-            expect(await answer("explicit_reject --id=nfu_1")).toContain("Preview Refused");
+            expect(await answer(`explicit_reject --id=nfu_${hex}`)).toContain("Preview Refused");
         });
 
         it("lists the stored memories for the bare command, with ids the mark form takes", async () => {

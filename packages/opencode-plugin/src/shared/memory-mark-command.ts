@@ -88,13 +88,13 @@ function markedId(word: string): string | undefined {
 }
 
 /**
- * The answer to an id of a named file among `ids`, `undefined` where there is none. The daemon gives each record of a
- * named file these two prefixes and refuses them to every other writer (`crates/daemon/src/named_files.rs`), so no
- * memory has one. Only the form of the id is read, and the daemon is not asked.
+ * The answer to an id of a named file among `ids`, `undefined` where there is none. The daemon derives such an id as one
+ * of two prefixes and 32 hex characters (`crates/daemon/src/named_files.rs`). It refuses the prefixes to every other writer
+ * now, but an older store can hold a memory under an id with one and another form, which goes on to the daemon.
  */
 export function namedFileAnswer(ids: readonly string[]): string | undefined {
-    if (!ids.some((id) => id.startsWith("nfu_") || id.startsWith("dnf_"))) return undefined;
-    return "An id that begins with nfu_ or dnf_ is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.";
+    if (!ids.some((id) => /^(nfu|dnf)_[0-9a-f]{32}$/.test(id))) return undefined;
+    return "An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.";
 }
 
 export interface MemoryMarkArgs {
