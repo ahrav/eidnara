@@ -85,6 +85,8 @@ export interface SpawnOptions {
     mockApiKey?: string;
     /** Reuse an isolated env so direct host starts before OpenCode and survives serve restarts. */
     existingEnv?: IsolatedEnv;
+    /** Starts OpenCode over the files that `writeConfigs` and a step since have left in `existingEnv`, and writes none. */
+    keepsConfigs?: boolean;
     /** User-tier host connection file. When set, the user config carries `host.connection_file`. */
     userHostConnectionFile?: string;
     /**
@@ -185,7 +187,7 @@ export function userEidnaraConfigPath(env: IsolatedEnv): string {
  * Writes `opencode.json`, the user-tier `eidnara.jsonc`, and the project `.eidnara/eidnara.jsonc`.
  * The eidnara defaults use small thresholds so tests reach the transform's execute path quickly.
  */
-function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOptions): void {
+export function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOptions): void {
     const pluginSpec = `file://${opts.pluginEntry ?? pluginEntryPath()}`;
     /** Every caller-supplied config channel is written to disk beside the others, and all three are `Record<string, unknown>` — an easy mix-up — so each is guarded rather than only the one an unauthenticated serve reads. */
     const extra = canonicalConfig(opts.openCodeConfigExtra, "openCodeConfigExtra") ?? {};
@@ -668,7 +670,8 @@ async function spawnOpencodeWithProvision(
         const env = resolvedOpts.existingEnv ?? createIsolatedEnv();
         const port = resolvedOpts.port ?? (await pickFreePort());
 
-        writeConfigs(env, resolvedOpts.mockProviderURL, resolvedOpts);
+        if (!resolvedOpts.keepsConfigs)
+            writeConfigs(env, resolvedOpts.mockProviderURL, resolvedOpts);
 
         const childEnv = openCodeChildEnv(env, {
             fixtureKey: !resolvedOpts.bedrock,

@@ -207,6 +207,8 @@ export interface PiRunnerOptions {
      * OpenCode runner passes none.
      */
     command?: string;
+    /** What the user's shell has beside: the one way for a credential to reach a Pi that `command` starts. */
+    extraEnv?: Record<string, string>;
     /**
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: `models.json` points it at
      * `baseUrl` and `anthropic` at `anthropicSentinelUrl`, `model` is the default, and the child
@@ -351,7 +353,7 @@ const INHERITED_ROLE_MARKERS = new Set([
 
 export function childEnv(
     env: PiIsolatedEnv,
-    opts: Pick<PiRunnerOptions, "anthropicKey" | "bedrock" | "command"> = {},
+    opts: Pick<PiRunnerOptions, "anthropicKey" | "bedrock" | "command" | "extraEnv"> = {},
 ): Record<string, string> {
     const result: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
@@ -374,5 +376,5 @@ export function childEnv(
     else result.ANTHROPIC_API_KEY = opts.anthropicKey ?? "test-key-not-real";
     result.PI_OFFLINE = "1";
     result.PI_SKIP_VERSION_CHECK = "1";
-    return result;
+    return { ...result, ...opts.extraEnv };
 }
