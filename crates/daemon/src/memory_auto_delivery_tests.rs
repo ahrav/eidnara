@@ -20394,3 +20394,27 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
         }
     }
 }
+
+/// A drain on a route that names a principal lists the project's memories to the extractor and none that the
+/// principal alone reads: an extraction is background work. The page of her own reading lists both (see
+/// `the_existing_memories_follow_the_reader_of_the_binding_given`).
+#[tokio::test]
+async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let named = SessionBinding {
+        principal: Some("alice".to_owned()),
+        config: capture_config(),
+        ..binding_with_harness(project.to_str().unwrap(), "pi", "s1")
+    };
+    handler.bind_route(test_route(FIRST), named);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    kernel_routes::project::tests::lay_shared_and_hers(&kernel, &binding, THURSDAY);
+    let listed = std::cell::Cell::new(None);
+    let extract = |_: &str, existing: &[Value]| {
+        listed.set(Some(ids_containing(existing, THURSDAY).len()));
+        Vec::new()
+    };
+    capture(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)], extract).await;
+    assert_eq!(listed.get(), Some(1));
+}
