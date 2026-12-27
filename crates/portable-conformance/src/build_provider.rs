@@ -68,8 +68,8 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 /// - `gateway --seed <part>`, with a further `--seed <part>` for each further part of a long statement: one write of
 ///   the build's seeding mode.
 /// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
-///   get ready, and in a case whose store goes down. It prints a JSON object with `ok` true and `state` `stopped`, and
-///   ends with 0.
+///   get ready, and in a case whose store goes down or restarts. It prints a JSON object with `ok` true and `state`
+///   `stopped`, at a restart with `reason` `stopped` too, and ends with 0.
 ///
 /// Every call but that of a gateway which serves has the null device as its standard input. A call's environment is
 /// `env` and `XDG_DATA_HOME`, the data root's real path, and holds nothing else, so no `PATH` unless `env` names one.
