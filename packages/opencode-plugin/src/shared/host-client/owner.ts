@@ -61,6 +61,7 @@ function ownerKey(options: HostClientOptions): string {
                   identity.project_root,
                   identity.harness,
                   identity.session,
+                  identity.principal === undefined ? [] : [identity.principal],
                   identity.credential_fingerprints === undefined
                       ? null
                       : Object.entries(identity.credential_fingerprints).sort(),

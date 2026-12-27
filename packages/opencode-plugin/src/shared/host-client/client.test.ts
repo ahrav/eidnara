@@ -500,6 +500,68 @@ describe("HostClient", () => {
         expect(client.cachedManagedRouteCount).toBe(principals.length);
     });
 
+    test("a write to the caller's identity behind the call changes neither the principal sent nor the route kept", async () => {
+        const { client, daemon } = await connected();
+        const identity = { ...IDENTITY, principal: "alice" };
+        const answerOpen = async (principal: string, channel: number): Promise<void> => {
+            const open = await daemon.nextRequest();
+            expect(open.json.op).toBe("route.open");
+            expect((open.json.identity as Record<string, unknown>).principal).toBe(principal);
+            daemon.respond(open.header, {
+                op: "route.open",
+                route_channel: channel,
+                route_epoch: 1,
+            });
+        };
+        const answerCall = async (channel: number): Promise<void> => {
+            const routed = await daemon.nextRequest();
+            expect(routed.header.channel).toBe(channel);
+            daemon.respond(routed.header, { ok: true });
+        };
+        const first = client.call("mod", "ping", undefined, { identity });
+        identity.principal = "bob";
+        await answerOpen("alice", 7);
+        await answerCall(7);
+        await first;
+        const bobs = client.call("mod", "ping", undefined, { identity });
+        await answerOpen("bob", 8);
+        await answerCall(8);
+        await bobs;
+        const again = client.call("mod", "ping", undefined, {
+            identity: { ...IDENTITY, principal: "alice" },
+        });
+        await answerCall(7);
+        await again;
+
+        const direct = client.routeOpen(MANAGED_TARGET, identity);
+        identity.principal = "carol";
+        await answerOpen("bob", 9);
+        await direct;
+
+        // A replay behind a dead route opens the route of the principal that the call began for.
+        const replayed = client.call("mod", "ping", undefined, { identity });
+        identity.principal = "dave";
+        await answerOpen("carol", 10);
+        const dead = await daemon.nextRequest();
+        daemon.fail(dead.header, { code: "unknown_channel", message: "stale route" });
+        await answerOpen("carol", 11);
+        await answerCall(11);
+        await replayed;
+    });
+
+    test("a write to the identity given at connect changes no later call", async () => {
+        const identity = { ...IDENTITY, principal: "alice" };
+        const { client, daemon } = await connected({ identity });
+        identity.principal = "bob";
+        const call = client.call("mod", "ping");
+        const open = await daemon.nextRequest();
+        expect((open.json.identity as Record<string, unknown>).principal).toBe("alice");
+        daemon.respond(open.header, { op: "route.open", route_channel: 7, route_epoch: 1 });
+        const routed = await daemon.nextRequest();
+        daemon.respond(routed.header, { ok: true });
+        await call;
+    });
+
     test("managed route cache keys cannot collide on delimiter bytes inside identity fields", async () => {
         const { client, daemon } = await connected();
 

@@ -459,7 +459,7 @@ export class HostClient {
         this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
         this.routeOpenDeadlineMs = options.routeOpenDeadlineMs ?? DEFAULT_ROUTE_OPEN_DEADLINE_MS;
         this.shutdownDeadlineMs = options.shutdownDeadlineMs ?? DEFAULT_SHUTDOWN_DEADLINE_MS;
-        this.defaultIdentity = options.identity;
+        this.defaultIdentity = options.identity && ownIdentity(options.identity);
         this.defaultTargetKind = options.targetKind ?? DEFAULT_MANAGED_TARGET_KIND;
         this.credentialSource = options.credentialSource;
         this.awsSource = options.awsSource;
@@ -540,6 +540,7 @@ export class HostClient {
             consumerIdentity?: null;
         } = {},
     ): Promise<RouteHandle> {
+        const opened = ownIdentity(identity);
         // Cut ahead of the start of the deadline, so that it does not end behind it.
         const sendBy = options.sendBy?.stage(this.routeOpenDeadlineMs);
         const deadline = Deadline.start(this.routeOpenDeadlineMs, this.clock);
@@ -547,12 +548,7 @@ export class HostClient {
         return this.controlRouteOpen(
             active,
             target,
-            this.identityForConnection(
-                active,
-                identity,
-                options.credentialSource,
-                options.awsSource,
-            ),
+            this.identityForConnection(active, opened, options.credentialSource, options.awsSource),
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
             sendBy,
@@ -667,9 +663,10 @@ export class HostClient {
         const body = utf8FrameBody(
             JSON.stringify(params === undefined ? { method } : { method, params }),
         );
+        const identity = options.identity ? ownIdentity(options.identity) : this.defaultIdentity;
         let replaySpent = false;
         for (;;) {
-            const handle = await this.managedRouteHandle(moduleId, options, deadline);
+            const handle = await this.managedRouteHandle(moduleId, identity, options, deadline);
             try {
                 const active = this.requireLiveHandle(handle);
                 const terminal = await this.awaitRequest(active.generation, {
@@ -1305,18 +1302,17 @@ export class HostClient {
 
     private async managedRouteHandle(
         moduleId: string,
+        identity: BindIdentity | undefined,
         options: ManagedCallOptions,
         deadline: Deadline,
     ): Promise<RouteHandle> {
-        const baseIdentity = options.identity ?? this.defaultIdentity;
-        if (!baseIdentity) {
+        if (!identity) {
             throw new HostCallError(
                 "terminal",
                 "managed call requires a BindIdentity in HostClient.connect({ identity }) or call(..., { identity })",
                 "missing_identity",
             );
         }
-        const identity = baseIdentity;
         const kind = options.targetKind ?? this.defaultTargetKind;
         const target = { kind, module_id: moduleId } as Extract<
             RouteTarget,
@@ -1904,6 +1900,16 @@ function toManagedCallError(error: unknown): HostCallError {
     );
 }
 
+/**
+ * A copy of `identity` that no later write of the caller reaches. An operation takes it ahead of its first wait, so the
+ * route it opens, the key it keeps the route under and a replay all name one principal.
+ */
+function ownIdentity(identity: BindIdentity): BindIdentity {
+    const fingerprints = identity.credential_fingerprints;
+    if (fingerprints === undefined) return { ...identity };
+    return { ...identity, credential_fingerprints: { ...fingerprints } };
+}
+
 function credentialFingerprintKey(identity: BindIdentity): string {
     return JSON.stringify(
         Object.entries(identity.credential_fingerprints ?? {})
@@ -1931,7 +1937,7 @@ function routeCacheKey(
         identity.project_root,
         identity.harness,
         identity.session,
-        identity.principal ?? null,
+        identity.principal === undefined ? [] : [identity.principal],
         credentialFingerprintKey(identity),
         consumerIdentity ? [consumerIdentity.module_id, consumerIdentity.launch_nonce] : null,
     ]);
