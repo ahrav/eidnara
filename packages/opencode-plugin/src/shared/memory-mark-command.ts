@@ -499,7 +499,7 @@ export function formatMemoryMarkConfirmation(preview: DispositionPreview): strin
 function takeBack(disposition: string, objectId: string): string[] {
     if (disposition !== "rejected" && disposition !== "quarantined") return [];
     return [
-        "The memory's text stays in the store and is hidden from every read.",
+        `The memory's text stays in the store and is hidden from every read while the memory is ${disposition}.`,
         "To take it back, run:",
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
         "Once that is applied, state the rule again. A rule stored again has a new id.",

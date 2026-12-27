@@ -61,7 +61,8 @@ const OID = "0123456789abcdef0123456789abcdef01234567";
 const NAMED_FILE_STAYS =
     "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.";
 /** What the replies that take a memory out say of its text. */
-const TEXT_STAYS = "The memory's text stays in the store and is hidden from every read.";
+const TEXT_STAYS =
+    "The memory's text stays in the store and is hidden from every read while the memory is";
 
 /** A dispute cites a repository file, the evidence `mark_disputed` and `contradict` must carry. */
 function args(event: MemoryMarkArgs["event"], objectId: string, confirmed = false): MemoryMarkArgs {
@@ -497,7 +498,9 @@ describe("runMemoryMarkCommand", () => {
                     ok: true,
                     args: args("mark_stale", objectId),
                 });
-                expect(reply).toContain(`\n${TEXT_STAYS}\nTo take it back, run:\n/`);
+                expect(reply).toContain(
+                    `\n${TEXT_STAYS} ${disposition}.\nTo take it back, run:\n/`,
+                );
                 expect(reply).toContain("refused when this memory has no valid approval.");
                 expect(reply).toContain(
                     "Another copy of the same words that you took out can still",
@@ -521,7 +524,7 @@ describe("runMemoryMarkCommand", () => {
             { kind: "unchanged", result },
             args(event, "mem_rule"),
         );
-        expect(repeated).toContain(`\n${TEXT_STAYS}\nTo take it back, run:\n/`);
+        expect(repeated).toContain(`\n${TEXT_STAYS} ${disposition}.\nTo take it back, run:\n/`);
     });
 
     test.each([
@@ -532,8 +535,14 @@ describe("runMemoryMarkCommand", () => {
         const h = harness();
         const mark = args(event, "mem_labeled", true);
         const applied = await run(h, mark);
-        expect(applied.kind).toBe("applied");
-        expect(formatMemoryMarkOutcome(applied, mark)).not.toContain("stays in the store");
+        if (applied.kind !== "applied") throw new Error(applied.kind);
+        const { result } = applied;
+        const repeated: MemoryMarkOutcome = {
+            kind: "unchanged",
+            result: { ...result, previous_disposition: result.disposition },
+        };
+        for (const outcome of [applied, repeated])
+            expect(formatMemoryMarkOutcome(outcome, mark)).not.toContain(TEXT_STAYS);
     });
 
     test("a command to confirm runs as its line stands, for an id and evidence of any shape", async () => {

@@ -1161,6 +1161,20 @@ describe("createEidnaraCommandHandler", () => {
             expect(kernel.objects.get(RULE)?.disposition).toBe("quarantined");
         });
 
+        it.each([
+            "explicit_reject",
+            "quarantine",
+        ])("says after %s that the text is kept, and shows none of it", async (event) => {
+            const { answer } = marked();
+            expect(await answer("list")).toContain("Always run clippy");
+            for (const title of ["Applied", "Unchanged"]) {
+                const reply = await answer(`${event} ${RULE} --yes`);
+                expect(reply).toStartWith(`Eidnara Memory: ${title}\n\n`);
+                expect(reply).toContain("The memory's text stays in the store");
+                expect(reply).not.toContain("clippy");
+            }
+        });
+
         it("reports usage for malformed arguments and disabled when no kernel client is wired", async () => {
             const { run } = setup();
             const answer = (args: string) => answerOf(run(COMMAND, "ses-mark", args));
