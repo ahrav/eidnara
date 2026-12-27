@@ -1,6 +1,7 @@
 //! The search projection's files: the selected family, the seed it was staged from, and the database of a build.
 
 use std::collections::BTreeSet;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -107,29 +108,57 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     assert_gone(root, &texts);
     assert_eq!(places(root, &kept), all);
 
-    // A second family under the certificate of the first, of another store, of a commit the store has not reached, and
-    // as it stands: the first two in the directory that their digest names.
+    // A second family beside the first, in the directory that its certificate's digest names or in another. One of
+    // another store, one of a commit the store has not reached, and the first's own certificate in another directory
+    // are not known to be clean. Nor is one built a commit short of the first that a clean projection can be built
+    // from, the later of the erase's and of the one that ended the record's last descriptor; one built at that commit
+    // is. The last two differ from the first family's in one member more, so that the digest names another directory.
     let families = root.join(FAMILIES);
     let entries = std::fs::read_dir(&families).unwrap();
     let mut certificates = entries.map(|entry| entry.unwrap().path().join("bootstrap.json"));
     let certificate = certificates.find(|path| path.is_file()).unwrap();
     let written: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&certificate).unwrap()).unwrap();
-    for (member, value) in [
-        ("kernel_incarnation_id", json!("0".repeat(32))),
-        ("snapshot_commit_seq", json!(daemon.tip() + 100)),
+    let ended =
+        "SELECT MAX(invalidated_commit_seq) FROM object_registry WHERE object_kind='observation'";
+    let ended: i64 = kernel(root).query_row(ended, [], |row| row.get(0)).unwrap();
+    let clean_from = ended.max(first["receipt"]["commit_seq"].as_i64().unwrap());
+    let with = |members: &[(&str, serde_json::Value)]| {
+        let mut seed = written["seed"].clone();
+        for (member, value) in members {
+            seed[*member] = value.clone();
+        }
+        seed
+    };
+    let built_at = |commit: i64| {
+        with(&[
+            ("snapshot_commit_seq", json!(commit)),
+            ("generation_id", json!("another")),
+        ])
+    };
+    let (unknown, clean) = (pending("search_projection"), done());
+    for (seed, named, answers) in [
         (
-            "snapshot_commit_seq",
-            written["seed"]["snapshot_commit_seq"].clone(),
+            with(&[("kernel_incarnation_id", json!("0".repeat(32)))]),
+            true,
+            &unknown,
         ),
+        (
+            with(&[("snapshot_commit_seq", json!(daemon.tip() + 100))]),
+            true,
+            &unknown,
+        ),
+        (with(&[]), false, &unknown),
+        (built_at(clean_from - 1), true, &unknown),
+        (built_at(clean_from), true, &clean),
     ] {
         let mut changed = written.clone();
-        changed["seed"][member] = value;
+        changed["seed"] = seed;
         let seed: SeedVerification = serde_json::from_value(changed["seed"].clone()).unwrap();
-        let digest = if changed == written {
-            "0".repeat(64)
-        } else {
+        let digest = if named {
             seed.stage_manifest().digest()
+        } else {
+            "0".repeat(64)
         };
         let another = families.join(digest);
         std::fs::create_dir_all(another.join("search")).unwrap();
@@ -137,7 +166,7 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
         std::fs::write(another.join("bootstrap.json"), changed.to_string()).unwrap();
         std::fs::write(another.join("search/search.sqlite"), b"").unwrap();
         let answer = write(&daemon, "erase", vec![erase("note")]).await;
-        assert_eq!(answer["erase"], pending("search_projection"), "{member}");
+        assert_eq!(&answer["erase"], answers, "{}", changed["seed"]);
         std::fs::remove_dir_all(&another).unwrap();
     }
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
@@ -173,7 +202,8 @@ async fn a_projection_that_took_up_a_late_publication_is_pending() {
 
 /// A projection's file whose origin the daemon cannot tell is `pending` in each of the three places: a database of a
 /// build in work, one of a staging that was cut before its report, and a family whose certificate is lost. Without
-/// the file the same directories hold no projection.
+/// the file the same directories hold no projection. A directory of these places that the daemon cannot read is one
+/// it cannot tell of, and is `pending` as well.
 #[tokio::test]
 async fn a_projection_file_of_unknown_origin_is_pending() {
     let daemon = KernelDaemon::start().await;
@@ -205,5 +235,26 @@ async fn a_projection_file_of_unknown_origin_is_pending() {
         std::fs::remove_file(&database).unwrap();
         let answer = write(&daemon, "erase", vec![erase("note")]).await;
         assert_eq!(answer["erase"], done(), "{database:?}");
+    }
+    for directory in [
+        root.join(FAMILIES),
+        root.join(FAMILIES).join("lost/search"),
+        root.join(SEEDS),
+        generation,
+        root.join(REPLACEMENT).join("search"),
+    ] {
+        let mode = |mode| {
+            std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        mode(0o000);
+        let unread = write(&daemon, "erase", vec![erase("note")]).await;
+        mode(0o700);
+        assert_eq!(
+            unread["erase"],
+            pending("search_projection"),
+            "{directory:?}"
+        );
+        let answer = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(answer["erase"], done(), "{directory:?}");
     }
 }
