@@ -25,6 +25,11 @@ use crate::projection_gates::{Admission, Denial, EntryPoint, HookGate, Projectio
 use crate::search_projection::search_descriptor;
 
 pub const CONTROL_DIR: &str = "search-lifecycle";
+
+/// Where the database of a replacement in work stands until its seed is staged.
+pub(crate) fn replacement_home(data_home: &Path) -> PathBuf {
+    data_home.join(CONTROL_DIR).join("replacement")
+}
 pub const CONTROL_RECORD: &str = "intent.json";
 const TEMP_PREFIX: &str = "intent.";
 const TEMP_SUFFIX: &str = ".tmp";
@@ -1163,7 +1168,7 @@ impl ProjectionLifecycle {
     ) -> Result<(), E> {
         check()?;
         self.sync_directory()?;
-        let home = self.data_home.join(CONTROL_DIR).join("replacement");
+        let home = replacement_home(&self.data_home);
         let descriptor = search_descriptor(&home).map_err(store_refusal)?;
         self.at(WriteBarrier::BeforeFamilyRemoval);
         check()?;

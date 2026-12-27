@@ -630,7 +630,7 @@ describe("createEidnaraCommandHandler", () => {
                 {
                     method: "session.status",
                     projectRoot: process.cwd(),
-                    body: { method: "session.status", session_id: "ses-status" },
+                    body: { method: "session.status", session_id: "ses-status", looks: true },
                     timeoutMs: undefined,
                 },
             ]);
@@ -669,6 +669,28 @@ describe("createEidnaraCommandHandler", () => {
                 "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was not authorized",
             );
             expect(text).not.toContain("publish health");
+        });
+
+        it("says how many messages wait for a model, and since when", async () => {
+            const { run } = setup(() => ({
+                ...STATUS_RESPONSE,
+                waiting_messages: { count: 2, oldest_at_ms: Date.now() - 60_000 },
+            }));
+
+            const text = await answerOf(run("eidnara-status", "ses-status-waiting"));
+
+            expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+        });
+
+        it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {
+            for (const isSubagent of [false, true]) {
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, capture: "on" }), {
+                    offersCapture: () => true,
+                    isSubagentSession: () => isSubagent,
+                });
+                const text = await answerOf(run("eidnara-status", `ses-capture-${isSubagent}`));
+                expect(text.includes("**Memory:** Capture is on: ")).toBe(!isSubagent);
+            }
         });
 
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {
@@ -1150,6 +1172,44 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answer("list tabs")).toContain(
                 `- ${id}\n  not in block: User stated: Use tabs.`,
             );
+        });
+
+        it("drops what waits for a model behind --yes, on the route of the session", async () => {
+            const { run, calls } = setup(
+                ({ body }) => ({
+                    state: body.preview ? "waiting" : "dropped",
+                    count: 2,
+                    elsewhere: 1,
+                    ...(body.preview ? { through: "812-9f3c5a7e1b2d4068" } : { since: 0 }),
+                }),
+                {
+                    resolveProjectRoot: () => "/launch",
+                    namedProjectRoot: async () => "/repo/project",
+                },
+            );
+            const asked = await answerOf(run(COMMAND, "ses-drop", "drop-waiting"));
+            expect(asked).toContain("Confirmation Needed");
+            const yes = "drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes";
+            expect(asked).toContain(`/eidnara-memory-mark ${yes}`);
+            const dropped = await answerOf(run(COMMAND, "ses-drop", yes));
+            expect(dropped).toContain(
+                '2 messages of this project in OpenCode ("/repo/project") dropped.',
+            );
+            expect(dropped).toContain("/eidnara-memory-mark drop-waiting all");
+            const wrong = await answerOf(run(COMMAND, "ses-drop", "drop-waiting --all"));
+            expect(wrong).toContain("Usage: /eidnara-memory-mark drop-waiting [all] [--yes]");
+            const sent = (preview: boolean) => ({
+                method: "memory.capture.drop",
+                projectRoot: "/repo/project",
+                body: {
+                    method: "memory.capture.drop",
+                    session_id: "ses-drop",
+                    all: false,
+                    preview,
+                    ...(preview ? {} : { through: "812-9f3c5a7e1b2d4068" }),
+                },
+            });
+            expect(calls).toMatchObject([sent(true), sent(false)]);
         });
 
         it("says what an empty project waits for", async () => {

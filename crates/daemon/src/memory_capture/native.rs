@@ -39,12 +39,14 @@ pub(crate) struct NativeCaptureState {
 /// How long capture publication waits: one call's shared allowance for
 /// committing frozen plans, the longest one publication waits for the capture
 /// gate and the Kernel writer, and how long it scans the project's statement
-/// records.
+/// records. `word_holds` is how long the last look at the queue may wait behind
+/// the word of the user's file, which can change meanwhile.
 #[derive(Clone, Copy)]
 pub(crate) struct CaptureWaits {
     pub(crate) plan_commit_budget: Duration,
     pub(crate) commit_wait: Duration,
     pub(crate) statement_scan: Duration,
+    pub(crate) word_holds: Duration,
 }
 
 impl Default for CaptureWaits {
@@ -53,6 +55,18 @@ impl Default for CaptureWaits {
             plan_commit_budget: super::PLAN_COMMIT_BUDGET,
             commit_wait: super::COMMIT_WAIT,
             statement_scan: super::STATEMENT_SCAN,
+            word_holds: Duration::from_secs(1),
+        }
+    }
+}
+
+#[cfg(test)]
+impl CaptureWaits {
+    /// The product's, but for a word that a loaded host does not outlast between two steps of a claim.
+    pub(crate) fn for_test() -> Self {
+        Self {
+            word_holds: Duration::from_secs(600),
+            ..Self::default()
         }
     }
 }
@@ -83,6 +97,13 @@ impl NativeCaptureState {
 
 #[cfg(test)]
 impl NativeCaptureState {
+    pub(crate) fn for_test() -> Self {
+        Self {
+            waits: CaptureWaits::for_test(),
+            ..Self::default()
+        }
+    }
+
     /// How many sources have an end without an answer noted.
     pub(crate) fn unanswered_for_test(&self) -> usize {
         self.unanswered.held_for_test()
@@ -318,19 +339,39 @@ impl HandlerCore {
             plan_commit_budget: waits.plan_commit_budget,
             commit_wait: waits.commit_wait,
             statement_scan: waits.statement_scan,
+            word_holds: waits.word_holds,
             judging: self.block_order_starter(),
             pasted_text: self.pasted_text.clone(),
             capture_consent: self.capture_consent.clone(),
         }
     }
 
-    /// Claims one bounded batch for a connected harness. Expired leases can be
-    /// replaced; stale replies cannot publish against the replacement lease.
+    /// `answer` with the count of messages given up that no harness was told of, and how many of them waited for their own
+    /// session. The next harness that asks for work or submits it is told, whatever its project.
+    fn telling_of_given_up(&self, answer: PreparedOutcome) -> PreparedOutcome {
+        let mut unopened = 0;
+        let answer = answer.with_member("given_up", || {
+            let told = self.store()?.take_given_up_captures(now_ms())?;
+            unopened = told.unopened;
+            Some(told.sources.into())
+        });
+        answer.with_member("given_up_unopened", || {
+            (unopened > 0).then(|| unopened.into())
+        })
+    }
+
     pub(crate) async fn handle_native_capture_next(
         &self,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
+        let answer = self.claim_native_capture(channel, request).await;
+        self.telling_of_given_up(answer)
+    }
+
+    /// Claims one bounded batch for a connected harness. Expired leases can be
+    /// replaced; stale replies cannot publish against the replacement lease.
+    async fn claim_native_capture(&self, channel: RouteHandle, request: &Value) -> PreparedOutcome {
         let (session, binding) = match self.memory_capture_binding(
             channel,
             request,
@@ -496,29 +537,6 @@ impl HandlerCore {
                     Err(_) => return respond(json!({"state":"store_failed"})),
                 },
             }
-            // The claim and the record of the dispatch can each wait for another writer. This look is the last thing that
-            // waits ahead of the text's way to a model, and it can last until nobody waits for the batch any more. A batch
-            // that goes to nobody takes its record back: behind a no, for a model that the user has taken out meanwhile,
-            // and where the request was cancelled.
-            let word = consent.word();
-            let is_permitted =
-                (word.models()).is_some_and(|named| plan.kind.permits(named, &plan.model));
-            if !is_permitted || !wanted.load(Ordering::Acquire) {
-                if plan.kind == PlanKind::Extraction {
-                    for job in &plan.jobs {
-                        if let Err(error) = work.store.withdraw_memory_capture_attempt(job.row()) {
-                            reportln!(
-                                "daemon: a memory capture attempt that went to no model stays counted: {error}"
-                            );
-                        }
-                    }
-                }
-                return if word.is_yes() {
-                    respond(json!({"state":"pending"}))
-                } else {
-                    word.refusal()
-                };
-            }
             let (system, max_output_tokens) = match plan.kind {
                 PlanKind::Reading => (
                     super::reading::STATEMENT_READING_SYSTEM_PROMPT,
@@ -533,30 +551,64 @@ impl HandlerCore {
             let response = json!({"state":"work", "lease":guard.token, "model":plan.model,
                 "system":system,"prompt":prompt,
                 "max_output_tokens":max_output_tokens,"max_output_bytes":MAX_CAPTURE_OUTPUT_BYTES,"max_duration_ms":90_000});
-            let mut state = state.lock().expect("native capture leases mutex");
-            // A reading whose request was cancelled while its source was
-            // checked is handed to nobody, so it counts no issue.
-            if plan.kind != PlanKind::Extraction && !wanted.load(Ordering::Acquire) {
-                return respond(json!({"state":"pending"}));
-            }
-            let Some(lease) = state
-                .leases
-                .get_mut(&guard.key)
-                .filter(|lease| lease.token == guard.token && lease.expires > Instant::now())
-            else {
-                return respond(json!({"state":"stale"}));
+            // The claim and the record of the dispatch can each wait for another writer, so the user's file is asked behind
+            // them. That can last as well, and meanwhile a drop, a deletion or its age can take a source out of the queue.
+            // So the queue is asked behind the file, and a wait there ends the word of the file. Nobody may wait for the
+            // batch any more by then.
+            let word = consent.word();
+            let asked = Instant::now();
+            let is_permitted =
+                (word.models()).is_some_and(|named| plan.kind.permits(named, &plan.model));
+            let unissued = {
+                // None of the three takes a source out while this lock is held, from the question to the queue until
+                // the work is issued. So one of them has come ahead of both, or it comes behind both and cannot call it
+                // back. The capture commit gate would do that too, but a publication or a deletion can hold it long.
+                let _issuing = work.store.hold_unread_captures();
+                let is_due = is_permitted
+                    && work.awaits_extraction(&plan.jobs).unwrap_or(false)
+                    && asked.elapsed() <= work.word_holds;
+                let mut state = state.lock().expect("native capture leases mutex");
+                let lease = (state.leases.get_mut(&guard.key)).filter(|lease| {
+                    lease.token == guard.token && lease.expires > Instant::now()
+                });
+                match lease {
+                    Some(lease) if is_due && wanted.load(Ordering::Acquire) => {
+                        // The lease clock starts when work is issued, so the advertised
+                        // execution window fits however long preparation waited.
+                        lease.expires = Instant::now() + LEASE_DURATION;
+                        // A reading counts as issued once its work is handed out.
+                        let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.rowid));
+                        lease.plan = Some(plan);
+                        lease.displaced = None;
+                        match (kind, read) {
+                            (PlanKind::Reading, Some(rowid)) => state.readings.issue(rowid),
+                            (PlanKind::Changes, Some(rowid)) => state.readings.issue_changes(rowid),
+                            (PlanKind::Extraction, _) | (_, None) => {}
+                        }
+                        None
+                    }
+                    lease => Some((plan, lease.is_none())),
+                }
             };
-            // The lease clock starts when work is issued, so the advertised
-            // execution window fits however long preparation waited.
-            lease.expires = Instant::now() + LEASE_DURATION;
-            // A reading counts as issued once its work is handed out.
-            let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.rowid));
-            lease.plan = Some(plan);
-            lease.displaced = None;
-            match (kind, read) {
-                (PlanKind::Reading, Some(rowid)) => state.readings.issue(rowid),
-                (PlanKind::Changes, Some(rowid)) => state.readings.issue_changes(rowid),
-                (PlanKind::Extraction, _) | (_, None) => {}
+            // A batch that goes to nobody takes its record back: behind a no, for a model that the user has taken out
+            // meanwhile, for a source that is gone, where the request was cancelled, and where its lease lapsed.
+            if let Some((plan, is_stale)) = unissued {
+                if plan.kind == PlanKind::Extraction {
+                    for job in &plan.jobs {
+                        if let Err(error) = work.store.withdraw_memory_capture_attempt(job.row()) {
+                            reportln!(
+                                "daemon: a memory capture attempt that went to no model stays counted: {error}"
+                            );
+                        }
+                    }
+                }
+                return if !word.is_yes() {
+                    word.refusal()
+                } else if is_stale {
+                    respond(json!({"state":"stale"}))
+                } else {
+                    respond(json!({"state":"pending"}))
+                };
             }
             guard.retained = true;
             respond(response)
@@ -568,9 +620,18 @@ impl HandlerCore {
         })
     }
 
+    pub(crate) async fn handle_native_capture_submit(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let answer = self.settle_native_capture(channel, request).await;
+        self.telling_of_given_up(answer)
+    }
+
     /// Accepts only a matching, unexpired lease from the same project, harness,
     /// and session. Model output remains an untrusted proposal.
-    pub(crate) async fn handle_native_capture_submit(
+    async fn settle_native_capture(
         &self,
         channel: RouteHandle,
         request: &Value,
@@ -1066,6 +1127,15 @@ impl CaptureWork {
         (self.reading.model).take_if(|model| !named.permits_reading(model));
     }
 
+    /// Whether what waits in the project is all for others: nobody gets a source of another harness, and a session that
+    /// keeps to its own sources gets none of another one that waited at the start.
+    fn waits_for_others_alone(&self) -> bool {
+        let (harness, session) = (&self.binding.harness, &*self.binding.session);
+        let keeps_to = (self.binding.config.capture_keeps_to_session).then_some(session);
+        let waits = (self.store).memory_capture_waits_for(&self.project(), harness, keeps_to);
+        !waits.unwrap_or(true)
+    }
+
     fn claim(&self, compact_references: bool) -> NextStep {
         match self.next_native_plan(compact_references) {
             Ok(Some((plan, prompt))) => NextStep::Work(plan, prompt),
@@ -1077,8 +1147,18 @@ impl CaptureWork {
                     if drained {
                         self.judge_drained();
                     }
-                    respond(json!({"state":if drained { "ready" } else { "pending" },
-                        "pending":status.pending,"failed":status.failed,"completed":status.completed}))
+                    // For what waits for others alone this session has nothing to come back for.
+                    let is_done = drained || self.waits_for_others_alone();
+                    let mut answer = json!({"state":if is_done { "ready" } else { "pending" },
+                        "pending":status.pending,"failed":status.failed,"completed":status.completed});
+                    // Without a chain nobody reads what waits, and the store drops it by its age. A session whose models
+                    // the user has taken out leaves it to the next one, and is no such case.
+                    if self.binding.config.model_chain.is_empty()
+                        && let Ok(Some(oldest)) = self.store.oldest_unprepared_memory_capture()
+                    {
+                        answer["oldest_unread_at_ms"] = json!(oldest);
+                    }
+                    respond(answer)
                 }
                 Err(_) => respond(json!({"state":"store_failed"})),
             }),
@@ -1146,7 +1226,16 @@ impl CaptureWork {
             {
                 return respond(json!({"state":"store_failed"}));
             }
-            return respond(json!({"state":"pending"}));
+            let mut answer = json!({"state":"pending"});
+            // Such a failure abandons no source, so its text is kept and tried again until it expires.
+            if error == "provider_unavailable"
+                && let Ok((_, Some(oldest))) = self
+                    .store
+                    .unprepared_in_queue(&self.project(), &self.binding.harness)
+            {
+                answer["oldest_unread_at_ms"] = json!(oldest);
+            }
+            return respond(answer);
         }
         // An unrecorded store error would leave these jobs immediately eligible again.
         let jobs = plan.jobs.clone();

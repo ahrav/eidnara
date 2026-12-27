@@ -3067,6 +3067,8 @@ pub struct HandlerCore {
     capture_switch: Arc<memory_capture::switch::CaptureSwitch>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
     pasted_text: memory_capture::UserConsent,
+    /// Which review the user's file has on, which reads what a drop of waiting messages leaves in the store of sources. The review asks for it as well.
+    review_reads: memory_capture::UserConsent<config::ReviewReads>,
     /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
     #[cfg(test)]
     capture_yeses: Arc<std::sync::atomic::AtomicUsize>,
@@ -4241,6 +4243,10 @@ impl Handler {
                 config_home,
                 ConfigCache::pasted_text_enabled,
             ),
+            review_reads: memory_capture::UserConsent::of_user_tier(
+                config_home,
+                ConfigCache::review_reads,
+            ),
             #[cfg(test)]
             capture_yeses: Arc::default(),
             #[cfg(test)]
@@ -4408,6 +4414,7 @@ impl HandlerCore {
         let memory_reviewer_worker = Arc::clone(&self.memory_reviewer_worker);
         let review_producers = Arc::clone(&self.producer_factory);
         let capture_consent = self.capture_consent.clone();
+        let review_reads = self.review_reads.clone();
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
             .memory_reviewer_host
@@ -4552,6 +4559,7 @@ impl HandlerCore {
                                 switched: memory_reviewer::worker::SwitchedReview::through(
                                     review_producers,
                                     capture_consent,
+                                    review_reads,
                                     Some(claims_published),
                                     review_classifiers,
                                 ),
@@ -4855,7 +4863,7 @@ impl Handler {
                 Arc::clone(&kernel),
             )),
             producer_factory: factory,
-            native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
@@ -4909,6 +4917,10 @@ impl Handler {
             capture_changed_ms,
             pasted_text: memory_capture::UserConsent::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
+            review_reads: {
+                let reads = config.review_reads();
+                memory_capture::UserConsent::of(move || reads)
+            },
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -7984,7 +7996,7 @@ impl HandlerCore {
     /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2. Also when both steps completed and that checkpoint failed, as behind another connection's open read of the store's file: the log may still hold the session's text. A retry deletes what the session wrote since and runs the checkpoint again, which can be held off again.
     /// - `store_unavailable` when no store is open, before either step, or when the blocking work did not report back, after which either step may have committed and the checkpoint may not have run. A retry converges, unless an earlier panic poisoned a lock that stands ahead of the checkpoint: each retry then ends at that lock until the daemon restarts.
     ///
-    /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture` is not taken while the gate keeps its id.
+    /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture`, and what its passes hold for capture, is not taken while the gate keeps its id.
     async fn handle_session_delete_value(
         self: &Arc<Self>,
         channel: RouteHandle,
@@ -8168,8 +8180,19 @@ impl HandlerCore {
         })
     }
 
+    #[cfg(test)]
     fn handle_session_status_value(
         &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        self.session_status_behind(None, channel, request)
+    }
+
+    /// `looked` is what the user's own file has just said of capture.
+    fn session_status_behind(
+        &self,
+        looked: Option<memory_capture::switch::CaptureWord>,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
@@ -8437,6 +8460,12 @@ impl HandlerCore {
             .clone();
         if let Some(cell) = source_health {
             response["aws_credentials"] = cell.get().to_json();
+        }
+        if let Some(waiting) = self.waiting_messages(&store, &binding) {
+            response["waiting_messages"] = waiting;
+        }
+        if let Some(says) = Self::capture_says(looked, &store, &binding) {
+            response["capture"] = json!(says);
         }
         if let Ok(record) = &authority_record
             // A row written behind the snapshot can have another authority than the one these runs were made under, so this answer leaves them out.
@@ -15074,6 +15103,13 @@ impl PrimaryComponent for Handler {
             Ordering::AcqRel,
             Ordering::Acquire,
         );
+        drop(pending);
+        // On a thread that no runtime waits for, since a file system that does not answer would hold the start or the end. Where the system gives no thread, the first route's load writes the line.
+        let config = Arc::clone(&self.config);
+        let report = move || host_runtime::redact_panics(|| ConfigCache::report_user_file(&config));
+        let _ = std::thread::Builder::new()
+            .name("user-file-report".to_owned())
+            .spawn(report);
         Ok(())
     }
 
@@ -15889,6 +15925,7 @@ impl HandlerCore {
                     self.handle_review_classify_submit(channel, &request)
                 }
                 "memory.capture.status" => self.handle_memory_capture_status(channel, &request),
+                "memory.capture.drop" => self.handle_memory_capture_drop(channel, &request).await,
                 "memory_classifier.run_task" => {
                     self.handle_memory_classifier_run_task(channel, &request)
                         .await
@@ -15927,7 +15964,15 @@ impl HandlerCore {
                 "todo_state.set" => self.handle_todo_state_set_value(channel, &request),
                 "session.flush" => self.handle_session_flush_value(channel, &request),
                 "session.recomp" => self.handle_session_recomp_value(channel, &request),
-                "session.status" => self.handle_session_status_value(channel, &request),
+                "session.status" => {
+                    // A user who has just edited their file asks here whether it took, and nothing else looks before the next message. The look can wait for a disk, so it runs off the workers, and it leaves what it finds in the mark, which is a write where that is a no. So it comes for the user's question alone, and not for a harness that polls.
+                    let looked = if request.get("looks") == Some(&Value::Bool(true)) {
+                        self.look_for_a_status(&request).await
+                    } else {
+                        None
+                    };
+                    self.session_status_behind(looked, channel, &request)
+                }
                 "session.delete" => {
                     entry
                         .core
@@ -22331,6 +22376,77 @@ mod tests {
         handler.health().await.metrics.expect("health metrics")["storage_state"].clone()
     }
 
+    /// The start's report waits, here for the configuration's lock in the place of a file system, and the runtime ends all the same. A report on the runtime's blocking pool holds that end until the lock is free.
+    #[test]
+    fn a_starts_report_that_waits_holds_no_end_of_the_runtime() {
+        let handler = Handler::new();
+        let config = Arc::clone(&handler.config);
+        let held = config.lock().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let start = PrimaryComponent::initialize(&handler, HostInit::default());
+        runtime.block_on(start).unwrap();
+        // Time for the report to begin: one that the pool has only queued is dropped with it.
+        std::thread::sleep(Duration::from_millis(200));
+        let (ended, end) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(runtime);
+            let _ = ended.send(());
+        });
+        let end = end.recv_timeout(Duration::from_secs(10));
+        drop(held);
+        end.expect("the runtime waits for the report");
+    }
+
+    /// A start in a moment in which the system gives no new thread goes on without its report, and leaves the lock that the store's opening and the shutdown take. A report that has to have a thread ends the start with a panic there.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_start_that_meets_no_new_thread_goes_on_without_its_report() {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        const CHILD: &str = "EIDNARA_START_SHORTAGE_TEST_CHILD";
+        const UNBOUND: &str = "the lowered limit refused no thread, so this run shows nothing";
+        const WENT_ON: &str = "the start went on";
+        if std::env::var_os(CHILD).is_some() {
+            let handler = Handler::new();
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            let whole = getrlimit(Resource::Nproc);
+            let short = Rlimit {
+                current: Some(1),
+                maximum: whole.maximum,
+            };
+            setrlimit(Resource::Nproc, short).unwrap();
+            // The limit does not bind root or a process that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
+            if std::thread::Builder::new().spawn(|| {}).is_ok() {
+                return println!("{UNBOUND}");
+            }
+            let start = PrimaryComponent::initialize(&handler, HostInit::default());
+            runtime.block_on(start).unwrap();
+            assert!(handler.pending_storage.lock().unwrap().is_some());
+            return println!("{WENT_ON}");
+        }
+        // libtest names tests without the crate segment that `module_path!` includes.
+        let module = module_path!().split_once("::").unwrap().1;
+        let test = format!("{module}::a_start_that_meets_no_new_thread_goes_on_without_its_report");
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &test, "--nocapture"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&child.stdout);
+        if said.contains(UNBOUND) {
+            assert!(std::env::var_os("CI").is_none(), "{UNBOUND}");
+            return eprintln!("{UNBOUND}");
+        }
+        let told = String::from_utf8_lossy(&child.stderr);
+        assert!(
+            child.status.success() && said.contains(WENT_ON),
+            "{said}\n{told}"
+        );
+    }
+
     struct Unreadable(PathBuf);
 
     impl Unreadable {
@@ -22896,7 +23012,8 @@ mod tests {
             loop {
                 let text = std::fs::read_to_string(&log).unwrap();
                 let failed = |l: &&str| l.contains("store open failed: ") && l.contains(path);
-                let found: Vec<_> = text.lines().filter(failed).map(str::to_owned).collect();
+                let text_of = |line: &str| line.split_once("Z ").expect("a time").1.to_owned();
+                let found: Vec<_> = text.lines().filter(failed).map(text_of).collect();
                 if found.len() == count && text.ends_with('\n') {
                     return found;
                 }
@@ -26756,6 +26873,7 @@ mod tests {
             "memory.capture.next",
             "memory.capture.submit",
             "memory.capture.status",
+            "memory.capture.drop",
         ] {
             for (field, value) in [
                 ("project_root", json!("/another-project")),
@@ -26780,6 +26898,11 @@ mod tests {
                     "memory.capture.submit" => {
                         handler
                             .handle_native_capture_submit(test_route(7), &request)
+                            .await
+                    }
+                    "memory.capture.drop" => {
+                        handler
+                            .handle_memory_capture_drop(test_route(7), &request)
                             .await
                     }
                     _ => handler.handle_memory_capture_status(test_route(7), &request),
@@ -27380,6 +27503,107 @@ mod tests {
             .rows()
             .is_empty()
         );
+    }
+
+    /// Under a chain a source can wait for its next try, which is no reason to tell of its age.
+    #[tokio::test]
+    async fn an_answer_dates_the_oldest_source_only_where_no_model_reads_it() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let bind = |model_chain: Vec<String>| {
+            let mut binding = capture_binding(&project, "pi");
+            binding.config.model_chain = model_chain;
+            handler.bind_route(test_route(7), binding);
+        };
+        let next = json!({"method":"memory.capture.next","session_id":"ses"});
+        bind(vec!["chain/model".to_owned()]);
+        let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        let taken = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
+        assert_eq!(taken["state"], "accepted");
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(work["state"], "work", "{work}");
+        let failed = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"model_failed"});
+        tool_body(
+            handler
+                .handle_native_capture_submit(test_route(7), &failed)
+                .await,
+        );
+        let retried = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(retried["pending"], 1, "{retried}");
+        assert!(retried.get("oldest_unread_at_ms").is_none(), "{retried}");
+
+        bind(Vec::new());
+        let unread = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(unread["state"], "pending", "{unread}");
+        let queued = store.oldest_unprepared_memory_capture().unwrap();
+        assert!(queued.is_some());
+        assert_eq!(unread["oldest_unread_at_ms"].as_i64(), queued, "{unread}");
+    }
+
+    /// A provider that cannot be asked costs a source none of its attempts, so only its age ends it. The answer dates the queue that was asked for, and no other project's.
+    #[tokio::test]
+    async fn a_call_that_reached_no_model_is_answered_with_the_age_of_its_queue() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let elsewhere = memory_store::memory_capture::CaptureSource {
+            project: "/other",
+            harness: "pi",
+            session_id: "other",
+            message_id: "older",
+            role: "user",
+            text: "A fact of another project.",
+        };
+        store.enqueue_memory_capture(elsewhere, 5).unwrap();
+        let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        let taken = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
+        assert_eq!(taken["state"], "accepted");
+        let (_, queued) = store
+            .unprepared_in_queue(&capture_key(&project), "pi")
+            .unwrap();
+        assert!(queued.is_some_and(|at| at > 5), "{queued:?}");
+        let next = json!({"method":"memory.capture.next","session_id":"ses"});
+        for (error, told) in [
+            ("provider_unavailable", queued),
+            ("cancelled", None),
+            ("model_failed", None),
+        ] {
+            store
+                .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+                .unwrap();
+            let work = tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            );
+            assert_eq!(work["state"], "work", "{error}: {work}");
+            let failed = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":error});
+            let answer = tool_body(
+                handler
+                    .handle_native_capture_submit(test_route(7), &failed)
+                    .await,
+            );
+            assert_eq!(answer["state"], "pending", "{error}: {answer}");
+            assert_eq!(
+                answer["oldest_unread_at_ms"].as_i64(),
+                told,
+                "{error}: {answer}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -28728,7 +28952,7 @@ mod tests {
 
         handler.unbind_route(test_route(7));
         let other = capture_next(&handler, 8, "elsewhere").await;
-        assert_eq!(other["state"], "pending", "{other}");
+        assert_eq!(other["state"], "ready", "{other}");
         handler.bind_route(test_route(9), capture_binding(&project, "pi"));
         let answered = capture_submit(&handler, 9, "ses", &work).await;
         assert_eq!(answered["state"], "processed", "{answered}");
@@ -30949,6 +31173,90 @@ mod tests {
             later[0].failures, 1,
             "a deterministic refusal consumes the model-failure allowance"
         );
+    }
+
+    /// One queued message whose model has failed all but once of the times that give it up, and its job.
+    async fn source_before_its_last_failure(
+        handler: &Handler,
+        store: &MemoryStore,
+        project: &Path,
+    ) -> memory_store::memory_capture::CaptureJob {
+        let request = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":"Use port 4321 for staging."}]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
+            "accepted"
+        );
+        let job = store
+            .pending_memory_captures(&capture_key(project), "pi", now_ms())
+            .unwrap()
+            .remove(0);
+        let failures = memory_store::memory_capture::MAX_CAPTURE_ATTEMPTS - 1;
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET attempts={failures},failures={failures}"
+            ))
+            .unwrap();
+        job
+    }
+
+    /// The harness whose model fails a message for the last time reads in the answer to that
+    /// failure that the message was given up, and in no later answer.
+    #[tokio::test]
+    async fn the_answer_to_a_last_failure_says_that_the_message_was_given_up() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        source_before_its_last_failure(&handler, &store, &project).await;
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(work["state"], "work", "{work}");
+        assert_eq!(work.get("given_up"), None);
+        let submit = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"model_failed"});
+        let answer = tool_body(
+            handler
+                .handle_native_capture_submit(test_route(7), &submit)
+                .await,
+        );
+        assert_eq!(answer, json!({"state":"pending","given_up":1}));
+        let drained = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(drained["state"], "ready", "{drained}");
+        assert_eq!(drained.get("given_up"), None);
+    }
+
+    /// What was given up ahead of a request for work stands in its answer. A request that is
+    /// refused brings no answer that a harness reads, so it takes no number along.
+    #[tokio::test]
+    async fn a_request_for_work_is_answered_with_what_was_given_up() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let job = source_before_its_last_failure(&handler, &store, &project).await;
+        store
+            .fail_memory_capture(job.row(), "model_failed", now_ms(), true, now_ms())
+            .unwrap();
+        let next =
+            |model: Value| json!({"method":"memory.capture.next","session_id":"ses","model":model});
+        let refused = handler
+            .handle_native_capture_next(test_route(7), &next(json!(1)))
+            .await;
+        assert!(matches!(refused, PreparedOutcome::Error { .. }));
+        let answer = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next(json!("custom-native/model")))
+                .await,
+        );
+        assert_eq!(answer["state"], "ready", "{answer}");
+        assert_eq!(answer["given_up"], 1);
     }
 
     #[tokio::test]
@@ -45821,6 +46129,312 @@ mod tests {
         drop(store);
         let (restarted, _store) = restarted_handler(&dir, &project, session).await;
         assert_eq!(validity(&restarted), (false, true), "after a restart");
+    }
+
+    /// The status says so where the session gives what waits to no model: by the last look at the user's own file, or by what the project had turned off at the bind. It reads no file. A project that turns memory off behind the bind stops no call of the session, and a session with other keys leaves what waits to the others.
+    #[tokio::test]
+    async fn session_status_says_that_capture_is_off_with_messages_that_wait_and_without() {
+        let bound = |change: fn(&mut DaemonConfig)| {
+            let mut config = capture_binding(Path::new("/"), "pi").config;
+            change(&mut config);
+            config
+        };
+        // Whether the last look found a no, the configuration of the bind, and the one that the files hold now.
+        for (looked, bind, now, is_off) in [
+            (false, bound(|_| {}), bound(|_| {}), false),
+            (true, bound(|_| {}), bound(|_| {}), true),
+            (
+                false,
+                bound(|config| config.memory_enabled = false),
+                bound(|_| {}),
+                true,
+            ),
+            (
+                false,
+                bound(|config| config.auto_promote = false),
+                bound(|_| {}),
+                true,
+            ),
+            (
+                false,
+                bound(|_| {}),
+                bound(|config| config.memory_enabled = false),
+                false,
+            ),
+            (
+                false,
+                bound(DaemonConfig::keep_text_from_models),
+                bound(|_| {}),
+                false,
+            ),
+        ] {
+            let case = format!(
+                "{looked} {} {}",
+                bind.memory_enabled, bind.memory_auto_capture
+            );
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), now);
+            call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+            let binding = SessionBinding {
+                config: bind,
+                ..capture_binding(&project, "pi")
+            };
+            handler.bind_route(test_route(7), binding);
+            if looked {
+                // A look that a pass has begun finds it too.
+                handler
+                    .capture_yeses
+                    .store(0, std::sync::atomic::Ordering::SeqCst);
+                let no = memory_store::CaptureMark {
+                    off_ms: Some(1),
+                    ..Default::default()
+                };
+                store.keep_capture_mark(no).unwrap();
+            }
+            let key = capture_key(&project);
+            let source_of = || memory_store::memory_capture::CaptureSource {
+                project: &key,
+                harness: "pi",
+                session_id: "waits",
+                message_id: "m1",
+                role: "user",
+                text: "A fact that no model has read.",
+            };
+            for waits in [None, Some(&json!(7))] {
+                if waits.is_some() {
+                    store.enqueue_memory_capture(source_of(), 7).unwrap();
+                }
+                let status = tool_body(handler.handle_session_status_value(
+                    test_route(7),
+                    &json!({ "method": "session.status", "session_id": "ses" }),
+                ));
+                assert_eq!(
+                    status.pointer("/waiting_messages/oldest_at_ms"),
+                    waits,
+                    "{case}"
+                );
+                let off = json!("off");
+                assert_eq!(
+                    status.get("capture"),
+                    is_off.then_some(&off),
+                    "{case}, {waits:?}"
+                );
+            }
+        }
+    }
+
+    /// The status counts what a session of this project and harness would send to a model: not what waits elsewhere, and nothing where the queue is empty. The user can drop that, or what waits in every project of the harness.
+    #[tokio::test]
+    async fn session_status_counts_the_messages_that_wait_for_a_model() {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let waiting = || {
+            tool_body(handler.handle_session_status_value(
+                test_route(7),
+                &json!({ "method": "session.status", "session_id": "ses" }),
+            ))
+            .get("waiting_messages")
+            .cloned()
+        };
+        let key = capture_key(&project);
+        let queue = |project: &str, harness: &str, message_id: &str, at: i64| {
+            let source = memory_store::memory_capture::CaptureSource {
+                project,
+                harness,
+                session_id: &format!("{project}-{harness}"),
+                message_id,
+                role: "user",
+                text: "A fact that no model has read.",
+            };
+            store.enqueue_memory_capture(source, at).unwrap();
+        };
+        queue("/other", "pi", "m1", 5);
+        queue(&key, "opencode", "m1", 6);
+        assert_eq!(waiting(), None);
+        queue(&key, "pi", "m1", 7);
+        queue(&key, "pi", "m2", 8);
+        assert_eq!(waiting(), Some(json!({ "count": 2, "oldest_at_ms": 7 })));
+
+        let ask = |body: Value| {
+            let mut request = json!({"method":"memory.capture.drop","session_id":"ses"});
+            for (name, value) in body.as_object().unwrap() {
+                request[name] = value.clone();
+            }
+            handler.dispatch_value_for_test(test_route(7), request)
+        };
+        for wrong in [
+            json!({"all": null, "preview": true}),
+            json!({"all": true, "preview": "no"}),
+            json!({"all": true, "preview": true, "through": "1-0000000000000000"}),
+            json!({"all": true, "preview": false, "through": 1}),
+            json!({"all": true, "preview": false, "through": "+1-0000000000000000"}),
+            json!({"all": true, "preview": false, "through": "01-0000000000000000"}),
+            json!({"all": true, "preview": false, "through": "0-0000000000000000"}),
+            json!({"all": true, "preview": false, "through": "1-000000000000000A"}),
+            json!({"all": true, "preview": false, "through": "1-000000000000000"}),
+            json!({"all": true, "preview": false, "through": "1-00000000000000000"}),
+            json!({"all": true, "preview": false, "through": "1-+000000000000000"}),
+            json!({"all": true, "preview": false, "through": "-1-0000000000000000"}),
+            json!({"all": true, "preview": false, "through": "9223372036854775808-0000000000000000"}),
+        ] {
+            let refused = ask(wrong.clone()).await;
+            assert!(
+                matches!(refused, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
+                "{wrong}: {refused:?}"
+            );
+        }
+        let counted = async |all: bool| {
+            let mut answer = tool_body(ask(json!({"all": all, "preview": true})).await);
+            let through = answer.as_object_mut().unwrap().remove("through").unwrap();
+            (answer, through)
+        };
+        let dropped = async |all: bool, through: Option<&Value>| {
+            let mut body = json!({"all": all, "preview": false});
+            if let Some(through) = through {
+                body["through"] = through.clone();
+            }
+            tool_body(ask(body).await)
+        };
+        let (answer, _) = counted(true).await;
+        assert_eq!(answer, json!({"state":"waiting","count":3,"elsewhere":0}));
+        let (answer, through) = counted(false).await;
+        assert_eq!(answer, json!({"state":"waiting","count":2,"elsewhere":1}));
+        // The last sign is of the process that counted.
+        let of_another = through.as_str().unwrap();
+        let (kept, last) = of_another.split_at(of_another.len() - 1);
+        let of_another = json!(format!("{kept}{}", if last == "0" { "1" } else { "0" }));
+        assert_eq!(
+            dropped(false, Some(&of_another)).await,
+            json!({"state":"outdated"})
+        );
+        queue(&key, "pi", "m3", 9);
+        assert_eq!(
+            dropped(false, Some(&through)).await,
+            json!({"state":"dropped","count":2,"since":1,"elsewhere":1}),
+            "the message that came behind the count stays"
+        );
+        for (count, all) in [(2, true), (0, true)] {
+            assert_eq!(
+                dropped(all, None).await,
+                json!({"state":"dropped","count":count,"since":0,"elsewhere":0})
+            );
+        }
+        assert_eq!(waiting(), None);
+        assert_eq!(store.unprepared_in_queue(&key, "opencode").unwrap().0, 1);
+    }
+
+    /// A yes covers what its question counted. The user can copy its line into another project or the other harness, put an
+    /// "all" on it or take it off, or change a digit of its row, and nothing is dropped by that. Another session of the same
+    /// project asks the same question.
+    #[tokio::test]
+    async fn a_yes_to_a_drop_answers_the_question_that_counted_alone() {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let elsewhere = [(); 2].map(|()| tempfile::tempdir().unwrap());
+        let routes = [
+            capture_binding(&project, "pi"),
+            SessionBinding {
+                session: "another".into(),
+                ..capture_binding(&project, "pi")
+            },
+            capture_binding(elsewhere[0].path(), "pi"),
+            capture_binding(&project, "opencode"),
+            capture_binding(elsewhere[1].path(), "pi"),
+        ];
+        for (index, binding) in routes.iter().enumerate() {
+            let project = binding.kernel_project.digest().to_owned();
+            let source = memory_store::memory_capture::CaptureSource {
+                project: &project,
+                harness: &binding.harness,
+                session_id: &format!("waits-{index}"),
+                message_id: "m1",
+                role: "user",
+                text: "A fact that no model has read.",
+            };
+            store.enqueue_memory_capture(source, 7).unwrap();
+        }
+        let ask = async |route: usize, fields: Value| {
+            let mut request =
+                json!({"method": "memory.capture.drop", "session_id": routes[route].session});
+            let fields = fields.as_object().unwrap().clone();
+            request.as_object_mut().unwrap().extend(fields);
+            handler.bind_route(test_route(7), routes[route].clone());
+            let answer = handler.dispatch_value_for_test(test_route(7), request);
+            tool_body(answer.await)
+        };
+        let count = async |route: usize, all: bool| {
+            let counted = ask(route, json!({"all": all, "preview": true})).await;
+            counted["through"].as_str().unwrap().to_owned()
+        };
+        let (here, everywhere) = (count(0, false).await, count(0, true).await);
+        let yes =
+            |all: bool, through: &str| json!({"all": all, "preview": false, "through": through});
+        let (row, signs) = here.split_once('-').unwrap();
+        let higher = format!("{}-{signs}", row.parse::<i64>().unwrap() + 1);
+        for (differs_in, route, all, through) in [
+            ("all", 0, true, &here),
+            ("all", 0, false, &everywhere),
+            ("project", 2, false, &here),
+            ("harness", 3, false, &here),
+            ("harness", 3, true, &everywhere),
+            ("row", 0, false, &higher),
+        ] {
+            let answer = ask(route, yes(all, through)).await;
+            assert_eq!(answer, json!({"state": "outdated"}), "another {differs_in}");
+        }
+        let dropped = ask(1, yes(false, &here)).await;
+        assert_eq!(dropped["count"], 2, "{dropped}");
+        let dropped = ask(2, yes(true, &everywhere)).await;
+        assert_eq!(dropped["count"], 2, "{dropped}");
+        assert_eq!(
+            ask(3, json!({"all": true, "preview": true})).await["count"],
+            1
+        );
+    }
+
+    /// A drop leaves the store of sources as it is. Where the user has a review on, the count and the drop say which, and
+    /// nobody else hears of it. They say as well that the user's file gave no answer, since a review can be on then.
+    #[tokio::test]
+    async fn a_count_and_a_drop_say_which_review_is_on() {
+        use config::ReviewScope::{Memory, Session};
+        for (enabled, review, is_answered, reads) in [
+            (true, Session, true, Some("sessions")),
+            (true, Memory, true, Some("memories")),
+            (false, Session, true, None),
+            (true, Session, false, Some("unanswered")),
+        ] {
+            let config = DaemonConfig {
+                memory_reviewer: config::MemoryReviewerConfig {
+                    enabled,
+                    review,
+                    ..Default::default()
+                },
+                ..default_test_config()
+            };
+            let (mut handler, _store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), config);
+            if !is_answered {
+                let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+                core.review_reads = memory_capture::UserConsent::default();
+            }
+            handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+            for preview in [true, false] {
+                let request = json!({"method":"memory.capture.drop","session_id":"ses","all":false,"preview":preview});
+                let answer = tool_body(
+                    handler
+                        .dispatch_value_for_test(test_route(7), request)
+                        .await,
+                );
+                assert_eq!(answer["count"], 0, "{answer}");
+                assert_eq!(
+                    answer.get("review_of").and_then(Value::as_str),
+                    reads,
+                    "preview {preview}: {answer}"
+                );
+            }
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

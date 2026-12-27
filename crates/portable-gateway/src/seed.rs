@@ -930,7 +930,7 @@ pub const NO_MARKER: &str = "seeding_marker_absent";
 
 /// The word of a statement refused for the publication of the marked root: one that names another directory's setup
 /// socket, and one that the client's discovery cannot read, since the latch refuses what it cannot check.
-const FOREIGN_PUBLICATION: &str = "seeding_publication_foreign";
+pub const FOREIGN_PUBLICATION: &str = "seeding_publication_foreign";
 
 /// Whether a regular file named [`SEEDING_MARKER`] stands in `managed_dir`, and the connection file `config` names
 /// is the one of that managed directory's runtime directory, so the marker and the daemon belong to one data root.
@@ -968,9 +968,9 @@ pub struct SeedLine {
     write: SeedWrite,
 }
 
-/// Decodes an optional member only from a value of its own type, so an explicit `null` is refused, as the contract's
-/// decoder of Bind does.
-fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+/// Decodes an optional member only from a value of its own type, so an explicit `null` is refused where that type takes
+/// none, as the contract's decoder of Bind does, and is present where the type is raw text.
+pub(crate) fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)

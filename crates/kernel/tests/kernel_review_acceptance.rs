@@ -1979,6 +1979,134 @@ fn cleanup_and_purge_after_acceptance_keep_the_settlement_and_the_originals() {
     );
 }
 
+/// The erase of a decision that an accepted revise or an accepted create wrote takes the proposal's copy of the text
+/// with it. A second acceptance replays the settlement as before, and a read of the settled proposal is refused as
+/// changed. A proposal over the same memory that no acceptance took keeps its text.
+#[test]
+fn an_erased_decision_takes_the_text_of_the_proposal_that_wrote_it() {
+    let fixture = Fixture::open();
+    let descriptor = fixture.decision("decision-a");
+    let revise = |job: &str, text: &str| {
+        let action = ProposalAction::Revise;
+        fixture.propose_over(job, action, "decision-a", &descriptor, Some(text))
+    };
+    let left = revise("job-left", "text of a proposal left alone");
+    let revised = revise("job-revise", "text of an accepted revise");
+    let target = ProposalTarget::StagedCandidate {
+        candidate_id: fixture.subject("job-create"),
+    };
+    let support = fixture.capture("support");
+    let created = fixture.propose(
+        "job-create",
+        ProposalAction::Create,
+        target,
+        Some("text of an accepted create"),
+        std::slice::from_ref(&support.0),
+        vec![capture_member(&support)],
+    );
+    let settled = [("revise", &revised), ("create", &created)].map(|(key, staged)| {
+        let outcome = fixture.accept(key, staged).unwrap();
+        let object_id = match &outcome.settlement.effect {
+            SettlementEffect::Revised { object_id, .. }
+            | SettlementEffect::Created { object_id, .. } => object_id.clone(),
+            effect => panic!("{effect:?}"),
+        };
+        (staged, outcome.settlement, object_id)
+    });
+    let holds = |text: &str| -> i64 {
+        rusqlite::Connection::open(fixture._directory.path().join("kernel.sqlite"))
+            .unwrap()
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM candidates WHERE instr(CAST(payload AS TEXT),?1))
+                      + (SELECT COUNT(*) FROM decisions WHERE instr(CAST(decision_payload AS TEXT),?1))",
+                [text],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(holds("text of an accepted"), 4, "each text stands twice");
+    let read = |staged: &Staged| {
+        let row = fixture
+            .store
+            .read_selected_review_input(&staged.reference, fixture.now);
+        row.map(drop)
+    };
+    assert_eq!(read(&revised), Ok(()));
+    fixture
+        .store
+        .commit(intent("erase"), |envelope| {
+            for (_, _, object_id) in &settled {
+                let object_id = object_id.clone();
+                let target = kernel::RemediationTarget::DecisionPayload { object_id };
+                envelope.remediate_text(target, "operator", 1)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+
+    assert_eq!(holds("text of an accepted"), 0);
+    let soon = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    assert_eq!(fixture.store.checkpoint_truncate(soon), Ok(true));
+    let file = std::fs::read(fixture._directory.path().join("kernel.sqlite")).unwrap();
+    let file = String::from_utf8_lossy(&file);
+    assert!(!file.contains("text of an accepted") && file.contains("left alone"));
+    assert_eq!(holds("text of a proposal left alone"), 1);
+    let tip = fixture.store.tip();
+    for (staged, settlement, _) in &settled {
+        let again = fixture.accept("again", staged);
+        let again = again.unwrap_or_else(|error| panic!("{error:?}"));
+        assert_eq!((again.replayed, &again.settlement), (true, settlement));
+        let changed = kernel::ReviewReadError::Refused(kernel::ReviewReadRefusal::Changed);
+        assert_eq!(read(staged), Err(changed));
+    }
+    assert_eq!(fixture.store.tip(), tip);
+    assert_eq!(read(&left), Ok(()));
+}
+
+/// An erase takes the row of the proposal's id only while it holds the payload that was settled: the id can come again
+/// behind the cleanup, and such a row wrote no decision. A settlement that names another decision, or does not decode,
+/// refuses the erase.
+#[test]
+fn an_erase_takes_only_the_payload_that_its_settlement_names() {
+    let fixture = Fixture::open();
+    let descriptor = fixture.decision("decision-a");
+    let action = ProposalAction::Revise;
+    let staged = fixture.propose_over("job", action, "decision-a", &descriptor, Some("settled"));
+    let outcome = fixture.accept("accept", &staged).unwrap();
+    let SettlementEffect::Revised { object_id, .. } = outcome.settlement.effect else {
+        panic!("{:?}", outcome.settlement.effect)
+    };
+    let erase = |key: &str| {
+        let object_id = object_id.clone();
+        fixture.store.commit(intent(key), |envelope| {
+            let target = kernel::RemediationTarget::DecisionPayload { object_id };
+            envelope.remediate_text(target, "operator", 1)?;
+            Ok(String::new())
+        })
+    };
+    let path = fixture._directory.path().join("kernel.sqlite");
+    let store = rusqlite::Connection::open(path).unwrap();
+    let id = [&staged.reference.candidate_id];
+    let another =
+        "UPDATE candidates SET payload=CAST('another proposal' AS BLOB) WHERE candidate_id=?1";
+    assert_eq!(store.execute(another, id), Ok(1));
+    erase("erase").unwrap();
+    let left = "SELECT CAST(payload AS TEXT) FROM candidates WHERE candidate_id=?1";
+    let left: String = store.query_row(left, id, |row| row.get(0)).unwrap();
+    assert_eq!(left, "another proposal");
+
+    for torn in [
+        "json_set(CAST(result_payload AS TEXT),'$.effect.object_id','another')",
+        "'{}'",
+    ] {
+        let torn = format!(
+            "UPDATE operation_receipts SET result_payload=CAST({torn} AS BLOB) WHERE producer=?1"
+        );
+        assert_eq!(store.execute(&torn, [kernel::SETTLEMENT_PRODUCER]), Ok(1));
+        assert_eq!(erase("again").map(drop), Err(kernel::KernelError::Io));
+    }
+}
+
 /// Two callers accepting one proposal at once settle it once: one applies, the other replays the same settlement.
 #[test]
 fn concurrent_acceptances_of_one_proposal_settle_it_once() {

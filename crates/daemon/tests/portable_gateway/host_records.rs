@@ -15,7 +15,7 @@ use super::{
 };
 
 /// `request` for a binding of both sources.
-fn of_both(request: BindRequest) -> BindRequest {
+pub(super) fn of_both(request: BindRequest) -> BindRequest {
     BindRequest {
         sources: vec!["memory".to_owned(), "host_records".to_owned()],
         ..request
@@ -23,7 +23,7 @@ fn of_both(request: BindRequest) -> BindRequest {
 }
 
 /// A Find of both sources for `query` that carries the candidates `strong` and `weak`.
-fn find_both(handle: &str, query: &str, strong: &str, weak: &str) -> FindRequest {
+pub(super) fn find_both(handle: &str, query: &str, strong: &str, weak: &str) -> FindRequest {
     let candidate = |key: &str, text: &str| Candidate {
         source: "host_records".to_owned(),
         key: key.to_owned(),
@@ -37,11 +37,11 @@ fn find_both(handle: &str, query: &str, strong: &str, weak: &str) -> FindRequest
     }
 }
 
-fn hosted(key: &str) -> Value {
+pub(super) fn hosted(key: &str) -> Value {
     json!({"source": "host_records", "key": key, "revision": 4})
 }
 
-fn answer(results: Vec<Value>) -> Value {
+pub(super) fn answer(results: Vec<Value>) -> Value {
     let complete =
         |source| json!({"source": source, "outcome": "complete", "freshness": "current"});
     json!({"request_id": "f-1", "results": results, "sources": [complete("memory"), complete("host_records")]})

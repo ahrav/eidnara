@@ -1,6 +1,6 @@
 //! The portable gateway against the fixture daemon: Bind's answers and refusals, the identity of a mapped and an
 //! unmapped workspace, the internal session, the handle, the seeding function, and the `gateway` subcommand of
-//! `eidnara-host` as a process.
+//! `eidnara-host` as a process, its tool mode among them.
 //!
 //! Expected digests are reference vectors computed outside this code with `sha256sum` and Python's `hashlib`;
 //! the scope id of a directory's own path is computed here over the path's bytes, the daemon's documented rule.
@@ -14,6 +14,8 @@ mod support;
 mod captured;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
+#[path = "portable_gateway/config_log.rs"]
+mod config_log;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
 #[path = "portable_gateway/draws.rs"]
@@ -42,12 +44,16 @@ mod questions;
 mod race;
 #[path = "portable_gateway/read.rs"]
 mod read;
+#[path = "portable_gateway/recovery.rs"]
+mod recovery;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
 #[path = "portable_gateway/settled.rs"]
 mod settled;
+#[path = "portable_gateway/tools.rs"]
+mod tools;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
@@ -68,9 +74,9 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    ANOTHER_BUILD, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received,
-    Rows, SeedError, SeedMemory, SeedStatement, Served, Written, internal_session, seed, serve,
-    unmapped_root,
+    ANOTHER_BUILD, Arrival, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH,
+    Received, Rows, SeedError, SeedMemory, SeedStatement, Served, ToolLaunch, Written,
+    internal_session, seed, serve, serve_tools, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -123,14 +129,28 @@ struct Daemon {
 impl Daemon {
     /// A fixture daemon whose user configuration tier is an empty directory of the test's own.
     async fn start() -> Self {
-        Self::start_over(tempfile::tempdir().expect("state root")).await
+        Self::start_over(support::gateway_process::private_dir()).await
     }
 
     /// [`Daemon::start`] over the data root `state`, which may hold what an earlier daemon left.
     async fn start_over(state: tempfile::TempDir) -> Self {
+        Self::start_with(state, None).await
+    }
+
+    /// [`Daemon::start`] with `user_file` as the user's `eidnara.jsonc`, or with none.
+    async fn start_beside(user_file: Option<&str>) -> Self {
+        Self::start_with(tempfile::tempdir().expect("state root"), user_file).await
+    }
+
+    async fn start_with(state: tempfile::TempDir, user_file: Option<&str>) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
+        if let Some(content) = user_file {
+            let tier = scratch.path().join("config-home/eidnara");
+            std::fs::create_dir(&tier).expect("the user file's directory");
+            std::fs::write(tier.join("eidnara.jsonc"), content).expect("the user's file");
+        }
         let (fixture, client) = open_stores(state.path(), scratch.path()).await;
         Self {
             fixture,
@@ -749,8 +769,9 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
 /// The warning of a refused config file names it by its project-relative path, behind mapped Binds and behind a plugin's route.
 /// The routes' project has a fault position of its own, so its lines do not stand in for the Binds'.
 /// Every project is loaded twice, by two Binds or by a route of each plugin harness, and a load writes its three lines once.
-/// Every line of the daemon's standard error is one of those eighteen or the memory reviewer's fixed line of a daemon with
-/// no activation record, and its standard output is the readiness line alone.
+/// Every line of the daemon's standard error is one of those eighteen, the line that names the absent user's file, or the
+/// memory reviewer's fixed line of a daemon with no activation record, each behind its time, and its standard output is
+/// the readiness line alone.
 #[tokio::test]
 async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     let daemon = Daemon::start().await;
@@ -784,6 +805,10 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
             gateway.close().await;
         }
     }
+    let absent = format!(
+        "daemon: the user's configuration file {} is absent and leaves memory on",
+        memory_off::user_tier(&daemon, &sent).display()
+    );
     let Daemon {
         fixture, client, ..
     } = daemon;
@@ -794,7 +819,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     }
     // The fixture's start read the first line of standard output as its readiness line, so one line is that line alone.
     assert_eq!(output.stdout.lines().count(), 1, "{}", output.stdout);
-    let log = output.stderr;
+    let log = support::log_time::texts_of(&output.stderr);
     // The memory reviewer's first pass writes this line at a moment of its own, so it is read by its whole text and holds no place in the order.
     let written: Vec<&str> = log
         .lines()
@@ -803,16 +828,16 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         })
         .collect();
     let expected: Vec<String> = [
-        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); ignoring it",
-        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); ignoring it",
-        "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); ignoring it",
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
+        "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
     ]
     .iter()
     .flat_map(|refused| [refused; 2])
     .flat_map(|refused| {
-        let file = if refused.contains(".jsonc") { "eidnara.jsonc" } else { "eidnara.json" };
+        let file = if refused.contains(".jsonc") { ".eidnara/eidnara.jsonc" } else { ".eidnara/eidnara.json" };
         [
-            format!("daemon: config warning: the project tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"),
+            format!("daemon: config warning: the project tier ({file} of the bound project) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"),
             format!("daemon: config warning: {refused}"),
             format!(
                 "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
@@ -820,7 +845,8 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         ]
     })
     .collect();
-    assert_eq!(written, expected, "{log}");
+    assert_eq!(written[0], absent, "{log}");
+    assert_eq!(written[1..], expected, "{log}");
 }
 
 /// The unmapped root lies under the process file system, which holds only the names the kernel gives it: where
@@ -2311,6 +2337,43 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
     assert_eq!(named_another_build(&log), 1, "{log:?}");
     assert_eq!(log[1]["event"], "another_build", "behind its Find's line");
     gateway.close().await;
+}
+
+/// The tool mode's log names a daemon of another build once and as a plain gateway's does: behind the launch's line
+/// where the launch meets it, else behind the line of the first call whose page the daemon does not take.
+#[tokio::test]
+async fn a_tool_servers_log_names_a_daemon_of_another_build_once() {
+    let another = "0".repeat(64);
+    let bind = Request::Bind(bind_request("b-1", &[1], "ws-alpha", "p-1"));
+    let bind = serde_json::to_value(bind).unwrap()["bind"].to_string();
+    let launch = ToolLaunch::new(bind, 5_000).expect("a deadline in its range");
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_find",
+        "arguments": {"query": "harbor lantern", "sources": ["memory"], "limit": 5}}});
+    let at_a_call = "answered answered another_build answered input_ended";
+    for (word, ended, events) in [
+        (another.as_str(), None, "answered another_build"),
+        (host_runtime::wire_digest(), Some(Served::Ended), at_a_call),
+    ] {
+        let host = ScriptedHost::of_wire(Some(word));
+        *host.script.refuses.lock().unwrap() = Some(|_| true);
+        let mut gateway = Gateway::new(host.config());
+        let arrivals = [1, 2].map(|_| {
+            let (line, at) = (Some(call.to_string().into_bytes()), Instant::now());
+            Ok(Arrival { line, at })
+        });
+        let mut log = Vec::new();
+        let served = serve_tools(&mut gateway, &launch, arrivals, std::io::sink(), &mut log).await;
+        gateway.close().await;
+        assert_eq!(served.unwrap(), ended);
+        let log = scripted::json_lines(log);
+        let named: Vec<&str> = log
+            .iter()
+            .filter_map(|line| line["event"].as_str())
+            .collect();
+        assert_eq!(named.join(" "), events, "{log:?}");
+        let event = log.iter().find(|line| line["event"] == "another_build");
+        assert_eq!(event.unwrap()["message"], ANOTHER_BUILD);
+    }
 }
 
 /// A fresh commit's answer at sequence 7, as the daemon shapes it, whose tokens name `objects`.

@@ -72,11 +72,14 @@ import {
     CAPTURE_MAX_AGE_MS,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    givenUpNotice,
+    MEMORY_EXTRACTION_WAITS_STATUS,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
     piCaptureMessages,
@@ -897,13 +900,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
                 memoryNotice: memoryExtractionNotice(cfg),
+                offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
         },
     });
     info("registered /eidnara-status");
     registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        memoryNotice: (ctx) =>
+            memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config) &&
+            MEMORY_EXTRACTION_WAITS_STATUS,
     });
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
@@ -952,6 +958,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         drawsEntries: statusEntryRendererAvailable,
         kernelClient,
         lifetimes: commandLifetimes,
+        daemon: daemonSessionDeps,
         projectRoot: (ctx) => {
             const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
             return identity ? root : undefined;
@@ -1683,6 +1690,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
                     setCaptureStatus(latest.ctx, "Memory capture: unconfirmed");
+                },
+                onUnread: (_scope, unread) =>
+                    noticeUnreadText(unread, (notice) => {
+                        if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
+                        return latest.ctx.hasUI;
+                    }),
+                onGivenUp: (_scope, count, unopened) => {
+                    const notice = givenUpNotice(count, unopened);
+                    warn(`memory capture: ${notice}`);
+                    const { hasUI, mode } = latest.ctx;
+                    if (hasUI) latest.ctx.ui.notify(notice, "warning");
+                    // The daemon gives each number once, so no terminal beside this run hears of it.
+                    else if (mode === "print" || mode === "json")
+                        console.error(`[eidnara] ${notice}`);
                 },
             },
         );

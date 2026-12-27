@@ -868,19 +868,23 @@ function refusedRoute(last: HostCallError): HostCallError {
  * The lanes of a session. A call that hands out or takes back capture work can wait on the daemon's store for seconds, and
  * one that offers messages to capture on the user's configuration file. No request of the session needs the answer. Such
  * calls keep their order among themselves in two lanes of their own, so that no other call queues behind one, and no
- * message waits for the work.
+ * message waits for the work. The same holds for what the user asks by a command that waits on that file: a status that
+ * looks at it, and the drop of what waits. No prompt queues behind these here. In the daemon all of them share one store.
  */
 function lanesOf(sessionId: string) {
     return {
         calls: sessionId,
         offers: `${sessionId}\0offers`,
         capture: `${sessionId}\0capture`,
+        asked: `${sessionId}\0asked`,
     };
 }
 
-function laneFor(sessionId: string, method: ModuleMethod): string {
-    const { calls, offers, capture } = lanesOf(sessionId);
+function laneFor(sessionId: string, method: ModuleMethod, body: unknown): string {
+    const { calls, offers, capture, asked } = lanesOf(sessionId);
     if (method === "memory.capture") return offers;
+    if (method === "memory.capture.drop") return asked;
+    if (method === "session.status" && isRecord(body) && body.looks === true) return asked;
     return method === "memory.capture.next" || method === "memory.capture.submit" ? capture : calls;
 }
 
@@ -1178,7 +1182,7 @@ export class HostModuleTransport {
         const expectedGeneration =
             args.expectedGeneration ??
             (args.generationSensitive ? this.connectionGeneration : undefined);
-        const laneKey = laneFor(args.sessionId, args.method);
+        const laneKey = laneFor(args.sessionId, args.method, args.body);
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
         const closeEpoch = this.sessionLanes.get(laneKey)?.closeEpoch ?? 0;
         const sessionClosedSinceStart = (): boolean =>
@@ -2239,6 +2243,7 @@ export function createHostModuleClient(
         deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),
         closeSession: (sessionId) => transport.closeSession(sessionId),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
+        generation: () => transport.generation,
         endBackoff: () => transport.endBackoff(),
         disconnect: () => transport.disconnect(),
         end: () => transport.end(),

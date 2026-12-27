@@ -1956,3 +1956,59 @@ repository, on the evaluation host.
   `the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication` and
   `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
   and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.
+
+### D99. Version 2 of the portable contract was stated one landing ahead of its cases, once
+
+`AGENTS.md` asks that a change to the names, literals or shapes of `docs/portable-contract.md` lands in one PR with
+the contract crate and the case files. Version 2 (`reach`) broke that rule once. #1845 landed the document's sentences
+and the crate's types. The suite's `reach` step, the provider of both versions and version 2's cases landed in the
+next landing, #1887. A reviewer's finding on #1845 named the breach, and it was right. Two panels of three judges read
+it; in each, two judges held that #1845 may land so and one held that it may not, for the missing cases alone. Taking
+the two as one landing meant staging six finished pull requests anew, so the order was ruled: #1845 first, #1887
+directly behind it, and no release cut between.
+
+What held between the two landings: no build bound version 2, since the served versions were version 1 alone and the
+gateway refused a `reach` line as the contract says of such a build; release 1 kept its manifest, its cases and its
+pinned build byte for byte; no tag stands on a commit between the two.
+
+What #1887 does about it: version 2's cases stand in `crates/portable-conformance/fixtures-version-2`, which the crate
+names by `fixtures_version_2_dir()`; `AGENTS.md` names where each version's cases stand and keeps "in one PR" for
+every later change; the contract says, in the section on the default branch's build, that its gateway serves version 1
+alone.
+
+What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
+version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
+exception and no precedent.
+
+### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
+
+- State: in force from 2026-12-26, in a build from source. The pinned build of release 1 lacks the mode.
+- Choice: `eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read`
+  over standard input and output. It speaks one revision of the Model Context Protocol, `2025-11-25`, and answers an
+  `initialize` with that one whatever a client offers. Its methods are `initialize`, `ping`, `tools/list` and
+  `tools/call`; any other, `server/discover` of the revision after it among them, gets the error for an unknown method at
+  once.
+- Reason for the revision: it has the `initialize` handshake, by which a server answers an offer it does not serve with
+  one it does. A client that also speaks the later revision asks `server/discover` first and falls back at the error. A
+  second revision is added when a harness is seen that needs it.
+- By hand, over the `serde_json` that the workspace has: the mode's module has some 500 lines, about 400 of them code, the
+  listing among them, and adds no package. Against it stood the crate `rmcp` 3.17.0 without its default features, with
+  `server` and `transport-io`, on Linux: 70,257 lines of source, about 56,000 of them code, 14 dependencies that it
+  always requires and 3 that `server` adds. With it `Cargo.lock` gains 8 names that it lacks, `rmcp` among them, and
+  second versions of names that it has, such as `jiff`. The mode needs four methods of the protocol. It also needs a
+  call's `arguments` as the text that the caller wrote, so that the contract's decoder judges a number and a repeated
+  member as it does on a plain gateway's line.
+- What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
+  the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
+  binds, names a workspace or seeds.
+- Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
+  harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
+  user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
+  one user's processes from another. The handle, the daemon's key and the memory's text are not there. A server whose
+  daemon is gone stays up until a Find or a Read asks something of the daemon. It answers that one `unavailable` and
+  ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
+  refused one, does not show the loss.
+- Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
+  files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
+  `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
+  `crates/daemon/tests/portable_gateway_ended.rs`.

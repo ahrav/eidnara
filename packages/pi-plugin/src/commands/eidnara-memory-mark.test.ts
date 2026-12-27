@@ -19,6 +19,8 @@ import {
 } from "./pi-command-utils";
 
 const PROJECT = "/projects/pi";
+/** Up to where the daemon counted. */
+const THROUGH = "812-9f3c5a7e1b2d4068";
 /** A session can start below its project's root. */
 const CWD = "/projects/pi/nested";
 
@@ -67,7 +69,24 @@ function harness(
     } as unknown as ExtensionAPI;
     const resolver = fakeKernelResolver();
     const lifetimes = createCommandLifetimes();
+    /** What the daemon got for `drop-waiting`. */
+    const drops: unknown[] = [];
     registerEidnaraMemoryMarkCommand(pi, {
+        daemon: {
+            moduleClient: {
+                call: async ({ body }) => {
+                    drops.push(body);
+                    const { preview } = body as { preview: boolean };
+                    const bound = preview ? { through: THROUGH } : { since: 0 };
+                    return {
+                        state: preview ? "waiting" : "dropped",
+                        count: 2,
+                        elsewhere: 0,
+                        ...bound,
+                    };
+                },
+            },
+        },
         drawsEntries: registerCtxStatusEntryRenderer(pi),
         kernelClient: resolver.kernelClient,
         lifetimes,
@@ -112,6 +131,7 @@ function harness(
         return drawn as CtxStatusEntryData;
     };
     return {
+        drops,
         kernel: resolver.kernel,
         entries,
         notified,
@@ -129,6 +149,98 @@ function harness(
 }
 
 describe("Pi /eidnara-memory-mark", () => {
+    it("asks in the dialog before it drops what waits for a model, and the log keeps no text", async () => {
+        const h = harness();
+        const sent = (preview: boolean) => ({
+            method: "memory.capture.drop",
+            session_id: "ses-1",
+            all: false,
+            preview,
+            ...(preview ? {} : { through: THROUGH }),
+        });
+        h.setAnswer(false);
+        expect((await h.run("drop-waiting")).text).toContain("Nothing was dropped.");
+        expect(h.confirmations).toEqual([
+            {
+                title: "Drop 2 messages",
+                message:
+                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.',
+            },
+        ]);
+        expect(h.drops).toEqual([sent(true)]);
+
+        h.setAnswer(true);
+        const logged = await loggedBy(() => h.run("drop-waiting"));
+        expect(h.drops).toEqual([sent(true), sent(true), sent(false)]);
+        expect(h.entries.at(-1)?.text).toContain(
+            '2 messages of this project in Pi ("/projects/pi") dropped.',
+        );
+        expect(h.entries.at(-1)?.level).toBe("success");
+        expect(JSON.stringify(logged)).toContain("drop-waiting: dropped");
+        expect(JSON.stringify(logged)).not.toContain("2 messages");
+    });
+
+    it("drops nothing where Pi has no dialog, the session went during it, or a word is wrong", async () => {
+        const h = harness();
+        const asked = await h.run("drop-waiting", false);
+        expect(asked.text).toContain(`drop-waiting up-to-${THROUGH} --yes`);
+        await h.run("drop-waiting", true, true);
+        const wrong = await h.run("drop-waiting everything");
+        expect(wrong.text).toContain(
+            "Invalid Arguments\n\nUsage: /eidnara-memory-mark drop-waiting [all] [--yes]",
+        );
+        expect(h.drops).toHaveLength(2);
+    });
+
+    it("drops for a session without a project what waits in all of them, and nothing of one", async () => {
+        const homeless = harness({ project: null });
+        for (const line of ["drop-waiting", "drop-waiting --yes", "drop-waiting all all"]) {
+            expect((await homeless.run(line)).text).toContain("no project");
+        }
+        expect(homeless.drops).toEqual([]);
+        const everywhere = await homeless.run("drop-waiting all");
+        expect(everywhere.text).toContain("2 messages of all your projects in Pi dropped.");
+        expect(homeless.drops).toMatchObject([
+            { all: true, preview: true },
+            { all: true, preview: false, through: THROUGH },
+        ]);
+    });
+
+    it.each([
+        false,
+        true,
+    ])("counts, asks and answers a drop on stderr in print mode, renderer refused: %s", async (rendererFails) => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        try {
+            const h = harness({ mode: "print", rendererFails });
+            const printed = async (line: string) => {
+                stderr.mockClear();
+                const logged = await loggedBy(() => h.run(line, false));
+                expect(JSON.stringify(logged)).not.toContain("2 messages");
+                expect(stderr).toHaveBeenCalledTimes(1);
+                return String(stderr.mock.calls[0]?.[0]);
+            };
+            const yes = `drop-waiting up-to-${THROUGH} --yes`;
+            const asked = await printed("drop-waiting");
+            expect(asked).toContain("Drop 2 messages of this project");
+            expect(asked).toEndWith(`/eidnara-memory-mark ${yes}\n`);
+            expect(h.drops).toMatchObject([{ preview: true }]);
+            expect(await printed(yes)).toContain(
+                '2 messages of this project in Pi ("/projects/pi") dropped.',
+            );
+            expect(h.drops).toMatchObject([
+                { preview: true },
+                { preview: false, through: THROUGH },
+            ]);
+            expect(await printed("drop-waiting everything")).toContain("Invalid Arguments");
+            expect(h.drops).toHaveLength(2);
+            expect(h.entries).toEqual([]);
+            expect(h.notified).toEqual([]);
+        } finally {
+            stderr.mockRestore();
+        }
+    });
+
     it("applies a tightening on a labeled memory without a dialog", async () => {
         const h = harness();
         h.kernel.seedDecision({

@@ -37,6 +37,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 use support::direct_host::request_json;
 use support::gateway_process::{GatewayProcess, bind, find as find_line, gateway_command, put};
+use support::log_time::text_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-full-volume";
@@ -443,7 +444,8 @@ struct Arm {
 
 /// Whether `line` of a trace is a finished call that writes the log line that starts with `report`.
 fn writes(line: &str, report: &str) -> bool {
-    line.starts_with(&format!("write(2, \"{report}")) && line.contains(") = ")
+    let text = line.strip_prefix("write(2, \"").and_then(text_of);
+    text.is_some_and(|text| text.starts_with(report)) && line.contains(") = ")
 }
 
 /// Runs `arm` with the log taking its writes and with the log refusing them, and holds both to `expected`. The second
@@ -554,7 +556,7 @@ fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let log = std::fs::read_to_string(host.log()).expect("the log");
-            if log.lines().any(|line| line.starts_with(ATTEMPTED[0])) {
+            if (log.lines().filter_map(text_of)).any(|text| text.starts_with(ATTEMPTED[0])) {
                 break;
             }
             assert!(
@@ -626,7 +628,8 @@ fn start_on_a_kernel_store_that_is_no_database(refuse_log: bool) -> Arm {
         let log = std::fs::read_to_string(host.log()).expect("the log");
         let named = format!(": {store:?}");
         assert!(
-            (log.lines()).any(|line| line.starts_with(FAILED[0]) && line.contains(&named)),
+            (log.lines().filter_map(text_of))
+                .any(|text| text.starts_with(FAILED[0]) && text.contains(&named)),
             "no line of a failed open names {store:?}: {log}"
         );
     }
@@ -785,7 +788,10 @@ impl Host {
                     .iter()
                     .any(|start| line.starts_with(start))
             };
-            let lines: Vec<String> = log.lines().filter(ours).map(str::to_owned).collect();
+            let lines: Vec<String> = (log.lines().filter_map(text_of))
+                .filter(ours)
+                .map(str::to_owned)
+                .collect();
             if lines.len() >= 2 || Instant::now() >= deadline {
                 return lines;
             }

@@ -809,7 +809,7 @@ fn capture_waits(handler: &HandlerCore, plan_commit_budget: Duration) {
         crate::memory_capture::CaptureWaits {
             plan_commit_budget,
             commit_wait: Duration::from_secs(2),
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
 }

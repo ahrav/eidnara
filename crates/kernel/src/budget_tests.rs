@@ -821,7 +821,7 @@ fn a_budgeted_preview_stops_the_walks_cached_reads_within_the_handlers_interval(
         ("link", |preview, id| {
             let mut rows = usize::MAX;
             preview
-                .supersession_predecessors(id, 1, &mut rows)
+                .supersession_predecessors(id, Some(1), &mut rows)
                 .map(drop)
         }),
     ];

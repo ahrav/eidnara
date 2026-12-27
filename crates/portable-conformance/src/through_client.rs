@@ -20,9 +20,9 @@
 //!
 //! The adapter hands the client each request with an empty request id, and the client sets its own. The writer the
 //! adapter hands the client counts each line the client writes and keeps the request id of the last line, `None`
-//! for a line that fails to decode and for a `reach`, which no step asks for. The adapter restores the case's request
-//! id on an answer that carries the id of the line the client wrote for that step; it does not check that a line which
-//! decodes is of the step's operation. On the client's own refusal that carries an id within
+//! for a line that fails to decode and for a `reach`, which the adapter carries for no step. The adapter restores the
+//! case's request id on an answer that carries the id of the line the client wrote for that step; it does not check that
+//! a line which decodes is of the step's operation. On the client's own refusal that carries an id within
 //! `REQUEST_ID_BYTES`, the adapter sets the id the case's line yields at the interface, `None` for a line of
 //! `MAX_LINE_BYTES` bytes or more. The adapter leaves every other id as the client gave it, and the suite's echo
 //! check fails the step; a refusal under no id for such a line, where the echo check expects none, fails its step
@@ -251,6 +251,8 @@ pub(crate) struct Seen {
     pub(crate) failure: Mutex<Option<ProviderError>>,
     /// `called` records whether the far end has handed a line to the wrapped provider.
     pub(crate) called: AtomicBool,
+    /// When the far end took the whole request that it has no answer for yet.
+    pub(crate) in_hand: Mutex<Option<Instant>>,
     /// The lines the far end wrote ahead of its latest answer, less those whose mark that answer holds too.
     pub(crate) decoys: Mutex<Vec<Decoy>>,
     /// Set when the far end's client is dropped; from then on the far end gives no line to the provider.
@@ -342,8 +344,10 @@ pub enum Variation {
     Members,
     /// An unknown spelling of each word that is its own fallback. A word whose fallback is another stays as sent.
     Words,
-    /// Entries a client drops, behind the capabilities and behind each capability's operations. The last is a whole
-    /// capability but for its source, which is outside the name form.
+    /// Entries a client drops, behind the capabilities and behind each capability's operations: the string
+    /// `varied_word`, the number 7, the object `{"source":"varied"}` and the object
+    /// `{"source":"Varied","operations":["find"]}`, in this order. The last is a whole capability but for its source,
+    /// which is outside the name form. A client that keeps none reads each list as it was sent.
     Entries,
     /// Ahead of the line, lines a client discards: a refusal under no request id, one under the empty id, which no
     /// request holds, `{}`, `[]`, a byte that is no UTF-8, a word that is no JSON and an empty line.
@@ -693,8 +697,12 @@ pub(crate) fn serve<P: Provider>(
         });
         *held(&seen.decoys) = decoys;
         match sent {
-            Ok(line) if answers.write_all(&line).is_ok() => {}
-            Ok(_) => return,
+            Ok(line) => {
+                *held(&seen.in_hand) = None;
+                if answers.write_all(&line).is_err() {
+                    return;
+                }
+            }
             Err(failure) => {
                 *held(&seen.failure) = Some(failure);
                 return;
@@ -710,6 +718,7 @@ fn forwarded<P: Provider>(
     seen: &Seen,
     call: impl FnOnce(&mut P) -> Result<Vec<u8>, ProviderError>,
 ) -> Option<Result<Vec<u8>, ProviderError>> {
+    *held(&seen.in_hand) = Some(Instant::now());
     let mut provider = held(inner);
     if seen.retired.load(Ordering::SeqCst) {
         return None;

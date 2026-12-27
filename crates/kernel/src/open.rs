@@ -815,6 +815,31 @@ impl KernelStore {
         Ok(writer)
     }
 
+    /// Runs a truncating checkpoint of the write-ahead log on the writer and returns whether it was held back by no
+    /// one and left the log file empty. The wait for the writer ends at `deadline`; the checkpoint itself waits for a
+    /// reader or a lock no longer than the store's busy wait. One that was held back is not tried again here; the
+    /// caller repeats.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::Deadline`] when `deadline` passed ahead of the checkpoint and [`KernelError::Io`] when
+    /// it could not run.
+    pub fn checkpoint_truncate(&self, deadline: Instant) -> Result<bool, KernelError> {
+        let writer = self.lock_writer_within(&AcquireLimit::until(deadline))?;
+        let held_back: bool = writer
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+            .map_err(super::map_sqlite)?;
+        if held_back {
+            return Ok(false);
+        }
+        // SQLite does not sync the truncation, and a power cut could bring the frames back. The writer holds the log
+        // open, so a name that is gone or leads to no regular file is not the file it truncated. The length is read
+        // ahead of the writer's release, so no later commit of this store stands in the log.
+        let log = open_main_file(&suffix_path(&self.db_path, "-wal"))
+            .and_then(|log| log.sync_all().and_then(|()| log.metadata()));
+        log.map(|log| log.len() == 0).map_err(|_| KernelError::Io)
+    }
+
     /// Opens a window in which stored artifact classification may change.
     ///
     /// The generation is odd while the returned guard lives and even again
@@ -1748,6 +1773,10 @@ pub(super) fn apply_preclassification_profile(conn: &Connection) -> rusqlite::Re
     // REPLACE deletes the conflicting row, which fires its BEFORE DELETE trigger
     // only when recursive_triggers is ON.
     conn.pragma_update(None, "recursive_triggers", "ON")?;
+    // Set for every write and not for an erase alone: a delete or a shorter update ahead of the erase would else
+    // leave a copy of a text that no later statement reaches. `FAST` leaves a page that joins the free list as it is.
+    // One kind of copy outlasts the setting: where balancing repacks a page or moves a row to another, the gap can keep one.
+    conn.pragma_update(None, "secure_delete", "ON")?;
     Ok(())
 }
 
@@ -3134,9 +3163,9 @@ impl KernelStore {
             .all(|reader| reader.try_lock().is_ok_and(|reader| reader.is_autocommit()))
     }
 
-    /// The writer's `foreign_keys`, `trusted_schema`, `recursive_triggers`, `busy_timeout` and `synchronous`, so a
-    /// test can check the profile of a writer that was replaced.
-    pub fn writer_profile_for_test(&self) -> [i64; 5] {
+    /// The writer's `foreign_keys`, `trusted_schema`, `recursive_triggers`, `busy_timeout`, `synchronous` and
+    /// `secure_delete`, so a test can check the profile of a writer that was replaced.
+    pub fn writer_profile_for_test(&self) -> [i64; 6] {
         let writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         let setting = |name| writer.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0));
         [
@@ -3145,6 +3174,7 @@ impl KernelStore {
             "recursive_triggers",
             "busy_timeout",
             "synchronous",
+            "secure_delete",
         ]
         .map(|name| setting(name).unwrap_or(-1))
     }

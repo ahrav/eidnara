@@ -46,8 +46,8 @@ const POOLED_READERS: usize = 2;
 const READER_MMAP_BYTES: i64 = 0x4_0000_0000;
 
 /// The writer's profile at the store's open, as `writer_profile_for_test` reads it: foreign keys on, no trusted
-/// schema, recursive triggers on, a busy wait of 5 s, full synchronous (2).
-const WRITER_PROFILE: [i64; 5] = [1, 0, 1, 5_000, 2];
+/// schema, recursive triggers on, a busy wait of 5 s, full synchronous (2), secure delete on.
+const WRITER_PROFILE: [i64; 6] = [1, 0, 1, 5_000, 2, 1];
 
 fn intent(key: &str) -> CommitIntent {
     CommitIntent {

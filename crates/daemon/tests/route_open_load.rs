@@ -29,6 +29,7 @@ use host_runtime::{BindOutcome, CompositeComponent, RouteHandle, RouteTarget, Ta
 use serde_json::json;
 use support::in_process_host::{Host, watchdog};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, state_kind};
+use support::log_time::text_of;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -412,7 +413,7 @@ async fn a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_r
             "a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_route_served";
         let log = in_a_process(test, config_home.path(), REFUSED, 2);
         let refusals: Vec<_> = (log.lines())
-            .filter_map(|line| line.strip_prefix(REFUSED))
+            .filter_map(|line| text_of(line)?.strip_prefix(REFUSED))
             .collect();
         let [first, at_once] = refusals[..] else {
             panic!("one line for each refused open: {log}");
