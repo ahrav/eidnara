@@ -6092,13 +6092,15 @@ describe("eidnara hook", () => {
         // The section on fold authority names the same cause.
         const startup = status.split("\n").find((line) => line.startsWith("- Plugin startup: "));
         const named = cause?.split(";")[0];
-        expect(startup).toStartWith(
-            cause === undefined
-                ? "- Plugin startup: Eidnara folds (summarizer chain: anthropic/claude-haiku-4-5)"
-                : cause.includes("disable")
-                  ? `- Plugin startup: Eidnara does not fold (${named}: `
-                  : `- Plugin startup: OpenCode's native compaction folds (${named})`,
-        );
+        if (cause?.includes("disable")) {
+            expect(startup).toStartWith(`- Plugin startup: Eidnara does not fold (${named}: `);
+        } else {
+            expect(startup).toBe(
+                cause === undefined
+                    ? "- Plugin startup: Eidnara folds (summarizer chain: anthropic/claude-haiku-4-5)"
+                    : `- Plugin startup: OpenCode's native compaction folds (${named})`,
+            );
+        }
     });
 
     it("the line of the cause, in the status and two commands, says that a configuration is refused and gives no path of it", async () => {
