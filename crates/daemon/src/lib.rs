@@ -1635,8 +1635,8 @@ impl TransformPageCoordinator {
     ///
     /// A successful `result` replaces the session's retained response under the completed
     /// budget. Responses exceeding the completed budget are not retained; redrives re-apply them.
-    /// A failed apply preserves the session's retained response. A `session_busy` status counts
-    /// as a successful `result`.
+    /// A failed apply preserves the session's retained response. A `session_busy` or `boundary_unknown` status counts
+    /// as a successful `result`: a later series refused with either comes back as a response and replaces that answer.
     /// A phase that no longer names `transform_id` is left untouched.
     #[allow(clippy::too_many_arguments)]
     fn finish_apply(

@@ -7,7 +7,7 @@ citations by name are of #1696 and were read at its tree.
 
 Plan R6: "An owner observational read lists candidates per decision." P3
 #1145 U4 uses the observational route family. The doc's
-search-lifecycle paragraph (`host-wire-protocol.md:949`, "sends them
+search-lifecycle paragraph (`host-wire-protocol.md:958`, "sends them
 over a route bound with harness `cli`") and the `review.*` tests describe
 routes bound with harness `cli`. Lens: security
 boundaries; lifecycle.

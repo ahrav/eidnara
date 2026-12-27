@@ -19,7 +19,7 @@ tip. The passages on a route whose memory is off are of #1810.
   binds through `kernel_memory_request`, so no Memory Store or MODULE authority is
   consulted, and a route whose memory is off answers 0 for both counts with no
   read.
-- Client: `packages/cli/src/commands/review.ts:471` requests exact integers.
+- Client: `packages/cli/src/commands/review.ts:484` requests exact integers.
 
 - Guarantee under test: On a route whose memory is on, served and
   disputed-after-serve counts per decision are
@@ -35,9 +35,9 @@ tip. The passages on a route whose memory is off are of #1810.
   `packages/cli/src/commands/review-wire.contract.test.ts:107`;
   `packages/cli/src/commands/review-wire.contract.test.ts:125`;
   `packages/cli/src/commands/review-wire.contract.test.ts:137`;
-  `packages/cli/src/commands/review.test.ts:781`;
-  `packages/cli/src/commands/review.test.ts:822-861`;
-  `packages/cli/src/commands/review.test.ts:863`; Kernel half:
+  `packages/cli/src/commands/review.test.ts:795`;
+  `packages/cli/src/commands/review.test.ts:836-875`;
+  `packages/cli/src/commands/review.test.ts:877`; Kernel half:
   `disputed_after_serve_is_judged_against_each_serve`
   (`crates/kernel/tests/kernel_use_outcome.rs:827`) and
   `disputed_after_serve_counts_only_later_committed_disputes_on_the_same_lineage`

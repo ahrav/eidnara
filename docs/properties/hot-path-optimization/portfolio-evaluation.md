@@ -46,7 +46,7 @@ that gate to owned physical work" (`catalog.md:217-218`). E3 pairs "close
 during a live current callback" with "extends this witness to physical work
 if execution moves" (`catalog.md:270-271`). The first halves are observable
 at HEAD; the second halves have no observable because no worker exists
-(`catalog.md:44-50`, confirmed by `crates/daemon/src/lib.rs:8164-8230`,
+(`catalog.md:44-50`, confirmed by `crates/daemon/src/lib.rs:8190-8256`,
 which runs `run_transform()` synchronously inside the async handler). The
 records label this BLOCKED honestly, but a single `always` check over two
 guarantees with different constructibility invites a vacuous pass on the
@@ -63,7 +63,7 @@ invents a liveness deadline (`catalog.md:101-103`).
 **H2 mixes reachability classes.** H2 relies on "direct-API nonpositive
 budgets disable that guard" (`catalog.md:376-378`). At HEAD the request path
 filters `history_budget_tokens` with `is_finite() && *budget >= 0.0`
-(`crates/daemon/src/lib.rs:8181-8184`), so a zero budget is
+(`crates/daemon/src/lib.rs:8207-8210`), so a zero budget is
 default-production reachable through the request, and a negative budget is
 reachable only by calling `render_decayed_history_segments` directly. The record
 is labelled `default-production` as a whole (`catalog.md:371`). METHOD rule 4
@@ -106,14 +106,14 @@ compares.
 transform never observes cancellation. `handle` receives `RequestCtx`, whose
 `cancel` token is `pub(crate)` (`crates/host-runtime/src/handler.rs:433-445`),
 and forwards only `ctx.route` into `dispatch_value_with_inbound_bytes`
-(`crates/daemon/src/lib.rs:11848-11850`, `:12583-12588`). The only
+(`crates/daemon/src/lib.rs:11892-11894`, `:12636-12641`). The only
 cancellation check on the transform path is in `settle_prepared_with`, after
 the transform has returned (`:12057-12062`, wired at `:12072-12078`). The
 host checks the token once before the handler starts
 (`crates/host-runtime/src/dispatch.rs:888`) and otherwise aborts the task
 (`:937-941`), which a synchronous transform does not observe. The wire
 contract makes cancellation best effort with `outcome_unknown`
-(`docs/host-wire-protocol.md:806`), and the catalog keeps that normative
+(`docs/host-wire-protocol.md:813`), and the catalog keeps that normative
 (`catalog.md:534-536`). So lead (1), phrased as "a cancelled request does not
 commit its transform", describes a property HEAD does not have and is
 refuted as phrased. The real exposure is different and is not covered: see
@@ -182,8 +182,8 @@ folded into the same wording change as (a) and (c).
 `render_decayed_history_segments` is reached in production only through
 `render_m0` (`crates/daemon/src/memory_render.rs:191-193`), which
 `compose_m0_for_context` calls on `PassPlan::Hard | MigrateHard`
-(`crates/daemon/src/transform.rs:4031-4058`) and on pressure refold inside
-the SOFT branch (`:4317-4344`). HARD and refold are scheduler decisions with
+(`crates/daemon/src/transform.rs:4050-4077`) and on pressure refold inside
+the SOFT branch (`:4336-4363`). HARD and refold are scheduler decisions with
 no configuration flag, so `default-production` is the right class. But the
 transform-level states that H2's check names, "ordinary SOFT", "pressure
 refold", and "pure Defer/SoftPlus" (`catalog.md:379-381`), have no
@@ -195,7 +195,7 @@ That is a coverage gap, separate from the reachability label.
 **Additional high-risk area with no record.** The SOFT branch computes the
 pressure-refold predicate by tokenizing the frozen m0 payload and the m1 body
 on every SOFT pass with the uncached `tokenizer::estimate_tokens`
-(`crates/daemon/src/transform.rs:4298-4309`) and compares the counts against
+(`crates/daemon/src/transform.rs:4317-4328`) and compares the counts against
 `memory_update_count > 40`, `0.20 * history_budget_tokens`, and
 `0.15 * m0_tokens` with `m0_tokens >= 500` (`:4310-4316`). This is
 history-budget arithmetic on the per-turn hot path, and the comment at
@@ -237,7 +237,7 @@ the other differentials.
 
 **Canonical read (K1 to K4).** `kernel_route_fixtures` is a `test-support`
 module for request and store-row builders
-(`crates/daemon/src/lib.rs:12116-12117`), and
+(`crates/daemon/src/lib.rs:12160-12161`), and
 `crates/daemon/tests/kernel_routes.rs` has row-cap, byte-cap, and proptest
 full-sort comparison tests (`:1958-2013`, `:2112-2152`, `:2078-2109`).
 K3 needs more than 8192 admitted visible candidates; K4 needs more than 8 MiB
@@ -275,7 +275,7 @@ not have; its count classes are observable through the double's
 `dispatch_count()` and completion gate
 (`crates/host-runtime/tests/support/mod.rs:187`, `:518-527`). A useful
 existing seam for the commit-versus-bookkeeping gap below is the `cfg(test)`
-hook `between_transform_and_prepare` (`crates/daemon/src/lib.rs:8249-8257`),
+hook `between_transform_and_prepare` (`crates/daemon/src/lib.rs:8275-8283`),
 which runs test code between the first transform and history_summarizer preparation.
 
 ### Anchor verification
@@ -285,11 +285,11 @@ were read at HEAD.
 
 | Anchor | Status | Note |
 | --- | --- | --- |
-| `crates/daemon/src/lib.rs:8158-8227` (pass-read) | verified | Comment at 8133, closure 8139-8193, first call 8202. |
-| `crates/daemon/src/lib.rs:8289-8400` (reruns) | verified | Reruns at 8264, 8291, 8317, 8372; awaits at 8263, 8289, 8315. |
-| `crates/daemon/src/lib.rs:8180-8184` (validation) | verified | Filter is `is_finite() && >= 0.0`; zero passes. |
-| `crates/daemon/src/lib.rs:11830-11851` (parse admission) | verified | `_parse_charge` at 11813; only `ctx.route` forwarded at 11824. |
-| `crates/daemon/src/lib.rs:15442-15488` (footprint) | verified | Doc at 15408, `VALUE_ENVELOPE_BYTES` at 15454. |
+| `crates/daemon/src/lib.rs:8184-8253` (pass-read) | verified | Comment at 8133, closure 8139-8193, first call 8202. |
+| `crates/daemon/src/lib.rs:8315-8426` (reruns) | verified | Reruns at 8264, 8291, 8317, 8372; awaits at 8263, 8289, 8315. |
+| `crates/daemon/src/lib.rs:8206-8210` (validation) | verified | Filter is `is_finite() && >= 0.0`; zero passes. |
+| `crates/daemon/src/lib.rs:11874-11895` (parse admission) | verified | `_parse_charge` at 11813; only `ctx.route` forwarded at 11824. |
+| `crates/daemon/src/lib.rs:15506-15552` (footprint) | verified | Doc at 15408, `VALUE_ENVELOPE_BYTES` at 15454. |
 | `crates/daemon/src/canonical_memory.rs:141-212` | verified | `read_project_memory` 141-175, `injectable_snapshot` 184-212. |
 | `crates/daemon/src/kernel_routes/read.rs:27-31`, `:433-641` | verified | Caps at 28 and 31; `read_visible` 433-448, `read_visible_within` 485-496, and `read_visible_page` 504-641; cutoff loop 590-611. |
 | `crates/kernel/src/admission.rs:4080-4683` | verified | SQL 4080-4274; the sort by `object_id` is in Rust at 3509; decode 4688-4703. |
@@ -308,15 +308,15 @@ were read at HEAD.
 | `crates/storage/src/lib.rs:3901`, `:3946-3981`, `:3986`, `:4116` | verified | Cached-statement, snapshot, read-tx, rollback tests. |
 | `crates/memory-store/src/lib.rs:2204-2243`, `:2245-2271`, `:2350-2424` | verified | `prepare_field`, `execute`, audit writer. |
 | `crates/memory-store/src/lib.rs:3428-3459`, `:3462-3494`, `:5563-5586`, `:8306`, `:8921-8931` | verified | Core and transaction preparation, facade scope, callers. |
-| `crates/memory-store/src/lib.rs:465`, `:2133-2143`, `:18171-18212`, `:22694-22725` | verified | Bound constant, JSON scans, receipt test, growth test. |
+| `crates/memory-store/src/lib.rs:465`, `:2133-2143`, `:18177-18218`, `:22700-22731` | verified | Bound constant, JSON scans, receipt test, growth test. |
 | `crates/memory-store/tests/production_redaction.rs` 21 anchors | verified | All 21 line numbers open `fn` declarations. |
 | `crates/daemon/src/decay_render.rs:296-338`, `:289-338`, `:301-303`, `:321-338` | verified | Renderer and guard loop. |
 | `crates/daemon/src/decay_render.rs:765-800` (tight golden) | verified, note | Test body runs to 807; `fired` at 770 and 798-800; final assertion 802-806 is outside the cited range. |
-| `crates/daemon/src/m0_compose.rs:178-215` | verified | Retry loop 205-213; multiplier `*= 1.15` at 210. |
+| `crates/daemon/src/m0_compose.rs:180-217` | verified | Retry loop 205-213; multiplier `*= 1.15` at 210. |
 | `crates/daemon/src/memory_render.rs:9`, `:191-200` | verified | `M0_EMPTY_BODY`; effective budget at 191. |
 | `crates/daemon/src/token_cache.rs:165-180`, `:188-205` | verified | `cached_estimate_tokens`; parity test. |
 | `crates/tokenizer/src/lib.rs:123-149` / `:123-155` | verified | `estimate_tokens` is at 148-150 within both ranges. |
-| `crates/daemon/src/transform.rs:4031-4058`, `:4310-4344`, `:4455-4507` | verified | HARD compose, refold predicate and compose, SOFT units. |
+| `crates/daemon/src/transform.rs:4050-4077`, `:4329-4363`, `:4474-4526` | verified | HARD compose, refold predicate and compose, SOFT units. |
 | `crates/cache-stability/src/lib.rs:221-287` | verified | Defer and SOFT transitions. |
 | `crates/daemon/Cargo.toml:21-32` | verified | `tokenizer = { workspace = true }` at 32. |
 | `crates/daemon/src/kernel_routes/ingest.rs` 20 anchors | verified | Constants, budget, guards, decode, finish, and 12 tests. |
@@ -344,8 +344,8 @@ record defect.
 
 **Commit-versus-bookkeeping separation under relocation.** In the ordinary
 (non-Emergency) path there is no `.await` between the transform commit at
-`crates/daemon/src/lib.rs:8227` and the in-memory bookkeeping that follows:
-lineage-root insertion (`:8234-8239`), projection-cache store (`:8412`), and
+`crates/daemon/src/lib.rs:8253` and the in-memory bookkeeping that follows:
+lineage-root insertion (`:8260-8265`), projection-cache store (`:8438`), and
 `guidance_dates` removal on `response.committed` (`:8398-8403`). The awaits
 at `:8263`, `:8289`, and `:8315` sit only inside the Emergency95 branch. So
 at HEAD a host abort cannot separate a committed transform from its
@@ -393,18 +393,18 @@ would report as an improvement rather than as a difference to adjudicate.
 | 1 | Differential records other than K1 and H1 name no frozen reference; even K1 and H1 defer the executable. | refinement | K2, S1, S2, R1, R2, R3 | Extend "Fixed reference identity" to every differential record: "The reference for this record is the corresponding function set at commit `913234433ae36a80a6e22c6aac14c7f9aab74386`, packaged as a frozen in-tree copy taken at that commit and never regenerated, following `crates/daemon/tests/selection_differential.rs`." |
 | 2 | E2's inequality cannot fail on a missed release, which Impact names. | refinement | E2 | Append to Check: "and after a bounded fault-free drain (no admitted work, all completions observed, one full `route_close_budget` elapsed), `reserved_units[c] == 0` for every class `c`." |
 | 3 | E1 and E3 each fold a current observable and a future unobservable into one guarantee. | refinement | E1, E3 | Split each Guarantee into two sentences and mark the second: "Current: <first half>. Relocation: <second half> - not constructible at HEAD; see the BLOCKED note." Keep `always` and `sometimes`; the Exercised line already says not yet. |
-| 4 | H2's negative-budget clause is direct-API only; zero is request-reachable. | refinement | H2 | Reachability note: "default-production for zero budgets through `parsed.history_budget_tokens` (`crates/daemon/src/lib.rs:8181-8184` admits `>= 0.0`); the negative-budget clause is reachable only through the direct renderer API and is test-only." |
+| 4 | H2's negative-budget clause is direct-API only; zero is request-reachable. | refinement | H2 | Reachability note: "default-production for zero budgets through `parsed.history_budget_tokens` (`crates/daemon/src/lib.rs:8207-8210` admits `>= 0.0`); the negative-budget clause is reachable only through the direct renderer API and is test-only." |
 | 5 | S1's "restored connection state" and per-call setup steps are unnamed; covers probes (a), (c), (f) and lead (2). | refinement | S1 | Replace "restored connection state" with: "restored connection state, meaning `query_only`, authorizer presence, `synchronous`, `journal_mode`, and an infrastructure-object set and `main_names` read at this callback's install rather than from a cache (`crates/storage/src/lib.rs:606-650`, `:669-680`, `:903-918`); include a statement warmed under a fenced scope and reused under a read scope (`:3901-3943`)." |
-| 6 | H2's outer clause omits the tightening step that determines rerender output. | refinement | H2 | After "at-most-three rerenders" add: "each rerender divides the inner budget by a multiplier that grows by 1.15 per attempt (`crates/daemon/src/m0_compose.rs:210`, `crates/daemon/src/memory_render.rs:191`)". |
+| 6 | H2's outer clause omits the tightening step that determines rerender output. | refinement | H2 | After "at-most-three rerenders" add: "each rerender divides the inner budget by a multiplier that grows by 1.15 per attempt (`crates/daemon/src/m0_compose.rs:212`, `crates/daemon/src/memory_render.rs:191`)". |
 | 7 | K3 and K4 hard-code 8 MiB; the constant derives from the transport frame cap. | refinement | K3, K4 | Replace "8 MiB" with "`MAX_READ_ROW_BYTES` (`MAX_WIRE_BODY_BYTES / 8`, currently 8 MiB, derived from `shm_transport::MAX_FRAME_BYTES`)" and add to the scope section: "The TypeScript plugin and `shm-transport` are outside this catalog except where a constant derives from them." |
 | 8 | No `sometimes` witness for any S or R precondition. | gap | S1, S2, R1, R2, R3 | Targeted discovery for five witness records, one per precondition listed under probe (e); dedupe against the fault map's case accounting. |
 | 9 | Commit-versus-bookkeeping separation is a new failure class under relocation; lead (1) refuted as phrased. | gap | E group | Targeted discovery: "a committed transform's derived in-memory state (`transform_session_roots`, projection cache, `guidance_dates`, serialized-output cache) is applied or recomputed on the next pass"; use the `between_transform_and_prepare` seam. |
-| 10 | SOFT-path pressure-refold predicate tokenizes m0 and m1 every pass and is unconstrained. | gap | H group | Targeted discovery: freeze the predicate at `crates/daemon/src/transform.rs:4298-4316` (constants 40, 0.20, 0.15, 500; uncached `tokenizer::estimate_tokens` on frozen m0 and m1 body) as a classification-preservation record, plus a `sometimes` witness that a pass crossed each threshold. |
+| 10 | SOFT-path pressure-refold predicate tokenizes m0 and m1 every pass and is unconstrained. | gap | H group | Targeted discovery: freeze the predicate at `crates/daemon/src/transform.rs:4317-4335` (constants 40, 0.20, 0.15, 500; uncached `tokenizer::estimate_tokens` on frozen m0 and m1 body) as a classification-preservation record, plus a `sometimes` witness that a pass crossed each threshold. |
 | 11 | No `sometimes` witness that a campaign produced a HARD pass, a pressure refold, or a pure Defer/SoftPlus pass. | gap | H2 | Targeted discovery for three transform-level witnesses so H2's SOFT, refold, and replay clauses cannot pass vacuously. |
-| 12 | E3 lacks the "cancel while queued" schedule that a worker makes possible. | refinement | E3 | Add to Required faults: "include a cancel that arrives after admission and before the worker dequeues the work; the contract permits either outcome (`docs/host-wire-protocol.md:806`), and the witness records which occurred." |
+| 12 | E3 lacks the "cancel while queued" schedule that a worker makes possible. | refinement | E3 | Add to Required faults: "include a cancel that arrives after admission and before the worker dequeues the work; the contract permits either outcome (`docs/host-wire-protocol.md:813`), and the witness records which occurred." |
 | 13 | Host test double has no non-yielding or detached handler mode, so E1/E3's named fault is not constructible. | refinement | E1, E3 | Add to Required faults: "a handler mode that blocks its thread or detaches a `spawn_blocking` task past cancellation, analogous to `BindPolicy::BlockThread` (`crates/host-runtime/tests/support/mod.rs:416-420`); `hang` yields and does not construct this fault (`:528-531`)." |
 | 14 | E1 does not state the baseline route-close observable (fatal trip after two budgets) that relocation trades away. | refinement | E1 | Add to Fault/timing angle: "At HEAD a non-yielding transform makes route close wait two `route_close_budget` intervals and trip fatal (`crates/host-runtime/src/dispatch.rs:1239-1259`); a relocation that instead empties the tracker while work continues changes this observable and must be adjudicated, not silently accepted." |
-| 15 | E2's ledger does not name the uncharged request-body clone as the concrete loss mechanism under relocation. | refinement | E2 | Add to Fault/timing angle: "a `'static` clone of `parsed` or `project_memory` for a blocking worker is an uncharged copy unless `_parse_charge` moves with it (`crates/daemon/src/lib.rs:11838`)." |
+| 15 | E2's ledger does not name the uncharged request-body clone as the concrete loss mechanism under relocation. | refinement | E2 | Add to Fault/timing angle: "a `'static` clone of `parsed` or `project_memory` for a blocking worker is an uncharged copy unless `_parse_charge` moves with it (`crates/daemon/src/lib.rs:11882`)." |
 | 16 | Catalog claims a completed recheck recorded in a file that did not exist and pre-describes this document. | bias | all | Human decision on provenance wording; see below. |
 | 17 | Every `always` record is a differential against an unpackaged oracle; sixteen of sixteen are `Exercised: not yet`. | bias | all | Human decision on sequencing; see below. |
 | 18 | `sometimes` records exist only where an earlier review pointed; S and R have none. | bias | K3, K4, H3, H4, S, R | Human decision on a systematic witness pass; see below. |

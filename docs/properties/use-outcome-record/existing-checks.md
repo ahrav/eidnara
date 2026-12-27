@@ -84,14 +84,14 @@ predates the `ALSO_IN_MEMORY` element. Every location was read at the
 | `the_maintenance_slice_expires_use_outcomes_with_the_activation_gate_closed` | `crates/daemon/src/memory_reviewer/lifecycle.rs:870` | `uo-p-sweep-retires-only-expired-uncited-rows` | unaudited |
 | `a_cited_use_outcome_kept_by_the_sweep_is_not_progress` | `crates/daemon/src/memory_reviewer/lifecycle.rs:900` | `uo-p-sweep-retires-only-expired-uncited-rows` | unaudited |
 | `a_cancelled_slice_stops_before_the_use_outcome_sweep` | `crates/daemon/src/memory_reviewer/lifecycle.rs:969` | `uo-p-sweep-retires-only-expired-uncited-rows` | unaudited |
-| `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores` | `crates/daemon/src/source_capture_tests.rs:1678` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
-| `session_delete_with_the_kernel_starting_deletes_nothing` | `crates/daemon/src/source_capture_tests.rs:1748` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
-| `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages` | `crates/daemon/src/source_capture_tests.rs:1820` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores` | `crates/daemon/src/source_capture_tests.rs:1679` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `session_delete_with_the_kernel_starting_deletes_nothing` | `crates/daemon/src/source_capture_tests.rs:1749` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages` | `crates/daemon/src/source_capture_tests.rs:1821` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `the_capture_report_reaches_host_status_field_for_field` | `crates/daemon/src/source_capture_tests.rs:861` | `uo-status-counters-are-closed-vocabulary-exact-integers-with-unavailable-not-zero` | unaudited |
-| `canonical_memory_composes_the_project_memory_block_and_pins_the_snapshot` | `crates/daemon/src/transform.rs:13993` | `uo-composition-freeze-persists-at-every-hard-fold-site` | unaudited |
-| `project_memory_revision_change_requests_a_hard_fold` | `crates/daemon/src/transform.rs:14100` | `uo-served-rows-are-the-frozen-m0-rows-between-hard-folds` | unaudited |
-| `a_pressure_refold_reports_its_frozen_composition` | `crates/daemon/src/transform.rs:21002` | `uo-composition-freeze-persists-at-every-hard-fold-site` | unaudited |
-| `subagent_first_active_render_commits_tagged_bytes_before_replay` | `crates/daemon/src/transform.rs:23891` | `uo-subagent-pass-serves-no-composition-under-eidnara-folds` | unaudited |
+| `canonical_memory_composes_the_project_memory_block_and_pins_the_snapshot` | `crates/daemon/src/transform.rs:14053` | `uo-composition-freeze-persists-at-every-hard-fold-site` | unaudited |
+| `project_memory_revision_change_requests_a_hard_fold` | `crates/daemon/src/transform.rs:14160` | `uo-served-rows-are-the-frozen-m0-rows-between-hard-folds` | unaudited |
+| `a_pressure_refold_reports_its_frozen_composition` | `crates/daemon/src/transform.rs:21062` | `uo-composition-freeze-persists-at-every-hard-fold-site` | unaudited |
+| `subagent_first_active_render_commits_tagged_bytes_before_replay` | `crates/daemon/src/transform.rs:23951` | `uo-subagent-pass-serves-no-composition-under-eidnara-folds` | unaudited |
 | `an_equal_digest_replays_and_another_harness_or_role_conflicts` | `crates/daemon/src/use_outcome_writer_tests.rs:131` | `uo-p-served-set-once-per-session-revision` | unaudited |
 | `only_an_available_composition_is_recorded` | `crates/daemon/src/use_outcome_writer_tests.rs:181` | `uo-consent-gate-source-is-the-route-frozen-config`, `uo-p-no-row-when-memory-disabled`, `uo-p-no-row-for-withheld-composition` | unaudited |
 | `a_failed_write_changes_nothing_the_harness_receives_and_a_later_fold_repairs_it` | `crates/daemon/src/use_outcome_writer_tests.rs:282` | `uo-composition-freeze-persists-at-every-hard-fold-site` | unaudited |
@@ -126,7 +126,7 @@ predates the `ALSO_IN_MEMORY` element. Every location was read at the
 | `review_use_outcome_answers_an_unready_kernel_with_its_state_and_no_count` | `crates/daemon/src/use_outcome_lifecycle_tests.rs:643` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
 | `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time` | `crates/daemon/src/use_outcome_lifecycle_tests.rs:41` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate`, `uo-per-session-pass-timestamps-die-with-the-session`, `uo-p-record-survives-session-delete`, `uo-p-deleted-at-iff-session-delete-kernel-step` | unaudited |
 | `a_delete_with_nothing_live_commits_nothing_and_an_unready_kernel_converges_on_retry` | `crates/daemon/src/use_outcome_lifecycle_tests.rs:90` | `uo-p-record-survives-session-delete`, `uo-p-deleted-at-iff-session-delete-kernel-step` | unaudited |
-| `route_teardown_releases_the_staged_upload_while_the_session_stays_bound` | `crates/daemon/tests/kernel_routes.rs:3867` | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | unaudited |
+| `route_teardown_releases_the_staged_upload_while_the_session_stays_bound` | `crates/daemon/tests/kernel_routes.rs:3868` | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | unaudited |
 | `review_operations_are_disabled_without_module_authority_and_list_and_read_receipts_under_it` | `crates/daemon/tests/memory_reviewer_wire.rs:15` | `uo-review-reads-authorize-by-bearer-and-project-binding-not-owner` | unaudited |
 | `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route` | `crates/daemon/tests/memory_reviewer_wire.rs:260` | `uo-review-reads-authorize-by-bearer-and-project-binding-not-owner` | unaudited |
 | `review_use_outcome_counts_serves_and_later_disputes_of_one_decision` | `crates/daemon/tests/memory_reviewer_wire.rs:686` | `uo-review-reads-authorize-by-bearer-and-project-binding-not-owner`, `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
@@ -139,7 +139,7 @@ predates the `ALSO_IN_MEMORY` element. Every location was read at the
 
 | Check | Location | Records | Status |
 | --- | --- | --- | --- |
-| `delete_session_sweeps_every_session_table_once_and_scopes_notes` | `crates/memory-store/src/lib.rs:22528` | `uo-per-session-pass-timestamps-die-with-the-session` | unaudited |
+| `delete_session_sweeps_every_session_table_once_and_scopes_notes` | `crates/memory-store/src/lib.rs:22534` | `uo-per-session-pass-timestamps-die-with-the-session` | unaudited |
 
 ## TypeScript
 
@@ -148,11 +148,11 @@ predates the `ALSO_IN_MEMORY` element. Every location was read at the
 | `(TypeScript test at this line)` | `packages/cli/src/commands/review-wire.contract.test.ts:111` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
 | `(TypeScript test at this line)` | `packages/cli/src/commands/review-wire.contract.test.ts:141` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
 | `(TypeScript test at this line)` | `packages/cli/src/commands/review-wire.contract.test.ts:153` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
-| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:781` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
-| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:822-861` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
-| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:863` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
-| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:901` | `uo-status-counters-are-closed-vocabulary-exact-integers-with-unavailable-not-zero` | unaudited |
-| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:952` | `uo-status-counters-are-closed-vocabulary-exact-integers-with-unavailable-not-zero` | unaudited |
+| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:795` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
+| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:836-875` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
+| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:877` | `uo-p-counts-exact-and-unavailable-not-zero` | unaudited |
+| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:915` | `uo-status-counters-are-closed-vocabulary-exact-integers-with-unavailable-not-zero` | unaudited |
+| `(TypeScript test at this line)` | `packages/cli/src/commands/review.test.ts:966` | `uo-status-counters-are-closed-vocabulary-exact-integers-with-unavailable-not-zero` | unaudited |
 
 ## Categories with no check
 

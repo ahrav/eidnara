@@ -76,8 +76,8 @@ and linked-evidence reads, and `crates/kernel/src/claim_facts.rs` the
 snapshot's served-facts read. The plugin-route half of N6 is the existing
 `derive_classes` and `resolve_classes` guard in
 `crates/daemon/src/kernel_routes/commit.rs`, covered by the route test at
-`crates/daemon/tests/kernel_routes.rs:6780`, and the route's refusal of row
-ids under the verifier's prefixes, covered at `:6836`. #1173 lands
+`crates/daemon/tests/kernel_routes.rs:6781`, and the route's refusal of row
+ids under the verifier's prefixes, covered at `:6837`. #1173 lands
 N7: the bounded pass with its process-local cursor, budgets, retry
 bookkeeping, and counters in
 `crates/daemon/src/attestation_verifier/bounded_pass.rs`, behind the
@@ -186,14 +186,14 @@ branch tip, so this part labels it `test-only`.
 ### p6-degraded-witness-event-denies-without-error
 
 Type: safety
-Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:335`; corrected by symbol from line 201, which is inside `default_stage1_model`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs#observe_code`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15070`
+Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:335`; corrected by symbol from line 201, which is inside `default_stage1_model`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs#observe_code`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15169`
 Status: active
 Exercised: yes - Kernel admission tests submit witness events with an unvalidated, foreign, other-revision, and invalidated trigger; the verifier write-set test rewrites its witness's kind at insert and the admission returns below `Verified` with no error
 Guarantee: A `CodeObserved` or `ConfigObserved` event whose trigger id is well-formed but fails validation is evaluated as `Other` and admitted with outcome `Deny` and no error; a malformed trigger id is refused by `identity` before validation.
 Check: `always` - for every witness event whose well-formed trigger fails `validate_trigger`, the recorded admission has outcome `deny`, the subject's effective maturity is unchanged, and the commit returns `Ok`; scoped to well-formed ids by refinement R3
 Fault/timing angle: none
 Required faults and enabling state: F1: a trigger absent, from another source, of the other kind, invalidated, at another revision, or with retired backing evidence
-Confidence: high - [evidence](evidence/p6-degraded-witness-event-denies-without-error.md). Read `validate_trigger` (`crates/kernel/src/admission.rs:2875`), which returns `Ok(None)` for every failed lookup, and the call at `:1730` whose `None` evaluates `EventKind::Other` at `:1770`; `event_effect` (`:5206`) maps `Other` to `Deny`
+Confidence: high - [evidence](evidence/p6-degraded-witness-event-denies-without-error.md). Read `validate_trigger` (`crates/kernel/src/admission.rs#validate_trigger`), which returns `Ok(None)` for every failed lookup, and the call at `crates/kernel/src/admission.rs:1774` whose `None` evaluates `EventKind::Other` at `:1814`; `event_effect` (`crates/kernel/src/admission.rs#event_effect`) maps `Other` to `Deny`
 Existing check: `crates/kernel/tests/kernel_admission.rs:648`, `:677`, `:1323`, `:1339`; `crates/daemon/tests/attestation_verifier_attest.rs:854` (unaudited)
 Impact: a writer that reads success as promotion would count a `Candidate` row as verified; #1172 asserts maturity itself (`p6-new-witness-degradation-never-silent`)
 Open questions: None.
@@ -201,14 +201,14 @@ Open questions: None.
 ### p6-witness-cannot-lift-an-inference-class-subject
 
 Type: safety
-Reachability: test-only - the daemon emitters of `CodeObserved` are `observe_code` (`crates/daemon/src/lib.rs:15403`), inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15050`, and the verifier write set (`crates/daemon/src/attestation_verifier/attest.rs:455`), which submits it only on its own subject under `(TrustedLocalCode, CurrentCode|CurrentConfig)`, so no production caller submits a witness event on an inference-class subject
+Reachability: test-only - the daemon emitters of `CodeObserved` are `observe_code` (`crates/daemon/src/lib.rs:15522-15557`), inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15169`, and the verifier write set (`crates/daemon/src/attestation_verifier/attest.rs:455`), which submits it only on its own subject under `(TrustedLocalCode, CurrentCode|CurrentConfig)`, so no production caller submits a witness event on an inference-class subject
 Status: active
 Exercised: yes - admission unit tests evaluate every legal source and taint pair against its ceiling
 Guarantee: A subject admitted under `(ModelInference, AssistantInference)` has an automatic ceiling of `Candidate`: a witness event that raises support above that ceiling requires valid approval, and an admission whose classes differ from the subject's prior admission is refused.
 Check: `always` - for every admission of a subject with a prior admission the classes equal the prior's, and for every subject under an inference taint a witness event that raises effective maturity above `Candidate` carries valid approval
 Fault/timing angle: none
 Required faults and enabling state: a model-class decision followed by a `CodeObserved` event with a valid trigger; a second admission of that subject under trusted classes
-Confidence: high - [evidence](evidence/p6-witness-cannot-lift-an-inference-class-subject.md). Read `automatic_ceiling` (`crates/kernel/src/admission.rs:5263`), which maps every inference taint to `Candidate`, and the prior-class refusal at `:352` in `evaluate_admission` (`:348-352`)
+Confidence: high - [evidence](evidence/p6-witness-cannot-lift-an-inference-class-subject.md). Read `automatic_ceiling` (`crates/kernel/src/admission.rs#automatic_ceiling`), which maps every inference taint to `Candidate`, and the prior-class refusal at `crates/kernel/src/admission.rs:401` in `evaluate_admission` (`:396-402`)
 Existing check: `crates/kernel/src/admission.rs:5903`, `:5681` (unaudited)
 Impact: a model-proposed decision promoted in place would reach auto-inject without a distinct party
 Open questions: None.
@@ -216,14 +216,14 @@ Open questions: None.
 ### p6-trigger-must-match-subject-source-triple
 
 Type: safety
-Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:335`; corrected by symbol from line 201, which is inside `default_stage1_model`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs#observe_code`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15070`
+Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:335`; corrected by symbol from line 201, which is inside `default_stage1_model`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs#observe_code`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15169`
 Status: active
 Exercised: yes - Kernel admission tests submit triggers from another source, at another revision, of the other kind, invalidated, and with retired evidence; a verifier fixture admits one attestation identity's subject through another identity's witness and it stays at `Candidate`
 Guarantee: Under trusted classes whose ceiling admits `Verified`, a witness event promotes only when its trigger observation is live, of the event's kind, carries the subject's exact `(source_kind, source_id, source_revision)`, and has live backing evidence when it cites any.
 Check: `always` - every admission row with a witness kind and outcome `admit` or `promote` names a trigger observation that, at the admission's commit, was live, of kind `code_present` or `config_present` matching the event, had the subject's source triple, and had live or absent backing evidence; the trusted-class precondition is refinement R4
 Fault/timing angle: the trigger or its evidence invalidated in an earlier commit or earlier in the same envelope
 Required faults and enabling state: F1
-Confidence: high - [evidence](evidence/p6-trigger-must-match-subject-source-triple.md). Read the lookup predicate in `validate_trigger` (`crates/kernel/src/admission.rs:2875`); it compares the source triple and liveness and never compares evidence ids
+Confidence: high - [evidence](evidence/p6-trigger-must-match-subject-source-triple.md). Read the lookup predicate in `validate_trigger` (`crates/kernel/src/admission.rs#validate_trigger`); it compares the source triple and liveness and never compares evidence ids
 Existing check: `crates/kernel/tests/kernel_admission.rs:677`, `:1292`, `:1323`, `:1339`, `:4211`; `crates/daemon/tests/attestation_verifier_attest.rs:1132` (unaudited)
 Impact: one observation could validate every attestation's trigger if the triple were shared (D1)
 Open questions:
@@ -232,14 +232,14 @@ Open questions:
 ### p6-trigger-sensitivity-composes-into-admission
 
 Type: safety
-Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:335`; corrected by symbol from line 201, which is inside `default_stage1_model`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs#observe_code`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15070`
+Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:335`; corrected by symbol from line 201, which is inside `default_stage1_model`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs#observe_code`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15169`
 Status: active
 Exercised: yes - Kernel admission tests admit objects through triggers of a stricter class and through triggers backed by stricter evidence
 Guarantee: An object admitted through a validated trigger serves at least as restrictively as the trigger observation and the trigger's backing evidence.
 Check: `always` - for every admission with a validated trigger, the served sensitivity of the subject is at least the restrictive fold of the observation's class and its backing evidence's class
 Fault/timing angle: none
 Required faults and enabling state: F14: a `Sensitive` evidence row behind the trigger observation
-Confidence: high - [evidence](evidence/p6-trigger-sensitivity-composes-into-admission.md). Read the class fold in `validate_trigger` (`crates/kernel/src/admission.rs:2875`) and its use as `candidate_sensitivity` in `record_admission` (`:1066`) after the call at `:1730`
+Confidence: high - [evidence](evidence/p6-trigger-sensitivity-composes-into-admission.md). Read the class fold in `validate_trigger` (`crates/kernel/src/admission.rs#validate_trigger`) and its use as `candidate_sensitivity` in `record_admission` (`crates/kernel/src/admission.rs#record_admission`) after the call at `crates/kernel/src/admission.rs:1774`
 Existing check: `crates/kernel/tests/kernel_admission.rs:4150`, `:6378` (unaudited)
 Impact: a witness citing `Sensitive` document evidence hides the attestation on `AutoInject` (K7), which is why D5 keeps the witness's evidence in its payload
 Open questions: None.
@@ -247,15 +247,15 @@ Open questions: None.
 ### p6-validated-witness-under-trusted-classes-promotes
 
 Type: reachability
-Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:335`; corrected by symbol from line 201, which is inside `default_stage1_model`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs#observe_code`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15070`
+Reachability: explicit-config-only - the verifier write set's admission (`crates/daemon/src/attestation_verifier/attest.rs:455`) submits `CodeObserved` or `ConfigObserved` with its witness as trigger from the bounded pass (`crates/daemon/src/attestation_verifier/bounded_pass.rs:781`), which runs only while the user-only `verifier.enabled` is on; it defaults to off (`crates/daemon/src/config.rs:335`; corrected by symbol from line 201, which is inside `default_stage1_model`). The other daemon emitter, `observe_code` (`crates/daemon/src/lib.rs#observe_code`), sits inside the module the `test-support` or `direct-host-fixture` feature gates at `crates/daemon/src/lib.rs:15169`
 Status: active
 Exercised: yes - the `observe_code` fixture and the route tests that build a verified decision through the sibling `code_observation` fixture; the verifier write set admits an attestation at `Verified` through its `code_present` witness
 Guarantee: A fixture campaign constructs at least one subject under `(TrustedLocalCode, CurrentCode)` that a validated `CodeObserved` trigger promotes to `Verified`, the positive witness the S1 `always` records depend on.
 Check: `sometimes` - a coverage floor for fixtures, reworded by refinement R7: at least one committed admission with event `code_observed`, a validated non-null trigger, outcome `admit` or `promote`, effective maturity `verified`, and disposition `active`; a subject's first admission records `admit` (`crates/kernel/src/admission.rs:385`)
 Fault/timing angle: none
 Required faults and enabling state: a trusted-class subject and a matching `code_present` observation in one envelope
-Confidence: high - [evidence](evidence/p6-validated-witness-under-trusted-classes-promotes.md). Read `observe_code` (`crates/daemon/src/lib.rs:15403`) and the route test at `crates/daemon/tests/kernel_routes.rs:1877`, whose observation comes from `code_observation` (`:889`), a sibling fixture in the test file (reference correction 3)
-Existing check: `crates/daemon/src/lib.rs:15403` fixture; `crates/daemon/tests/kernel_routes.rs:1877`, `:5122` through `code_observation` at `:889`; `crates/daemon/tests/attestation_verifier_attest.rs:431` (unaudited)
+Confidence: high - [evidence](evidence/p6-validated-witness-under-trusted-classes-promotes.md). Read `observe_code` (`crates/daemon/src/lib.rs:15522-15557`) and the route test at `crates/daemon/tests/kernel_routes.rs:1878`, whose observation comes from `code_observation` (`:890`), a sibling fixture in the test file (reference correction 3)
+Existing check: `crates/daemon/src/lib.rs:15522-15557` fixture; `crates/daemon/tests/kernel_routes.rs:1878`, `:5123` through `code_observation` at `:890`; `crates/daemon/tests/attestation_verifier_attest.rs:431` (unaudited)
 Impact: without the positive witness the S1 `always` records pass vacuously
 Open questions: None.
 
@@ -264,13 +264,13 @@ Open questions: None.
 Type: safety
 Reachability: default-production - `record_admission` runs `validate_provenance` on every admission
 Status: active
-Exercised: partial - object-subject admissions under `(TrustedLocalCode, CurrentCode)` in `crates/daemon/tests/kernel_routes.rs:1877`, `:5122`, the `observe_code` fixture (`crates/daemon/src/lib.rs:15403`), and the verifier write set (`crates/daemon/tests/attestation_verifier_attest.rs:431`) pass `validate_provenance` with `None` provenance, and the verifier's configuration test (`crates/daemon/tests/attestation_verifier_attest.rs:1092`) passes it under `(TrustedLocalCode, CurrentConfig)`; no test covers the other legal class pairs
+Exercised: partial - object-subject admissions under `(TrustedLocalCode, CurrentCode)` in `crates/daemon/tests/kernel_routes.rs:1878`, `:5123`, the `observe_code` fixture (`crates/daemon/src/lib.rs:15522-15557`), and the verifier write set (`crates/daemon/tests/attestation_verifier_attest.rs:431`) pass `validate_provenance` with `None` provenance, and the verifier's configuration test (`crates/daemon/tests/attestation_verifier_attest.rs:1092`) passes it under `(TrustedLocalCode, CurrentConfig)`; no test covers the other legal class pairs
 Guarantee: `validate_provenance` refuses `TrustedLocalCode` only for `unclassified` provenance, which only staging candidates carry, so an object subject with no provenance passes under trusted classes (N2, OQ6-2).
 Check: `always` - for every admission of a subject whose provenance kind is `None`, `validate_provenance` returns `Ok` for every legal class pair
 Fault/timing angle: none
 Required faults and enabling state: an object subject with no provenance under `(TrustedLocalCode, CurrentCode)`
-Confidence: high - [evidence](evidence/p6-object-subject-provenance-passes-trusted-classes.md). Read `validate_provenance` (`crates/kernel/src/admission.rs:2718`) and its call at `:1690`
-Existing check: `crates/daemon/tests/kernel_routes.rs:1877`, `:5122`; `crates/daemon/tests/attestation_verifier_attest.rs:431` (unaudited)
+Confidence: high - [evidence](evidence/p6-object-subject-provenance-passes-trusted-classes.md). Read `validate_provenance` (`crates/kernel/src/admission.rs#validate_provenance`) and its call at `crates/kernel/src/admission.rs:1734`
+Existing check: `crates/daemon/tests/kernel_routes.rs:1878`, `:5123`; `crates/daemon/tests/attestation_verifier_attest.rs:431` (unaudited)
 Impact: a refusal here would make every attestation admission fail with `AdmissionPolicy`
 Open questions: None.
 
@@ -314,7 +314,7 @@ Guarantee: A replaced decision is invalidated at the replacement's commit and no
 Check: `always` - after a committed replacement the predecessor's registry row is invalidated and no serving read returns it
 Fault/timing angle: none
 Required faults and enabling state: a live predecessor replaced, and a merge folded into a survivor
-Confidence: high - [evidence](evidence/p6-replaced-decision-is-invalidated-and-unserved.md). Read `supersede_decision` (`crates/kernel/src/admission.rs:1436`)
+Confidence: high - [evidence](evidence/p6-replaced-decision-is-invalidated-and-unserved.md). Read `supersede_decision` (`crates/kernel/src/admission.rs#supersede_decision`)
 Existing check: `crates/kernel/tests/kernel_slice.rs:1272`; `crates/kernel/tests/kernel_admission.rs:393` (unaudited)
 Impact: a served predecessor would show both the model decision and its replacement on automatic surfaces
 Open questions: None.
@@ -329,7 +329,7 @@ Guarantee: A lineage whose latest admission disposition is `Quarantined`, `Rejec
 Check: `always` - every committed supersession names a predecessor and survivor whose latest disposition is outside the barred set
 Fault/timing angle: none
 Required faults and enabling state: a quarantined predecessor; a barred survivor
-Confidence: high - [evidence](evidence/p6-barred-lineage-refuses-supersession.md). Read `refuse_barred_lineage` (`crates/kernel/src/admission.rs:1463`)
+Confidence: high - [evidence](evidence/p6-barred-lineage-refuses-supersession.md). Read `refuse_barred_lineage` (`crates/kernel/src/admission.rs#refuse_barred_lineage`)
 Existing check: `crates/kernel/tests/kernel_slice.rs:1363` (unaudited)
 Impact: it bounds which model decisions a later supersession can touch
 Open questions: None.
@@ -344,8 +344,8 @@ Guarantee: `MarkStale` sets disposition `Stale` in place with outcome `Deny`; a 
 Check: `always` - after a committed `MarkStale`, every later admission of the subject that names no disposition leaves the disposition `stale`; clause added by refinement R2
 Fault/timing angle: a witness event after `MarkStale` in the same or a later envelope
 Required faults and enabling state: `MarkStale` followed by a validated `CodeObserved` on the same subject
-Confidence: medium - [evidence](evidence/p6-mark-stale-withdraws-support-and-is-terminal-in-place.md). Read `event_effect` (`crates/kernel/src/admission.rs:5206`): `MarkStale` maps to `(current, Some(Stale), Deny)` and `CodeObserved` to `(Verified, None, Promote)`, and a `None` disposition keeps the prior one. The effective-maturity and visibility halves of R2 are not traced here
-Existing check: `crates/kernel/src/admission.rs:6398`; `crates/kernel/tests/kernel_admission.rs:1047`, `:2735`; `crates/daemon/tests/kernel_routes.rs:4420`; `crates/daemon/tests/attestation_verifier_attest.rs:597`; `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` (unaudited)
+Confidence: medium - [evidence](evidence/p6-mark-stale-withdraws-support-and-is-terminal-in-place.md). Read `event_effect` (`crates/kernel/src/admission.rs#event_effect`): `MarkStale` maps to `(current, Some(Stale), Deny)` and `CodeObserved` to `(Verified, None, Promote)`, and a `None` disposition keeps the prior one. The effective-maturity and visibility halves of R2 are not traced here
+Existing check: `crates/kernel/src/admission.rs:6398`; `crates/kernel/tests/kernel_admission.rs:1047`, `:2735`; `crates/daemon/tests/kernel_routes.rs:4421`; `crates/daemon/tests/attestation_verifier_attest.rs:597`; `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` (unaudited)
 Impact: a writer that reads `Promote` as success after `MarkStale` would count a stale row as verified
 Open questions:
 - After `MarkStale`, does a validated `CodeObserved` leave effective maturity and visibility unchanged? - unresolved, needs a Kernel test that applies `MarkStale` then a validated `CodeObserved` and reads effective maturity and visibility.
@@ -408,7 +408,7 @@ Check: `always` - every live document descriptor's digest equals the sha256 of i
 Fault/timing angle: none
 Required faults and enabling state: a document edited between passes; a document between 64 KiB and 256 KiB
 Confidence: high - [evidence](evidence/p6-document-descriptor-identity-digest-and-revision.md). Read the document step in `crates/daemon/src/source_capture.rs` (unit cap at `:1297`, digest comparison at `:1325`), `MAX_PROJECT_DOC_BYTES` (`crates/daemon/src/project_docs.rs:24`), and `MAX_SOURCE_UNIT_BYTES` (`crates/daemon/src/harness_sources.rs:691`, equal to `MAX_CAPTURE_SOURCE_BYTES` at `crates/memory-store/src/memory_capture.rs:19`)
-Existing check: `crates/daemon/src/project_docs.rs:466`; `crates/kernel/tests/kernel_source_descriptors.rs:1180`, `:2007`, and `:3339` for the evidence-keyed read, which applies the page read's row checks to the descriptor it returns; `crates/daemon/src/source_capture_tests.rs:2095` (unaudited)
+Existing check: `crates/daemon/src/project_docs.rs:466`; `crates/kernel/tests/kernel_source_descriptors.rs:1180`, `:2007`, and `:3339` for the evidence-keyed read, which applies the page read's row checks to the descriptor it returns; `crates/daemon/src/source_capture_tests.rs:2096` (unaudited)
 Impact: the verifier's claim is this descriptor's path, digest, and byte length (D2); a wrong digest would make every verdict meaningless
 Open questions: None.
 
@@ -423,7 +423,7 @@ Check: `always` - a publication either has no live capture-owned predecessor or 
 Fault/timing angle: a document edited or removed between passes
 Required faults and enabling state: an unchanged document; a removed document; a renamed document; an unreadable document
 Confidence: high - [evidence](evidence/p6-document-republishes-only-on-digest-change-and-retires-on-missing.md). Read the cited tests at the branch tip
-Existing check: `crates/daemon/src/source_capture_tests.rs:2095`, `:2275`, `:2341`, `:2454`, `:3113` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:2096`, `:2276`, `:2342`, `:2455`, `:3114` (unaudited)
 Impact: a retired descriptor makes a decision unverifiable (`descriptor_retired`)
 Open questions: None.
 
@@ -438,7 +438,7 @@ Check: `always` - `derive_classes(k)` is `None` for every `k` outside the table,
 Fault/timing angle: none
 Required faults and enabling state: a plugin write naming `verifier` or asserting `trusted_local_code`
 Confidence: high - [evidence](evidence/p6-plugin-source-kind-table-is-closed-and-classes-never-raised.md). Read `derive_classes` (`crates/daemon/src/kernel_routes/commit.rs:370`)
-Existing check: `crates/daemon/src/kernel_routes/commit.rs:1258`; `crates/daemon/tests/kernel_routes.rs:1147`, `:6780` (unaudited)
+Existing check: `crates/daemon/src/kernel_routes/commit.rs:1258`; `crates/daemon/tests/kernel_routes.rs:1148`, `:6781` (unaudited)
 Impact: a plugin able to write `verifier` rows could certify model output (C6)
 Open questions: None.
 
@@ -452,7 +452,7 @@ Guarantee: A plugin replacement carries the route's `source_kind`, so replacing 
 Check: `always` - every committed plugin replacement names a predecessor with the route's `source_kind` and `source_id`
 Fault/timing angle: none
 Required faults and enabling state: a plugin replacement of a `verifier` decision
-Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1011`, `validate_successor` (`crates/kernel/src/slice/write.rs:1290`), and `refuse_succession_events` (`crates/kernel/src/admission.rs:2708`)
+Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1011`, `validate_successor` (`crates/kernel/src/slice/write.rs:1290`), and `refuse_succession_events` (`crates/kernel/src/admission.rs#refuse_succession_events`)
 Existing check: none
 Impact: an attestation replaced by a plugin would change party; retirement and `MarkStale` remain open to plugins (OQ6-15, gap G4, recorded on `p6-new-party-distinct-and-self-refusal`)
 Open questions: None.
@@ -497,8 +497,8 @@ Guarantee: Every `repository_documents` evidence row is stored at least `Sensiti
 Check: `always` - every row citing document evidence through `evidence_id`, and every subject promoted through a trigger citing it, has `AutoInject` and `AutoSearch` visibility `Hidden`
 Fault/timing angle: none
 Required faults and enabling state: F14: document evidence cited through the row FK, the observation FK, or the admission event
-Confidence: high - [evidence](evidence/p6-document-evidence-cited-by-fk-serves-no-wider-than-explicit-search.md). Read the publisher's class at `crates/daemon/src/source_capture.rs:922`, the trigger fold in `validate_trigger` (`crates/kernel/src/admission.rs:2875`), and `surface_visibility` (`:5182`)
-Existing check: `crates/daemon/src/source_capture_tests.rs:2095`; `crates/kernel/tests/kernel_slice.rs:1630`, `:1703`; `crates/daemon/tests/attestation_verifier_attest.rs:572`; none for the trigger fold (unaudited)
+Confidence: high - [evidence](evidence/p6-document-evidence-cited-by-fk-serves-no-wider-than-explicit-search.md). Read the publisher's class at `crates/daemon/src/source_capture.rs:922`, the trigger fold in `validate_trigger` (`crates/kernel/src/admission.rs#validate_trigger`), and `surface_visibility` (`crates/kernel/src/admission.rs#surface_visibility`)
+Existing check: `crates/daemon/src/source_capture_tests.rs:2096`; `crates/kernel/tests/kernel_slice.rs:1630`, `:1703`; `crates/daemon/tests/attestation_verifier_attest.rs:572`; none for the trigger fold (unaudited)
 Impact: an attestation citing the evidence by FK would be `Verified` and never auto-injected (K7); D5 places the citation on a decision event
 Open questions: None.
 
@@ -710,7 +710,7 @@ Check: `always` - `derive_classes("verifier")` is `None` and the route answers `
 Fault/timing angle: none
 Required faults and enabling state: a store holding an attestation; a plugin write under `verifier`
 Confidence: high - [evidence](evidence/p6-new-party-distinct-and-self-refusal.md). Read the `self_source` check at `crates/daemon/src/attestation_verifier/classify.rs:337`, after the standing read (`:321`) and its `Active` filter (`:331`) and before the anchor read (`:352-353`); `Operation::names_verifier_ids` (`crates/daemon/src/kernel_routes/commit.rs:1403`), which refuses a row id under `ID_PREFIXES` (`crates/daemon/src/attestation_verifier/attest.rs:776`) before any transaction runs; `derive_classes` (`crates/daemon/src/kernel_routes/commit.rs:370`) through `resolve_classes` (`:413`); `attest` (`crates/daemon/src/attestation_verifier/attest.rs:145`) returns before any commit for a classification that is not verifiable
-Existing check: `crates/daemon/tests/attestation_verifier_classify.rs:590`, `:1217`; `crates/daemon/tests/kernel_routes.rs:6780`, `:6836`; `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:1246` (unaudited)
+Existing check: `crates/daemon/tests/attestation_verifier_classify.rs:590`, `:1217`; `crates/daemon/tests/kernel_routes.rs:6781`, `:6837`; `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:1246` (unaudited)
 Impact: falsifier: the verifier attests its own attestation
 Open questions:
 - Does anything beyond the plugin route reserve `verifier`? - resolved with answer: no other daemon route has a source-kind table; `kernel.artifact.ingest` (`crates/daemon/src/kernel_routes/ingest.rs:142`) accepts any `source_kind` for an evidence object, which cannot be a decision or a witness trigger. A plugin can still `mark_stale` or retire an attestation through `kernel.commit` under its own source kind (OQ6-15).
@@ -719,7 +719,7 @@ Open questions:
 ### p6-new-flag-off-nothing-runs
 
 Type: safety
-Reachability: default-production - the daemon spawns the verifier task for every data home whose store opens (`crates/daemon/src/lib.rs:4071`), and with the shipped configuration its flag is off
+Reachability: default-production - the daemon spawns the verifier task for every data home whose store opens (`crates/daemon/src/lib.rs:4095`), and with the shipped configuration its flag is off
 Status: active - converted by [#1173](https://github.com/ahrav/eidnara/issues/1173)
 Exercised: yes - a pass with the flag off over N + 2 verifiable decisions records no poll and no counter and writes no verifier row, with a positive control that opens the repository N times once the flag is on; a reload to false stops the next pass before any poll; the task runs no pass body while the flag is off; the Rust tier merge and both plugin loaders read the shared fixture, whose project-tier rows never change the effective value and draw one warning each
 Guarantee: With `verifier.enabled` false, the default, no pass body runs, no repository opens, and no `verifier` row is written; the flag is read for every bound project at the start of every pass, so a reload to false stops the next pass; a project-tier value is dropped with the user-only warning.

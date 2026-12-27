@@ -153,9 +153,9 @@ and consumed as Rust request fields, so "does nothing here" is false for them.
 another, and `transform.rs:682-684` and `:693-697` declare them as
 `#[serde(default = ...)]` fields on the request struct. Second, three keys were
 filed as "absent everywhere", which is true of `crates/daemon/src` and false of
-the workspace: `history_summarizer_timeout_ms` is read at `pi-plugin/src/index.ts:685` and
-threaded through `:1338`, `:1354`, `:1417`; `history_budget_percentage` at
-`pi-plugin/src/index.ts:720` and `:1270`; `output_reserve` at lines 427 and 600
+the workspace: `history_summarizer_timeout_ms` is read at `pi-plugin/src/index.ts:690` and
+threaded through `:1345`, `:1361`, `:1424`; `history_budget_percentage` at
+`pi-plugin/src/index.ts:725` and `:1277`; `output_reserve` at lines 427 and 600
 of `pi-plugin/src/config/index.ts`. These discovery-time lines come from the
 source tree the catalog was copied from, which this repository does not hold, so
 they are unverified here; in the current tree the `setOutputReserveConfig`
@@ -335,7 +335,7 @@ that source-catalog contract, not a census of all current user-facing docs.
 | --- | --- | --- | --- | --- |
 | `execute_threshold_percentage` (scalar) | `65.0` (`config.rs:21`, `config.rs:115`) | `65`, range `20-90` (`CONFIGURATION.md:167` (source-catalog path, not present at HEAD)) | `clamp(1.0, 90.0)` (`config.rs:750-752`); project tier may only raise (`config.rs:682-686`, `config.rs:734-744`) | Yes. **Divergent**: documented lower bound `20`, enforced `1` |
 | `execute_threshold_percentage` (object form) | not parsed | documented, example at `:791` | none | **No.** `number_at` (`config.rs:963-968`) returns `None` for an object; 4b's `sel-per-model-and-token-thresholds-inert-in-module` |
-| `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:6733-6740`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
+| `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:6795-6802`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
 | `compaction.enabled` | `true` (`config.rs:116`) | `true` (`:172`) | none; user-only (`config.rs:663-672`) | Yes, user tier (`config.rs:812-816`); project warns (`config.rs:729-732`) |
 | `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1755-1758` in the current tree). In the current tree a value that is no boolean, and a `memory` that is no object, read as `false` in either tier with a warning (`memory_enabled_at`), and a tier that parsed and is rejected keeps its opt-out |
 | `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`); in the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps `500` through `20000` and warns and keeps the default outside it | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). Divergent at the snapshot: neither documented bound existed |
@@ -797,7 +797,7 @@ Required faults and enabling state: a per-model map keyed only by a
 `provider/*` wildcard, with distinct wildcard and default values. Compare a TTL
 map with a scheduler percentage map through direct calls. The daemon's config
 adapter selects a scalar threshold, not the scheduler map path
-(`transform.rs:6733-6740`).
+(`transform.rs:6795-6802`).
 Confidence: high - [evidence](evidence/dec-a-model-key-lookup-walk-has-two-implementations-that-disagree.md).
 The TTL walk includes the wildcard (`config.rs:354-410`); the scheduler walk
 does not (`scheduler.rs:810-830`), and its consumers fall back to `default`
@@ -1589,7 +1589,7 @@ Open questions:
 Invalidated: commit `e592d01a4` removed the decoder's read of
 `absolute_ordinal` and every Rust fixture that supplied it, and the wire
 document lists the field among the former carriers that are ignored and never
-read (`docs/host-wire-protocol.md:3795`).
+read (`docs/host-wire-protocol.md:3806`).
 
 ### codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity
 
@@ -1757,7 +1757,7 @@ multiset of `callID` values across all `tool` parts has no repeats.
 not a code point that must never execute, it is a check that must never find
 anything.
 Fault/timing angle: none temporal. The ordering that matters is layer ordering:
-the wire-level guard runs first on `ServedSlot` (`transform.rs:12750`), the
+the wire-level guard runs first on `ServedSlot` (`transform.rs:12810`), the
 wire-level guard runs last on the encoded JSON (`codec/opencode.rs:370`). A
 duplicate introduced *by encoding* is visible only to the second guard, and the
 encoder's own comment at `:750-753` describes exactly that case: "two
@@ -1772,16 +1772,16 @@ Confidence: high - [evidence](evidence/codec-b-wire-level-tool-use-uniqueness-gu
 `crates/daemon/src/codec/opencode.rs#assert_unique_tool_use_ids`: the whole
 body stands inside `if cfg!(debug_assertions)`, so in release the function does
 nothing. Compared
-against `transform.rs:12750-12767`, which `debug_assert!`s at `:12762` and then
-calls `drop_later_tool_uses` at `:12766`, which only a build without
+against `transform.rs:12810-12827`, which `debug_assert!`s at `:12822` and then
+calls `drop_later_tool_uses` at `:12826`, which only a build without
 `debug_assertions` reaches with a duplicate. It drops the later duplicate, and
 its paired result where the call's message keeps no other block. So the two same-named guards
 diverge in release, and the divergence is in the direction that leaves the wire
 unprotected. Two independent `duplicate_tool_use_locations` implementations
-exist, `codec/opencode.rs:438-460` over `MessageV2Json` and
-`transform.rs:12622` over `ServedSlot`.
-Existing check: partial and at the wrong layer. `transform.rs:25389` and
-`:25399` exercise `enforce_unique_tool_use_ids` including its heal path.
+exist, `crates/daemon/src/codec/opencode.rs#duplicate_tool_use_locations` over `MessageV2Json` and
+`transform.rs:12682` over `ServedSlot`.
+Existing check: partial and at the wrong layer. `transform.rs:25449` and
+`:25459` exercise `enforce_unique_tool_use_ids` including its heal path.
 `whole_array_tool_use_guard_rejects_both_id_collision_directions`
 (`crates/daemon/src/codec/opencode.rs#whole_array_tool_use_guard_rejects_both_id_collision_directions`)
 exercises `assert_unique_tool_use_ids` in debug builds alone, on hand-built

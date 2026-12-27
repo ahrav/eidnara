@@ -715,7 +715,7 @@ Guarantee: When a guarded callback unwinds, the connection it ran on is returned
 Check: `always` - `always(scope_dropped ⇒ query_only == OFF && authorizer == None)` for every `CallbackScope`, including the unwinding path.
 Fault/timing angle: A poisoned mutex is recovered and hands the same connection to the next caller, so a leaked `query_only` would strand every later write.
 Required faults and enabling state: A callback that panics inside `with_conn`, then a `with_conn_fenced` and a `with_conn_unfenced` on the same store.
-Confidence: high - [evidence](evidence/callback-scope-is-restored-after-unwind.md). `CallbackScope::drop` (`crates/storage/src/lib.rs:1801-1805`) restores when `release` did not run; `a_panicking_read_does_not_strand_the_connection_read_only` (`crates/storage/src/lib.rs#a_panicking_read_does_not_strand_the_connection_read_only`) exercises the unwind.
+Confidence: high - [evidence](evidence/callback-scope-is-restored-after-unwind.md). `CallbackScope::drop` (`crates/storage/src/lib.rs:1804-1808`) restores when `release` did not run; `a_panicking_read_does_not_strand_the_connection_read_only` (`crates/storage/src/lib.rs#a_panicking_read_does_not_strand_the_connection_read_only`) exercises the unwind.
 Existing check: `a_panicking_read_does_not_strand_the_connection_read_only`; audited at U2.
 Impact: One panicking read makes the store permanently read-only for the rest of the process lifetime.
 Open questions: None.

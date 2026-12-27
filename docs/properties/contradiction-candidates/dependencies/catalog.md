@@ -328,9 +328,9 @@ read of the `memory` domain and the classifier's named-id read
 (`crates/daemon/src/lib.rs#render_pool`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:2210`, `:8238`, and `:8430` construct
-over-cap row counts, and `:2364` and `:8187` over-budget payloads. On the
-`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2332`
+`crates/daemon/tests/kernel_routes.rs:2211`, `:8239`, and `:8431` construct
+over-cap row counts, and `:2365` and `:8188` over-budget payloads. On the
+`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2333`
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:2786` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
@@ -381,8 +381,8 @@ Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_trunca
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-(`crates/daemon/tests/kernel_routes.rs:7263`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7399`),
+(`crates/daemon/tests/kernel_routes.rs:7264`); for `newest_page`,
+`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7400`),
 `a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:8152`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
 (`:8203`), and
@@ -421,7 +421,7 @@ matching row (`admission.rs:3490-3505`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
-inside the over-cap fixture (`kernel_routes.rs:2210`), calling the Kernel
+inside the over-cap fixture (`kernel_routes.rs:2211`), calling the Kernel
 API directly rather than probing `read.rs:1284-1285`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
@@ -436,7 +436,7 @@ Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
 (`crates/daemon/src/kernel_routes/read.rs:2786`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
-(`kernel_routes.rs:2210`) constructs over-cap rows, but its `kernel.read`
+(`kernel_routes.rs:2211`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
 state only by calling the domain read directly. Status unaudited.
 Relied on by #1167: the pass calls
@@ -599,7 +599,7 @@ Reachability: explicit-config-only - `source_capture_enabled` defaults
 (`source_capture.rs:3`, test `source_capture_tests.rs:312`).
 Status: active
 Exercised: yes - `the_response_is_identical_whatever_capture_and_the_kernel_are_doing`
-(`source_capture_tests.rs:344`) and `capture_latency_measurement` (`:955`).
+(`source_capture_tests.rs:344`) and `capture_latency_measurement` (`:956`).
 Guarantee: the transform response is settled (encoded) before the
 synchronous handoff runs; the handoff (`into_job` with `try_acquire_owned`,
 `admission.spawn`) performs no await, no kernel call, and no waiting lock
@@ -937,7 +937,7 @@ joined the family after `3a3b916b7`: it reads the Kernel alone and has no
 cover it.
 Open questions:
 - D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:586`, `:593-595`) but the doc at
-  `host-wire-protocol.md:916` names three envelope fields. Is a body field
+  `host-wire-protocol.md:925` names three envelope fields. Is a body field
   `kind` meant to be accepted silently? (needs human input)
 
 ### p5dep-observational-routes-read-and-take-no-background-part
