@@ -149,10 +149,9 @@ const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id,harness,session_id,rowi
 /// When the oldest source that an expiry can drop was first queued. It asks over
 /// all projects, as the expiry does.
 const OLDEST_UNPREPARED_SQL: &str = "SELECT MIN(created_at_ms) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
-/// How many wait so in the queue of one project and harness, and since when.
-const UNPREPARED_IN_QUEUE_SQL: &str = "SELECT COUNT(*),MIN(created_at_ms) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
-/// Of these, the ones up to rowid ?4 that are of another session than ?3.
-const UNPREPARED_OF_OTHERS_SQL: &str = "SELECT COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND session_id<>?3 AND rowid<=?4";
+/// How many wait so in the queue of one project and harness, and since when, and how many of them, up to rowid ?4, are of
+/// another session than ?3. One statement, so that the parts do not come from two states of the queue.
+const UNPREPARED_IN_QUEUE_SQL: &str = "SELECT COUNT(*),MIN(created_at_ms),COALESCE(SUM(session_id<>?3 AND rowid<=?4),0) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 /// Whether the queue holds a frozen plan, a source of session ?3, or one above rowid ?4.
 const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (prepared_json IS NOT NULL OR session_id=?3 OR rowid>?4))";
 /// The rows of [`UNPREPARED_IN_QUEUE_SQL`] over every project of one harness, `?1`, each with its project.
@@ -1237,30 +1236,25 @@ impl MemoryStore {
         project: &str,
         harness: &str,
     ) -> Result<(i64, Option<i64>), MemoryStoreError> {
-        self.inner
-            .with_conn(|conn| {
-                conn.query_row(UNPREPARED_IN_QUEUE_SQL, [project, harness], |row| {
-                    Ok((row.get(0)?, row.get(1)?))
-                })
-            })
-            .map_err(Into::into)
+        let (count, oldest, _) = self.unprepared_for(project, harness, None)?;
+        Ok((count, oldest))
     }
 
-    /// How many of [`Self::unprepared_in_queue`] waited when this store was opened and are of another session than
-    /// `session`: those that [`Self::pending_memory_captures_for`] leaves out for it.
-    pub fn unprepared_of_other_sessions(
+    /// [`Self::unprepared_in_queue`], and how many of these waited when this store was opened and are of another session
+    /// than `session`: those that [`Self::pending_memory_captures_for`] leaves out for it. None without one.
+    pub fn unprepared_for(
         &self,
         project: &str,
         harness: &str,
-        session: &str,
-    ) -> Result<i64, MemoryStoreError> {
+        session: Option<&str>,
+    ) -> Result<(i64, Option<i64>, i64), MemoryStoreError> {
         let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
         self.inner
             .with_conn(|conn| {
                 conn.query_row(
-                    UNPREPARED_OF_OTHERS_SQL,
+                    UNPREPARED_IN_QUEUE_SQL,
                     params![project, harness, session, at_open],
-                    |row| row.get(0),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
             })
             .map_err(Into::into)
@@ -3164,7 +3158,7 @@ mod tests {
             "the age of what waits must be read from the pending rows alone"
         );
         assert!(
-            plan(UNPREPARED_IN_QUEUE_SQL, &["", "pi"])[0]
+            plan(UNPREPARED_IN_QUEUE_SQL, &["", "pi", "", ""])[0]
                 .starts_with("SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending (project=? AND harness=?"),
             "a refused call must read its own queue alone"
         );
@@ -3848,12 +3842,10 @@ mod tests {
                     .count();
                 assert_eq!(own, usize::from(session == "first"), "{askers:?}");
             }
-            let waits = |session| {
-                store
-                    .unprepared_of_other_sessions("/project", "pi", session)
-                    .unwrap()
-            };
-            assert_eq!((waits("first"), waits("new")), (1, 2));
+            let waits = |session| store.unprepared_for("/project", "pi", session).unwrap();
+            assert_eq!(waits(Some("first")), (3, Some(1), 1));
+            assert_eq!(waits(Some("new")), (3, Some(1), 2));
+            assert_eq!(waits(None), (3, Some(1), 0));
 
             let expires = 2 + WEEK_MS + HOUR_MS;
             offer("prunes", expires - HOUR_MS);

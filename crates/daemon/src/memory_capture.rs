@@ -2806,15 +2806,12 @@ impl HandlerCore {
         store: &MemoryStore,
         binding: &SessionBinding,
     ) -> Option<Value> {
-        let queue = store.unprepared_in_queue(&capture_project(binding), &binding.harness);
-        let (count, oldest) = queue.ok()?;
+        let keeps_to = (binding.config.capture_keeps_to_session).then_some(&*binding.session);
+        let queue = store.unprepared_for(&capture_project(binding), &binding.harness, keeps_to);
+        let (count, oldest, others) = queue.ok()?;
         let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
-        if binding.config.capture_keeps_to_session {
-            let (project, session) = (capture_project(binding), &binding.session);
-            let others = store.unprepared_of_other_sessions(&project, &binding.harness, session);
-            if let Some(others) = others.ok().filter(|others| *others > 0) {
-                waiting["in_other_sessions"] = json!(others);
-            }
+        if others > 0 {
+            waiting["in_other_sessions"] = json!(others);
         }
         Some(waiting)
     }
