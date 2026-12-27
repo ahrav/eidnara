@@ -1777,6 +1777,7 @@ fn named_closure_root(name: &str) -> PathBuf {
 }
 
 /// A join leaves out a harness that it cannot copy and answers as any join, so a root that lacks a file is named here.
+/// The daemon takes a package that is not under Pi from beside it, where Pi's own installer lays it, and so does this.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn require_sources(digest: &str, root_name: &str, root: &Path) {
     let (harness, _, bytes) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
@@ -1786,7 +1787,18 @@ fn require_sources(digest: &str, root_name: &str, root: &Path) {
     let manifest: Value = serde_json::from_str(bytes).expect("closure manifest");
     for node in manifest["nodes"].as_array().expect("closure nodes") {
         if node["source_root"] == root_name {
-            let source = root.join(node["source_path"].as_str().expect("source path"));
+            let path = node["source_path"].as_str().expect("source path");
+            let named = root.join(path);
+            let is_absent = named
+                .symlink_metadata()
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+            let beside = path
+                .rsplit_once("/node_modules/")
+                .and_then(|(above, file)| {
+                    let (outer, _) = above.rsplit_once("node_modules/")?;
+                    Some(root.join(format!("{outer}node_modules/{file}")))
+                });
+            let source = beside.filter(|_| is_absent).unwrap_or(named);
             assert!(
                 source.is_file() && file_sha256(&source) == node["sha256"],
                 "{harness}'s root {root_name} does not hold the pinned {}",

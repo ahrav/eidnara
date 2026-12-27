@@ -4935,8 +4935,29 @@ describe("managed startup envelope harness closures", () => {
             const hoisted = fitting();
             roots.push(hoisted.root);
             rmSync(join(hoisted.root, jiti), { recursive: true });
-            hoisted.writePackage("node_modules/jiti", jitiVersion);
             withheld(hoisted.root, `${jiti} is missing or linked`);
+            hoisted.writePackage("node_modules/jiti", "2.6.0");
+            withheld(hoisted.root, "node_modules/jiti holds another version");
+            // Pi's own installer runs `npm ci` in a project, which lays Pi's packages beside Pi.
+            for (const [directory, version] of Object.entries(packages)) {
+                if (directory === piPackage) continue;
+                rmSync(join(hoisted.root, directory), { recursive: true, force: true });
+                const name = directory.slice(`${piPackage}/`.length);
+                hoisted.writePackage(name, version);
+            }
+            expect(envelope(hoisted.root)).toEqual({
+                built: {
+                    schema: 2,
+                    pi: {
+                        manifest_sha256: closure.manifest_sha256,
+                        source_roots: { "pi-install": hoisted.root, runtime: "/opt/node/bin" },
+                    },
+                },
+                reasons: [],
+            });
+            // Node.js takes the one under Pi first, whatever lies beside it.
+            hoisted.writePackage(jiti, "2.6.0");
+            withheld(hoisted.root, `${jiti} holds another version`);
 
             const otherExternal = fitting();
             roots.push(otherExternal.root);
@@ -4957,16 +4978,24 @@ describe("managed startup envelope harness closures", () => {
             renameSync(join(linkedDirectory.root, jiti), elsewhere);
             symlinkSync(elsewhere, join(linkedDirectory.root, jiti));
             withheld(linkedDirectory.root, `${jiti} is missing or linked`);
+            linkedDirectory.writePackage("node_modules/jiti", jitiVersion);
+            withheld(linkedDirectory.root, `${jiti} is missing or linked`);
 
             const linkedParent = fitting();
             roots.push(linkedParent.root);
             const scope = join(linkedParent.root, `${piPackage}/node_modules`);
             renameSync(scope, join(linkedParent.root, "node_modules-real"));
             symlinkSync(join(linkedParent.root, "node_modules-real"), scope);
-            withheld(
-                linkedParent.root,
-                `${piPackage}/node_modules/@silvia-odwyer/photon-node is missing or linked`,
-            );
+            const underTheLink = `${piPackage}/node_modules/@silvia-odwyer/photon-node is missing or linked`;
+            withheld(linkedParent.root, underTheLink);
+            // The daemon follows no link on the way, so it takes nothing from beside Pi there either.
+            for (const [pinnedAt, version] of Object.entries(packages)) {
+                if (pinnedAt === piPackage) continue;
+                linkedParent.writePackage(pinnedAt.slice(`${piPackage}/`.length), version);
+            }
+            withheld(linkedParent.root, underTheLink);
+            rmSync(join(linkedParent.root, "node_modules-real"), { recursive: true });
+            withheld(linkedParent.root, underTheLink);
 
             const linkedManifest = fitting();
             roots.push(linkedManifest.root);

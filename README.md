@@ -405,8 +405,8 @@ Pi has no to-do list, and Eidnara brings one: the agent keeps it with the tool `
 while tasks are active, and `/todos` shows it. Where another extension has a tool of that name, Eidnara adds none and says
 so once at the start of Pi. `"todowrite": { "enabled": false }` in your own file turns the list off, and that notice.
 
-The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0, installed with
-`npm install -g @earendil-works/pi-coding-agent@1.11.0` and run by Node.js 24.24.0. A Pi session from another
+The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0, installed with Pi's own installer or
+with `npm install -g @earendil-works/pi-coding-agent@1.11.0`, and run by Node.js 24.24.0. A Pi session from another
 install gives the daemon no copy, and the plugin log names the reason. A daemon that it starts goes on with a copy from
 before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by itself.
 
