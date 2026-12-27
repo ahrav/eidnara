@@ -8,6 +8,7 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
@@ -49,7 +50,7 @@ const originalEnv = new Map<string, string | undefined>();
 const originalFetch = globalThis.fetch;
 
 function makeTempDir(prefix = "eidnara-doctor-"): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
     tempDirs.push(dir);
     return dir;
 }

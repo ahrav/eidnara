@@ -112,7 +112,7 @@ export interface DiagnosticReport {
     projectOpencodeConfig: ProjectOpenCodeConfigReport;
     /** User tier under `$XDG_CONFIG_HOME/eidnara/`. */
     eidnaraConfig: EidnaraConfigTier;
-    /** Project tier under `<cwd>/.eidnara/`; its overrides win over the user tier. */
+    /** Project tier under `.eidnara/` at the root of the checkout that holds `cwd`; its overrides win over the user tier. */
     projectConfig: EidnaraConfigTier;
     conflicts: {
         disposition: ConflictDisposition;

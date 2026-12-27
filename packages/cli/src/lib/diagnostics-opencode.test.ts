@@ -1,7 +1,15 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    utimesSync,
+    writeFileSync,
+} from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,7 +51,7 @@ afterEach(() => {
 });
 
 function isolatedRoot(): { root: string; configHome: string; cwd: string } {
-    const root = mkdtempSync(join(tmpdir(), "eidnara-opencode-diagnostics-"));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-opencode-diagnostics-")));
     tempRoots.push(root);
     const configHome = join(root, "config");
     const cwd = join(root, "workspace");

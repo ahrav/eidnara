@@ -1,5 +1,6 @@
 import { type ConfigAdmission, loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -46,7 +47,7 @@ export function projectModeOverrides(
 ): ProjectModeReport {
     let project: unknown;
     try {
-        project = parseConfigJsonc(readRegularFileSync(projectConfigPath));
+        project = parseConfigJsonc(readRegularFileSync(projectConfigPath, MAX_CONFIG_TIER_BYTES));
     } catch (error) {
         return (error as NodeJS.ErrnoException).code === "ENOENT"
             ? { kind: "none" }

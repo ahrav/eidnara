@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { projectModeOverrides, projectModeWarning, readEidnaraModes } from "./eidnara-modes";
 
 const roots: string[] = [];
@@ -228,6 +229,9 @@ describe("projectModeOverrides", () => {
         }
     });
 
+    /** A project's memory opt-out in a file of that many bytes. */
+    const optOutOf = (bytes: number) => '{"memory":{"enabled":false}}'.padEnd(bytes);
+
     it("reports a syntax error, a non-object root, and a path it cannot read as unreadable", () => {
         const directory = mkdtempSync(join(tmpdir(), "eidnara-modes-dir-"));
         roots.push(directory);
@@ -235,10 +239,13 @@ describe("projectModeOverrides", () => {
             write("syntax.jsonc", "{ nope\n"),
             write("array.jsonc", "[]"),
             write("scalar.jsonc", `"memory"`),
+            write("large.jsonc", optOutOf(MAX_CONFIG_TIER_BYTES + 1)),
             directory,
         ]) {
             expect([path, projectModeOverrides(path, shared)]).toEqual([path, unreadable]);
         }
+        const largest = write("largest.jsonc", optOutOf(MAX_CONFIG_TIER_BYTES));
+        expect(projectModeOverrides(largest, shared)).toEqual(optOut);
     });
 
     it("renders an unreadable project file with a fixed reason and a bounded printable path", () => {

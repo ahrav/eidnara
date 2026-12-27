@@ -455,6 +455,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         ["off", { disable: true }],
         // The loaders refuse such a file and give no chain for it.
         ["off in the old spelling", { enabled: false }],
+        ["off in a wrong form", { disable: "true" }],
     ])("a run by Enter leaves the file of a chain and a researcher that is %s", async (_state, own) => {
         const saved = {
             $schema: "https://example.test/eidnara.schema.json",
@@ -479,8 +480,8 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const prompts = new EnterPrompts();
         expect(await runSetup(false, { io: prompts })).toBe(0);
         const written = readFileSync(eidnaraConfig, "utf-8");
-        if ("enabled" in own) {
-            // Setup takes the old key out, and the no stays.
+        if ("enabled" in own || own.disable === "true") {
+            // Setup takes the old key out and writes the value in its right form, and the no stays.
             const { enabled: _old, ...rest } = { enabled: false, ...saved.context_researcher };
             const context_researcher = { ...rest, disable: true };
             const values = JSON.parse(JSON.stringify(parseJsonc(written)));
@@ -782,6 +783,18 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: false });
         expect(existsSync(eidnaraConfig)).toBe(false);
         expect(prompts.transcript()).toContain("the project Eidnara config does not load");
+    });
+
+    it("a yes to a researcher whose disable has a wrong form turns it on with the model it has", async () => {
+        writeFileSync(
+            eidnaraConfig,
+            JSON.stringify({ context_researcher: { model: MODEL, disable: "true" } }),
+        );
+        const prompts = new ScriptedPrompts([true, false], ["model", MODEL, MODEL]);
+        await runSetup(false, { io: prompts });
+
+        expect(prompts.confirmDefaults).toContainEqual(["Enable context_researcher?", false]);
+        expect(readJson(eidnaraConfig).context_researcher).toEqual({ model: MODEL });
     });
 
     // The questions go by the text that setup took ahead of the first of them.

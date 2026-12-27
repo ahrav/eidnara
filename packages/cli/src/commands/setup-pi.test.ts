@@ -1139,6 +1139,7 @@ describe("runSetup", () => {
         ["on without a level that Copilot asks for", { model: COPILOT, thinking_level: undefined }],
         ["off", { disable: true }],
         ["off in the old spelling", { enabled: false }],
+        ["off in a wrong form", { disable: "true" }],
     ])("a run by Enter leaves the file of a chain and a researcher that is %s", async (_state, own, more = {}) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
@@ -1193,8 +1194,8 @@ describe("runSetup", () => {
         const says = picks.mock.calls.some(([question]) => question.includes(NO_ANTIGRAVITY));
         expect(says).toBe(standing.startsWith("google-antigravity/"));
         const written = readFileSync(configPath, "utf-8");
-        if ("enabled" in own) {
-            // Setup takes the old key out, and the no stays.
+        if ("enabled" in own || own.disable === "true") {
+            // Setup takes the old key out and writes the value in its right form, and the no stays.
             const { enabled: _old, ...rest } = { enabled: false, ...saved.context_researcher };
             const context_researcher = { ...rest, disable: true };
             const values = JSON.parse(JSON.stringify(parseJsonc(written)));
