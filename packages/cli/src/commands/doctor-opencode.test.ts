@@ -1784,3 +1784,128 @@ describe("doctor OpenCode --issue", () => {
         }
     });
 });
+
+/** What the doctor tells of a run in `cwd`. */
+async function toldBy(cwd: string): Promise<{ code: number; errors: string[]; told: string[] }> {
+    const { errors, successes, restore } = captureDoctorLog();
+    const infos: string[] = [];
+    const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+        infos.push(message);
+    });
+    try {
+        const code = await runDoctor({ cwd });
+        return { code, errors, told: [...successes, ...infos] };
+    } finally {
+        infoSpy.mockRestore();
+        restore();
+    }
+}
+
+describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
+    // Rejects a look into the variable's directory alone, and a line that does not say which file holds the entry.
+    it("the_doctor_names_the_file_that_holds_the_entry", async () => {
+        const { configDir: own, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const named = makeTempDir("eidnara-doctor-named-");
+        const address = { provider: { local: { options: { baseURL: "http://127.0.0.1:9" } } } };
+        process.env.OPENCODE_CONFIG_DIR = named;
+        const persons = [opencodeConfigPath, join(own, "tui.json")] as const;
+        const variables = [join(named, "opencode.json"), join(named, "tui.jsonc")] as const;
+        const entries = (told: string[]) => told.filter((line) => line.includes(" registered in "));
+
+        // The person's directory holds both entries, and the variable's a provider's address alone.
+        writeJsonc(persons[0], REGISTERED_PLUGIN);
+        writeJsonc(persons[1], REGISTERED_TUI);
+        writeJsonc(variables[0], address);
+        const tester = await toldBy(cwd);
+        expect(tester.errors).toEqual([]);
+        expect(tester.code).toBe(0);
+        expect(entries(tester.told)).toEqual([
+            `Plugin registered in ${persons[0]} (${PLUGIN_ENTRY})`,
+            `TUI sidebar plugin registered in ${persons[1]} (${PLUGIN_ENTRY})`,
+        ]);
+        expect(tester.told).toContain(`OpenCode config: ${persons[0]}`);
+        expect(tester.told).toContain(`OpenCode config: ${variables[0]}`);
+
+        // The other way round.
+        writeJsonc(persons[0], address);
+        rmSync(persons[1]);
+        writeJsonc(variables[0], REGISTERED_PLUGIN);
+        writeJsonc(variables[1], REGISTERED_TUI);
+        const other = await toldBy(cwd);
+        expect(other.errors).toEqual([]);
+        expect(entries(other.told)).toEqual([
+            `Plugin registered in ${variables[0]} (${PLUGIN_ENTRY})`,
+            `TUI sidebar plugin registered in ${variables[1]} (${PLUGIN_ENTRY})`,
+        ]);
+
+        // Neither holds one. The directory without a file is named by the file that would be made there.
+        writeJsonc(persons[0], { compaction: { auto: false } });
+        writeJsonc(variables[0], address);
+        writeJsonc(variables[1], {});
+        const neither = await toldBy(cwd);
+        expect(neither.code).toBe(1);
+        expect(neither.errors).toEqual([
+            `Plugin @eidnara/opencode is not registered in ${persons[0]} or ${variables[0]}`,
+            `TUI sidebar plugin @eidnara/opencode is not registered in ${join(own, "tui.jsonc")} or ${variables[1]}`,
+        ]);
+
+        rmSync(persons[0]);
+        rmSync(variables[0]);
+        rmSync(variables[1]);
+        const files = (name: string) =>
+            `${join(own, `${name}.jsonc`)} or ${join(named, `${name}.jsonc`)}`;
+        const none = await toldBy(cwd);
+        expect(none.errors).toContain(`No opencode.json found at ${files("opencode")}`);
+        expect(none.errors).toContain(
+            `TUI sidebar plugin @eidnara/opencode is not registered (no tui.json at ${files("tui")})`,
+        );
+    });
+
+    // Rejects a pass on the strength of one file that hides what is wrong with the other.
+    it("tells what is wrong in one directory beside an entry in the other, and names both where a third layer holds it", async () => {
+        const { configDir: own, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const named = makeTempDir("eidnara-doctor-named-");
+        process.env.OPENCODE_CONFIG_DIR = named;
+        const variables = join(named, "opencode.json");
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(own, "tui.json"), REGISTERED_TUI);
+
+        writeJsonc(variables, { plugin: ["@eidnara/opencode"] });
+        expect((await toldBy(cwd)).errors).toEqual([
+            `Plugin is registered in ${variables} by the package name @eidnara/opencode, which OpenCode installs from the npm registry; @eidnara/opencode is not published there, so OpenCode does not load it`,
+        ]);
+        writeFileSync(variables, '{ "plugin": [');
+        expect((await toldBy(cwd)).errors).toEqual([
+            expect.stringContaining(`Could not parse ${variables} to verify the Plugin entry`),
+        ]);
+
+        writeJsonc(variables, {});
+        writeJsonc(opencodeConfigPath, { compaction: { auto: false } });
+        writeJsonc(join(cwd, "opencode.json"), REGISTERED_PLUGIN);
+        const third = await toldBy(cwd);
+        expect(third.errors).toEqual([]);
+        expect(third.told).toContain(
+            `Plugin registered in another loaded OpenCode config layer (not in ${opencodeConfigPath} or ${variables})`,
+        );
+    });
+
+    // Rejects a changed line for whoever sets no variable, and a second look where it names the person's own directory.
+    it("goes by one directory where the variable is unset or names the person's own", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.json"), REGISTERED_TUI);
+        for (const variable of [undefined, configDir]) {
+            if (variable !== undefined) process.env.OPENCODE_CONFIG_DIR = variable;
+            const { code, told } = await toldBy(cwd);
+            expect(code).toBe(0);
+            expect(told.filter((line) => /registered|OpenCode config:/.test(line))).toEqual([
+                `OpenCode config: ${opencodeConfigPath}`,
+                `Plugin registered in opencode.jsonc (${PLUGIN_ENTRY})`,
+                `TUI sidebar plugin registered in tui.json (${PLUGIN_ENTRY})`,
+            ]);
+        }
+    });
+});

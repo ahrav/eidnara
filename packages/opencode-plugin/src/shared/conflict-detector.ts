@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { detectConfigFile, parseConfigJsonc, readJsoncFile } from "./jsonc-parser";
 import { log } from "./logger";
-import { getOpenCodeConfigPaths } from "./opencode-config-dir";
+import { getOpenCodeConfigPaths, openCodeConfigDirs } from "./opencode-config-dir";
 import { isRecord } from "./record-type-guard";
 import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "./setup-answers";
 
@@ -294,13 +294,14 @@ function hostFlagEnabled(
 }
 
 /**
- * OpenCode config files in host merge order, lowest precedence first: user-level `opencode.json`, user-level `opencode.jsonc`, the `OPENCODE_CONFIG` file, project root, then `.opencode/`.
+ * OpenCode config files in host merge order, lowest precedence first: `opencode.json` and `opencode.jsonc` of the person's own directory, the `OPENCODE_CONFIG` file, project root, `.opencode/`, then the two files of the directory that `OPENCODE_CONFIG_DIR` names.
  * Later entries override earlier ones key by key. The list contains candidate paths; callers decide whether a missing file matters.
  * `OPENCODE_DISABLE_PROJECT_CONFIG` omits the project-root and `.opencode/` layers.
  */
 export function openCodeConfigLayerPaths(directory: string): string[] {
-    const user = getOpenCodeConfigPaths({ binary: "opencode" });
-    const layers = [user.configJson, user.configJsonc];
+    const { own, named } = openCodeConfigDirs();
+    const layers: string[] = [];
+    if (own !== undefined) layers.push(join(own, "opencode.json"), join(own, "opencode.jsonc"));
     const customConfig = process.env.OPENCODE_CONFIG;
     if (customConfig) layers.push(customConfig);
     if (!hostFlagEnabled("OPENCODE_DISABLE_PROJECT_CONFIG")) {
@@ -310,6 +311,9 @@ export function openCodeConfigLayerPaths(directory: string): string[] {
             join(directory, ".opencode", "opencode.json"),
             join(directory, ".opencode", "opencode.jsonc"),
         );
+    }
+    if (named !== undefined) {
+        layers.push(join(named, "opencode.json"), join(named, "opencode.jsonc"));
     }
     return layers;
 }
@@ -455,8 +459,8 @@ export function projectPluginEntries(directory: string): unknown[] {
 }
 
 /**
- * Raw `plugin` entries from every layer the host loads: the user config siblings,
- * `OPENCODE_CONFIG`, the project files, and inline `OPENCODE_CONFIG_CONTENT`. A writer passes the
+ * Raw `plugin` entries from every layer the host loads: the files of
+ * `openCodeConfigLayerPaths` and inline `OPENCODE_CONFIG_CONTENT`. A writer passes the
  * file it is about to write as `excludePath` to see what is already registered elsewhere.
  */
 export function pluginEntriesOutside(directory: string, excludePath?: string): unknown[] {

@@ -3,6 +3,7 @@ import os from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { eidnaraUserConfigBasePath } from "@eidnara/opencode/config/config-paths";
 import { findTierFile } from "@eidnara/opencode/config/fold-authority";
+import { openCodeConfigDirs } from "@eidnara/opencode/shared/opencode-config-dir";
 
 // ============================================================================
 // OpenCode paths
@@ -110,6 +111,31 @@ export function detectConfigPaths(): ConfigPaths {
         tuiConfig,
         tuiConfigFormat,
     };
+}
+
+/**
+ * The `opencode.json(c)` or `tui.json(c)` files that doctor looks into. Where `OPENCODE_CONFIG_DIR` names a directory
+ * beside the person's own, they are those of both, which OpenCode reads all, and a directory without one gives the file
+ * that would be made there. Else it is the one that `paths` detected.
+ */
+export function userConfigFiles(
+    name: "opencode" | "tui",
+    paths: ConfigPaths,
+): Array<{ path: string; present: boolean }> {
+    const { own, named } = paths.configDir === "" ? {} : openCodeConfigDirs();
+    if (own === undefined || named === undefined) {
+        return name === "opencode"
+            ? [{ path: paths.opencodeConfig, present: paths.opencodeConfigFormat !== "none" }]
+            : [{ path: paths.tuiConfig, present: paths.tuiConfigFormat !== "none" }];
+    }
+    return [own, named].flatMap((dir) => {
+        const files = [`${name}.json`, `${name}.jsonc`].map((file) => join(dir, file));
+        const present = files.filter(configEntryPresent);
+        return (present.length > 0 ? present : files.slice(1)).map((path) => ({
+            path,
+            present: present.length > 0,
+        }));
+    });
 }
 
 // ============================================================================

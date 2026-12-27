@@ -29,6 +29,7 @@ import {
     getProjectEidnaraHistorySummarizerDir,
 } from "@eidnara/opencode/shared/data-path";
 import { markdownCodeSpan } from "@eidnara/opencode/shared/markdown-code-span";
+import { openCodeConfigDirs } from "@eidnara/opencode/shared/opencode-config-dir";
 import { resolveOpenCodeDatabaseCandidates } from "@eidnara/opencode/shared/opencode-database-path";
 import {
     describeProseLength,
@@ -48,6 +49,7 @@ import {
     detectConfigPaths,
     getEidnaraHistorySummarizerDir,
     getEidnaraLogPath,
+    userConfigFiles,
 } from "./paths";
 
 export type {
@@ -96,7 +98,7 @@ export interface DiagnosticReport {
     configPathsError?: string;
     /** Project-tier fields were collected for this directory; bundles for another directory must be re-collected. */
     projectDirectory: string;
-    /** Registration in the user-level `opencode.json(c)` under the OpenCode config dir. */
+    /** Registration in a user-level `opencode.json(c)`: the person's own, or that of the directory `OPENCODE_CONFIG_DIR` names. */
     opencodeConfigHasPlugin: boolean;
     /** A malformed or unreadable `opencode.json(c)` reports `false` for `opencodeConfigHasPlugin`; the error explains why. */
     opencodeConfigParseError?: string;
@@ -271,14 +273,11 @@ export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
     return registeredPlugins(cwd).length > 0;
 }
 
-function readUserOpenCodeConfigs(configDir: string): {
+function readConfigs(paths: string[]): {
     values: Array<Record<string, unknown> | null>;
     error?: string;
 } {
-    if (!configDir) return { values: [] };
-    const parsed = ["opencode.json", "opencode.jsonc"].map((name) =>
-        readConfig(join(configDir, name)),
-    );
+    const parsed = paths.map(readConfig);
     const errors = parsed.flatMap((entry) => (entry.error ? [entry.error] : []));
     return {
         values: parsed.map((entry) => entry.value),
@@ -524,10 +523,14 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const pluginVersion = getSelfVersion();
     const userLevel = resolveUserLevelPaths();
     const configPaths = userLevel.configPaths;
-    // The host merges `opencode.json` and `opencode.jsonc` from the user config directory, so a
-    // registration in either counts; parse errors from both are reported.
-    const opencodeConfig = readUserOpenCodeConfigs(configPaths.configDir);
-    const tuiConfig = configPaths.tuiConfig ? readConfig(configPaths.tuiConfig) : { value: null };
+    // The host merges `opencode.json` and `opencode.jsonc` from each user config directory, so a
+    // registration in any counts; parse errors from all are reported.
+    const { own, named } = userLevel.error === undefined ? openCodeConfigDirs() : {};
+    const userDirs = own && named ? [own, named] : [configPaths.configDir].filter(Boolean);
+    const opencodeConfig = readConfigs(
+        userDirs.flatMap((dir) => [join(dir, "opencode.json"), join(dir, "opencode.jsonc")]),
+    );
+    const tuiConfig = readConfigs(userConfigFiles("tui", configPaths).map((file) => file.path));
     const eidnaraConfig = readUserEidnaraConfigTier();
     const root = sessionConfigRoot(cwd);
     const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");
@@ -612,7 +615,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
         ),
         pluginRegisteredInLoadedLayers: pluginRegisteredInLoadedLayers(cwd),
         ...(opencodeConfig.error ? { opencodeConfigParseError: opencodeConfig.error } : {}),
-        tuiConfigHasPlugin: configHasPluginEntry(tuiConfig.value, cwd),
+        tuiConfigHasPlugin: tuiConfig.values.some((value) => configHasPluginEntry(value, cwd)),
         ...(tuiConfig.error ? { tuiConfigParseError: tuiConfig.error } : {}),
         projectOpencodeConfig: readProjectOpenCodeConfigs(cwd),
         eidnaraConfig,

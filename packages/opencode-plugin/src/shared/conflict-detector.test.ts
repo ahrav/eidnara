@@ -51,9 +51,7 @@ describe("detectConflicts", () => {
         mkdirSync(homeDir, { recursive: true });
 
         // The test isolates config-path resolution from inherited environment variables.
-        // `OPENCODE_CONFIG_DIR` overrides `XDG_CONFIG_HOME`.
-        // Clearing `XDG_CONFIG_HOME` prevents inherited config paths from affecting the test.
-        // test-leaked state.
+        // `XDG_CONFIG_HOME` gives the person's own directory, and `OPENCODE_CONFIG_DIR` would add a second one.
         originalEnv = {
             OPENCODE_CONFIG_DIR: process.env.OPENCODE_CONFIG_DIR,
             XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
@@ -64,9 +62,9 @@ describe("detectConflicts", () => {
             OPENCODE_CONFIG_CONTENT: process.env.OPENCODE_CONFIG_CONTENT,
             HOME: process.env.HOME,
         };
-        process.env.OPENCODE_CONFIG_DIR = userConfigDir;
+        delete process.env.OPENCODE_CONFIG_DIR;
         process.env.HOME = homeDir;
-        delete process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "user-config");
         // Setting `OPENCODE_DISABLE_AUTOCOMPACT=1` isolates plugin detection from compaction detection.
         process.env.OPENCODE_DISABLE_AUTOCOMPACT = "1";
         // An inherited `OPENCODE_DISABLE_PRUNE` would hide every prune conflict under test.

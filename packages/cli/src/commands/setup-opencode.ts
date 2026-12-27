@@ -127,7 +127,7 @@ export function addPluginToOpenCodeConfig(
     const registeredElsewhere = effectiveElsewhere.some((plugin) => isDevPathPluginEntry(plugin));
     if (registeredElsewhere) {
         log.info(
-            "Eidnara is already registered by a project OpenCode config; not adding it globally.",
+            `Eidnara is already registered in another OpenCode config file; not adding it to ${configPath}.`,
         );
     }
     if (!existsAtCommit) {

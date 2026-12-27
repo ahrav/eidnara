@@ -73,9 +73,9 @@ describe("fixConflicts", () => {
             OPENCODE_DISABLE_PROJECT_CONFIG: process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
             HOME: process.env.HOME,
         };
-        process.env.OPENCODE_CONFIG_DIR = userConfigDir;
+        delete process.env.OPENCODE_CONFIG_DIR;
         process.env.HOME = homeDir;
-        delete process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "user-config");
         delete process.env.OPENCODE_CONFIG;
         delete process.env.OPENCODE_CONFIG_CONTENT;
         delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;

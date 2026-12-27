@@ -181,6 +181,33 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
+    // Rejects a setup that edits the person's own directory, and one that registers the plugin a second time.
+    it("writes to the directory that OPENCODE_CONFIG_DIR names, and leaves the person's own as it is", async () => {
+        const named = join(root, "named");
+        process.env.OPENCODE_CONFIG_DIR = named;
+        const entry = pathToFileURL(
+            realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
+        ).href;
+        const variables = join(named, "opencode.jsonc");
+        for (const [own, plugin] of [
+            ['{ "theme": "mine" }', [entry]],
+            [JSON.stringify({ plugin: [entry] }), undefined],
+        ] as const) {
+            writeFileSync(opencodeConfig, own);
+            rmSync(named, { recursive: true, force: true });
+            const prompts = new EnterPrompts();
+            expect(await runSetup(false, { io: prompts })).toBe(0);
+
+            expect(readFileSync(opencodeConfig, "utf-8")).toBe(own);
+            expect(existsSync(join(root, ".config", "opencode", "tui.jsonc"))).toBe(false);
+            expect(readJson(variables)).toEqual({
+                ...(plugin === undefined ? {} : { plugin }),
+                compaction: { auto: true },
+            } as never);
+            expect(readJson(join(named, "tui.jsonc")).plugin).toEqual([entry]);
+        }
+    });
+
     it("a fresh setup without a summarizer turns OpenCode's compaction on and says why", async () => {
         const prompts = new ScriptedPrompts([false, false], ["remove"]);
         expect(await runSetup(false, { io: prompts })).toBe(0);

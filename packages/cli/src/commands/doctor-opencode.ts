@@ -58,7 +58,7 @@ import {
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
 import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
-import { getEidnaraLogPath } from "../lib/paths";
+import { getEidnaraLogPath, userConfigFiles } from "../lib/paths";
 import {
     confirm,
     intro,
@@ -393,12 +393,13 @@ export async function runDoctor(
     };
 
     // The doctor only reports plugin entries; `setup` owns every write to these files.
+    // `undefined` says that the file holds no entry, which `reportPluginEntries` tells of all files at once.
     const reportPluginEntry = (
         configPath: string,
         configName: string,
         what: string,
         registeredInAnotherLayer = false,
-    ): boolean => {
+    ): boolean | undefined => {
         let config: Record<string, unknown>;
         try {
             config = parse(readRegularFileSync(configPath)) as Record<string, unknown>;
@@ -418,17 +419,7 @@ export async function runDoctor(
             matchesPluginEntry(candidate, PLUGIN_NAME),
         );
         const localEntry = rawPlugins.find((candidate) => isDevPathPluginEntry(candidate));
-        if (packageNameEntry === undefined && localEntry === undefined) {
-            if (registeredInAnotherLayer) {
-                pass(
-                    `${what} registered in another loaded OpenCode config layer (not in ${configName})`,
-                );
-                return true;
-            }
-            fail(`${what} ${PLUGIN_NAME} is not registered in ${configName}`);
-            log.info(`  Run 'setup' to register the ${what}`);
-            return false;
-        }
+        if (packageNameEntry === undefined && localEntry === undefined) return undefined;
         if (packageNameEntry !== undefined) {
             fail(
                 localEntry === undefined
@@ -440,6 +431,29 @@ export async function runDoctor(
         }
         pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;
+    };
+    const reportPluginEntries = (
+        files: ReturnType<typeof userConfigFiles>,
+        what: string,
+        registeredInAnotherLayer = false,
+    ): boolean => {
+        // Files of two directories can have one name, so each is named by its path.
+        const nameOf = files.length === 1 ? basename : shownFilePath;
+        const found = files.map(({ path, present }) =>
+            present
+                ? reportPluginEntry(path, nameOf(path), what, registeredInAnotherLayer)
+                : undefined,
+        );
+        const without = files.filter((_, index) => found[index] === undefined);
+        if (found.includes(true) || without.length === 0) return found.includes(true);
+        const names = without.map((file) => nameOf(file.path)).join(" or ");
+        if (registeredInAnotherLayer && !found.includes(false)) {
+            pass(`${what} registered in another loaded OpenCode config layer (not in ${names})`);
+            return true;
+        }
+        fail(`${what} ${PLUGIN_NAME} is not registered in ${names}`);
+        log.info(`  Run 'setup' to register the ${what}`);
+        return false;
     };
 
     // OpenCode Desktop, an unreadable version, a release below the plugin minimum, and a
@@ -508,15 +522,18 @@ export async function runDoctor(
     const userLevel = resolveUserLevelPaths();
     const paths = userLevel.configPaths;
     const userPathsAvailable = userLevel.error === undefined;
+    const opencodeFiles = userConfigFiles("opencode", paths);
+    const tuiFiles = userConfigFiles("tui", paths);
+    const pathsOf = (files: typeof tuiFiles) => files.map((file) => file.path).join(" or ");
 
     if (!userPathsAvailable) {
         fail(
             `User-level configuration paths are unavailable (${userLevel.error}); checking project-level configuration only`,
         );
-    } else if (paths.opencodeConfigFormat === "none") {
-        fail(`No opencode.json found at ${paths.opencodeConfig}`);
+    } else if (!opencodeFiles.some((file) => file.present)) {
+        fail(`No opencode.json found at ${pathsOf(opencodeFiles)}`);
     } else {
-        pass(`OpenCode config: ${paths.opencodeConfig}`);
+        for (const file of opencodeFiles) if (file.present) pass(`OpenCode config: ${file.path}`);
     }
 
     // Both loader tiers are checked; a project-only config is a supported layout.
@@ -598,12 +615,9 @@ export async function runDoctor(
     // lacks the entry.
     const registeredInLoadedLayers = pluginRegisteredInLoadedLayers(cwd);
     let serverPluginRegistered = false;
-    if (paths.opencodeConfigFormat !== "none") {
-        const configName =
-            paths.opencodeConfigFormat === "jsonc" ? "opencode.jsonc" : "opencode.json";
-        serverPluginRegistered = reportPluginEntry(
-            paths.opencodeConfig,
-            configName,
+    if (opencodeFiles.some((file) => file.present)) {
+        serverPluginRegistered = reportPluginEntries(
+            opencodeFiles,
             "Plugin",
             registeredInLoadedLayers,
         );
@@ -732,14 +746,13 @@ export async function runDoctor(
     const waiting = waitingExtractionWarning(loaded, inOpenCode);
     if (waiting !== undefined) warn(waiting);
 
-    if (userPathsAvailable && paths.tuiConfigFormat === "none") {
+    if (userPathsAvailable && !tuiFiles.some((file) => file.present)) {
         fail(
-            `TUI sidebar plugin ${PLUGIN_NAME} is not registered (no tui.json at ${paths.tuiConfig})`,
+            `TUI sidebar plugin ${PLUGIN_NAME} is not registered (no tui.json at ${pathsOf(tuiFiles)})`,
         );
         log.info("  Run 'setup' to register the TUI sidebar plugin");
     } else if (userPathsAvailable) {
-        const tuiConfigName = paths.tuiConfigFormat === "jsonc" ? "tui.jsonc" : "tui.json";
-        reportPluginEntry(paths.tuiConfig, tuiConfigName, "TUI sidebar plugin");
+        reportPluginEntries(tuiFiles, "TUI sidebar plugin");
     }
 
     const logPath = getEidnaraLogPath("opencode");
