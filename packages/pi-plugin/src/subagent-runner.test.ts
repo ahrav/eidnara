@@ -115,12 +115,10 @@ function runnerWith(
     childOrChildren: MockChild | MockChild[],
     {
         piBinary = "pi-test",
-        platform,
         extraArgs,
         subagentExtensions,
     }: {
         piBinary?: string;
-        platform?: NodeJS.Platform;
         extraArgs?: readonly string[];
         subagentExtensions?: readonly string[];
     } = {},
@@ -134,7 +132,6 @@ function runnerWith(
     });
     const runner = new PiSubagentRunner({
         piBinary,
-        platform,
         extraArgs,
         subagentExtensions,
         spawnImpl: spawnImpl as never,
@@ -197,11 +194,11 @@ describe("subagent-runner pure helpers", () => {
         });
     });
 
-    it("builds argv with system prompt, primary model, and prompt last", () => {
+    it("builds argv with system prompt and primary model, and without the user's message", () => {
         // Exact argv for the stock Pi host: extension discovery stays enabled (no
         // `--no-extensions`), the source tree has no `dist/subagent-entry.js` so no
         // `--extension`/`-x` appears, context_researcher gets its read-only `--tools` allow-list,
-        // `--no-context-files` precedes `--tools`, and the prompt is last without a `--` sentinel.
+        // and `--no-context-files` precedes `--tools`.
         expect(
             buildArgsForTest({
                 ...baseOptions,
@@ -228,7 +225,6 @@ describe("subagent-runner pure helpers", () => {
             "--model",
             "anthropic/claude-sonnet",
             // `baseOptions` leaves `thinkingLevel` unset, so Pi resolves thinking for Anthropic.
-            "summarize this session",
         ]);
     });
 
@@ -301,7 +297,7 @@ describe("subagent-runner pure helpers", () => {
         // Pi reads a ref as an id of any provider that lists it whole, unless `--provider` names the one.
         const chosen = (model: string | undefined) => {
             const args = buildArgsForTest({ ...baseOptions, model });
-            return args.slice(args.indexOf("--system-prompt") + 2, -1);
+            return args.slice(args.indexOf("--system-prompt") + 2);
         };
         for (const [model, provider, ref] of [
             ["openai/gpt-5.5", "openai-codex", "openai-codex/gpt-5.5"],
@@ -530,7 +526,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
                     EIDNARA_PI_SUBAGENT: "1",
                     PATH: process.env.PATH,
                 }),
-                stdio: ["ignore", "pipe", "pipe"],
+                stdio: ["pipe", "pipe", "pipe"],
             }),
         );
         expect(result).toEqual({
@@ -810,74 +806,47 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         expect(existsSync(systemPromptPath)).toBe(false);
     });
 
-    it("pipes small win32 user messages through stdin instead of argv", async () => {
-        const child = createMockChild();
-        const { runner, spawnImpl } = runnerWith(child, { platform: "win32" });
-        const userMessage = "small win32 prompt";
+    it("gives the user's message to the child by stdin and in no argument", async () => {
+        // Pi takes an argument that begins with `@` for a file and one with `-` for an option.
+        for (const userMessage of [
+            "Miller is insolvent",
+            "@src/a.ts why is it empty",
+            "- fix it",
+        ]) {
+            const child = createMockChild();
+            const { runner, spawnImpl } = runnerWith(child);
+            const resultPromise = runner.run({
+                ...baseOptions,
+                model: "anthropic/claude-sonnet",
+                userMessage,
+            });
+            child.writeStdoutLine(
+                agentEnd([
+                    {
+                        role: "assistant",
+                        content: [{ type: "text", text: "done" }],
+                        stopReason: "stop",
+                    },
+                ]),
+            );
+            child.emitClose(0);
+            await resultPromise;
 
-        const resultPromise = runner.run({
-            ...baseOptions,
-            model: "anthropic/claude-sonnet",
-            userMessage,
-        });
-        await child.waitForStdinEnd();
-
-        const spawnArgs = spawnImpl.mock.calls[0]?.[1] as string[] | undefined;
-        const spawnOptions = spawnImpl.mock.calls[0]?.[2] as
-            | { stdio?: [string, string, string] }
-            | undefined;
-        expect(spawnArgs).not.toContain(userMessage);
-        expect(child.stdinText).toBe(userMessage);
-        expect(spawnOptions?.stdio).toEqual(["pipe", "pipe", "pipe"]);
-
-        child.writeStdoutLine(
-            agentEnd([
-                {
-                    role: "assistant",
-                    content: [{ type: "text", text: "done" }],
-                    stopReason: "stop",
-                },
-            ]),
-        );
-        child.emitClose(0);
-        await resultPromise;
+            const [command, args, options] = spawnImpl.mock.calls[0] as unknown as [
+                string,
+                string[],
+                { stdio?: string[] },
+            ];
+            expect([command, ...args].join("\n")).not.toContain(userMessage);
+            expect(args.at(-1)).toBe("anthropic/claude-sonnet");
+            expect(options.stdio).toEqual(["pipe", "pipe", "pipe"]);
+            expect(child.stdinText).toBe(userMessage);
+        }
     });
 
-    it("keeps small linux user messages positional", async () => {
+    it("keeps argv well under the CreateProcess limit of Windows with a large system prompt", async () => {
         const child = createMockChild();
-        const { runner, spawnImpl } = runnerWith(child, { platform: "linux" });
-        const userMessage = "small linux prompt";
-
-        const resultPromise = runner.run({
-            ...baseOptions,
-            model: "anthropic/claude-sonnet",
-            userMessage,
-        });
-
-        const spawnArgs = spawnImpl.mock.calls[0]?.[1] as string[] | undefined;
-        const spawnOptions = spawnImpl.mock.calls[0]?.[2] as
-            | { stdio?: [string, string, string] }
-            | undefined;
-        expect(spawnArgs?.at(-1)).toBe(userMessage);
-        expect(child.stdinText).toBe("");
-        expect(spawnOptions?.stdio).toEqual(["ignore", "pipe", "pipe"]);
-
-        child.writeStdoutLine(
-            agentEnd([
-                {
-                    role: "assistant",
-                    content: [{ type: "text", text: "done" }],
-                    stopReason: "stop",
-                },
-            ]),
-        );
-        child.emitClose(0);
-        await resultPromise;
-    });
-
-    it("keeps win32 argv well under the CreateProcess limit with a large system prompt", async () => {
-        const child = createMockChild();
-        const { runner, spawnImpl } = runnerWith(child, { platform: "win32" });
+        const { runner, spawnImpl } = runnerWith(child);
         const systemPrompt = "h".repeat(60 * 1024);
 
         const resultPromise = runner.run({
@@ -2110,7 +2079,6 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             "anthropic",
             "--model",
             "anthropic/primary",
-            "summarize this session",
         ]);
         const spawnOptions = spawnImpl.mock.calls[0]?.[2] as
             | { env?: NodeJS.ProcessEnv }
@@ -2553,9 +2521,12 @@ describe("the researcher's child in a real Pi", () => {
         const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
         process.env.PI_CODING_AGENT_DIR = agentDir;
         try {
+            // As an argument Pi would look for a file of that name.
+            const userMessage = "@notes.md what stands there?";
             // Pi's CLI is a Node program, as its `engines` says.
             const result = await new PiSubagentRunner({ piBinary: "node", extraArgs: [cli] }).run({
                 ...baseOptions,
+                userMessage,
                 model: "probe/model",
                 cwd: root,
                 timeoutMs: 30_000,
@@ -2563,6 +2534,7 @@ describe("the researcher's child in a real Pi", () => {
             expect(result).toMatchObject({ ok: false, reason: "model_failed" });
             const payload = readFileSync(sent, "utf8");
             expect(payload).toContain(baseOptions.systemPrompt);
+            expect(payload).toContain(userMessage);
             expect(existsSync(started)).toBe(false);
             expect(payload).not.toContain("next steps");
         } finally {
