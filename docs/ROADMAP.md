@@ -38,8 +38,9 @@ these hold on `main`:
   in the home directory or a refused Kernel store runs without memory (#1545).
 - 2026-12-24: the user can list the stored memories in both harnesses, and in OpenCode the answer to a memory command
   writes no row in the session (#1561, D41).
-- 2026-12-24: nothing of a deleted session is stored (#1562), and nothing of an OpenCode session before OpenCode has
-  named it (#1570). OpenCode's memory extraction runs without sharing and without the user's MCP servers (#1566).
+- 2026-12-24: Eidnara removes a deleted OpenCode session's Memory Store rows, but not a deleted Pi session's rows
+  (#1562), and it does not capture an OpenCode session before OpenCode has named it (#1570).
+  OpenCode's memory extraction runs without sharing and without the user's MCP servers (#1566).
 - 2026-12-24: a session that Eidnara does not fold keeps its first block when project memory grows, and a correction
   rebuilds that block (#1565). A long session keeps its memory block, since Eidnara's own addition is judged by
   itself (#1571).

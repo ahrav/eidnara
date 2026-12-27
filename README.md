@@ -155,7 +155,9 @@ sessions, and a long session keeps working inside its context window.
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. No command erases one
   saved statement or the memory of one project: a mark can take a memory out of the block and of search and leaves its
-  text in the store, and deleting a session keeps the statements saved from it. All of it at once can be deleted, as
+  text in the store. Deleting an OpenCode session removes its session rows from Eidnara's Memory Store but leaves saved
+  project statements. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including
+  memory it was shown, stay in that store until the store is removed. All of it at once can be deleted, as
   [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
   backup of yours are outside the store. An earlier version kept a second, redacted copy of what was said beside each
