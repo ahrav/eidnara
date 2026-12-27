@@ -1576,11 +1576,11 @@ impl CaptureWork {
         // One extraction reads one message of the user at most, with the messages that stand before the next one. So
         // the statement before it is a stored memory by the time the next one is read, which that one's `replaces`
         // can name: a batch gives the later of two statements no field to name the earlier one by.
-        let users = unprepared
+        let mut users = unprepared
             .iter()
             .enumerate()
             .filter(|(_, job)| super::is_user_source(job));
-        if let Some((second, _)) = users.skip(1).next() {
+        if let Some((second, _)) = users.nth(1) {
             unprepared.truncate(second);
         }
         // A member of the chain that no request can name gives way to the

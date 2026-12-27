@@ -2391,7 +2391,7 @@ mod tests {
         // The four bytes of the crab stand at 2 of each seven, and both bounds inside them.
         let text = "ab🦀\n".repeat(30_000);
         let fragment = 77_000..91_001;
-        let BesideFragment { lead, tail } = BesideFragment::of(&text, fragment.clone());
+        let BesideFragment { lead, tail, .. } = BesideFragment::of(&text, fragment.clone());
         for side in [lead, tail] {
             let short = FRAGMENT_CONTEXT_BYTES - side.len();
             assert!((1..=3).contains(&short), "{short}");
