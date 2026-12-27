@@ -81,6 +81,21 @@ describe("readEidnaraModes", () => {
         }
     });
 
+    // Rejects a load of the user's file alone that leaves the rule to the load of both files.
+    it("reads memory as off for a user's switch that is no boolean and for a file that gives no object", () => {
+        for (const [body, memoryEnabled] of [
+            [`{"memory":{"enabled":"false"}}`, false],
+            [`{"memory":false}`, false],
+            ["[]", false],
+            [`{${model}`, false],
+            [`{"memory":{"enabled":true}}`, true],
+            ["{}", true],
+        ] as const) {
+            const modes = readEidnaraModes(write("switch.jsonc", body));
+            expect([body, modes.memoryEnabled]).toEqual([body, memoryEnabled]);
+        }
+    });
+
     it("keeps a rejected tier's memory opt-out", () => {
         const modes = readEidnaraModes(
             write(
@@ -226,10 +241,17 @@ describe("projectModeOverrides", () => {
         expect(projectModeOverrides(project, shared)).toEqual(none);
     });
 
-    it("stays silent for a non-boolean project memory.enabled, which the loaders never apply as false", () => {
-        for (const value of [`"no"`, "0", "null"]) {
-            const project = write("n.jsonc", `{"memory":{"enabled":${value}}}`);
-            expect([value, projectModeOverrides(project, shared)]).toEqual([value, none]);
+    // Rejects a look for the literal `false` alone, which every loader no longer takes.
+    it("reports a project memory.enabled that is no boolean, and a memory that is no object, as the opt-out that the loaders take it for", () => {
+        for (const memory of [
+            `{"enabled":false}`,
+            `{"enabled":"false"}`,
+            `{"enabled":0}`,
+            `{"enabled":null}`,
+            "false",
+        ]) {
+            const project = write("n.jsonc", `{"memory":${memory}}`);
+            expect([memory, projectModeOverrides(project, shared)]).toEqual([memory, optOut]);
         }
     });
 

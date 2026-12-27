@@ -11,6 +11,7 @@ import {
     isMissingTier,
     readTierFile,
     rejectedAuthorityKeys,
+    screenProjectTier,
     screenUserTier,
     withdrawUnresolvedFoldAuthority,
 } from "@eidnara/opencode/config/fold-authority";
@@ -21,6 +22,7 @@ import {
     keepMemorySwitchOptOuts,
     loadBeside,
     type MemoryOptOutTier,
+    memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
@@ -101,10 +103,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         // a directory, so either becomes this file's load warning instead of a hang.
         read = readTierFile(path, scope);
         const { rawText, rejections: refusals } = read;
-        const screen =
-            scope === "user"
-                ? screenUserTier(rawText)
-                : { text: rawText, rejections: [], warnings: [] };
+        const screen = scope === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
         const substituted = substituteConfigVariables({
             text: screen.text,
             configPath: path,
@@ -478,6 +477,9 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (a.scope === b.scope) return 0;
         return a.scope === "user" ? -1 : 1;
     });
+    const optOutTiers = mergeFiles.map((file) =>
+        memoryOptOutTier(file.scope, file, file.loadOutcome),
+    );
     const userLoaded = mergeFiles.find((f) => f.scope === "user");
     const userRaw = userLoaded?.config;
     if (userLoaded) {
@@ -491,7 +493,6 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const trustedBase = parsePiConfig(userRaw ?? {}, { source: userLoaded });
     const trustedBaseConfig = trustedBase.config;
     let merged: ParsePiConfigOptions["merged"];
-    let projectRaw: Record<string, unknown> = {};
 
     for (const loaded of mergeFiles) {
         const prefix = loaded.scope === "user" ? "[user config]" : "[project config]";
@@ -503,7 +504,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
 
         if (loaded.scope === "project") {
             assertKnownConfigKeys(loaded.config, loaded);
-            projectRaw = { ...loaded.config };
+            const projectRaw = { ...loaded.config };
             for (const warning of stripUnsafeProjectConfigFields(projectRaw)) {
                 warnings.push(`${prefix} ${warning}`);
             }
@@ -547,17 +548,14 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
     }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
-    for (const warning of keepMemorySwitchOptOuts(parsed.config, [
-        { tier: "user", raw: userRaw ?? {} },
-        { tier: "project", raw: projectRaw },
-    ])) {
-        warnings.push(`[merged config] ${warning}`);
-    }
     const admission = admissionOf(loadedFiles);
     // First, since the start toast and the doctors show a few warnings alone.
     warnings.unshift(
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(
             (warning) => `[config] ${warning}`,
+        ),
+        ...keepMemorySwitchOptOuts(parsed.config, optOutTiers).map(
+            (warning) => `[merged config] ${warning}`,
         ),
     );
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);

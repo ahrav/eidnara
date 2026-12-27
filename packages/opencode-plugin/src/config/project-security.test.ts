@@ -1159,14 +1159,55 @@ describe("keepMemorySwitchOptOuts", () => {
         const untouched = config(true, false, true);
         expect(
             keepMemorySwitchOptOuts(untouched, [
-                {
-                    tier: "user",
-                    raw: { enabled: "false", memory: { enabled: "false", auto_promote: true } },
-                },
-                { tier: "project", raw: { enabled: false, memory: false } },
+                { tier: "user", raw: { enabled: "false", memory: { auto_promote: true } } },
+                { tier: "project", raw: { enabled: false } },
                 { tier: "project", raw: { memory: { auto_capture: true } } },
             ]),
         ).toEqual([]);
         expect(untouched).toEqual(config(true, false, true));
+    });
+
+    // Rejects a guard that restores a literal `false` alone.
+    it("takes a switch of a wrong form as its tier's no, and names the key and the file where it is given the file", () => {
+        const wrong = config(true, true, true);
+        expect(
+            keepMemorySwitchOptOuts(wrong, [
+                { tier: "user", path: "/u", raw: { memory: { enabled: "false" } } },
+                { tier: "project", raw: { memory: { auto_promote: null } } },
+            ]),
+        ).toEqual([
+            "/u: memory.enabled is no boolean, so the user config counts as setting it to false.",
+        ]);
+        expect(wrong).toEqual(config(false, false, true));
+    });
+
+    // Rejects a guard that lets any no win there, and one that writes into the schema's own defaults.
+    it("goes by the last tier that says anything of the search hint, since a project may turn it on again", () => {
+        const search = (value: unknown) => ({ memory: { auto_search: value } });
+        for (const [user, project, merged, expected] of [
+            [{ enabled: false }, { enabled: true }, true, true],
+            [{ enabled: "false" }, { enabled: true }, true, true],
+            [{ enabled: true }, { enabled: "true" }, true, false],
+            [{ enabled: true }, false, true, false],
+            [{ enabled: false }, { score_threshold: 0.7 }, true, false],
+            [{ enabled: true }, { enabled: false }, false, false],
+        ] as const) {
+            const { auto_search, ...memory } = EidnaraConfigSchema.parse({}).memory;
+            const loaded = {
+                enabled: true,
+                memory: { ...memory, auto_search: { ...auto_search, enabled: merged } },
+            };
+            keepMemorySwitchOptOuts(loaded, [
+                { tier: "user", raw: search(user) },
+                { tier: "project", raw: search(project) },
+            ]);
+            expect([user, project, loaded.memory.auto_search.enabled]).toEqual([
+                user,
+                project,
+                expected,
+            ]);
+        }
+        // The defaults that the schema hands out stay as they were.
+        expect(EidnaraConfigSchema.parse({}).memory.auto_search.enabled).toBe(true);
     });
 });

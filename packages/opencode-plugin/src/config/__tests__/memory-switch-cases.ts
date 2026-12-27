@@ -34,6 +34,8 @@ interface State {
 interface Reading {
     memory: "on" | "off";
     auto_promote: "on" | "off";
+    auto_search: "on" | "off";
+    auto_capture: "on" | "off";
     admission: "admitted" | "unresolved";
     user_keys: boolean;
     project_keys: boolean;
@@ -114,86 +116,87 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         ],
     },
     {
-        why: "A switch that is no boolean, or a `memory` that is no object. The daemon reads it as off; a plugin drops the value and takes the project's true or the default.",
-        reads: { memory: "on" },
+        why: "The private marker of the daemon's JSON crate as a key. The daemon refuses the file as one that it cannot read, so memory is off; a plugin refuses it for the unknown key (D22).",
+        reads: "refused",
         rows: [
-            "user: memory.enabled the string false",
-            "user: memory.enabled null",
-            "user: memory that is no object",
-            "project: memory.enabled the string false",
-            "project: memory.enabled null",
-            "project: memory that is no object",
-            "user the string false, project true",
+            "user: the JSON crate's marker as the first key at the top",
+            "user: the JSON crate's marker as the first key of memory",
+            "project: the JSON crate's marker as the first key at the top",
+            "project: the JSON crate's marker as the first key of memory",
         ],
-    },
-    {
-        why: "A file that gives no object. The daemon turns both switches off (D38); a plugin takes the defaults.",
-        reads: { memory: "on", auto_promote: "on" },
-        rows: [
-            "user: an empty file",
-            "user: a false cut short",
-            "user: an array at the top",
-            "user: a false nobody may read",
-            "user: a link to nothing",
-            "user: a link to itself",
-            "user: a directory in the file's place",
-            "user: an empty eidnara.jsonc beside a false eidnara.json",
-            "project: an empty file",
-            "project: a false cut short",
-            "project: an array at the top",
-            "project: a false nobody may read",
-            "project: a link to nothing",
-            "project: a link to itself",
-            "project: a directory in the file's place",
-            "project: an empty eidnara.jsonc beside a false eidnara.json",
-        ],
-    },
-    {
-        why: "A file that gives no object beside the other tier's false, which keeps memory off for every reader. The daemon turns auto_promote off too (D38); a plugin takes its default.",
-        reads: { auto_promote: "on" },
-        rows: ["user false, project empty", "user empty, project false"],
     },
     {
         why: "A user's file with a byte that is no UTF-8. The daemon uses nothing of it (D38); a plugin decodes it with a replacement character and keeps its settings.",
-        reads: { auto_promote: "on", user_keys: true },
+        reads: { auto_promote: "on", auto_search: "on", auto_capture: "on", user_keys: true },
         rows: ["user: a false beside a byte that is no UTF-8"],
     },
     {
         why: "A project's file with such a byte, or a link in its place. The daemon uses nothing of either (D38); a plugin reads both.",
-        reads: { auto_promote: "on", project_keys: true },
+        reads: { auto_promote: "on", auto_search: "on", auto_capture: "on", project_keys: true },
         rows: ["project: a false beside a byte that is no UTF-8", "project: a link to a false"],
     },
     {
         why: "A project's link to a file that turns nothing off. The daemon refuses the link, so memory is off (D38); a plugin reads the file.",
-        reads: { memory: "on", auto_promote: "on", project_keys: true },
+        reads: {
+            memory: "on",
+            auto_promote: "on",
+            auto_search: "on",
+            auto_capture: "on",
+            project_keys: true,
+        },
         rows: ["project: a link to an object that names no switch"],
     },
     {
-        why: "A user's false, and then no file or none that gives an object. In the daemon the document it holds stands in for the file; a plugin that loads then holds none and takes the defaults. Where the file is gone, a route's open waits, loads once more and takes a file that is still gone for removed; the table holds no such third load.",
+        why: "A user's false, and then no file. In the daemon the document it holds stands in for the file; a plugin that loads then holds none and takes the defaults. A route's open waits, loads once more and takes a file that is still gone for removed; the table holds no such third load.",
         reads: { memory: "on", user_keys: false },
+        rows: ["user: a false, then no file, second load"],
+    },
+    {
+        why: "The same in a project.",
+        reads: { memory: "on", project_keys: false },
+        rows: ["project: a false, then no file, second load"],
+    },
+    {
+        why: "A user's false, and then a file that gives no object. In the daemon the document it holds stands in for the file, with its other switches and its keys; a plugin that loads then holds none, so each switch is off.",
+        reads: { auto_promote: "off", auto_search: "off", auto_capture: "off", user_keys: false },
         rows: [
-            "user: a false, then no file, second load",
             "user: a false, then an empty file, second load",
             "user: a false, then the false cut short, second load",
         ],
     },
     {
         why: "The same in a project.",
-        reads: { memory: "on", project_keys: false },
+        reads: {
+            auto_promote: "off",
+            auto_search: "off",
+            auto_capture: "off",
+            project_keys: false,
+        },
         rows: [
-            "project: a false, then no file, second load",
             "project: a false, then an empty file, second load",
             "project: a false, then the false cut short, second load",
         ],
     },
     {
-        why: "A user's document that names no switch, and then a file that gives no object. In the daemon the held document stands in, with its keys; a plugin that loads then takes the defaults.",
-        reads: { user_keys: false },
+        why: "A user's document that names no switch, and then a file that gives no object. In the daemon the held document stands in, with its keys, and leaves memory on; a plugin that loads then holds none, so each switch is off.",
+        reads: {
+            memory: "off",
+            auto_promote: "off",
+            auto_search: "off",
+            auto_capture: "off",
+            user_keys: false,
+        },
         rows: ["user: an object that names no switch, then an empty file, second load"],
     },
     {
         why: "The same in a project.",
-        reads: { project_keys: false },
+        reads: {
+            memory: "off",
+            auto_promote: "off",
+            auto_search: "off",
+            auto_capture: "off",
+            project_keys: false,
+        },
         rows: ["project: an object that names no switch, then an empty file, second load"],
     },
     {
@@ -235,6 +238,8 @@ function readingOf(load: () => Loaded): Reading | string {
         return {
             memory: config.enabled && config.memory.enabled ? "on" : "off",
             auto_promote: config.memory.auto_promote ? "on" : "off",
+            auto_search: config.memory.auto_search.enabled ? "on" : "off",
+            auto_capture: config.memory.auto_capture ? "on" : "off",
             admission: admission.status,
             user_keys: config.smart_drops === true,
             project_keys: config.temporal_awareness === false,

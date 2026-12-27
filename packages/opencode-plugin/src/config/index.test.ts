@@ -332,7 +332,7 @@ describe("loadPluginConfig — secret redaction", () => {
         expect(result.configWarnings?.join("\n")).toContain("injection_budget_tokens");
     });
 
-    it("hands the host no command value that the schema refused", () => {
+    it("hands the host no command value of the user's that the schema refused", () => {
         const pruned = loadWithUserConfig(
             '{"command": {"x": {"template": "t", "subtask": "yes"}, "y": {"template": "u"}}}',
         );
@@ -341,8 +341,22 @@ describe("loadPluginConfig — secret redaction", () => {
         // The template is required, so the recovery fails and the load takes the defaults.
         const refused = '{"command": {"x": {"template": 5}}}';
         expect(loadWithUserConfig(refused).command).toBeUndefined();
-        const ofAProject = loadDetailedWithTierFiles({}, { "eidnara.jsonc": refused });
-        expect(ofAProject.config.command).toBeUndefined();
+    });
+
+    // Rejects a loader that adds a project's entry or lets it replace the user's.
+    it("hands the host no command of a project's file, of a right form or a wrong one, and keeps the user's", () => {
+        const own = { mine: { template: "u" } };
+        for (const entry of [{ template: "t" }, { template: 5 }, { description: "no template" }]) {
+            const { config } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ command: own }) },
+                { "eidnara.jsonc": JSON.stringify({ command: { x: entry, mine: entry } }) },
+            );
+            expect({ entry, command: config.command, warnings: config.configWarnings }).toEqual({
+                entry,
+                command: own,
+                warnings: [IGNORED_PROJECT_COMMAND],
+            });
+        }
     });
 
     it("does not run a context_researcher whose disable has a wrong form", () => {
@@ -1109,7 +1123,10 @@ describe("tier readers name the refused file and key path", () => {
 
             const { config, admission } = loadUserTierConfigText(path, "[]");
 
-            expect(config.memory.enabled).toBe(true);
+            expect(config.memory.enabled).toBe(false);
+            expect(config.configWarnings).toContain(
+                `${path} gives no JSON object and may turn memory off, so memory and its search hints are off.`,
+            );
             expect(admission).toEqual({
                 status: "unresolved",
                 reason: `${path}: failed to load config: config top level must be a JSON object, got array`,
@@ -1700,7 +1717,13 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     leaf,
                     project,
                     value: false,
-                    warnings: [rejection(leaf)],
+                    warnings:
+                        project === true
+                            ? [rejection(leaf)]
+                            : [
+                                  expect.stringContaining(`memory.${leaf} is no boolean, so`),
+                                  rejection(leaf),
+                              ],
                     sources: { userConfig: "ok", projectConfig: "schema-recovery" },
                     loadOutcome: "schema-recovery",
                     recovered: [],
@@ -2182,12 +2205,12 @@ describe("fold-authority parity fixture", () => {
             "[config] configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary;",
         );
         expect(result.config.configWarnings?.[0]).toContain(
-            "If the file gives no JSON object and the daemon holds no earlier version of it, memory is off for new sessions. (",
+            "If the file gives no JSON object, memory can be off for new sessions. (",
         );
         expect(result.config.configWarnings?.join("\n")).not.toContain("native compaction");
         // A host shows the first 512 characters, so a long path takes none of these words away.
         expect(unresolvedConfigurationWarning("x".repeat(600)).slice(0, 512)).toContain(
-            "memory is off for new sessions. (xxx",
+            "memory can be off for new sessions. (xxx",
         );
         // Nor do these words take the reason away, by which the user finds their slip: the longest one of a file is whole
         // behind a path of 120 characters.

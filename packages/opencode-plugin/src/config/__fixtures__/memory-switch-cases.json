@@ -2,7 +2,7 @@
     "description": "States of the user's and a project's configuration file, for every reader that decides from them whether memory is on. The daemon's loader owns that rule: memory-switch-daemon.json beside this file holds what it reads of each state, and the daemon's own test writes that record and holds it to the loader. A reader that is not the owner holds a test of its own against the record.",
     "contract": [
         "A row's user files are written to $XDG_CONFIG_HOME/eidnara and its project files to <project>/.eidnara. Each key is a file name, and its value is one of: { text } a regular file of that text; { text, mode } the same with that octal mode; { hex } a regular file of those bytes; { link } a symbolic link to that name in the same directory, which need not exist; { dir } a directory.",
-        "Every whole object in the user's files sets smart_drops to true, and every one in the project's sets temporal_awareness to false. Neither is the default, so a reading shows whether the keys of each tier hold.",
+        "Every whole object in the user's files sets smart_drops to true, and every one in the project's sets temporal_awareness to false. Neither is the default, so a reading shows whether the keys of each tier hold. An object with the key $serde_json::private::RawValue is no whole one.",
         "A row may hold then, a second state of both tiers' files. The daemon keeps documents between two loads, so its test loads that state behind the first at the same paths, and the record names it by the row's name with \", second load\" behind it. A reader that keeps nothing reads each state for itself.",
         "No row states what a reader makes of it, and no row changes when the rule does: the record moves, and a reader's list of differences."
     ],
@@ -87,6 +87,22 @@
         {"name":"user: Memory false at the top","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"Memory\": false }"}},"project":{}},
         {"name":"project: Enabled false at the top","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"Enabled\": false }"}}},
         {"name":"project: memory.Enabled false as one key at the top","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory.Enabled\": false }"}}},
-        {"name":"project: Memory false at the top","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"Memory\": false }"}}}
+        {"name":"project: Memory false at the top","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"Memory\": false }"}}},
+        {"name":"user: memory.auto_promote the string false","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"auto_promote\": \"false\" } }"}},"project":{}},
+        {"name":"user: memory.auto_capture the string false","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"auto_capture\": \"false\" } }"}},"project":{}},
+        {"name":"user: memory.auto_search that is no object","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"auto_search\": false } }"}},"project":{}},
+        {"name":"user: memory.auto_search.enabled the string false","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"auto_search\": { \"enabled\": \"false\" } } }"}},"project":{}},
+        {"name":"user: the JSON crate's marker as the first key at the top","user":{"eidnara.jsonc":{"text":"{ \"$serde_json::private::RawValue\": \"{ \\\"smart_drops\\\": true }\" }"}},"project":{}},
+        {"name":"user: the JSON crate's marker as the first key of memory","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"$serde_json::private::RawValue\": \"{ \\\"enabled\\\": true }\" } }"}},"project":{}},
+        {"name":"project: memory.auto_promote the string false","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_promote\": \"false\" } }"}}},
+        {"name":"project: memory.auto_capture the string false","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_capture\": \"false\" } }"}}},
+        {"name":"project: memory.auto_search that is no object","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_search\": false } }"}}},
+        {"name":"project: memory.auto_search.enabled the string false","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_search\": { \"enabled\": \"false\" } } }"}}},
+        {"name":"project: the JSON crate's marker as the first key at the top","user":{},"project":{"eidnara.jsonc":{"text":"{ \"$serde_json::private::RawValue\": \"{ \\\"temporal_awareness\\\": false }\" }"}}},
+        {"name":"project: the JSON crate's marker as the first key of memory","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"$serde_json::private::RawValue\": \"{ \\\"enabled\\\": true }\" } }"}}},
+        {"name":"user auto_search.enabled false, project auto_search false","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"auto_search\": { \"enabled\": false } } }"}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_search\": false } }"}}},
+        {"name":"user auto_search.enabled false, project auto_search.enabled true","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"auto_search\": { \"enabled\": false } } }"}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_search\": { \"enabled\": true } } }"}}},
+        {"name":"user empty, project auto_search.enabled true","user":{"eidnara.jsonc":{"text":""}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_search\": { \"enabled\": true } } }"}}},
+        {"name":"user auto_capture the string false, project auto_capture true","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"auto_capture\": \"false\" } }"}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_capture\": true } }"}}}
     ]
 }

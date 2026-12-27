@@ -379,7 +379,12 @@ describe("Pi context handler in compaction-off mode", () => {
             Object.fromEntries(Object.entries(sent).filter(([key]) => !perSession.has(key)));
         expect(Object.keys(withdrawnProject).sort()).toEqual(Object.keys(foldingProject).sort());
         expect(Object.keys(compactionOff).sort()).toEqual(Object.keys(foldingProject).sort());
-        expect(shared(withdrawnProject)).toEqual(shared(foldingProject));
+        // That project's file gives no object, which turns memory and the search hint off besides.
+        expect(shared(withdrawnProject)).toEqual({
+            ...shared(foldingProject),
+            auto_search_enabled: false,
+            memory_enabled: false,
+        });
         expect(shared(compactionOff)).toEqual(shared(foldingProject));
         const capabilities = (sent: Json) => [sent.tool_present, sent.todo_tool_present];
         expect(capabilities(foldingProject)).toEqual([true, true]);
