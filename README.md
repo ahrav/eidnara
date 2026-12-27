@@ -422,15 +422,15 @@ script, or from its release archive for Linux x64. All three hold the same progr
 calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of another release, or one that a
 distribution built, gives the daemon no copy. A daemon that it starts goes on with the copy from before, where there is
 one, so an upgrade of OpenCode does not stop the folding by itself. Without a copy the sessions keep their memory, but
-no history is folded for them. `eidnara doctor --harness opencode` names another release by its version; it cannot tell
-another build of the same release. `eidnara setup --harness opencode` registers the plugin by the `file://` URL of the
-`@eidnara/opencode` package installed beside the CLI, writes the configuration, and asks for the summarizer model, of
-which Enter alone names none. Setup keeps an existing local entry that names a live `@eidnara/opencode` package, so an
-upgrade into a different directory needs the old URL removed from every OpenCode config that lists it (such as
-`opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` and `OPENCODE_TUI_CONFIG` files, and
-`OPENCODE_CONFIG_CONTENT`) first. In an update, as described above, rerun setup after the install and before you open
-OpenCode. [The CLI's README](packages/cli/README.md) describes every command, what setup writes for each harness, and
-the daemon lifecycle.
+no history is folded for them. `eidnara doctor --harness opencode` names another release by its version, and says where
+the daemon has its copy from before; it cannot tell another build of the same release. `eidnara setup --harness
+opencode` registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes
+the configuration, and asks for the summarizer model, of which Enter alone names none. Setup keeps an existing local
+entry that names a live `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed
+from every OpenCode config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the
+`OPENCODE_CONFIG` and `OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. In an update, as described
+above, rerun setup after the install and before you open OpenCode. [The CLI's README](packages/cli/README.md) describes
+every command, what setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds

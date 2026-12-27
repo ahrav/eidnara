@@ -22,6 +22,7 @@ import {
     __setProjectIdentityTestHooks,
 } from "@eidnara/opencode/features/context/project-identity";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
@@ -2113,6 +2114,27 @@ describe("Pi doctor", () => {
             );
             expect(neither.output).not.toContain(has);
             expect(neither.code).toBe(under.code);
+
+            // A copy from before serves, whatever is installed now.
+            const digest = productionInputs.harnesses.pi.closure.sha256;
+            const data = process.env.XDG_DATA_HOME ?? "";
+            const copy = join(managedSubtreePath(data), "harness-closures", digest);
+            mkdirSync(copy, { recursive: true });
+            writeFileSync(join(copy, "manifest.json"), "{}");
+            for (const [pi, of, node] of [
+                [onPath, version, pinnedNode],
+                [npm, "1.99.0", pinnedNode],
+                [npm, version, "22.19.0"],
+            ] as const) {
+                const copied = await run(pi, of, node);
+                expect(copied.output).toContain(
+                    `PASS The daemon makes its own Pi calls with its copy of Pi ${version} and of Node.js ${pinnedNode} from before`,
+                );
+                expect(copied.output).not.toContain(lost);
+            }
+            const whole = await run(npm);
+            expect(whole.output).not.toContain("from before");
+            rmSync(copy, { recursive: true });
 
             // A launcher that does not show where Pi lies: nothing is said.
             const shim = join(root, "shim");

@@ -54,6 +54,7 @@ import {
 } from "../lib/pi-helpers";
 import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
+import { copiedRelease } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
@@ -362,13 +363,26 @@ async function runHealthChecks(options: {
             add(results, "pass", `Pi ${version} detected at ${pi.path}`);
             add(results, "pass", `Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
             const connectionFile = configuredConnectionFile(options.cwd);
-            addPiFiles(results, pi.path, version, connectionFile);
+            const ofThisPi: CheckResult[] = [];
+            addPiFiles(ofThisPi, pi.path, version, connectionFile);
             addPiNode(
-                results,
+                ofThisPi,
                 options.deps.getPiNodeVersion(pi.path),
                 connectionFile,
                 piBroughtItsNode(pi.path) ? version : undefined,
             );
+            const served = ofThisPi.filter(({ status }) => status !== "warn");
+            const copied =
+                served.length < ofThisPi.length ? copiedRelease("pi", connectionFile) : undefined;
+            if (copied === undefined) results.push(...ofThisPi);
+            else {
+                results.push(...served);
+                add(
+                    results,
+                    "pass",
+                    `The daemon makes its own Pi calls with its copy of Pi ${copied} and of Node.js ${productionInputs.harness_runtimes.node} from before`,
+                );
+            }
         }
     }
 

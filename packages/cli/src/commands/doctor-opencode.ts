@@ -69,6 +69,7 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
+import { copiedRelease } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import { keylessModelNotice, waitingExtractionWarning } from "../lib/waiting-extraction";
@@ -79,6 +80,7 @@ import {
     observeDaemonStorage,
 } from "./daemon";
 import {
+    goesOnWithCopy,
     OPENCODE_MINIMUM_VERSION,
     QUALIFIED_OPENCODE_VERSION,
     unpinnedOpenCodeMessage,
@@ -489,7 +491,13 @@ export async function runDoctor(
             );
         } else {
             pass(`OpenCode version meets minimum ${OPENCODE_MINIMUM_VERSION} requirement`);
-            if (activeInstallation.version !== QUALIFIED_OPENCODE_VERSION) {
+            const isPinned = activeInstallation.version === QUALIFIED_OPENCODE_VERSION;
+            const copied = isPinned
+                ? undefined
+                : copiedRelease("opencode", configuredConnectionFile(root));
+            if (copied !== undefined) {
+                pass(goesOnWithCopy(activeInstallation.version, copied));
+            } else if (!isPinned) {
                 openCodeSupported = false;
                 unsupportedReason = `the daemon's harness closure pins OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
                 fail(unpinnedOpenCodeMessage(activeInstallation.version));
