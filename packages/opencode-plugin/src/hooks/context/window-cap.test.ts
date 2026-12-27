@@ -73,7 +73,7 @@ describe("OpenCode window-cap size", () => {
             expect({ index, size: sizeOf(index) }).toEqual({ index, size: sizeAlone(host, index) });
     });
 
-    it("encodes each slot of a walk once, at most one run past its end, and the newest only when asked", () => {
+    it("encodes each slot of a walk once, and none that the walk does not ask for", () => {
         const host = mixedHost(100);
         const encode = spyOn(moduleWire, "encodeOpenCodeMessagesToCk");
         try {
@@ -89,9 +89,14 @@ describe("OpenCode window-cap size", () => {
             };
             expect(encoded(walkTo(99))).toEqual(slots(99));
             expect(encoded(walkTo(100))).toEqual(slots(100));
-            expect(encoded(walkTo(33))).toEqual(slots(64));
-            // A walk that goes on from a measured window reads nothing ahead of it.
-            expect(encoded((sizeOf) => sizeOf(90))).toEqual(slots(99).slice(90));
+            // A run of slots is inspected together, and a large file behind the end of a window stands in it too.
+            expect(encoded(walkTo(33))).toEqual(slots(33));
+            expect(encoded((sizeOf) => sizeOf(90))).toEqual([90]);
+            const twice = (sizeOf: (index: number) => unknown) => {
+                walkTo(5)(sizeOf);
+                walkTo(7)(sizeOf);
+            };
+            expect(encoded(twice)).toEqual(slots(7));
         } finally {
             encode.mockRestore();
         }

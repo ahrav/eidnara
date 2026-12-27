@@ -703,7 +703,8 @@ Guarantee: Transform identity enforcement skips a missing entry; publication
 rejects a missing or changed selected identity and a mismatched epoch.
 Check: `always` - in `enforce_block_identity` a mid with no stored row
 continues (`crates/daemon/src/transform.rs:5495-5497`) and produces no
-re-adoption and no `FrozenTargetDrift`; publication refuses an empty selected
+re-adoption and lets go of no frozen unit by comparison (a reduced block that is
+gone from a live message is let go of without one); publication refuses an empty selected
 set (`crates/memory-store/src/lib.rs:14173-14178`), then a firing whose
 `withdrawn_selected_mid` is set (`:14179-14183`), then any selected mid whose
 stored vector is absent or differs (`:14184-14207`), then a revert-epoch
@@ -726,7 +727,8 @@ of the hydrated `meta.block_identity_by_mid` (#905); D`transform.rs:5364-5370`
 is now `:5495-5497`; the `IdentityDrift` error and
 `identity_drift_requires_reject` (spec `:5437-5444`) were deleted by
 `6477c9f27` (window-protocol #833, D25), so a stored-versus-new mismatch now
-re-adopts or refuses with `FrozenTargetDrift`.
+re-adopts. For a tail message that a frozen unit targets it refused with
+`FrozenTargetDrift` until owner-queue row 434, which lets go of the units.
 Existing check: `crates/memory-store/src/lib.rs:26001`
 `publish_rejects_a_selected_message_whose_identity_row_is_gone` (#905);
 `crates/daemon/src/history_summarizer.rs:4125`
