@@ -559,6 +559,7 @@ export async function runDoctor(
                 configPath: tier.path,
                 isProjectConfig: tier.isProjectConfig,
             }).text;
+            checkNesting(substituted);
             parseJsoncObject(substituted);
             pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC`);
         } catch (err) {

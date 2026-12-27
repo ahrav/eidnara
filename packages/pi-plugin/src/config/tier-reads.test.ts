@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
     misreadNesting,
     misreadTargets,
+    refusalOfBroughtNesting,
     regularTargetReads,
 } from "@eidnara/opencode/config/__tests__/tier-reads";
 
@@ -28,6 +29,16 @@ it("a_file_target_up_to_the_bound_is_read_whole", () => {
 // Rejects a bound of 128, a pass in the user's screen alone, and a pass behind the parse, which ends in the stack's error.
 it("a_tier_nested_past_the_bound_is_refused_by_both_plugins", () => {
     expect(misreadNesting(loader, false)).toEqual([]);
+}, 60_000);
+
+// Rejects a pass that sees a token outside a string alone and not the containers that it brings, and one behind the parse.
+it("a_tier_nested_past_the_bound_by_a_token_outside_a_string_is_refused", () => {
+    const arrays = (levels: number) => `${"[".repeat(levels)}${"]".repeat(levels)}`;
+    expect(refusalOfBroughtNesting(loader, arrays(126))).toEqual(["is read"]);
+    for (const levels of [127, 100_000])
+        expect(refusalOfBroughtNesting(loader, arrays(levels))).toEqual([
+            `failed to load config: nested deeper than 127 levels${loader.ending}`,
+        ]);
 }, 60_000);
 
 // Rejects a bound of 126, and a count of the brackets in strings and in comments.

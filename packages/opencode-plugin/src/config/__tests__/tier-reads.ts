@@ -143,6 +143,18 @@ export function regularTargetReads(loader: Loader, contents: string) {
     });
 }
 
+/** Why the loader takes nothing from a user's file whose token outside a string brings `target`'s containers with it. */
+export function refusalOfBroughtNesting(loader: Loader, target: string): string[] {
+    return inRoot((root) => {
+        writeFileSync(join(root, "eidnara", "target"), target);
+        const text = '{"temporal_awareness":false,"protected_tags":{file:./target}}';
+        const { config, admission, warnings } = load(loader, root, "user", text);
+        if (!config.temporal_awareness || admission.status !== "unresolved") return ["is read"];
+        const at = `[user config] ${join(root, TIER_FILES.user)}: `;
+        return warnings.filter((line) => line.startsWith(at)).map((line) => line.slice(at.length));
+    });
+}
+
 /** The tiers that the table has read, or refused, as either file, where the loader does otherwise. */
 export function misreadNesting(loader: Loader, read: boolean) {
     return nesting.rows

@@ -162,6 +162,8 @@ function loadConfigTextDetailed(
             configPath,
             isProjectConfig: source === "project",
         });
+        // A token outside a string can bring containers with it.
+        checkNesting(substituted.text);
         const rejectedKeyPaths: (string | number)[][] = [];
         const parsed: unknown = parseConfigJsonc(substituted.text, {
             onRejectedKey: (path) => rejectedKeyPaths.push([...path]),
