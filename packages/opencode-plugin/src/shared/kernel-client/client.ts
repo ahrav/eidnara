@@ -167,6 +167,8 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     sourceKind?: SourceKind;
     assertedSourceClass?: string;
     assertedTaintClass?: string;
+    /** `false` leaves the tokens of the receipt out of the token cache. */
+    cacheTokens?: boolean;
 }
 
 export type MutationArgs = Omit<CommitArgs, "operations" | "tokens">;
@@ -825,7 +827,7 @@ export class KernelClient {
             { signal: args.signal, deadline, reissuable: true, mutating: true },
             parseCommitResponse,
         );
-        if (isAvailable(result)) {
+        if (isAvailable(result) && args.cacheTokens !== false) {
             this.tokens.rememberTokens(
                 this.projectRoot,
                 result.tokens,

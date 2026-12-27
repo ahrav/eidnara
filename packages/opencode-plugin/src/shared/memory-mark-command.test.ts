@@ -829,6 +829,33 @@ describe("runMemoryMarkCommand", () => {
         }
     });
 
+    test("a user's applied mark gives the agent's tool no token that passes over a change the agent has not read", async () => {
+        const h = harness();
+        const mutation = { actor: "agent:opencode", cause: "archive" };
+        // The agent reads the memory, another commit changes it, and then the user marks it.
+        await h.client.read({ surface: "explicit_search", objectIds: ["mem_verified"] });
+        h.kernel.touch("mem_verified");
+        expect(await run(h, args("mark_stale", "mem_verified", true))).toMatchObject({
+            kind: "applied",
+        });
+        expect(
+            await h.client.archive("mem_verified", { ...mutation, operationId: "archive-1" }),
+        ).toEqual({ state: { kind: "conflict", reason: "known_as_of_advanced" } });
+
+        // The agent's own dispute is its own commit, whose token it keeps: its next commit needs no read.
+        const outcome = await runMemoryMarkCommand({
+            client: h.client,
+            operationId: "dispute-1",
+            actor: "agent:opencode",
+            sourceKind: "assistant",
+            args: args("mark_disputed", "mem_labeled", true),
+        });
+        expect(outcome).toMatchObject({ kind: "applied" });
+        h.transport.calls.length = 0;
+        await h.client.archive("mem_labeled", { ...mutation, operationId: "archive-2" });
+        expect(h.transport.methods()).toEqual(["kernel.commit"]);
+    });
+
     test("a relaxation without an approval is denied before anything is written", async () => {
         const h = harness();
         // Hiding a labeled row from `explicit_search` is a visibility change, so the flag confirms it.

@@ -462,7 +462,8 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const recorded = earlier !== undefined && previewed.receipt !== undefined;
     return commitMark(
         input,
-        { ...intent, operations },
+        // As the reads of the user's command do, its commit keeps no token: the agent's tool would pass with it over a change that the agent has not read.
+        { ...intent, operations, cacheTokens: sourceKind !== "user" },
         recorded ? "recorded" : earlier,
         visibilityChanged,
     );
