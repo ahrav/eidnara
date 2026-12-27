@@ -2007,8 +2007,8 @@ repository, on the evaluation host.
 - Reason: the list was kept by session alone. The agent then read the plan of the undone turn as a call of its own,
   still open, behind a prompt that asks for something else.
 - What goes with a turn beside it: its summaries with what was read from them, a summary that is being written, and the
-  marks, hints and nudges, which hang on its blocks. What stays: a statement that capture read out of it, which a notice
-  tells the user; files and failed commands, which are facts of the project; a reduction that its agent made of an older
+  marks, hints and nudges, which hang on its blocks. What stays: a statement that capture read out of it, as README
+  says; files and failed commands, which are facts of the project; a reduction that its agent made of an older
   output, since the cached beginning would break; and a note with a condition, which comes back when the condition
   holds. The last two are told to nobody.
 - Known limits: where nobody can tell, the list stays. It stays where the user goes back to the middle of its turn, as
