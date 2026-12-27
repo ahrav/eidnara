@@ -194,6 +194,22 @@ describe("parseReadResponse", () => {
             { ...good, rows: [{ ...readRow("o1", 7), visibility: "shown" }] },
         ],
         [
+            "row that says it is hidden",
+            { ...good, rows: [{ ...readRow("o1", 7), visibility: "hidden", labeled: false }] },
+        ],
+        [
+            "row that says it is secret",
+            { ...good, rows: [readRow("o1", 7, { sensitivity: "secret" })] },
+        ],
+        [
+            "labeled row whose flag says otherwise",
+            { ...good, rows: [{ ...readRow("o1", 7), labeled: false }] },
+        ],
+        [
+            "visible row with the flag of a labeled one",
+            { ...good, rows: [{ ...readRow("o1", 7), visibility: "visible" }] },
+        ],
+        [
             "decision object without its decision row",
             { ...good, rows: [{ ...readRow("o1", 7), decision: undefined }] },
         ],

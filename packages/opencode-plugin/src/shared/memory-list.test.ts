@@ -141,6 +141,28 @@ describe("listedMemory", () => {
         h.transport.failWith = new Error("the daemon went");
         expect(await listedMemory(h.client, id(7))).toBeUndefined();
     });
+
+    test.each([
+        ["hidden", { visibility: "hidden", labeled: false }, {}],
+        ["secret", {}, { sensitivity: "secret" }],
+        ["labeled, with the flag of a visible one", { visibility: "labeled", labeled: false }, {}],
+    ])("gives nothing of a row whose own fields say that it is %s", async (_says, fields, object) => {
+        const h = harness();
+        h.capture(1, "User stated: Shown.", false);
+        expect(await listedMemory(h.client, id(1))).toContain("Shown.");
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) => {
+            const answered = reply(call) as { rows?: { object: object }[] };
+            const rows = answered.rows?.map((row) => ({
+                ...row,
+                ...fields,
+                object: { ...row.object, ...object },
+            }));
+            return { ...answered, rows };
+        };
+        expect(await listedMemory(h.client, id(1))).toBeUndefined();
+        expect(await h.list()).not.toContain("Shown.");
+    });
 });
 
 describe("renderMemoryList", () => {

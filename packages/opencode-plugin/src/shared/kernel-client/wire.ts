@@ -294,6 +294,8 @@ function parseReadRow(raw: unknown): ReadRow | null {
     const token = parseToken(raw.token);
     if (!object || !token) return null;
     if (!oneOf(VISIBILITIES, raw.visibility) || typeof raw.labeled !== "boolean") return null;
+    if (raw.visibility === "hidden" || object.sensitivity === "secret") return null;
+    if (raw.labeled !== (raw.visibility === "labeled")) return null;
     if (raw.scope_id !== null && typeof raw.scope_id !== "string") return null;
     if (token.object_id !== object.object_id) return null;
     const decision = parseReadDecision(raw.decision);
