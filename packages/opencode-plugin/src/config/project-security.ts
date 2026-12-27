@@ -6,6 +6,7 @@ import {
     type EidnaraConfig,
     MAX_EXECUTE_THRESHOLD_PERCENTAGE,
     MAX_EXECUTE_THRESHOLD_TOKENS,
+    MAX_TEXT_COMPRESSION_MIN_CHARS,
     MIN_EXECUTE_THRESHOLD_PERCENTAGE,
     MIN_EXECUTE_THRESHOLD_TOKENS,
     parseEidnaraConfig,
@@ -669,21 +670,42 @@ export function constrainProjectMemorySwitches(args: {
 }
 
 /**
- * A project may turn the compression of older text off and not on, since it rewrites what the user said and loses words
- * of it. Its `terse_text_compression.enabled` goes unless it is `false` or the user's own is on. Returns the warning.
+ * A project may turn the compression of older text off and not on, and raise the length from which on a text is shortened
+ * and not lower it, since the compression rewrites what the user said and loses words of it. A leaf of its
+ * `terse_text_compression` that asks for more goes. So does a length that the schema refuses, whose default can be below
+ * the user's own. Returns one warning for each.
  */
 export function constrainProjectTextCompression(args: {
     projectRaw: Record<string, unknown>;
-    trustedBaseConfig: { terse_text_compression?: { enabled?: unknown } };
+    trustedBaseConfig: { terse_text_compression: { enabled: boolean; min_chars: number } };
 }): string[] {
     const block = args.projectRaw.terse_text_compression;
-    if (!isPlainObject(block) || !("enabled" in block) || block.enabled === false) return [];
-    if (args.trustedBaseConfig.terse_text_compression?.enabled === true) return [];
-    const { enabled: _, ...rest } = block;
-    args.projectRaw.terse_text_compression = rest;
-    return [
-        "ignoring /terse_text_compression/enabled from project tier; the user config does not turn it on, and a project may only turn it off",
-    ];
+    if (!isPlainObject(block)) return [];
+    const own = args.trustedBaseConfig.terse_text_compression;
+    const kept: Record<string, unknown> = { ...block };
+    const warnings: string[] = [];
+    const ignore = (leaf: string, why: string): void => {
+        delete kept[leaf];
+        warnings.push(`ignoring /terse_text_compression/${leaf} from project tier; ${why}`);
+    };
+    if (!own.enabled && "enabled" in kept && kept.enabled !== false)
+        ignore(
+            "enabled",
+            "the user config does not turn it on, and a project may only turn it off",
+        );
+    const length = kept.min_chars;
+    const raises =
+        typeof length === "number" &&
+        Number.isInteger(length) &&
+        length >= own.min_chars &&
+        length <= MAX_TEXT_COMPRESSION_MIN_CHARS;
+    if ("min_chars" in kept && !raises)
+        ignore(
+            "min_chars",
+            `a project may only raise it, to ${MAX_TEXT_COMPRESSION_MIN_CHARS} at most`,
+        );
+    args.projectRaw.terse_text_compression = kept;
+    return warnings;
 }
 
 /** A decoded config tier and the name a restored-switch warning gives it. */

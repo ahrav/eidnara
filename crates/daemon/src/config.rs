@@ -2450,7 +2450,6 @@ impl ConfigKey {
             Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
             | Self::AutoSearchMinPromptChars
-            | Self::TerseTextCompressionMinChars
             | Self::SmartDrops
             | Self::TemporalAwareness => TierClass::ProjectAllowed,
             Self::ExecuteThresholdPercentage => TierClass::ProjectRaiseOnly {
@@ -2479,6 +2478,13 @@ impl ConfigKey {
                 },
                 refusal: TURN_OFF_ONLY_REFUSAL,
             },
+            // A lower one would shorten more of the text of a user who has the compression on.
+            Self::TerseTextCompressionMinChars => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| {
+                    after.terse_text_compression.min_size > before.terse_text_compression.min_size
+                },
+                refusal: RAISE_ONLY_REFUSAL,
+            },
         }
     }
 }
@@ -2497,7 +2503,8 @@ const _: () = {
     }
 };
 
-/// When a project threshold is below the effective one, the warning ends with `RAISE_ONLY_REFUSAL`.
+/// When a project threshold, or its length for text compression, is below the effective one, the warning ends with
+/// `RAISE_ONLY_REFUSAL`.
 const RAISE_ONLY_REFUSAL: &str = "project tier may only raise it";
 /// When a project value would enable a gate disabled in the effective config, the warning ends
 /// with `TURN_OFF_ONLY_REFUSAL`.
@@ -3891,7 +3898,7 @@ mod tests {
                 "score_threshold": 0.8,
                 "min_prompt_chars": 50
             }},
-            "terse_text_compression": { "enabled": false, "min_chars": 700 }
+            "terse_text_compression": { "enabled": false, "min_chars": 1200 }
         });
         let cfg = merge_tiers(Some(&user), Some(&project));
         assert_eq!(
@@ -3906,7 +3913,7 @@ mod tests {
             cfg.terse_text_compression,
             TerseTextCompressionConfig {
                 enabled: false,
-                min_size: 700,
+                min_size: 1200,
             }
         );
 
@@ -3939,6 +3946,25 @@ mod tests {
             let (cfg, told) = merge_tiers_with_warnings(user, Some(project));
             assert_eq!(cfg.terse_text_compression.enabled, enabled, "{case}");
             assert_eq!(told, warnings, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_project_raises_the_length_for_text_compression_and_does_not_lower_it() {
+        let tier = |min_chars: u64| serde_json::json!({ "terse_text_compression": { "enabled": true, "min_chars": min_chars } });
+        let ignored = [
+            "ignoring /terse_text_compression/min_chars from project tier; project tier may only raise it",
+        ];
+        for (project, min_size, warnings) in [
+            (100, 900, &ignored[..]),
+            (899, 900, &ignored[..]),
+            (900, 900, &[]),
+            (901, 901, &[]),
+            (50_000, 10_000, &[]),
+        ] {
+            let (cfg, told) = merge_tiers_with_warnings(Some(&tier(900)), Some(&tier(project)));
+            assert_eq!(cfg.terse_text_compression.min_size, min_size, "{project}");
+            assert_eq!(told, warnings, "{project}");
         }
     }
 
@@ -4602,7 +4628,7 @@ mod tests {
                 "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true },
                 "pasted_text": { "enabled": true }
             },
-            "terse_text_compression": { "enabled": true, "min_chars": 999 },
+            "terse_text_compression": { "enabled": true, "min_chars": 100 },
             "source_capture": { "enabled": true },
             "contradiction_candidates": { "enabled": true },
             "verifier": { "enabled": true },

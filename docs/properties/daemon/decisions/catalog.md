@@ -345,8 +345,8 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `memory.auto_search.enabled` | `true` (`config.rs:58`) | `true` (`:682`) | none | Yes, both tiers (`config.rs:822-826`, `config.rs:717-733`) |
 | `memory.auto_search.score_threshold` | `0.6` (`config.rs:34`) | `0.6`, prose range `0.3-0.95` (`:683`, `:706`) | `clamp(0.3, 0.95)`, silent (`config.rs:827-831`) | Yes. Bound matches the prose; the clamp is invisible to the caller |
 | `memory.auto_search.min_prompt_chars` | `20` (`config.rs:35`) | `20`, **no range documented** (`:684`, `:707`) | `clamp(5, 500)` (`config.rs:832-836`); a `0` is silently discarded by `positive_usize_at` (`config.rs:955-961`) | Yes. **Divergent**: an undocumented bound and an undocumented discard |
-| `terse_text_compression.enabled` | `false` (`config.rs:74`) | `false` (`:724`) | none | Yes, both tiers (`config.rs:837-841`, `config.rs:717-733`) |
-| `terse_text_compression.min_chars` | `500` (`config.rs:37`, `config.rs:75`) | `500`, **no range documented** (`:725`) | `clamp(100, 10_000)` (`config.rs:842-846`); a `0` discarded (`config.rs:955-961`) | Yes. **Divergent**: undocumented bound |
+| `terse_text_compression.enabled` | `false` (`config.rs:74`) | `false` (`:724`) | none | Yes, both tiers (`config.rs:837-841`, `config.rs:717-733`). In the current tree a project may only turn it off; a project `true` over a user `false` or no user value warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs#tier_class`) |
+| `terse_text_compression.min_chars` | `500` (`config.rs:37`, `config.rs:75`) | `500`, **no range documented** (`:725`) | `clamp(100, 10_000)` (`config.rs:842-846`); a `0` discarded (`config.rs:955-961`) | Yes. **Divergent**: undocumented bound. In the current tree a project may only raise it; a lower project value warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs#tier_class`) |
 | `smart_drops` | `false` (`config.rs:128`) | `false` (`:752`) | none | Yes, both tiers (`config.rs:890-894`, `config.rs:717-733`) |
 | `memory_classifier.inject_docs` | `true` (`config.rs:125`) | `true` (`:501`) | none | No in the current reader: the key is not read, so document injection stays on. A user leaves the block out with an empty `project_docs.files` list |
 | `temporal_awareness` | `true` (`config.rs:126`) | `true` (`:650`) | none | Yes, both tiers (`config.rs:900-904`, `config.rs:717-733`) |
@@ -376,13 +376,14 @@ this reader does not parse. That is a parser census, not a product-wide defect
 count. The snapshot columns count the census at `74044960e`; the last column
 counts `tier_class()` and `privileged()` in the current tree, where
 `memory.enabled`, `memory.auto_promote` and `memory.auto_capture` are
-project-raise-only and privileged.
+project-raise-only and privileged, and `terse_text_compression.enabled` and
+`terse_text_compression.min_chars` are project-raise-only and not privileged.
 
 | Reader classification | Keys at the snapshot | Evidence at the snapshot | Keys in the current tree |
 | --- | --- | --- | --- |
 | User-only | 14 | `config.rs:659-672` | 25 (`crates/daemon/src/config.rs#tier_class`) |
-| Project-allowed | 9 | `config.rs:673-681` | 7 (`crates/daemon/src/config.rs#tier_class`) |
-| Project-raise-only | 2 | `config.rs:682-692` | 4 (`crates/daemon/src/config.rs#tier_class`) |
+| Project-allowed | 9 | `config.rs:673-681` | 5 (`crates/daemon/src/config.rs#tier_class`) |
+| Project-raise-only | 2 | `config.rs:682-692` | 6 (`crates/daemon/src/config.rs#tier_class`) |
 | Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 36 (`crates/daemon/src/config.rs#pointer`) |
 | Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 25 (`crates/daemon/src/config.rs#privileged`) |
 
@@ -615,18 +616,28 @@ the same derived count, and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
 (`crates/daemon/src/config.rs#project_tier_may_only_turn_memory_and_auto_promote_off`) asserts four rows for each memory
 switch with literal expectations: user false with project true, user true with
-project false, and no user tier with project true and with project false. No
+project false, and no user tier with project true and with project false.
+`a_project_turns_text_compression_off_and_not_on`
+(`crates/daemon/src/config.rs#a_project_turns_text_compression_off_and_not_on`) and
+`a_project_raises_the_length_for_text_compression_and_does_not_lower_it`
+(`crates/daemon/src/config.rs#a_project_raises_the_length_for_text_compression_and_does_not_lower_it`)
+assert the two keys of the compression with literal expectations. No
 single independent per-key oracle covers this whole contract.
 Guarantee: A project may override only `memory.auto_search.enabled`,
 `memory.auto_search.score_threshold`, `memory.auto_search.min_prompt_chars`,
-`terse_text_compression.enabled`, `terse_text_compression.min_chars`,
-`smart_drops`, and `temporal_awareness`, raise `execute_threshold_percentage`,
-turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off; all other consumed keys are user-tier only.
+`smart_drops`, and `temporal_awareness`, raise `execute_threshold_percentage`
+or `terse_text_compression.min_chars`, and turn `memory.enabled`,
+`memory.auto_promote`, `memory.auto_capture` or
+`terse_text_compression.enabled` off; all other consumed keys are user-tier only.
 Check: `always` - compare user-only and user-plus-project resolutions against
 the fixed permissions above, not against `tier_class()` or `privileged()`.
-For valid project values, assert the seven allowed leaves take the parsed
-project value, the effective threshold never decreases, and a closed
-user-memory gate never opens. For `memory.enabled`, `memory.auto_promote` and
+For valid project values, assert the five allowed leaves take the parsed
+project value, the effective threshold and the effective
+`terse_text_compression.min_chars` never decrease, and a closed
+user-memory gate never opens. For `terse_text_compression.enabled`, which
+defaults to false, assert that a project true over a user false or over no user
+value keeps false and emits one warning, and that a project false over a user
+true applies with no warning. For `memory.enabled`, `memory.auto_promote` and
 `memory.auto_capture`, which all default to true, assert that a project true over a user false keeps
 false and emits one warning, a project false over a user true applies with no
 warning, a project value equal to the user's emits none, and an unset user tier
@@ -654,9 +665,11 @@ directions to distinguish rejection from a no-op. The 25-key fixture and the
 every tier resolution must obey the same policy.
 Fault/timing angle: none.
 Required faults and enabling state: distinct valid user and project values for
-each consumed key, a lower project threshold, and for each of `memory.enabled`,
-`memory.auto_promote` and `memory.auto_capture` a user `false` against a project `true` and a user `true`
-against a project `false`. The production path reads project values from
+each consumed key, a lower project threshold, a lower project
+`terse_text_compression.min_chars`, and for each of `memory.enabled`,
+`memory.auto_promote`, `memory.auto_capture` and `terse_text_compression.enabled`
+a user `false` against a project `true` and a user `true` against a project
+`false`. The production path reads project values from
 `.eidnara/eidnara.jsonc`; no injected fault is required.
 Confidence: high - [evidence](evidence/dec-a-project-tier-can-write-leaves-outside-the-documented-allow-list.md).
 Verified against the working tree based on
@@ -664,9 +677,10 @@ Verified against the working tree based on
 `config.rs:657-693` match the policy that tree implemented, and `:710-755`
 applies the tiers through them. The build-time assertion at `:696-708` rejects
 privileged keys classified as project-allowed; it does not pin the exact
-permissions of every key. In the current reader the seven allowed leaves are
-`ProjectAllowed`, the threshold and the three memory switches are `ProjectRaiseOnly`,
-and the other consumed keys are `UserOnly`. `user_memories.enabled` is not a key.
+permissions of every key. In the current reader the five allowed leaves are
+`ProjectAllowed`, the threshold, the three memory switches and the two keys of
+`terse_text_compression` are `ProjectRaiseOnly`, and the other consumed keys are
+`UserOnly`. `user_memories.enabled` is not a key.
 The evidence separates these implementation facts from the independent contract and retains the discovery
 history as historical evidence only.
 Existing check: at the snapshot, `config.rs:1297-1302` covers raising and
@@ -687,7 +701,9 @@ loader tests named "project memory switches" in the OpenCode and Pi
 agreeing-false row. For a non-boolean project value over a user `false`, both
 loaders warn; the daemon warns for `memory.enabled`, and reads no value and stays
 silent for `memory.auto_promote` and `memory.auto_capture`; the effective value is
-`false` in every case.
+`false` in every case. The tests of both files whose names hold "the
+compression of older text" and "the length for that compression" assert the rule
+for `terse_text_compression`.
 Where neither tier holds a literal `false`, the daemon reads such a
 `memory.enabled` as `false`, and a loader that returns a configuration reads
 `true`. For `memory.enabled` alone,
@@ -697,7 +713,8 @@ Status `unaudited` for each check; their presence is
 not a full independent policy oracle.
 Impact: a policy regression can let repository configuration select a model,
 widen an input budget, change unattended-task controls, replace trusted
-guidance, or turn memory or auto-promotion back on without the user's consent.
+guidance, turn memory or auto-promotion back on, or have the user's older text
+shortened with a loss of words, without the user's consent.
 Deriving the oracle from the same classification can hide that regression.
 Open questions: None.
 

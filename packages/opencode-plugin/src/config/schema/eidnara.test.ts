@@ -851,6 +851,8 @@ describe("EidnaraConfigSchema", () => {
                 { protected_tags: 101 },
                 { clear_reasoning_age: 9 },
                 { history_summarizer_timeout_ms: 59_999 },
+                // The daemon takes no fraction for it, and each pass carries it.
+                { terse_text_compression: { min_chars: 750.5 } },
             ];
             for (const input of outOfRange) {
                 expect([input, EidnaraConfigSchema.safeParse(input).success]).toEqual([

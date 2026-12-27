@@ -2225,60 +2225,61 @@ those that the user dropped, which count as neither. Completed sources may conta
 defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. A project
 tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off: over a user-tier `false`, the
 daemon and each plugin ignore a project `true` with a warning. The same goes for `terse_text_compression.enabled`, which
-is off by default, so a project `true` counts only over a user-tier `true`. A route takes the three as they stood when
-it was bound, and capture asks the user's own file once more for them and for `enabled`, the switch of the plugins,
-which a running one no longer reads: ahead of a request's messages that it queues, of the text, the failed commands and
-the named files of a transform, of a batch that `next` makes ready, of that batch's answer, behind the record of its
-dispatch, of the judging that a drained `next` starts and of each request and each reply of it, and of an answer that
-`submit` keeps. That file alone is asked, and no version that the daemon admitted earlier. No file is a yes; one that
-gives no JSON object is a no, and so is one that holds one of the four as anything but a literal `true`, also where the
-daemon rejects it for another key, and one that holds a key at its top, in its `memory` or in its `history_summarizer`
-that the plugins' schema does not name, which can be a misspelled no, and one that does not answer within two seconds.
-The operation then answers `disabled`, and a transform stores nothing for capture. Where the no comes from a file that
-gives no JSON object, or from such a key alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true`
-beside it, since such a file says nothing of what the user wants. A client tells the user of it once, and once more
-where an answer in between shows that the file was read, which a `disabled` without the member does not. One that does
-not know the member takes the answer for the user's own no. Where a yes follows on a no, whoever brought it about, the
-daemon keeps that the user has not been told. Each `accepted` of `memory.capture` has `"came_on_ms"` then, the time from
-which on every session is read. A client tells the user, and once somebody has seen it, it sends `memory.capture` with
-that time as `told_ms` and without `messages`. The answer is `accepted` with an empty `jobs`, and the member is gone
-from the next one. A `told_ms` of another time changes nothing. Two clients can both tell it before the daemon hears of
-the first. Where the last look of `next` is a no, the batch went to nobody, and the daemon takes the record of its
-dispatch back; where the store refuses that write, the attempt stays counted and the log says so. Each look is a sample:
-what it let in is finished, what is queued stays queued, and a call that a harness has begun is not cancelled. The looks
-of `next` at that file, ahead of a batch and behind the record of its dispatch, find its models as well. An extraction
-goes to no model of the route's bind that the file no longer names in its summarizer chain, and a statement reading or
-the reading of what a statement changes to none that it names neither there nor, where that is on, for the statement
-reading. The next one of the chain takes the place of such a model, and the chain that of the reading's own model.
-Neither of the two readings goes to any model where the file turns it off by now, and the message then goes to its
-extraction. With none left, and for a model that is taken out while the batch is made ready, the answer is `pending`, no
-dispatch is recorded, and the queue waits for a session that is opened behind the change. A batch whose request is
-cancelled during the last look goes to nobody either, and its record and its lease are given back. What is said
-meanwhile is not taken later either, in whichever session. The daemon keeps one time for the user's file, in its store,
-and each look at the file that has its answer changes it: those above, one of a session review, and one of a transform
-whose primary session was bound with capture off, but for the minute behind a look that found a no and while another
-such look runs. A no is noted with the time at which its look began. The first yes behind it settles the time from which
-on every session is read: 20 ms behind the last change of the file or of a link on the way to it, by its stamp, a second
-more where the file system keeps whole seconds alone, or the time of the look where that stamp is no later than the last
-no, and where `eidnara.jsonc` held that no and an `eidnara.json`, which nobody reads beside it, says yes now. A file
-that does not answer in time settles nothing, also where its answer comes later: the operation takes nothing, and what
-the harness offers again is taken. The time never goes back. What was said at or before it, or gives no time, is passed
-over: `memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a failed command
-that was called or that ended by then and a named file write nothing, and a session review neither sends nor uses it.
-That review asks the file itself: when it reads the session, ahead of each request, and ahead of what it writes. Where
-the store does not give or take that time, a yes takes nothing: `memory.capture` answers `store_failed` with an empty
-`accepted`, and `next` and `submit` answer `store_failed`. The daemon keeps the time through a restart, the deletion of
-a session and a recomp. A no that the store did not take is lost where the daemon ends ahead of the next look. Where the
-clock is set back while capture is off, a message that bears a later time than the last look can be taken. A tier file
-that is there and gives no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular file, is a link
-that its tier does not follow, or is or lies below a link without a target), or whose path or link's target cannot be
-looked up, turns `memory.enabled` and `memory.auto_promote` off for every route that binds before it reads, with a
-warning, unless this daemon holds the object that an earlier load admitted from that same file; an object admitted from
-the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc`
-where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its
-settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the
-three still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
-each of these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
+is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
+`terse_text_compression.min_chars`. A route takes the three as they stood when it was bound, and capture asks the user's
+own file once more for them and for `enabled`, the switch of the plugins, which a running one no longer reads: ahead of
+a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
+that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
+starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
+version that the daemon admitted earlier. No file is a yes; one that gives no JSON object is a no, and so is one that
+holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key, and one that
+holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not name, which can
+be a misspelled no, and one that does not answer within two seconds. The operation then answers `disabled`, and a
+transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or from such a key
+alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
+nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
+the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
+for the user's own no. Where a yes follows on a no, whoever brought it about, the daemon keeps that the user has not
+been told. Each `accepted` of `memory.capture` has `"came_on_ms"` then, the time from which on every session is read. A
+client tells the user, and once somebody has seen it, it sends `memory.capture` with that time as `told_ms` and without
+`messages`. The answer is `accepted` with an empty `jobs`, and the member is gone from the next one. A `told_ms` of
+another time changes nothing. Two clients can both tell it before the daemon hears of the first. Where the last look of
+`next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the store refuses
+that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is finished, what is
+queued stays queued, and a call that a harness has begun is not cancelled. The looks of `next` at that file, ahead of a
+batch and behind the record of its dispatch, find its models as well. An extraction goes to no model of the route's bind
+that the file no longer names in its summarizer chain, and a statement reading or the reading of what a statement
+changes to none that it names neither there nor, where that is on, for the statement reading. The next one of the chain
+takes the place of such a model, and the chain that of the reading's own model. Neither of the two readings goes to any
+model where the file turns it off by now, and the message then goes to its extraction. With none left, and for a model
+that is taken out while the batch is made ready, the answer is `pending`, no dispatch is recorded, and the queue waits
+for a session that is opened behind the change. A batch whose request is cancelled during the last look goes to nobody
+either, and its record and its lease are given back. What is said meanwhile is not taken later either, in whichever
+session. The daemon keeps one time for the user's file, in its store, and each look at the file that has its answer
+changes it: those above, one of a session review, and one of a transform whose primary session was bound with capture
+off, but for the minute behind a look that found a no and while another such look runs. A no is noted with the time at
+which its look began. The first yes behind it settles the time from which on every session is read: 20 ms behind the
+last change of the file or of a link on the way to it, by its stamp, a second more where the file system keeps whole
+seconds alone, or the time of the look where that stamp is no later than the last no, and where `eidnara.jsonc` held
+that no and an `eidnara.json`, which nobody reads beside it, says yes now. A file that does not answer in time settles
+nothing, also where its answer comes later: the operation takes nothing, and what the harness offers again is taken. The
+time never goes back. What was said at or before it, or gives no time, is passed over: `memory.capture` answers
+`accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that was called or that ended by
+then and a named file write nothing, and a session review neither sends nor uses it. That review asks the file itself:
+when it reads the session, ahead of each request, and ahead of what it writes. Where the store does not give or take
+that time, a yes takes nothing: `memory.capture` answers `store_failed` with an empty `accepted`, and `next` and
+`submit` answer `store_failed`. The daemon keeps the time through a restart, the deletion of a session and a recomp. A
+no that the store did not take is lost where the daemon ends ahead of the next look. Where the clock is set back while
+capture is off, a message that bears a later time than the last look can be taken. A tier file that is there and gives
+no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular file, is a link that its tier does not
+follow, or is or lies below a link without a target), or whose path or link's target cannot be looked up, turns
+`memory.enabled` and `memory.auto_promote` off for every route that binds before it reads, with a warning, unless this
+daemon holds the object that an earlier load admitted from that same file; an object admitted from the tier's other
+filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc` where anything
+stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its settings and an
+object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the three still
+holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under each of
+these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
 `memory.enabled` written as one key at the top level, and `enabled` inside a top-level `memory`. The names are compared
 without letter case, and `enabled` with or without its last letter. A `true` sets nothing under any of them but
 `memory.enabled` itself, and undoes no `false`. A top-level `memory` in other letters that holds anything but an object,

@@ -1124,11 +1124,12 @@ OpenCode's own auto-compaction off, so a new session there can have no compactio
 OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless Eidnara is turned off there;
 `eidnara doctor` names the file and the reason.
 
-The defaults are the measured configuration. A setting that
-the file does not name follows the default of each release, unless the project's own configuration sets it; a project
-may set some keys alone, and a few of them in one direction. A file that `eidnara doctor --force` of an earlier release
-wrote sets most keys to that release's defaults: delete the keys you did not choose. The keys a user is most likely to
-change:
+The defaults are the measured configuration. A setting that the file does not name follows the default of each release,
+unless the project's own configuration sets it; a project may set some keys alone, and a few of them in one direction. So
+a project can turn `terse_text_compression`, which shortens older messages and loses words of them, off and not on, and
+raise the length from which on it shortens one (`min_chars`) and not lower it; it is off unless your own file turns it on.
+A file that `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults: delete the
+keys you did not choose. The keys a user is most likely to change:
 
 | Key | Default | Effect |
 |---|---|---|

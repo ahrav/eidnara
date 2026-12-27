@@ -824,8 +824,8 @@
         },
         "min_chars": {
           "default": 500,
-          "description": "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500.",
-          "type": "number",
+          "description": "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500. A project value may only raise it: a lower one is ignored with a warning.",
+          "type": "integer",
           "minimum": 100,
           "maximum": 10000
         }
