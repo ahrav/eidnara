@@ -59,6 +59,8 @@ import {
     createEventHandler,
     REFUSED_ELSEWHERE_NOTICE,
     REFUSED_FOR_LENGTH_NOTICE,
+    REFUSED_UNFOLDED_ELSEWHERE_NOTICE,
+    REFUSED_UNFOLDED_NOTICE,
 } from "./event-handler";
 import { createGuidanceFetcher } from "./guidance-fetch";
 import {
@@ -936,9 +938,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (refusalNoticed.has(sessionId)) return;
         refusalNoticed.set(sessionId, true);
         const toast = { title: "Eidnara", variant: "warning", duration: 20_000 } as const;
-        const own = { ...toast, message: REFUSED_FOR_LENGTH_NOTICE };
-        if (notifySession("toast", own, sessionId)) return;
-        const shown = showHostToast(deps.client, { ...toast, message: REFUSED_ELSEWHERE_NOTICE });
+        const [here, elsewhere] = deps.liveSessionState?.foldsNothing
+            ? [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]
+            : [REFUSED_FOR_LENGTH_NOTICE, REFUSED_ELSEWHERE_NOTICE];
+        if (notifySession("toast", { ...toast, message: here }, sessionId)) return;
+        const shown = showHostToast(deps.client, { ...toast, message: elsewhere });
         // A notice that OpenCode did not take is tried again at the next refusal.
         void shown.then((taken) => {
             if (!taken) refusalNoticed.delete(sessionId);
@@ -1119,7 +1123,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return model ? `${model.providerID}/${model.modelID}` : undefined;
         },
         refusedForLength: refusals.isRefused,
-        unservedAddresses: () => deps.liveSessionState?.unservedAddresses,
+        unservedAddresses: () => deps.liveSessionState?.unservedAddresses?.(),
+        isNamedDaemon: () => deps.liveSessionState?.isNamedDaemon === true,
+        foldsNothing: () => deps.liveSessionState?.foldsNothing === true,
         modelLimits,
         // /eidnara-flush signals history rebuild, system-prompt adjuncts, and forced materialization.
         onFlush: (sessionId) => {

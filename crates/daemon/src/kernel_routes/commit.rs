@@ -80,9 +80,13 @@ use serde_json::{Value, json};
 
 use super::dispute::{self, DisputeReason, EvidenceRef};
 use super::project::{IntentRequest, ProjectBinding, ScopeFilter};
-use super::{ConflictReason, InvalidReason, KernelOutcome, blocking, kernel_response, state_only};
+use super::{
+    ConflictReason, InvalidReason, KernelOutcome, blocking, kernel_response, state_only, write_unit,
+};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
+use crate::request_budget::{RequestBudget, SharedBudget};
+use crate::transform_unit::UnitRunner;
 
 const OPERATION: &str = "kernel.commit";
 /// Namespace of this route's receipts within a project.
@@ -92,10 +96,10 @@ const RECEIPT_FAMILY: &str = "commit";
 const ERASE_FAMILY: &str = "erase";
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
-/// The whole envelope runs inside one exclusive-writer transaction and
-/// `deadline_ms` bounds only writer acquisition, so the operation count is
-/// what bounds how long the writer is held, but for an erase, which rewrites
-/// each revision of its record.
+/// The whole envelope runs inside one exclusive-writer transaction. `deadline_ms` bounds
+/// admission, including the blocking queue and SQLite's lock wait, not the admitted work;
+/// the operation count bounds that work, but for an erase, which rewrites each revision of
+/// its record.
 const MAX_OPERATIONS: usize = 256;
 /// Each token is one registry lookup inside the same writer transaction.
 const MAX_TOKENS: usize = 1024;
@@ -1265,12 +1269,17 @@ fn apply(
     serde_json::to_string(&result).map_err(|_| KernelError::InvalidInput)
 }
 
-fn run(store: &KernelStore, plan: &CommitPlan) -> Result<CommitReceipt, CommitFailure> {
+fn run(
+    store: &KernelStore,
+    plan: &CommitPlan,
+    budget: &SharedBudget,
+) -> Result<CommitReceipt, CommitFailure> {
     let mut entered = false;
     let mut refused = None;
     let mut filter = ScopeFilter::new(&plan.project);
-    let result = store.commit_before(
-        Instant::now() + plan.deadline,
+    let result = store.commit_with_cancellable_wait(
+        budget.eval(),
+        || budget.is_exhausted(),
         plan.intent.clone(),
         |envelope| {
             entered = true;
@@ -1306,8 +1315,8 @@ fn run_and_settle(
     store: &KernelStore,
     mut plan: CommitPlan,
     data_home: Option<&std::path::Path>,
+    budget: &SharedBudget,
 ) -> Result<(CommitReceipt, Option<Value>), CommitFailure> {
-    let deadline = Instant::now() + plan.deadline;
     let [
         Operation::EraseDecision {
             object_id,
@@ -1315,8 +1324,12 @@ fn run_and_settle(
         },
     ] = plan.operations.as_slice()
     else {
-        return Ok((run(store, &plan)?, None));
+        return Ok((run(store, &plan, budget)?, None));
     };
+    if budget.is_exhausted() {
+        return Err(CommitFailure::Kernel(KernelError::Deadline));
+    }
+    let deadline = budget.deadline();
     // Nothing binds a caller's digest to its operations: the receipt of another erase under the same key and digest must
     // not replay as this one. The Kernel refuses a digest of another form.
     let digest = &mut plan.intent.request_digest;
@@ -1329,9 +1342,9 @@ fn run_and_settle(
     }
     super::erase::refuse_target(store, &plan.project, object_id, deadline)
         .map_err(CommitFailure::Kernel)?;
-    plan.deadline = deadline.saturating_duration_since(Instant::now());
-    let receipt = run(store, &plan)?;
+    let receipt = run(store, &plan, budget)?;
     let record = (object_id.as_str(), receipt.commit_seq);
+    // The commit or receipt is already applied. Settlement observes its existing deadline, not cancellation.
     let erase = super::erase::settle(store, &plan.project, record, data_home, deadline)
         .map_err(CommitFailure::Kernel)?;
     Ok((receipt, Some(erase)))
@@ -1342,6 +1355,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: Value,
+        runner: &dyn UnitRunner,
     ) -> PreparedOutcome {
         // The transport strips `session_id` before the body is parsed, so the
         // reporting session is read here.
@@ -1481,34 +1495,50 @@ impl HandlerCore {
                 Err(outcome) => state_only(outcome),
             };
         }
-        let data_home = self.memory_reviewer_home();
-        let committed = blocking(move || run_and_settle(&store, plan, data_home.as_deref()));
-        let (receipt, erase) = match committed.await {
-            Ok(Ok(committed)) => committed,
-            Ok(Err(failure)) => return state_only(KernelOutcome::from(failure)),
-            Err(outcome) => return state_only(outcome),
+        let Ok(budget) = RequestBudget::derive(
+            runner.cancel_signal(),
+            Some(u64::try_from(plan.deadline.as_millis()).expect("clamped commit wait")),
+            Some(MAX_DEADLINE),
+        ) else {
+            return state_only(KernelOutcome::from(KernelError::Deadline));
         };
-        let result: CommitResult =
-            serde_json::from_str(&receipt.result).unwrap_or_else(|_| CommitResult::default());
-        let tokens: Vec<Value> = result
-            .touched
-            .iter()
-            .map(|object_id| json!({"object_id": object_id, "known_as_of": receipt.commit_seq}))
-            .collect();
-        let mut body = json!({
-            "receipt": {"commit_seq": receipt.commit_seq, "replayed": receipt.replayed},
-            "known_as_of": receipt.commit_seq,
-            "tokens": tokens,
-            "merged": result.merged,
+        let shared = budget.shared().clone();
+        let data_home = self.memory_reviewer_home();
+        let write = write_unit(runner, move || {
+            match run_and_settle(&store, plan, data_home.as_deref(), &shared) {
+                Ok((receipt, erase)) => commit_response(receipt, erase),
+                Err(failure) => state_only(KernelOutcome::from(failure)),
+            }
         });
-        if !result.dispositions.is_empty() {
-            body["dispositions"] = json!(result.dispositions);
-        }
-        if let Some(erase) = erase {
-            body["erase"] = erase;
-        }
-        kernel_response(&KernelOutcome::Available, body)
+        budget
+            .shared()
+            .bridge(write)
+            .await
+            .unwrap_or_else(state_only)
     }
+}
+
+fn commit_response(receipt: CommitReceipt, erase: Option<Value>) -> PreparedOutcome {
+    let result: CommitResult =
+        serde_json::from_str(&receipt.result).unwrap_or_else(|_| CommitResult::default());
+    let tokens: Vec<Value> = result
+        .touched
+        .iter()
+        .map(|object_id| json!({"object_id": object_id, "known_as_of": receipt.commit_seq}))
+        .collect();
+    let mut body = json!({
+        "receipt": {"commit_seq": receipt.commit_seq, "replayed": receipt.replayed},
+        "known_as_of": receipt.commit_seq,
+        "tokens": tokens,
+        "merged": result.merged,
+    });
+    if !result.dispositions.is_empty() {
+        body["dispositions"] = json!(result.dispositions);
+    }
+    if let Some(erase) = erase {
+        body["erase"] = erase;
+    }
+    kernel_response(&KernelOutcome::Available, body)
 }
 
 /// `reject_capture` records `EventKind::ExplicitReject` on capture decision

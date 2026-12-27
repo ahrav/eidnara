@@ -606,6 +606,46 @@ describe("automatic startup notices", () => {
         }
     });
 
+    test("a request that is refused as too long is answered by what the daemon said of the latest route", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-test" } }),
+        );
+        // As `eidnara setup` leaves it: with OpenCode's own compaction on, the plugin stands aside.
+        writeFileSync(
+            join(directory, "opencode.json"),
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const server = await freshPluginServer();
+        const { client } = titledSessionClient();
+        const showToast = mock(async (_toast: { body: { message: string } }) => ({ data: true }));
+        const hooks = await server({ directory, client: { ...client, tui: { showToast } } });
+        try {
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            if (!answered) throw new Error("the plugin listens to no route answer");
+            const refused = async (sessionID: string) => {
+                showToast.mockClear();
+                const error = { name: "ContextOverflowError", data: { message: "too long" } };
+                const event = { type: "session.error", properties: { sessionID, error } };
+                await (hooks.event as (input: unknown) => Promise<void>)({ event });
+                await Bun.sleep(0);
+                return showToast.mock.calls.map(([{ body }]) => body.message).join();
+            };
+            const daemon = Uint8Array.of(7);
+            answered({ credentialDifferences: { anthropic: "differs" } }, daemon, {});
+            expect(await refused("ses_other_key")).toContain("Type /compact there");
+            answered({ credentialDifferences: {} }, daemon, {});
+            expect(await refused("ses_same_key")).toContain("Eidnara tries to make room");
+            // OpenCode has not said where it sends its calls, and the daemon makes none for such a route.
+            answered({}, daemon, undefined);
+            expect(await refused("ses_unsaid")).toContain("Type /compact there");
+        } finally {
+            clientSpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
     test("a notice about a daemon that was replaced before a TUI came is not shown", async () => {
         writeFileSync(
             join(configHome, "eidnara", "eidnara.jsonc"),

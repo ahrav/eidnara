@@ -87,7 +87,7 @@ async fn counting_host(
 ) -> (Host, Arc<Mutex<Vec<(FrameType, usize)>>>) {
     let owners = Arc::new(Mutex::new(Vec::new()));
     let recorded = Arc::clone(&owners);
-    let hook: PublishHook = Arc::new(move |kind, channel| {
+    let hook: PublishHook = Arc::new(move |kind, channel, _, _| {
         let terminal = matches!(
             kind,
             FrameType::Response | FrameType::StreamEnd | FrameType::Error

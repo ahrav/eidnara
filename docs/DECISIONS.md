@@ -1902,13 +1902,24 @@ repository, on the evaluation host.
   is not a host of the provider's own, the session claims the provider by 64 zeros in place of its credential, also
   where it has none. No HMAC gives that value, so it is no credential's, and the daemon, which calls the provider
   itself, answers `differs` to it whether it has a key or not. It never takes it for the first claim of a harness (D51).
+  Such a refusal ends the chain of models, for a summary, for the sorting of statements and for the memory classifier,
+  which no harness calls yet. So does each other refusal for a credential, as where the daemon has none: an update must
+  send nobody's text to a place where it did not go before, without an act of the user, and to be told is no act. Whoever
+  wants the next model of the list puts it first. The host's answer to a route names no provider that both sides have no
+  key for, so the plugin tells it from what the route claimed, for the first model's provider: a user who is signed in
+  inside OpenCode shows no key, and would wonder why nothing is summarized. The notice has it once for each daemon and
+  list of models, and the status by the same look, ahead of the first try too. The status is read long after the route
+  was opened, and the daemon goes by the user's file at once. So it says that for as long as the file is the one that the
+  plugin read, and not at a daemon that the user has named, whose file is another.
   So the session counts as one with another key: no summary by that provider, nothing of what is typed in the queue of
   messages to learn from, nothing taken from that queue, and no source for a review. The memory tool, the notes and the
   search go on. Which models count is asked anew, at each message, of the user's file: a session is held once a model of
   such a provider is named there, and taken again once none is. A notice says which address it is, what is missing and
   what helps, and the status says the same in the place of the last try's failure. `eidnara doctor` cannot ask the
   harness, so it names a moved address as a possible cause and points to that status. In OpenCode both, and the notice
-  of another key, say to type `/compact` when the conversation is too long for the model.
+  of another key, say to type `/compact` when the conversation is too long for the model. The notice at the first
+  request that is refused as too long, and `/eidnara-flush` behind it, say so too in the place of "send a short one":
+  there Eidnara makes no room.
 - Where the address comes from: in OpenCode from `config.providers()` for the instance's directory, which has what
   every configuration of the user, a project or a plugin set. OpenCode 1.19.6 goes by the first that is named:
   `baseURL`, for Bedrock `endpoint`, the address of the model in its list, and `ANTHROPIC_BASE_URL` or
@@ -1961,22 +1972,24 @@ repository, on the evaluation host.
   compaction off, only `/compact` compacts such a session until the user names another model, or none and runs setup
   again. A model of a provider that the session calls at its own address makes its summaries, and that provider gets
   the session's text there, beside the gateway. So each text names no model first, and says of the other way who gets
-  the text.
-- Known limits: a refused summary does not go on to the next model of the chain, so a first model behind a gateway
-  leaves the session without summaries though the second could give them. Messages that an earlier version queued, or
-  that were queued before the user named a model of such a provider, stay in the queue, and another session of the
-  project can send them. Work of capture or of the classifier that is handed out when the address changes was claimed
-  for the one that stood, and goes on; the next is asked for anew. The sources of a review, and whose keys it runs
-  under, go by the models at the opening of the session. While no summarizer model is named, nobody knows which provider
-  will read what waits (D51). So any provider that is called elsewhere keeps the session's messages out of the queue,
-  also one that nobody uses. No notice says so: the status says that nothing is learned until a model is named. Once one
-  of another provider is named, a session that goes on has its last 48 hours read. Where `models.json` cannot be read,
-  Pi itself calls the providers' own addresses and says so, and Eidnara goes by that. Of Bedrock's address by a variable
-  the host alone is compared, since the daemon tells no more of its own. Not seen are a plugin of OpenCode's that puts
-  its own `fetch` in the place of the provider's, `endpoint_url` and `use_fips_endpoint` in the AWS config file, a
-  client library in the place of the provider's own that passes over the address that is named, an extension of Pi's
-  that makes the calls itself, an address that Pi gets with a sign-in, and a gateway that only the name server or the
-  network knows.
+  the text. That way is to name only such models: one behind the gateway ends the chain where it is the first, and keeps
+  memories away in any place.
+- Known limits: a first model behind a gateway, or without a key at the daemon, leaves the session without summaries
+  though the second could give them.
+  One provider behind a gateway keeps the session's text out of the queue, also where one ahead of it in the chain makes
+  the summaries. Messages that an earlier version queued, or that were queued before the user named a model of such a
+  provider, stay in the queue, and another session of the project can send them. Work of capture or of the classifier
+  that is handed out when the address changes was claimed for the one that stood, and goes on; the next is asked for
+  anew. The sources of a review, and whose keys it runs under, go by the models at the opening of the session. While no
+  summarizer model is named, nobody knows which provider will read what waits (D51). So any provider that is called
+  elsewhere keeps the session's messages out of the queue, also one that nobody uses. No notice says so: the status says
+  that nothing is learned until a model is named. Once one of another provider is named, a session that goes on has its
+  last 48 hours read. Where `models.json` cannot be read, Pi itself calls the providers' own addresses and says so, and
+  Eidnara goes by that. Of Bedrock's address by a variable the host alone is compared, since the daemon tells no more of
+  its own. Not seen are a plugin of OpenCode's that puts its own `fetch` in the place of the provider's, `endpoint_url`
+  and `use_fips_endpoint` in the AWS config file, a client library in the place of the provider's own that passes over
+  the address that is named, an extension of Pi's that makes the calls itself, an address that Pi gets with a sign-in,
+  and a gateway that only the name server or the network knows.
 - Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
   credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
 - Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what

@@ -526,7 +526,8 @@ same capture over the scripted producer in the default suite.
 The refusal a claim-verifying host returns comes from
 `CredentialVerifier::verify`, which checks the route's empty
 `credential_fingerprints` map before each send and answers
-`harness_unavailable` / `credential_snapshot_mismatch`.
+`credential_unavailable`, with the subreason `credential_snapshot_mismatch`
+when the host holds a row for the provider.
 `direct_host_fixture` without `--harness-runtime` verifies no claims and
 serves the capture when
 `EIDNARA_FIXTURE_SUMMARIZER_COMMAND` names a command that answers each

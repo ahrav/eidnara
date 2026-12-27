@@ -143,7 +143,7 @@ pub enum FiringOutcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelFailureCause {
-    /// The host refused the run, and the session had presented no credential for the provider.
+    /// The host refused the run for its credential: the daemon has none for the provider, or another one than the session.
     CredentialMissing,
     /// The provider did not authorize the call: it refused the credential, or the credential has no access to the model.
     CredentialRefused,
@@ -157,7 +157,7 @@ pub enum ModelFailureCause {
     Unavailable,
     /// The call was refused for good, as for a model that the provider does not know.
     Refused,
-    /// The host refused the run for its harness: it can lack a verified copy of it or have been started with other credentials, and the client is not told which.
+    /// The host refused the run for its harness, of which it can lack a verified copy.
     HarnessUnavailable,
     /// The request is longer than the model takes.
     TooLong,

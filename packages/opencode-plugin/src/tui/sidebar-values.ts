@@ -4,6 +4,7 @@ import { formatMemoryStatus, type SidebarSnapshot } from "../shared/rpc-types";
 export function summarizerState(snapshot: SidebarSnapshot) {
     if (snapshot.history_summarizerRunning === undefined) return { label: "unknown", warns: false };
     if (snapshot.history_summarizerRunning) return { label: "comparting ⟳", warns: true };
+    if (snapshot.summarizerNotice?.unasked) return { label: "no summaries", warns: true };
     if (snapshot.summarizerNotice?.short) return { label: "last try failed", warns: true };
     return { label: "idle", warns: false };
 }
