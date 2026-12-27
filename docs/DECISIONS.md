@@ -1943,3 +1943,36 @@ alone.
 What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
 version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
 exception and no precedent.
+
+### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
+
+- State: in force from 2026-12-26, in a build from source. The pinned build of release 1 lacks the mode.
+- Choice: `eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read`
+  over standard input and output. It speaks one revision of the Model Context Protocol, `2025-11-25`, and answers an
+  `initialize` with that one whatever a client offers. Its methods are `initialize`, `ping`, `tools/list` and
+  `tools/call`; any other, `server/discover` of the revision after it among them, gets the error for an unknown method at
+  once.
+- Reason for the revision: it has the `initialize` handshake, by which a server answers an offer it does not serve with
+  one it does. A client that also speaks the later revision asks `server/discover` first and falls back at the error. A
+  second revision is added when a harness is seen that needs it.
+- By hand, over the `serde_json` that the workspace has: the mode's module has some 500 lines, about 400 of them code, the
+  listing among them, and adds no package. Against it stood the crate `rmcp` 3.17.0 without its default features, with
+  `server` and `transport-io`, on Linux: 70,257 lines of source, about 56,000 of them code, 14 dependencies that it
+  always requires and 3 that `server` adds. With it `Cargo.lock` gains 8 names that it lacks, `rmcp` among them, and
+  second versions of names that it has, such as `jiff`. The mode needs four methods of the protocol. It also needs a
+  call's `arguments` as the text that the caller wrote, so that the contract's decoder judges a number and a repeated
+  member as it does on a plain gateway's line.
+- What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
+  the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
+  binds, names a workspace or seeds.
+- Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
+  harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
+  user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
+  one user's processes from another. The handle, the daemon's key and the memory's text are not there. A server whose
+  daemon is gone stays up until a Find or a Read asks something of the daemon. It answers that one `unavailable` and
+  ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
+  refused one, does not show the loss.
+- Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
+  files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
+  `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
+  `crates/daemon/tests/portable_gateway_ended.rs`.

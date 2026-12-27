@@ -2,7 +2,7 @@
 //!
 //! Identity is the decision's object id and canonical source revision. The memory domain is selected by its stable id, never its name.
 //!
-//! The materializer consumes the kernel commit log as a registered outbox consumer: the next episode resumes from the durable checkpoint, publication replays by receipt, and retiring an already-retired descriptor is a no-op. Correction, retirement, and approval revocation retire the predecessor's descriptors in the commit that publishes any successor's, or an earlier one, so no snapshot serves both revisions; the retirements reach the projection as tombstones through the shared export. The checkpoint advances only after every decision of a page has been published or retired.
+//! The materializer consumes the kernel commit log as a registered outbox consumer: the next episode resumes from the durable checkpoint, publication replays by receipt, and retiring an already-retired descriptor is a no-op. Correction, retirement, approval revocation, and an erase of the text retire the predecessor's descriptors in the commit that publishes any successor's, or an earlier one, so no snapshot serves both revisions; the retirements reach the projection as tombstones through the shared export. The checkpoint advances only after every decision of a page has been published or retired.
 //!
 //! A descriptor's admission records the decision's admission classes as they stood in the publishing transaction, with the decision as `trigger_object_id`. The materializer consumes decision registry rows only; an admission-only disposition of the decision (quarantine, rejection, contradiction, staleness) is recorded on the decision and not on its descriptors, so a reader that must honor it resolves eligibility through the decision the descriptor names.
 
@@ -15,8 +15,8 @@ use kernel::applicability::EvalBudget;
 use kernel::{
     APPROVAL_REVOKE_KIND, CommitIntent, CommitPageBounds, CommitReadIncarnation,
     DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_INSERT_KIND, DECISION_RETIRE_KIND,
-    DecisionRow, KernelError, KernelStore, ObjectRow, ProviderEgress, Sensitivity,
-    descriptor_object_id,
+    DecisionRow, KernelError, KernelStore, OPERATOR_REMEDIATION_KIND, ObjectRow, ProviderEgress,
+    Sensitivity, descriptor_object_id,
 };
 use serde::Deserialize;
 
@@ -24,7 +24,7 @@ use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::commit_stream::{CommitStreamBlocked, CommitWalk, drive_commit_pages, outcome_unknown};
 use crate::harness_sources::{
     CANONICAL_ROLE, KeyedWrite, PublishError, Representation, SourcePublisher, SourceUnit,
-    publish_batch, retire_descriptors,
+    evidence_object_id, publish_batch, receipt_key_of, retire_descriptors,
 };
 use crate::memory_render::is_positive_memory_category;
 
@@ -34,7 +34,7 @@ pub const CLAIM_CONSUMER: &str = "claim-sources";
 const PRODUCER: &str = "eidnara-daemon/claim-sources";
 
 const _: () = assert!(
-    DECISION_CHANGE_KINDS.len() == 5,
+    DECISION_CHANGE_KINDS.len() == 6,
     "retire_change and publish_change name a disposition for each decision change kind"
 );
 
@@ -200,11 +200,29 @@ fn descriptor_ids(subject: &ClaimSubject) -> Result<Vec<String>, OccurrenceRefus
         .collect()
 }
 
-/// A correction retires the object it replaced; a retirement or approval revocation retires the object itself; an insert without a replaced object and an event append retire nothing.
+/// The object ids of every descriptor and of every evidence object that a materializer can have published from `decisions`, whether or not each exists. They rest on the registry rows alone, so they are found behind an erase of the text. A decision whose id the encoding refuses published nothing.
+pub(crate) fn published_ids<'r>(
+    decisions: impl Iterator<Item = &'r ObjectRow>,
+) -> Result<(Vec<String>, Vec<String>), KernelError> {
+    let (mut descriptors, mut evidence) = (Vec::new(), Vec::new());
+    for object in decisions {
+        let subject = ClaimSubject::from_object(object)?;
+        descriptors.extend(descriptor_ids(&subject).unwrap_or_default());
+        for (class, representation) in REPRESENTATIONS {
+            let key = receipt_key_of(&unit(&subject, class, representation, ""));
+            evidence.extend(key.map(|key| evidence_object_id(&key)));
+        }
+    }
+    Ok((descriptors, evidence))
+}
+
+/// A correction retires the object it replaced; a retirement or approval revocation retires the object itself, and so does an erase of its text; an insert without a replaced object and an event append retire nothing.
 fn retired_by<'r>(row: &'r kernel::OutboxEntry, change: &'r DecisionChange) -> Option<&'r str> {
     match change.change_kind.as_str() {
         DECISION_INSERT_KIND | DECISION_CORRECT_KIND => change.replaced_object_id.as_deref(),
-        DECISION_RETIRE_KIND | APPROVAL_REVOKE_KIND => Some(&row.object_id),
+        DECISION_RETIRE_KIND | APPROVAL_REVOKE_KIND | OPERATOR_REMEDIATION_KIND => {
+            Some(&row.object_id)
+        }
         _ => None,
     }
 }

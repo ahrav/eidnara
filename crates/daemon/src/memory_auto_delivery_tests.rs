@@ -9352,6 +9352,33 @@ async fn a_retired_record_gives_way_to_the_next_later_failure_of_its_command() {
     );
 }
 
+/// An erased record states no run, so the recorder reads it as none of its own: a later failure of the command and the
+/// erased one under another session's id write nothing, and no text of the erased run comes back. Another command of
+/// the project is recorded as before.
+#[tokio::test]
+async fn an_erased_record_ends_the_recording_of_its_command() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    let first = || failed_run("call-1", "cargo test -p api", 1_000);
+    assert_eq!(
+        record_failures(&handler, &project, "s1", &[first()]).await,
+        1
+    );
+    let row = served_memory_rows(&handler, (SECOND, "s2"), &project)
+        .await
+        .remove(0);
+    let erase = json!({
+        "op": "erase_decision", "object_id": row["object"]["object_id"], "operator_id": "operator"
+    });
+    let erased = commit_operation(&handler, &project, "erase", erase).await;
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
+    let later = [first(), failed_run("call-2", "cargo test -p api", 2_000)];
+    assert_eq!(record_failures(&handler, &project, "s3", &later).await, 0);
+    let served = served_memory_rows(&handler, (SECOND, "s2"), &project).await;
+    assert!(served.is_empty(), "{served:?}");
+    let other = [failed_run("call-3", "cargo build", 3_000)];
+    assert_eq!(record_failures(&handler, &project, "s3", &other).await, 1);
+}
+
 /// A disposition that rejects a command's record hides it from explicit
 /// search, and the Kernel bars the rejected row's supersession. A later
 /// failure and a later pass of the command write nothing and are settled,

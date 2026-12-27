@@ -562,6 +562,8 @@ impl DaemonConfig {
 #[derive(Debug, Clone, Default)]
 pub struct TierConfig {
     path: PathBuf,
+    /// How the log names the file; empty where no path was read. See [`read_tier_cached`].
+    shown: String,
     /// The stamp of the opened descriptor whose bytes `value` holds, with the change time that
     /// [`read_source`] orders it by. A cache hit needs `settled`
     /// and the stamp that [`SourceIdentity`] takes of `path` equal to it, so a rewrite that restores the mtime reloads.
@@ -595,6 +597,37 @@ impl TierConfig {
     fn gives_no_object(&self) -> bool {
         self.warning.is_some() || self.value.as_ref().is_some_and(|value| !value.is_object())
     }
+
+    /// A file that gives no object may hold an opt-out that nobody can read. An object admitted earlier from that file stands in for it; one of the tier's other filename gives the settings alone, and a load that found no file nothing.
+    fn may_hold_an_opt_out(&self, held: Option<&Self>) -> bool {
+        let stands_in = held.is_some_and(|held| held.value.is_some() && held.path == self.path);
+        self.gives_no_object() && !stands_in
+    }
+
+    /// The log's line on this tier as the user's file: its state, and what follows for memory. `held` is the admitted document behind a refused file, and `None` for a file that is accepted.
+    fn user_line(&self, held: Option<&Self>) -> String {
+        let own_off = self.may_hold_an_opt_out(held) || self.turns_memory_off();
+        let document = held.filter(|held| !own_off && held.value.is_some());
+        let off = own_off || document.is_some_and(Self::turns_memory_off);
+        let path = match &*self.shown {
+            "" => "(no absolute XDG_CONFIG_HOME or HOME in UTF-8)",
+            shown => shown,
+        };
+        let state = match (self.is_absent(), self.gives_no_object()) {
+            (true, _) => "is absent",
+            (_, true) => "was not read whole",
+            _ => "was read whole",
+        };
+        let by = match document {
+            Some(_) => "; the configuration accepted before it stands in and",
+            None => " and",
+        };
+        let follows = match off {
+            true => "turns memory off",
+            false => "leaves memory on",
+        };
+        format!("daemon: the user's configuration file {path} {state}{by} {follows}")
+    }
 }
 
 /// One tier as a load read it, with the file's identity from before the read.
@@ -618,6 +651,8 @@ pub struct ConfigCache {
     /// The file of each opt-out that a load read and gave up, where its last read of the tier found no file there, and when that lookup ended. A save may have moved the file aside, so until [`REMOVAL_WAIT`] is over, every load that misses the file has memory off ([`Self::misses_given_up`]). It holds the file's path and no document, so it admits nothing and no broken file recovers to it.
     given_up: Vec<(PathBuf, Instant)>,
     merged: Option<MergedConfig>,
+    /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
+    user_line: String,
 }
 
 /// An admitted tier, and what orders it against the tier another load read. A load's number orders when loads began; they read later, with no lock held, so two loads in flight together can read in either order.
@@ -960,7 +995,7 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`.
-    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
+    /// Warnings go to stderr, behind a line on the user's file where its read changes [`Self::user_line`]. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
@@ -988,7 +1023,11 @@ impl ConfigCache {
                 missing |= missed || missed_before.iter().any(|path| user.misses(path));
                 opt_out_gone |= admitting.misses_given_up(&given_up, user, looked);
             }
+            let line = admitting.user_line.clone();
             admitting.admit_user(load, user.as_ref());
+            if admitting.user_line != line {
+                host_runtime::stderr_line(admitting.user_line.clone());
+            }
             break user;
         };
         // A root that is reached by a link names the project the link leads to now, so no document of the one it led to before stands for that project's file.
@@ -1049,6 +1088,17 @@ impl ConfigCache {
         }
         emit_warnings(warnings);
         effective
+    }
+
+    /// Writes the line on the user's file that a daemon's start owes, unless a route's load wrote one first. It admits nothing: a document admitted at the start would stand in for a file that breaks ahead of the first route.
+    pub fn report_user_file(cache: &Mutex<Self>) {
+        let read = read_tier(None, &Arc::default());
+        let tier = read.map(|(_, tier)| tier).unwrap_or_default();
+        let mut cache = cache.lock().expect("config mutex");
+        if cache.user_line.is_empty() {
+            cache.user_line = tier.user_line(None);
+            host_runtime::stderr_line(cache.user_line.clone());
+        }
     }
 
     /// Whether `read`, whose lookup began and ended at `looked`, misses the file of an opt-out that this load gave up, which `given_up` names, or that another load did less than [`REMOVAL_WAIT`] before. Later misses do not extend that wait, and a lookup behind the miss that finds the file with an object in it ends it. A miss of a file that this load gave up is marked here, for the other loads. A lookup that began inside the wait can merge behind it, so a mark is kept for as long as an open can still wait for its load. A load that merged ahead of the one that gave the opt-out up learns nothing of it.
@@ -1200,7 +1250,12 @@ impl ConfigCache {
         }
         let admits =
             (self.admitted_user.as_ref()).is_none_or(|held| held.gives_way_to(load, &tier));
-        if tier.warning.is_none() && rejections.is_empty() && admits {
+        let refused = tier.warning.is_some() || !rejections.is_empty();
+        if admits {
+            let held = self.admitted_user.as_ref().filter(|_| refused);
+            self.user_line = tier.user_line(held.map(|held| &*held.tier));
+        }
+        if !refused && admits {
             // The memo of a user file that is rejected or no object answers with the document admitted before this one, and its memory switch and clause go by that document's path. Two edits in one clock tick can share a stamp, so the documents are compared.
             let same = |h: &Admitted| h.tier.path == tier.path && h.tier.value == tier.value;
             if !self.admitted_user.as_ref().is_some_and(same) {
@@ -1327,16 +1382,16 @@ impl ConfigCache {
                     ConfigKey::MemoryEnabled.pointer()
                 ));
             }
-            // A file that gives no object may hold an opt-out that nobody can read. An object admitted earlier from that file stands in for it; one of the tier's other filename gives the settings alone, and a load that found no file nothing.
             let whole = tier.warning.is_none() && tier.value.as_ref().is_some_and(Value::is_object);
             let document = held.as_ref().filter(|held| held.value.is_some());
-            let stands_in = document.is_some_and(|held| held.path == tier.path);
+            let unread = !rejections.is_empty() && tier.may_hold_an_opt_out(held.as_deref());
             let file = tier.path.file_name().unwrap_or_default().display();
-            if !rejections.is_empty() && !whole && !stands_in {
+            if unread {
                 effective.memory_enabled = false;
                 effective.auto_promote = false;
                 warnings.push(format!(
-                    "the {name} tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                    "the {name} tier ({}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads",
+                    tier.shown
                 ));
             }
             if rejections.is_empty() {
@@ -1347,8 +1402,11 @@ impl ConfigCache {
                     format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults")
                 }
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
-                _ if !whole && !stands_in => {
+                _ if unread => {
                     format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends")
+                }
+                _ if tier.warning.is_none() && !whole => {
+                    format!("the last admitted document of the {name} tier stays in effect in place of {}", tier.shown)
                 }
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
@@ -1624,7 +1682,7 @@ const MAX_CONFIG_TIER_BYTES: u64 = 1 << 20;
 const MAX_GUIDANCE_OVERRIDE_BYTES: u64 = 1 << 20;
 
 /// Reads at most `MAX_CONFIG_TIER_BYTES` from `path`; a longer file is an
-/// `InvalidData` error and reports as an ignored tier, not as absent.
+/// `InvalidData` error and reports as a tier that could not be read, not as absent.
 fn read_bounded_config(path: &Path, link: FinalLink) -> io::Result<(String, FileStamp)> {
     let (bytes, stamp) = read_bounded_file(path, MAX_CONFIG_TIER_BYTES, link)?;
     let text = String::from_utf8(bytes)
@@ -1767,6 +1825,7 @@ fn read_tier_cached(
         return cache.value.clone();
     }
     cache.path = path.to_path_buf();
+    cache.shown = shown.to_string();
     (cache.value, cache.stamp, cache.warning) = match read_bounded_config(path, link) {
         Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
             Ok(value) => (Some(value), Some(stamp), None),
@@ -1774,7 +1833,8 @@ fn read_tier_cached(
                 None,
                 None,
                 Some(format!(
-                    "config file {shown} is not valid JSONC ({error}); ignoring it"
+                    "config file {shown} is not valid JSONC ({}); {REFUSED_FILE}",
+                    fault_without_values(&error)
                 )),
             ),
         },
@@ -1783,13 +1843,25 @@ fn read_tier_cached(
             None,
             None,
             Some(format!(
-                "config file {shown} could not be read ({error}); ignoring it"
+                "config file {shown} could not be read ({error}); {REFUSED_FILE}"
             )),
         ),
     };
     cache.settled = cache.stamp == identity.stamp && identity.changed_before(settled);
     cache.value.clone()
 }
+
+/// The parser's words and position. An object under serde_json's own name for a raw value fails with a number or a boolean of the file in those words, so such a fault keeps its position alone.
+fn fault_without_values(error: &serde_json::Error) -> String {
+    if !error.is_data() {
+        return error.to_string();
+    }
+    let (line, column) = (error.line(), error.column());
+    format!("unexpected value at line {line} column {column}")
+}
+
+/// What follows for memory where a tier's file cannot be read whole.
+const REFUSED_FILE: &str = "it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it";
 
 #[cfg(test)]
 fn merge_tiers(user: Option<&Value>, project: Option<&Value>) -> DaemonConfig {
@@ -1834,24 +1906,22 @@ fn resolve_user_guidance_override(
         Ok(metadata) => metadata,
         Err(error) => {
             warnings.push(format!(
-                "prompt_surface.guidance_override_path ({}) could not be read ({error}); using built-in guidance.",
-                path.display()
+                "prompt_surface.guidance_override_path could not be read ({error}); using built-in guidance."
             ));
             return None;
         }
     };
     if !metadata.is_file() {
-        warnings.push(format!(
-            "prompt_surface.guidance_override_path ({}) is not a file; using built-in guidance.",
-            path.display()
-        ));
+        warnings.push(
+            "prompt_surface.guidance_override_path is not a file; using built-in guidance."
+                .to_owned(),
+        );
         return None;
     }
 
     if metadata.len() > MAX_GUIDANCE_OVERRIDE_BYTES {
         warnings.push(format!(
-            "prompt_surface.guidance_override_path ({}) exceeds {MAX_GUIDANCE_OVERRIDE_BYTES} bytes; using built-in guidance.",
-            path.display()
+            "prompt_surface.guidance_override_path exceeds {MAX_GUIDANCE_OVERRIDE_BYTES} bytes; using built-in guidance."
         ));
         return None;
     }
@@ -1863,26 +1933,23 @@ fn resolve_user_guidance_override(
         Ok(read) => read,
         Err(error) => {
             warnings.push(format!(
-                "prompt_surface.guidance_override_path ({}) could not be read ({error}); using built-in guidance.",
-                path.display()
+                "prompt_surface.guidance_override_path could not be read ({error}); using built-in guidance."
             ));
             return None;
         }
     };
     let content = String::from_utf8_lossy(&bytes).into_owned();
     if content.trim().is_empty() {
-        warnings.push(format!(
-            "prompt_surface.guidance_override_path ({}) is empty; using built-in guidance.",
-            path.display()
-        ));
+        warnings.push(
+            "prompt_surface.guidance_override_path is empty; using built-in guidance.".to_owned(),
+        );
         return None;
     }
 
     let markers = guidance_marker_count(&content);
     if markers != 1 {
         warnings.push(format!(
-            "prompt_surface.guidance_override_path ({}) must contain exactly one {:?} section marker; found {markers}. Using built-in guidance.",
-            path.display(),
+            "prompt_surface.guidance_override_path must contain exactly one {:?} section marker; found {markers}. Using built-in guidance.",
             GUIDANCE_MARKER
         ));
         return None;
@@ -3007,7 +3074,7 @@ mod tests {
 
     use super::*;
 
-    /// A tier file past the read cap is reported as an ignored tier, so a
+    /// A tier file past the read cap is reported as one that could not be read, so a
     /// project-controlled config cannot make the daemon allocate for it.
     #[test]
     fn an_oversized_tier_file_is_ignored_with_a_warning() {
@@ -3553,6 +3620,9 @@ mod tests {
         let mut oversized = String::from("## Eidnara\n\n");
         oversized.push_str(&"x".repeat(MAX_GUIDANCE_OVERRIDE_BYTES as usize));
         fs::write(&oversized_path, oversized).unwrap();
+        fs::create_dir(dir.path().join("directory.md")).unwrap();
+        fs::write(dir.path().join("blank.md"), " \n").unwrap();
+        std::os::unix::fs::symlink(&invalid_path, dir.path().join("linked.md")).unwrap();
 
         for (configured_path, expected_warning) in [
             (
@@ -3561,6 +3631,9 @@ mod tests {
             ),
             ("missing.md", "could not be read"),
             ("oversized.md", "exceeds"),
+            ("directory.md", "is not a file"),
+            ("blank.md", "is empty"),
+            ("linked.md", "could not be read"),
         ] {
             let user = serde_json::json!({
                 "prompt_surface": {
@@ -3576,6 +3649,7 @@ mod tests {
             assert!(cfg.prompt_surface_guidance_override.is_none());
             assert_eq!(warnings.len(), 1);
             assert!(warnings[0].contains(expected_warning), "{}", warnings[0]);
+            assert!(!warnings[0].contains(configured_path), "{}", warnings[0]);
             assert!(
                 warnings[0]
                     .to_ascii_lowercase()
@@ -5147,7 +5221,7 @@ mod tests {
                 .recv_timeout(std::time::Duration::from_secs(10))
                 .unwrap_or_else(|_| panic!("the load of a link to the {target} does not end"));
             let refusal = format!(
-                "config file {} could not be read ({fault}); ignoring it",
+                "config file {} could not be read ({fault}); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
                 link.display()
             );
             assert!(warnings.contains(&refusal), "{target}: {warnings:?}");
@@ -5257,7 +5331,10 @@ mod tests {
         assert_eq!(warnings.len(), 5, "{warnings:?}");
         assert_eq!(
             warnings[..2],
-            [off("user", "user.jsonc"), off("project", "eidnara.jsonc")]
+            [
+                off("user", user.to_str().unwrap()),
+                off("project", ".eidnara/eidnara.jsonc of the bound project")
+            ]
         );
         assert!(
             warnings[2].starts_with(&format!(
@@ -5301,7 +5378,10 @@ mod tests {
             "the unreadable project tier keeps the configuration unresolved"
         );
         assert_eq!(repaired_warnings.len(), 3, "{repaired_warnings:?}");
-        assert_eq!(repaired_warnings[0], off("project", "eidnara.jsonc"));
+        assert_eq!(
+            repaired_warnings[0],
+            off("project", ".eidnara/eidnara.jsonc of the bound project")
+        );
         assert!(repaired_warnings[1].contains("could not be read"));
 
         // A missing tier is an ordinary absent tier and warns about nothing.
@@ -5323,11 +5403,11 @@ mod tests {
             std::fs::create_dir(file.parent().unwrap()).unwrap();
             let mut cache = ConfigCache::default();
             let off = format!(
-                "the project tier ({name}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                "the project tier (.eidnara/{name} of the bound project) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
             );
             let mut refused_with = |fault: &str| {
                 let refusal = format!(
-                    "config file .eidnara/{name} of the bound project {fault}; ignoring it"
+                    "config file .eidnara/{name} of the bound project {fault}; it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it"
                 );
                 let unresolved = format!(
                     "configuration unresolved ({refusal}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
@@ -6260,7 +6340,9 @@ mod memory_switch {
             (
                 Some((Some(PLAIN), Some(PLAIN))),
                 (Some(EMPTY), Some(NO_OBJECT)),
-                &format!("{USER_HELD}; {PROJECT_HELD}"),
+                &format!(
+                    "{USER_HELD}; {PROJECT_HELD} in place of .eidnara/eidnara.jsonc of the bound project"
+                ),
                 false,
             ),
             (
@@ -7391,9 +7473,13 @@ mod memory_switch {
                 } else {
                     project.join(".eidnara/eidnara.jsonc")
                 };
-                let name = file.file_name().unwrap().display();
+                let named = if tier == "user" {
+                    user.to_str().unwrap()
+                } else {
+                    ".eidnara/eidnara.jsonc of the bound project"
+                };
                 let off = format!(
-                    "the {tier} tier ({name}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                    "the {tier} tier ({named}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
                 );
                 let load = |cache: &mut ConfigCache| {
                     let (config, warnings) = cache.effective_with_warnings(Some(&user), &project);
@@ -7423,6 +7509,204 @@ mod memory_switch {
                     "{tier}, {how} behind an object"
                 );
             }
+        }
+    }
+
+    /// The log's line on the user's file, each worked by hand from README.md's sentences on a file that gives no object. Each load stands beside a project whose own file turns memory off, which the line does not take for the user's.
+    #[test]
+    fn the_logs_line_tells_the_state_of_the_users_file_and_what_follows_for_memory() {
+        const CUT: &str = r#"{ "memory": { "enabled": "#;
+        const ON_REJECTED: &str = r#"{ "memory": { "enabled": true }, "compaction": 5 }"#;
+        type Row<'a> = (&'a [(&'a str, &'a str)], &'a str, &'a str);
+        let rows: [Row; 10] = [
+            (&[], "jsonc", "is absent and leaves memory on"),
+            (
+                &[("jsonc", ON)],
+                "jsonc",
+                "was read whole and leaves memory on",
+            ),
+            (
+                &[("json", OFF)],
+                "json",
+                "was read whole and turns memory off",
+            ),
+            (
+                &[("jsonc", CUT)],
+                "jsonc",
+                "was not read whole and turns memory off",
+            ),
+            (
+                &[("jsonc", ON), ("jsonc", CUT)],
+                "jsonc",
+                "was not read whole; the configuration accepted before it stands in and leaves memory on",
+            ),
+            (
+                &[("jsonc", OFF), ("jsonc", CUT)],
+                "jsonc",
+                "was not read whole; the configuration accepted before it stands in and turns memory off",
+            ),
+            // An object of the other filename gives its settings and does not stand in for memory.
+            (
+                &[("json", ON), ("jsonc", CUT)],
+                "jsonc",
+                "was not read whole and turns memory off",
+            ),
+            (
+                &[("jsonc", ON_REJECTED)],
+                "jsonc",
+                "was read whole and leaves memory on",
+            ),
+            (
+                &[("jsonc", OFF), ("jsonc", ON_REJECTED)],
+                "jsonc",
+                "was read whole; the configuration accepted before it stands in and turns memory off",
+            ),
+            // The refused file's own `false` still holds.
+            (
+                &[("jsonc", ON), ("jsonc", OFF_REJECTED)],
+                "jsonc",
+                "was read whole and turns memory off",
+            ),
+        ];
+        let project = tempfile::tempdir().unwrap();
+        write_tier(project.path().join(".eidnara"), Some(OFF), 1_000);
+        for (files, named, said) in rows {
+            let home = tempfile::tempdir().unwrap();
+            let file = |extension: &str| {
+                home.path()
+                    .join("eidnara/eidnara")
+                    .with_extension(extension)
+            };
+            std::fs::create_dir(home.path().join("eidnara")).unwrap();
+            let mut cache = ConfigCache::default();
+            let mut load = || cache.effective_for_env(home.path().to_str(), None, project.path());
+            load();
+            for (extension, text) in files {
+                std::fs::write(file(extension), text).unwrap();
+                load();
+            }
+            let named = file(named);
+            assert_eq!(
+                cache.user_line,
+                format!(
+                    "daemon: the user's configuration file {} {said}",
+                    named.display()
+                ),
+                "{files:?}"
+            );
+            let (config, _) = cache.effective_for_env(home.path().to_str(), None, home.path());
+            let on = said.ends_with("leaves memory on");
+            assert_eq!(config.memory_enabled, on, "{files:?}");
+        }
+        let mut cache = ConfigCache::default();
+        cache.effective_for_env(None, Some("relative"), project.path());
+        assert_eq!(
+            cache.user_line,
+            "daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME in UTF-8) is absent and leaves memory on"
+        );
+    }
+
+    /// The user's file is gone behind a version that was cut short, whose place an accepted opt-out took. While that opt-out stands in for the missing file the line stays, and once the removal counts the file is absent.
+    #[test]
+    fn a_users_file_that_is_missing_for_a_moment_is_not_called_read() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        let cache = Mutex::new(ConfigCache::default());
+        let reader = reader_of(home.path().join("eidnara/eidnara"));
+        let line = || {
+            ConfigCache::effective_for_project(&cache, &reader, project.path());
+            cache.lock().unwrap().user_line.clone()
+        };
+        std::fs::write(&file, OFF).unwrap();
+        line();
+        std::fs::write(&file, "{").unwrap();
+        let cut = line();
+        assert!(
+            cut.ends_with("was not read whole; the configuration accepted before it stands in and turns memory off"),
+            "{cut}"
+        );
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(line(), cut);
+        std::thread::sleep(REMOVAL_WAIT);
+        let gone = line();
+        assert!(gone.ends_with("is absent and leaves memory on"), "{gone}");
+    }
+
+    /// The start's report leaves the routes' cache as it is but for the line, which it writes only where none is. A document that it admitted there would stand in for a file that breaks ahead of the first route.
+    #[test]
+    fn the_starts_report_admits_no_document_and_replaces_no_line() {
+        let cache = Mutex::new(ConfigCache::default());
+        ConfigCache::report_user_file(&cache);
+        assert!(cache.lock().unwrap().admitted_user.is_none());
+        assert_eq!(cache.lock().unwrap().loads, 0);
+        assert!(!cache.lock().unwrap().user_line.is_empty());
+        cache.lock().unwrap().user_line = "a route's".to_owned();
+        ConfigCache::report_user_file(&cache);
+        assert_eq!(cache.lock().unwrap().user_line, "a route's");
+    }
+
+    /// The parser's fault for this object quotes its number, which neither warning on the file may hold.
+    #[test]
+    fn a_fault_that_quotes_a_value_is_told_by_its_position() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let text = r#"{"$serde_json::private::RawValue": 48151623}"#;
+        write_tier(home.path().join("eidnara"), Some(text), 1_000);
+        let (_, warnings) =
+            ConfigCache::default().effective_for_env(home.path().to_str(), None, project.path());
+        let told =
+            |warning: &&String| warning.contains("is not valid JSONC (unexpected value at line 1 ");
+        assert_eq!(warnings.iter().filter(told).count(), 2, "{warnings:?}");
+        assert!(!warnings.concat().contains("48151623"), "{warnings:?}");
+    }
+
+    /// Each key the loader reads, and a misspelled one in each block it guards, holds a word of the file's own in a file of its own, the user's and a project's alike: as a string, as a reference, and in a list. The loader warns of what it ignores and refuses, and no warning holds the word. A warning that quotes the value it ignores fails here.
+    #[test]
+    fn no_warning_holds_a_value_of_a_key() {
+        const WORD: &str = "quincezq";
+        let reference = format!("{{env:{WORD}}}");
+        let values = [
+            Value::from(WORD),
+            Value::from(&*reference),
+            Value::from(vec![&*reference, WORD]),
+        ];
+        let read = ConfigKey::ALL.iter().map(|key| key.pointer().to_owned());
+        let misspelled = AUTHORITY_BLOCKS.map(|block| format!("/{block}/modle"));
+        let mut warned = Vec::new();
+        for pointer in read.chain(misspelled) {
+            for value in &values {
+                let mut document = Value::Null;
+                let mut at = &mut document;
+                for name in pointer[1..].split('/') {
+                    at = &mut at[name];
+                }
+                *at = value.clone();
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let text = document.to_string();
+                write_tier(home.path().join("eidnara"), Some(&text), 1_000);
+                write_tier(project.path().join(".eidnara"), Some(&text), 1_000);
+                let (_, warnings) = ConfigCache::default().effective_for_env(
+                    home.path().to_str(),
+                    None,
+                    project.path(),
+                );
+                let held = warnings.concat().contains(WORD);
+                assert!(!held, "{pointer} {value}: {warnings:#?}");
+                warned.extend(warnings);
+            }
+        }
+        // The loader told of the switch, of a misspelled key, of the guidance file and of a model, so the values reached it.
+        for told in [
+            "/memory/enabled in the user tier is not a literal boolean",
+            "unknown key compaction.modle in the project tier",
+            "prompt_surface.guidance_override_path could not be read",
+            "ignoring a /history_summarizer/fallback_models value",
+        ] {
+            let tells = |warning: &String| warning.contains(told);
+            assert!(warned.iter().any(tells), "{told}: {warned:#?}");
         }
     }
 
@@ -8525,6 +8809,23 @@ mod interleaved_loads {
         );
     }
 
+    /// The first load reads the user's file, and while it waits for its project the file turns memory off and the second load reads it. The first merges last, and the log's line still tells of the edit. A line that follows the order of the merges says that memory is on until the next load.
+    #[test]
+    fn an_overtaken_load_leaves_the_logs_line_on_the_users_file() {
+        let fixture = Fixture::new();
+        fixture.load_around(
+            &fixture.root,
+            |fixture| {
+                edit(&fixture.user, MEMORY_OFF);
+                fixture.load(&fixture.other_root);
+            },
+            |_| {},
+        );
+        let line = &fixture.cache.lock().unwrap().user_line;
+        let off = " was read whole and turns memory off";
+        assert!(line.ends_with(off), "{line}");
+    }
+
     /// The first load waits for its project tier while the second admits the old document, and then reads the edit. The first load admits the edit, whose file changed later. A cache that held the edit out and left a memo of it would serve it to every later load without admitting it, and a broken file would bring the old document back.
     #[test]
     fn a_document_read_late_by_an_earlier_load_is_admitted_and_stands_behind_a_memo_hit() {
@@ -9087,7 +9388,7 @@ mod interleaved_loads {
         }
     }
 
-    /// Two loads of the user's file are in flight. The one that began last reads the file ahead of the edit that turns memory off and is admitted last, so the edit is the document it must not replace. A cache that takes a higher load number for a later read puts the replaced document back.
+    /// Two loads of the user's file are in flight. The one that began last reads the file ahead of the edit that turns memory off and is admitted last, so the edit is the document it must not replace, nor the log's line on it, also where it read a version cut short. A cache that takes a higher load number for a later read puts the replaced document back.
     #[test]
     fn a_user_load_that_began_later_and_read_earlier_puts_back_no_replaced_document() {
         let fixture = Fixture::new();
@@ -9096,9 +9397,15 @@ mod interleaved_loads {
         let (first, ..) = cache.begin_load();
         let (second, ..) = cache.begin_load();
         let replaced = read();
+        std::fs::write(&fixture.user, BROKEN).unwrap();
+        let cut = read();
         edit(&fixture.user, MEMORY_OFF);
         cache.admit_user(first, Some(&read()));
-        cache.admit_user(second, Some(&replaced));
+        for ahead_of_the_edit in [replaced, cut] {
+            cache.admit_user(second, Some(&ahead_of_the_edit));
+            let off = " was read whole and turns memory off";
+            assert!(cache.user_line.ends_with(off), "{}", cache.user_line);
+        }
         drop(cache);
 
         std::fs::write(&fixture.user, BROKEN).unwrap();

@@ -1348,6 +1348,28 @@ yields.
   named `eidnara` or `.eidnara-coordination` or below either name. It also applies to each directory that holds a link
   on the way to the data root, is passed on the way to that link, or is passed ahead of a parent segment of a link's
   target.
+- The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
+  `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
+  current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
+  launcher's own, they answer the reason `native_payload_missing` and the remediation `install_native_payload`, and
+  name that cause on standard error. The pinned build answers `native_payload_invalid` and `reinstall_eidnara` there,
+  and names a cause only for a `--payload-dir` without its digest. `eidnara-host --version` prints a second line:
+  `sha256:`, a space, and the SHA-256 of the program file that ran, in 64 lowercase hexadecimal digits. It says
+  nothing of the daemon that runs. Where it cannot read that file, it prints the first line alone and exits 1. The
+  pinned build prints the first line alone.
+- Where the running user may not open the data root or a directory on the way to it, the host command's `start`,
+  `stop`, `restart` and `status` answer the state `unavailable`, the reason `data_dir_insecure` and the remediation
+  `secure_data_directory` and name that directory on standard error, in place of what [Deployment](#deployment) says of
+  a build of release 1, and they leave the mode of the data root and of every directory on the way to it as they found
+  it and write nothing below the one that did not open. The pinned build's `start`, `stop` and `restart` set such a
+  directory to mode 0700 and go on where the running user owns it and it is closed to group and others too.
+- A tool mode. A gateway started in it reads no line of this contract on its standard input and writes none on its
+  standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
+  there, and a launch that cannot bind ends the gateway. Each call of its two tools is one Find, without
+  `candidates`, or one Read under that binding and returns that request's answer whole. What this document says of
+  the Bind that a host sends, of a caller's handle and of the lines on standard input and output is said of a
+  gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in both. The
+  README's section [The gateway's tool mode](../README.md#the-gateways-tool-mode) holds its launch.
 
 ## Deployment
 
@@ -1487,7 +1509,9 @@ escaping can pass it, and the host then sends fewer candidates.
 This document and the crate `portable-contract` change together, in one pull request: the crate's types, its
 constants for every bound above and its tests follow each rule here. A change that adds within version 1 keeps
 every rule of the section on evolution; any other change takes a new version, and this document then states that
-version beside version 1.
+version beside version 1. The crate at the tag of release 1 keeps neither the rule of "Evolution" on a value outside
+its bound nor the rule of "Client rules" on an answer that does not fit its request, so a client built on it keeps
+both itself.
 
 The crate's Rust surface follows the same rule. Its answer word enums are open to new variants, so a Rust client
 matches them with a fallback arm; an answer field added within version 1 decodes when it is absent, since an

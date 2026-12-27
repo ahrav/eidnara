@@ -702,7 +702,7 @@ impl Staged {
                 reject(&daemon, object_id).await;
             }
             Some((_, Act::Starve)) => return true,
-            Some((_, Act::Kill)) => self.daemon.lock().await.fixture.kill(),
+            Some((_, Act::Kill)) => drop(self.daemon.lock().await.fixture.kill()),
             None => {}
         }
         false

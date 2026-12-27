@@ -3791,15 +3791,24 @@ fn retire_statement(
     envelope: &mut kernel::Envelope<'_>,
     memory_id: &str,
 ) -> Result<(), kernel::KernelError> {
-    let Some((_, Some(approval))) = envelope.subject_admission(memory_id)? else {
-        return Ok(());
-    };
-    if envelope.object_state(&approval)?.is_some_and(|state| {
-        state.object.invalidated_commit_seq.is_none() && is_statement_record(&state.object)
-    }) {
-        envelope.retire_decision(&approval)?;
+    if let Some(statement) = approving_statement(envelope, memory_id)?
+        && statement.invalidated_commit_seq.is_none()
+    {
+        envelope.retire_decision(&statement.object_id)?;
     }
     Ok(())
+}
+
+/// The statement record, live or retired, on whose approval the memory `memory_id` was admitted.
+pub(crate) fn approving_statement(
+    envelope: &kernel::Envelope<'_>,
+    memory_id: &str,
+) -> Result<Option<kernel::ObjectRow>, kernel::KernelError> {
+    let Some((_, Some(approval))) = envelope.subject_admission(memory_id)? else {
+        return Ok(None);
+    };
+    let state = envelope.object_state(&approval)?;
+    Ok(state.map(|state| state.object).filter(is_statement_record))
 }
 
 /// Whether `quote` is one or more whole sentences of a plain-prose paragraph
@@ -21100,7 +21109,8 @@ mod tests {
         );
         let lines: Vec<&str> = logged
             .lines()
-            .filter(|line| line.starts_with("daemon:"))
+            .filter_map(|line| line.split_once("Z daemon:"))
+            .map(|(_, text)| text)
             .collect();
         assert_eq!(lines.len(), 1, "{logged}");
         let digits: String = lines[0].chars().filter(char::is_ascii_digit).collect();

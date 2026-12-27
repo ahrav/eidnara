@@ -1,0 +1,32 @@
+//! What an `erase_decision` takes and what it leaves (issue #1622, unit U13; `docs/host-wire-protocol.md`, Section
+//! 7.16): LC1, no file under the data root holds the text of an erased record in any revision once the erase answers
+//! `done`, but for what the section puts outside the operation; LC2, another workspace's rows and answers stand byte for byte; LC3, the key answers `missing`, and a
+//! repeated erase or write takes effect once.
+//!
+//! These are not the daemon's own lifecycle tests (`lifecycle_cli.rs`, `lifecycle_status_query.rs`). Two daemons
+//! serve them: the fixture daemon in a process of its own, with a gateway process beside it, and a handler in the
+//! test's process where a test needs the daemon's open Kernel store. A needle is a piece of the stored text as its
+//! row holds it ahead of the erase. In `files` and `projection` each scan that must find nothing stands behind one that
+//! found the needles.
+//!
+//! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test workspace_lifecycle`
+//!
+//! The real path of the temporary directory (`TMPDIR`) has to be as `portable_isolation.rs` states for its fixture.
+
+#![cfg(unix)]
+#![forbid(unsafe_code)]
+
+mod support;
+
+#[path = "workspace_lifecycle/claims.rs"]
+mod claims;
+#[path = "workspace_lifecycle/files.rs"]
+mod files;
+#[path = "workspace_lifecycle/projection.rs"]
+mod projection;
+#[path = "workspace_lifecycle/route.rs"]
+mod route;
+#[path = "workspace_lifecycle/scene.rs"]
+mod scene;
+#[path = "workspace_lifecycle/workspaces.rs"]
+mod workspaces;

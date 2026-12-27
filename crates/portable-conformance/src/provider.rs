@@ -2,8 +2,9 @@
 //!
 //! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
 //! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
-//! version 2's `reach`, Find and Read through named gateways. A gateway starts at the first call that names it, holds at most one
-//! binding, and ends at `close`; closing a gateway and binding it again is how a case restarts one.
+//! version 2's `reach`, Find and Read through named gateways. A gateway starts at the first call that names it, holds at
+//! most one binding, and ends at `close`, and may end at a restart of the store; closing a gateway and binding it again
+//! is how a case restarts one.
 //!
 //! The interface has no write of the contract: `seed` is a test path of the provider, and no call carries a
 //! daemon key or any other authority beyond what the request itself holds.
@@ -111,7 +112,7 @@ pub trait Provider {
     ) -> Result<ReadAnswer, ProviderError>;
 
     /// Ends the gateway and the binding it holds. The suite closes only a gateway that a call of the case started
-    /// and no close ended.
+    /// and no close ended. A restart of the store may have ended it already, and the close then passes.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
 
     /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
@@ -218,6 +219,12 @@ pub enum StoreState {
     /// that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
+    /// The store stops and comes back in this one step, with every record, pair, caution, hide and retirement as it
+    /// stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
+    /// gateway is bound, and behind [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
+    /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
+    /// run does not see whether the store stopped, so a provider holds that by a test of its own.
+    Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
     /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
@@ -349,9 +356,14 @@ fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8
     line
 }
 
-/// A provider that could not do what the suite asked; the case it served fails with this message.
+/// A provider that could not do what the suite asked; the case it served fails with this message. The suite opens the
+/// failure with "the provider failed: ", unless the message opens "the program failed: ", as each failure does that
+/// `ThroughProgram` finds in its client's program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderError(pub String);
+
+/// How the message of a failure opens that a client's program made and no provider.
+pub(crate) const PROGRAM_FAILED: &str = "the program failed: ";
 
 impl fmt::Display for ProviderError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -2,11 +2,12 @@
 //! of one workspace or with one refusal word, answers Find and Read over the workspace's memory and Find over the
 //! records its host sends with it, and seeds test memory through the daemon's commit. [`serve`] frames the three as a
 //! process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
-//! ahead, and sheds a line its client gave up.
+//! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
+//! two tools of the Model Context Protocol.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own.
-//! [`serve`] and [`serve_arrivals`] send diagnostics to the caller's writer.
+//! [`serve`], [`serve_arrivals`] and [`serve_tools`] send diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.
@@ -154,6 +155,7 @@ mod read;
 mod route;
 mod seed;
 mod serve;
+mod tools;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -176,9 +178,11 @@ pub use route::{
     Wire,
 };
 pub use seed::{
-    NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
+    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement,
+    Written, seed,
 };
 pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
+pub use tools::{ToolLaunch, serve_tools};
 
 use find::{Clock, Met};
 use identity::Identity;
@@ -572,6 +576,14 @@ impl<D: Daemon> Gateway<D> {
     /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.
     pub(crate) fn take_another_build(&mut self) -> bool {
         *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
+    }
+
+    /// The instant a request is taken up: on the gateway's clock, and as wall time.
+    pub(crate) fn received(&self) -> Received {
+        Received {
+            at: (self.clock)(),
+            ..Received::now()
+        }
     }
 
     /// A Find or Read marks the daemon lost when it detects a closed connection.

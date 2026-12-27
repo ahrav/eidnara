@@ -8,9 +8,10 @@
 //! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
 //! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
-//! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
-//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
-//! its log's writer thread or the thread that reads its input, read input, or write output.
+//! `gateway` serves the portable contract on standard input and output, or its Find and Read as two tools there, or
+//! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
+//! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
+//! write output, or if the launch of its tool mode does not bind.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -21,7 +22,7 @@ static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 /// Writes one line to standard error and drops it where the write is refused, so the command keeps its result line
 /// and its exit. `eprintln!` panics there. The write still waits on a full pipe that nobody reads, also in the calls
-/// under the lifecycle lock; `instance_failure` bounds its line with a [`QueuedLog`].
+/// under the lifecycle lock; `bounded_line` bounds its line with a [`QueuedLog`].
 macro_rules! errln {
     ($($line:tt)*) => {{
         let _ = writeln!(std::io::stderr(), $($line)*);
@@ -390,13 +391,17 @@ enum Command {
     Gateway(GatewayMode),
 }
 
-/// The two modes of `gateway`.
+/// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
 enum GatewayMode {
-    /// Serves requests until the input ends, with a Find's scan bound in rows. On Linux `gateway_pages`, which reads
-    /// the command line ahead of `main`, asks the kernel for its flag for this mode's process unless the host set
-    /// `MIMALLOC_ALLOW_THP`: each spelling of this mode is named in `gateway_pages::names_serving_gateway`, and the
-    /// mode starts no program, which would inherit the flag.
-    Serve { scan_bound: usize },
+    /// Serves requests until the input ends, with a Find's scan bound in rows; with `tools`, the calls of a client that
+    /// can only call tools, under the one binding it states. On Linux `gateway_pages`, which reads the command line
+    /// ahead of `main`, asks the kernel for its flag for this mode's process unless the host set `MIMALLOC_ALLOW_THP`:
+    /// each spelling of this mode is named in `gateway_pages::names_serving_gateway`, and the mode starts no program,
+    /// which would inherit the flag.
+    Serve {
+        scan_bound: usize,
+        tools: Option<portable_gateway::ToolLaunch>,
+    },
     /// Writes the one statement of the process arguments; never reads standard input.
     Seed(portable_gateway::SeedLine),
 }
@@ -647,16 +652,17 @@ mod gateway_pages {
     static AHEAD_OF_MAIN: extern "C" fn() = turn_huge_pages_off;
 
     /// Whether `read` gives the arguments of a serving gateway, as the kernel holds them: `gateway` behind the
-    /// program's name, and behind it nothing, or `--scan-bound` and at most one argument more, which is not read.
-    /// `parse_args` refuses each such line that it does not serve, `--scan-bound` without its rows or with rows that
-    /// are no count among them, and a later mode of `gateway` passes once it is named here. A host that started the
-    /// binary through the dynamic loader has an argument of the loader's, as the binary's path, behind the program's
-    /// name, where `gateway` would stand, and its gateway serves with the advice.
+    /// program's name, and behind it nothing, or `--scan-bound` or `--tools` and at most the five arguments that a tool
+    /// mode's launch has behind that word, which are not read. `parse_args` refuses each such line that it does not
+    /// serve, `--scan-bound` without its rows or with rows that are no count among them, and a later mode of `gateway`
+    /// passes once it is named here. A host that started the binary through the dynamic loader has an argument of the
+    /// loader's, as the binary's path, behind the program's name, where `gateway` would stand, and its gateway serves
+    /// with the advice.
     pub(super) fn names_serving_gateway(read: impl FnMut(&mut [u8]) -> Option<usize>) -> bool {
         let fits = |place: usize, argument: &[u8]| match place {
-            0 | 3 => true,
+            0 | 3..=7 => true,
             1 => argument == b"gateway",
-            2 => argument == b"--scan-bound",
+            2 => argument == b"--scan-bound" || argument == b"--tools",
             _ => false,
         };
         each_entry(read, fits).is_some_and(|arguments| arguments > 1)
@@ -710,8 +716,9 @@ mod gateway_pages {
 /// write or a flush of its output fails. A thread of its own reads the input's lines as they arrive, so the gateway
 /// sheds a line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root or a refused one, Bind answers
-/// `daemon_unreachable`, and the log says so as its first line.
-fn gateway_serve(scan_bound: usize) -> i32 {
+/// `daemon_unreachable`, and the log says so as its first line. With `tools` it serves the tool mode, as
+/// `portable_gateway::serve_tools` states, and a launch that does not bind is status 3 too.
+fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -751,15 +758,24 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
-        let served =
-            portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log).await;
+        let served = match tools {
+            Some(launch) => {
+                portable_gateway::serve_tools(&mut gateway, launch, arrivals, output, &mut log)
+                    .await
+            }
+            None => portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log)
+                .await
+                .map(Some),
+        };
         gateway.close().await;
         served
     });
     runtime.shutdown_background();
     let status = match served {
-        Ok(portable_gateway::Served::Ended) => 0,
-        Ok(portable_gateway::Served::Lost) => 1,
+        Ok(Some(portable_gateway::Served::Ended)) => 0,
+        Ok(Some(portable_gateway::Served::Lost)) => 1,
+        // The launch did not bind, and the log names the refusal.
+        Ok(None) => 3,
         Err(error) => {
             let _ = log.write_all(format!("eidnara-host gateway: {}\n", error.kind()).as_bytes());
             3
@@ -853,7 +869,8 @@ impl Write for QueuedLog {
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
-/// writes nothing, and stderr also names that file.
+/// writes nothing, and stderr also names that file. Behind a refused publication, where the
+/// root holds no connection file and reads as stopped, stderr also says that no daemon runs.
 fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
     let (Ok(managed), Ok(connection_file)) =
         (host_runtime::managed_dir_path(None), publication_path())
@@ -894,6 +911,23 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
                     marker.display()
                 ));
             }
+            // The word also stands for a publication that the client refused, beside which a daemon can run, and a daemon
+            // that runs can have lost its file or have none yet. A file system that stalls costs the second line alone.
+            let publication = config.connection_file().to_path_buf();
+            let none_runs = move || {
+                #[cfg(feature = "test-support")]
+                test_gate("EIDNARA_LOOK_GATE");
+                let looked = std::fs::symlink_metadata(&publication).err()?;
+                let none = looked.kind() == std::io::ErrorKind::NotFound
+                    && probe().ok()?.state == LifecycleState::Stopped;
+                none.then(|| one_line(&publication))
+            };
+            if let portable_gateway::SeedError::Rejected(word) = &error
+                && word == portable_gateway::FOREIGN_PUBLICATION
+                && let Some(absent) = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, none_runs)
+            {
+                gateway_error(&format!("no daemon runs: this data root holds no {absent}"));
+            }
             return 1;
         }
     };
@@ -918,6 +952,7 @@ const USAGE: &str = "\
 usage: eidnara-host <command>
 
   serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
   start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
   stop
   restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
@@ -934,16 +969,20 @@ usage: eidnara-host <command>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
   gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
   gateway --seed <statement-json> [--seed <rest of it>]...
       (the parts joined as given, with nothing between them)
   --version
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 10] = [
+const OPTIONS: [&str; 12] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
+    "--tools",
+    "--deadline-ms",
     "--seed",
     "--authorization",
     "--operator",
@@ -963,16 +1002,41 @@ fn refusal(reason: &'static str, arg: &str) -> String {
     }
 }
 
-/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
-fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+/// The deadline of a tool call in milliseconds where the launch states none: the contract's longest.
+const TOOL_DEADLINE_MS: u32 = portable_contract::DEADLINE_MS.1;
+
+const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
+
+/// The scan bound of a serving gateway, from the arguments behind those of its mode. Any others are refused with all
+/// that `gateway` takes, so a word that `gateway` does not know is refused here.
+fn parse_scan_bound(args: &[&str]) -> Result<usize, String> {
     match args {
-        [] => Ok(GatewayMode::Serve {
-            scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
-        }),
+        [] => Ok(portable_gateway::DEFAULT_SCAN_BOUND),
         ["--scan-bound", rows] => match rows.parse::<usize>() {
-            Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
+            Ok(rows) if rows > 0 => Ok(rows),
             _ => Err("--scan-bound requires a positive number of rows".to_owned()),
         },
+        _ => Err(GATEWAY_TAKES.to_owned()),
+    }
+}
+
+/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text and a
+/// tool mode's launch the workspace and the principal.
+fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+    match args {
+        ["--tools", bind, rest @ ..] if !asks_help(bind) => {
+            let (deadline_ms, rest) = match rest {
+                ["--deadline-ms", ms, rest @ ..] => (ms.parse().ok(), rest),
+                _ => (Some(TOOL_DEADLINE_MS), rest),
+            };
+            let launch = deadline_ms.and_then(|ms| portable_gateway::ToolLaunch::new(*bind, ms));
+            let (least, most) = portable_contract::DEADLINE_MS;
+            let refused = format!("--deadline-ms requires a number from {least} to {most}");
+            Ok(GatewayMode::Serve {
+                tools: Some(launch.ok_or(refused)?),
+                scan_bound: parse_scan_bound(rest)?,
+            })
+        }
         ["--seed", ..]
             if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
         {
@@ -981,10 +1045,10 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
                 .map(GatewayMode::Seed)
                 .map_err(|reason| format!("--seed: {reason}"))
         }
-        _ => Err(
-            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them"
-                .to_owned(),
-        ),
+        _ => Ok(GatewayMode::Serve {
+            scan_bound: parse_scan_bound(args)?,
+            tools: None,
+        }),
     }
 }
 
@@ -997,8 +1061,12 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         return Err("command is not valid UTF-8".to_owned());
     };
     if first == "search" || first == "gateway" {
+        // A `<bind>` outside UTF-8 stands as a line feed, which Bind's decoder refuses unread, as it does those bytes.
+        let is_bind = |place| first == "gateway" && place == 1 && args[1] == "--tools";
         let rest = iter
-            .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
+            .enumerate()
+            .map(|(place, arg)| arg.to_str().or(is_bind(place).then_some("\n")))
+            .map(|arg| arg.ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
         return match (first, rest.as_slice()) {
             ("search", rest) => parse_search(rest).map(Command::Search),
@@ -1083,38 +1151,114 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 
 // -------------------------------------------------------------------------
 // The process never serializes native error detail.
-// This covers results, which carry only closed static reasons; `instance_failure` writes its error's text to standard error.
+// This covers results, which carry only closed static reasons; `instance_failure` and `refused` write to standard error.
 // -------------------------------------------------------------------------
+
+/// Writes one line to standard error. A standard error that is closed or that nobody reads costs no result, and holds
+/// the lifecycle lock of a caller that has it for 100 ms at most.
+fn bounded_line(line: impl std::fmt::Display) {
+    if let Ok(mut log) = QueuedLog::start() {
+        let _ = log.write_all(format!("eidnara-host: {line}\n").as_bytes());
+        log.finish(Duration::from_millis(100));
+    }
+}
+
+/// `path` as text on one line that no terminal acts on: each control character reads `?`, as `ls` prints it.
+fn one_line(path: &Path) -> String {
+    path.to_string_lossy().replace(char::is_control, "?")
+}
+
+/// A result's state and reason.
+type Refusal = (&'static str, &'static str);
+
+const INVALID_PAYLOAD: Refusal = ("stopped", "native_payload_invalid");
+
+/// The line that says on standard error why a result has its `reason`, with the path that the cause is about last. A
+/// cause holds a mode, an owner's id or closed words, and no byte of a file.
+fn cause_line(reason: &str, cause: impl std::fmt::Display, path: &Path) -> String {
+    format!("{reason}: {cause}: {}", one_line(path))
+}
+
+/// Answers `refusal` with its [`cause_line`] on standard error.
+fn refused(refusal: Refusal, cause: impl std::fmt::Display, path: &Path) -> Refusal {
+    bounded_line(cause_line(refusal.1, cause, path));
+    refusal
+}
+
+/// What one look reads at `path`, a link itself included: its type, its owner and its mode.
+fn stands_at(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    #[cfg(feature = "test-support")]
+    test_gate("EIDNARA_LOOK_GATE");
+    let entry = std::fs::symlink_metadata(path).ok()?;
+    let kind = match entry.file_type() {
+        kind if kind.is_dir() => "a directory",
+        kind if kind.is_symlink() => "a symbolic link",
+        kind if kind.is_file() => "a file",
+        _ => "a device, a socket or a pipe",
+    };
+    let (owner, mode) = (entry.uid(), entry.mode() & 0o7777);
+    Some(format!("{kind} of the user id {owner}, mode {mode:04o}"))
+}
 
 /// What `look` finds, or nothing where it gets no thread or takes longer than `bound`. Nothing joins its thread, so the
 /// end of a runtime does not wait for a file system that stalled it.
-fn look_within(
+fn look_within<T: Send + 'static>(
     bound: Duration,
-    look: impl FnOnce() -> Option<InstanceError> + Send + 'static,
-) -> Option<InstanceError> {
+    look: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
     let (found, looked) = std::sync::mpsc::channel();
     let _ = std::thread::Builder::new().spawn(move || found.send(look()));
     looked.recv_timeout(bound).ok().flatten()
 }
 
-/// Whether the rule of owner, mode and link refused the data root itself or a directory on the way to it, and not
-/// what lies beneath the root.
+/// Whether the data root itself or a directory on the way to it is refused, and not what lies beneath the root: the rule
+/// of owner, mode and link refuses it, or the system denies its open.
 fn refuses_data_root(error: &InstanceError) -> bool {
-    matches!(error, InstanceError::Insecure { path, .. }
-        if host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path)))
+    let refused = match error {
+        InstanceError::Insecure { path, .. } => Some(path.as_path()),
+        _ => error.closed_directory(),
+    };
+    refused.is_some_and(|path| {
+        host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path))
+    })
+}
+
+/// The [`cause_line`] of a probe that found `wedged`: the probe's reason, and the file that failed the security check, or
+/// the runtime directory where the cause is no such file.
+fn wedged_line(observed: &LifecycleProbe) -> String {
+    let mut path = host_runtime::runtime_dir_path(None).unwrap_or_default();
+    match observed.reason {
+        host_runtime::PUBLICATION_INSECURE => path.push(host_runtime::CONNECTION_FILE_NAME),
+        host_runtime::RECORD_INSECURE => path.push(host_runtime::LIFECYCLE_RECORD_NAME),
+        _ => {}
+    }
+    cause_line("wedged", observed.reason, &path)
 }
 
 /// The words for a namespace that is no longer the one `anchor` saw, with the cause on standard error: the root's
-/// refusal where the rule now refuses the root, `wedged` for a drift or for what lies beneath the root, and
-/// `internal_error` where a directory does not open. Its callers have committed nothing; the start phase's two
-/// checks keep `wedged`, since the plugin takes the root's refusal as a daemon left as it was found.
+/// refusal where [`refuses_data_root`] now tells one, `wedged` for a drift or for what lies beneath the root, and
+/// `internal_error` where a directory does not open for another cause. Its callers have committed nothing; the start
+/// phase's two checks are [`left_as_seen`]'s.
 fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> {
     #[cfg(feature = "test-support")]
     test_gate("EIDNARA_NAMESPACE_CHECK_GATE");
     anchor.verify().err().map(|error| instance_failure(&error))
 }
 
-/// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
+/// Whether the namespace is still the one that `anchor` saw, for the start phase, which answers `wedged` where it is not:
+/// a stop or a spawn may be committed there, and the plugin takes the root's refusal as a daemon left as it was found.
+/// The cause goes to standard error.
+fn left_as_seen(anchor: &NamespaceAnchor) -> bool {
+    let error = anchor.verify().err();
+    if let Some(error) = &error {
+        bounded_line(format_args!("wedged: {error}"));
+    }
+    error.is_none()
+}
+
+/// The command's refusal of a data root that [`refuses_data_root`] tells, from a look ahead of the wait for the launcher's
 /// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
 fn refused_root(command: &'static str) -> Option<DaemonResult> {
     let refused = host_runtime::check_data_root(None).err();
@@ -1123,16 +1267,29 @@ fn refused_root(command: &'static str) -> Option<DaemonResult> {
 }
 
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
-    // Bounded: a standard error that is closed or that nobody reads must cost neither the result nor the held lock.
-    if let Ok(mut log) = QueuedLog::start() {
-        let _ = log.write_all(format!("eidnara-host: {error}\n").as_bytes());
-        log.finish(Duration::from_millis(100));
+    if refuses_data_root(error) {
+        let refusal = ("unavailable", "data_dir_insecure");
+        if let Some(directory) = error.closed_directory() {
+            let cause = "permission denied on this directory or on its parent";
+            return refused(refusal, cause, directory);
+        }
+        // The error's own text gives each walk's name for the directory and four possible causes. One walk keeps the
+        // root's spelling and another does not, so the line takes the path's components.
+        if let InstanceError::Insecure { path, .. } = error {
+            let path: PathBuf = path.components().collect();
+            let at = path.clone();
+            let read = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, move || {
+                stands_at(&at)
+            })
+            .unwrap_or("a second look could not read it".to_owned());
+            return refused(refusal, read, &path);
+        }
     }
+    bounded_line(error);
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
         InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
         InstanceError::DataDirTooLong(_) => ("unavailable", "data_dir_too_long"),
-        error if refuses_data_root(error) => ("unavailable", "data_dir_insecure"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
         InstanceError::Insecure { .. } | InstanceError::NamespaceDrift { .. } => {
@@ -1144,10 +1301,19 @@ fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     }
 }
 
+/// The directory of the staged payloads, for a cause's line.
+fn staged_payloads() -> PathBuf {
+    host_runtime::lifecycle_dir_path(None).unwrap_or_default()
+}
+
+/// The words for a failed step of the generation store. An invalid payload's bounded detail, which names no file, goes
+/// to standard error.
 fn generation_failure(error: &GenerationError) -> (&'static str, &'static str) {
     match error {
         GenerationError::InsufficientStorage => ("stopped", "insufficient_storage"),
-        GenerationError::NativePayloadInvalid { .. } => ("stopped", "native_payload_invalid"),
+        GenerationError::NativePayloadInvalid { detail } => {
+            refused(INVALID_PAYLOAD, detail, &staged_payloads())
+        }
         GenerationError::UnsupportedStateSchema => ("stopped", "unsupported_state_schema"),
         GenerationError::Instance(inner) => instance_failure(inner),
     }
@@ -1196,12 +1362,18 @@ fn clear_stopped_selection() {
     }
 }
 
+/// The probe once no transition is under way, or the one at `deadline`, for a command under the lifecycle lock. A
+/// `wedged` writes its line here.
 fn settle_probe(deadline: Instant) -> Result<LifecycleProbe, InstanceError> {
     loop {
         let observed = probe()?;
         match observed.state {
             LifecycleState::Starting | LifecycleState::Stopping if Instant::now() < deadline => {
                 std::thread::sleep(REPROBE_INTERVAL);
+            }
+            LifecycleState::Wedged => {
+                bounded_line(wedged_line(&observed));
+                return Ok(observed);
             }
             _ => return Ok(observed),
         }
@@ -1488,6 +1660,9 @@ fn probed() -> (DaemonResult, Option<String>) {
             return (DaemonResult::new(command, false, state, reason), None);
         }
     };
+    if observed.state == LifecycleState::Wedged {
+        bounded_line(wedged_line(&observed));
+    }
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
     result
@@ -1676,7 +1851,10 @@ fn start_phase(
         },
     };
 
-    if anchor.verify().is_err() {
+    // A test's gate between the generation's resolution and the look at the namespace.
+    #[cfg(feature = "test-support")]
+    test_gate("EIDNARA_START_RESOLVED_GATE");
+    if !left_as_seen(anchor) {
         return resolved_but_failed("wedged", "wedged");
     }
 
@@ -1785,7 +1963,7 @@ fn start_phase(
                 };
             }
             // The named publication path must still resolve to the namespace observed before the spawn; a replaced managed subtree would make `started` name a daemon clients cannot reach, so the daemon is stopped and the drift reported.
-            if anchor.verify().is_err() {
+            if !left_as_seen(anchor) {
                 // The publication path now resolves into a replacement tree, so a path-based shutdown could reach a different daemon; the owned child is terminated through its PID instead.
                 child.terminate(phase_cap(STOP_TEARDOWN));
                 return StartOutcome {
@@ -2017,18 +2195,19 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
     }
 }
 
-/// The validation confirms that the generation was staged by this release for this target.
+/// The validation confirms that the generation was staged by this release for this target. The error names the
+/// comparison that failed.
 ///
 /// `validate` does not verify that the generation matches the running binary.
 fn generation_identity_matches(
     manifest: &GenerationManifest,
     target: &str,
-) -> Result<(), (&'static str, &'static str)> {
+) -> Result<(), &'static str> {
     if manifest.target != target {
-        return Err(("stopped", "native_payload_invalid"));
+        return Err("target");
     }
     if manifest.release_contract_sha256 != release_contract::release_contract_sha256() {
-        return Err(("stopped", "native_payload_invalid"));
+        return Err("release contract");
     }
     // A generation records the production inputs lock its payload was built against, and that lock fixes the
     // harness closures and the Pi child's runtime switches the payload's executable applies. This launcher starts
@@ -2040,9 +2219,21 @@ fn generation_identity_matches(
     if !unqualified_debug
         && manifest.inputs_lock_sha256 != daemon::production_inputs::production_inputs_lock_sha256()
     {
-        return Err(("stopped", "native_payload_invalid"));
+        return Err("production inputs lock");
     }
     Ok(())
+}
+
+/// The refusal of a whole current generation that another build staged, by the comparison `differs` names. A start that
+/// names a digest names a payload, and keeps the answer for one that does not fit.
+fn another_builds(differs: &'static str, named: Option<&str>) -> Refusal {
+    let refusal = match named {
+        Some(_) => INVALID_PAYLOAD,
+        None => ("stopped", "native_payload_missing"),
+    };
+    let cause =
+        format!("another build staged the current payload: its {differs} is not this build's");
+    refused(refusal, cause, &staged_payloads())
 }
 
 /// Validated generation identity and optional open launcher descriptor.
@@ -2072,13 +2263,14 @@ fn generation_launcher(
         {
             Ok(None)
         } else {
-            Err(("stopped", "native_payload_invalid"))
+            let cause = "the staged payload lists no launcher";
+            Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()))
         };
     }
     validated
         .open_verified_file(PRODUCTION_LAUNCHER)
         .map(Some)
-        .map_err(|_| ("stopped", "native_payload_invalid"))
+        .map_err(|e| generation_failure(&e))
 }
 
 /// Settles what an earlier start may have left half done and gives back the current generation, where its digest is
@@ -2118,6 +2310,10 @@ fn settle_installed(
 ///
 /// `payload_manifest_digest` requires the resolved generation to have been staged from that digest; a mismatch returns `native_payload_invalid`.
 ///
+/// With neither argument, a whole current generation that another build staged returns `native_payload_missing`: nothing
+/// is to be installed again, and the current payload is none that this build starts. Each `native_payload_invalid`, and
+/// this `native_payload_missing`, has one line on standard error.
+///
 /// `running_generation` is the digest the incumbent's lifecycle record names when one is
 /// running; staging protects it from the prune because that generation is still executing.
 ///
@@ -2142,7 +2338,7 @@ fn resolve_generation(
                 protected.insert(digest.to_owned());
             }
             let data_home = host_runtime::data_dir_path(None)
-                .map_err(|_| ("stopped", "native_payload_invalid"))?;
+                .map_err(|_| refused(INVALID_PAYLOAD, "the data root no longer resolves", dir))?;
             // Unknown projection references forbid reclamation, not validation or launch of a host.
             let reclaims =
                 match daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
@@ -2193,11 +2389,19 @@ fn resolve_generation(
             // match its manifest fails here.
             let digest = store
                 .stage_and_promote(&payload.sources, &meta, &protected)
-                .map_err(|e| generation_failure(&e))?;
+                .map_err(|e| match e {
+                    GenerationError::NativePayloadInvalid { detail } => refused(
+                        INVALID_PAYLOAD,
+                        format!("staging it into the data root: {detail}"),
+                        dir,
+                    ),
+                    e => generation_failure(&e),
+                })?;
             let validated = store
                 .validate(&digest)
                 .map_err(|e| generation_failure(&e))?;
-            generation_identity_matches(&validated.manifest, target)?;
+            generation_identity_matches(&validated.manifest, target)
+                .map_err(|_| refused(INVALID_PAYLOAD, "staged, it is not this build's", dir))?;
             let launcher = generation_launcher(&validated)?;
             Ok(ResolvedGeneration { digest, launcher })
         }
@@ -2210,13 +2414,15 @@ fn resolve_generation(
                     let validated = store
                         .validate(&digest)
                         .map_err(|e| generation_failure(&e))?;
-                    generation_identity_matches(&validated.manifest, target)?;
+                    generation_identity_matches(&validated.manifest, target)
+                        .map_err(|differs| another_builds(differs, payload_manifest_digest))?;
                     // When `payload_manifest_digest` is supplied, `resolve_generation` rejects a generation whose `source_payload_manifest_sha256` differs or is absent.
                     if payload_manifest_digest.is_some_and(|expected| {
                         validated.manifest.source_payload_manifest_sha256.as_deref()
                             != Some(expected)
                     }) {
-                        return Err(("stopped", "native_payload_invalid"));
+                        let cause = "the current payload does not record the named digest, and no --payload-dir is given";
+                        return Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()));
                     }
                     let launcher = generation_launcher(&validated)?;
                     Ok(ResolvedGeneration { digest, launcher })
@@ -2234,6 +2440,8 @@ fn resolve_generation(
 
 /// Schema identifier of the trusted payload manifest release tooling writes next to a staged payload.
 const PAYLOAD_MANIFEST_SCHEMA: &str = "eidnara.payload-manifest/v1";
+/// Its name in the directory that `--payload-dir` gives.
+const PAYLOAD_MANIFEST_NAME: &str = "payload-manifest.json";
 
 /// Checks whether the running generation was staged from payload manifest digest `expected`.
 ///
@@ -2243,16 +2451,16 @@ fn running_generation_matches(
     observed: &LifecycleProbe,
     expected: &str,
 ) -> Result<(), &'static str> {
-    let invalid = "native_payload_invalid";
+    let invalid = |cause| refused(INVALID_PAYLOAD, cause, &staged_payloads()).1;
     let running = observed
         .record
         .as_ref()
         .map(|record| record.payload_manifest_digest.as_str())
         .filter(|digest| !digest.is_empty())
-        .ok_or(invalid)?;
+        .ok_or_else(|| invalid("the running daemon's record names no payload"))?;
     let store = GenerationStore::open_probe(None)
         .map_err(|error| generation_failure(&error).1)?
-        .ok_or(invalid)?;
+        .ok_or_else(|| invalid("a daemon runs, and no payload is staged"))?;
     generation_staged_from(&store, running, expected)
 }
 
@@ -2301,7 +2509,8 @@ fn generation_staged_from(
         .manifest(digest)
         .map_err(|error| generation_failure(&error).1)?;
     if manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
-        return Err("native_payload_invalid");
+        let cause = "the running daemon's payload does not record the named digest";
+        return Err(refused(INVALID_PAYLOAD, cause, store.root()).1);
     }
     Ok(())
 }
@@ -2357,32 +2566,41 @@ fn payload_sources(
     expected_manifest_digest: Option<&str>,
 ) -> Result<PayloadSources, (&'static str, &'static str)> {
     if let Some(expected) = expected_manifest_digest {
-        return trusted_payload_sources(dir, expected);
+        return trusted_payload_sources(dir, expected)
+            .map_err(|cause| refused(INVALID_PAYLOAD, cause, &dir.join(PAYLOAD_MANIFEST_NAME)));
     }
     // A release build stages only manifest-bound payloads: an unqualified tree can carry any `payload/bin/eidnara-host`, and the launcher-present branch of `generation_launcher` would exec it without a trusted identity.
     if !cfg!(debug_assertions) {
-        errln!("eidnara-host: --payload-dir requires --payload-manifest-digest in a release build");
-        return Err(("stopped", "native_payload_invalid"));
+        let cause = "--payload-dir requires --payload-manifest-digest in a release build";
+        return Err(refused(INVALID_PAYLOAD, cause, dir));
     }
     Ok(PayloadSources {
-        sources: unqualified_payload_sources(dir)?,
+        sources: unqualified_payload_sources(dir).map_err(|_| {
+            let cause = "it is no readable tree of plain files with UTF-8 names, or is empty";
+            refused(INVALID_PAYLOAD, cause, dir)
+        })?,
         inputs_lock_sha256: host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256.to_owned(),
     })
 }
 
+/// The files that the payload manifest under `dir` binds, where the manifest is the one of the digest and of this
+/// build. The error is the cause in words of this file, since a decoder's own text quotes the manifest.
 fn trusted_payload_sources(
     dir: &Path,
     expected_manifest_digest: &str,
-) -> Result<PayloadSources, (&'static str, &'static str)> {
+) -> Result<PayloadSources, &'static str> {
     use sha2::Digest;
 
-    let invalid = ("stopped", "native_payload_invalid");
-    let manifest_path = dir.join("payload-manifest.json");
+    let invalid = "it is no readable file of 1 byte to 1 MiB";
+    let manifest_path = dir.join(PAYLOAD_MANIFEST_NAME);
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(&manifest_path)
-        .map_err(|_| invalid)?;
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => "no payload manifest stands there",
+            _ => invalid,
+        })?;
     const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
     let meta = file.metadata().map_err(|_| invalid)?;
     if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_MANIFEST_BYTES {
@@ -2400,8 +2618,9 @@ fn trusted_payload_sources(
     let canonical = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
     // The digest binds the manifest's exact bytes, so serialization must match the producer byte-for-byte.
     if format!("{:x}", sha2::Sha256::digest(canonical)) != expected_manifest_digest {
-        return Err(invalid);
+        return Err("its SHA-256 without the last newline is not the named digest");
     }
+    let invalid = "this build does not read it as a manifest of its product and platform";
     let manifest: TrustedPayloadManifest =
         serde_json::from_slice(canonical).map_err(|_| invalid)?;
     let Some(target) = build_target() else {
@@ -2413,23 +2632,30 @@ fn trusted_payload_sources(
     };
     // The enforced floor is the contract row `supported_target` reads; the manifest's copies are release-tooling output already bound by `release_contract_sha256` and carry no separate authority.
     let _ = (&manifest.platform_floor, &manifest.local_embeddings);
-    if manifest.schema != PAYLOAD_MANIFEST_SCHEMA
-        || manifest.release.id != "eidnara-host-release"
-        || manifest.release.version != release_contract::RELEASE_VERSION
+    if manifest.release.version != release_contract::RELEASE_VERSION
         || manifest.release_contract_sha256 != release_contract::release_contract_sha256()
-        // A development manifest carries the debug launcher, so only a debug build stages one.
-        || !(manifest.mode == "production"
-            || (manifest.mode == "development" && cfg!(debug_assertions)))
-        || manifest.package.name != expected_package
-        || manifest.package.version != release_contract::RELEASE_VERSION
-        || manifest.package.target != target
-        || manifest.launcher != "payload/bin/eidnara-host"
         // `production_inputs_lock_sha256` must equal the lock compiled into the executable; hex validation alone would permit unrelated production inputs.
         || manifest.production_inputs_lock_sha256
             != daemon::production_inputs::production_inputs_lock_sha256()
     {
+        return Err("it is the manifest of another build's payload");
+    }
+    // A development manifest carries the debug launcher, so only a debug build stages one.
+    if !(manifest.mode == "production"
+        || (manifest.mode == "development" && cfg!(debug_assertions)))
+    {
+        return Err("this build starts no payload of its mode");
+    }
+    if manifest.schema != PAYLOAD_MANIFEST_SCHEMA
+        || manifest.release.id != "eidnara-host-release"
+        || manifest.package.name != expected_package
+        || manifest.package.version != release_contract::RELEASE_VERSION
+        || manifest.package.target != target
+        || manifest.launcher != "payload/bin/eidnara-host"
+    {
         return Err(invalid);
     }
+    let invalid = "its list of files is out of form, or lacks an executable launcher";
     let mut sources = Vec::with_capacity(manifest.files.len());
     let mut previous: Option<&str> = None;
     let mut launcher_seen = false;
@@ -3148,6 +3374,42 @@ fn emit(result: DaemonResult) -> i32 {
     }
 }
 
+/// Whether the kernel ran this program itself. Where the dynamic loader was run with it, the loader is the image that
+/// `/proc/self/exe` names, and the kernel's line holds the loader's arguments beside the program's, or cannot be read.
+fn started_directly() -> bool {
+    std::fs::read("/proc/self/cmdline").is_ok_and(|line| {
+        line.iter().filter(|byte| **byte == 0).count() == std::env::args_os().len()
+    })
+}
+
+/// The program file that runs: on Linux the image itself, whatever file stands at its path by now.
+fn program_file() -> std::io::Result<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        std::env::current_exe()
+    } else if started_directly() {
+        Ok("/proc/self/exe".into())
+    } else {
+        Err(std::io::Error::other("the image that runs may be a loader"))
+    }
+}
+
+/// The line of `--version` with the SHA-256 of the program file that runs, read at this call, and the command's status.
+fn program_sum() -> (String, i32) {
+    use sha2::Digest as _;
+
+    let mut hasher = sha2::Sha256::new();
+    let read = program_file()
+        .and_then(std::fs::File::open)
+        .and_then(|mut file| std::io::copy(&mut file, &mut hasher));
+    match read {
+        Ok(_) => (format!("sha256: {:x}\n", hasher.finalize()), 0),
+        Err(error) => {
+            errln!("eidnara-host: the program file could not be read: {error}");
+            (String::new(), 1)
+        }
+    }
+}
+
 fn real_main() -> i32 {
     spawn::ignore_sigxfsz();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -3165,12 +3427,21 @@ fn real_main() -> i32 {
     };
     match command {
         Command::Version => {
-            println!(
-                "eidnara-host {} ({})",
+            let (sum, status) = program_sum();
+            // One write, so a reader that takes the first line alone breaks no pipe under the second.
+            let lines = format!(
+                "eidnara-host {} ({})\n{sum}",
                 release_contract::RELEASE_VERSION,
                 release_contract::DAEMON_VERSION
             );
-            0
+            // A reader that has gone leaves the status, as in `emit`.
+            if let Err(error) = std::io::stdout().write_all(lines.as_bytes())
+                && error.kind() != std::io::ErrorKind::BrokenPipe
+            {
+                errln!("eidnara-host: the result was not printed: {}", error.kind());
+                return 1;
+            }
+            status
         }
         Command::Help => i32::from(writeln!(std::io::stdout(), "{USAGE}").is_err()),
         Command::ReleaseInfo => {
@@ -3188,7 +3459,9 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
+        Command::Gateway(GatewayMode::Serve { scan_bound, tools }) => {
+            gateway_serve(scan_bound, tools.as_ref())
+        }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(
@@ -3256,7 +3529,7 @@ fn real_main() -> i32 {
         Command::Serve => match serve::run() {
             Ok(()) => 0,
             Err(message) => {
-                errln!("eidnara-host serve: {message}");
+                serve::log_line(&message);
                 1
             }
         },
@@ -3293,6 +3566,23 @@ mod tests {
         );
     }
 
+    /// The look names the type and the owner of the entry, and not the user who looks.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_look_reads_the_type_and_the_owner_of_the_entry() {
+        use std::os::unix::fs::MetadataExt as _;
+        let owner = std::fs::metadata("/usr").expect("a system directory").uid();
+        let read = stands_at(Path::new("/usr")).expect("a look at it");
+        assert!(read.contains(&format!("user id {owner},")), "{read}");
+        let mut types = BTreeSet::new();
+        for entry in ["/usr", "/proc/self/exe", "/proc/self/status", "/dev/null"] {
+            let read = stands_at(Path::new(entry)).expect("a look at it");
+            types.insert(read.split(" of ").next().expect("a type").to_owned());
+        }
+        assert_eq!(types.len(), 4, "{types:?}");
+        assert_eq!(stands_at(Path::new("/usr/none")), None);
+    }
+
     /// A generation's recorded inputs lock must be the launcher's own; a debug launcher also admits the marker of a
     /// payload staged without a manifest, and only with that payload's source marker.
     #[test]
@@ -3306,7 +3596,7 @@ mod tests {
                 source_payload_manifest_sha256: Some(source.to_owned()),
                 files: Vec::new(),
             };
-        let refused = Err(("stopped", "native_payload_invalid"));
+        let refused = Err("production inputs lock");
         let lock = daemon::production_inputs::production_inputs_lock_sha256();
         let source = "c".repeat(64);
         assert_eq!(
@@ -3316,6 +3606,16 @@ mod tests {
         assert_eq!(
             generation_identity_matches(&manifest(&"b".repeat(64), &source), "linux-x64-gnu"),
             refused
+        );
+        let mut another = manifest(lock, &source);
+        assert_eq!(
+            generation_identity_matches(&another, "linux-arm64-gnu"),
+            Err("target")
+        );
+        another.release_contract_sha256 = "a".repeat(64);
+        assert_eq!(
+            generation_identity_matches(&another, "linux-x64-gnu"),
+            Err("release contract")
         );
         let unqualified = host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256;
         assert_eq!(
@@ -4008,6 +4308,18 @@ mod tests {
         let lines: &[&[&str]] = &[
             &["gateway"],
             &["gateway", "--scan-bound", "7"],
+            &["gateway", "--tools", "{}"],
+            &["gateway", "--tools", "{}", "--deadline-ms", "7"],
+            &["gateway", "--tools", "{}", "--scan-bound", "7"],
+            &[
+                "gateway",
+                "--tools",
+                "{}",
+                "--deadline-ms",
+                "7",
+                "--scan-bound",
+                "7",
+            ],
             &["gateway", "--seed", statement],
             &["gateway", "--help"],
             &["gateway", "-h"],
@@ -4057,7 +4369,10 @@ mod tests {
             // A mode that `gateway` gains later does not compile here until it is given its reading.
             let serving = match &parsed {
                 Ok(Command::Gateway(mode)) => match mode {
-                    GatewayMode::Serve { scan_bound: _ } => true,
+                    GatewayMode::Serve {
+                        scan_bound: _,
+                        tools: _,
+                    } => true,
                     GatewayMode::Seed(_) => false,
                 },
                 _ => false,
@@ -4087,7 +4402,7 @@ mod tests {
             }
         }
         // The seeding statement and each other command parsed, so the listed lines held both readings.
-        assert_eq!((served, others), (2, 17));
+        assert_eq!((served, others), (6, 17));
         // Each read gives one part whole; behind the last part the read fails.
         let flagged_behind = |parts: &[&[u8]]| {
             let mut parts = parts.iter();
@@ -4101,6 +4416,25 @@ mod tests {
         assert!(flagged_behind(&[whole, b""]));
         assert!(!flagged_behind(&[whole, b"--scan", b""]), "cut short");
         assert!(!flagged_behind(&[whole]), "a read that failed");
+    }
+
+    #[test]
+    fn a_tool_modes_launch_takes_its_deadline_and_scan_bound() {
+        let default = portable_gateway::DEFAULT_SCAN_BOUND;
+        for (options, deadline_ms, bound) in [
+            (&[][..], 5000, default),
+            (&["--deadline-ms", "1", "--scan-bound", "7"], 1, 7),
+            (&["--deadline-ms", "5000"], 5000, default),
+            (&["--scan-bound", "7"], 5000, 7),
+        ] {
+            let args = [&["--tools", "b"], options].concat();
+            let Ok(GatewayMode::Serve { scan_bound, tools }) = parse_gateway(&args) else {
+                panic!("no launch: {options:?}");
+            };
+            assert_eq!(scan_bound, bound, "{options:?}");
+            let expected = portable_gateway::ToolLaunch::new("b", deadline_ms);
+            assert!(expected.is_some() && tools == expected, "{options:?}");
+        }
     }
 
     #[test]

@@ -1717,8 +1717,8 @@ impl crate::Preview<'_> {
     }
 }
 
-fn artifact_is_reclaiming(
-    connection: &rusqlite::Transaction<'_>,
+pub(super) fn artifact_is_reclaiming(
+    connection: &rusqlite::Connection,
     digest: &str,
 ) -> Result<bool, KernelError> {
     connection
