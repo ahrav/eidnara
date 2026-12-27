@@ -352,7 +352,8 @@ that waited meanwhile. Take each summarizer model out of your file before you go
 file at a checkout's root for a session that starts below it: set `memory.enabled` to `false` in the file of the
 directory you start in, or in your own. Where `host.connection_file` names a daemon that reads another user file, set
 all of these in that file as well. A secret that an earlier release stored in the clear, and that only the newer one
-masks, can show again.
+masks, can show again. A session that you deleted in OpenCode while the daemon could not answer stays in the store until
+you use the newer release again.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does: answer `Choose a summarizer
