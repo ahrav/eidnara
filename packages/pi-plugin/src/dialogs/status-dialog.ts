@@ -33,6 +33,7 @@ import {
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
     type AwsCredentialsView,
@@ -87,6 +88,8 @@ export interface StatusDialogDeps {
     memoryNotice?: string;
     /** Whether this process hands in what is said in the session. */
     offersCapture?: boolean;
+    /** See `DaemonSessionDeps`. */
+    unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
 }
 
 interface StatusDialogDetail {
@@ -490,7 +493,12 @@ export function buildPiStatusDetail(
     const pendingOpsCount = positiveNumber(daemonStatus?.pending_drop_count) ?? 0;
     const history_summarizerRunning = summarizerRunning(daemonStatus);
     const refusedModels = parseRefusedModels(daemonStatus?.refused_models);
-    const notice = summarizerNotice(daemonStatus?.history_summarizer, "Pi", refusedModels);
+    const notice = summarizerNotice(
+        daemonStatus?.history_summarizer,
+        "Pi",
+        refusedModels,
+        deps.unservedAddresses?.(),
+    );
     const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
 
     const storedSystemPromptTokens = piSystemPromptStateFor(sessionId)?.systemPromptTokens;

@@ -347,6 +347,9 @@ mod unix {
     /// Milliseconds every model call waits before it answers, the qualification
     /// campaign's fake-model latency.
     const SUMMARIZER_LATENCY_ENV: &str = "EIDNARA_FIXTURE_SUMMARIZER_LATENCY_MS";
+    /// Set to `1`, a session whose harness calls a provider elsewhere differs from this host, as from `eidnara-host`.
+    /// The harnesses of the tests call the tests' own peers, so the host takes such a session for its own otherwise.
+    const MOVED_CLAIMS_DIFFER_ENV: &str = "EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER";
 
     /// Runs the configured summarizer command over one request as the leader
     /// of its own process group. Dropping this future before the command
@@ -1665,6 +1668,12 @@ mod unix {
                 )?,
             ),
         };
+        let model_execution =
+            if std::env::var_os(MOVED_CLAIMS_DIFFER_ENV).is_some_and(|set| set == "1") {
+                model_execution
+            } else {
+                model_execution.taking_moved_claims()
+            };
         // The worker runs here as it does under `eidnara-host`: a root whose user tier sets `memory_reviewer.enabled` is reviewed through this host's model execution. The fixture's envelope carries no credential for the reviewer's own connection, so an activation record opens nothing here.
         let memory_reviewer_host = Arc::new(daemon::memory_reviewer::worker::MemoryReviewerHost {
             supervisor: model_execution.supervisor(),

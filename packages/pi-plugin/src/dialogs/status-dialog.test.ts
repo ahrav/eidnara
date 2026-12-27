@@ -217,6 +217,22 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("says that the daemon does not call a provider at the user's own address", async () => {
+        const { ctx, text } = renderingContext("ses-status-moved", 78);
+        const model_failures = [{ model: "openai-codex/gpt-6", cause: "harness_unavailable" }];
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { model_failures },
+        };
+        const unservedAddresses = () => ({ openai: "https://gateway.example" });
+        const moved = { ...deps(), unservedAddresses };
+        await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
+        const shown = text().replace(/[\s│]+/g, " ");
+        expect(shown).toContain("Your configuration sends the calls to openai to gateway.example");
+        expect(shown).not.toContain("verified copy");
+    });
+
     it("says running for a summary that the daemon makes behind a turn", async () => {
         const { ctx, text } = renderingContext("ses-status-behind", 90);
         const status = {

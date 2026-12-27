@@ -93,10 +93,16 @@ import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
 } from "@eidnara/opencode/shared/memory-review-classifier";
+import { type UnservedAddresses, unservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import {
     createPromptSurfaceRuntime,
     promptSurfaceWireFields,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import {
+    type AddressSource,
+    piAddresses,
+    watchAddresses,
+} from "@eidnara/opencode/shared/provider-address";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
@@ -618,20 +624,33 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return false;
     }
 
+    // Ahead of every other handler, so that no route opens before Pi's registry is known.
+    let registry: ExtensionContext["modelRegistry"] | undefined;
+    pi.on("session_start", (_event, ctx) => {
+        registry = ctx.modelRegistry;
+    });
+    const environment = piNetworkEnvironment();
+    const addresses: AddressSource = {
+        current: () => registry && piAddresses(registry.getAll(), environment),
+    };
+    let unserved: UnservedAddresses | undefined;
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(
         config.host?.connection_file,
-        (answer, daemonId) => {
-            const notice = routeNotices.answered(config, answer, daemonId);
+        (answer, daemonId, moved) => {
+            unserved = unservedAddresses(moved, answer.credentialDifferences);
+            const notice = routeNotices.answered(config, answer, daemonId, moved);
             if (notice !== undefined) log(`[eidnara] ${notice}`);
             showCurrentStartNotices();
         },
+        addresses,
     );
     const rustToolBackends = createPiRustToolBackends(moduleClient);
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff,
+        unservedAddresses: () => unserved,
     };
 
     type ResolvedPiProjectDeps = {
@@ -650,6 +669,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // project root it is asked about, so a `/cd` into another project dials with
     // that project's settings.
     const lifetime = new AbortController();
+    const unwatch = watchAddresses(projectDir, addresses);
+    lifetime.signal.addEventListener("abort", unwatch, { once: true });
     const kernelClient = createPiKernelClientResolver(
         (projectRoot) => resolveProjectDepsForDir(projectRoot).config,
         lifetime.signal,

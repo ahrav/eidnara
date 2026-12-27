@@ -1,5 +1,6 @@
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { createModelLimits, type ModelLimits } from "../../shared/models-dev-cache";
+import type { UnservedAddresses } from "../../shared/moved-address";
 import type { ContextUsageEntry } from "./event-handler";
 import type { AgentBySession, LiveModelBySession, VariantBySession } from "./hook-handlers";
 
@@ -57,6 +58,8 @@ export interface LiveSessionState {
     deletedSessions: Set<string>;
     /** The limits of the models as OpenCode names them for this instance's directory. */
     modelLimits: ModelLimits;
+    /** What the daemon does not call for this instance's sessions, by its answer to their latest route. */
+    unservedAddresses?: UnservedAddresses;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */

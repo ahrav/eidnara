@@ -43,6 +43,7 @@ import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-life
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
+import { type AddressSource, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
 import {
@@ -3139,6 +3140,138 @@ describe("credential rotation during a route bind", () => {
         } finally {
             if (previous === undefined) delete process.env[credentialName];
             else process.env[credentialName] = previous;
+        }
+    });
+});
+
+describe("a provider whose address the harness moved", () => {
+    /** A transport with its own source, and a daemon that has a credential for Anthropic alone. */
+    function claiming(source: AddressSource) {
+        const told: unknown[] = [];
+        const moved: string[] = [];
+        const closed: RouteHandle[] = [];
+        let onOpen = () => {};
+        const credentialDifferences = { anthropic: "differs" };
+        const client = {
+            ...ownBuild,
+            routeOpen: async (
+                _target: unknown,
+                _identity: unknown,
+                options: { moved: readonly string[] },
+            ) => {
+                moved.push(options.moved.join());
+                onOpen();
+                return {
+                    channel: moved.length,
+                    epoch: 1,
+                    credentialDifferences,
+                } as unknown as RouteHandle;
+            },
+            closeRoute: async (route: RouteHandle) => {
+                closed.push(route);
+            },
+        } as unknown as HostClient;
+        const transport = internals(
+            new HostModuleTransport({
+                connectionFile: "/tmp/unused-eidnara-host.json",
+                addresses: source,
+                onRouteAnswer: (answer, _daemon, addresses) =>
+                    told.push([Object.keys(answer.credentialDifferences ?? {}).join(), addresses]),
+            }),
+        );
+        transport.client = client;
+        transport.ensureConnected = async () => over(transport, client);
+        return {
+            told,
+            moved,
+            closed,
+            transport,
+            meanwhile: (then: () => void) => {
+                onOpen = then;
+            },
+            open: () => transport.ensureRoute("s", tmpdir(), Deadline.start(5_000)),
+        };
+    }
+    const GATEWAY = "https://gateway.example";
+    const EVERY = "anthropic,google,openai,amazon-bedrock";
+
+    test("claims what the instance calls elsewhere, and opens anew once that is another provider", async () => {
+        let addresses: Record<string, string> | undefined;
+        const answered = Promise.withResolvers<void>();
+        const { told, moved, closed, open } = claiming({
+            current: () => addresses,
+            known: answered.promise,
+        });
+        // The first call waits for the harness.
+        const first = open();
+        await Bun.sleep(20);
+        expect(moved).toEqual([]);
+        addresses = { anthropic: GATEWAY };
+        answered.resolve();
+        await first;
+        await open();
+        expect(moved).toEqual(["anthropic"]);
+        addresses = {};
+        const third = await open();
+        expect(moved).toEqual(["anthropic", ""]);
+        expect(closed).toHaveLength(1);
+        expect(third.route).not.toBe(closed[0] as RouteHandle);
+        expect(told).toEqual([
+            ["anthropic", { anthropic: GATEWAY }],
+            ["anthropic", {}],
+        ]);
+        // While nothing is known every provider can be elsewhere, and the user is told of no other credentials.
+        addresses = undefined;
+        const fourth = await open();
+        expect((await open()).route).toBe(fourth.route);
+        expect(moved.slice(2)).toEqual([EVERY]);
+        expect(told.at(-1)).toEqual(["", undefined]);
+    });
+
+    test("are read behind the connection, and anew at each try of the bind", async () => {
+        let addresses: Record<string, string> = {};
+        const { moved, transport, open, meanwhile } = claiming({ current: () => addresses });
+        const connected = transport.ensureConnected;
+        transport.ensureConnected = async (...args: Parameters<typeof connected>) => {
+            await Bun.sleep(1);
+            addresses = { anthropic: GATEWAY };
+            return await connected(...args);
+        };
+        let tries = 0;
+        meanwhile(() => {
+            tries += 1;
+            if (tries > 1) return;
+            addresses = { google: GATEWAY };
+            throw new HostCallError("terminal", "not yet", "module_reloading");
+        });
+        await open();
+        expect(moved).toEqual(["anthropic", "google"]);
+    });
+
+    test("never uses a route whose address changed while it opened", async () => {
+        let addresses: Record<string, string> | undefined;
+        const { told, moved, closed, open, meanwhile } = claiming({ current: () => addresses });
+        meanwhile(() => {
+            addresses = { openai: GATEWAY };
+        });
+        const { route } = await open();
+        expect(moved).toEqual([EVERY, "openai"]);
+        expect(closed).toHaveLength(1);
+        expect(closed[0]).not.toBe(route);
+        expect(told).toEqual([["anthropic", { openai: GATEWAY }]]);
+    });
+
+    test("are those of the instance that a transport serves, and by the directory where it serves several", async () => {
+        const stop = watchAddresses(tmpdir(), { current: () => ({ google: GATEWAY }) });
+        try {
+            const own = claiming({ current: () => ({}) });
+            await own.open();
+            expect(own.moved).toEqual([""]);
+            const shared = claiming(undefined as unknown as AddressSource);
+            await shared.open();
+            expect(shared.moved).toEqual(["google"]);
+        } finally {
+            stop();
         }
     });
 });

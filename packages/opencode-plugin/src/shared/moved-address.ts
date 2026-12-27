@@ -1,0 +1,76 @@
+// The terminal UI loads this module from the installed package, so it imports nothing.
+
+/**
+ * Where the user's harness sends the calls of a provider, for those that it does not send to the provider itself. A
+ * person with a gateway has it so that no text goes past it. The daemon calls the provider itself, so a session claims
+ * such a provider by `MOVED_CLAIM` (`source-claim.ts`), and the daemon makes no call for it and keeps no text of it.
+ */
+export type MovedAddresses = Readonly<Partial<Record<string, string>>>;
+
+/** Stands for the addresses while the harness has not said where it sends its calls. */
+export const UNKNOWN_ADDRESS = "unknown";
+
+/** The addresses that the daemon does not call for a session, for a text about it. */
+export type UnservedAddresses = MovedAddresses | typeof UNKNOWN_ADDRESS;
+
+/**
+ * Those of the `addresses` of a route of which the daemon answered in `differences` that it does not have the claim. A
+ * daemon that has it, as in a test, made the calls, and no text says otherwise.
+ */
+export function unservedAddresses(
+    addresses: MovedAddresses | undefined,
+    differences: Readonly<Partial<Record<string, unknown>>> = {},
+): UnservedAddresses {
+    if (addresses === undefined) return UNKNOWN_ADDRESS;
+    return Object.fromEntries(
+        Object.entries(addresses).filter(([provider]) => Object.hasOwn(differences, provider)),
+    );
+}
+
+export function urlOf(address: string): URL | undefined {
+    try {
+        return new URL(address);
+    } catch {
+        return undefined;
+    }
+}
+
+/** What a user of OpenCode can do where nothing folds the session and OpenCode's own compaction can be off. */
+export const TYPE_COMPACT = "When the conversation is too long for the model, type /compact.";
+
+/** The host in `address`. A slash in a password ends the host for a parser, so with an `@` behind it nothing is named. */
+function shownHost(address: string): string | undefined {
+    const url = urlOf(address);
+    return url && !/@/.test(url.pathname + url.search + url.hash)
+        ? url.host || undefined
+        : undefined;
+}
+
+/**
+ * What a text says of a provider whose calls go to `address`, without a capital at its head and a period at its end. A
+ * user part, a path and a query can each hold a key, so it names no more than the host. A region is named where it has
+ * the form of one, since anything can stand in its place.
+ */
+export function movedCause(provider: string, address: string): string {
+    const isRegion = address.startsWith("region ");
+    const place = isRegion
+        ? /^region [a-z]{2}(?:-[a-z]+)+-\d{1,2}$/.test(address)
+            ? address
+            : "another region"
+        : (shownHost(address) ?? "another address");
+    return (
+        `your configuration sends the calls to ${provider} to ${place}, and Eidnara's daemon does not use that ` +
+        (isRegion ? "region" : "address")
+    );
+}
+
+/** What helps there, without a period at its end. */
+export function movedRemedy(provider: string, isPi: boolean): string {
+    const name = "Name a summarizer model of a provider that you call at its own address, or none";
+    if (!isPi) return `${name} and run \`eidnara setup\` again`;
+    const variable =
+        provider === "amazon-bedrock"
+            ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts"
+            : "";
+    return `${name}, and Pi compacts by itself unless its own \`compaction.enabled\` is false${variable}`;
+}

@@ -1234,11 +1234,10 @@ repository, on the evaluation host.
 - Not for OpenCode: its Bedrock client asks none of these variables. That was read in the program of OpenCode
   1.19.0, not in a run.
 - Known limits: `endpoint_url` and `services` in the AWS config file, which the SDK in Pi asks last, are not read. With
-  keys in the environment such a user has to set a variable, and so does one whose gateway stands as the `baseUrl` of a
-  provider in Pi's `models.json` alone, which is not read either; with `AWS_PROFILE` the admission of the profile
-  refuses both options and the daemon does not start. The status does not tell the HTTP version or the path, so the
-  notice, a doctor and a restart do not see that these differ. The notice does not ask whether a Bedrock model folds the
-  session.
+  keys in the environment such a user has to set a variable; with `AWS_PROFILE` the admission of the profile refuses
+  both options and the daemon does not start. A `baseUrl` for Bedrock in Pi's `models.json` that no variable names is an
+  address that the daemon does not use (D89). The status does not tell the HTTP version or the path, so the notice, a
+  doctor and a restart do not see that these differ. The notice does not ask whether a Bedrock model folds the session.
 - Evidence: Pi 1.10.0's `dist/bundle/chunks/bedrock-converse-stream.js`, whose digest the closure manifest pins;
   `the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone` in
   `crates/host-runtime/tests/model_execution_subprocess.rs`,
@@ -1892,6 +1891,69 @@ repository, on the evaluation host.
   another plugin puts into the first prompt" in
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the
   daemon in both orders `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.
+
+### D89. The daemon makes no call for a session whose harness sends that provider's calls elsewhere
+
+- State: in force with the pull request that lands owner-queue row 584.
+- Choice: for Anthropic, OpenAI, Google and Bedrock the plugin asks its harness where it sends the calls. Where that
+  is not a host of the provider's own, the session claims the provider by 64 zeros in place of its credential, also
+  where it has none. No HMAC gives that value, so it is no credential's, and the daemon, which calls the provider
+  itself, answers `differs` to it whether it has a key or not. It never takes it for the first claim of a harness (D51).
+  So the session counts as one with another key: no summary by that provider, nothing of what is typed in the queue of
+  messages to learn from, nothing taken from that queue, and no source for a review. The memory tool, the notes and the
+  search go on. A notice says which address it is, what is missing and what helps, and the status says the same in the
+  place of the last try's failure. `eidnara doctor` cannot ask the harness, so it names a moved address as a possible
+  cause and points to that status. In OpenCode both, and the notice of another key, say to type `/compact` when the
+  conversation is too long for the model.
+- Where the address comes from: in OpenCode from `config.providers()` for the instance's directory, which has what
+  every configuration of the user, a project or a plugin set. OpenCode 1.19.6 goes by the first that is named:
+  `baseURL`, for Bedrock `endpoint`, the address of the model in its list, and `ANTHROPIC_BASE_URL` or
+  `OPENAI_BASE_URL`, which its client asks and that answer does not show. In Pi from the `baseUrl` of the models in its
+  registry, which has what `models.json` and the extensions set. One model with another address moves its provider. A
+  `region` for Bedrock in OpenCode's configuration other than that of the environment is another address too, since the
+  daemon calls the latter. Pi's list names one region for Bedrock and its client passes over it, so no region is
+  compared there. A Bedrock address in Pi that `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` names as well is the daemon's own
+  (D67). A model of Pi's under `google-antigravity` counts for Google, whom the daemon calls for it, and each host of
+  `googleapis.com` is its own.
+- The provider's own address, written out, is no other one: https, one of its hosts, no port and no login. OpenCode's
+  list has Bedrock addresses with `${AWS_REGION}` in them, which are the provider's as well.
+- While the harness has not answered, each of the four counts as called elsewhere. The first call of an instance waits
+  two seconds for the answer. OpenCode is asked again with each call behind that, and an answer counts however late it
+  comes. A route is opened with what is known as it is opened, and one that the answer overtakes is closed ahead of its
+  first use. Meanwhile the status says what the session goes without, and there is no notice. A process that names no
+  harness counts as one that has not answered, so an entry that forgets it does not send text past a gateway.
+- A plugin instance asks for its own transport, whatever directory a session has, since its harness makes the calls.
+  The transports of the memory tools serve every instance of a process and look for the one of the session's directory.
+- Reason: who has a gateway has it so that no text goes past it. The daemon's children read neither harness's
+  configuration, so summaries and the sorting of statements went to the provider's public address, with the user's own
+  key.
+- Rejected: to claim the key and the address together, as the first form of this did. A daemon without a key took that
+  for the first claim of the harness, kept the session's text and turned the sessions with the key alone away. To leave
+  the claim of such a provider out: the daemon refuses the summaries then as well, but a session without a claim still
+  leaves its text in the queue, where the harness of another session takes it. To follow the address: it needs the
+  address, its headers and its key in the daemon, for each project by itself, and is a piece of its own.
+- Cost: a session behind a gateway saves no memories by itself, although the harness reads its messages through the
+  gateway. The statements that came of it would be sorted by the daemon. Where `eidnara setup` turned OpenCode's own
+  compaction off, only `/compact` compacts such a session until the user names another model, or none and runs setup
+  again.
+- Known limits: a refused summary does not go on to the next model of the chain, so a first model behind a gateway
+  leaves the session without summaries though the second could give them. Messages that an earlier version queued stay
+  in the queue. A daemon of an earlier release that runs on without a key beside this plugin can take the zeros for a
+  first claim, until it is started anew. Where `models.json` cannot be read, Pi itself calls the providers' own
+  addresses and says so, and Eidnara goes by that. A Pi that has `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` and joins a daemon
+  which was started without it has its summaries made at the public address, with the notice of D67. Not seen are a
+  plugin of OpenCode's that puts its own `fetch` in the place of the provider's, `endpoint_url` in the AWS config file,
+  an address that Pi gets with a sign-in, and a gateway that only the name server or the network knows.
+- Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
+  credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
+- Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what
+  `config.providers()` answers. The tests of `packages/opencode-plugin/src/shared/provider-address.test.ts`, "claims
+  what the instance calls elsewhere, and opens anew once that is another provider" in
+  `packages/opencode-plugin/src/hooks/context/module-transport.test.ts`,
+  `a_host_without_a_credential_tells_two_claims_of_one_harness_apart` and
+  `credential_snapshot_must_match_before_backend_spawn` in `crates/host-runtime/tests/model_execution_protocol.rs`, and
+  with Pi "keeps nothing of a session that calls the model's provider elsewhere, also not as a first one" in
+  `packages/e2e-tests/tests/typed-capture-pi.test.ts`.
 
 ### D98. The store keeps no second copy of what was said
 

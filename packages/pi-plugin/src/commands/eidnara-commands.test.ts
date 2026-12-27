@@ -184,6 +184,12 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain(
             "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was refused",
         );
+        const { pi: other, run: runOther } = harness();
+        const unservedAddresses = () => ({ openai: "https://gateway.example" });
+        registerCtxStatusCommand(other, { ...statusDeps(module.client), unservedAddresses });
+        expect((await runOther("eidnara-status")).at(-1)?.text).toContain(
+            "Your configuration sends the calls to openai to gateway.example",
+        );
     });
 
     it("says in the text how many messages wait for a model", async () => {

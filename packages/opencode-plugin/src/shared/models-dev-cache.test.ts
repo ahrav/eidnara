@@ -866,6 +866,49 @@ describe("models-dev-cache (SDK-only)", () => {
         expect(cache.getSdkContextLimit(there, "local", "m")).toBe(64_000);
     });
 
+    test("an answer that comes too late for the limits still names the providers, with the number of its request", async () => {
+        const slow = cache.createModelLimits(undefined, 10);
+        const named: unknown[] = [];
+        slow.onProviders = (providers, request) => named.push([providers, request]);
+        const providers = [{ id: "local", models: { m: { limit: { context: 32_000 } } } }];
+        const late = Promise.withResolvers<{ data: { providers: unknown[] } }>();
+        await cache.refreshModelLimitsFromApi(slow, { config: { providers: () => late.promise } });
+        expect(named).toEqual([]);
+        late.resolve({ data: { providers } });
+        await Bun.sleep(0);
+        expect(named).toEqual([[providers, 1]]);
+        await cache.refreshModelLimitsFromApi(slow, makeClient([]));
+        await cache.refreshModelLimitsFromApi(slow, makeClient(providers));
+        expect(named).toEqual([
+            [providers, 1],
+            [providers, 3],
+        ]);
+        cache.endModelLimits(slow);
+        await cache.refreshModelLimitsFromApi(slow, makeClient(providers));
+        expect(named).toHaveLength(2);
+    });
+
+    test("no more than four reads of an instance hang at a time", async () => {
+        const slow = cache.createModelLimits(undefined, 1);
+        let asked = 0;
+        const hanging: ((answer: unknown) => void)[] = [];
+        const client = {
+            config: {
+                providers: () => {
+                    asked += 1;
+                    return new Promise<unknown>((resolve) => hanging.push(resolve));
+                },
+            },
+        };
+        for (let question = 0; question < 6; question += 1)
+            await cache.refreshModelLimitsFromApi(slow, client);
+        expect(asked).toBe(4);
+        hanging[0]?.({ data: { providers: [] } });
+        await Bun.sleep(0);
+        await cache.refreshModelLimitsFromApi(slow, client);
+        expect(asked).toBe(5);
+    });
+
     test("a startup retry is skipped once an authenticated refresh applied during the delay", async () => {
         let calls = 0;
         const startupClient = {

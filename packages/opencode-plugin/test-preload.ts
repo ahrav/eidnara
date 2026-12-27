@@ -1,4 +1,4 @@
-import { afterAll, mock } from "bun:test";
+import { afterAll, beforeEach, mock } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,9 +32,20 @@ process.env.OPENCODE_CONFIG_DIR = join(isolatedConfigHome, "opencode");
 delete process.env.AWS_PROFILE;
 delete process.env.AWS_CONFIG_FILE;
 delete process.env.AWS_SHARED_CREDENTIALS_FILE;
+// OpenCode's clients call the address in them, and a test would take the developer's gateway for its own.
+delete process.env.ANTHROPIC_BASE_URL;
+delete process.env.OPENAI_BASE_URL;
 
 // Bun does not run process `exit` listeners when it tears down test workers, so cleanup uses a
 // run-wide `afterAll` hook; hooks registered in a preload file run once for the whole invocation.
 afterAll(() => {
     rmSync(isolatedRoot, { recursive: true, force: true });
+});
+
+// A test has no harness that says where it sends its calls. Its routes claim the providers at their own addresses,
+// whatever an instance of another test file left registered.
+const { _resetAddressesForTesting, watchAddresses } = await import("./src/shared/provider-address");
+beforeEach(() => {
+    _resetAddressesForTesting();
+    watchAddresses("a test", { current: () => ({}) });
 });

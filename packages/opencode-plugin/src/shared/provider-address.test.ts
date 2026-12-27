@@ -1,0 +1,256 @@
+import { beforeEach, describe, expect, it } from "bun:test";
+
+import {
+    _resetAddressesForTesting,
+    askAddresses,
+    movedAddresses,
+    openCodeAddresses,
+    openCodeAddressSource,
+    piAddresses,
+    watchAddresses,
+} from "./provider-address";
+
+const GATEWAY = "https://gateway.example/anthropic";
+const model = (url: string) => ({ api: { id: "m", url, npm: "@ai-sdk/x" } });
+/** What OpenCode 1.19.6 answers to `config.providers()` for a user who has set nothing but keys. */
+const untouched = () => [
+    { id: "anthropic", options: {}, models: { a: model("") } },
+    { id: "openai", options: {}, models: { a: model("") } },
+    { id: "google", options: {}, models: { a: model("") } },
+    {
+        id: "amazon-bedrock",
+        options: { region: "eu-central-1" },
+        models: {
+            a: model(""),
+            b: model("https://bedrock-mantle.${AWS_REGION}.api.aws/openai/v1"),
+            c: model("https://bedrock-mantle.${AWS_REGION}.api.aws/v1"),
+        },
+    },
+    { id: "gateway", options: { baseURL: GATEWAY }, models: { a: model(GATEWAY) } },
+];
+const REGION = { AWS_REGION: "eu-central-1" };
+const withOptions = (id: string, options: object) =>
+    untouched().map((entry) => (entry.id === id ? { ...entry, options } : entry));
+
+describe("the providers whose address the user moved, in OpenCode", () => {
+    it("are none for a user who did nothing, and none where the provider's own address is written out", () => {
+        expect(openCodeAddresses(untouched(), REGION)).toEqual({});
+        expect(openCodeAddresses(untouched(), {})).toEqual({});
+        expect(openCodeAddresses([], {})).toEqual({});
+        for (const [id, addresses] of [
+            ["anthropic", ["https://api.anthropic.com", "https://api.anthropic.com/v1/", ""]],
+            ["anthropic", ["HTTPS://API.Anthropic.com:443/v1", " https://api.anthropic.com/ "]],
+            ["openai", ["https://api.openai.com/v1", "https://api.openai.com"]],
+            ["google", ["https://generativelanguage.googleapis.com/v1beta"]],
+            [
+                "amazon-bedrock",
+                [
+                    "https://bedrock-runtime.eu-central-1.amazonaws.com",
+                    "https://bedrock-runtime-fips.eu-central-1.amazonaws.com/",
+                    "https://bedrock-runtime.eu-central-1.api.aws",
+                    "https://bedrock-mantle.eu-central-1.api.aws/v1",
+                ],
+            ],
+        ] as const)
+            for (const baseURL of addresses)
+                expect([baseURL, openCodeAddresses(withOptions(id, { baseURL }), REGION)]).toEqual([
+                    baseURL,
+                    {},
+                ]);
+    });
+
+    it("are those with another address, by a file, by one model or by a variable", () => {
+        for (const baseURL of [
+            GATEWAY,
+            "http://127.0.0.1:4000",
+            "http://api.anthropic.com",
+            "https://api.anthropic.com:8443",
+            "https://me@api.anthropic.com",
+            "https://api.anthropic.com.gateway.example",
+            "gateway",
+        ])
+            expect(openCodeAddresses(withOptions("anthropic", { baseURL }), REGION)).toEqual({
+                anthropic: baseURL,
+            });
+        const oneModel = untouched().map((entry) =>
+            entry.id === "openai"
+                ? { ...entry, models: { a: model(""), b: model("https://proxy.example/v1") } }
+                : entry,
+        );
+        expect(openCodeAddresses(oneModel, {})).toEqual({ openai: "https://proxy.example/v1" });
+
+        const variables = { ANTHROPIC_BASE_URL: GATEWAY, OPENAI_BASE_URL: "http://localhost:1" };
+        expect(openCodeAddresses(untouched(), variables)).toEqual({
+            anthropic: GATEWAY,
+            openai: "http://localhost:1",
+        });
+        // The client asks a variable only where the configuration names no address.
+        const written = withOptions("anthropic", { baseURL: "https://api.anthropic.com/v1" });
+        expect(openCodeAddresses(written, { ANTHROPIC_BASE_URL: GATEWAY })).toEqual({});
+        // OpenCode goes by the first that is named: `baseURL`, the model's own address, and the client's variable.
+        const named = oneModel.map((entry) =>
+            entry.id === "openai"
+                ? { ...entry, options: { baseURL: "https://api.openai.com/v1" } }
+                : entry,
+        );
+        expect(openCodeAddresses(named, { OPENAI_BASE_URL: GATEWAY })).toEqual({});
+        const everyModel = (...urls: string[]) => [
+            {
+                id: "openai",
+                options: {},
+                models: Object.fromEntries(urls.map((url, i) => [i, model(url)])),
+            },
+        ];
+        const openai = "https://api.openai.com/v1";
+        const variable = { OPENAI_BASE_URL: GATEWAY };
+        expect(openCodeAddresses(everyModel(openai, openai), variable)).toEqual({});
+        expect(openCodeAddresses(everyModel(openai, ""), variable)).toEqual({ openai: GATEWAY });
+        expect(openCodeAddresses(everyModel(), variable)).toEqual({ openai: GATEWAY });
+        // OpenCode fills in a name from the environment, and what is not set is no address of the provider's.
+        const placed = withOptions("anthropic", { baseURL: "https://${LLM_HOST}/v1" });
+        expect(openCodeAddresses(placed, { LLM_HOST: "api.anthropic.com" })).toEqual({});
+        expect(openCodeAddresses(placed, { LLM_HOST: "gateway.example" })).toEqual({
+            anthropic: "https://${LLM_HOST}/v1",
+        });
+        expect(Object.keys(openCodeAddresses(placed, {}))).toEqual(["anthropic"]);
+        // Neither moves OpenCode's calls to Bedrock.
+        expect(openCodeAddresses(untouched(), { ...REGION, AWS_ENDPOINT_URL: GATEWAY })).toEqual(
+            {},
+        );
+    });
+
+    it("are Bedrock with a private endpoint, and in another region than the daemon's calls go to", () => {
+        const endpoint = "https://vpce-1.bedrock-runtime.eu-central-1.vpce.amazonaws.com";
+        for (const [options, expected] of [
+            [{ region: "eu-central-1", endpoint }, endpoint],
+            [{ region: "eu-central-1", endpoint, baseURL: GATEWAY }, GATEWAY],
+            [{ region: "us-east-1" }, "region us-east-1"],
+            [
+                { baseURL: "https://bedrock-runtime.us-east-1.amazonaws.com" },
+                "https://bedrock-runtime.us-east-1.amazonaws.com",
+            ],
+        ] as const)
+            expect(openCodeAddresses(withOptions("amazon-bedrock", options), REGION)).toEqual({
+                "amazon-bedrock": expected,
+            });
+    });
+});
+
+describe("the providers whose address the user moved, in Pi", () => {
+    const own = [
+        { provider: "anthropic", baseUrl: "https://api.anthropic.com" },
+        { provider: "openai", baseUrl: "https://api.openai.com/v1" },
+        { provider: "openai-codex", baseUrl: "https://chatgpt.com/backend-api" },
+        { provider: "google", baseUrl: "https://generativelanguage.googleapis.com/v1beta" },
+        // Pi's list has one region, and its client passes over that where another one is set.
+        { provider: "amazon-bedrock", baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com" },
+        { provider: "google-antigravity", baseUrl: "https://cloudcode-pa.googleapis.com" },
+        { provider: "gateway", baseUrl: GATEWAY },
+        { provider: "eidnara-virtual", baseUrl: "" },
+        { provider: "constructor", baseUrl: GATEWAY },
+    ];
+
+    it("are none by Pi's own list, whatever the environment has", () => {
+        const env = { ...REGION, ANTHROPIC_BASE_URL: GATEWAY, OPENAI_BASE_URL: GATEWAY };
+        expect(piAddresses(own, env)).toEqual({});
+    });
+
+    it("are those of which one model has another address, but Bedrock at the address that the daemon gets", () => {
+        const moved = (provider: string, baseUrl: string, env = {}) =>
+            piAddresses([...own, { provider, baseUrl }], env);
+        expect(moved("anthropic", GATEWAY)).toEqual({ anthropic: GATEWAY });
+        expect(moved("openai-codex", GATEWAY)).toEqual({ openai: GATEWAY });
+        expect(moved("amazon-bedrock", GATEWAY)).toEqual({ "amazon-bedrock": GATEWAY });
+        const variable = { AWS_ENDPOINT_URL_BEDROCK_RUNTIME: GATEWAY };
+        expect(moved("amazon-bedrock", GATEWAY, variable)).toEqual({});
+        // The daemon calls Google for a model that Pi has under Antigravity's name, whose own hosts are Google's too.
+        expect(moved("google-antigravity", GATEWAY)).toEqual({ google: GATEWAY });
+        for (const address of [
+            "https://daily-cloudcode-pa.sandbox.googleapis.com",
+            "https://cloudcode-pa.googleapis.com",
+        ])
+            expect(moved("google-antigravity", address)).toEqual({});
+        expect(moved("google-antigravity", "https://googleapis.com.gateway.example")).toEqual({
+            google: "https://googleapis.com.gateway.example",
+        });
+    });
+});
+
+describe("the addresses of a session", () => {
+    // The preload of the tests registers one for every directory, which has moved nothing.
+    beforeEach(_resetAddressesForTesting);
+
+    it("are the given instance's, or that of the directory, or those of every instance where none is of it", () => {
+        // An entry that registers no harness is told that nothing is known, and not that nothing is moved.
+        expect(movedAddresses("/nobody")).toBeUndefined();
+        watchAddresses("/a", { current: () => ({ anthropic: GATEWAY }) });
+        const stop = watchAddresses("/b", { current: () => ({}) });
+        expect(movedAddresses("/a")).toEqual({ anthropic: GATEWAY });
+        expect(movedAddresses("/b")).toEqual({});
+        expect(movedAddresses("/c")).toEqual({ anthropic: GATEWAY });
+        // A session in another directory goes by the instance that works on it.
+        expect(movedAddresses("/a", { current: () => ({}) })).toEqual({});
+        stop();
+        expect(movedAddresses("/b")).toEqual({ anthropic: GATEWAY });
+    });
+
+    it("are waited for once, and are not guessed while OpenCode has not answered", async () => {
+        const source = openCodeAddressSource(async () => {}, {});
+        const first = askAddresses("/slow", source);
+        expect(first).toBeInstanceOf(Promise);
+        expect(movedAddresses("/slow", source)).toBeUndefined();
+        source.found(untouched(), 1);
+        await first;
+        expect(askAddresses("/slow", source)).toBeUndefined();
+        expect(movedAddresses("/slow", source)).toEqual({});
+
+        let asked = 0;
+        const silent = openCodeAddressSource(async () => {
+            asked += 1;
+            throw new Error("no answer");
+        }, {});
+        watchAddresses("/silent", silent);
+        const before = performance.now();
+        await askAddresses("/silent");
+        expect(performance.now() - before).toBeGreaterThan(1_900);
+        expect(movedAddresses("/silent")).toBeUndefined();
+        // Only the first call waits, and each asks OpenCode again.
+        const again = performance.now();
+        expect(asked).toBe(1);
+        await askAddresses("/silent");
+        expect(asked).toBe(2);
+        expect(performance.now() - again).toBeLessThan(500);
+        // Nor are they known where another instance has answered and this one is asked about beside it.
+        watchAddresses("/answered", { current: () => ({}) });
+        expect(movedAddresses("/elsewhere")).toBeUndefined();
+
+        // Pi's registry is there from the first event on. Ahead of that nothing is known, and nobody waits.
+        const pi = { current: () => undefined };
+        expect(askAddresses("/pi", pi)).toBeUndefined();
+        expect(movedAddresses("/pi", pi)).toBeUndefined();
+    });
+
+    it("are those of the latest question, however late its answer comes", () => {
+        const source = openCodeAddressSource(async () => {}, {});
+        const moved = withOptions("anthropic", { baseURL: GATEWAY });
+        source.found(moved, 2);
+        expect(source.current()).toEqual({ anthropic: GATEWAY });
+        source.found(untouched(), 1);
+        expect(source.current()).toEqual({ anthropic: GATEWAY });
+        source.found(untouched(), 3);
+        expect(source.current()).toEqual({});
+    });
+
+    it("are not known where the harness's list has another form, and no error of it reaches the caller", () => {
+        const registry = { getAll: undefined as unknown as () => unknown[] };
+        const other = { current: () => piAddresses(registry.getAll(), {}) };
+        watchAddresses("/other", other);
+        expect(askAddresses("/other")).toBeUndefined();
+        expect(movedAddresses("/other")).toBeUndefined();
+        expect(movedAddresses("/elsewhere")).toBeUndefined();
+        registry.getAll = () => undefined as unknown as unknown[];
+        expect(movedAddresses("/other", other)).toBeUndefined();
+        registry.getAll = () => [];
+        expect(movedAddresses("/other")).toEqual({});
+    });
+});

@@ -212,60 +212,87 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
  * fixture's own model has no provider with a key, so no other test meets the comparison.
  */
 describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its model", () => {
-    it("goes on for the first key that a session shows, and for no other", async () => {
-        const model = "anthropic/claude-haiku-4-5";
-        const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-keyless-host-")));
-        const dataDir = join(hostRoot, "data");
-        mkdirSync(dataDir, { recursive: true });
-        const stack = await HermeticHostStack.start({
-            dataDir,
-            fixtureBin: await buildDirectHostFixture(),
-            startTimeoutMs: 120_000,
-            daemonConfig: {
-                history_summarizer: { module_model: model },
-                memory: { auto_capture: true },
-            },
-        });
-        try {
-            for (const [anthropicKey, queued] of [
+    // The mock stands at another address than Anthropic's own, and Google keeps its own here. Pi has no such model of
+    // Google's, so nobody calls it for what is queued.
+    it.each([
+        [
+            "goes on for the first key that a session shows, and for no other",
+            "google/eidnara-no-such-model",
+            "GEMINI_API_KEY",
+            [
                 ["made-up-first", 1],
                 ["made-up-second", 0],
                 ["made-up-first", 1],
-            ] as const) {
-                const env = createPiIsolatedEnv();
-                await awaitStore(stack, env.workdir);
-                const h = await PiTestHarness.create({
-                    env,
-                    anthropicKey,
-                    eidnaraConfig: {
-                        host: { connection_file: stack.connectionFile },
-                        history_summarizer: { model },
-                        memory: {
-                            enabled: true,
-                            auto_capture: true,
-                            auto_search: { enabled: false },
-                            git_commit_indexing: { enabled: false },
+            ],
+        ],
+        [
+            "keeps nothing of a session that calls the model's provider elsewhere, also not as a first one",
+            "anthropic/claude-haiku-4-5",
+            "ANTHROPIC_API_KEY",
+            [
+                ["made-up-first", 0],
+                ["made-up-first", 0],
+            ],
+        ],
+    ] as const)(
+        "%s",
+        async (_what, model, name, sessions) => {
+            const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-keyless-host-")));
+            const dataDir = join(hostRoot, "data");
+            mkdirSync(dataDir, { recursive: true });
+            const stack = await HermeticHostStack.start({
+                dataDir,
+                fixtureBin: await buildDirectHostFixture(),
+                startTimeoutMs: 120_000,
+                daemonEnv: { EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER: "1" },
+                daemonConfig: {
+                    history_summarizer: { module_model: model },
+                    memory: { auto_capture: true },
+                },
+            });
+            const saved = process.env.GEMINI_API_KEY;
+            try {
+                for (const [key, queued] of sessions) {
+                    if (name === "GEMINI_API_KEY") process.env.GEMINI_API_KEY = key;
+                    const env = createPiIsolatedEnv();
+                    await awaitStore(stack, env.workdir);
+                    const h = await PiTestHarness.create({
+                        env,
+                        ...(name === "ANTHROPIC_API_KEY" ? { anthropicKey: key } : {}),
+                        eidnaraConfig: {
+                            host: { connection_file: stack.connectionFile },
+                            history_summarizer: { model },
+                            memory: {
+                                enabled: true,
+                                auto_capture: true,
+                                auto_search: { enabled: false },
+                                git_commit_indexing: { enabled: false },
+                            },
                         },
-                    },
-                });
-                try {
-                    const { sessionId } = await h.getState();
-                    if (typeof sessionId !== "string") throw new Error("Pi reported no session id");
-                    await h.sendPrompt(PLAIN, { timeoutMs: 120_000 });
-                    const typed = captureJobs(dataDir, sessionId).filter(
-                        (job) => job.role === "user",
-                    );
-                    expect(typed, anthropicKey).toHaveLength(queued);
-                } finally {
-                    await h.dispose();
-                    rmSync(env.baseDir, { recursive: true, force: true });
+                    });
+                    try {
+                        const { sessionId } = await h.getState();
+                        if (typeof sessionId !== "string")
+                            throw new Error("Pi reported no session id");
+                        await h.sendPrompt(PLAIN, { timeoutMs: 120_000 });
+                        const typed = captureJobs(dataDir, sessionId).filter(
+                            (job) => job.role === "user",
+                        );
+                        expect(typed, key).toHaveLength(queued);
+                    } finally {
+                        await h.dispose();
+                        rmSync(env.baseDir, { recursive: true, force: true });
+                    }
                 }
+            } finally {
+                if (saved === undefined) delete process.env.GEMINI_API_KEY;
+                else process.env.GEMINI_API_KEY = saved;
+                await stack.stop();
+                rmSync(hostRoot, { recursive: true, force: true });
             }
-        } finally {
-            await stack.stop();
-            rmSync(hostRoot, { recursive: true, force: true });
-        }
-    }, 600_000);
+        },
+        600_000,
+    );
 });
 
 describe.skipIf(prereqs.ok || !PI_REQUIRED)("Pi typed-capture prerequisites", () => {
