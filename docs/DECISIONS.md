@@ -1920,3 +1920,26 @@ repository, on the evaluation host.
   `the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication` and
   `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
   and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.
+
+### D99. Version 2 of the portable contract was stated one landing ahead of its cases, once
+
+`AGENTS.md` asks that a change to the names, literals or shapes of `docs/portable-contract.md` lands in one PR with
+the contract crate and the case files. Version 2 (`reach`) broke that rule once. #1845 landed the document's sentences
+and the crate's types. The suite's `reach` step, the provider of both versions and version 2's cases landed in the
+next landing, #1887. A reviewer's finding on #1845 named the breach, and it was right. Two panels of three judges read
+it; in each, two judges held that #1845 may land so and one held that it may not, for the missing cases alone. Taking
+the two as one landing meant staging six finished pull requests anew, so the order was ruled: #1845 first, #1887
+directly behind it, and no release cut between.
+
+What held between the two landings: no build bound version 2, since the served versions were version 1 alone and the
+gateway refused a `reach` line as the contract says of such a build; release 1 kept its manifest, its cases and its
+pinned build byte for byte; no tag stands on a commit between the two.
+
+What #1887 does about it: version 2's cases stand in `crates/portable-conformance/fixtures-version-2`, which the crate
+names by `fixtures_version_2_dir()`; `AGENTS.md` names where each version's cases stand and keeps "in one PR" for
+every later change; the contract says, in the section on the default branch's build, that its gateway serves version 1
+alone.
+
+What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
+version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
+exception and no precedent.
