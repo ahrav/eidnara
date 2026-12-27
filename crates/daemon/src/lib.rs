@@ -6239,7 +6239,8 @@ impl HandlerCore {
     }
 
     /// The project's facts for a summarizer prompt that no pass read serves: the read of
-    /// [`Self::project_memory_read`] without the `NAMED_FILES` lines, which the prompt leaves out.
+    /// [`Self::project_memory_read`] without the `NAMED_FILES` lines, which the prompt leaves out, and by the project
+    /// alone: the prompt goes to a background model, and its summary is no record of one principal.
     fn project_facts_read(
         &self,
         binding: &SessionBinding,
@@ -6249,7 +6250,7 @@ impl HandlerCore {
         cfg.memory_enabled.then(|| {
             canonical_memory::read_project_facts(
                 &self.kernel,
-                &binding.reader(),
+                &binding.kernel_project,
                 session_id,
                 cfg.memory_budget_tokens,
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
@@ -6716,9 +6717,11 @@ impl HandlerCore {
                 boundary,
                 // `project_memory` was read under `binding.config`; the gate must come from the same config or a reload between bind and fire pairs `memory_enabled: true` with no read.
                 memory_enabled: binding.config.memory_enabled,
-                project_memory: project_memory.cloned().or_else(|| {
-                    self.project_facts_read(binding, &binding.config, &parsed.session_id)
-                }),
+                project_memory: (project_memory.filter(|_| binding.principal.is_none()))
+                    .cloned()
+                    .or_else(|| {
+                        self.project_facts_read(binding, &binding.config, &parsed.session_id)
+                    }),
                 auto_promote: cfg.auto_promote,
                 user_memory_collection_enabled: cfg.user_memory_collection_enabled,
                 extraction_free: false,
@@ -10555,8 +10558,8 @@ impl HandlerCore {
         // One canonical read per pass: every memory surface of the pass (m0, the
         // m1 revision signal, and a history_summarizer firing this pass triggers), and
         // every attempt the transform makes, composes from the same pinned
-        // snapshot. With `memory_auto_inject` false, a history_summarizer firing
-        // reads its own snapshot for its prompt.
+        // snapshot. With `memory_auto_inject` false, or on a route that names a
+        // principal, a history_summarizer firing reads its own snapshot for its prompt.
         let project_memory = binding
             .config
             .memory_auto_inject
@@ -45860,6 +45863,57 @@ mod tests {
             prompt.contains("mem-rule: Keep the public contract."),
             "{prompt}"
         );
+    }
+
+    /// The summarizer is background work: on a route that names a principal its prompt holds the project's memory and
+    /// none that the principal alone reads, whether the pass delivers memory or not, and for a wrapup too. The pass
+    /// that delivers memory serves the principal both.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_history_summarizer_prompt_on_a_principals_route_holds_the_projects_memory_alone() {
+        for (wrapup, memory_auto_inject) in [(false, true), (false, false), (true, true)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, _store, _dir, project) =
+                handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+            let kernel = handler.kernel.kernel_store().unwrap();
+            let session = binding(project.to_str().unwrap(), "ses");
+            let text = "Keep the public contract.";
+            kernel_routes::project::tests::lay_shared_and_hers(
+                &kernel,
+                &session.kernel_project,
+                text,
+            );
+            handler.bind_route(
+                test_route(7),
+                SessionBinding {
+                    principal: Some("alice".to_owned()),
+                    config: DaemonConfig {
+                        memory_auto_inject,
+                        ..default_test_config()
+                    },
+                    ..session
+                },
+            );
+            if wrapup {
+                cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+                let request =
+                    json!({"method": "session.wrapup", "session_id": "ses", "command_id": "w"});
+                handler.dispatch_value(test_route(7), request).await;
+            } else {
+                let response = call_transform(&handler, big_messages()).await;
+                assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+                let served = serde_json::to_string(&response["messages"]).unwrap();
+                assert_eq!(
+                    served.matches(text).count(),
+                    2 * usize::from(memory_auto_inject)
+                );
+            }
+            wait_for_count(&producer.starts, 1).await;
+            let prompt = producer.prompts.lock().unwrap()[0].clone();
+            let case = (wrapup, memory_auto_inject);
+            assert!(prompt.contains("object-shared"), "{case:?} {prompt}");
+            assert!(!prompt.contains("object-hers"), "{case:?} {prompt}");
+            assert_eq!(prompt.matches(text).count(), 1, "{case:?} {prompt}");
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
