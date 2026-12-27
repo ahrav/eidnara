@@ -23,3 +23,7 @@ client.
   one, what they printed, and the kernel's statement for a domain's served rows.
 - `cold.ts`, `tipmoves.ts`, `tipwatch.ts`, `timing.ts`, `kstatus.ts`: single probes named in the requests.
 - `mutants.sh`: the wrong memos run against the prototype's test.
+- `realpi.ts`, `real-pi-first-pass-profile.log`, `pi-plugin-first.log`, `pi-plugin-proto.log`: a real Pi process
+  (`pi -p`, one session a run) with the installed plugin against the 10,000-memory copy, the plugin's own log of
+  its first passes on the default branch's build and on the prototype's, and what the build with timers printed
+  for one such pass. Behind the request `OUTSIDE-explore-real-pi-first-pass`.
