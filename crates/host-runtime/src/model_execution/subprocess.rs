@@ -4615,6 +4615,45 @@ mod tests {
             );
         }
 
+        /// Rejects a cancelled run that looks for its leader's report ahead of its first wait, and a registrar that reports the leader only where its run goes on: this fork comes inside that wait, and its child stands still at a barrier whose pipe the case holds open. The report that came in the wait is the one way to end that child, which holds the spawner's thread until then.
+        #[test]
+        fn a_child_that_stalls_behind_a_late_pid_is_ended() {
+            in_a_child_of(
+                "a_child_that_stalls_behind_a_late_pid_is_ended",
+                |runtime, data| {
+                    let spares = four_descriptors();
+                    behind_a_held_spawner(runtime, data, |held| {
+                        let (numbers, cancel) = (give_up(spares), CancellationToken::new());
+                        let ended = runtime.block_on(async {
+                            let mut late = std::pin::pin!(run_marking(data, GRACE, &cancel));
+                            let pending = timeout(SHORT * 3, &mut late).await;
+                            assert!(pending.is_err(), "the fork was not late");
+                            until_slots_are_taken(2).await;
+                            pipe_ends(&numbers);
+                            // The fourth end is the barrier's write end. The child takes a copy of this second writer along, so its read meets no end of the pipe.
+                            let barrier = format!("/proc/self/fd/{}", numbers[3]);
+                            let open = fs::OpenOptions::new().write(true).open(barrier);
+                            let open = open.expect("the barrier's pipe");
+                            cancel.cancel();
+                            let pending = timeout(SHORT, &mut late).await;
+                            assert!(pending.is_err(), "the run ended ahead of its fork");
+                            held.cancel();
+                            let pending = timeout(SHORT * 3, &mut late).await;
+                            assert!(pending.is_err(), "the child left its barrier");
+                            // Half of the first grace is left here.
+                            let ended = timeout(GRACE, late).await;
+                            drop(open);
+                            ended.expect("the run outlasts its first grace by half of one")
+                        });
+                        assert_cancelled(ended);
+                        assert_eq!(records(data), 0, "a record stays that no run reports");
+                        assert_eq!(executions(data), 0, "the cancelled run executed");
+                    });
+                    assert!(!has_a_child(), "the run ended ahead of its child");
+                },
+            );
+        }
+
         fn the_child() -> Pid {
             let child = child().and_then(|child| child.file_name()?.to_str()?.parse().ok());
             let child = child.and_then(Pid::from_raw);
@@ -4881,13 +4920,13 @@ mod tests {
             );
         }
 
-        /// Rejects a run that signals the group of a child that came back without a record once the child is reaped, and one that answers with the failed registration although it was cancelled or passed its deadline. No registrar has a slot here, and the spawner's reply is a child of the case's own.
+        /// Rejects a run that signals the group of a child that came back without a record once the child is reaped, and one that answers with the failed registration although it was cancelled or passed its deadline. Rejects a run that ends such a child with no scan of its group, and one that answers its cancellation where the teardown is unproven, too: the fourth run is cancelled and has no slot for the scan. No registrar has a slot here, and the spawner's reply is a child of the case's own.
         #[test]
         fn a_child_without_a_record_is_judged_as_a_reply() {
             in_a_child_of(
                 "a_child_without_a_record_is_judged_as_a_reply",
                 |runtime, data| {
-                    for name in ["cancelled", "timed out", "goes on", "reaped"] {
+                    for name in ["cancelled", "timed out", "goes on", "unscanned", "reaped"] {
                         let (slots, cancel) = (take_every_slot(), CancellationToken::new());
                         let mut own = tokio::process::Command::new("/bin/sleep");
                         own.arg("30").process_group(0).stdin(Stdio::piped());
@@ -4916,7 +4955,7 @@ mod tests {
                             // The run is not polled from here until its handshake has ended without a record.
                             sleep(SHORT * 2).await;
                             match name {
-                                "cancelled" => cancel.cancel(),
+                                "cancelled" | "unscanned" => cancel.cancel(),
                                 "reaped" => {
                                     signal(number, Signal::KILL);
                                     let exits = WaitIdOptions::EXITED;
@@ -4925,7 +4964,9 @@ mod tests {
                                 }
                                 _ => {}
                             }
-                            drop(slots);
+                            if name != "unscanned" {
+                                drop(slots);
+                            }
                             run.await
                         });
                         let asked = recorded_signals();
@@ -4978,7 +5019,7 @@ mod tests {
             );
         }
 
-        /// The control of `a_cancellation_that_races_a_missing_directory` and of the failed `exec`'s case: a child that stands still behind its released barrier has yet to answer `spawn`, and is ended all the same. Rejects a cancelled run that signals nothing until its reply comes, and one that reaps the leader ahead of the group's signal. The second run has no slot for the scan that a released child needs, and proves nothing; its leader is unreaped for as long as the scan runs.
+        /// The control of `a_cancellation_that_races_a_missing_directory` and of the failed `exec`'s case: a child that stands still behind its released barrier has yet to answer `spawn`, and is ended all the same. Rejects a cancelled run that signals nothing until its reply comes, and one that reaps the leader ahead of the group's signal. The second run has no slot for the scan that a released child needs, and proves nothing when the scan's one grace ends; its leader is unreaped for as long as the scan runs.
         #[test]
         fn a_child_that_stalls_behind_the_barrier_is_ended() {
             in_a_child_of(
@@ -5001,7 +5042,8 @@ mod tests {
                                 Err(_) => {
                                     let held = is_a_child(child, WaitIdOptions::EXITED);
                                     assert_eq!(held, Some(true), "{end:?}: the scan has no pin");
-                                    timeout(BOUND, run).await
+                                    // The scan has half of its one grace left here.
+                                    timeout(GRACE, run).await
                                 }
                                 ended => ended,
                             };
@@ -5022,12 +5064,70 @@ mod tests {
             );
         }
 
-        /// Cancels a run whose fork comes behind its first grace, and has the spawner answer it with `own`. No slot is free for a scan.
+        /// Rejects a registrar that writes its byte through the cell and leaves the barrier's end in it: the run then takes back a barrier that is written to, and asks no scan for a child that can execute. The case fills the barrier's pipe behind a child that it has stopped, so the registrar stands in its write when the run is cancelled. No slot is free for the scan, so the run proves nothing. A registrar that holds the cell's lock through its write stops the run's thread there, and the case ends at its process's bound.
+        #[test]
+        fn a_barrier_that_its_registrar_writes_to_is_not_taken_back() {
+            use std::io::Write as _;
+            in_a_child_of(
+                "a_barrier_that_its_registrar_writes_to_is_not_taken_back",
+                |runtime, data| {
+                    let spares = four_descriptors();
+                    let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
+                    let numbers = give_up(spares);
+                    let ended = runtime.block_on(async {
+                        let mut run = std::pin::pin!(run_marking(data, GRACE, &cancel));
+                        until_ahead_of(&mut run, gate.until_reached()).await;
+                        stop(the_child());
+                        // The fourth end is the barrier's write end, which the registrar holds open.
+                        let pipe = pipe_ends(&numbers).remove(3);
+                        let barrier = format!("/proc/self/fd/{}", numbers[3]);
+                        let mut full = fs::OpenOptions::new();
+                        full.write(true).custom_flags(libc::O_NONBLOCK);
+                        let mut full = full.open(barrier).expect("the barrier's pipe");
+                        while full.write(&[0; 4096]).is_ok() {}
+                        while full.write(&[0]).is_ok() {}
+                        drop(gate);
+                        let shown = fs::read_to_string("/proc/thread-self/syscall");
+                        shown.expect("this system shows a thread's system call");
+                        let write = libc::SYS_write.to_string();
+                        // A thread's line holds its call's number and then its arguments, the first a descriptor here.
+                        let in_its_write = || {
+                            let threads = fs::read_dir("/proc/self/task").expect("the threads");
+                            threads.flatten().any(|thread| {
+                                let call = fs::read_to_string(thread.path().join("syscall"));
+                                let call = call.unwrap_or_default();
+                                let mut call = call.split_whitespace();
+                                let to = call.next().filter(|call| *call == write);
+                                let to = to.and(call.next()).map(|to| to.trim_start_matches("0x"));
+                                let to = to.and_then(|to| RawFd::from_str_radix(to, 16).ok());
+                                to.is_some_and(|to| descriptors(&[to]) == [pipe.as_str()])
+                            })
+                        };
+                        until(in_its_write, "the registrar does not come to its write").await;
+                        // Each slot goes to a job that keeps it, the registrar's too once it is free.
+                        let every = blocking_slots().acquire_many(BLOCKING_SLOTS as u32);
+                        let mut every = std::pin::pin!(every);
+                        let queued = timeout(Duration::ZERO, &mut every).await;
+                        assert!(queued.is_err(), "the registrar has no slot");
+                        cancel.cancel();
+                        let ended = timeout(GRACE * 5 / 2, run).await;
+                        ended.expect("the run outlasts its first grace and its scan's")
+                    });
+                    let result = ended.expect("a cancelled run is a result");
+                    assert_eq!(result.end, SubprocessEnd::TeardownUnconfirmed);
+                    assert!(!has_a_child(), "the cancelled run leaves its child");
+                    assert_eq!(records(data), 1, "the record of an unproven teardown");
+                    assert_eq!(executions(data), 0, "the cancelled run executed");
+                },
+            );
+        }
+
+        /// Cancels a run whose fork comes behind its first grace, and has the spawner answer it with `own`. No slot is free for a scan. Returns the child, the run's end, and the time from the held run's cancellation to that end.
         fn answered_late_with(
             runtime: &Runtime,
             data: &Path,
             own: &mut tokio::process::Command,
-        ) -> (Pid, SubprocessEnd) {
+        ) -> (Pid, SubprocessEnd, Duration) {
             let mut answered = None;
             behind_a_held_spawner(runtime, data, |held| {
                 let _rest = take_the_rest();
@@ -5044,10 +5144,11 @@ mod tests {
                     let pending = timeout(LATE, &mut late).await;
                     assert!(pending.is_err(), "the run ended ahead of its fork");
                     held.cancel();
-                    late.await
+                    let answered = std::time::Instant::now();
+                    (late.await, answered.elapsed())
                 });
-                let result = ended.expect("a cancelled run is a result");
-                answered = Some((number, result.end));
+                let result = ended.0.expect("a cancelled run is a result");
+                answered = Some((number, result.end, ended.1));
             });
             assert_eq!(executions(data), 0, "the cancelled run executed");
             answered.expect("the case ran")
@@ -5071,17 +5172,18 @@ mod tests {
             number
         }
 
-        /// Rejects a run that ends unconfirmed on a child in its late reply without waiting for it, and one that takes the handle alone for the proof. The second child runs on: it is in the test's own process group, so no signal to a group of its number reaches it.
+        /// Rejects a run that ends unconfirmed on a child in its late reply without waiting for it, and one that takes the handle alone for the proof. The second child runs on: it is in the test's own process group, so no signal to a group of its number reaches it, and the run waits for it for one grace: a run that looks at the child once ends sooner, and one that waits two graces later.
         #[test]
         fn a_child_in_a_late_reply_is_waited_for() {
             in_a_child_of("a_child_in_a_late_reply_is_waited_for", |runtime, data| {
                 let mut ended = tokio::process::Command::new("/bin/true");
-                let (_, end) = answered_late_with(runtime, data, &mut ended);
+                let (_, end, _) = answered_late_with(runtime, data, &mut ended);
                 assert_eq!(end, SubprocessEnd::Cancelled);
 
                 let mut running = tokio::process::Command::new("/bin/sleep");
-                let (child, end) = answered_late_with(runtime, data, running.arg("30"));
+                let (child, end, took) = answered_late_with(runtime, data, running.arg("30"));
                 assert_eq!(end, SubprocessEnd::TeardownUnconfirmed);
+                assert!(GRACE <= took && took < GRACE * 3 / 2, "{took:?}");
                 signal(child, Signal::KILL);
             });
         }
@@ -5112,16 +5214,17 @@ mod tests {
             );
         }
 
-        /// Rejects a run that takes each error of a spawn for the proof that its child is reaped: tokio can fail behind the `exec`, and then drops the child unreaped. The leader here has a descendant in its group, and nothing is sent to it inside the first grace. The first run is cancelled, and the next two are not. The third has no slot for the scan, so it keeps the record and says that its teardown is unproven. The last one is cancelled, and its error comes behind both graces.
+        /// Rejects a run that takes each error of a spawn for the proof that its child is reaped: tokio can fail behind the `exec`, and then drops the child unreaped. The leader here has a descendant in its group, and nothing is sent to it inside the first grace. The first run is cancelled, and the next two are not. The third has no slot for the scan, so it keeps the record and says that its teardown is unproven. The fourth has none either and is cancelled while it is not polled, so its handshake reads the error: it answers no cancellation where its teardown is unproven. The last one is cancelled, and its error comes behind both graces.
         #[test]
         fn a_leader_that_a_spawn_error_leaves_behind_is_ended() {
             in_a_child_of(
                 "a_leader_that_a_spawn_error_leaves_behind_is_ended",
                 |runtime, data| {
                     let mut kept = 0;
-                    let rounds = ["cancelled", "goes on", "unscanned", "late"];
+                    let rounds = ["cancelled", "goes on", "unscanned", "unpolled", "late"];
                     for (round, name) in rounds.into_iter().enumerate() {
-                        let (unscanned, late) = (name == "unscanned", name == "late");
+                        let (unpolled, late) = (name == "unpolled", name == "late");
+                        let unscanned = name == "unscanned" || unpolled;
                         let (release, released) = channel::<()>();
                         hook_behind_spawn(move |spawned| {
                             std::mem::forget(spawned.expect("the run starts"));
@@ -5142,7 +5245,7 @@ mod tests {
                             until_slots_are_free().await;
                             let _slots = unscanned.then(take_every_slot);
                             let asked = std::time::Instant::now();
-                            if late || name == "cancelled" {
+                            if late || unpolled || name == "cancelled" {
                                 cancel.cancel();
                             }
                             if late {
@@ -5151,6 +5254,16 @@ mod tests {
                                 until(|| !has_a_child(), "the late leader is unreaped").await;
                                 until_slots_are_free().await;
                                 return (leader, ended);
+                            }
+                            if unpolled {
+                                // The run is not polled from its cancellation until the reply has come: the hook holds its lock until it returns, just ahead of that.
+                                let held = || BEHIND_SPAWN.try_lock().is_err();
+                                until(held, "the spawner does not come to its hook").await;
+                                drop(release);
+                                let answered = || BEHIND_SPAWN.try_lock().is_ok();
+                                until(answered, "the spawner holds its reply").await;
+                                a_turn().await;
+                                return (leader, run.await);
                             }
                             let pending = timeout(GRACE - SHORT, &mut run).await;
                             assert!(pending.is_err(), "{name}: the run ended ahead of its reply");
@@ -5281,6 +5394,37 @@ mod tests {
                         });
                     }
                     assert_eq!(executions(data), 0, "a run executed behind its end");
+                },
+            );
+        }
+
+        /// Rejects a run that leaves a child whose barrier it took back to end by itself, and one that ends a child that stands still behind a cancellation alone. The registrar stalls in its publication, the case stops the child at its barrier, and the run's deadline passes: the child is ended through its descriptor when the first grace ends, and the run waits one grace more for its registrar.
+        #[test]
+        fn a_child_that_stands_still_at_a_barrier_taken_back_is_ended() {
+            in_a_child_of(
+                "a_child_that_stands_still_at_a_barrier_taken_back_is_ended",
+                |runtime, data| {
+                    let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
+                    let limits = SubprocessLimits {
+                        run_timeout: GRACE * 2,
+                        termination_grace: GRACE,
+                        ..Default::default()
+                    };
+                    let ended = runtime.block_on(async {
+                        let run = run_marking_in(data, data, limits, &cancel);
+                        let mut run = std::pin::pin!(run);
+                        until_ahead_of(&mut run, gate.until_reached()).await;
+                        stop(the_child());
+                        // The deadline and two graces end 6.4 s behind the run's start.
+                        timeout(GRACE * 9 / 2, run).await
+                    });
+                    let ended = ended.expect("the run outlasts its deadline and two graces");
+                    let result = ended.expect("a run that gave up is a result");
+                    assert_eq!(result.end, SubprocessEnd::TimedOut);
+                    assert!(result.record_retained, "the record's fate");
+                    assert!(!has_a_child(), "the run leaves its child");
+                    assert_eq!(executions(data), 0, "the run executed behind its end");
+                    drop(gate);
                 },
             );
         }
@@ -5447,28 +5591,49 @@ mod tests {
         fn a_lost_spawn_reply_leaves_the_teardown_unproven() {
             in_a_child_of(
                 "a_lost_spawn_reply_leaves_the_teardown_unproven",
-                |runtime, data| {
-                    let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
-                    lose_the_reply_behind(channel().1);
-                    let lost = runtime.block_on(async {
-                        let mut run = std::pin::pin!(run_marking(data, LONG, &cancel));
-                        until_ahead_of(&mut run, gate.until_reached()).await;
-                        signal(the_child(), Signal::KILL);
-                        timeout(BOUND, run).await
-                    });
-                    let lost = lost.expect("the run waits for its registrar behind a lost reply");
-                    let lost = lost.err().expect("nobody answers the run");
-                    assert!(has_a_child(), "the case left no child");
-                    assert!(
-                        spawn_error_residue(&lost).0,
-                        "an unreaped child stands behind {lost:?}"
-                    );
-                    let latched = spawn_failure(Harness::Pi, &lost);
-                    assert!(matches!(latched, BackendTerminal::FailedUnresolved(_)));
-                    assert_eq!(records(data), 1, "no sweep finds the child");
-                    drop(gate);
-                },
+                |runtime, data| assert_a_lost_reply_is_unproven(runtime, data, false),
             );
+        }
+
+        /// The same for a run that is cancelled while it is not polled, so that its handshake reads the lost reply: rejects a run that answers its cancellation there, where nothing proves the teardown.
+        #[test]
+        fn a_reply_lost_behind_an_unpolled_cancellation_leaves_the_teardown_unproven() {
+            in_a_child_of(
+                "a_reply_lost_behind_an_unpolled_cancellation_leaves_the_teardown_unproven",
+                |runtime, data| assert_a_lost_reply_is_unproven(runtime, data, true),
+            );
+        }
+
+        /// Loses the reply of a run whose registrar stalls and whose child the case has killed at its barrier. A run that is `cancelled` is not polled from its cancellation until the reply is lost: the spawner's thread leaves the hook's lock poisoned just ahead of that.
+        fn assert_a_lost_reply_is_unproven(runtime: &Runtime, data: &Path, cancelled: bool) {
+            let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
+            lose_the_reply_behind(channel().1);
+            let lost = runtime.block_on(async {
+                let mut run = std::pin::pin!(run_marking(data, LONG, &cancel));
+                until_ahead_of(&mut run, gate.until_reached()).await;
+                signal(the_child(), Signal::KILL);
+                if cancelled {
+                    cancel.cancel();
+                    until(
+                        || BEHIND_SPAWN.is_poisoned(),
+                        "the spawner's thread goes on",
+                    )
+                    .await;
+                    a_turn().await;
+                }
+                timeout(BOUND, run).await
+            });
+            let lost = lost.expect("the run waits for its registrar behind a lost reply");
+            let lost = lost.err().expect("nobody answers the run");
+            assert!(has_a_child(), "the case left no child");
+            assert!(
+                spawn_error_residue(&lost).0,
+                "an unreaped child stands behind {lost:?}"
+            );
+            let latched = spawn_failure(Harness::Pi, &lost);
+            assert!(matches!(latched, BackendTerminal::FailedUnresolved(_)));
+            assert_eq!(records(data), 1, "no sweep finds the child");
+            drop(gate);
         }
 
         /// The same for a cancelled run: a reply that is lost proves nothing.
