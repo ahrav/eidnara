@@ -52,7 +52,8 @@ sessions, and a long session keeps working inside its context window.
   `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer
   only names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that
   the answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can
-  store it as a new rule. After `explicit_reject` or `quarantine` no read shows the memory. If it is a rule of yours
+  store it as a new rule. A rule stays in memory where you undo the message in which you typed it, or go back ahead of
+  that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the memory. If it is a rule of yours
   that capture had approved for the block, the same words stated again are normally kept out as well; a memory stored
   for search alone is only hidden. To take that back, run the command that the reply to it names, then state the rule
   again: it is normally stored as a new memory with its own id. That command is refused if the memory has no valid
@@ -235,6 +236,10 @@ back to a prompt from before the missing turns. That leaves what came after this
 
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
 npm registry.
+
+Build them from the newest [release](https://github.com/ahrav/eidnara/releases): in a clone of this repository, take its
+tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
+hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
 
 Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, and
 `npm`.
