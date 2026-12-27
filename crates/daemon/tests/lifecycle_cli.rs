@@ -2494,6 +2494,7 @@ fn a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start() {
 
 /// Each harness's provider CONNECT reaches the proxy of the daemon's starter in both start orders.
 /// After the run settles, neither retry nor a queued observation can hide a request to the join proxy.
+/// Up to its cancel behind the first provider CONNECT, OpenCode sends the starter's proxy no other request.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
@@ -2539,10 +2540,15 @@ fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
             assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
             janitor.active = false;
             asked.extend(drain_door(started));
-            // OpenCode asks no host for its list of models, and not the npm registry.
+            // No fetch of the list of models and no question to the npm registry comes ahead of the cancel. What a
+            // run asks behind an answer, or past the proxy, is not seen here. The host's `/etc/opencode` is read, and an
+            // address among its `instructions` fails this.
             if harness == "opencode" {
                 asked.retain(|line| !line.starts_with(wanted));
-                assert!(asked.is_empty(), "{starter} start: {asked:?}");
+                assert!(
+                    asked.is_empty(),
+                    "{starter} start, {harness} call asked a host beside the provider: {asked:?}"
+                );
             }
             let other = drain_door(joined);
             assert!(

@@ -327,7 +327,10 @@ async fn run_opencode(
     ));
     // Under the fresh `HOME` of a run OpenCode fetches its list of models and asks the npm registry
     // for a package of the empty configuration directory. The first setting ends the fetch, the
-    // second the question to the registry, so the run asks the provider alone.
+    // second the question to the registry while npm can load its configuration. OpenCode then has
+    // the list compiled into it. A model that this list lacks runs by its entry in `inline_config`,
+    // under the provider's own client library. The addresses that `instructions` in a machine-wide
+    // `/etc/opencode` name are still fetched.
     child_env.push((
         OsString::from("OPENCODE_DISABLE_MODELS_FETCH"),
         OsString::from("1"),

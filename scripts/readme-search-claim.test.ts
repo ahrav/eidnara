@@ -30,12 +30,17 @@ function bullet(readme: string, label: string): string {
 }
 
 // `opencode_argv_env_stdin_contract` in `crates/host-runtime/tests/model_execution_subprocess.rs` holds the two
-// settings behind this sentence.
+// settings behind these sentences, and `a_model_call_goes_through_the_proxy_of_the_daemons_start` in
+// `crates/daemon/tests/lifecycle_cli.rs` what the pinned OpenCode asks with them ahead of its model call.
 describe("README network claim", () => {
-    test("the README names what a daemon's model run through OpenCode asks", () => {
-        expect(joined(read("README.md"))).toContain(
-            "A model run that the daemon makes through OpenCode asks the provider alone: it does not fetch OpenCode's list of models and does not ask the npm registry.",
-        );
+    test("the network bullet names which hosts the OpenCode of a daemon's model run asks", () => {
+        const items = read("README.md").split(/\n(?=- |#)/);
+        const network = items.filter((item) => item.startsWith("- The daemon passes the starter's network settings"));
+        expect(network.map(joined)).toEqual([
+            expect.stringContaining(
+                "The OpenCode that the daemon starts for a model run asks the provider, and the hosts that `instructions` in a machine-wide OpenCode configuration (`/etc/opencode`) name. It does not fetch OpenCode's list of models, and it asks the npm registry only where an npm configuration above the data root is one that npm itself refuses.",
+            ),
+        ]);
     });
 });
 

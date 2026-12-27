@@ -1512,8 +1512,8 @@ fn opencode_argv_env_stdin_contract() {
         !private_dir.exists(),
         "the private dir must be cleaned up after the run"
     );
-    // No project config is read, no config may publish the run's session, and the run asks neither
-    // for the model list nor the npm registry.
+    // The settings against a project's config, a published session, the fetch of the model list and
+    // the question to the npm registry.
     for (name, expected) in [
         ("OPENCODE_DISABLE_PROJECT_CONFIG", "1"),
         ("OPENCODE_DISABLE_SHARE", "1"),
