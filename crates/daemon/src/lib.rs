@@ -3834,6 +3834,15 @@ struct PassReceipt {
 }
 
 impl PassReceipt {
+    fn owed(store: &Arc<MemoryStore>, session_id: &str, received_at_ms: i64) -> Self {
+        Self {
+            store: Arc::clone(store),
+            session_id: session_id.to_owned(),
+            received_at_ms,
+            owed: std::sync::atomic::AtomicBool::new(true),
+        }
+    }
+
     /// Writes the receipt on this thread unless it was written or handed off, as the receive
     /// breadcrumb before the transform always was: it clears `first_divergence`.
     fn write_now(&self) {
@@ -10803,6 +10812,10 @@ impl HandlerCore {
         // snapshot and lease made of it, carries the directory no further.
         parsed.working_directory = None;
         if let Err(error) = transform::resolve_window(&store, &mut parsed) {
+            if let transform::TransformError::SessionStateUnsupported = error {
+                let receipt = PassReceipt::owed(&store, &parsed.session_id, now_ms());
+                return Err(self.reject_transform(&receipt, &parsed, error));
+            }
             return Err(window_refusal(&parsed, error));
         }
         let route_project_root = binding.project_root.to_string_lossy().to_string();
@@ -10821,12 +10834,7 @@ impl HandlerCore {
         // The receipt is written after the response, or when the pass ends another way.
         // `trace_received` stays in the timing line at zero: the receive write left the reply
         // path, and the pass writes its receipt when it ends.
-        let receipt = PassReceipt {
-            store: Arc::clone(&store),
-            session_id: parsed.session_id.clone(),
-            received_at_ms: pass_now,
-            owed: std::sync::atomic::AtomicBool::new(true),
-        };
+        let receipt = PassReceipt::owed(&store, &parsed.session_id, pass_now);
         let trace_received_ms = 0.0;
         // One canonical read per pass: every memory surface of the pass (m0, the
         // m1 revision signal, and a history_summarizer firing this pass triggers), and
@@ -11120,23 +11128,24 @@ impl HandlerCore {
 
     fn reject_transform(
         &self,
-        env: &PassEnv,
+        receipt: &PassReceipt,
+        request: &TransformRequest,
         error: crate::transform::TransformError,
     ) -> PreparedOutcome {
         // The receipt lands before the reject breadcrumb, as a received pass's did.
-        env.receipt.write_now();
+        receipt.write_now();
         if let transform::TransformError::BoundaryUnknown
         | transform::TransformError::InvalidWindow(_) = error
         {
-            return window_refusal(&env.parsed, error);
+            return window_refusal(request, error);
         }
         if let transform::TransformError::SessionStateUnsupported = error {
-            self.count_unsupported_session(&env.parsed.session_id);
+            self.count_unsupported_session(&request.session_id);
         }
         let message = error.to_string();
-        let _ = env
+        let _ = receipt
             .store
-            .trace_pass_rejected(&env.parsed.session_id, &message, now_ms());
+            .trace_pass_rejected(&request.session_id, &message, now_ms());
         PreparedOutcome::Error {
             code: error.code().to_string(),
             message,
@@ -11158,7 +11167,7 @@ impl HandlerCore {
         let first_run_reads = project_docs::take_reads(env.document_reads.as_deref());
         pass.result = self
             .run_transform(env, PassState::Reload, derived.as_ref())
-            .map_err(|error| self.reject_transform(env, error))?;
+            .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
         project_docs::restore_reads(env.document_reads.as_deref(), first_run_reads);
         pass.native_attached = false;
         drop(derived);
@@ -11229,7 +11238,7 @@ impl HandlerCore {
         } = start;
         let result = self
             .run_transform(env, PassState::from(&pass_load), derived.as_ref())
-            .map_err(|error| self.reject_transform(env, error))?;
+            .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
         drop(derived);
         // Dropping the load makes `Reload` the only state a rerun can name.
         drop(pass_load);
@@ -20732,6 +20741,8 @@ mod tests {
     mod source_recovery_tests;
     #[path = "tool_vocabulary_tests.rs"]
     mod tool_vocabulary_tests;
+    #[path = "unknown_shape_tests.rs"]
+    mod unknown_shape_tests;
     #[path = "use_outcome_lifecycle_tests.rs"]
     mod use_outcome_lifecycle_tests;
     #[path = "use_outcome_writer_tests.rs"]
@@ -35301,7 +35312,7 @@ mod tests {
             .expect("the count")
     }
 
-    /// Gives the stored frozen set of `session` one more unit, under `key`, as another build can write one.
+    /// Gives the stored frozen set of `session` one more unit under `key`.
     async fn with_foreign_unit(handler: &Handler, store: &MemoryStore, session: &str, key: &str) {
         let mut body = request(vec![ck("m1", 1, "turn 1")]);
         body["session_id"] = json!(session);
@@ -35314,51 +35325,6 @@ mod tests {
         store
             .commit(session, loaded.row_version, &loaded.core, &loaded.meta)
             .unwrap();
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn a_stored_frozen_set_of_an_unknown_shape_refuses_each_pass_and_counts_its_session_once()
-    {
-        for switched in [false, true] {
-            let (handler, store, _dir, project) =
-                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-            with_foreign_unit(&handler, &store, "ses", "of-a-newer-build").await;
-            let stored = store.load("ses").unwrap().core;
-            assert_eq!(unsupported_sessions(&handler.health().await), 0);
-            let received = (store.load_pass_trace("ses").unwrap().unwrap()).receive_count;
-            for pass in 1..=2 {
-                let mut body = request(vec![ck("m1", 1, "turn 1"), ck("m2", 2, "turn 2")]);
-                if switched {
-                    body["lineage_switched"] = json!(true);
-                    body["descent_edge_id"] = json!(101);
-                    body["prior_conversation_key"] = json!("prior");
-                    body["prior_epoch"] = json!(0);
-                    body["new_epoch"] = json!(1);
-                    body["constituents"] = json!([["prior", "ses", 1]]);
-                }
-                let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
-                assert_eq!(code, "session_state_unsupported", "switched: {switched}");
-                let after = store.load("ses").unwrap();
-                assert_eq!(after.core, stored, "switched: {switched}");
-                if switched {
-                    assert_eq!(
-                        after.meta.lineage_descent_edge_id, 101,
-                        "the switch is recorded"
-                    );
-                }
-                let trace = store.load_pass_trace("ses").unwrap().unwrap();
-                assert_eq!(trace.reject_count, pass);
-                assert_eq!(trace.receive_count, received + pass);
-                assert_eq!(unsupported_sessions(&handler.health().await), 1);
-            }
-            handler.bind_route(test_route(7), binding(project.to_str().unwrap(), "other"));
-            with_foreign_unit(&handler, &store, "other", "of-a-newer-build").await;
-            let mut body = request(vec![ck("m1", 1, "turn 1")]);
-            body["session_id"] = json!("other");
-            let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
-            assert_eq!(code, "session_state_unsupported");
-            assert_eq!(unsupported_sessions(&handler.health().await), 2);
-        }
     }
 
     #[tokio::test(flavor = "current_thread")]
