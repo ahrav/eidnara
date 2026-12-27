@@ -995,14 +995,14 @@ Exercised, unaudited.
 Impact: an unmeasured matcher reaches users (KTD4) and a surprise write load
 appears in deployments that did not opt in.
 Open questions:
-- OQ-E resolved by #1168 (OQ5-6, option a): the `candidates` action is in both
-  plugins' schemas whatever the flag, and answers `disabled` when the route's
-  frozen flag is off; the A1 golden
-  (`packages/opencode-plugin/src/shared/prompt-surface-a1-golden.md`) carries
-  the schema change.
-  Since 27 December 2026 (#1854) both plugins show the action only where the
+- OQ-E resolved by #1168 (OQ5-6, option a) and changed by #1854 on 27
+  December 2026: both plugins show the `candidates` action only where the
   configuration they loaded has `contradiction_candidates.enabled` or
-  `memory_reviewer.enabled` true, and the golden holds the schema without it.
+  `memory_reviewer.enabled` true
+  (`packages/opencode-plugin/src/tools/eidnara-memory/types.ts#eidnaraMemoryActions`).
+  Called where the route's frozen flag is off, it answers `disabled`. The A1
+  golden (`packages/opencode-plugin/src/shared/prompt-surface-a1-golden.md`)
+  holds the schema without it.
 
 ## S-H confirm linkage
 

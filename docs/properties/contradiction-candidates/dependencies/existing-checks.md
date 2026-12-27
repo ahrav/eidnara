@@ -164,14 +164,14 @@ mapped at `wire.rs:137`, `:255`).
 | Check | Location | Asserts | Status |
 | --- | --- | --- | --- |
 | "an explicitly empty allowlist admits no action and sends nothing to the daemon" | `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1185-1196` | every action refused; zero transport calls | unaudited |
-| "an omitted allowlist admits the default actions, which exclude dispute" | `:1197-1212` | `dispute` refused; zero transport calls | unaudited |
+| "an omitted allowlist admits the default actions, which exclude dispute and candidates" | `:1197-1212` | `dispute` and `candidates` refused; zero transport calls | unaudited |
 | "an omitted allowlist admits every default action" | `:1213-1222` | `get` admitted | unaudited |
 | "a partial allowlist admits only the listed actions" | `:1223-1233` | `create` refused under `["get"]` | unaudited |
 | approve/enforce/delete refusals | `:1150-1159` | | unaudited |
 | "is a gated mutation: tool-call identity, agent, and allowlist" | `:1338-1354` | `dispute` refused without a tool-call id, from the context-researcher agent, and under `["get"]`; zero transport calls | unaudited |
 | "is in the exposed schema exactly when the allowlist names it" | `:1356` | dispute fields follow the allowlist | unaudited |
 | pi "rejects disallowed actions and malformed writes before any kernel call" | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:303-326` | `list`, `approve`, `enforce` refused; zero transport calls | unaudited |
-| pi "is absent from the default schema and refused by the default allowlist" | `:422-431` | default enum omits `dispute`; refusal; zero transport calls | unaudited |
+| pi "is absent from the default schema and refused by the default allowlist" | `:422-431` | default enum omits `dispute` and `candidates`; refusal; zero transport calls | unaudited |
 | pi registration matrix | `packages/pi-plugin/src/tools/index.test.ts:40-70` | `memoryToolEnabled: false` omits `eidnara_memory` | unaudited |
 
 At `3a3b916b7` no opencode test invoked the tool with `agent:

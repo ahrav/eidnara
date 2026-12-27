@@ -20,11 +20,13 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
 - `packages/opencode-plugin/src/tools/eidnara-memory/types.ts:6-14`
   `EIDNARA_MEMORY_ACTIONS = ["create", "get", "revise", "archive", "merge",
   "dispute", "candidates"] as const`; `:16` the action type; `:19-20`
-  `EIDNARA_MEMORY_DEFAULT_ACTIONS` filters out `dispute`; `:23`
-  `EIDNARA_MEMORY_DISPUTE_EVENTS`; `:25-28` `EIDNARA_MEMORY_READ_ACTIONS = new
-  Set(["get", "candidates"])`; `:31-33` `isEidnaraMemoryMutation(action) =
+  `EIDNARA_MEMORY_DEFAULT_ACTIONS` filters out `dispute` and `candidates`;
+  `:23-31` `eidnaraMemoryActions(config)` adds `candidates` to them where
+  `contradiction_candidates.enabled` or `memory_reviewer.enabled` is true;
+  `:34` `EIDNARA_MEMORY_DISPUTE_EVENTS`; `:36-39` `EIDNARA_MEMORY_READ_ACTIONS = new
+  Set(["get", "candidates"])`; `:42-44` `isEidnaraMemoryMutation(action) =
   !READ_ACTIONS.has(action)`; `EidnaraMemoryToolDeps` with
-  `allowedActions?: EidnaraMemoryAction[]` (`:60-66`).
+  `allowedActions?: EidnaraMemoryAction[]` (`:71-77`).
 - `tools.ts:48-58` `actionField`: the `action` enum lists exactly the admitted
   actions; `:82-100` the dispute-only fields and `:103-116` the
   `candidates` paging fields; `:118-120` the parse schema with
@@ -32,9 +34,9 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   gate is explicit code); `:131-138` the exposed args include the paging
   and dispute fields only when the allowlist names `candidates` or
   `dispute`.
-- `tools.ts:122-125` `allowedActions(deps) = deps.allowedActions ??
+- `tools.ts:120-123` `allowedActions(deps) = deps.allowedActions ??
   EIDNARA_MEMORY_DEFAULT_ACTIONS`; doc: omitted admits the default actions,
-  which exclude `dispute`; explicit empty admits none.
+  which exclude `dispute` and `candidates`; explicit empty admits none.
 - `tools.ts:139-190` execute: parse; `unwrapImitatedReducedArgs`; `approve` or
   `enforce` -> "human-host-owned commands" error (`:145-147`);
   `toolContext.agent === CONTEXT_RESEARCHER_AGENT` -> "not available to the
@@ -47,33 +49,36 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `toolCallId ?? "read"`.
 - `packages/opencode-plugin/src/agents/context-researcher.ts:1`
   `CONTEXT_RESEARCHER_AGENT = "context-researcher"`.
-- `packages/opencode-plugin/src/plugin/tool-registry.ts:58`: `allowedActions:
-  [...EIDNARA_MEMORY_DEFAULT_ACTIONS]` at registration, so `dispute` is off by
-  default.
+- `packages/opencode-plugin/src/plugin/tool-registry.ts:59`: `allowedActions:
+  eidnaraMemoryActions(pluginConfig)` at registration, so `dispute` is off and
+  `candidates` is on only where the loaded configuration turns it on.
 - `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`: the
-  `action` enum lists the admitted actions and the dispute fields appear only
-  when `dispute` is admitted (`:127`); `:156-157` `allowedActions` defaults to
-  `EIDNARA_MEMORY_DEFAULT_ACTIONS`; `:180-194` approve/enforce and allowlist
-  checks; `:206-210` mutation identity check. No agent check: pi excludes the
+  `action` enum lists the admitted actions, the paging fields appear only when
+  `candidates` is admitted (`:122`) and the dispute fields only when `dispute`
+  is (`:123`); `:153` `allowedActions` defaults to
+  `EIDNARA_MEMORY_DEFAULT_ACTIONS`; `:176-190` approve/enforce and allowlist
+  checks; `:202-206` mutation identity check. No agent check: pi excludes the
   context_researcher by registration.
 - `packages/pi-plugin/src/tools/index.ts:32-33` `memoryToolEnabled` doc: "The
   context_researcher needs read-only `eidnara_search`; the main agent keeps
-  `eidnara_memory`"; `:69-75` `if (opts.memoryToolEnabled !== false)`
-  registers it with no `allowedActions`, so the default applies;
+  `eidnara_memory`"; `:94-104` `if (opts.memoryToolEnabled !== false)`
+  registers it with `allowedActions: opts.memoryActions`, and the default
+  applies where that option is left out;
   `packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`;
-  `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime` `memoryToolEnabled: true`.
+  `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime` `memoryToolEnabled: true`
+  and `memoryActions: eidnaraMemoryActions(bootProjectDeps.config)`.
 - Tests (opencode, `tools.test.ts`):
   `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1227-1236` approve, enforce, and
   `delete` refusals; `:1239-1317` allowlist suite (`:1262` empty list refuses
   every action with zero transport calls; `:1274` omitted list refuses
-  `dispute`; `:1296` omitted list admits `get`; `:1306` partial list);
+  `dispute` and `candidates`; `:1296` omitted list admits `get`; `:1306` partial list);
   `:1423-1439` `dispute` without a tool-call id, from the context-researcher
   agent, and under a `["get"]` allowlist, all with zero transport calls, and
   `EIDNARA_MEMORY_DEFAULT_ACTIONS` excludes `dispute`.
 - Tests (pi): `packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`
   `list`, `approve`, `enforce`, and a malformed create refused with zero
-  transport calls; `:422-431` the default schema omits `dispute` and the
-  default allowlist refuses it; `packages/pi-plugin/src/tools/index.test.ts:40-70`
+  transport calls; `:423-436` the default schema omits `dispute` and
+  `candidates` and the default allowlist refuses both; `packages/pi-plugin/src/tools/index.test.ts:40-70`
   registration matrix (the context_researcher case registers
   `eidnara_search` and `todowrite` only).
 
@@ -112,14 +117,15 @@ None; synchronous guards before any network call.
   `types.ts:18-20`.
 - Findings: at `3a3b916b7` pi gated by registration only. #1161 added
   `allowedActions` to the pi tool with the opencode default
-  (`EIDNARA_MEMORY_DEFAULT_ACTIONS`, which excludes `dispute`), so the P4
-  rollout lever exists in both plugins.
+  (`EIDNARA_MEMORY_DEFAULT_ACTIONS`, which excluded `dispute` then and
+  excludes `candidates` too now), so the P4 rollout lever exists in both
+  plugins.
 - Missing evidence: none for D7. At the #1164 tip the default list's
-  `candidates` membership was undecided; #1168 places `candidates` in
-  `EIDNARA_MEMORY_DEFAULT_ACTIONS`, so `dispute` is the one action an
-  omitted allowlist withholds (`types.ts:18-20`).
-- Conclusion: resolved with answer: both plugins carry the allowlist, and
-  `candidates` is in the default list of both.
-- Since 27 December 2026 (#1854) `candidates` is in the default list of
-  neither, and both plugins add it where the configuration they loaded has
-  `contradiction_candidates.enabled` or `memory_reviewer.enabled` true.
+  `candidates` membership was undecided; #1168 placed `candidates` in
+  `EIDNARA_MEMORY_DEFAULT_ACTIONS`, and #1854 took it out on 27 December
+  2026, so an omitted allowlist withholds `dispute` and `candidates`
+  (`types.ts:18-20`).
+- Conclusion: resolved with answer: both plugins carry the allowlist.
+  `candidates` is in the default list of neither, and both plugins add it
+  where the configuration they loaded has `contradiction_candidates.enabled`
+  or `memory_reviewer.enabled` true.

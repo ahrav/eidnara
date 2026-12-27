@@ -989,8 +989,8 @@ approve/enforce/delete refusals; the dispute test (`:1338-1354`) covers the
 missing tool-call identity, the context-researcher agent, and a narrowed
 allowlist with zero transport calls; the pi tests cover a disallowed action
 (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`), the default
-schema listing `candidates` and the default allowlist refusing `dispute`
-(`:422-431`), and the registration omission
+schema without `dispute` and `candidates` and the default allowlist refusing
+both (`:423-436`), and the registration omission
 (`packages/pi-plugin/src/tools/index.test.ts:40-70`). The #1168
 `candidates` test (`tools.test.ts:1627`) runs a read without a tool-call
 id.
@@ -998,10 +998,10 @@ Guarantee: the action vocabulary is the closed list
 `["create","get","revise","archive","merge","dispute","candidates"]`; `get`
 and `candidates` are the reads and every other action is a mutation that requires a stable tool-call
 identity; in both plugins an omitted `allowedActions` admits the default
-actions, which exclude `dispute`, an explicit empty list admits none, and a
+actions, which exclude `dispute` and `candidates`, an explicit empty list admits none, and a
 disallowed or unknown action answers
 `Error: Action '<a>' is not allowed in this context.` without a daemon call;
-the exposed `action` enum and the dispute fields follow the allowlist; in
+the exposed `action` enum, the paging fields and the dispute fields follow the allowlist; in
 opencode a call from the `context-researcher` agent is refused inside the
 tool; in pi the tool is omitted from the context_researcher's registered
 surface (`memoryToolEnabled: false`).
@@ -1017,7 +1017,7 @@ omitted allowlist; a call with `agent: "context-researcher"`; a pi
 registration with `memoryToolEnabled: false`.
 Confidence: high - [evidence](evidence/p5dep-memory-tool-actions-are-closed-and-allowlisted.md).
 Read `types.ts:6-33`, `tools.ts:48-58`, `:118-158`, `:172-174`,
-`packages/opencode-plugin/src/plugin/tool-registry.ts:58`,
+`packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
 `packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`,
@@ -1026,24 +1026,24 @@ Read `types.ts:6-33`, `tools.ts:48-58`, `:118-158`, `:172-174`,
 Existing check: the tests above. Status unaudited.
 Re-exercised by #1168: the closed list gains `candidates`
 (`packages/opencode-plugin/src/tools/eidnara-memory/types.ts:6-14`), a read
-in `EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:25`) that both default lists
-admit; `eidnara_memory candidates`
+in `EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:36`); `eidnara_memory candidates`
 (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1705`) runs
 it without a tool-call id, and `Pi eidnara_memory candidates`
 (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:537`) shows it and its
-paging fields in Pi's default schema.
+paging fields in Pi's schema with the switch on, and neither in the default one.
 Since 27 December 2026 (#1854) the default list leaves `candidates` out, and
 `packages/opencode-plugin/src/tools/eidnara-memory/types.ts#eidnaraMemoryActions`
 adds it in both plugins where the loaded configuration has
 `contradiction_candidates.enabled` or `memory_reviewer.enabled` true.
 Impact: P5 R6 adds `candidates` as a read; it must enter the closed list and
-`EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:25`), and its default-allowlist
+`EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:36`), and its default-allowlist
 membership is a rollout decision in both plugins.
 Open questions:
 - D7 is resolved since `3a3b916b7`: #1161 gave the pi tool `allowedActions`
   with the same default as opencode (`packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`).
-- Resolved by #1168: `candidates` is in the default list in both plugins
-  (`types.ts:19-20`).
+- Resolved by #1168, and changed by #1854: `candidates` is in the default
+  list of neither plugin (`types.ts:19-20`), and `eidnaraMemoryActions` adds
+  it where the loaded configuration turns it on (`types.ts:23-31`).
 
 ## Relationship map
 
