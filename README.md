@@ -345,7 +345,9 @@ OpenCode as an answer to the agent's question and as a comment on a line, and of
 so in the last 48 hours. If you do not want that, set `memory.auto_capture` to `false` in your own file before the first
 start behind the update. When you turn it on again, what was said before is not read. Where you turned
 `source_capture.enabled` or `memory_reviewer.enabled` on, these texts of the last 48 hours are stored for it as well,
-whatever `memory.auto_capture` says: turn both off too, since each of them stores alone.
+whatever `memory.auto_capture` says: turn both off too, since each of them stores alone. From then on Eidnara also
+follows `history_summarizer.disable`, which those releases did not read: with `true` in your file there are no
+new summaries and no new memories. A notice says so once. To have both, take the key out.
 
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
 Once you go on with a session, or with a fork of it in Pi, it can read for memory what was said there while
@@ -995,14 +997,15 @@ session file holds the summaries.
    `eidnara/eidnara.json` when no `.jsonc` exists, under `$XDG_CONFIG_HOME` when it is an absolute path and
    `$HOME/.config` otherwise. A file that does not parse is no way to turn memory off: it loads with `enabled` on, no
    new session is folded, and memory is off for new sessions where the running daemon accepted no earlier version of
-   the file, but where it did, that version stands in with its own switches. Once the setting loads,
-   `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi, `eidnara doctor` reports
-   whether the user config parses and loads. The daemon reads this switch too. Every route opened behind it, a gateway's
-   as a plugin's, reaches no memory, and a gateway bound before it keeps the project's memory until it ends, so end it
-   as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set
-   `"memory": { "enabled": false }`. A host that is to have memory while the plugins are off needs a daemon of its own,
-   started with an `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the
-   memory that the plugins stored.
+   the file, but where it did, that version stands in with its own switches, so a new session can still be given what is
+   stored. In both cases nothing that you say is taken into memory, no new summary is made and no memory is reviewed,
+   until the file is right. Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled
+   (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads. The daemon reads this
+   switch too. Every route opened behind it, a gateway's as a plugin's, reaches no memory, and a gateway bound before it
+   keeps the project's memory until it ends, so end it as well. The pinned build of the contract's release 1 does not
+   read this switch: for its gateways set `"memory": { "enabled": false }`. A host that is to have memory while the
+   plugins are off needs a daemon of its own, started with an `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each
+   an absolute path. It holds none of the memory that the plugins stored.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
@@ -1183,7 +1186,8 @@ A `true` there turns nothing on below that another file turned off.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
-in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches. In
+in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches. It
+brings back no new memory, no new summary and no review where the file is your own: they wait until it is right. In
 OpenCode none does for the file at the root of a checkout where the session starts below that root. Pi, and the memory
 tools in OpenCode, go by the root's own file wherever the session starts, so there an earlier version stands in for that
 one too. A file that the daemon refuses for another of its settings keeps its own `false` for `memory.enabled`,
@@ -1320,6 +1324,7 @@ with a summary of its own. The notice at the refusal says which of the two helps
 | Memory extraction | in the background after turns; Pi also tries queued, due text when a TUI or RPC session opens | the summarizer chain |
 | Standing or remark sorting | when a poll finds the capture queue drained, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
+| `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names |
 
 The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses its ChatGPT login if the model is
 available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch
