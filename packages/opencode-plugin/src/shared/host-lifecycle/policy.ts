@@ -1159,7 +1159,9 @@ export class HostLifecyclePolicy {
                 return runNativeLifecycle(target, {
                     command: command as NativeLifecycleCommand,
                     deadlineMs,
-                    ...(command === "start" ? { killAfterMs: LATE_START_MS } : {}),
+                    ...(command === "start"
+                        ? { killAfterMs: Math.max(LATE_START_MS, deadlineMs) }
+                        : {}),
                     dataRoot: preflight.root,
                     env: configLocationEnv(this.env, this.startedEnvironment()),
                     ...(payloadDir !== undefined && command !== "stop" ? { payloadDir } : {}),
@@ -1227,9 +1229,14 @@ export class HostLifecyclePolicy {
         if (target === null) {
             // No trusted retained current-release bootstrap: only the bounded
             // no-follow classifier may speak, and it authorizes nothing.
-            const verdict = probeFallbackVerdict(classifyPreNativeRoots(preflight.root));
-            const ok = false;
-            return localResult(command, ok, verdict.state, verdict.reason);
+            const roots = classifyPreNativeRoots(preflight.root);
+            // What the look at the target has just found out, the preflight names from the next call on.
+            if (command === "doctor" && this.bootstrapFailure !== undefined) {
+                const state = preNativeState(roots);
+                return localResult(command, false, state, this.bootstrapFailure);
+            }
+            const verdict = probeFallbackVerdict(roots);
+            return localResult(command, false, verdict.state, verdict.reason);
         }
         try {
             const startedAt = monotonicNow();

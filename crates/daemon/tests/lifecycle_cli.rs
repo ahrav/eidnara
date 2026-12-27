@@ -622,9 +622,10 @@ fn a_look_reads_starting_while_a_start_copies_the_files() {
     let holder = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
         .expect("hold the transaction lock");
     host_runtime::generation::GenerationStore::open(Some(&data)).expect("store");
-    let copy = host_runtime::lifecycle_dir_path(Some(&data))
+    let generations = host_runtime::lifecycle_dir_path(Some(&data))
         .expect("lifecycle directory")
-        .join("generations/tmp-0123456789abcdef");
+        .join("generations");
+    let copy = generations.join("tmp-0123456789abcdef");
     let look = |state: &str, reason: &str| {
         for command in ["probe", "status"] {
             let out = run(&data, &[command]);
@@ -636,7 +637,7 @@ fn a_look_reads_starting_while_a_start_copies_the_files() {
     std::fs::create_dir(&copy).expect("a copy without its name");
     std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o700)).expect("mode");
     look("stopped", "not_running");
-    let writer = std::fs::File::open(&copy).expect("open the copy");
+    let writer = std::fs::File::open(&generations).expect("open the directory of the copies");
     writer.lock().expect("the lock of its writer");
     look("starting", "starting");
     drop(holder);
