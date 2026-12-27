@@ -1416,6 +1416,28 @@ fn a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provi
     );
 }
 
+/// A case's directory stands in the data root and is told as text, so a root that is none would fail each case behind
+/// the daemon's start. Rejects a constructor that takes it.
+#[test]
+fn a_data_root_that_is_no_utf_8_is_refused_before_any_start() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let data = scratch
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"data-\xff"));
+    std::fs::create_dir(&data).expect("the data root");
+    let launch = Launch {
+        launcher: BIN.into(),
+        ..Launch::default()
+    };
+    let refused = BuildProvider::new(launch, &data).err();
+    assert!(
+        refused
+            .as_ref()
+            .is_some_and(|error| error.0.contains("is not UTF-8")),
+        "{refused:?}"
+    );
+}
+
 /// A caller stops its provider, removes the data root and makes it anew for the next run ahead of the first provider's
 /// drop, as a block that ends behind its clean-up does, also where that stop failed. Rejects a drop that removes what
 /// stands at its path, and one that stops the daemon there.

@@ -199,8 +199,8 @@ impl BuildProvider {
     pub fn from_release(repository: &Path, data_root: &Path) -> Result<Self, ProviderError> {
         let manifest = repository.join("release/contract-release.json");
         let what = format!("the release manifest {}", manifest.display());
-        let text = std::fs::read(&manifest).map_err(|cause| match cause.kind() {
-            std::io::ErrorKind::NotFound => error(format!(
+        let text = bounded(&manifest).map_err(|cause| match cause.kind() {
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => error(format!(
                 "{what}: {cause}: pass the root of a checkout of the release's tag as `repository`"
             )),
             _ => failed(&what, cause),
@@ -319,13 +319,7 @@ impl BuildProvider {
             std::fs::Metadata::is_file,
         )?;
         let payload = unpacked.join(payload_dir);
-        let mut bytes = Vec::new();
-        let read = std::fs::File::open(manifest).map(|file| file.take(MAX_MANIFEST_BYTES + 1));
-        (read.and_then(|mut file| file.read_to_end(&mut bytes)))
-            .map_err(|cause| failed("the payload manifest", cause))?;
-        if bytes.len() as u64 > MAX_MANIFEST_BYTES {
-            return Err(error("the payload manifest is over 1 MiB"));
-        }
+        let bytes = bounded(&manifest).map_err(|cause| failed("the payload manifest", cause))?;
         let canonical = scratch.path.join("payload-manifest");
         let canonical_bytes = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
         let written = std::fs::write(&canonical, canonical_bytes);
@@ -350,6 +344,10 @@ impl BuildProvider {
     /// provider off it, so that a failed start stops no daemon of another's.
     fn leased(data_root: &Path) -> Result<(PathBuf, std::fs::File), ProviderError> {
         let data_root = usable_root(data_root, running_ids()?, "the data root")?;
+        if data_root.to_str().is_none() {
+            let root = data_root.display();
+            return Err(error(format!("the data root {root} is not UTF-8")));
+        }
         let lease =
             std::fs::File::open(&data_root).map_err(|cause| failed("the data root", cause))?;
         match lease.try_lock() {
@@ -1151,6 +1149,20 @@ fn finish(command: &mut Command) -> Result<Output, ProviderError> {
 fn regular(path: &Path, what: &str) -> Result<(), ProviderError> {
     let meta = std::fs::metadata(path).map_err(|cause| failed(what, cause))?;
     (meta.is_file().then_some(())).ok_or_else(|| error(format!("{what} is not a regular file")))
+}
+
+/// The bytes of a manifest, a regular file of at most 1 MiB, so that neither a FIFO nor an endless file holds the caller.
+fn bounded(path: &Path) -> std::io::Result<Vec<u8>> {
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(std::io::Error::other("it is not a regular file"));
+    }
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path)?;
+    file.take(MAX_MANIFEST_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+        return Err(std::io::Error::other("it is over 1 MiB"));
+    }
+    Ok(bytes)
 }
 
 fn sha256(path: &Path) -> Result<String, ProviderError> {

@@ -365,13 +365,29 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
         missing.contains(MANIFEST) && missing.ends_with(way_on),
         "{missing}"
     );
-    std::fs::create_dir(root.join(MANIFEST)).expect("a directory in the manifest's place");
-    let unread = said();
-    assert!(
-        unread.contains(MANIFEST) && !unread.contains(way_on),
-        "{unread}"
-    );
-    std::fs::remove_dir(root.join(MANIFEST)).expect("the directory goes");
+    let nowhere = portable_conformance::BuildProvider::from_release(&outside, &scratch.0);
+    let nowhere = nowhere.err().expect("no provider").to_string();
+    assert!(nowhere.ends_with(way_on), "{nowhere}");
+    let long = || std::fs::write(root.join(MANIFEST), vec![b' '; (1 << 20) + 1]);
+    let fifo = || {
+        let mut made = std::process::Command::new("mkfifo");
+        made.arg(root.join(MANIFEST)).status().map(drop)
+    };
+    for (plant, fault) in [
+        (
+            &fifo as &dyn Fn() -> std::io::Result<()>,
+            "it is not a regular file",
+        ),
+        (&long, "it is over 1 MiB"),
+    ] {
+        plant().expect("a file in the manifest's place");
+        let unread = said();
+        assert!(
+            unread.contains(MANIFEST) && unread.ends_with(fault),
+            "{unread}"
+        );
+        std::fs::remove_file(root.join(MANIFEST)).expect("the file goes");
+    }
     let sum = sha256(&outside).expect("a digest");
     let absolute = outside.to_str().expect("a UTF-8 path");
     for (path, sum, fault) in [
