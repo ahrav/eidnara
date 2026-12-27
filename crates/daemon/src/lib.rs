@@ -51190,13 +51190,24 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn an_emergency_pass_reports_its_live_wait_after_the_rerun_and_other_passes_report_none()
     {
+        // The hook stands under the session's name for the whole process.
+        const SESSION: &str = "ses-live-wait";
+        const CHANNEL: u16 = 8;
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
-        let (handler, _store, _dir, _project) =
+        let (handler, _store, _dir, project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        let messages = big_messages();
+        handler.bind_route(
+            test_route(CHANNEL),
+            binding_with_harness(project.to_str().unwrap(), "daemon-test", SESSION),
+        );
+        let transform_at = |used: u64| {
+            let mut request = request_with_usage(big_messages(), used, 50_000);
+            request["session_id"] = json!(SESSION);
+            call_transform_request_on_channel(&handler, CHANNEL, request)
+        };
 
-        let first = call_transform(&handler, messages.clone()).await;
+        let first = transform_at(45_000).await;
         assert_eq!(first["history_summarizer"]["fired"], true);
         assert_eq!(first["timings"]["emergency_wait"], json!(0.0));
         wait_for_count(&producer.starts, 1).await;
@@ -51205,7 +51216,8 @@ mod tests {
             let producer = Arc::clone(&producer);
             let (armed_tx, armed_rx) = tokio::sync::oneshot::channel();
             let armed_tx = Mutex::new(Some(armed_tx));
-            transform::install_transform_attempt_hook("emergency_wait:ses", move || {
+            let hook = format!("emergency_wait:{SESSION}");
+            transform::install_transform_attempt_hook(&hook, move || {
                 if let Some(tx) = armed_tx.lock().unwrap().take() {
                     let _ = tx.send(());
                 }
@@ -51219,7 +51231,7 @@ mod tests {
                 producer.notify.notify_waiters();
             })
         };
-        let emergency = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
+        let emergency = transform_at(48_000).await;
         release.await.unwrap();
         let waited = emergency["timings"]["emergency_wait"].as_f64().unwrap();
         assert!(
@@ -51969,6 +51981,15 @@ mod tests {
         messages: &[IngressMessage],
         producer_harness: Option<&str>,
     ) {
+        seed_awaiting_in(store, "ses", messages, producer_harness);
+    }
+
+    fn seed_awaiting_in(
+        store: &MemoryStore,
+        session: &str,
+        messages: &[IngressMessage],
+        producer_harness: Option<&str>,
+    ) {
         let canonical_messages = transform_request(messages.to_vec(), 1, 200_000).messages;
         let projection = crate::wire::project_messages(&canonical_messages).unwrap();
         let chunk = history_summarizer_chunk::build_history_summarizer_chunk(
@@ -51990,8 +52011,8 @@ mod tests {
                 },
             )
             .collect();
-        store.upsert_block_identities_for_test("ses", projection.identity_by_mid);
-        let loaded = store.load("ses").unwrap();
+        store.upsert_block_identities_for_test(session, projection.identity_by_mid);
+        let loaded = store.load(session).unwrap();
         let mut meta = loaded.meta;
         meta.history_summarizer = HistorySummarizerDurableState {
             state: HistorySummarizerPhase::AwaitingProducer,
@@ -52027,7 +52048,7 @@ mod tests {
             model_failures: None,
         };
         store
-            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .commit(session, loaded.row_version, &loaded.core, &meta)
             .unwrap();
     }
 
@@ -52572,8 +52593,13 @@ mod tests {
 
     /// A run that was taken up tells of three messages, and it is stored while a pass is under way that has `second`
     /// in the place of the second one and has not said so yet. The pass begins anew behind the publication, takes the
-    /// fold away ahead of its first use, and sends `second` itself.
-    async fn a_run_is_stored_inside_a_pass_with(second: IngressMessage) -> ModuleMeta {
+    /// fold away ahead of its first use, and sends `second` itself. The hook that stores the run inside of the pass
+    /// stands under `session` for the whole process, so each caller names one of its own.
+    async fn a_run_is_stored_inside_a_pass_with(
+        session: &'static str,
+        second: IngressMessage,
+    ) -> ModuleMeta {
+        const CHANNEL: u16 = 8;
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         producer
@@ -52581,45 +52607,57 @@ mod tests {
             .lock()
             .unwrap()
             .push_back(history_summarizer_output(1, 3, "what the run told"));
-        let (handler, store, _dir, _project) =
+        let (handler, store, _dir, project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
+        handler.bind_route(
+            test_route(CHANNEL),
+            binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
+        );
+        let pass = |messages: Vec<IngressMessage>| {
+            let mut request = request(messages);
+            request["session_id"] = json!(session);
+            call_transform_request_on_channel(&handler, CHANNEL, request)
+        };
         let mut messages = big_messages();
-        seed_awaiting(&store, &messages);
-        let first = call_transform(&handler, messages.clone()).await;
+        seed_awaiting_in(&store, session, &messages, None);
+        let first = pass(messages.clone()).await;
         assert_eq!(first["history_summarizer"]["no_fire"], "reattaching");
         wait_for_count(&producer.await_outputs, 1).await;
 
         let (inside, published) = (Arc::clone(&producer), Arc::clone(&store));
-        transform::install_transform_attempt_hook("ses", move || {
+        let (tells, told) = std::sync::mpsc::channel();
+        transform::install_transform_attempt_hook(session, move || {
             inside.block_output.store(false, Ordering::SeqCst);
             inside.notify.notify_waiters();
             let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
-            while published.load_history_segments("ses").unwrap().is_empty() {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "the run was not stored inside the pass"
-                );
+            let folds = || published.load_history_segments(session).unwrap().len();
+            while folds() == 0 && std::time::Instant::now() < deadline {
                 std::thread::sleep(TEST_WAIT_POLL);
             }
             // The pass begins a run of its own behind the fold that it takes away, and that one is not to be stored.
             inside.block_output.store(true, Ordering::SeqCst);
+            tells.send(folds()).unwrap();
         });
         messages[1] = second;
-        let later = call_transform(&handler, messages).await;
+        let later = pass(messages).await;
 
+        // Without the fold every line below holds, and says nothing.
+        let stored_inside: Vec<usize> = told.try_iter().collect();
+        assert_eq!(stored_inside, [1], "the folds that the pass met");
         assert_eq!(later["status"], "ok", "{later}");
         assert_eq!(later["boundary"], Value::Null, "{later}");
         let served = serde_json::to_string(&later["messages"]).unwrap();
         assert!(served.contains("another text"));
         assert!(!served.contains("what the run told"));
-        assert!(store.load_history_segments("ses").unwrap().is_empty());
-        store.load("ses").unwrap().meta
+        assert!(store.load_history_segments(session).unwrap().is_empty());
+        store.load(session).unwrap().meta
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_run_that_is_stored_inside_a_pass_with_an_edited_message_goes_ahead_of_its_first_use()
     {
-        let meta = a_run_is_stored_inside_a_pass_with(ck("m2", 2, "another text")).await;
+        let edited = ck("m2", 2, "another text");
+        let meta = a_run_is_stored_inside_a_pass_with("ses-edited-inside", edited).await;
         let counters = meta.history_summarizer.counters;
         assert_eq!(counters.superseded_before_activation, 1);
     }
@@ -52628,7 +52666,8 @@ mod tests {
     /// the new message has no stored identity that would tell of an edit.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_run_that_is_stored_inside_a_pass_with_a_replaced_message_hides_it_from_no_request() {
-        a_run_is_stored_inside_a_pass_with(ck("n2", 2, "another text")).await;
+        let another = ck("n2", 2, "another text");
+        a_run_is_stored_inside_a_pass_with("ses-replaced-inside", another).await;
     }
 
     /// A wrapup over 80 messages whose run waits in `held_call`, for a model that does not answer.
