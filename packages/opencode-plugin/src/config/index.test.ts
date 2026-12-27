@@ -6,11 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { parseConfigJsonc } from "../shared/jsonc-parser";
-import {
-    isCompactionEnabled,
-    isContextResearcherRunnable,
-    isHistorySummarizerRunnable,
-} from "./agent-disable";
+import { isCompactionEnabled, isContextResearcherRunnable } from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import {
     type ConfigAdmission,
@@ -378,13 +374,17 @@ describe("loadPluginConfig — secret redaction", () => {
         }
     });
 
-    it("leaves a history_summarizer whose disable has a wrong form on, as Pi's loader does", () => {
-        const result = loadWithUserConfig(
-            JSON.stringify({ history_summarizer: { model: "a/b", disable: "true" } }),
-        );
+    it("folds nothing by a history_summarizer whose disable has a wrong form", () => {
+        for (const disable of ["true", 1, null]) {
+            const result = loadWithUserConfig(
+                JSON.stringify({ history_summarizer: { model: "a/b", disable } }),
+            );
 
-        expect(isHistorySummarizerRunnable(result)).toBe(true);
-        expect(normalizeSummarizerChain(result.history_summarizer)).toEqual(["a/b"]);
+            expect([disable, isCompactionEnabled(result)]).toEqual([disable, false]);
+            expect(result.configWarnings?.join("\n")).toContain(
+                "history_summarizer.disable is not a literal boolean",
+            );
+        }
     });
 
     it("keeps the block of a context_researcher whose disable has a wrong form, turned off, and says so", () => {
@@ -2160,7 +2160,7 @@ describe("fold-authority parity fixture", () => {
         // Ahead of the other warnings, of which the hosts and doctor show a few alone.
         expect(result.config.configWarnings?.length).toBeGreaterThan(1);
         expect(result.config.configWarnings?.[0]).toStartWith(
-            "[config] configuration unresolved. While it is refused, Eidnara folds no new session, and one that it already folds can go on;",
+            "[config] configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary;",
         );
         expect(result.config.configWarnings?.[0]).toContain(
             "If the file gives no JSON object and the daemon holds no earlier version of it, memory is off for new sessions. (",
@@ -2169,6 +2169,14 @@ describe("fold-authority parity fixture", () => {
         // A host shows the first 512 characters, so a long path takes none of these words away.
         expect(unresolvedConfigurationWarning("x".repeat(600)).slice(0, 512)).toContain(
             "memory is off for new sessions. (xxx",
+        );
+        // Nor do these words take the reason away, by which the user finds their slip: the longest one of a file is whole
+        // behind a path of 120 characters.
+        const symlink =
+            "a symbolic link in the place of a project's file, so Eidnara's daemon does not read it";
+        const long = `/${"p".repeat(119)}: ${symlink}`;
+        expect(`[config] ${unresolvedConfigurationWarning(long)}`.slice(0, 512)).toEndWith(
+            `(${long})`,
         );
     });
 

@@ -22,6 +22,7 @@ import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    emptyChainCause,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
 import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
@@ -74,12 +75,13 @@ import {
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     givenUpNotice,
-    MEMORY_EXTRACTION_WAITS_STATUS,
+    isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryExtractionStatus,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -107,6 +109,10 @@ import {
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
+import {
+    summarizerOffNotice,
+    tellSummarizerOff,
+} from "@eidnara/opencode/shared/summarizer-off-notice";
 import { calledModels } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
@@ -916,6 +922,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     registerCtxStatusCommand(pi, {
         ...daemonSessionDeps,
+        compactionOffCause: emptyChainCause(config.history_summarizer),
         kernelClient,
         resolveProjectSettings: (ctx) => {
             const { projectIdentity: identity, config: cfg } = resolveCurrentProjectDeps(ctx);
@@ -933,13 +940,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-status");
     registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) =>
-            memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config) &&
-            MEMORY_EXTRACTION_WAITS_STATUS,
+        memoryNotice: (ctx) => memoryExtractionStatus(resolveCurrentProjectDeps(ctx).config),
     });
+    const offNotice = summarizerOffNotice(config);
+    if (offNotice !== undefined) warn(offNotice);
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
         showCurrentStartNotices();
+        try {
+            if (!ctx.hasUI) return;
+            tellSummarizerOff(offNotice, (notice) => {
+                ctx.ui.notify(notice, "warning");
+                return true;
+            });
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "summarizer notice not shown:", error);
+        }
     });
     info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
@@ -1717,11 +1733,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     warnFailed(sessionId, "memory capture remains pending:", error);
                     setCaptureStatus(latest.ctx, "Memory capture: unconfirmed");
                 },
-                onUnread: (_scope, unread) =>
-                    noticeUnreadText(unread, (notice) => {
+                onUnread: (_scope, unread) => {
+                    const { config } = resolveCurrentProjectDeps(latest.ctx);
+                    const isTurnedOff = isSummarizerTurnedOff(config);
+                    noticeUnreadText({ ...unread, isTurnedOff }, (notice) => {
                         if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
                         return latest.ctx.hasUI;
-                    }),
+                    });
+                },
                 onGivenUp: (_scope, count, unopened) => {
                     const notice = givenUpNotice(count, unopened);
                     warn(`memory capture: ${notice}`);

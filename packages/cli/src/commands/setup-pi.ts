@@ -1,4 +1,4 @@
-import { loadSessionAdmission } from "@eidnara/opencode/config";
+import { loadSessionAdmission, loadUserTierConfigText } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
@@ -8,6 +8,7 @@ import {
     resolveModelRefForPi,
 } from "@eidnara/opencode/shared/harness-provider-map";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
+import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "@eidnara/opencode/shared/setup-answers";
 import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import {
@@ -17,7 +18,7 @@ import {
 } from "../lib/agent-config";
 import { pluginRegisteredInLoadedLayers } from "../lib/diagnostics-opencode";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
-import { isSameModel, pickSummarizer } from "../lib/model-picker";
+import { isSameModel, pickSummarizer, removeSummarizerChain } from "../lib/model-picker";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
 import {
@@ -39,6 +40,7 @@ import {
     writeUserConfig,
 } from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
+import { endSetup, proposedWithoutModelWarning } from "../lib/waiting-extraction";
 
 export interface SetupEnvironment {
     detectPiBinary: () => { path: string } | null;
@@ -102,8 +104,10 @@ function sharedModelRef(ref: string): string {
 export function proposeEidnaraConfig(
     configPath: string,
     options: {
-        /** `undefined` leaves the summarizer block as found. */
+        /** `undefined` leaves the summarizer block as found, but for the next field. */
         history_summarizerModel?: string;
+        /** Takes every summarizer model out. */
+        history_summarizerRemoved?: boolean;
         /** The answer on pasted blocks; `undefined` leaves the key as found. */
         pastedText?: boolean;
         /** Leaves the block of the researcher as found; the three fields below then say nothing. */
@@ -133,6 +137,8 @@ export function proposeEidnaraConfig(
     // OpenCode-form IDs so every harness reads the same shared config.
     // comment-json keeps a section's comments as symbol-keyed metadata on the
     // parsed object; a spread copy would drop them from the rewritten file.
+    if (options.history_summarizerRemoved)
+        removeSummarizerChain(config, configPath, options.onModuleChainRemoved);
     if (options.history_summarizerModel !== undefined) {
         const history_summarizer = isRecord(config.history_summarizer)
             ? config.history_summarizer
@@ -194,23 +200,26 @@ async function pickCopilotThinkingLevel(
 }
 
 /**
- * Whether the config at `configPath` makes Eidnara fold while OpenCode, which reads it too, loads Eidnara and
- * compacts by itself. Eidnara is off in OpenCode then. A config that does not load gives no fold, and beside a
- * project config that does not, the setup for OpenCode would stop as well.
+ * What the config at `configPath` makes of OpenCode, which reads it too, where OpenCode loads Eidnara: both would compact,
+ * and Eidnara is off there then, or neither does. A config that does not load gives no fold, and beside a project config
+ * that does not, the setup for OpenCode would stop as well.
  */
-function meetsOpenCodesCompaction(configPath: string): boolean {
-    const written = readEidnaraModes(configPath);
-    if (!written.enabled || !written.compactionEnabled) return false;
+function openCodesCompaction(configPath: string): string | undefined {
+    const { enabled, compactionEnabled } = readEidnaraModes(configPath);
+    if (!enabled) return undefined;
     try {
         const directory = process.cwd();
-        return (
-            loadSessionAdmission(directory).status === "admitted" &&
-            pluginRegisteredInLoadedLayers(directory) &&
-            detectConflicts(directory, { compactionEnabled: true }).conflicts.compactionAuto
-        );
+        if (loadSessionAdmission(directory).status !== "admitted") return undefined;
+        if (!pluginRegisteredInLoadedLayers(directory)) return undefined;
+        const { conflicts } = detectConflicts(directory, { compactionEnabled });
+        if (conflicts.compactionAuto)
+            return `OpenCode reads the same Eidnara config, and its own compaction is on. With a summarizer in that config Eidnara stays off in OpenCode. Run ${SETUP_FOR_OPENCODE} as well.`;
+        if (conflicts.noFoldAuthority)
+            return `OpenCode reads the same Eidnara config, and its own compaction is off. Without a summarizer nothing compacts a session there. Run ${SETUP_FOR_OPENCODE} as well and answer \`${KEEP_ANSWER}\`.`;
     } catch {
-        return false;
+        // The setup for OpenCode says what is wrong there.
     }
+    return undefined;
 }
 
 export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
@@ -319,15 +328,19 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     }
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
-    const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
-    const summarizer = await pickSummarizer(prompts, allModels, existingChain, "pi");
+    const existing = user.document.history_summarizer;
+    // Ahead of the answers, which are put into this very object.
+    const stood = normalizeSummarizerChain(existing).length > 0;
+    const summarizer = await pickSummarizer(prompts, allModels, existing, "pi");
     if (summarizer === undefined) return 1;
     const history_summarizerModel = summarizer.kind === "model" ? summarizer.model : undefined;
     const pastedText = await askPastedText(
         prompts,
         user,
         history_summarizerModel === undefined
-            ? undefined
+            ? summarizer.kind === "remove"
+                ? null
+                : undefined
             : piModelRefToCanonical(history_summarizerModel),
     );
 
@@ -381,6 +394,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     try {
         const proposal = proposeEidnaraConfig(configPath, {
             history_summarizerModel,
+            history_summarizerRemoved: summarizer.kind === "remove",
             pastedText,
             context_researcherKept: researcher.kind === "keep",
             context_researcherEnabled: researcher.kind === "model",
@@ -395,6 +409,10 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         });
         const oversize = oversizeOf(configPath, proposal);
         if (oversize !== undefined) throw new Error(`${oversize}. Shorten it, then rerun setup.`);
+        const withoutModel = proposedWithoutModelWarning(
+            loadUserTierConfigText(configPath, proposal),
+        );
+        if (withoutModel !== undefined) prompts.log.warn(withoutModel);
         if (dryRun) {
             prompts.log.message(`[dry-run] would write Eidnara config to ${configPath}`);
         } else {
@@ -438,27 +456,33 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         off: "disabled",
         model: `${context_researcherModel}${thinkingSuffix(context_researcherThinkingLevel)}`,
     }[researcher.kind];
+    const summarizerLine = {
+        keep: stood ? "existing chain kept" : "kept as it stands, without a model",
+        remove: "none, every model of it is taken out",
+        model: history_summarizerModel,
+    }[summarizer.kind];
     const summary = [
         `Pi plugin: ${configureHost ? settingsPath : "skipped"}`,
         `Eidnara config: ${configPath}`,
-        `HistorySummarizer: ${history_summarizerModel ?? "existing chain kept"}`,
+        `HistorySummarizer: ${summarizerLine}`,
         `ContextResearcher: ${researcherLine}`,
     ].join("\n");
 
     prompts.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
-    const isFirstChain = summarizer.kind === "model" && existingChain.length === 0;
+    const isFirstChain = summarizer.kind === "model" && !stood;
+    const isLastChain = summarizer.kind === "remove" && stood;
     // A dry run writes no chain, and one that is saved while it asks is not its own.
-    if (!dryRun && isFirstChain && meetsOpenCodesCompaction(configPath)) {
-        prompts.log.warn(
-            "OpenCode reads the same Eidnara config, and its own compaction is on. With a summarizer in that config Eidnara stays off in OpenCode. Run `eidnara setup --harness opencode` as well.",
-        );
-    }
+    const inOpenCode =
+        !dryRun && (isFirstChain || isLastChain) ? openCodesCompaction(configPath) : undefined;
+    if (inOpenCode !== undefined) prompts.log.warn(inOpenCode);
     // Pi has no `/eidnara-aug` where Eidnara is off, and refuses it for a researcher that is off or kept without a model.
     const canAugment =
         eidnara.enabled &&
         (researcher.kind === "model" ||
             (researcher.kind === "keep" && standing.model !== undefined));
-    prompts.outro(
+    endSetup(
+        prompts,
+        user.document,
         dryRun
             ? "Dry run complete — nothing was written."
             : `Start a Pi session${canAugment ? " and try /eidnara-aug" : ""}`,

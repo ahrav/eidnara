@@ -78,7 +78,7 @@ function movedNotice(
     return {
         cause:
             unfolded && !isPi
-                ? `This session is not compacted where \`eidnara setup\` turned OpenCode's own compaction off: ${why}, so ${lost}.`
+                ? `This session is not compacted where setup turned OpenCode's own compaction off: ${why}, so ${lost}.`
                 : `${why.replace(/^y/, "Y")}, so ${lost}.`,
         remedy: `${movedRemedy(provider, address, isPi, origin !== "managed-default")}.`,
         unfolded,

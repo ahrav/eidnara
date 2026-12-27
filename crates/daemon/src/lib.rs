@@ -3109,6 +3109,8 @@ pub struct HandlerCore {
     fixed_config: Option<DaemonConfig>,
     /// The user's consent to capture, beside the copy of it that a route keeps, with the models that the user's file names now. The workers of capture ask for it ahead of what they store or hand out, and nothing of a pass waits for it.
     capture_consent: memory_capture::UserConsent<memory_capture::switch::CaptureWord>,
+    /// Whether the user's file lets a new summary be made, by the looks that `capture_consent` makes.
+    summary_consent: memory_capture::UserConsent<config::SummaryWord>,
     /// What `capture_consent` has found so far, as the one mark that the store keeps of it.
     capture_switch: Arc<memory_capture::switch::CaptureSwitch>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
@@ -3614,6 +3616,8 @@ enum PreparedWrapupAction {
     Nothing(String),
     FireReady(Box<HistorySummarizerFiringTask>),
     Failed(String),
+    /// The `no_fire` of a summary that the user's file does not let be made.
+    NoSummary(&'static str),
 }
 
 struct TerminalWrapupResponse {
@@ -3653,6 +3657,34 @@ impl RetryableWrapupReason {
             Self::SnapshotStale => "snapshot_stale",
             Self::BudgetExhausted => "budget_exhausted",
         }
+    }
+}
+
+/// The `no_fire` of a summary that waits for a user's file that can be read.
+const CONFIG_UNREAD: &str = "config_unread";
+
+/// What `session.wrapup` tells the user of a `no_fire` that their file gives.
+fn no_summary_in_words(no_fire: &str) -> &'static str {
+    match no_fire {
+        "compaction_off" => {
+            "compaction.enabled is off in your eidnara.jsonc, so no new summary is made"
+        }
+        CONFIG_UNREAD => {
+            "your eidnara.jsonc cannot be read or holds a key that Eidnara does not know, so no new summary is made until it is right"
+        }
+        _ => {
+            "no summarizer model is configured, or history_summarizer.disable turns the summarizer off"
+        }
+    }
+}
+
+/// How the fold authority of `session.status` names a `no_fire` that lasts until the user's file is another one.
+fn stalled_by(no_fire: Option<&str>) -> Option<&'static str> {
+    match no_fire? {
+        "no_models" => Some("no models"),
+        "compaction_off" => Some("compaction off"),
+        CONFIG_UNREAD => Some("configuration unread"),
+        _ => None,
     }
 }
 
@@ -4250,6 +4282,7 @@ impl Handler {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
         let store = Arc::new(Mutex::new(None));
         let capture_switch = memory_capture::switch::CaptureSwitch::new(Arc::clone(&store));
+        let user_file = memory_capture::UserConsent::of_user_file(config_home, &capture_switch);
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
@@ -4299,7 +4332,8 @@ impl Handler {
             open_load_bound: OPEN_LOAD_BOUND,
             #[cfg(test)]
             fixed_config: None,
-            capture_consent: memory_capture::UserConsent::of_capture(config_home, &capture_switch),
+            capture_consent: user_file.of_capture(),
+            summary_consent: user_file.of_summaries(),
             capture_switch,
             pasted_text: memory_capture::UserConsent::of_user_tier(
                 config_home,
@@ -4983,6 +5017,7 @@ impl Handler {
                     })
                 })
             },
+            summary_consent: memory_capture::UserConsent::of(|| config::SummaryWord::Yes),
             capture_switch,
             capture_yeses,
             capture_look_ms,
@@ -6857,11 +6892,11 @@ impl HandlerCore {
             });
         }
         let trigger_reason = trigger.reason.map(|r| r.as_str().to_string());
-        if cfg.model_chain.is_empty() {
-            self.record_no_fire(&store, &parsed.session_id, &loaded, "no_models");
+        if let Some(no_fire) = self.no_summary_now(&cfg) {
+            self.record_no_fire(&store, &parsed.session_id, &loaded, no_fire);
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
                 reason: trigger_reason,
-                no_fire: Some("no_models".to_string()),
+                no_fire: Some(no_fire.to_string()),
                 ..not_fired
             });
         }
@@ -7107,6 +7142,15 @@ impl HandlerCore {
         })
     }
 
+    /// Why no new summary is made now, as `no_fire` names it: no model is named, or the user's own file says no or cannot
+    /// be read. It can wait for that file ([`memory_capture::UserConsent`]).
+    fn no_summary_now(&self, cfg: &DaemonConfig) -> Option<&'static str> {
+        if cfg.model_chain.is_empty() {
+            return Some("no_models");
+        }
+        self.summary_consent.word().no_fire()
+    }
+
     fn prepare_wrapup_fire(
         &self,
         store: Arc<MemoryStore>,
@@ -7156,10 +7200,8 @@ impl HandlerCore {
         }
 
         let cfg = self.effective_config(binding);
-        if cfg.model_chain.is_empty() {
-            return PreparedWrapupAction::Failed(
-                "no history_summarizer models are configured".to_string(),
-            );
+        if let Some(reason) = block_order::off_the_workers(|| self.no_summary_now(&cfg)) {
+            return PreparedWrapupAction::NoSummary(reason);
         }
         let live = projection
             .blocks
@@ -8204,8 +8246,8 @@ impl HandlerCore {
         };
         let plan = fold_authority::plan(record, intent);
         let applied = match record.applied {
-            Some(true) if summarizer.last_no_fire.as_deref() == Some("no_models") => {
-                "eidnara, summarizer stalled (no models at the last pass)".to_string()
+            Some(true) if let Some(why) = stalled_by(summarizer.last_no_fire.as_deref()) => {
+                format!("eidnara, summarizer stalled ({why} at the last pass)")
             }
             Some(applied) => fold_authority::authority_name(applied).to_string(),
             None => format!(
@@ -9127,11 +9169,17 @@ impl HandlerCore {
                     ));
                     break;
                 }
-                PreparedWrapupAction::Failed(reason) => {
-                    if reason == "no history_summarizer models are configured" {
-                        terminal_failure = Some(("no_models", reason));
-                        break;
+                PreparedWrapupAction::NoSummary(reason) => {
+                    let words = no_summary_in_words(reason).to_string();
+                    // A file that is right again needs no other command.
+                    if reason == CONFIG_UNREAD {
+                        failure = Some((RetryableWrapupReason::SnapshotUnavailable, words));
+                    } else {
+                        terminal_failure = Some((reason, words));
                     }
+                    break;
+                }
+                PreparedWrapupAction::Failed(reason) => {
                     let retry_reason = if reason.contains("backoff") {
                         RetryableWrapupReason::BackoffActive
                     } else {
@@ -9243,6 +9291,11 @@ impl HandlerCore {
                 || !wrapup_has_remaining_messages(&parsed.messages, final_end, target)
         );
         if let Some((reason, detail)) = terminal_failure {
+            // The harness shows the summary and not the detail, and what the user's file says they can mend.
+            let stopped = match reason {
+                "no_models" | "compaction_off" => detail.as_str(),
+                _ => "wrapup stopped permanently",
+            };
             return self.terminal_wrapup_response(
                 &store,
                 &session_id,
@@ -9253,7 +9306,7 @@ impl HandlerCore {
                     disposition: "failed",
                     rounds,
                     summary: format!(
-                        "compacted {compacted_messages} messages into {history_segments_created} history_segments; wrapup stopped permanently"
+                        "compacted {compacted_messages} messages into {history_segments_created} history_segments; {stopped}"
                     ),
                     reason: Some(reason),
                     detail: Some(detail),
@@ -48796,7 +48849,7 @@ mod tests {
             response["detail"]
                 .as_str()
                 .unwrap()
-                .contains("no history_summarizer models")
+                .contains("no summarizer model is configured")
         );
         let row = store
             .load_wrapup_command("ses", "no-models")

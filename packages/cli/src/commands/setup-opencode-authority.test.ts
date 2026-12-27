@@ -172,6 +172,15 @@ describe("runSetup derives the fold authority from the proposed document", () =>
     const readJson = (path: string) =>
         parseJsonc(readFileSync(path, "utf-8")) as Record<string, Record<string, unknown>>;
 
+    it("a fresh setup by Enter alone names no model, and its last line says so", async () => {
+        const prompts = new EnterPrompts();
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        expect(readJson(eidnaraConfig).history_summarizer).toBeUndefined();
+        expect(prompts.messages.at(-1)).toBe(
+            'outro:No summarizer model is named: Eidnara makes no summaries and no memories. To name one, run this again and choose "Choose a summarizer model".',
+        );
+    });
+
     it("a fresh setup without a summarizer turns OpenCode's compaction on and says why", async () => {
         const prompts = new ScriptedPrompts([false, false], ["remove"]);
         expect(await runSetup(false, { io: prompts })).toBe(0);
@@ -463,6 +472,44 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const again = new ScriptedPrompts([false, false, true], ["remove"]);
         expect(await runSetup(false, { io: again })).toBe(0);
         expect(again.transcript()).not.toContain("your answer on the summarizer");
+
+        // A chain that the user has turned off stays as written, and OpenCode gets its own compaction back.
+        const off = { ...chain, disable: true };
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: off }));
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        const keepOff = new ScriptedPrompts([false, false, true], ["keep"]);
+        expect(await runSetup(false, { io: keepOff })).toBe(0);
+        // The last line of all says what is missing, and the one that ends each run stands ahead of it.
+        const missing = (prompts: ScriptedPrompts) => prompts.messages.slice(-2);
+        const none = "Eidnara makes no summaries and no memories.";
+        const way = 'run this again and choose "Choose a summarizer model".';
+        const written = "message:Written; restart OpenCode to apply the changes.";
+        expect(missing(remove)).toEqual([
+            written,
+            `outro:No summarizer model is named: ${none} To name one, ${way}`,
+        ]);
+        expect(missing(keepOff)).toEqual([
+            written,
+            `outro:history_summarizer.disable is true: ${none} To have them, take that key out of the file, or ${way}`,
+        ]);
+        expect(missing(keep).at(-1)).toBe("outro:Written; restart OpenCode to apply the changes.");
+        expect(keep.transcript()).toContain("HistorySummarizer: existing chain kept");
+        expect(keepOff.transcript()).toContain(
+            "HistorySummarizer: kept as it stands, without a model",
+        );
+        expect(readJson(eidnaraConfig).history_summarizer).toEqual(off);
+        expect(keepOff.optionLabels).toContain(
+            "History summarizer: Keep the existing summarizer settings (history_summarizer.disable is true)",
+        );
+        expect(keepOff.transcript()).toContain(
+            "Fold authority: Eidnara does not fold (history_summarizer.disable is true: ",
+        );
+        expect(keepOff.transcript()).toContain("turns the summarizer off");
+        expect(keepOff.transcript()).not.toContain("names no summarizer model");
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true, prune: false });
     });
 
     it.each([

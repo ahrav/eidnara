@@ -23,6 +23,7 @@ describe("doctor's warning of messages that wait for a summarizer", () => {
     it("is absent with a model, and where nothing new is queued or doctor cannot tell", () => {
         for (const config of [
             { history_summarizer: { model: "anthropic/claude-haiku-4-5" } },
+            { history_summarizer: { model: "anthropic/claude-haiku-4-5", disable: true } },
             { enabled: false },
             { memory: { enabled: false } },
             { memory: { auto_capture: false } },
