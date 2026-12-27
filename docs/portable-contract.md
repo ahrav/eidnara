@@ -1181,7 +1181,8 @@ says so.
   ids, not the membership of a group, so it does not see an account added to such a group. The stricter rule still
   applies to the file system's root, to a directory that carries or may carry a POSIX access list, and to a directory
   named `eidnara` or `.eidnara-coordination` or below either name. It also applies to each directory that holds a link
-  on the way to the data root, is passed on the way to that link, or is left by a parent segment of a link's target.
+  on the way to the data root, is passed on the way to that link, or is passed ahead of a parent segment of a link's
+  target.
 
 ## Deployment
 
