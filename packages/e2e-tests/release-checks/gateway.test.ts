@@ -487,7 +487,7 @@ async function expectNothingPassesTheGateway(session: Session, provider: string)
     const text = await session.status();
     const told = `configuration sends the calls to ${provider} to ${session.place}`;
     expect(text, diagnostics()).toContain(told);
-    expect(text).toMatch(/name a summarizer model of a provider that you call at its own address/i);
+    expect(text).toMatch(/only models of providers that you call at their own address/i);
     // Asked last, so it holds for all of the above, the status included.
     expect(proxy.providers, diagnostics()).toEqual([]);
 }
