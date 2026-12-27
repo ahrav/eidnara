@@ -2,7 +2,7 @@
 //!
 //! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
 //! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
-//! Find and Read through named gateways. A gateway starts at the first call that names it, holds at most one
+//! version 2's `reach`, Find and Read through named gateways. A gateway starts at the first call that names it, holds at most one
 //! binding, and ends at `close`; closing a gateway and binding it again is how a case restarts one.
 //!
 //! The interface has no write of the contract: `seed` is a test path of the provider, and no call carries a
@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use portable_contract::{
     BindAnswer, BindRequest, FindAnswer, FindRequest, Label, MAX_DIRECTORY_BYTES, MemoryContent,
-    ReadAnswer, ReadRequest, Request,
+    ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -50,7 +50,8 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// `memory` behind. The key and revision pairs of such results in one answer all fit the latest revisions, or all fit
 /// those of that copy: the run compares the pairs, and does not see which state the provider searched. Once the store is
 /// unavailable the run takes no such result of `memory`, nor of a source that a store state put behind, and no report of
-/// either as `partial` or `stale`.
+/// either as `partial` or `stale`. A result of an alias that a `reach` mapped is held as one of `memory` with no copy is,
+/// to the memories of the workspace the alias reaches.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
@@ -79,6 +80,17 @@ pub trait Provider {
         gateway: &str,
         request: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError>;
+
+    /// Sends a `reach`, version 2's request, on the gateway. The default is the error of a provider that carries none,
+    /// which fails each case that holds a `reach`; a provider of version 1 alone that does carry it refuses the line
+    /// with `malformed_request`.
+    fn reach(
+        &mut self,
+        _gateway: &str,
+        _request: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        Err(ProviderError("this provider carries no `reach`".into()))
+    }
 
     /// Sends a Find on the gateway.
     fn find(
@@ -198,8 +210,8 @@ pub struct Stored {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoreState {
-    /// The store cannot be reached: every Find and Read that would read it answers `unavailable`, a Bind that
-    /// passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
+    /// The store cannot be reached: every Find and Read that would read it answers `unavailable`, a Bind or a `reach`
+    /// that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
@@ -234,6 +246,7 @@ pub(crate) const BIND_FIELDS: [&str; 9] = [
     "directory",
     "existing_project",
 ];
+const REACH_FIELDS: [&str; 3] = ["request_id", "handle", "sources"];
 pub(crate) const FIND_FIELDS: [&str; 7] = [
     "request_id",
     "handle",
@@ -264,6 +277,22 @@ impl Sent<BindRequest> {
             &Request::Bind(self.request.clone()),
             &self.extra,
             &BIND_FIELDS,
+        )
+    }
+}
+
+impl Sent<ReachRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
+    pub fn line(&self) -> Vec<u8> {
+        line(
+            &Request::Reach(self.request.clone()),
+            &self.extra,
+            &REACH_FIELDS,
         )
     }
 }

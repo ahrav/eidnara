@@ -1,6 +1,6 @@
 //! The conformance suite of the portable contract.
 //!
-//! A case file states setup statements, Bind, Find and Read calls and the answers it expects, by case-local
+//! A case file states setup statements, Bind, `reach`, Find and Read calls and the answers it expects, by case-local
 //! names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
 //! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
 //! bound at once. The suite
@@ -19,6 +19,11 @@
 //! does not list it is sent neither statement: the release set holds a hidden record (`hide.json`), and the release 1
 //! build does not serve that case. No case holds what a merged or folded key answers, since no statement merges or
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
+//!
+//! A case of version 2 of the contract sends `reach` ([`ReachCall`]) on a binding of that version, and names a memory of
+//! a workspace it mapped under the alias that reaches it. A build lists its capabilities for each version alone, so the
+//! run compares a Bind answer's list with those of its own version. No case of the release is one:
+//! [`ScriptedProvider::both_versions`] serves this crate's own, and a real build binds version 1 alone.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
 //! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped
@@ -64,7 +69,8 @@ pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     BindCall, BindExpect, CAUTIONED_SOURCE, Case, CaseError, CautionStatement, CloseCall,
     CorrectStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement,
-    ReadCall, ReadExpect, ReadWord, RetireStatement, Step, WorkspaceStatement, load_cases,
+    ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Step,
+    WorkspaceStatement, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState,
