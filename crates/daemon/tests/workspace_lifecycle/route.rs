@@ -72,7 +72,8 @@ async fn an_erase_takes_one_record_and_names_those_joined_to_it() {
 }
 
 /// A direct writer folded a record of another project into this one, and corrected a second into a record of this
-/// project that was then folded into this one: neither is named.
+/// project that was then folded into this one: neither is named. It also corrected a record of this project into the
+/// other one: an erase of that record is refused and changes no row, since its newest revision is not this project's.
 #[tokio::test]
 async fn an_erase_names_no_joined_record_of_another_project() {
     let daemon = KernelDaemon::start().await;
@@ -83,31 +84,44 @@ async fn an_erase_names_no_joined_record_of_another_project() {
     let answer = daemon.call_on(route, request).await;
     assert_eq!(state_kind(&answer), "available", "{answer}");
     let ours = json!({"op": "insert_decision", "spec": spec("ours-1", 3, &prose("ours", 12), "")});
-    write(&daemon, "ours", vec![ours]).await;
+    write(&daemon, "ours", vec![ours, insert("left-1", "left")]).await;
     let folded = daemon.store().commit(intent("fold"), |envelope| {
         let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
-        let ours = |id: &str, revision| DecisionSpec {
+        let (_, other) = ensure_route_scope(envelope, elsewhere.path())?;
+        let decision = |id: &str, scope: &str, revision, summary: &str| DecisionSpec {
             decision_id: format!("dec-{id}"),
             source_kind: "assistant".to_string(),
             source_id: "eidnara_memory".to_string(),
             source_revision: revision,
-            ..memory_decision_spec(id, &scope, "DECISION", "")
+            ..memory_decision_spec(id, scope, "DECISION", summary)
         };
-        envelope.supersede_decision("theirs-1", ours("ours-1", 3))?;
-        envelope.supersede_decision("theirs-2", ours("moved", 2))?;
+        envelope.supersede_decision("theirs-1", decision("ours-1", &scope, 3, ""))?;
+        envelope.supersede_decision("theirs-2", decision("moved", &scope, 2, ""))?;
+        envelope.supersede_decision("left-1", decision("left-2", &other, 2, "theirs now"))?;
         Ok(String::new())
     });
     folded.expect("the kernel folds across scopes");
     let operations = vec![supersede("moved", "ours-1", 3, "unused")];
     write(&daemon, "moved", operations).await;
-    let foreign = payload(daemon.data_home(), "theirs-1");
-    // The chain of that record starts in the other project, as `kernel.chain` reads it.
-    let refused = daemon.commit("erase-moved", vec![erase("moved")]).await;
-    assert_eq!(state_reason(&refused), Some("not_found"));
+    let root = daemon.data_home();
+    let foreign = payload(root, "theirs-1");
+    let left = |id: &str| payload(root, id)["summary"].clone();
+    let stood = (daemon.tip(), left("left-1"), left("left-2"));
+    assert_eq!(
+        (&stood.1, &stood.2),
+        (&json!(prose("left", 12)), &json!("theirs now"))
+    );
+    // The chain of the first record starts in the other project, as `kernel.chain` reads it, and that of the second
+    // ends there.
+    for id in ["moved", "left-1"] {
+        let refused = daemon.commit(&format!("erase-{id}"), vec![erase(id)]).await;
+        assert_eq!(state_reason(&refused), Some("not_found"), "{id}");
+    }
+    assert_eq!((daemon.tip(), left("left-1"), left("left-2")), stood);
 
     let answer = write(&daemon, "erase", vec![erase("ours-1")]).await;
     assert_eq!(answer["erase"], done());
-    assert_eq!(payload(daemon.data_home(), "theirs-1"), foreign);
+    assert_eq!(payload(root, "theirs-1"), foreign);
 }
 
 /// Writes the user's statement record `id` as capture does; `digit` tells its message from another's.
@@ -249,6 +263,43 @@ async fn an_erase_reaches_no_statement_record_of_another_project() {
     assert_eq!(state_reason(&refused), Some("not_found"));
     assert_eq!(daemon.tip(), before);
     assert_eq!(payload(daemon.data_home(), "stm")["summary"], "theirs");
+}
+
+/// A direct writer had a record approved by a decision that capture did not write: an accepted ADR of the project's
+/// memory. It is no statement record, so the erase takes the record alone and leaves the approval its text and its
+/// standing. In `an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote` the approval is a statement record, and
+/// goes.
+#[tokio::test]
+async fn an_erase_leaves_an_approval_that_is_no_statement_record() {
+    let daemon = KernelDaemon::start().await;
+    let captured = daemon.store().commit(intent("capture"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        ensure_domain(envelope, "memory")?;
+        envelope.insert_decision(DecisionSpec {
+            source_kind: "user".to_string(),
+            ..memory_decision_spec("adr", &scope, "adr_accepted", "the approval's words")
+        })?;
+        let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+        let accepted = admission("adr", EventKind::AcceptedAdr, None, user);
+        envelope.record_admission(accepted)?;
+        envelope.insert_decision(memory_decision_spec(
+            "mem",
+            &scope,
+            "DECISION",
+            "the record's words",
+        ))?;
+        approve(envelope, "mem", "adr")?;
+        Ok(String::new())
+    });
+    captured.unwrap();
+    let root = daemon.data_home();
+    let answer = write(&daemon, "erase", vec![erase("mem")]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(payload(root, "mem"), marker());
+    assert_eq!(payload(root, "adr")["summary"], "the approval's words");
+    let live = "SELECT object_id FROM decisions WHERE invalidated_commit_seq IS NULL";
+    let live = kernel(root).query_row(live, [], |row| row.get::<_, String>(0));
+    assert_eq!(live.as_deref(), Ok("adr"));
 }
 
 /// Each refusal writes nothing, and the ones of the request's shape or of the row's domain are given also under an
