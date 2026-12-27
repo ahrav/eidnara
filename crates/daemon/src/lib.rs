@@ -4043,6 +4043,33 @@ fn config_home() -> (Option<String>, Option<String>) {
     )
 }
 
+/// The listing of the reviewer's worker: its projects by the user's file as `look` reads it at each pass. The switch and its models are the user tier's, so a change there takes effect at the next pass, also for a root whose routes have closed. A look that does not answer in time lists no root and says so, which tells it from a file that has the review off, and the next pass asks again.
+fn reviewed_projects(
+    store: Arc<MemoryStore>,
+    bindings: Arc<Mutex<RouteBindings>>,
+    look: impl Fn(&mut ConfigCache, Option<&str>, Option<&str>) -> Arc<DaemonConfig>
+    + Send
+    + Sync
+    + 'static,
+) -> impl Fn() -> Vec<memory_reviewer::worker::ProjectRoute> + Send + Sync {
+    let asked = memory_capture::UserConsent::of_user_tier(
+        config_home,
+        move |held, xdg_config_home, home| Some(look(held, xdg_config_home, home)),
+    );
+    move || match asked.word() {
+        Some(user_tier) => {
+            memory_reviewer::worker::module_projects(&store, &bindings, Some(&user_tier))
+        }
+        None => {
+            reportln!(
+                "daemon: memory_reviewer skipped a pass: the user's configuration did not load within {}s",
+                memory_capture::switch::LOOK_ANSWERS_WITHIN.as_secs()
+            );
+            Vec::new()
+        }
+    }
+}
+
 impl HandlerCore {
     /// Runs MemoryReviewer passes until one settles nothing and returns the runs settled; `None` before the store-open task has spawned the worker. A harness calls it between sessions so every review the last session caused has ended before the next begins.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
@@ -4633,7 +4660,6 @@ impl HandlerCore {
                             let claims_source = Arc::clone(&kernel);
                             let claims_published: Arc<dyn Fn() -> bool + Send + Sync> =
                                 Arc::new(move || claims_source.claims_feed_search());
-                            let review_config = Mutex::new(config::ConfigCache::default());
                             let worker = Arc::new(memory_reviewer::worker::Worker {
                                 host,
                                 home,
@@ -4641,21 +4667,11 @@ impl HandlerCore {
                                 kernel: Arc::new(move || {
                                     memory_reviewer::worker::ready_kernel(&kernel_source)
                                 }),
-                                projects: Arc::new(move || {
-                                    // The switch and its models are the user tier's, read on every pass, so a change there takes effect at the next pass, also for a root whose routes have closed.
-                                    let user_tier = review_config
-                                        .lock()
-                                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                        .user_tier(
-                                            std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
-                                            std::env::var("HOME").ok().as_deref(),
-                                        );
-                                    memory_reviewer::worker::module_projects(
-                                        &project_store,
-                                        &project_bindings,
-                                        Some(&user_tier),
-                                    )
-                                }),
+                                projects: Arc::new(reviewed_projects(
+                                    project_store,
+                                    project_bindings,
+                                    ConfigCache::user_tier,
+                                )),
                                 status: Arc::clone(&memory_reviewer_status),
                                 permits: memory_reviewer_permits,
                                 providers,
