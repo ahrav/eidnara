@@ -3279,6 +3279,107 @@ fn an_exhausted_budget_stops_between_decisions_and_commits_and_keeps_completed_w
     );
 }
 
+/// Who reads a decision is read from its scope's stored terms, never from the scope's id: a scan and a change page
+/// leave out a decision under a scope with an `entity` term, whatever the scope is called, and publish one whose
+/// project alone reads it under an id that looks like a principal's. What a build without the exclusion published of a
+/// decision that is still live leaves the inventory at the first reconciliation, and its neighbour's stays.
+#[test]
+fn a_decision_that_one_principal_alone_reads_is_left_out_by_its_scopes_terms() {
+    const PRIVATE: &str = "a-scope-by-another-name";
+    const LOOKALIKE: &str = "project:a:principal:nobody";
+    const DAMAGED: &str = "a-scope-that-does-not-load";
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed_kernel();
+    let term = |dimension: Dimension, value: &str| ScopeTermSpec {
+        dimension: dimension.as_str().to_string(),
+        operator: "exact".to_string(),
+        exact_value: Some(value.to_string()),
+        ..ScopeTermSpec::default()
+    };
+    let project = term(Dimension::Project, PROJECT);
+    let hers = term(Dimension::Entity, "principal:hers");
+    let scopes = [
+        (PRIVATE, vec![project.clone(), hers.clone()]),
+        (DAMAGED, vec![project.clone(), hers]),
+        (LOOKALIKE, vec![project]),
+    ];
+    let laid = corpus.kernel.commit(intent("scopes"), |envelope| {
+        for (id, terms) in scopes {
+            envelope.insert_scope(ScopeSpec {
+                scope_id: id.to_string(),
+                object_id: id.to_string(),
+                source_id: id.to_string(),
+                domain_id: MEMORY.to_string(),
+                source_kind: "kernel_route".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms,
+            })?;
+        }
+        Ok(String::new())
+    });
+    laid.unwrap();
+    let decide = |seed: Seed<'_>, scope: &str| {
+        let spec = DecisionSpec {
+            scope_id: Some(scope.to_string()),
+            ..seed.spec()
+        };
+        let written = corpus.kernel.commit(intent(seed.object), |envelope| {
+            envelope.insert_decision(spec)?;
+            envelope.record_admission(admission(seed.object))?;
+            Ok(String::new())
+        });
+        written.unwrap();
+    };
+    decide(memory("k0", "Kept by the scan."), LOOKALIKE);
+    decide(memory("k1", "Kept one."), LOOKALIKE);
+    decide(memory("p1", "Hers one."), PRIVATE);
+    decide(memory("d1", "Hers, damaged."), DAMAGED);
+    let damaged = Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    let damage = "UPDATE scope_term SET set_values=x'' WHERE scope_id=?1 AND dimension='entity'";
+    assert_eq!(damaged.execute(damage, [DAMAGED]).unwrap(), 1);
+
+    // An earlier build published two of them.
+    let tip = corpus.kernel.tip().unwrap();
+    for object in ["k1", "p1"] {
+        let ids = [object.to_string()];
+        let state = corpus.kernel.object_states(&ids).unwrap().1.remove(0);
+        let subject = ClaimSubject::from_object(&state.unwrap().object).unwrap();
+        let decision = corpus.kernel.decisions_for_objects_as_of(&ids, tip);
+        let decision = decision.unwrap().remove(0);
+        let publisher = SourcePublisher {
+            kernel: &corpus.kernel,
+            domain_id: MEMORY,
+            scope_id: decision.scope_id.as_deref(),
+            egress: ProviderEgress::LocalOnly,
+            sensitivity: Sensitivity::Normal,
+        };
+        for unit in claim_units(&subject, &decision).unwrap().units {
+            publisher.publish(&unit, NOW).unwrap();
+        }
+    }
+    let live = |objects: &[&str]| objects.iter().map(ToString::to_string).collect();
+    assert_eq!(corpus.live_objects(), live(&["k1", "p1"]));
+
+    let mut progress = ClaimProgress::default();
+    let mut reports = corpus.catch_up(&mut progress, slice_bounds(8), |_| {});
+    assert_eq!(corpus.live_objects(), live(&["k0", "k1"]));
+    decide(memory("k2", "Kept two."), LOOKALIKE);
+    decide(memory("p2", "Hers two."), PRIVATE);
+    reports.extend(corpus.catch_up(&mut progress, slice_bounds(8), |_| {}));
+    let mut restarted = ClaimProgress::default();
+    corpus.catch_up(&mut restarted, slice_bounds(8), |_| {});
+    assert_eq!(corpus.live_objects(), live(&["k0", "k1", "k2"]));
+    let left_out = |reason: ClaimExclusion| -> BTreeSet<String> {
+        let excluded = reports.iter().flat_map(|report| &report.exclusions);
+        let excluded = excluded.filter(|(_, exclusion)| *exclusion == reason);
+        excluded.map(|(object, _)| object.clone()).collect()
+    };
+    assert_eq!(left_out(ClaimExclusion::OnePrincipal), live(&["p1", "p2"]));
+    assert_eq!(left_out(ClaimExclusion::Unscoped), live(&["d1"]));
+}
+
 #[test]
 fn a_slice_reads_through_the_free_reader_while_another_is_held() {
     let dir = tempfile::tempdir().unwrap();

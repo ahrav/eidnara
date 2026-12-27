@@ -186,16 +186,6 @@ fn principal_scope_id(digest: &str, term: &str) -> String {
 /// What a principal's `entity` term opens with.
 const PRINCIPAL_TERM: &str = "principal:";
 
-/// Whether `scope_id` is the id of the scope of rows that one principal alone reads. The daemon alone names scopes,
-/// each by the two functions above, so the id says what the scope's terms say.
-pub(crate) fn is_principal_scope(scope_id: &str) -> bool {
-    let mut parts = scope_id.splitn(3, ':');
-    parts.next() == Some("project")
-        && parts
-            .nth(1)
-            .is_some_and(|rest| rest.starts_with(PRINCIPAL_TERM))
-}
-
 /// The exact `entity` value of a principal's scope: [`PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
 /// length in bytes and the name (`docs/host-wire-protocol.md` Section 7.2). Stores hold it, so it never changes.
 fn principal_term(name: &str) -> String {
@@ -359,7 +349,7 @@ pub(crate) mod tests {
     use host_runtime::RouteHandle;
     use kernel::{KernelStore, ProjectScope};
 
-    use super::{ProjectBinding, ScopeFilter, is_principal_scope, stored_terms};
+    use super::{ProjectBinding, ScopeFilter, stored_terms};
     use crate::kernel_route_fixtures::{
         MEMORY_DOMAIN, ensure_domain, intent, memory_decision_spec, verify_decision,
     };
@@ -448,9 +438,5 @@ pub(crate) mod tests {
         assert_eq!(names(swept), [true, false]);
         assert_eq!(names(ScopeFilter::new(&reader)), [true, true]);
         assert_eq!(project.reader_id(), project.scope_id());
-        assert_eq!(
-            [&shared, &hers].map(|scope| is_principal_scope(scope)),
-            [false, true]
-        );
     }
 }

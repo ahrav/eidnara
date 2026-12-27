@@ -9,13 +9,14 @@
 use kernel::source_identity::{
     Occurrence, OccurrenceClass, OccurrenceRefusal, encode_preserving_span, identity_digest,
 };
+use std::collections::HashMap;
 use std::num::{NonZeroU64, NonZeroUsize};
 
 use kernel::applicability::EvalBudget;
 use kernel::{
     APPROVAL_REVOKE_KIND, CommitIntent, CommitPageBounds, CommitReadIncarnation,
     DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_INSERT_KIND, DECISION_RETIRE_KIND,
-    DecisionRow, KernelError, KernelStore, ObjectRow, ProviderEgress, Sensitivity,
+    DecisionRow, Dimension, KernelError, KernelStore, ObjectRow, ProviderEgress, Sensitivity,
     descriptor_object_id,
 };
 use serde::Deserialize;
@@ -121,6 +122,9 @@ fn unit(
     }
 }
 
+/// The units of a decision that its whole project reads. Who reads it is not asked here: the materializer asks the terms
+/// of its scope.
+///
 /// # Errors
 ///
 /// Returns [`KernelError::InvalidInput`] when `subject` and `decision` name different objects.
@@ -136,12 +140,8 @@ pub fn claim_units(
         out.exclusions.push(ClaimExclusion::MalformedIdentity);
         return Ok(out);
     }
-    let Some(scope_id) = &decision.scope_id else {
+    if decision.scope_id.is_none() {
         out.exclusions.push(ClaimExclusion::Unscoped);
-        return Ok(out);
-    };
-    if crate::kernel_routes::project::is_principal_scope(scope_id) {
-        out.exclusions.push(ClaimExclusion::OnePrincipal);
         return Ok(out);
     }
     // A statement record approves one captured memory and repeats its text.
@@ -365,6 +365,8 @@ pub struct ClaimMaterializer<'a> {
     budget: Option<EvalBudget>,
     /// Decisions or retained commits one kernel commit applies.
     batch: NonZeroUsize,
+    /// What [`Self::scope_exclusion`] answered for each scope so far. A stored scope's terms never change.
+    scopes: std::cell::RefCell<HashMap<String, Option<ClaimExclusion>>>,
 }
 
 /// Descriptor retirements of one invalidated decision, keyed by the commit that invalidated it.
@@ -502,7 +504,50 @@ impl<'a> ClaimMaterializer<'a> {
             fault: None,
             budget: None,
             batch: NonZeroUsize::MIN,
+            scopes: std::cell::RefCell::default(),
         }
+    }
+
+    /// Why the shared projection takes nothing that stands under `scope_id`, by the scope's stored terms and not by its
+    /// id; `None` where it loads and no term names a principal. One that is absent or does not load serves nobody.
+    fn scope_exclusion(&self, scope_id: &str) -> Result<Option<ClaimExclusion>, KernelError> {
+        if let Some(known) = self.scopes.borrow().get(scope_id) {
+            return Ok(*known);
+        }
+        let terms = match &self.budget {
+            Some(budget) => self.kernel.scope_terms_within_budget(scope_id, budget),
+            None => self.kernel.scope_terms(scope_id).map(Some),
+        };
+        let excluded = match terms {
+            Ok(Some(terms)) => (terms.iter())
+                .any(|term| term.dimension == Dimension::Entity.as_str())
+                .then_some(ClaimExclusion::OnePrincipal),
+            Ok(None) | Err(KernelError::NotFound | KernelError::CorruptCanonicalRow) => {
+                Some(ClaimExclusion::Unscoped)
+            }
+            Err(error) => return Err(error),
+        };
+        (self.scopes.borrow_mut()).insert(scope_id.to_owned(), excluded);
+        Ok(excluded)
+    }
+
+    /// [`claim_units`], less every unit of a decision that its project does not read as a whole.
+    fn shared_units(
+        &self,
+        subject: &ClaimSubject,
+        decision: &DecisionRow,
+    ) -> Result<ClaimUnits, KernelError> {
+        let units = claim_units(subject, decision)?;
+        let (false, Some(scope_id)) = (units.units.is_empty(), &decision.scope_id) else {
+            return Ok(units);
+        };
+        Ok(match self.scope_exclusion(scope_id)? {
+            Some(excluded) => ClaimUnits {
+                units: Vec::new(),
+                exclusions: vec![excluded],
+            },
+            None => units,
+        })
     }
 
     /// Registers the consumer when it is absent and acknowledges through the registration commit, so the first episode materializes decisions from later commits. A call for a registered consumer returns at once and preserves its checkpoint.
@@ -764,7 +809,7 @@ impl<'a> ClaimMaterializer<'a> {
         }
     }
 
-    /// Retires the descriptors of every decision in one page of `class`'s live inventory that is no longer live, and returns where the reconciliation stands after it. Registration acknowledges past history the consumer did not apply, so a decision invalidated while the consumer was absent is retired here; the retirement key names the commit that invalidated the decision, which is the key the replay of that commit uses.
+    /// Retires the descriptors of every decision in one page of `class`'s live inventory that is no longer live or that one principal alone reads, which a build with no such exclusion published, and returns where the reconciliation stands after it. Registration acknowledges past history the consumer did not apply, so a decision invalidated while the consumer was absent is retired here; the retirement key names the commit that invalidated the decision, which is the key the replay of that commit uses, and for a live decision the commit that created it.
     fn reconcile_page(
         &self,
         class: OccurrenceClass,
@@ -791,8 +836,18 @@ impl<'a> ClaimMaterializer<'a> {
             .collect();
         let states = self.object_states(&decisions)?;
         for (object_id, state) in decisions.iter().zip(states) {
-            if let Some(invalidated) = state.and_then(|state| state.object.invalidated_commit_seq) {
-                self.retire_decision(object_id, invalidated, report)?;
+            let Some(state) = state else { continue };
+            let object = &state.object;
+            let retired_at = match (object.invalidated_commit_seq, &state.scope_id) {
+                (None, Some(scope_id)) => {
+                    let excluded = self.scope_exclusion(scope_id)?;
+                    (excluded == Some(ClaimExclusion::OnePrincipal))
+                        .then_some(object.created_commit_seq)
+                }
+                (invalidated, _) => invalidated,
+            };
+            if let Some(commit_seq) = retired_at {
+                self.retire_decision(object_id, commit_seq, report)?;
             }
         }
         Ok(match (page.next, class) {
@@ -853,7 +908,7 @@ impl<'a> ClaimMaterializer<'a> {
             };
             if *lineage_commit_seq <= checkpoint {
                 let subject = ClaimSubject::from_object(object)?;
-                let units = claim_units(&subject, decision)?;
+                let units = self.shared_units(&subject, decision)?;
                 item.decisions.push((subject, decision.clone(), units));
             }
             if !batch.admits(&item, self.batch)
@@ -1179,7 +1234,7 @@ impl<'a> ClaimMaterializer<'a> {
             };
             // The commit that changed the decision also invalidated it; its descriptors, if any, are retired by that commit's own rows.
             if let Some(decision) = self.decision_at(&subject.object_id, commit.commit_seq)? {
-                let units = claim_units(&subject, &decision)?;
+                let units = self.shared_units(&subject, &decision)?;
                 item.decisions.push((subject, decision, units));
             }
         }
@@ -1256,7 +1311,7 @@ impl<'a> ClaimMaterializer<'a> {
         now: i64,
         report: &mut MaterializationReport,
     ) -> Result<(), Stop> {
-        let units = claim_units(subject, decision)?;
+        let units = self.shared_units(subject, decision)?;
         report.exclusions.extend(
             units
                 .exclusions
