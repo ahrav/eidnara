@@ -210,14 +210,17 @@ export interface PiRunnerOptions {
     /**
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: `models.json` points it at
      * `baseUrl` and `anthropic` at `anthropicSentinelUrl`, `model` is the default, and the child
-     * gets `env` as its only `AWS_*` variables, with no `ANTHROPIC_API_KEY`.
+     * gets `env` as its only `AWS_*` variables, with no `ANTHROPIC_API_KEY`. Without an address
+     * `models.json` names none, and Pi calls where `env` says.
      */
     bedrock?: {
-        baseUrl: string;
+        baseUrl?: string;
         model: string;
         env: Record<string, string>;
-        anthropicSentinelUrl: string;
+        anthropicSentinelUrl?: string;
     };
+    /** The file of the session that Pi goes on with; a new session when unset. */
+    sessionFile?: string;
 }
 
 export function createPiIsolatedEnv(): PiIsolatedEnv {
@@ -297,8 +300,13 @@ export function writeConfigs(env: PiIsolatedEnv, opts: PiRunnerOptions): void {
     const models = {
         providers: opts.bedrock
             ? {
-                  "amazon-bedrock": { baseUrl: opts.bedrock.baseUrl, modelOverrides },
-                  anthropic: { baseUrl: opts.bedrock.anthropicSentinelUrl },
+                  "amazon-bedrock": {
+                      ...(opts.bedrock.baseUrl ? { baseUrl: opts.bedrock.baseUrl } : {}),
+                      modelOverrides,
+                  },
+                  ...(opts.bedrock.anthropicSentinelUrl
+                      ? { anthropic: { baseUrl: opts.bedrock.anthropicSentinelUrl } }
+                      : {}),
               }
             : {
                   anthropic: {

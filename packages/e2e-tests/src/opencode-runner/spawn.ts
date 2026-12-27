@@ -113,9 +113,10 @@ export interface SpawnOptions {
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: it is pointed at
      * `baseURL`, the built-in `anthropic` provider at `anthropicSentinelURL`, the mock Anthropic
      * provider is left out, and the child gets no `ANTHROPIC_API_KEY`. Its AWS credentials
-     * travel in `extraEnv`.
+     * travel in `extraEnv`. Without an address the config names none, and OpenCode calls the
+     * provider's own.
      */
-    bedrock?: { baseURL: string; region: string; model: string; anthropicSentinelURL: string };
+    bedrock?: { baseURL?: string; region: string; model: string; anthropicSentinelURL?: string };
 }
 
 /**
@@ -203,10 +204,15 @@ function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOpti
     const harnessProviders: Record<string, unknown> = opts.bedrock
         ? {
               "amazon-bedrock": {
-                  options: { baseURL: opts.bedrock.baseURL, region: opts.bedrock.region },
+                  options: {
+                      ...(opts.bedrock.baseURL ? { baseURL: opts.bedrock.baseURL } : {}),
+                      region: opts.bedrock.region,
+                  },
                   models: { [opts.bedrock.model]: { limit } },
               },
-              anthropic: { options: { baseURL: opts.bedrock.anthropicSentinelURL } },
+              ...(opts.bedrock.anthropicSentinelURL
+                  ? { anthropic: { options: { baseURL: opts.bedrock.anthropicSentinelURL } } }
+                  : {}),
           }
         : {
               "mock-anthropic": {
