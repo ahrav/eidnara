@@ -78,11 +78,13 @@ sessions, and a long session keeps working inside its context window.
   under a title that says that sending failed, and puts the command back into the input if nothing was typed there
   since, and `opencode run` prints it behind `Error:`, or in the `error` field of one JSON line with `--format json`,
   and exits with 1. The text says what was done, and neither the title nor the exit status does. `/eidnara-aug` alone
-  returns no text when it succeeds: it sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor`
-  exits with 1 on a failure. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it
-  could take the early part of a long session away from the model. It says so and changes nothing. When you change a
-  convention that a document of the project states, change the document too: Eidnara does not compare the two, and a
-  session can be given both. A subagent that OpenCode starts for a task gets a block of its own, chosen at its first
+  returns no text when it succeeds: it sends your prompt, and the agent's turn follows. In a script, name the harness:
+  `eidnara doctor --harness opencode` and `eidnara doctor --harness pi` exit with 1 on a failure. Without it `doctor`
+  asks which one you mean where both are installed, or none is on `PATH`, and with no terminal it then checks nothing
+  and exits with 0. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
+  the early part of a long session away from the model. It says so and changes nothing. When you change a convention
+  that a document of the project states, change the document too: Eidnara does not compare the two, and a session can be
+  given both. A subagent that OpenCode starts for a task gets a block of its own, chosen at its first
   request. A rule that you correct, mark stale or reject later leaves that block as well, once a read that reached every
   memory shows it. In a project with more memories than one read may hold (8,192, or 8 MiB), or where the list of the
   block's rules was too large to store, a subagent that is open can keep it. A rule that you add does not change the
@@ -182,8 +184,11 @@ sessions, and a long session keeps working inside its context window.
   session's notes also stays when that session is deleted. All of it at once can be deleted, as
   [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
-  backup of yours are outside the store. An earlier version kept a second, redacted copy of what was said beside each
-  summary. This one keeps none, and deletes the old copies by itself in the background.
+  backup of yours are outside the store. Close every harness and stop the daemon before you copy
+  `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy put back under a running daemon leaves a process that
+  `eidnara daemon stop` cannot stop, and sessions get no memory until that process ends. An earlier version kept a
+  second, redacted copy of what was said beside each summary. This one keeps none, and deletes the old copies by itself
+  in the background.
   The store belongs to one account and tells no people apart: a rule saved to a project's memory can reach the sessions
   of everyone who works on that project in the account. Give each person an `XDG_DATA_HOME` of their own;
   [Supported harnesses and platform](#supported-harnesses-and-platform) says how, and what stays behind. Pi keeps
@@ -232,9 +237,23 @@ image with musl, such as Alpine, is not supported.
 
 Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
 name on a new machine, begins without its statements; they stay in the store, no command moves them, and a link at the
-old path does not bring them back. To take the memory to another machine, run `eidnara daemon stop` on both, remove
-`$XDG_DATA_HOME/eidnara/context` there, and put a whole copy of the one here in its place, made with `cp -a` or the
-like. A file of the former store that stays beside the copy can damage it.
+old path does not bring them back.
+
+To take the memory to another machine:
+
+1. Install the same release of Eidnara there, or the same tarballs. A store that another build made may not open, and
+   nothing converts it.
+2. On both machines close every OpenCode and Pi, and run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that
+   the harness has.
+3. On both run `eidnara daemon status` with the same two, and go on only when it says `stopped (not_running)`. A harness
+   that you open now starts the daemon again, so leave them all closed until the copy is in its place.
+4. On the new machine remove `$XDG_DATA_HOME/eidnara/context`, or move it out of `eidnara` to keep it: two stores cannot
+   be joined, so what that machine remembered is not in the copy. Then put a whole copy of the `context` from here in
+   its place, made with `cp -a` or the like. A file of the former store that stays beside the copy can damage it. Where
+   `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
+5. Open the harness on the new machine.
+
+Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy.
 
 Another `XDG_DATA_HOME` on the same machine begins without the memory as well, and without OpenCode's sessions and
 sign-in, which lie in its directory `opencode`. To take them along, close every harness, run `eidnara daemon stop` with
