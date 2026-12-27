@@ -1896,6 +1896,7 @@ struct StartOutcome {
     state: &'static str,
     reason: &'static str,
     daemon: Option<DaemonBuild>,
+    // A pass covers this launch's required checks, including shape rather than content for two assets on a stamp hit.
     generation_check: Option<(&'static str, &'static str)>,
 }
 
@@ -1938,13 +1939,20 @@ fn start_phase(
     let ResolvedGeneration {
         digest,
         launcher: generation_launcher,
+        reused_check,
     } = match generation {
         SuccessorGeneration::Preflighted(resolved) => resolved,
         SuccessorGeneration::Resolve {
             payload_dir,
             payload_manifest_digest,
             transaction,
-        } => match resolve_generation(payload_dir, payload_manifest_digest, None, transaction) {
+        } => match resolve_generation(
+            payload_dir,
+            payload_manifest_digest,
+            None,
+            transaction,
+            true,
+        ) {
             Ok(resolved) => resolved,
             Err((state, reason)) => return unresolved(state, reason),
         },
@@ -1983,7 +1991,12 @@ fn start_phase(
         Ok(path) => path,
         Err(_) => return resolved_but_failed("stopped", "internal_error"),
     };
-    let child = match spawn::spawn_detached(&log_path, &envelope_bytes, generation_launcher) {
+    let child = match spawn::spawn_detached(
+        &log_path,
+        &envelope_bytes,
+        generation_launcher,
+        reused_check,
+    ) {
         Ok(child) => child,
         Err(error) => {
             // The result reason vocabulary is closed, so the cause goes to stderr.
@@ -2341,6 +2354,7 @@ fn another_builds(differs: &'static str, named: Option<&str>) -> Refusal {
 struct ResolvedGeneration {
     digest: String,
     launcher: Option<std::os::fd::OwnedFd>,
+    reused_check: bool,
 }
 
 /// Opens the production launcher from a validated generation.
@@ -2372,14 +2386,30 @@ fn generation_launcher(
         .map_err(|e| generation_failure(&e))
 }
 
-/// Settles what an earlier start may have left half done and gives back the current generation, where its digest is
-/// `expected`, the one that staging the payload would give, and it is whole.
+fn resolved_launcher(
+    store: &GenerationStore,
+    generation: host_runtime::generation::ValidatedGeneration,
+    transaction: &LifecycleTransactionLock,
+    checked_start: bool,
+) -> Result<ResolvedGeneration, (&'static str, &'static str)> {
+    let launcher = generation_launcher(&generation)?;
+    if checked_start && let Err(error) = store.remember_start_check(&generation, transaction) {
+        errln!("eidnara-host: could not record the generation check: {error}");
+    }
+    let reused_check = checked_start && !generation.has_full_start_check();
+    Ok(ResolvedGeneration {
+        digest: generation.digest,
+        launcher,
+        reused_check,
+    })
+}
+
+/// Reuses the installed generation if it matches `expected` and passes this launch's checks. On a stamp hit only the
+/// ONNX weights and runtime library defer their hashes; a failed full check retires the stamp before any repair.
 ///
-/// A start that uses it renames nothing, so it owes the two syncs that a staging would have made: the directory that
-/// names `current`, ahead of the prune, which removes what `current` no longer names, and the directory that names the
-/// generation. `reclaim` holds what the prune has to keep, and is `None` where that is unknown and nothing is removed.
-/// A sync that fails ends the start with its reason. `Ok(None)` asks for a staging: the generation is missing, damaged
-/// or another one.
+/// Reuse still syncs the selector's directory before pruning, and the generation's directory before returning it.
+/// `reclaim` holds what the prune must keep, or is `None` when that is unknown and nothing is removed.
+/// A sync failure is an error. `Ok(None)` asks for staging when the generation is missing, rejected or another one.
 fn settle_installed(
     store: &GenerationStore,
     reclaim: Option<&BTreeSet<String>>,
@@ -2387,6 +2417,7 @@ fn settle_installed(
     transaction: &LifecycleTransactionLock,
     selector: &mut dyn FnMut(host_runtime::generation::ProfileEvent) -> Result<(), GenerationError>,
     staging: &mut host_runtime::generation::StageObserver<'_>,
+    checked_start: bool,
 ) -> Result<Option<host_runtime::generation::ValidatedGeneration>, (&'static str, &'static str)> {
     let current = store
         .reconcile_current(transaction, selector)
@@ -2401,7 +2432,7 @@ fn settle_installed(
         return Ok(None);
     }
     store
-        .confirm_staged(&digest, transaction, staging)
+        .confirm_for_start(&digest, transaction, staging, checked_start)
         .map_err(|e| generation_failure(&e))
 }
 
@@ -2416,14 +2447,15 @@ fn settle_installed(
 /// `running_generation` is the digest the incumbent's lifecycle record names when one is
 /// running; staging protects it from the prune because that generation is still executing.
 ///
-/// The current generation is used as it stands where it is the one that staging that payload would give and validates in
-/// full, so a start of the release that is installed copies nothing and asks for no free room. A damaged one is staged
-/// anew, unless a daemon runs from it or the pins of the projection cannot be read.
+/// A matching current generation needs no new copy. Ordinary start may defer the two checked embedding files;
+/// every other file and every restart follow the full validation path. A damaged generation is staged anew unless
+/// a daemon runs from it or the pins of the projection cannot be read.
 fn resolve_generation(
     payload_dir: Option<&Path>,
     payload_manifest_digest: Option<&str>,
     running_generation: Option<&str>,
     transaction: &LifecycleTransactionLock,
+    checked_start: bool,
 ) -> Result<ResolvedGeneration, (&'static str, &'static str)> {
     // `unsupported_platform` takes precedence over `native_payload_missing`, so `supported_target()` runs before payload inspection.
     let target = supported_target()?;
@@ -2477,12 +2509,9 @@ fn resolve_generation(
                 transaction,
                 &mut |_| Ok(()),
                 &mut |_| Ok(()),
+                checked_start,
             )? {
-                let launcher = generation_launcher(&installed)?;
-                return Ok(ResolvedGeneration {
-                    digest: installed.digest,
-                    launcher,
-                });
+                return resolved_launcher(&store, installed, transaction, checked_start);
             }
             // Staging checks the capacity and hashes each source as it copies it, so a payload that does not fit or does not
             // match its manifest fails here.
@@ -2497,12 +2526,11 @@ fn resolve_generation(
                     e => generation_failure(&e),
                 })?;
             let validated = store
-                .validate(&digest)
+                .validate_full_start(&digest)
                 .map_err(|e| generation_failure(&e))?;
             generation_identity_matches(&validated.manifest, target)
                 .map_err(|_| refused(INVALID_PAYLOAD, "staged, it is not this build's", dir))?;
-            let launcher = generation_launcher(&validated)?;
-            Ok(ResolvedGeneration { digest, launcher })
+            resolved_launcher(&store, validated, transaction, checked_start)
         }
         None => {
             let store = GenerationStore::open_probe(None)
@@ -2510,8 +2538,10 @@ fn resolve_generation(
                 .ok_or(("stopped", "native_payload_missing"))?;
             match store.read_current().map_err(|e| generation_failure(&e))? {
                 host_runtime::generation::CurrentProfile::Current(digest) => {
-                    let validated = store
-                        .validate(&digest)
+                    let validated = checked_start
+                        .then(|| store.validate_checked_start(&digest))
+                        .flatten()
+                        .map_or_else(|| store.validate_full_start(&digest), Ok)
                         .map_err(|e| generation_failure(&e))?;
                     generation_identity_matches(&validated.manifest, target)
                         .map_err(|differs| another_builds(differs, payload_manifest_digest))?;
@@ -2523,8 +2553,7 @@ fn resolve_generation(
                         let cause = "the current payload does not record the named digest, and no --payload-dir is given";
                         return Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()));
                     }
-                    let launcher = generation_launcher(&validated)?;
-                    Ok(ResolvedGeneration { digest, launcher })
+                    resolved_launcher(&store, validated, transaction, checked_start)
                 }
                 host_runtime::generation::CurrentProfile::Absent => {
                     Err(("stopped", "native_payload_missing"))
@@ -2588,17 +2617,10 @@ fn generation_has_own_inputs(store: &GenerationStore, digest: &str, target: &str
 
 /// Checks that generation `digest` was staged from payload manifest digest `expected`.
 ///
-/// Within the generation directory the check reads only `manifest.json` and verifies that its bytes hash to
-/// `digest`. A match decides the recorded source digest alone; the staged files, the warm demand's other checks
-/// and component readiness stay outside it. `digest` must name a generation that a launch validated, such as the
-/// running daemon's generation: the daemon's own validation at startup hashed every staged file (`serve::run`),
-/// its embedding lane loads its staged files at most once, when something first needs it, and holds them to
-/// their recorded digests then, and its AWS credential helper runs the running image (`serve::aws_refresh`).
-///
-/// Each launch validates the generation it selects. When the launcher's validation finds a staged file that
-/// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a
-/// damaged tree only when no owner profile, pin, retained composition or running daemon protects it
-/// (`GenerationStore::stage_and_promote`), and a launch of another payload validates that payload's generation.
+/// Reads only `manifest.json`, checking its bytes against `digest`. A match establishes the recorded source identity,
+/// not component readiness or a new full validation. A running daemon checked its generation at startup; only an
+/// ordinary Linux start with a matching stamp defers the embedding weights and runtime library hashes to first use.
+/// Those bytes must pass then before use. The AWS credential helper runs the running image (`serve::aws_refresh`).
 fn generation_staged_from(
     store: &GenerationStore,
     digest: &str,
@@ -2914,7 +2936,7 @@ fn cmd_start(
                 payload_manifest_digest,
                 transaction: &_tx,
             },
-            None => match resolve_generation(None, payload_manifest_digest, None, &_tx) {
+            None => match resolve_generation(None, payload_manifest_digest, None, &_tx, true) {
                 Ok(resolved) => SuccessorGeneration::Preflighted(resolved),
                 Err((state, reason)) => {
                     let refused = StartOutcome {
@@ -3297,6 +3319,7 @@ fn cmd_restart(
         payload_manifest_digest,
         running_generation,
         &_tx,
+        false,
     ) {
         Ok(resolved) => resolved,
         Err((_, reason)) => {
@@ -3960,6 +3983,54 @@ mod tests {
         }
     }
 
+    /// The launcher's real resolution exit records a full check only for an ordinary start.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_ordinary_start_records_its_generation_check_but_restart_does_not() {
+        use host_runtime::generation::{
+            DEFERRED_MODEL, DEFERRED_ORT, EMBEDDING_BUNDLE, SourceSpec,
+        };
+
+        let root = tempfile::tempdir().unwrap();
+        let tx = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+        let store = GenerationStore::open(Some(root.path())).unwrap();
+        let source = root.path().join("fixture");
+        std::fs::write(&source, b"resolved as a descriptor, never executed").unwrap();
+        let launcher = "payload/bin/eidnara-host";
+        let files =
+            [launcher, DEFERRED_MODEL, DEFERRED_ORT, EMBEDDING_BUNDLE].map(|path| SourceSpec {
+                rel_path: path.into(),
+                source: source.clone(),
+                executable: path == launcher,
+                expected_size: None,
+                expected_sha256: None,
+            });
+        let digest = store
+            .stage_and_promote(
+                &files,
+                &StageMeta {
+                    target: "linux-x64-gnu".into(),
+                    release_contract_sha256: "a".repeat(64),
+                    inputs_lock_sha256: "b".repeat(64),
+                    source_payload_manifest_sha256: "c".repeat(64),
+                },
+                &BTreeSet::new(),
+            )
+            .unwrap();
+        let restart =
+            resolved_launcher(&store, store.validate(&digest).unwrap(), &tx, false).unwrap();
+        assert!(!restart.reused_check);
+        assert!(store.validate_checked_start(&digest).is_none());
+        let first = resolved_launcher(&store, store.validate(&digest).unwrap(), &tx, true).unwrap();
+        assert!(
+            !first.reused_check,
+            "a miss preserves the child's full validation too"
+        );
+        let stamped = store.validate_checked_start(&digest).unwrap();
+        let second = resolved_launcher(&store, stamped, &tx, true).unwrap();
+        assert!(second.reused_check);
+    }
+
     /// A start that uses the installed payload settles the selector ahead of the prune that acts on it, and the generation
     /// ahead of its use, with or without a prune. Where one of these syncs fails the start ends with the reason, and
     /// nothing behind it is done. A generation of another digest is not used, and neither is a damaged one.
@@ -4023,6 +4094,7 @@ mod tests {
                         step(format!("{event:?}")).map_err(|_| GenerationError::InsufficientStorage)
                     },
                     &mut |event| step(format!("{event:?}")),
+                    false,
                 );
                 (
                     found.map(|generation| generation.map(|generation| generation.digest)),
