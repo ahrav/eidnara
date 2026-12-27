@@ -513,15 +513,22 @@ describe("runMemoryMarkCommand", () => {
         // Pi keeps the outcome of a command in the session, which is no place for the memory's text.
         expect(JSON.stringify(declined.outcome)).not.toContain("block: verified");
 
-        const unread = async () => {
-            throw new Error("nothing is asked, so nothing is read");
+        // A read that throws would pass for none, since a failed read fails no mark, so the reads are counted.
+        let reads = 0;
+        const counted = async () => {
+            reads += 1;
+            return row;
         };
-        expect((await mark(args("mark_stale", "mem_verified", true), unread)).outcome.kind).toBe(
+        expect((await mark(asked, counted)).reply).toBe(reply);
+        expect(reads).toBe(1);
+        expect((await mark(args("mark_stale", "mem_verified", true), counted)).outcome.kind).toBe(
             "applied",
         );
-        expect((await mark(args("mark_stale", "mem_labeled"), unread)).outcome.kind).toBe(
+        expect((await mark(args("mark_stale", "mem_labeled"), counted)).outcome.kind).toBe(
             "applied",
         );
+        // Nothing is asked, so nothing is read.
+        expect(reads).toBe(1);
 
         // The session went while the memory was read.
         let gone = false;
