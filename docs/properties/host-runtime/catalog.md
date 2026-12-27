@@ -9983,7 +9983,8 @@ Type: safety
 Reachability: test-only - the daemon's host binary opens the store outside tests: the launcher's
 `prepare` (`crates/daemon/src/bin/eidnara_host/serve.rs:262`), `clear_selection_at` (`:876`), and
 `harness_backend` (`:969`). In this crate `HarnessClosureStore::open` is called from
-`crates/host-runtime/tests/harness_closure.rs` and `tests/model_execution_subprocess.rs:1072`, which
+`crates/host-runtime/tests/harness_closure.rs` and
+`crates/host-runtime/tests/model_execution_subprocess.rs#fixture_closure_uncached`, which
 opens a store to materialise a fixture closure. The label is retained under this catalog's definition
 of `default-production` (Provenance and scope) until the composed-component and daemon-path
 records are reclassified together.
@@ -10356,19 +10357,19 @@ Existing check: The checks named above, and for the record `the_sweep_retires_a_
 Impact: Orphaned model processes holding credentials.
 Open questions:
 
-- `supervisor_shutdown_reaps_group` discards the unresolved count `shutdown()` returns (`tests/model_execution_subprocess.rs:3864`), so it cannot refute a late kill; the cancel and delete variants can. Strengthen it or record the shutdown path as `partial`. (needs human input)
+- `supervisor_shutdown_reaps_group` discards the unresolved count `shutdown()` returns (`crates/host-runtime/tests/model_execution_subprocess.rs#supervisor_shutdown_reaps_group`), so it cannot refute a late kill; the cancel and delete variants can. Strengthen it or record the shutdown path as `partial`. (needs human input)
 
 ### model_execution-child-environment-carries-only-the-provider-row
 
 Type: safety
 Reachability: test-only - the daemon's host binary calls `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs#capture_from`) on the credentials of its startup envelope, and `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs#new_with_credentials`) when that envelope carries credentials or an AWS source; it builds its backends with `OpenCodeBackend::new` and `PiBackend::new` (`crates/daemon/src/bin/eidnara_host/serve.rs:1889`, `:1679`, `:1591`, `:1610`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together.
 Status: active
-Exercised: partial - launch-identity stripping, per-entry overhead, ambient-credential exclusion, and the size caps are covered; the OpenCode and Pi argv contracts are covered by fixture executables.
+Exercised: partial - launch-identity stripping, per-entry overhead, ambient-credential exclusion, and the size caps are covered; the OpenCode and Pi argv contracts are covered by fixture executables, and so is OpenCode's second name for Google's key: its value in a `google` run, its absence in an `anthropic` run of OpenCode and in Pi's runs of `google` and `anthropic`.
 Guarantee: A snapshot admitted through `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs#capture_from`) has the launch identity stripped and is charged per entry and in aggregate, and the harness child spawned from it receives only the selected provider credential row plus adapter-owned variables.
-Check: `always` - for a snapshot built by `capture_from`, the spawned environment contains no `EIDNARA_MODULE_ID` or `EIDNARA_LAUNCH_NONCE`, exactly the selected provider variable with its value under the 16 KiB per-value credential cap, and each adapter-owned variable within its own adapter bound (`OPENCODE_CONFIG_CONTENT` up to `MAX_OPENCODE_CONFIG_BYTES`, 96 KiB at `crates/host-runtime/src/model_execution/config.rs:18`, added at `opencode.rs:313-316`), so the credential cap is not applied to adapter-owned entries; and the aggregate and per-entry charges are applied; the property is scoped to `capture_from` because the private `from_vars` (`crates/host-runtime/src/model_execution/subprocess.rs#from_vars`), which `capture_from` calls, skips that accounting.
+Check: `always` - for a snapshot built by `capture_from`, the spawned environment contains no `EIDNARA_MODULE_ID` or `EIDNARA_LAUNCH_NONCE`, exactly the selected provider variable with its value under the 16 KiB per-value credential cap, and each adapter-owned variable within its own adapter bound (`OPENCODE_CONFIG_CONTENT` up to `MAX_OPENCODE_CONFIG_BYTES`, 96 KiB at `crates/host-runtime/src/model_execution/config.rs:18`, added at `opencode.rs:313-316`), so the credential cap is not applied to adapter-owned entries; the one adapter-owned variable that holds a credential is OpenCode's `GOOGLE_GENERATIVE_AI_API_KEY`, present in a `google` run alone and equal to its row's `GEMINI_API_KEY`; and the aggregate and per-entry charges are applied; the property is scoped to `capture_from` because the private `from_vars` (`crates/host-runtime/src/model_execution/subprocess.rs#from_vars`), which `capture_from` calls, skips that accounting.
 Fault/timing angle: A leaked launch identity lets the child impersonate the module; a leaked ambient credential reaches a harness the user did not choose.
 Required faults and enabling state: An environment with several provider credentials and the launch identity set.
-Confidence: medium - [evidence](evidence/model_execution-child-environment-carries-only-the-provider-row.md). `env_snapshot_strips_launch_identity`, `env_snapshot_admission_charges_per_entry_overhead`, `provider_rows_exclude_ambient_credentials_and_enforce_caps` (`crates/host-runtime/tests/model_execution_subprocess.rs`), `credential_snapshot_must_match_before_backend_spawn` (`crates/host-runtime/tests/model_execution_protocol.rs`).
+Confidence: medium - [evidence](evidence/model_execution-child-environment-carries-only-the-provider-row.md). `env_snapshot_strips_launch_identity`, `env_snapshot_admission_charges_per_entry_overhead`, `provider_rows_exclude_ambient_credentials_and_enforce_caps`, `opencode_argv_env_stdin_contract`, `opencode_google_child_gets_the_key_by_its_clients_name`, `pi_provider_alias_mapping` (`crates/host-runtime/tests/model_execution_subprocess.rs`), `credential_snapshot_must_match_before_backend_spawn` (`crates/host-runtime/tests/model_execution_protocol.rs`).
 Existing check: The checks named above; unaudited.
 Impact: Credential exfiltration through a harness child.
 Open questions: None. `EnvSnapshot::from_vars` (`crates/host-runtime/src/model_execution/subprocess.rs#from_vars`) is private, and its one caller, `capture_from`, applies the accounting.

@@ -341,6 +341,11 @@ async fn run_opencode(
         OsString::from("1"),
     ));
     child_env.push((OsString::from("HOME"), dir.path().as_os_str().to_owned()));
+    // OpenCode's Google client reads its key under another name than the credential row gives it.
+    let google_key = child_env.iter().find(|(name, _)| name == "GEMINI_API_KEY");
+    if let Some((_, key)) = google_key.cloned() {
+        child_env.push((OsString::from("GOOGLE_GENERATIVE_AI_API_KEY"), key));
+    }
 
     let spec = SubprocessSpec {
         executable: executable_node.path().to_path_buf(),

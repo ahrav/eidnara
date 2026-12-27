@@ -144,6 +144,10 @@ fn main() {
             opencode_argv_env_stdin_contract,
         ),
         (
+            "opencode_google_child_gets_the_key_by_its_clients_name",
+            opencode_google_child_gets_the_key_by_its_clients_name,
+        ),
+        (
             "opencode_hostile_project_untouched",
             opencode_hostile_project_untouched,
         ),
@@ -1580,6 +1584,7 @@ fn opencode_argv_env_stdin_contract() {
         Some(CREDENTIAL_SENTINEL),
         "provider credentials from the startup snapshot must reach the child"
     );
+    assert!(!env.contains_key("GOOGLE_GENERATIVE_AI_API_KEY"));
     assert!(!env.contains_key("EIDNARA_MODULE_ID"));
     assert!(!env.contains_key("EIDNARA_LAUNCH_NONCE"));
 
@@ -1608,6 +1613,44 @@ fn opencode_argv_env_stdin_contract() {
     assert_eq!(
         setup.stats().get("core_limit_hard"),
         Some(&serde_json::Value::from(inherited))
+    );
+}
+
+fn opencode_google_child_gets_the_key_by_its_clients_name() {
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &opencode_success_lines("from google"),
+    );
+    let transcript = transcript.to_string_lossy();
+    let extra = [(TRANSCRIPT_FILE_ENV, &*transcript)];
+    let run = request(
+        setup.project.path(),
+        Harness::OpenCode,
+        "google/gemini-test",
+        None,
+    );
+    let (terminal, _) = execute(&opencode_backend(&setup, &extra), run);
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    let env = setup.env();
+    // The fixture child writes the sentinel over the row's own name before it records.
+    assert_eq!(
+        env.get("GEMINI_API_KEY").map(String::as_str),
+        Some(CREDENTIAL_SENTINEL)
+    );
+    let snapshot = setup.snapshot(&extra);
+    let (_, key) = snapshot
+        .vars()
+        .iter()
+        .find(|(name, _)| name == "GEMINI_API_KEY")
+        .expect("the snapshot's key");
+    assert_eq!(
+        env.get("GOOGLE_GENERATIVE_AI_API_KEY").map(String::as_str),
+        Some(key.to_str().expect("the key is text"))
     );
 }
 
@@ -1986,6 +2029,8 @@ fn pi_provider_alias_mapping() {
         assert!(!args.iter().any(|arg| arg == "--thinking"));
         // Without a system prompt no private prompt file is passed.
         assert!(!args.iter().any(|arg| arg == "--system-prompt"));
+        let env = setup.env();
+        assert!(!env.contains_key("GOOGLE_GENERATIVE_AI_API_KEY"), "{model}");
     }
 }
 
