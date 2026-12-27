@@ -650,22 +650,23 @@ export function createRustModeTransform(
      * memory alone, so a refusal whose note is gone can make room once more.
      */
     const madeRoomFor = new BoundedSessionMap<string[]>(RETAINED_OUTPUT_SESSION_CAPACITY);
-    /** The digests of the stored parts that a session's first prompt shared an id with last, by the last read of each. */
+    /** The digests of the stored parts of a session's first prompt, by the last read of each. */
     const storedDigests = new BoundedSessionMap<{ messageId: string; of: Map<string, string> }>(
         RETAINED_OUTPUT_SESSION_CAPACITY,
     );
     /** Behind a summary nothing but this look brings another plugin's text, so a read that fails takes the last answer. */
     const addedTo = (sessionId: string, target: unknown[]): AddedParts | undefined => {
         const known = storedDigests.get(sessionId);
-        const of = new Map<string, string>();
-        return findAddedParts(target, (messageId, partId) => {
-            const data = storedPart(sessionId, messageId, partId);
-            const last = known?.messageId === messageId ? known.of.get(partId) : undefined;
-            const digest = data !== null && typeof data === "object" ? partDigest(data) : last;
-            if (digest === undefined) return undefined;
-            // The new map has the parts of this pass alone, so those that have left the prompt go.
-            storedDigests.set(sessionId, { messageId, of: of.set(partId, digest) });
-            return digest;
+        return findAddedParts(target, (messageId, shared, present) => {
+            const last = known?.messageId === messageId ? [...known.of] : [];
+            // Those of the parts that have left the prompt go.
+            const of = new Map(last.filter(([partId]) => present.has(partId)));
+            for (const partId of shared) {
+                const data = storedPart(sessionId, messageId, partId);
+                if (data !== null && typeof data === "object") of.set(partId, partDigest(data));
+            }
+            storedDigests.set(sessionId, { messageId, of });
+            return of;
         });
     };
     /** The pass of each session that is under way. */
