@@ -2543,8 +2543,43 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
     assert_eq!(calls, "call\n".repeat(asked), "one call for each step");
 }
 
+/// What a running daemon writes under its data root at times of its own: its store, the store's scratch directory and
+/// its log. Its claim runner publishes a seeded memory there some seconds behind the write.
+const THE_DAEMONS_OWN: [&str; 3] = [
+    "eidnara/context",
+    "eidnara/sqlite-tmp",
+    ".eidnara-coordination/eidnara.log",
+];
+
+/// Each entry under `root` with its length, 0 for a directory, in the order of the paths, and nothing of
+/// [`THE_DAEMONS_OWN`].
+fn entries_under(root: &Path) -> Vec<(PathBuf, u64)> {
+    let mut found = Vec::new();
+    let mut directories = vec![root.to_path_buf()];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a directory under the root") {
+            let path = entry.expect("an entry").path();
+            if THE_DAEMONS_OWN.iter().any(|own| path == root.join(own)) {
+                continue;
+            }
+            let entry = std::fs::symlink_metadata(&path).expect("the entry");
+            let length = if entry.is_dir() { 0 } else { entry.len() };
+            if entry.is_dir() {
+                directories.push(path.clone());
+            }
+            found.push((path, length));
+        }
+    }
+    found.sort();
+    found
+}
+
 /// I1: a launch of the tool mode, a Find and a Read leave the daemon's active selection file and its connection record
-/// byte for byte as they stood.
+/// byte for byte as they stood. I3: the data root holds the entries it held, each of its length, while the server is up
+/// and behind its end. The listing leaves out the daemon's store and log, where the daemon writes at times of its own,
+/// so a file that the server's process made there would not show; `portable_gateway/scripted.rs` holds that a call
+/// asks the daemon for no write. A server that kept a record of itself beside the connection record, for its life or
+/// longer, would add an entry; the control is a file made there and then added to, which the listing shows both times.
 #[test]
 fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand() {
     let build = Build::new();
@@ -2583,6 +2618,11 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
         })
     };
     let before = read();
+    let held = entries_under(&build.data_root());
+    for own in THE_DAEMONS_OWN {
+        let stands = build.data_root().join(own).exists();
+        assert!(stands, "{own} is no entry of the daemon's");
+    }
     let bind = serde_json::json!({"request_id": "launch", "versions": [1], "workspace": "ws-kept", "principal": "p",
         "host_session": "s", "sources": ["memory"], "operations": ["find", "read"]});
     let mut server = GatewayProcess::start(&build.data_root(), &["--tools", &bind.to_string()]);
@@ -2602,9 +2642,18 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
     );
     assert_eq!(found["results"][0]["key"], stored.key, "{found}");
     assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(entries_under(&build.data_root()), held, "the server is up");
     let (status, left, log) = server.finish();
     assert_eq!((status, left), (0, Vec::new()), "{log}");
     assert!(read() == before, "a file of the daemon changed");
+    assert_eq!(entries_under(&build.data_root()), held);
+    let control = build.data_root().join("eidnara/run/control");
+    std::fs::write(&control, b"").expect("a file beside the connection record");
+    let made = entries_under(&build.data_root());
+    assert_ne!(made, held);
+    std::fs::write(&control, b"x").expect("the file takes a byte");
+    assert_ne!(entries_under(&build.data_root()), made);
+    std::fs::remove_file(&control).expect("the file is taken out");
     provider.stop().expect("the daemon stops");
 }
 
