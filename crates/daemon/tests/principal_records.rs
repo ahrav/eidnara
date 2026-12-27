@@ -204,7 +204,7 @@ fn of_project(daemon: &KernelDaemon, answer: &Value) -> String {
 }
 
 /// RM1. Alice's notes are more than a page holds and match every query better than the shared rows. Bob, `Alice` in
-/// another spelling and a route that names no principal are answered by each reader byte for byte as on a store that
+/// two other spellings and a route that names no principal are answered by each reader byte for byte as on a store that
 /// holds the notes in another project, ahead of alice's asking and behind it. Alice is served them in both sessions.
 #[tokio::test]
 async fn each_reader_answers_others_as_on_a_store_without_the_records() {
@@ -223,6 +223,7 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
         (30, "bob-1", Some("bob")),
         (31, "none-1", None),
         (32, "capital-1", Some("Alice")),
+        (33, "spaced-1", Some("alice ")),
     ] {
         others.push((
             Reader::open(&with, channel, with.project(), session, principal).await,
