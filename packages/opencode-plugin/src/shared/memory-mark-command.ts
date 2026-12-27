@@ -549,7 +549,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
     const named = markableId(args.objectId);
     const earlier =
         "open" in outcome && outcome.open === "sent"
-            ? "This line wrote nothing, but an earlier send of the mark had no answer and may have been applied."
+            ? "This line wrote nothing, but an earlier send of the mark had no answer and may have been applied. Only this session can settle it. In another session, also one that a shell command starts, the line is a new mark."
             : undefined;
     switch (outcome.kind) {
         case "needs_confirmation":
@@ -612,7 +612,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 return [
                     `${title}: Outcome Unknown`,
                     "",
-                    "The mark was sent, and no answer came back that says what it did. It may have been applied. To settle it, run the same command again:",
+                    "The mark was sent, and no answer came back that says what it did. It may have been applied. In another session, also one that a shell command starts, the line is a new mark, so look there first whether the list still has the memory. To settle it, run the same command again in this session:",
                     args.confirmed
                         ? `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`
                         : commandLine(args),

@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
+import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { openCodeCaptureMessages } from "../../shared/memory-capture";
@@ -1203,24 +1204,48 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
-        it("gives no form of `opencode run` for a mark whose earlier send is open, which only its session can settle", async () => {
-            const { answer, kernel } = marked();
-            const reply = kernel.reply.bind(kernel);
-            let lost = 0;
-            kernel.reply = (call) => {
-                const answered = reply(call);
-                const { preview } = call.body as { preview?: boolean };
-                if (call.method !== "kernel.commit" || preview || lost > 1) return answered;
-                // The commit lands, and neither its answer nor that of the client's own repeat comes back.
-                lost += 1;
-                return { state: { kind: "unavailable", reason: "outcome_unknown" } };
-            };
-            const unknown = await answer(`mark_stale ${RULE} --yes`);
-            expect(unknown).toStartWith("Eidnara Memory: Outcome Unknown\n\n");
-            expect(unknown).toContain(`\n/eidnara-memory-mark mark_stale ${RULE} --yes\n`);
-            expect(unknown).not.toContain("opencode run");
-            expect(kernel.receipts.size).toBe(1);
-        });
+        for (const lands of [true, false]) {
+            it(`leaves a mark whose send was lost to its own session, without the form of \`opencode run\`: the send lands, ${lands}`, async () => {
+                const { run, kernel } = marked();
+                const answer = (args: string) => answerOf(run(COMMAND, `ses-lost-${lands}`, args));
+                const reply = kernel.reply.bind(kernel);
+                const sent: string[] = [];
+                kernel.reply = (call) => {
+                    const { preview, intent } = call.body as {
+                        preview?: boolean;
+                        intent: { operation_key: string };
+                    };
+                    if (call.method !== "kernel.commit" || preview) return reply(call);
+                    sent.push(intent.operation_key);
+                    if (lands) reply(call);
+                    throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
+                };
+                const slash = `\n/eidnara-memory-mark mark_stale ${RULE} --yes\n`;
+                const unknown = await answer(`mark_stale ${RULE} --yes`);
+                expect(unknown).toStartWith("Eidnara Memory: Outcome Unknown\n\n");
+                expect(unknown).toContain(
+                    "In another session, also one that a shell command starts",
+                );
+                expect(unknown).toContain(`run the same command again in this session:${slash}`);
+                expect(unknown).not.toContain("opencode run");
+                expect(sent).toEqual([expect.any(String), sent[0]]);
+                expect(kernel.receipts.size).toBe(lands ? 1 : 0);
+
+                kernel.reply = reply;
+                if (!lands) {
+                    const asked = await answer(`mark_stale ${RULE}`);
+                    expect(asked).toStartWith("Eidnara Memory: Confirmation Needed\n\n");
+                    expect(asked).toContain("Only this session can settle it.");
+                    expect(asked).toContain(slash);
+                    expect(asked).not.toContain("opencode run");
+                    expect(kernel.receipts.size).toBe(0);
+                }
+                expect(await answer(`mark_stale ${RULE} --yes`)).toStartWith(
+                    `Eidnara Memory: ${lands ? "Recorded Before" : "Applied"}\n\n`,
+                );
+                expect(kernel.receipts.size).toBe(1);
+            });
+        }
 
         it("answers help under its own title, and shows the form of `opencode run` with it", async () => {
             for (const [args, title] of [
