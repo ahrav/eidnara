@@ -15,9 +15,9 @@ use portable_conformance::{
     ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, DEADLINE_MS, FindAnswer, FindBody, FindRequest, Malformed,
-    MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    decode_request,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, FindAnswer, FindBody,
+    FindRequest, Malformed, MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Request, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
@@ -32,6 +32,9 @@ use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
 /// workspace's whole memory, so the cases' principals read what these write.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
+
+/// The host revision the run of the case files passes in, which its report names.
+const HOST_REVISION: &str = "gateway-library-conformance-test";
 
 /// What the provider remembers of a workspace a case states.
 struct Workspace {
@@ -663,7 +666,9 @@ fn every_case_file_runs_through_the_library() {
             .or_else(|| marked.contains(name).then(|| cautioned.clone()))
     };
     let mut library = Library::new();
-    let report = run(&mut library, &cases, "gateway-library");
+    let report = run(&mut library, &cases, HOST_REVISION);
+    assert_eq!(report.contract_version, CONTRACT_VERSION);
+    assert_eq!(report.host_revision, HOST_REVISION);
     let loaded: Vec<&str> = cases.iter().map(|case| case.name.as_str()).collect();
     let ran: Vec<&str> = (report.cases.iter())
         .map(|case| case.name.as_str())
