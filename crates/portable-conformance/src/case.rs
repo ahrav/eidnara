@@ -2395,7 +2395,8 @@ impl FindExpect {
 
 /// Whether a source of the Find can give a result behind the loss of the store: one other than `memory` that the
 /// binding allows and the case states neither `denied` nor `unavailable`, or such a source, `memory` among them,
-/// that an entry of its candidates names. An alias that a `reach` mapped passes here, and `bounds` refuses it.
+/// that an entry of its candidates names. An alias that a `reach` mapped passes here, and `bounds` refuses it where no candidate
+/// names it.
 fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
     let shut = |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
     let open = |source: &String| {
