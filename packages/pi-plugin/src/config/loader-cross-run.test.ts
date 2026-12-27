@@ -84,8 +84,9 @@ const DIFFERS: ReadonlyArray<{ why: string; opencode?: string[]; pi?: string[] }
         ],
     },
     {
-        why: "A context_researcher whose `disable` has a wrong form runs in neither: Pi drops its block, OpenCode keeps the block with `disable: true`.",
+        why: "A context_researcher with a leaf in a wrong form. Pi drops its block, so the agent does not run there. OpenCode drops the leaf and runs the agent; where the leaf is `disable` it keeps the block with `disable: true`, so the agent runs in neither.",
         opencode: [
+            "loadPluginConfig — secret redaction > runs a context_researcher whose disable is right and whose other leaf has a wrong form",
             "loadPluginConfig — secret redaction > keeps the block of a context_researcher whose disable has a wrong form, turned off, and says so",
         ],
         pi: [
@@ -154,6 +155,7 @@ for (const [loader, cwd, preload] of [
     ["pi", PI, "pi-through-opencode.ts"],
 ] as const) {
     it(`each case of the ${loader} loader's tests passes against the other loader, or is named with its reason`, () => {
+        expect(DIFFERS.filter(({ why }) => why.trim() === "")).toEqual([]);
         const named = DIFFERS.flatMap((group) => group[loader] ?? []);
         expect(failing(cwd, preload).sort()).toEqual(named.sort());
     }, 60_000);

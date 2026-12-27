@@ -1567,9 +1567,9 @@ describe("what a file turns off stays off in both loaders", () => {
                     project:
                         '{"memory": {"auto_search": {"enabled": false}, "retrieval_count_promotion_threshold": 0}}',
                 },
-                ...["{}", '{"x": false}'].map((wrong) => ({
+                ...["{}", '{"x": false}', "true"].map((other) => ({
                     user: '{"memory": {"auto_search": {"enabled": false}}}',
-                    projectBeside: `{"memory": {"auto_search": {"enabled": ${wrong}}}}`,
+                    projectBeside: `{"memory": {"auto_search": {"enabled": ${other}}}}`,
                 })),
             ]) {
                 const { memory } = loadBeside(load, files);

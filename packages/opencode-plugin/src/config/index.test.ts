@@ -1,5 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
+import * as nodeFs from "node:fs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -341,6 +342,22 @@ describe("loadPluginConfig — secret redaction", () => {
                 disable,
                 runs: false,
             });
+        }
+    });
+
+    it("runs a context_researcher whose disable is right and whose other leaf has a wrong form", () => {
+        for (const disable of [undefined, false]) {
+            const result = loadWithUserConfig(
+                JSON.stringify({
+                    context_researcher: { model: "a/b", timeout_ms: "soon", disable },
+                }),
+            );
+
+            expect({ disable, runs: isContextResearcherRunnable(result) }).toEqual({
+                disable,
+                runs: true,
+            });
+            expect(result.context_researcher?.model).toBe("a/b");
         }
     });
 
@@ -1082,6 +1099,20 @@ describe("tier readers name the refused file and key path", () => {
             } finally {
                 user.mockRestore();
             }
+
+            // The look is at the root's owner: the session's own directory is its user's here, and the root another's.
+            const stat = fs.statSync;
+            const owned = spyOn(nodeFs, "statSync").mockImplementation(((path, options) => {
+                const stats = stat(path, options as undefined);
+                if (path === root) stats.uid = owner + 1;
+                return stats;
+            }) as typeof fs.statSync);
+            try {
+                expect(stat(sub).uid).toBe(process.getuid?.() ?? Number.NaN);
+                expect(sessionConfigRoot(sub)).toBe(sub);
+            } finally {
+                owned.mockRestore();
+            }
         });
     });
 
@@ -1136,6 +1167,15 @@ describe("tier readers name the refused file and key path", () => {
             expect(loadSessionAdmission(join(root, "sub"))).toEqual({
                 status: "unresolved",
                 reason,
+            });
+            // A root's file that does not load stays the refusal, also beside a session's own file that loads.
+            place(".", "{");
+            place("sub", '{ "memory": { "enabled": false } }');
+            const ofTheRootsFile = `${join(root, ".eidnara", "eidnara.jsonc")}: failed to load config: Invalid JSONC`;
+            expect(loadSessionConfigDetailed(join(root, "sub")).admission).toEqual({
+                status: "unresolved",
+                // Pi's loader, which the cross-run puts in this one's place, ends the sentence in other words.
+                reason: expect.stringContaining(ofTheRootsFile),
             });
             place(".", '{ "no_such_key": 1 }');
             const atRoot = loadSessionAdmission(join(root, "bare"));

@@ -456,6 +456,8 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         // The loaders refuse such a file and give no chain for it.
         ["off in the old spelling", { enabled: false }],
         ["off in a wrong form", { disable: "true" }],
+        // A truth test of the value would read this one as on. The loaders read it as the string above.
+        ["off in a wrong form that is no yes", { disable: 0 }],
     ])("a run by Enter leaves the file of a chain and a researcher that is %s", async (_state, own) => {
         const saved = {
             $schema: "https://example.test/eidnara.schema.json",
@@ -480,7 +482,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const prompts = new EnterPrompts();
         expect(await runSetup(false, { io: prompts })).toBe(0);
         const written = readFileSync(eidnaraConfig, "utf-8");
-        if ("enabled" in own || own.disable === "true") {
+        if ("enabled" in own || ("disable" in own && typeof own.disable !== "boolean")) {
             // Setup takes the old key out and writes the value in its right form, and the no stays.
             const { enabled: _old, ...rest } = { enabled: false, ...saved.context_researcher };
             const context_researcher = { ...rest, disable: true };
