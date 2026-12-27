@@ -7,6 +7,7 @@ import {
     movedCause,
     movedRemedy,
     NO_KEY,
+    NOT_TOLD,
     OTHER_LIBRARY,
     TYPE_COMPACT,
     UNKNOWN_ADDRESS,
@@ -264,6 +265,18 @@ const shownName = (model: string) => model.replace(/[\p{Cc}\p{Cf}`]/gu, " ").tri
  * neither a copy of the harness nor another start helps, whatever cause the last try had.
  */
 function movedWords(provider: string, address: string, isNamedDaemon: boolean): Words {
+    if (address === NOT_TOLD) {
+        const restart = isNamedDaemon
+            ? "start the daemon that your host.connection_file names again where it was started"
+            : "close every harness, run `eidnara daemon stop`, and start again";
+        return {
+            short: (model) => `the daemon has not said yet where it calls ${model}`,
+            fact: (model) =>
+                `Eidnara's daemon has not said yet at which address it calls ${provider}, so it does not call ${model} for this session.`,
+            step: () => `Eidnara asks it again with each request. If this stays, ${restart}`,
+            otherModel: false,
+        };
+    }
     const why = movedCause(provider, address);
     return {
         short: (model) =>

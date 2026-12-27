@@ -16,6 +16,7 @@ import {
     movedCause,
     movedRemedy,
     NO_KEY,
+    NOT_TOLD,
     TYPE_COMPACT,
     UNKNOWN_ADDRESS,
     type UnservedAddresses,
@@ -284,7 +285,8 @@ export function createRouteNotices(
                 const runs = harnessUnavailable === undefined;
                 const lost = loss(config, provider, difference, runs);
                 const address = addresses[provider];
-                if (lost === undefined) {
+                // The next call asks the daemon again, and only its answer says whether the user has anything to do.
+                if (lost === undefined || address === NOT_TOLD) {
                     waiting.delete(provider);
                     continue;
                 }

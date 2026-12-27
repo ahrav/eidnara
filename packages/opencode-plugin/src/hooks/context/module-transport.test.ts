@@ -44,6 +44,7 @@ import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
+import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { type AddressSource, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
@@ -3399,6 +3400,32 @@ describe("a provider whose address the harness moved", () => {
             metrics = status("https://gw.corp");
             await young.open();
             expect(young.moved).toEqual(["amazon-bedrock", ""]);
+            // The first answer says that nobody knows yet, and not that the two differ.
+            expect(young.told).toEqual([
+                ["anthropic", { "amazon-bedrock": NOT_TOLD }],
+                ["anthropic", {}],
+            ]);
+
+            // The claim is the same where it calls another host in the end, and the user is told all the same.
+            metrics = {};
+            const elsewhere = at(() => metrics, pi);
+            await elsewhere.open();
+            metrics = status("https://other.corp");
+            await elsewhere.open();
+            expect(elsewhere.moved).toEqual(["amazon-bedrock", "amazon-bedrock"]);
+            expect(elsewhere.told.at(-1)).toEqual(["anthropic", bedrock]);
+
+            // A bind that is tried again while the daemon starts asks again as well.
+            metrics = {};
+            const starting = at(() => metrics, pi);
+            starting.meanwhile(() => {
+                if (starting.moved.length > 1) return;
+                metrics = status("https://gw.corp");
+                throw new HostCallError("terminal", "not yet", "module_reloading");
+            });
+            await starting.open();
+            expect(starting.moved).toEqual(["amazon-bedrock", ""]);
+            expect(starting.told).toEqual([["anthropic", {}]]);
 
             // The memory tools' transport serves every session of the process.
             const stop = watchAddresses(tmpdir(), pi);

@@ -2093,6 +2093,11 @@ repository, on the evaluation host.
   comes. A route is opened with what is known as it is opened, and one that the answer overtakes is closed ahead of its
   first use. Meanwhile the status says what the session goes without, and there is no notice. A process that names no
   harness counts as one that has not answered, so an entry that forgets it does not send text past a gateway.
+- The daemon has not told its address for Bedrock where it stands still for two seconds, or where it is so young that it
+  has not measured its model calls yet. A start check waits for that, so only a daemon that `host.connection_file` names
+  is met so young. The session claims Bedrock as moved then and gets no notice: a user whose addresses agree would read
+  that they do not. The status says that the daemon has not told, where a try to summarize has failed. The daemon is asked
+  again at the next call, and at each further try of a bind.
 - A plugin instance asks for its own transport, whatever directory a session has, since its harness makes the calls.
   The transports of the memory tools serve every instance of a process and name the root of the repository. They go by
   the instance whose own transport had the session last. Until one had it they go by every instance that works at the

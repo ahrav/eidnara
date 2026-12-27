@@ -68,7 +68,7 @@ import {
     unconfirmedDaemonOf,
 } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { log, logFact } from "../../shared/logger";
-import type { MovedAddresses } from "../../shared/moved-address";
+import { type MovedAddresses, NOT_TOLD } from "../../shared/moved-address";
 import { networkNotice } from "../../shared/network-report";
 import {
     type AddressSource,
@@ -182,14 +182,16 @@ const movedProviders = (addresses: MovedAddresses | undefined): readonly string[
 
 /**
  * The version of what a route claims by `env` and `addresses`. While these are not known it claims as if each provider
- * were moved, and an answer that names all of them has a version of its own, or nobody would be told of it.
+ * were moved, and an answer that names all of them has a version of its own, or nobody would be told of it. The same holds
+ * for Bedrock while the daemon has not told its address.
  */
 function claimVersion(
     env: Record<string, string | undefined>,
     addresses: MovedAddresses | undefined,
 ): string {
     const version = managedCredentialSourceVersion(env, movedProviders(addresses));
-    return addresses === undefined ? `unknown ${version}` : version;
+    if (addresses === undefined) return `unknown ${version}`;
+    return Object.values(addresses).includes(NOT_TOLD) ? `not told ${version}` : version;
 }
 
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
@@ -1583,7 +1585,8 @@ export class HostModuleTransport {
         // The client of a Pi reads its variables at each call, and an extension can set one behind Pi's start.
         const environments = () =>
             getHarness() === "pi" ? [startedWith(projectRoot, source) ?? {}, process.env] : [];
-        const endpoint = environments().some((env) => calledEndpoint(env) !== undefined)
+        const namesEndpoint = () => environments().some((env) => calledEndpoint(env) !== undefined);
+        let endpoint = namesEndpoint()
             ? await untilAborted(
                   bedrockEndpointOf(
                       client,
@@ -1715,6 +1718,13 @@ export class HostModuleTransport {
                         setTimeout(resolve, budget.stageBudgetMs(delayMs)),
                     );
                     delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
+                    // A daemon that is starting can tell its address once it has measured its model calls.
+                    if (endpoint === undefined && namesEndpoint())
+                        endpoint = await bedrockEndpointOf(
+                            client,
+                            budget.stageBudgetMs(BEDROCK_QUESTION_MS),
+                            checked.expectedDaemonId,
+                        );
                     if (budget.isExpired()) throw refused;
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
                     assertWanted();
