@@ -315,6 +315,34 @@ describe("what a route states of the addresses of its harness", () => {
         expect(stated("/a", source)).toEqual({ google: NOT_MOVED });
     });
 
+    it("is nothing of a provider that OpenCode describes in a form in which nobody would find an address", () => {
+        const api = { url: "", npm: "@ai-sdk/google" };
+        const google = { id: "google", options: {}, models: { a: { api } } };
+        const statedOf = (entry: unknown) => {
+            const source = openCodeAddressSource(async () => {}, {});
+            source.found([entry, untouched()[0]], 1);
+            return stated("/a", source);
+        };
+        expect(statedOf(google)).toEqual({ anthropic: NOT_MOVED, google: NOT_MOVED });
+        for (const over of [
+            { id: undefined, providerID: "google" },
+            { options: undefined, settings: { baseURL: GATEWAY } },
+            { options: [{ baseURL: GATEWAY }] },
+            { options: { baseURL: { url: GATEWAY } } },
+            { options: { endpoint: [GATEWAY] } },
+            { options: { region: { name: "us-east-1" } } },
+            { models: undefined },
+            { models: [] },
+            { models: { a: { api }, b: { endpoint: GATEWAY } } },
+            { models: { a: { api: { ...api, url: { href: GATEWAY } } } } },
+            { models: { a: { api: { url: "" } } } },
+        ])
+            expect([over, statedOf({ ...google, ...over })]).toEqual([
+                over,
+                { anthropic: NOT_MOVED },
+            ]);
+    });
+
     it("is each provider of which Pi's list has a model at an address", () => {
         const models = [
             { provider: "openai-codex", id: "a", baseUrl: "https://chatgpt.com/backend-api" },
@@ -334,6 +362,9 @@ describe("what a route states of the addresses of its harness", () => {
         extension = "";
         models.push({ provider: "openai", id: "e", baseUrl: GATEWAY });
         expect(stated("/a", source)).toEqual({ google: NOT_MOVED });
+        // Nobody knows where Pi calls this one.
+        models.push({ provider: "google", id: "f", baseUrl: "" });
+        expect(stated("/a", source)).toEqual({});
     });
 
     it("is what every instance knows, where nobody knows whose session it is", () => {

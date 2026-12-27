@@ -6,6 +6,7 @@ import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint"
 import { NOT_MOVED } from "./host-client/provider-address-form";
 import type { ModelExecutionProvider, ProviderAddresses } from "./host-client/types";
 import { type MovedAddresses, OTHER_LIBRARY, urlOf } from "./moved-address";
+import { isRecord } from "./record-type-guard";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -163,12 +164,32 @@ export function openCodeAddresses(
 }
 
 /**
- * The providers in OpenCode's answer to `config.providers()`, which can come ahead of a provider that is signed in to
- * later.
+ * Whether an entry of OpenCode's answer has the form in which {@link configured} finds an address. In another one an
+ * address can stand where nobody looks for it. OpenCode 1.19.6 gives each model a text for both members of `api`, an empty
+ * one where it names no address.
+ */
+function hasKnownForm(entry: unknown): boolean {
+    const options = member(entry, "options");
+    const models = member(entry, "models");
+    const isText = (value: unknown) => typeof value === "string";
+    const isTextOrUnset = (value: unknown) => value == null || isText(value);
+    return (
+        isRecord(options) &&
+        ["baseURL", "endpoint", "region"].every((name) => isTextOrUnset(options[name])) &&
+        isRecord(models) &&
+        Object.values(models)
+            .map((model) => member(model, "api"))
+            .every((api) => isText(member(api, "url")) && isText(member(api, "npm")))
+    );
+}
+
+/**
+ * The providers in OpenCode's answer to `config.providers()` that it describes in a known form. The answer can come ahead
+ * of a provider that is signed in to later.
  */
 const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutionProvider[] =>
     MODEL_EXECUTION_PROVIDERS.filter((provider) =>
-        providers.some((entry) => member(entry, "id") === provider),
+        hasKnownForm(providers.find((entry) => member(entry, "id") === provider)),
     );
 
 /** The provider that the daemon knows by `name` of Pi's. */
@@ -178,20 +199,20 @@ const ofPi = (name: unknown): ModelExecutionProvider | undefined =>
         : undefined;
 
 /**
- * The daemon's providers of which Pi's list has a model with an address, but for each one that `isExtensions` answers for:
- * an extension makes the calls of that one, and the address on the list says nothing of where they go.
+ * The daemon's providers of which Pi's list has models, each with an address, but for each one that `isExtensions` answers
+ * for: an extension makes the calls of that one, and the address on the list says nothing of where they go.
  */
 export function listedInPi(
     models: readonly unknown[],
     isExtensions: (name: string) => boolean,
 ): readonly ModelExecutionProvider[] {
-    const listed = new Set(
-        models
-            .filter((model) => setting(member(model, "baseUrl")))
-            .map((model) => ofPi(member(model, "provider"))),
+    const listed = new Set<unknown>();
+    const unknown = new Set<unknown>(Object.keys(PI_PROVIDERS).filter(isExtensions).map(ofPi));
+    for (const model of models)
+        (setting(member(model, "baseUrl")) ? listed : unknown).add(ofPi(member(model, "provider")));
+    return MODEL_EXECUTION_PROVIDERS.filter(
+        (provider) => listed.has(provider) && !unknown.has(provider),
     );
-    for (const name of Object.keys(PI_PROVIDERS).filter(isExtensions)) listed.delete(ofPi(name));
-    return MODEL_EXECUTION_PROVIDERS.filter((provider) => listed.has(provider));
 }
 
 /**
@@ -253,8 +274,8 @@ export interface AddressSource {
     /** `undefined` while the harness has not said. */
     readonly current: () => MovedAddresses | undefined;
     /**
-     * The providers that the harness's list has. One that is on no list is not known to be called at its own address, and
-     * a source without this member knows it of none.
+     * The providers that the harness's list has in a form that shows where it calls them. Of any other one it is not known
+     * that it is called at its own address, and a source without this member knows it of none.
      */
     readonly listed?: () => readonly ModelExecutionProvider[];
     /** Settles once `current` can say it. */
