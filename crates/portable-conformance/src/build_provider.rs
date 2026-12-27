@@ -32,8 +32,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, SourceReport, decode_answer, query_terms,
+    FindBody, FindRequest, MAX_LINE_BYTES, ReachAnswer, ReachRequest, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Request, SourceReport, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -774,6 +774,16 @@ impl Provider for BuildProvider {
             self.close(gateway)?;
             thread::sleep(RESEND_PAUSE);
         }
+    }
+
+    fn reach(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        // A gateway that ended for a lost daemon took its binding with it, so no answer stands for this line.
+        self.call::<ReachAnswer>(gateway, false, &request.line(), READY_WAIT)?
+            .ok_or_else(|| error("the gateway ended before it answered a `reach`"))
     }
 
     fn find(

@@ -228,6 +228,11 @@ impl Page {
             })
     }
 
+    /// Whether the page is whole, holds no row and stands at 0, ahead of a store's first commit.
+    fn is_of_no_state(&self) -> bool {
+        self.known_as_of == 0 && self.rows.is_empty() && !self.truncated && self.next.is_none()
+    }
+
     /// Whether the page continues a scan after the position `after` names: its `known_as_of` equals `after.as_of`,
     /// and its rows follow that position and each other in serving order ([`behind`]). A first page, with `after` as
     /// `None`, needs its rows in serving order alone.
@@ -545,6 +550,8 @@ struct Ask<'a> {
 enum Scan {
     /// The scan read no page it could use, or the budget ended behind one: the source has no row.
     Decided(Coverage),
+    /// The source's first page stood at 0 ([`Page::is_of_no_state`]): its memory is off, or the store has no commit.
+    AtZero,
     /// The best rows, at most the limit, in rank order; the snapshot they were read at, and the first cause met.
     Read {
         snapshot: u64,
@@ -557,8 +564,11 @@ enum Scan {
 #[derive(Clone, Copy)]
 enum Report {
     Decided(Coverage),
-    /// Rows of the source wait for their keys; the first cause met so far.
-    Open(Option<Gap>),
+    /// The source has rows in the ranking or the cut, read at the snapshot; the first cause met so far.
+    Open {
+        snapshot: u64,
+        gap: Option<Gap>,
+    },
 }
 
 /// The coverage of a source that was read, whose first cause is `gap`, or the deadline where it is `spent` ahead of any.
@@ -571,7 +581,10 @@ fn coverage(gap: Option<Gap>, spent: bool) -> Coverage {
 /// each source, in their order. The query's terms are those of [`scan_query`].
 ///
 /// The sources are scanned one behind another on the one budget, each to its own end ([`scan`]), the first at the tip and
-/// every other at the snapshot that one was read at, so the results are of one state of the store. Each source's rows
+/// every one behind the first that answers a snapshot at that one, so the results are of one state of the store. A source
+/// that answered ahead of it stood at 0, as one whose memory is off does and as every source of a store with no commit
+/// does. It is asked again at that snapshot, and where it then has that state, the store had no commit when the Find
+/// began: that is the state searched, and no source has a result. Each source's rows
 /// stand in rank order, and they are laid in the order of `sources` and cut once at the limit, by the count of terms, the
 /// recency, the source's position and then the object id. The keys and the labels of a source's rows are looked up on its
 /// own route ([`keys`]). No row from below the cut takes the place of one that is left out behind it.
@@ -622,11 +635,17 @@ pub(crate) async fn search<D: Daemon>(
         unix_ms: received.unix_ms,
     };
     let mut snapshot = None;
+    // The sources that answered at 0 ahead of the first that answered a snapshot.
+    let mut at_zero = Vec::new();
     let mut ranked: Vec<(usize, Memory)> = Vec::new();
     let mut reports = Vec::with_capacity(sources.len());
     for (position, source) in sources.iter().enumerate() {
         reports.push(match scan(daemon, source, &budget, &ask, snapshot).await {
             Ok(Scan::Decided(coverage)) => Report::Decided(coverage),
+            Ok(Scan::AtZero) => {
+                at_zero.extend(snapshot.is_none().then_some(position));
+                Report::Decided(coverage(None, budget.left().is_zero()))
+            }
             Ok(Scan::Read {
                 snapshot: read_at,
                 kept,
@@ -637,12 +656,35 @@ pub(crate) async fn search<D: Daemon>(
                     Report::Decided(coverage(gap, budget.left().is_zero()))
                 } else {
                     ranked.extend(kept.into_iter().map(|memory| (position, memory)));
-                    Report::Open(gap)
+                    Report::Open {
+                        snapshot: read_at,
+                        gap,
+                    }
                 }
             }
             Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
             Err(Lost::Daemon) => return every(Coverage::Unavailable),
         });
+    }
+    for position in at_zero {
+        // Once the budget is spent no result is answered, so nothing hangs on what the page at 0 meant.
+        if snapshot.is_none() || budget.left().is_zero() {
+            break;
+        }
+        match scan(daemon, &sources[position], &budget, &ask, snapshot).await {
+            Ok(Scan::AtZero) => {}
+            Ok(Scan::Read { .. }) => {
+                for report in &mut reports {
+                    if !matches!(report, Report::Decided(Coverage::Unavailable)) {
+                        *report = Report::Decided(COMPLETE);
+                    }
+                }
+                break;
+            }
+            Ok(Scan::Decided(coverage)) => reports[position] = Report::Decided(coverage),
+            Err(Lost::Source) => reports[position] = Report::Decided(Coverage::Unavailable),
+            Err(Lost::Daemon) => return every(Coverage::Unavailable),
+        }
     }
     // The sort is stable, so rows of an equal rank stay in the order of their sources and, in one source, of their ids.
     ranked.sort_by_key(|(_, memory)| (Reverse(memory.matched), Reverse(memory.recency)));
@@ -651,37 +693,40 @@ pub(crate) async fn search<D: Daemon>(
     for (rank, (position, memory)) in ranked.into_iter().enumerate() {
         cut[position].push((rank, memory));
     }
+    // A source with no row in the cut is decided here, ahead of every lookup, wherever it stands in the request.
+    for (report, kept) in reports.iter_mut().zip(&cut) {
+        if let Report::Open { gap, .. } = *report
+            && kept.is_empty()
+        {
+            *report = Report::Decided(coverage(gap, budget.left().is_zero()));
+        }
+    }
     let mut results = Vec::new();
     for ((source, report), mut kept) in sources.iter().zip(&mut reports).zip(cut) {
-        // A source has rows that wait only once a page was read, which set the snapshot.
-        let (Report::Open(gap), Some(snapshot)) = (*report, snapshot) else {
+        let Report::Open { snapshot, gap } = *report else {
             continue;
         };
-        if kept.is_empty() {
-            *report = Report::Decided(coverage(gap, budget.left().is_zero()));
-            continue;
-        }
         let in_cut = kept.len();
         kept.retain(|(_, memory)| named(&memory.object_id));
         let gap = gap.or_else(|| (kept.len() < in_cut).then(|| budget.gap()));
         *report = match keys(daemon, source, &budget, kept, snapshot).await {
             Ok((keyed, unkeyed)) => {
                 results.extend(keyed);
-                Report::Open(gap.or(unkeyed))
+                let gap = gap.or(unkeyed);
+                Report::Open { snapshot, gap }
             }
             Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
             Err(Lost::Daemon) => return every(Coverage::Unavailable),
         };
     }
-    let is_open = |report: &Report| matches!(report, Report::Open(_));
-    let spent = reports.iter().any(is_open) && budget.left().is_zero();
+    let spent = budget.left().is_zero();
     if spent {
         results.clear();
     }
     results.sort_by_key(|(rank, _)| *rank);
     let coverages = reports.into_iter().map(|report| match report {
         Report::Decided(coverage) => coverage,
-        Report::Open(gap) => coverage(gap, spent),
+        Report::Open { gap, .. } => coverage(gap, spent),
     });
     (
         results.into_iter().map(|(_, result)| result).collect(),
@@ -753,6 +798,11 @@ async fn scan<D: Daemon>(
         });
         let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
         let page = page(daemon, source, budget, rows).await?;
+        // The daemon answers a route whose memory is off with a page at 0, whatever snapshot the scan asks for, and so it
+        // answers for a store with no commit. No record stands at 0, so no other source is read there.
+        if !has_read && page.as_ref().is_some_and(Page::is_of_no_state) {
+            return Ok(Scan::AtZero);
+        }
         let fits = |page: &Page| page.follows(cursor.as_ref()) && page.counts_fit(limit, room);
         let used = page.filter(fits).and_then(|page| {
             let ids = pass.new_ids(&page.rows)?;

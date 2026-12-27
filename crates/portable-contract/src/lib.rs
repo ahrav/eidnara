@@ -63,12 +63,11 @@ pub use request::{
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach`. No provider of this repository serves it yet, so [`SERVED_VERSIONS`] does
-/// not hold it.
+/// The contract version that adds `reach`.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.
-pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION];
+pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION, CONTRACT_VERSION_2];
 
 /// A line holds fewer bytes than this before its line feed, and a last line with no line feed the same.
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;

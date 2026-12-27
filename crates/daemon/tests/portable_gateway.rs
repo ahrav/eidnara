@@ -502,7 +502,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
         serde_json::to_value(&answer).unwrap(),
         json!({
             "request_id": "b-1",
-            "version": 1,
+            "version": 2,
             "handle": handle,
             "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
             "scope": {"workspace": "ws-alpha", "principal": "p-1"},
@@ -511,18 +511,18 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     let binding = gateway
         .binding(&handle)
         .expect("the handle names the binding");
-    assert_eq!(binding.version(), 1);
+    assert_eq!(binding.version(), 2);
     assert!(binding.allows("memory", Operation::Find));
     assert!(binding.allows("memory", Operation::Read));
     assert!(!binding.allows("other", Operation::Find));
 
     let mut other = daemon.gateway();
     let refused = other
-        .bind(&bind_request("b-2", &[2, 7], "ws-alpha", "p-1"))
+        .bind(&bind_request("b-2", &[3, 7], "ws-alpha", "p-1"))
         .await;
     assert_eq!(
         serde_json::to_value(&refused).unwrap(),
-        json!({"request_id": "b-2", "refusal": "unsupported_version", "versions": [1]})
+        json!({"request_id": "b-2", "refusal": "unsupported_version", "versions": [1, 2]})
     );
     assert_eq!(other.binding(&handle).unwrap_err(), Denied);
     let rebound = other

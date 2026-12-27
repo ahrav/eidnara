@@ -4,7 +4,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use portable_contract::{BindRequest, Malformed, Refusal, Request, decode_request};
+use portable_contract::{BindRequest, Malformed, ReachSource, Refusal, Request, decode_request};
 use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
@@ -82,15 +82,15 @@ enum Statement<'a> {
     /// The workspace is the existing project at this directory.
     Mapped(&'a Path),
     /// The workspace has an identity of its own; a `directory` without the statement plays no part in it.
-    Unmapped(&'a str),
+    Unmapped,
 }
 
 impl<'a> Statement<'a> {
     /// The decoder refuses a statement without a directory, so every request it accepts without both is unmapped.
-    fn of(workspace: &'a str, directory: Option<&'a str>, existing_project: bool) -> Self {
+    fn of(directory: Option<&'a str>, existing_project: bool) -> Self {
         match directory {
             Some(directory) if existing_project => Self::Mapped(Path::new(directory)),
-            _ => Self::Unmapped(workspace),
+            _ => Self::Unmapped,
         }
     }
 }
@@ -106,12 +106,23 @@ impl<'a> Identity<'a> {
             workspace: &request.workspace,
             principal: &request.principal,
             host_session: &request.host_session,
-            statement: Statement::of(
-                &request.workspace,
-                request.directory.as_deref(),
-                request.existing_project,
-            ),
+            statement: Statement::of(request.directory.as_deref(), request.existing_project),
         })
+    }
+
+    /// The identity that `entry`, of a `reach` that [`decodes`], names under Bind's rules, for the `principal` and the
+    /// `host_session` of the Bind.
+    pub(crate) fn of_entry(
+        entry: &'a ReachSource,
+        principal: &'a str,
+        host_session: &'a str,
+    ) -> Self {
+        Self {
+            workspace: &entry.workspace,
+            principal,
+            host_session,
+            statement: Statement::of(entry.directory.as_deref(), entry.existing_project),
+        }
     }
 
     /// The internal session of the workspace, the principal and the host session.
@@ -129,7 +140,7 @@ impl<'a> Identity<'a> {
     /// Refuses an unmapped identity while anything stands at the configured probe.
     fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
         match self.statement {
-            Statement::Unmapped(_) if reserved_path_present(config.reserved_probe()) => {
+            Statement::Unmapped if reserved_path_present(config.reserved_probe()) => {
                 Err(Refusal::ReservedPathPresent)
             }
             _ => Ok(()),
@@ -141,7 +152,7 @@ impl<'a> Identity<'a> {
             Statement::Mapped(directory) => {
                 mapped_root(directory, config.home()).ok_or(Refusal::DirectoryUnresolved)
             }
-            Statement::Unmapped(workspace) => Ok(unmapped_root(workspace)),
+            Statement::Unmapped => Ok(unmapped_root(self.workspace)),
         }
     }
 }

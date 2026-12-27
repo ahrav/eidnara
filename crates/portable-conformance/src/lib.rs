@@ -23,7 +23,7 @@
 //! A case of version 2 of the contract sends `reach` ([`ReachCall`]) on a binding of that version, and names a memory of
 //! a workspace it mapped under the alias that reaches it. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version. No case of the release is one:
-//! [`ScriptedProvider::both_versions`] serves this crate's own, and a real build binds version 1 alone.
+//! [`ScriptedProvider::both_versions`] serves this crate's own, and so does a build whose gateway binds version 2.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
 //! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped

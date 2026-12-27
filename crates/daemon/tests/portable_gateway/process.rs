@@ -1412,7 +1412,7 @@ fn a_bind_refused_for_another_reason_logs_no_cause_of_an_earlier_one() {
         [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).unwrap());
     let refusals = [
         r#"{"request_id":"b-1","refusal":"daemon_unreachable"}"#,
-        r#"{"request_id":"b-2","refusal":"unsupported_version","versions":[1]}"#,
+        r#"{"request_id":"b-2","refusal":"unsupported_version","versions":[1,2]}"#,
         "",
     ];
     assert_eq!(answers, refusals.join("\n"));

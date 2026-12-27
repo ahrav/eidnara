@@ -140,9 +140,16 @@ impl ScriptedProvider {
     /// Bind is an alias the host chose.
     #[must_use]
     pub fn both_versions() -> Self {
+        Self::new().with_version_2()
+    }
+
+    /// The same provider, which serves version 2 of the contract beside version 1, as
+    /// [`both_versions`](Self::both_versions) states.
+    #[must_use]
+    pub fn with_version_2(self) -> Self {
         Self {
             versions: &[CONTRACT_VERSION, CONTRACT_VERSION_2],
-            ..Self::new()
+            ..self
         }
     }
 

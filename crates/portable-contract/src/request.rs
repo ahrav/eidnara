@@ -321,11 +321,12 @@ pub enum Rule {
     WrongType,
     /// A value of the right type is outside its bounds. Also outside them are a word that `versions`, `sources` or
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
-    /// does not ask or repeats another's source and key, and an entry of `reach` that names `memory` or repeats
-    /// another's source.
+    /// does not ask or repeats another's source and key, an entry of `reach` that names `memory` or repeats
+    /// another's source, and, which a provider finds behind the decoder, one that reaches a memory another name of the
+    /// binding reaches.
     OutOfRange,
-    /// The line carries what the build does not serve: `candidates` its capabilities do not list, or a `reach` to a
-    /// build of version 1 alone. The decoder does not know the build, so a provider finds this fault behind it.
+    /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
+    /// know the build, so a provider finds this fault behind it.
     NotServed,
 }
 
@@ -336,8 +337,8 @@ impl Fault {
     /// The fault of a Find with `candidates` for a build that takes none.
     pub const CANDIDATES_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("candidates"));
 
-    /// The fault of a `reach` for a build that serves version 1 alone.
-    pub const REACH_NOT_SERVED: Self = Self::of(Rule::NotServed, None);
+    /// The fault of a `reach` two of whose entries, or an entry and Bind, reach one memory.
+    pub const MEMORY_REACHED_TWICE: Self = Self::of(Rule::OutOfRange, Some("sources"));
 
     const fn of(what: Rule, member: Option<&'static str>) -> Self {
         Self { what, member }

@@ -288,19 +288,19 @@ pub trait Daemon: Sync {
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
 
     /// Opens a further route at `root` with `session` on the connection of `first`, a route that [`Daemon::open`] gave.
-    /// The further route takes no connection of its own and ends with that one. The default, for an implementation with
-    /// no connections to count, opens it as [`Daemon::open`] does.
+    /// The further route takes no connection of its own and ends with that one. The default opens none, so a `reach`
+    /// through an implementation that has no further routes is refused.
     fn open_beside(
         &self,
-        first: &Self::Route,
-        root: &Path,
-        session: &str,
+        _first: &Self::Route,
+        _root: &Path,
+        _session: &str,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send {
-        let _ = first;
-        self.open(root, session)
+        std::future::ready(Err(Unreachable::Down(Cause::RouteNotOpened)))
     }
 
-    /// Ends `route`, which [`Daemon::open_beside`] gave, and no other route of its connection. The default drops it.
+    /// Ends `route`, which [`Daemon::open_beside`] gave, and no other route of its connection, unless the close cannot be
+    /// sent: then the connection ends. The default drops it.
     fn close_beside(&self, route: Self::Route) -> impl Future<Output = ()> + Send {
         drop(route);
         std::future::ready(())
@@ -473,6 +473,36 @@ pub(crate) async fn open_with<R>(
     let route = open_at(&project_root, &identity.session(), open_route).await?;
     still_at(config, identity, &project_root)?;
     Ok((route, project_root))
+}
+
+/// Opens a route for each of `entries`, an identity and the root it resolved to, on the connection of `first` and in
+/// their order, each held to its root behind its open as [`open`] holds Bind's. The routes stand all together or not at
+/// all: the first entry that fails answers its refusal, once each route this call opened is closed.
+pub(crate) async fn open_all_beside<D: Daemon>(
+    daemon: &D,
+    config: &GatewayConfig,
+    first: &D::Route,
+    entries: &[(Identity<'_>, PathBuf)],
+) -> Result<Vec<D::Route>, NotOpened> {
+    let mut routes = Vec::with_capacity(entries.len());
+    for (identity, project_root) in entries {
+        let open_route =
+            async |root: &Path, session: &str| daemon.open_beside(first, root, session).await;
+        let refused = match open_at(project_root, &identity.session(), open_route).await {
+            Ok(route) => {
+                routes.push(route);
+                still_at(config, identity, project_root).err()
+            }
+            Err(refused) => Some(refused),
+        };
+        if let Some(refused) = refused {
+            for route in routes {
+                daemon.close_beside(route).await;
+            }
+            return Err(refused);
+        }
+    }
+    Ok(routes)
 }
 
 /// The route `open_route` opens at `project_root` with `session`, tried as [`open`] states. Each attempt calls a clone of

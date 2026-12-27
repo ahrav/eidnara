@@ -219,7 +219,7 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
     let mut real = build.provider();
     let began = Instant::now();
     for seed in 0..sequences::SEQUENCES {
-        let mut scripted = ScriptedProvider::memory_only();
+        let mut scripted = ScriptedProvider::memory_only().with_version_2();
         if let Err(difference) = sequences::compare(seed, &mut scripted, &mut real) {
             panic!(
                 "{difference}\na rerun of the lane repeats its seeds from 0, in order, on one real build"
@@ -2419,6 +2419,12 @@ fn passes_on_a_real_build(dir: &Path, count: usize) {
 #[test]
 fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
+}
+
+/// Version 2's cases, `tests/cases/version-2` of the conformance crate.
+#[test]
+fn every_case_of_version_2_passes_on_a_real_build() {
+    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/version-2"), 9);
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a

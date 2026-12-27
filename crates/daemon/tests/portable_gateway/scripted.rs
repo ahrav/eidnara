@@ -479,7 +479,7 @@ impl Fixture {
     }
 }
 
-fn find_request(handle: &str, query: &str, limit: u32, deadline_ms: u32) -> FindRequest {
+pub(super) fn find_request(handle: &str, query: &str, limit: u32, deadline_ms: u32) -> FindRequest {
     FindRequest {
         request_id: "f-1".to_owned(),
         handle: handle.to_owned(),
@@ -492,7 +492,7 @@ fn find_request(handle: &str, query: &str, limit: u32, deadline_ms: u32) -> Find
 }
 
 /// A memory row as `kernel.read` serves it on the explicit-search surface.
-fn memory(seq: i64, id: &str, summary: &str) -> Value {
+pub(super) fn memory(seq: i64, id: &str, summary: &str) -> Value {
     row(seq, id, "memory", Some(("DECISION", summary)), 1)
 }
 
@@ -534,7 +534,7 @@ fn unlabeled(mut row: Value) -> Value {
 }
 
 /// A page of `rows`; a truncated one that holds a row answers its last row's position as `next`.
-fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
+pub(super) fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
     let mut body = json!({
         "gated": false,
         "known_as_of": 90,
@@ -582,7 +582,7 @@ fn chains(ids: &[&str]) -> Option<Value> {
     Some(json!({"chains": chains, "state": {"kind": "available"}}))
 }
 
-fn resolved_entry(
+pub(super) fn resolved_entry(
     first_id: &str,
     head_id: &str,
     head_first_id: &str,
@@ -3149,17 +3149,17 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
     assert_eq!(fixture.calls().len(), 4);
 }
 
-/// A host that offers versions 1 and 2, with an alias and `reach`, is bound to version 1. Its `reach` is refused with
-/// the line's request id and no call, and the binding serves on: a Find of the alias and `memory` reports the alias
-/// `denied`, as before any `reach`, and searches `memory` alone. A gateway that bound version 2, took the line or
+/// A binding of version 1 whose Bind lists an alias and `reach` maps nothing: its `reach` is `denied` under the line's
+/// request id with no call, and the binding serves on: a Find of the alias and `memory` reports the alias
+/// `denied`, as before any `reach`, and searches `memory` alone. A gateway that took the line or
 /// ended at it fails here.
 #[tokio::test]
-async fn a_bound_gateway_refuses_a_reach_and_serves_on() {
+async fn a_version_1_binding_denies_a_reach_and_serves_on() {
     let mut fixture = Fixture::new();
     let bind = BindRequest {
         sources: vec!["memory".to_owned(), "team".to_owned()],
         operations: vec!["find".to_owned(), "read".to_owned(), "reach".to_owned()],
-        ..bind_request("b-1", &[1, 2], "ws-alpha", "p-1")
+        ..bind_request("b-1", &[1], "ws-alpha", "p-1")
     };
     let bound = serde_json::to_value(fixture.gateway.bind(&bind).await).unwrap();
     assert_eq!(bound["version"], json!(1));
@@ -3182,12 +3182,12 @@ async fn a_bound_gateway_refuses_a_reach_and_serves_on() {
     assert_eq!(
         json_lines(output),
         [
-            json!({"request_id": "h-1", "refusal": "malformed_request"}),
+            json!({"request_id": "h-1", "outcome": "denied"}),
             json!({"request_id": "f-1", "results": [],
                 "sources": [{"source": "team", "outcome": "denied"}, complete()]}),
         ]
     );
-    assert_eq!(json_lines(log)[0]["fault"], json!({"what": "not_served"}));
+    assert_eq!(json_lines(log)[0]["outcome"], "denied");
     assert_eq!(fixture.calls().len(), 1, "the Find's page alone");
 }
 
@@ -3200,7 +3200,7 @@ fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
 }
 
 /// The lines of `bytes` as JSON values.
-fn json_lines(bytes: Vec<u8>) -> Vec<Value> {
+pub(super) fn json_lines(bytes: Vec<u8>) -> Vec<Value> {
     String::from_utf8(bytes)
         .unwrap()
         .split_terminator('\n')
@@ -3606,7 +3606,12 @@ fn head(id: &str, revision: i64) -> Value {
     with_rationale(row, "the head's rationale")
 }
 
-fn read_request(handle: &str, key: &str, revision: u64, deadline_ms: u32) -> ReadRequest {
+pub(super) fn read_request(
+    handle: &str,
+    key: &str,
+    revision: u64,
+    deadline_ms: u32,
+) -> ReadRequest {
     ReadRequest {
         request_id: "r-1".to_owned(),
         handle: handle.to_owned(),
