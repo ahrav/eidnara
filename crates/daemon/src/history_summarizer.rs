@@ -1613,12 +1613,10 @@ pub trait HistorySummarizerProducerDriver: Send {
         prompt: &str,
         model: &str,
         _max_output_tokens: u32,
-        _temperature: f64,
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         self.start(session_id, system, prompt, model).await
     }
     /// [`Self::start_with_generation`] under a send gate: `gate` is asked just before each send of the request's bytes, a replay included, and a send it refuses queues nothing. A driver that sends once asks it once, here.
-    #[allow(clippy::too_many_arguments)]
     async fn start_with_generation_gated(
         &mut self,
         session_id: &str,
@@ -1626,21 +1624,13 @@ pub trait HistorySummarizerProducerDriver: Send {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         if !gate() {
             return Err(crate::history_summarizer_producer::send_refused());
         }
-        self.start_with_generation(
-            session_id,
-            system,
-            prompt,
-            model,
-            max_output_tokens,
-            temperature,
-        )
-        .await
+        self.start_with_generation(session_id, system, prompt, model, max_output_tokens)
+            .await
     }
     async fn await_output(
         &mut self,
@@ -1709,7 +1699,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         HistorySummarizerProducer::start_with_generation(
             self,
@@ -1718,7 +1707,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
             prompt,
             model,
             max_output_tokens,
-            temperature,
         )
         .await
     }
@@ -1730,7 +1718,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         HistorySummarizerProducer::start_with_generation_gated(
@@ -1740,7 +1727,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
             prompt,
             model,
             max_output_tokens,
-            temperature,
             gate,
         )
         .await

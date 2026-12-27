@@ -547,7 +547,10 @@ impl HandlerCore {
 
     /// Binds the route scope, then parses the request body with the transport
     /// envelope removed. Request structs deny unknown fields, so a misspelled
-    /// key is refused instead of falling back to a field default.
+    /// key is refused instead of falling back to a field default. It asks
+    /// nothing of the memory switch: `kernel.read`, `kernel.chain`,
+    /// `kernel.commit` and `retrieval.query` bind through
+    /// [`Self::kernel_memory_request`] or [`Self::kernel_request_behind_switch`].
     pub(crate) fn kernel_request<T: DeserializeOwned>(
         &self,
         channel: RouteHandle,
@@ -559,24 +562,54 @@ impl HandlerCore {
         Ok((scope, parsed))
     }
 
-    /// [`Self::kernel_request`] for `kernel.read` and `kernel.chain`, the two `kernel.*` methods the memory switch
-    /// gates. The scope is `None` where the configuration the route was opened with sets `memory.enabled` to `false`:
-    /// the route then answers as a project with no memory. The handler's work for that answer reads neither the store
-    /// nor its state; the waits it shares with other requests, for the bindings and for the host's output, stand
-    /// outside it.
+    /// [`Self::kernel_request`] for `kernel.read` and `kernel.chain`. The scope is `None` where memory is off in the
+    /// configuration the route was opened with: the route then answers as a project with no memory. The handler's work
+    /// for that answer reads neither the store nor its state; the waits it shares with other requests, for the bindings
+    /// and for the host's output, stand outside it.
     pub(crate) fn kernel_memory_request<T: DeserializeOwned>(
         &self,
         channel: RouteHandle,
         request: Value,
         operation: &str,
     ) -> Result<(Option<RouteScope>, T), PreparedOutcome> {
-        let binding = self.checked_binding(channel, &request, operation)?;
-        let memory_on = binding.config.memory_enabled;
+        let (binding, memory_on) = self.memory_binding(channel, &request, operation)?;
         let scope = memory_on
             .then(|| self.scope_of(channel, binding))
             .transpose()?;
         let parsed = parse_request_body(request, operation)?;
         Ok((scope, parsed))
+    }
+
+    /// [`Self::kernel_request`] for `kernel.commit` and `retrieval.query`. On a route whose memory is off, `refusal`
+    /// gives the answer once the `project_root` has passed, ahead of the store's state and the body; where it gives
+    /// none, the request goes on as on a route whose memory is on.
+    pub(crate) fn kernel_request_behind_switch<T: DeserializeOwned>(
+        &self,
+        channel: RouteHandle,
+        request: Value,
+        operation: &str,
+        refusal: impl FnOnce(&SessionBinding) -> Option<PreparedOutcome>,
+    ) -> Result<(RouteScope, T), PreparedOutcome> {
+        let (binding, memory_on) = self.memory_binding(channel, &request, operation)?;
+        if !memory_on && let Some(refused) = refusal(&binding) {
+            return Err(refused);
+        }
+        let scope = self.scope_of(channel, binding)?;
+        let parsed = parse_request_body(request, operation)?;
+        Ok((scope, parsed))
+    }
+
+    /// [`Self::checked_binding`], and whether memory is on in the configuration the route was opened with: the one
+    /// reading of the switch for `kernel.read`, `kernel.chain`, `kernel.commit` and `retrieval.query`.
+    fn memory_binding(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        operation: &str,
+    ) -> Result<(SessionBinding, bool), PreparedOutcome> {
+        let binding = self.checked_binding(channel, request, operation)?;
+        let memory_on = binding.config.memory_enabled;
+        Ok((binding, memory_on))
     }
 }
 

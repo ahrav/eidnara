@@ -26,7 +26,6 @@ fn batch() -> (Vec<CaptureMessage>, Vec<ExistingCaptureMemory>) {
         contested: i == 1,
         current_work: i == 2,
         lead: None,
-        stated_in: None,
     })
     .collect();
     (messages, rows)
@@ -354,6 +353,63 @@ fn joining_sentences_restores_a_duplicate_target_the_extractor_never_named() {
     for m in source.memories {
         assert_eq!(m.quote, paragraph);
         assert_eq!(m.duplicate_of.as_deref(), Some("mem_whole"));
+    }
+}
+
+/// A statement reading can name one sentence of a joined quotation alone. The row that the extractor called it a repeat
+/// of is asked for by its own id then, also where the joined quotation names another row that holds all of its words.
+#[test]
+fn each_part_of_a_joined_quotation_keeps_the_canonical_id_of_the_row_it_repeats() {
+    let sentences = [
+        "Quick note before you go on: two export tasks are open and their order is undecided.",
+        "One is a retry counter for the export client.",
+    ];
+    let paragraph = sentences.join(" ");
+    let (mut messages, template) = batch();
+    messages[0].text = paragraph.clone();
+    let [first, whole] = [
+        ("mem_first", "Two tasks are open."),
+        ("mem_whole", paragraph.as_str()),
+    ]
+    .map(|(id, text)| ExistingCaptureMemory {
+        id: id.into(),
+        content: format!("User stated: {text}"),
+        category: "CONSTRAINTS".into(),
+        ..template[0].clone()
+    });
+    for (rows, named) in [
+        (vec![first.clone()], "mem_first"),
+        (vec![first, whole], "mem_whole"),
+    ] {
+        let (ids, _) = offer(true, &messages, &rows);
+        assert!(matches!(ids, ReferenceIds::Ordinals(_)));
+        let proposed = sentences.map(|quote| {
+            json!({"category": "CONSTRAINTS", "content": quote, "quote": quote,
+                "speaker": "user", "duplicate_of": "m1"})
+        });
+        let decision = json!({"message_id": "source_1", "memories": proposed});
+        let response = json!({"version": 1, "decisions": [decision]});
+        let source = ids
+            .parse(
+                &response.to_string(),
+                &messages,
+                &rows,
+                &|_, _| true,
+                &|_| Vec::new(),
+                &|_| false,
+            )
+            .unwrap()
+            .remove(0)
+            .unwrap();
+        for memory in &source.memories {
+            assert_eq!(memory.quote, paragraph);
+            assert_eq!(memory.duplicate_of.as_deref(), Some(named));
+        }
+        let parts: Vec<_> = (source.repeated_parts.iter())
+            .map(|part| (part.original.as_str(), part.target.as_str()))
+            .collect();
+        let expected = sentences.map(|quote| (quote.trim_end_matches('.'), "mem_first"));
+        assert_eq!(parts, expected, "{named}");
     }
 }
 

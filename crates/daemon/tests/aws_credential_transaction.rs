@@ -295,6 +295,7 @@ impl Owner {
             budget: Duration::from_secs(30),
             limits,
             test_origin: Some(fake.origin.clone()),
+            network: Default::default(),
         };
         slot.run(input, &CancellationToken::new()).await
     }
@@ -560,6 +561,7 @@ async fn a_superseded_owner_token_needs_a_changed_login_before_any_helper() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let cancel = CancellationToken::new();
     let refused = slot.run(input(), &cancel).await;
@@ -640,6 +642,7 @@ async fn a_successor_behind_a_link_in_the_scratch_directory_is_not_taken() {
             budget: Duration::from_secs(30),
             limits: HelperLimits::default(),
             test_origin: None,
+            network: Default::default(),
         };
         let outcome = TransactionSlot::default()
             .run(input, &CancellationToken::new())
@@ -861,6 +864,7 @@ async fn a_deleted_owner_token_after_rotation_reports_lost_succession() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let seen = fake.seen().len();
     let refused = slot.run(input, &CancellationToken::new()).await;
@@ -953,6 +957,7 @@ async fn cancellation_during_the_helper_run_reports_cancelled() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let run = slot.run(input, &cancel);
     let cancel_once_running = async {
@@ -992,6 +997,7 @@ async fn spawn_failure_and_cancellation_leave_the_slot_reusable() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let outcome = slot.run(input, &CancellationToken::new()).await;
     assert_eq!(outcome.failure, Some(TransactionFailure::Spawn));
@@ -1010,6 +1016,7 @@ async fn spawn_failure_and_cancellation_leave_the_slot_reusable() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let outcome = slot.run(input, &cancelled).await;
     assert_eq!(outcome.failure, Some(TransactionFailure::Cancelled));
@@ -1317,6 +1324,7 @@ async fn a_graph_changed_after_admission_is_refused_before_any_helper() {
         owner.state.clone(),
         HelperLimits::default(),
         Some(fake.origin.clone()),
+        Default::default(),
     );
     let health = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
     let source = SourceOwner::new(refresh, SystemClock, admitted, health);
@@ -1356,6 +1364,7 @@ async fn the_refresh_owner_runs_one_real_transaction_for_concurrent_demand_and_n
         owner.state.clone(),
         HelperLimits::default(),
         Some(fake.origin.clone()),
+        Default::default(),
     );
     let health = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
     let source = SourceOwner::new(refresh, SystemClock, admitted, health);

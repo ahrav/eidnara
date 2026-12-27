@@ -173,6 +173,20 @@
             "expected_eidnara_folds": true
         },
         {
+            "name": "white space around a model's provider is no part of its name",
+            "user_tier_files": {
+                "eidnara.jsonc": "{\n    \"history_summarizer\": {\n        \"model\": \" openai / gpt-5.6-mini \",\n        \"fallback_models\": [\n            \"openai/gpt-5.6-mini\",\n            \"org/\\t team/ model\"\n        ]\n    }\n}\n"
+            },
+            "project_tier_files": {},
+            "env": {},
+            "expected_chain": [
+                "openai/gpt-5.6-mini",
+                "org/team/ model"
+            ],
+            "expected_admission": "admitted",
+            "expected_eidnara_folds": true
+        },
+        {
             "name": "an env reference in model is excluded",
             "user_tier_files": {
                 "eidnara.jsonc": "{\n    \"history_summarizer\": {\n        \"model\": \"{env:EIDNARA_FIXTURE_MODEL}\"\n    }\n}\n"

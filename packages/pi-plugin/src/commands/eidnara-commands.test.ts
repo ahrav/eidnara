@@ -216,6 +216,30 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain("- AWS credentials: environment ready");
     });
 
+    it("names each configured model that Pi does not have", async () => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => ({
+            result: {
+                ...DAEMON_STATUS,
+                // The run that ended on the name is a failed summary too, and says no more of it.
+                history_summarizer: {
+                    model_failures: [{ model: "openai/gpt-6", cause: "refused" }],
+                },
+                refused_models: {
+                    models: [{ named: "openai/gpt-6", taken: "openai/gpt-6.3-astra" }],
+                    summarizer_stopped: false,
+                },
+            },
+        }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "- Pi has no model `openai/gpt-6`. It would use `openai/gpt-6.3-astra` instead,",
+        );
+        expect(entry?.text).not.toContain("no new summaries");
+        expect(entry?.text).not.toContain("HistorySummarizer:");
+    });
+
     it("renders the window derivation only when the daemon limit is absent or equals the usable window", async () => {
         const reservedModel = {
             model: {

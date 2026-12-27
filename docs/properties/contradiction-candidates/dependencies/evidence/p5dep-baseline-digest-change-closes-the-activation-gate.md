@@ -8,7 +8,7 @@ Plan KTD3 and U3: the `contradiction_candidates` table is a memory-store
 baseline change; index D4 batches it into Batch M1. `crates/storage/AGENTS.md`:
 "Preserve single-baseline storage. Reject schema mismatches; do not add
 migrations or a version ledger." `docs/memory-reviewer-operations.md:104-106`,
-`:252-258` describe the operational consequence. Lenses: version
+`:331-335` describe the operational consequence. Lenses: version
 compatibility; lifecycle transitions; C11.
 
 ## Evidence trail
@@ -31,7 +31,7 @@ compatibility; lifecycle transitions; C11.
   `a_file_with_a_different_baseline_is_refused_as_a_baseline_mismatch`
   (message contains "does not match the baseline digest"); `:484-514`
   frozen `PRIOR_BASELINE` fixture with digest `45baed0c...5f36`, refused as
-  `StoreError::Baseline`, file bytes unchanged.
+  `StoreError::OtherBaseline`, file bytes unchanged.
 - Activation gate: `crates/daemon/src/memory_reviewer/activation.rs:37`,
   `:66` `memstore_baseline_digest: String` on record and live identity;
   `:174-200` `identity_terms` in comparison order (prompt template, step

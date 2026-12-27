@@ -121,18 +121,19 @@ function overrideOrDefault(
     fallback: string,
 ): string {
     const value = env[name];
-    if (value === undefined) return fallback;
+    if (!value) return fallback;
     const path = bounded(name, value, AWS_PATH_MAX_BYTES);
     const normal = lexicallyNormal(path);
     if (normal === null) throw new AwsSourceError("path_not_normal", name);
     return normal;
 }
 
+/** An empty name of a profile or of a file counts as none, as in the AWS SDK. */
 export function selectAwsSource(
     env: Readonly<Record<string, string | undefined>>,
 ): AwsSourceSelection {
     const profile = env.AWS_PROFILE;
-    if (profile === undefined) return ENVIRONMENT;
+    if (!profile) return ENVIRONMENT;
     const homeValue = bounded("HOME", env.HOME, AWS_PATH_MAX_BYTES);
     const home = lexicallyNormal(homeValue);
     if (home === null) throw new AwsSourceError("home_not_absolute", "HOME");

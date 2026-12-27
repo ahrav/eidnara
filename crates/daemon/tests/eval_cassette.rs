@@ -98,7 +98,6 @@ fn request(prompt: &str) -> BackendRequest {
         provider: "anthropic".to_string(),
         model: "claude".to_string(),
         max_output_tokens: 64,
-        temperature: Some(0.7),
         harness: Harness::OpenCode,
         session: "ses_1".to_string(),
         run_id: "model_execution-aa00-1".to_string(),
@@ -218,10 +217,12 @@ fn one_byte_in_each_covered_field_misses_and_the_dropped_fields_do_not_scenario(
         ("provider", Box::new(|r| r.provider.push('x'))),
         ("model", Box::new(|r| r.model.push('x'))),
         ("max_output_tokens", Box::new(|r| r.max_output_tokens += 1)),
-        ("temperature", Box::new(|r| r.temperature = Some(0.8))),
         ("harness", Box::new(|r| r.harness = Harness::Pi)),
     ];
     let mut covered: BTreeSet<&str> = BACKEND_COVERED_FIELDS.into_iter().collect();
+    // A record may name a temperature, and no request of the daemon has one to change.
+    assert!(covered.remove("temperature"));
+    assert_eq!(record_of(&request("hello")).temperature, None);
     for (field, mutate) in mutations {
         assert!(covered.remove(field));
         let replayer = CassetteBackend::replaying(NAMESPACE, &file).unwrap();
@@ -231,8 +232,7 @@ fn one_byte_in_each_covered_field_misses_and_the_dropped_fields_do_not_scenario(
         runtime.block_on(run(&replay, request("hello")));
         let mut changed = request("hello");
         mutate(&mut changed);
-        let expected =
-            eval_core::request_digest(&record_of(&changed).unwrap().covered().unwrap()).unwrap();
+        let expected = eval_core::request_digest(&record_of(&changed).covered().unwrap()).unwrap();
         let (events, terminal) = runtime.block_on(run(&replay, changed));
         assert!(events.is_empty(), "{field}: a miss emits nothing");
         let error = miss(&terminal);
@@ -270,10 +270,6 @@ fn one_byte_in_each_covered_field_misses_and_the_dropped_fields_do_not_scenario(
             "session",
             Box::new(|r: &mut BackendRequest| r.session = "ses_2".to_string()),
         ),
-        (
-            "temperature text",
-            Box::new(|r: &mut BackendRequest| r.temperature = Some(0.70)),
-        ),
     ] {
         let replayer = CassetteBackend::replaying(NAMESPACE, &file).unwrap();
         let replay: Arc<dyn LlmExecutionBackend> = replayer.clone();
@@ -308,40 +304,13 @@ fn a_regenerated_frame_or_another_namespace_refuses_before_any_request_scenario(
     ));
     coverage.record("rid_cassette_namespace_refused").unwrap();
 
-    // An unencodable request and a planted secret are typed refusals at this boundary.
+    // A planted secret is a typed refusal at this boundary, and the recording that met it has no file.
     let real = Arc::new(Scripted {
         calls: AtomicUsize::new(0),
     });
     let recorder = CassetteBackend::recording(NAMESPACE, real);
     let recording: Arc<dyn LlmExecutionBackend> = recorder.clone();
     let runtime = runtime();
-    let mut unencodable = request("hello");
-    unencodable.temperature = Some(f64::NAN);
-    let (_, terminal) = runtime.block_on(run(&recording, unencodable));
-    assert!(matches!(
-        terminal,
-        BackendTerminal::Failed(BackendError { provider_code: Some(code), .. }) if code == "cassette_request"
-    ));
-    // The exchange that request stands for is in no file, so the recording has none.
-    assert!(matches!(
-        recorder.file().err(),
-        Some(CassetteError::TemperatureNotDecimal(_))
-    ));
-    let (_, terminal) = runtime.block_on(run(&recording, request(CANARY)));
-    assert!(matches!(
-        terminal,
-        BackendTerminal::Failed(BackendError { provider_code: Some(code), .. }) if code == "redaction_refused"
-    ));
-    // The first refusal is the one the recorder reports.
-    assert!(matches!(
-        recorder.file().err(),
-        Some(CassetteError::TemperatureNotDecimal(_))
-    ));
-    let real = Arc::new(Scripted {
-        calls: AtomicUsize::new(0),
-    });
-    let recorder = CassetteBackend::recording(NAMESPACE, real);
-    let recording: Arc<dyn LlmExecutionBackend> = recorder.clone();
     let (_, terminal) = runtime.block_on(run(&recording, request(CANARY)));
     assert!(matches!(
         terminal,
@@ -362,7 +331,6 @@ fn reviewer_request(text: &str) -> MessagesRequest {
             content: text.to_string(),
         }],
         max_tokens: 64,
-        temperature: None,
     }
 }
 
