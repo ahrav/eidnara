@@ -111,6 +111,12 @@ describe("eidnara doctor", () => {
                 const identity = { name: "@eidnara/host-linux-x64-gnu", version: "0.1.0" };
                 writeFileSync(join(host, "package.json"), JSON.stringify(identity));
                 writeFileSync(join(host, launcher), "a launcher\n", { mode: 0o755 });
+                // A payload holds more than its launcher, and the manifest lists a file on each side of it.
+                const text = { size: 7, mode: "644", type: "file" };
+                const ahead = { ...text, path: "payload/LICENSE", sha256: "c".repeat(64) };
+                const behind = { ...text, path: "payload/notice", sha256: "d".repeat(64) };
+                for (const { path } of [ahead, behind])
+                    writeFileSync(join(host, path), "a text\n", { mode: 0o644 });
                 const manifest = (sha256: string) => ({
                     schema: "eidnara.payload-manifest/v1",
                     release: { id: "eidnara-host-release", version: "0.1.0" },
@@ -121,24 +127,30 @@ describe("eidnara doctor", () => {
                     platform_floor: { glibc: "2.34" },
                     local_embeddings: "qualified",
                     launcher,
-                    files: [{ path: launcher, type: "file", size: 11, mode: "755", sha256 }],
+                    files: [
+                        ahead,
+                        { path: launcher, type: "file", size: 11, mode: "755", sha256 },
+                        behind,
+                    ],
                 });
                 // The doctor for OpenCode tells its version only where it finds an OpenCode.
                 const openCode = join(root, "opencode");
                 writeFileSync(openCode, "#!/bin/sh\necho 1.15.0\n", { mode: 0o755 });
                 const node = Bun.which("node") ?? "";
+                const run = (...args: string[]) =>
+                    Bun.spawnSync({
+                        cmd: [node, entry, ...args],
+                        cwd: root,
+                        env: {
+                            PATH: root,
+                            HOME: root,
+                            XDG_DATA_HOME: join(root, "data"),
+                            TMPDIR: root,
+                        },
+                    });
                 const lines = () =>
                     ["opencode", "pi"].map((harness) => {
-                        const { stdout, stderr } = Bun.spawnSync({
-                            cmd: [node, entry, "doctor", "--harness", harness],
-                            cwd: root,
-                            env: {
-                                PATH: root,
-                                HOME: root,
-                                XDG_DATA_HOME: join(root, "data"),
-                                TMPDIR: root,
-                            },
-                        });
+                        const { stdout, stderr } = run("doctor", "--harness", harness);
                         const said = /Eidnara (?:for Pi )?CLI .*/.exec(stdout.toString())?.[0];
                         return said ?? stderr.toString();
                     });
@@ -153,6 +165,8 @@ describe("eidnara doctor", () => {
                         `Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 ${digest})`,
                     ]);
                 }
+                // `eidnara --version` keeps its one line beside a payload that the doctor names.
+                expect(run("--version").stdout.toString()).toBe("0.1.0\n");
                 const own = join(cli, "package.json");
                 writeFileSync(own, JSON.stringify({ name: "@eidnara/cli", type: "module" }));
                 expect(lines()[1]).toBe(

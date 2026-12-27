@@ -1569,6 +1569,16 @@ describe("runSetup", () => {
             "",
         ],
         [
+            "keeps while memory is off",
+            {
+                memory: { enabled: false },
+                context_researcher: { model: "anthropic/claude-haiku-4-5" },
+            },
+            [true],
+            "kept as it stands (anthropic/claude-haiku-4-5)",
+            " and try /eidnara-aug",
+        ],
+        [
             "turns on while Eidnara is off",
             { enabled: false, context_researcher: { disable: true } },
             [true],
@@ -1623,6 +1633,10 @@ describe("runSetup", () => {
         const alone = await run({ ...fallback, module_fallback_models }, false);
         expect(alone.lines).toEqual([one.replace("module_model", "module_fallback_models")]);
         expect(alone.after).not.toContain("module_fallback_models");
+        // A key that holds null is in the file as well, and setup took it out before it said so.
+        const empty = await run({ ...fallback, module_model: null }, false);
+        expect(empty.lines).toEqual([one]);
+        expect(empty.after).not.toContain("module_model");
         expect((await run({ ...fallback, model: "openai/gpt-5.5" }, false)).lines).toEqual([]);
     });
 

@@ -571,6 +571,11 @@ describe("Pi doctor", () => {
         for (const none of [
             '{ "memory": { "enabled": "false", "auto_inject": { "enabled": "false" } } }',
             '{ "memory": { "enabled": true, "auto_inject": { "enabled": true } } }',
+            // No value but the literal makes a line: not one that a loose reading takes for it.
+            '{ "memory": { "enabled": 0, "auto_inject": { "enabled": 0 } } }',
+            '{ "memory": { "enabled": null, "auto_inject": { "enabled": null } } }',
+            // The switch of the whole product is another key.
+            '{ "enabled": false }',
             '{ "memory": false }',
             '{ "memory": { "enabled": false }',
         ])
