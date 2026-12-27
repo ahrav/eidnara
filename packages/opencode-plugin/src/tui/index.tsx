@@ -5,8 +5,8 @@ import type { TuiPlugin, TuiPluginApi, TuiThemeCurrent } from "@opencode-ai/plug
 import { useTerminalDimensions } from "@opentui/solid";
 import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
-import { type LoadResultDetailed, loadPluginConfigDetailed } from "../config";
-import { isCompactionEnabled } from "../config/agent-disable";
+import { type LoadResultDetailed, loadSessionConfigDetailed } from "../config";
+import { compactionOffCause, isCompactionEnabled } from "../config/agent-disable";
 import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
@@ -1045,7 +1045,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     // `isCompactionEnabled` receives the loaded config to avoid deriving compaction mode from `directory` alone.
     let loaded: LoadResultDetailed | undefined;
     try {
-        loaded = loadPluginConfigDetailed(directory);
+        loaded = loadSessionConfigDetailed(directory);
     } catch (error) {
         if (error instanceof UnknownConfigKeyError) {
             showConfigFileDialog(api, openCodeConfigFileNotice(error));
@@ -1063,6 +1063,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     const resolvedCompaction = await resolveCompactionForBoot(api.client);
     const mode = {
         compactionEnabled: isCompactionEnabled(pluginConfig ?? {}),
+        offCause: compactionOffCause(pluginConfig ?? {}),
         // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
         authorityUnknown: loaded?.admission.status !== "admitted",
     };

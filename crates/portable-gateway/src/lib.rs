@@ -1,9 +1,9 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, answers Find and Read over the workspace's memory and Find over the
-//! records its host sends with it, and seeds test memory through the daemon's commit. [`serve`] frames the three as a
-//! process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
-//! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
-//! two tools of the Model Context Protocol.
+//! records its host sends with it, and seeds test memory and erases one memory for an operator through the daemon's
+//! commit. [`serve`] frames the three as a process does, one line in and one line out; [`serve_arrivals`] does the
+//! same over the lines an [`Ingress`] reads ahead, and sheds a line its client gave up. [`serve_tools`] binds once
+//! from its launch and serves Find and Read as two tools of the Model Context Protocol.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own.
@@ -74,7 +74,8 @@
 //!
 //! # Runtime and connections
 //!
-//! A Bind or a [`seed`] call that goes on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
+//! What this section says of a [`seed`] call holds for a [`RecordErase::send`] too. A Bind or a [`seed`] call that goes
+//! on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
 //! its first step, which waits under a deadline, so this holds also where no connection file stands and the call
 //! ends in `daemon_unreachable`. A refusal decided before the connection, and closing an unbound
@@ -135,7 +136,7 @@
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
 //! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
-//! escapes; the same holds for every [`seed`] call. The probe speaks for the daemon only where both processes see
+//! escapes; the same holds for every [`seed`] and [`RecordErase::send`] call. The probe speaks for the daemon only where both processes see
 //! one filesystem. The cure for the mapped residual, which a later release may take, is the daemon pinning the
 //! identity it admitted, carried in the route's admission facts.
 
@@ -149,6 +150,7 @@
     clippy::disallowed_methods
 )]
 
+mod erase;
 mod find;
 mod identity;
 mod read;
@@ -169,6 +171,7 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
+pub use erase::RecordErase;
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]

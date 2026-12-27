@@ -163,13 +163,13 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     }
     if (stored.length === 0) {
         return [
-            `${project} has no memory to list. A rejected memory is not listed.`,
+            `${project} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.`,
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
-            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured, that model can read it after the turn, and a rule it finds is normally listed here.',
+            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
         ].join("\n");
     }
     if (found.length === 0) {
-        return `No memory of ${project} has "${words}". A rejected memory is not listed.`;
+        return `No memory of ${project} has "${words}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`;
     }
 
     // The daemon serves the newest row first, and both halves keep that order.

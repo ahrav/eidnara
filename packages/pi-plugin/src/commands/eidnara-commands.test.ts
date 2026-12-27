@@ -548,12 +548,15 @@ describe("Pi /eidnara-status", () => {
     it("reports compaction-off as text instead of a dialog that cannot show the mode", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
-        registerCtxStatusCommand(pi, statusDeps(module.client, true));
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(module.client, true),
+            compactionOffCause: "history_summarizer.disable is true",
+        });
         const { ui, opened } = dialogUi();
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
         expect(opened()).toBe(0);
         expect(entry?.text).toContain(
-            `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false)`,
+            "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns",
         );
         expect(entry?.text).toContain("### Module Cache");
     });

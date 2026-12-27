@@ -8,16 +8,19 @@ import {
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
 import {
+    emptyChainCause,
     findTierFile,
     normalizeSummarizerChain,
     readTierFile,
+    SUMMARIZER_DISABLED,
+    SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
-import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
+import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "@eidnara/pi/config";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
@@ -28,7 +31,7 @@ import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
-import { describePastedText } from "../lib/pasted-text";
+import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
 import {
     getEidnaraLogPath,
     getPiAgentDir,
@@ -52,6 +55,7 @@ import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import { waitingExtractionWarning } from "../lib/waiting-extraction";
 import {
+    buildSuffix,
     type DaemonStorageCheck,
     type DaemonStorageObservation,
     harnessStorageCheck,
@@ -242,7 +246,10 @@ function describePackageEntry(entry: unknown): string {
 }
 
 async function runHealthChecks(options: {
+    /** The checkout's root. */
     cwd: string;
+    /** The directory that doctor runs in, at the root or below it. */
+    startedIn: string;
     prompts: PromptIO;
     deps: DoctorDeps;
     quiet?: boolean;
@@ -295,11 +302,8 @@ async function runHealthChecks(options: {
         }
     }
 
-    if (standaloneVersion(self) !== null) {
-        add(results, "info", `Eidnara for Pi CLI v${self}`);
-    } else {
-        add(results, "info", "Eidnara for Pi CLI version unknown");
-    }
+    const release = standaloneVersion(self) !== null ? `v${self}` : "version unknown";
+    add(results, "info", `Eidnara for Pi CLI ${release}${buildSuffix()}`);
 
     let packages: unknown[] = [];
     if (!hasPiAgentDir()) {
@@ -388,7 +392,11 @@ async function runHealthChecks(options: {
                     : `is invalid JSONC: ${new ConfigParseError(path, text, error).message}`;
             add(results, "fail", `${label} ${fileName} ${reason}`);
         }
+        const off = describeSwitchesOff(path, label);
+        if (off !== undefined) add(results, "info", off);
     }
+    const unread = unreadProjectFileNotice(options.startedIn);
+    if (unread !== undefined) add(results, "warn", unread);
 
     let loadedConfig: ReturnType<typeof loadPiConfigDetailed> | undefined;
     let refusal: unknown;
@@ -453,6 +461,8 @@ async function runHealthChecks(options: {
         loading.length === 0
             ? "doctor found no entry in Pi's user settings that loads Eidnara"
             : undefined;
+    if (emptyChainCause(loadedConfig?.config.history_summarizer) === SUMMARIZER_DISABLED)
+        add(results, "info", SUMMARIZER_DISABLED_NOTICE);
     add(results, "info", describePastedText(loadedConfig, inPi));
     const waiting = waitingExtractionWarning(loadedConfig, inPi);
     if (waiting !== undefined) add(results, "warn", waiting);
@@ -774,6 +784,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
     prompts.intro("Eidnara for Pi Doctor");
     const first = await runHealthChecks({
         cwd: projectRoot,
+        startedIn: cwd,
         prompts,
         deps,
         storage: await storage(projectRoot),
@@ -791,6 +802,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
         );
         const second = await runHealthChecks({
             cwd: projectRoot,
+            startedIn: cwd,
             prompts,
             deps,
             storage: await storage(projectRoot),

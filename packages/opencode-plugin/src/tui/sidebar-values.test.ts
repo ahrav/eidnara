@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { createLiveSessionState } from "../hooks/context/live-session-state";
 import { buildSidebarSnapshot } from "../plugin/rpc-handlers";
+import { NO_KEY } from "../shared/moved-address";
 import { memoryRootRows, sidebarValues, summarizerState } from "./sidebar-values";
 
 const snapshot = (moduleStatus: Record<string, unknown>) =>
@@ -71,6 +73,21 @@ describe("the sidebar's values", () => {
         expect(summarizer([])).toBe("last try failed");
         const firing = { clock: "daemon_wall_ms", fired_at_ms: Date.now() - 1_000 };
         expect(summarizer([firing])).toBe("comparting ⟳");
+    });
+
+    test("say that there are no summaries where the daemon asks no model, tried or not", () => {
+        const live = createLiveSessionState();
+        live.unservedAddresses = () => ({ anthropic: NO_KEY });
+        const untried = buildSidebarSnapshot(
+            "ses-sidebar-keyless",
+            process.cwd(),
+            live,
+            undefined,
+            undefined,
+            {},
+        );
+        expect(summarizerState(untried)).toEqual({ label: "no summaries", warns: true });
+        expect(untried.summarizerNotice?.short).toContain("no key for anthropic");
     });
 
     test("raise no alarm where the last try to summarize gave way to a newer request", () => {

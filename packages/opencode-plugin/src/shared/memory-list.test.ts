@@ -112,7 +112,7 @@ describe("renderMemoryList", () => {
                 `  block: User stated: Always run clippy.\n\n${OWN_PROJECT_SENTENCE}\n`,
             );
             expect(await h.list("list tabs")).toBe(
-                `No memory of ${tree.linked} has "tabs". A rejected memory is not listed.`,
+                `No memory of ${tree.linked} has "tabs". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
             );
             for (let n = 2; n <= 6; n++) h.capture(n, `User stated: Rule ${n}.`, false);
             expect(await h.list()).toContain(
@@ -284,7 +284,7 @@ describe("renderMemoryList", () => {
         // Every capture row's rationale holds "session" and "memory_capture".
         for (const word of ["session", "memory_capture"]) {
             expect(await h.list(`list ${word}`)).toBe(
-                `No memory of /repo/project has "${word}". A rejected memory is not listed.`,
+                `No memory of /repo/project has "${word}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
             );
         }
     });
@@ -385,14 +385,24 @@ describe("renderMemoryList", () => {
         expect(row.length).toBeLessThanOrEqual("  block: ".length + 91);
     });
 
-    test("tells the user of an empty project what to do next", async () => {
+    test("tells the user of an empty project what to do next, and counts no named file", async () => {
         const h = harness();
-        expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toStartWith(
-            `/repo/project has no memory to list. A rejected memory is not listed.\n${MEMORY_EXTRACTION_WAITS_NOTICE}\nTo store a rule, state it as a plain sentence`,
+        // The list's read returns the daemon's record of a named file beside the memories.
+        h.kernel.seedDecision({
+            object_id: "nfu_58543811d6f363858f368626007af796",
+            decision_kind: "named_file_use",
+            summary: "docs/plan.md",
+            domain_id: "named-files",
+        });
+        const empty =
+            "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.";
+        const next =
+            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.';
+        expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(
+            [empty, MEMORY_EXTRACTION_WAITS_NOTICE, next].join("\n"),
         );
-        expect(await h.list()).toStartWith(
-            "/repo/project has no memory to list. A rejected memory is not listed.\nTo store a rule, state it as a plain sentence",
-        );
+        expect(await h.list()).toBe([empty, next].join("\n"));
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.read"]);
     });
 
     test("does not call a project empty when a cut read holds rows of other kinds alone", async () => {

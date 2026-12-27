@@ -37,9 +37,10 @@ writes:
   so setup replaces one it finds. When Eidnara compaction is on (the default),
   setup also turns
   off OpenCode's native `compaction.auto` and `compaction.prune`. When
-  Eidnara compaction is off (no summarizer model, or `compaction.enabled` is
-  `false` in `eidnara.jsonc`), setup sets `compaction.auto` to `true` and
-  leaves `compaction.prune` as it is. On an existing setup, declining a
+  Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
+  is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
+  `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
+  existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
   are. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
@@ -147,8 +148,8 @@ the directory itself. No project is named where a session has none.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting. It does not set a summarizer. Run
-  `eidnara setup --harness pi` before the first session, or that session stores
-  no memory.
+  `eidnara setup --harness pi` before the first session and choose a summarizer
+  model there, or that session stores no memory.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
 system's directory for temporary files and prints its path. It holds the title and

@@ -300,6 +300,7 @@ const MAX_STATUS_REJECT_ERROR_CHARS = 160;
 function formatRustStatusText(
     value: Record<string, unknown>,
     unserved: UnservedAddresses | undefined,
+    isNamedDaemon: boolean | undefined,
 ): string {
     const usage = statusUsage(value);
     const tokens = statusInputTokens(value);
@@ -323,7 +324,13 @@ function formatRustStatusText(
         history_summarizer.publish_health_degraded === true
             ? `degraded (${publishFailures} consecutive publish failures)`
             : `ok (${plural(publishFailures, "consecutive publish failure")})`;
-    const notice = summarizerNotice(history_summarizer, "OpenCode", undefined, unserved);
+    const notice = summarizerNotice(
+        history_summarizer,
+        "OpenCode",
+        undefined,
+        unserved,
+        isNamedDaemon,
+    );
     const passTrace = statusObject(value, "pass_trace");
     const rejectError =
         typeof passTrace.last_reject_error === "string" && passTrace.last_reject_error !== ""
@@ -529,6 +536,8 @@ async function executeMemoryList(
 interface CommandHandlerDeps extends ReplyDeps {
     /** Command paths use boot-resolved mode and must not reread configuration. */
     compactionOff?: boolean;
+    /** Why the chain was empty at the start; without it `compactionOff` comes from the switch. */
+    compactionOffCause?: string;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;
     /** This instance's model limits; without them the status names no window. */
@@ -547,6 +556,10 @@ interface CommandHandlerDeps extends ReplyDeps {
     refusedForLength?: (sessionId: string) => boolean;
     /** What the daemon does not call for this instance's sessions, by its answer to their latest route. */
     unservedAddresses?: () => UnservedAddresses | undefined;
+    /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
+    isNamedDaemon?: () => boolean;
+    /** Whether the daemon can make no summary for this instance's sessions. */
+    foldsNothing?: () => boolean;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
@@ -694,8 +707,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     const { waited, text } = flushAnswer(value, status);
                     result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
                     if (deps.refusedForLength?.(sessionId))
-                        result +=
-                            '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
+                        result += deps.foldsNothing?.()
+                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
+                            : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
@@ -744,11 +758,15 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false) at plugin startup — the Fold Authority section shows the authority the daemon applies.`,
+                        `**Compaction:** disabled (${deps.compactionOffCause ?? `${COMPACTION_ENABLED_PATH}: false`}) at plugin startup — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }
                 if (rustStatus) {
-                    lines.push("", formatRustStatusText(rustStatus, deps.unservedAddresses?.()));
+                    const unserved = deps.unservedAddresses?.();
+                    lines.push(
+                        "",
+                        formatRustStatusText(rustStatus, unserved, deps.isNamedDaemon?.()),
+                    );
                     if (deps.foldAuthority) {
                         lines.push(
                             "",
