@@ -3,6 +3,7 @@
  * clients that share a transport and token cache per connection file.
  */
 
+import type { MemoryOffSource } from "../../config/project-security";
 import { HostCallError, isHostCallError } from "../../shared/host-client";
 import { lstatConnectionPublication } from "../../shared/host-lifecycle/paths";
 import {
@@ -107,6 +108,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
 /** The configuration slice the factory reads; `EidnaraConfig` satisfies it. */
 export interface KernelClientConfig {
     memory?: { enabled?: boolean };
+    memoryOffSources?: MemoryOffSource[];
     host?: { connection_file?: string };
 }
 
@@ -388,6 +390,7 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
         transport: args.lifetime ? within(args.lifetime, transport) : transport,
         tokens,
         enabled,
+        memoryOffSources: args.config.memoryOffSources,
         sessionId: args.sessionId,
         projectRoot,
     });

@@ -80,6 +80,7 @@ import {
     type MemoryCaptureScope,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryOffNotice,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -661,7 +662,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     type ResolvedPiProjectDeps = {
         projectDir: string;
         projectIdentity: string;
-        config: EidnaraConfig;
+        config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
@@ -925,6 +926,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 executeThresholdPercentage: cfg.execute_threshold_percentage,
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
+                memoryOff: memoryOffNotice(cfg),
                 memoryNotice: memoryExtractionNotice(cfg),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
@@ -934,8 +936,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerStatusLine(pi, {
         projectIdentity,
         memoryNotice: (ctx) =>
-            memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config) &&
-            MEMORY_EXTRACTION_WAITS_STATUS,
+            memoryOffNotice(resolveCurrentProjectDeps(ctx).config) ??
+            (memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config) &&
+                MEMORY_EXTRACTION_WAITS_STATUS),
     });
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { COMPACTION_ENABLED_PATH } from "../../config/agent-disable";
+import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
 import type { PluginContext } from "../../plugin/types";
@@ -463,6 +464,7 @@ export const MEMORY_MARK_ACTOR = "user:opencode";
 async function executeMemoryMark(
     deps: {
         kernelClient?: KernelClientResolver;
+        memoryOffSources?: MemoryOffSource[];
         isSessionDeleted?: (sessionId: string) => boolean;
         resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     },
@@ -474,10 +476,8 @@ async function executeMemoryMark(
     const parsed = parseMemoryMarkArgs(rawArguments);
     if (!parsed.ok) return `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
     if (!deps.kernelClient) {
-        return formatMemoryMarkOutcome(
-            { kind: "refused", step: "preview", state: { kind: "disabled" } },
-            parsed.args,
-        );
+        const state = { kind: "disabled", sources: deps.memoryOffSources } as const;
+        return formatMemoryMarkOutcome({ kind: "refused", step: "preview", state }, parsed.args);
     }
     const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
@@ -507,7 +507,7 @@ async function executeMemoryList(
     signal: AbortSignal,
 ): Promise<MemoryList> {
     if (!deps.kernelClient) {
-        const text = renderToolStateText({ kind: "disabled" });
+        const text = renderToolStateText({ kind: "disabled", sources: deps.memoryOffSources });
         return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
     }
     const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
@@ -551,6 +551,7 @@ interface CommandHandlerDeps extends ReplyDeps {
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
+    memoryOffSources?: MemoryOffSource[];
     /** The daemon keys session state by `(session, project_root)`; commands route by the same directory the transform resolved for the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     /** The same directory, where OpenCode itself named it for the session and it is no fallback. */

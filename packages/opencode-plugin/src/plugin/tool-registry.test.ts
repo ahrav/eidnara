@@ -114,6 +114,31 @@ describe("createToolRegistry — registered tool set", () => {
     });
 });
 
+describe("createToolRegistry — memory off", () => {
+    it("both tools name the file that the loaded configuration names, and none where it names none", async () => {
+        const path = "/repo/.eidnara/eidnara.jsonc";
+        const memory = { enabled: false } as EidnaraPluginConfig["memory"];
+        const context = { sessionID: "ses-off", directory: "/repo", callID: "call-off" } as never;
+        for (const [memoryOffSources, cause] of [
+            [[{ tier: "project" as const, path }], ` in the project's file ${path}`],
+            [undefined, ""],
+        ] as const) {
+            const registry = buildRegistry({ memory, memoryOffSources });
+            for (const answer of [
+                await registry.eidnara_search?.execute({ query: "clippy" }, context),
+                await registry.eidnara_memory?.execute(
+                    { action: "get", objectIds: ["mem_a"] },
+                    context,
+                ),
+            ]) {
+                expect(answer).toStartWith(
+                    `Error: Memory is disabled by configuration (memory.enabled = false${cause}). The plugin read this when it was loaded.`,
+                );
+            }
+        }
+    });
+});
+
 describe("createToolRegistry — compaction-off mode (#266 S4)", () => {
     // Assert the complete removed-ID set so newly gated reduce tools require an explicit expectation.
     const COMPACTION_OFF_REMOVED_TOOL_IDS = getCompactionOffRemovedToolIds();

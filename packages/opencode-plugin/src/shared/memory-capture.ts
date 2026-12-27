@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import { normalizeSummarizerChain } from "../config/fold-authority";
 import { shownFilePath } from "../config/schema/eidnara";
+import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
+import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
@@ -299,6 +301,13 @@ export function noticeUnreadText(
     );
     settle(isShown !== false);
     if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+}
+
+/** For a footer and a status: where the plugin's own load reads memory as off, it stores no memory from the session. */
+export function memoryOffNotice(config: KernelClientConfig): string | undefined {
+    return config.memory?.enabled === false
+        ? `Memory is off, so nothing you say in this session is stored as a memory (${memoryOffCause(config.memoryOffSources)}).`
+        : undefined;
 }
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */

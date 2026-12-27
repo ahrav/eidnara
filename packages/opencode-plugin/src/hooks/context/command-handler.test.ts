@@ -1169,6 +1169,42 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answer("list")).toContain("disabled");
         });
 
+        it("says with memory off which file did it, and that a mark needs memory on, and sends nothing", async () => {
+            const path = "/repo/project/.eidnara/eidnara.jsonc";
+            const memoryOffSources = [{ tier: "project" as const, path }];
+            const transport = new FakeKernelTransport(new FakeKernel());
+            const client = { transport, enabled: false, memoryOffSources };
+            const off = `Memory is disabled by configuration (memory.enabled = false in the project's file ${path}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
+            const cited = `--path src/a.ts@${"b".repeat(40)}`;
+            for (const deps of [
+                { memoryOffSources },
+                {
+                    kernelClient: (scope: { sessionId: string; projectRoot: string }) =>
+                        new KernelClient({ ...client, ...scope }),
+                },
+            ]) {
+                const { run } = setup(undefined, deps);
+                const answer = (args: string) => answerOf(run(COMMAND, "ses-mark", args));
+                expect(await answer("list")).toStartWith(`Eidnara Memory: Unavailable\n\n${off}`);
+                for (const mark of [
+                    `mark_stale ${RULE}`,
+                    `explicit_reject ${RULE}`,
+                    `quarantine ${RULE}`,
+                    `mark_disputed ${RULE} ${cited}`,
+                    `contradict ${RULE} ${cited}`,
+                ]) {
+                    expect(await answer(mark)).toBe(
+                        `Eidnara Memory: Preview Refused\n\n${off} A mark needs memory on. (disabled)`,
+                    );
+                }
+            }
+            expect(transport.calls).toEqual([]);
+            const { answer } = marked();
+            const unknown = await answer(`mark_stale mem_${"f".repeat(32)}`);
+            expect(unknown).toContain("(invalid:not_found)");
+            expect(unknown).not.toContain("needs memory on");
+        });
+
         it("lists the stored memories for the bare command, with ids the mark form takes", async () => {
             const { answer, kernel } = marked();
             const listed = await answer("");
@@ -1236,7 +1272,7 @@ describe("createEidnaraCommandHandler", () => {
                 memoryNotice: "Memory extraction waits for a summarizer model.",
             });
             expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
-                "/repo/project has no memory to list. A rejected memory is not listed.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+                "/repo/project has no memory to list. A rejected memory is not listed.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
             );
         });
 

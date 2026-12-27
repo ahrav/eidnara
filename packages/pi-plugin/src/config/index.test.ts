@@ -894,6 +894,25 @@ describe("loadPiConfig", () => {
         expect(result.warnings.join("\n")).toContain("execute_threshold_percentage");
     });
 
+    it.each([
+        ["the project's", {}, { enabled: false }, ["project"]],
+        // The merge drops the project's `true` here.
+        ["the user's", { enabled: false }, { enabled: true }, ["user"]],
+        ["both", { enabled: false }, { enabled: false }, ["user", "project"]],
+        ["neither, with a string", {}, { enabled: "false" }, undefined],
+    ] as const)("names the files that turn memory off: %s", (_name, user, project, tiers) => {
+        const home = makeTempRoot("eidnara-pi-home-");
+        const cwd = makeTempRoot("eidnara-pi-project-");
+        withHome(home);
+        const path = {
+            user: writeUserConfig(home, JSON.stringify({ memory: user })),
+            project: writeProjectConfig(cwd, JSON.stringify({ memory: project })),
+        };
+        const { config } = loadPiConfig({ cwd });
+        expect(config.memory.enabled).toBe(tiers === undefined);
+        expect(config.memoryOffSources).toEqual(tiers?.map((tier) => ({ tier, path: path[tier] })));
+    });
+
     describe("project memory switches", () => {
         type Switches = { enabled: boolean; auto_promote: boolean };
         const switches = (enabled: boolean, auto_promote: boolean): Switches => ({

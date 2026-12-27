@@ -134,7 +134,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     );
                 }
                 const memory = [
-                    captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
+                    dialogDeps.memoryOff ??
+                        captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
                     memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);

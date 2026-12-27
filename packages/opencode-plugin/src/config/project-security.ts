@@ -5,6 +5,7 @@ import {
     MAX_EXECUTE_THRESHOLD_TOKENS,
     MIN_EXECUTE_THRESHOLD_PERCENTAGE,
     MIN_EXECUTE_THRESHOLD_TOKENS,
+    shownFilePath,
 } from "./schema/eidnara";
 
 /**
@@ -663,6 +664,27 @@ export function constrainProjectMemorySwitches(args: {
 export interface MemoryOptOutTier {
     tier: "user" | "project";
     raw: Record<string, unknown>;
+    path?: string;
+}
+
+/** A file that turns memory off. `path` is in the form that a text shows, as `shownFilePath` gives it. */
+export type MemoryOffSource = { tier: MemoryOptOutTier["tier"]; path: string };
+
+function tiersTurningOff(tiers: readonly MemoryOptOutTier[], leaf: "enabled" | "auto_promote") {
+    return tiers.filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false);
+}
+
+/**
+ * The files among `tiers` that hold a literal `false` at `memory.enabled`, `undefined` where none does. It reads the
+ * raw tiers, since the merged value names no file.
+ */
+export function memoryOffSources(
+    tiers: readonly MemoryOptOutTier[],
+): MemoryOffSource[] | undefined {
+    const sources = tiersTurningOff(tiers, "enabled").flatMap(({ tier, path }) =>
+        path === undefined ? [] : [{ tier, path: shownFilePath(path) }],
+    );
+    return sources.length > 0 ? sources : undefined;
 }
 
 /**
@@ -678,9 +700,7 @@ export function keepMemorySwitchOptOuts(
     const warnings: string[] = [];
     for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
         if (config.memory[leaf] === false) continue;
-        const sources = tiers
-            .filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false)
-            .map(({ tier }) => tier);
+        const sources = tiersTurningOff(tiers, leaf).map(({ tier }) => tier);
         if (sources.length === 0) continue;
         config.memory[leaf] = false;
         const holders =

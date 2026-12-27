@@ -358,6 +358,16 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("says that the plugin reads memory as off, also where the daemon says that capture is off", async () => {
+        const memoryOff = "Memory is off, by /repo/.eidnara/eidnara.jsonc.";
+        const { ctx, rows } = renderingContext("ses-status-memory-off", 120);
+        const daemon = daemonSource({ ...DAEMON_STATUS, capture: "off" });
+        await showStatusDialog(fakePi, ctx as never, { ...deps(), memoryOff }, daemon);
+        const text = rows().join("\n");
+        expect(text).toContain(memoryOff);
+        expect(text).toContain("Automatic capture is off");
+    });
+
     it("renders the memory notice its project settings carry, whole at any width, and none without one", async () => {
         const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
         for (const width of [60, 80, 120]) {

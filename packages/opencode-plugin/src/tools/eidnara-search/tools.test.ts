@@ -494,7 +494,9 @@ describe("createEidnaraSearchTools", () => {
         const harness = kernelHarness(new FakeKernel(), false);
         const tools = createEidnaraSearchTools(harness.deps);
         const result = await tools.eidnara_search.execute({ query: "anything" }, toolContext());
-        expect(result).toBe("Error: Memory is disabled by configuration (memory.enabled = false).");
+        expect(result).toBe(
+            "Error: Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
+        );
         expect(harness.transport.calls).toHaveLength(0);
     });
 

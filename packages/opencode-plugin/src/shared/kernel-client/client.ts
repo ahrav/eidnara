@@ -5,6 +5,7 @@
  */
 
 import { createHash } from "node:crypto";
+import type { MemoryOffSource } from "../../config/project-security";
 import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
 import { sessionLog } from "../logger";
@@ -238,6 +239,7 @@ export type PreviewResult = KernelResult<PreviewPayload>;
 export interface KernelClientOptions {
     transport: KernelTransport;
     enabled: boolean;
+    memoryOffSources?: MemoryOffSource[];
     sessionId: string;
     projectRoot: string;
     /** `intent.producer` on every write; part of the `(producer, operation_key)` identity. */
@@ -361,6 +363,7 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 export class KernelClient {
     private readonly transport: KernelTransport;
     private readonly enabled: boolean;
+    private readonly memoryOffSources?: MemoryOffSource[];
     private readonly sessionId: string;
     readonly projectRoot: string;
     private readonly producer: string;
@@ -384,6 +387,7 @@ export class KernelClient {
     constructor(options: KernelClientOptions) {
         this.transport = options.transport;
         this.enabled = options.enabled;
+        this.memoryOffSources = options.memoryOffSources;
         this.sessionId = options.sessionId;
         this.projectRoot = options.projectRoot;
         this.producer = options.producer ?? DEFAULT_PRODUCER;
@@ -412,7 +416,7 @@ export class KernelClient {
 
     /** Preconditions every call shares, checked before any transport work. */
     private gate(signal: AbortSignal | undefined): NonAvailableState | null {
-        if (!this.enabled) return nonAvailable(disabled());
+        if (!this.enabled) return nonAvailable(disabled(this.memoryOffSources));
         if (signal?.aborted) return nonAvailable(cancelled());
         if (!this.transport.connectionFileExists()) {
             return nonAvailable(unavailable("daemon_absent"));

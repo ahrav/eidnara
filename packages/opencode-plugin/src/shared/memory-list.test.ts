@@ -12,6 +12,10 @@ const PROJECT = "/repo/project";
 
 const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
+/** The plugin reads memory as on here, so the daemon's own reading is a possibility and no file is named. */
+const DAEMON_MAY_READ_OFF =
+    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+
 type ListInput = Parameters<typeof renderMemoryList>[0];
 
 function harness(enabled = true) {
@@ -357,10 +361,10 @@ describe("renderMemoryList", () => {
     test("tells the user of an empty project what to do next", async () => {
         const h = harness();
         expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toStartWith(
-            `/repo/project has no memory to list. A rejected memory is not listed.\n${MEMORY_EXTRACTION_WAITS_NOTICE}\nTo store a rule, state it as a plain sentence`,
+            `/repo/project has no memory to list. A rejected memory is not listed.\n${DAEMON_MAY_READ_OFF}\n${MEMORY_EXTRACTION_WAITS_NOTICE}\nTo store a rule, state it as a plain sentence`,
         );
         expect(await h.list()).toStartWith(
-            "/repo/project has no memory to list. A rejected memory is not listed.\nTo store a rule, state it as a plain sentence",
+            `/repo/project has no memory to list. A rejected memory is not listed.\n${DAEMON_MAY_READ_OFF}\nTo store a rule, state it as a plain sentence`,
         );
     });
 
@@ -400,7 +404,7 @@ describe("renderMemoryList", () => {
         const title = "Eidnara Memory: Unavailable";
         expect(await off.answer()).toEqual({
             title,
-            text: "Memory is disabled by configuration (memory.enabled = false). (disabled)",
+            text: "Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)",
         });
         const away = harness();
         away.transport.fileExists = false;

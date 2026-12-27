@@ -360,6 +360,42 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("says from the session's start, and in the status, that a project's file turns memory off", async () => {
+        // The daemon says that capture is off, as on each route whose memory is off.
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "disabled",
+            capture: "off",
+        }));
+        try {
+            // No summarizer is configured, so the notice for one would stand here with memory on.
+            const { registrations, shutdown } = await registeredHandlers();
+            const cwd = mkdtempSync(join(tmpdir(), "eidnara-pi-memory-off-"));
+            tempRoots.push(cwd);
+            const file = join(cwd, ".eidnara", "eidnara.jsonc");
+            mkdirSync(join(cwd, ".eidnara"));
+            writeFileSync(file, '{ "memory": { "enabled": false } }');
+            const said = `Memory is off, so nothing you say in this session is stored as a memory (memory.enabled = false in the project's file ${file}).`;
+            const setStatus = mock((_key: string, _text: string | undefined) => undefined);
+            const ctx = { ...captureContext({ setStatus }), cwd, hasUI: false };
+            for (const handler of registrations.allHandlers.get("session_start") ?? []) {
+                await (handler as SessionHandler)({ reason: "startup" }, ctx);
+            }
+            expect(setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY)).toEqual([
+                [MEMORY_STATUS_KEY, said],
+            ]);
+            const texts: unknown[] = [];
+            Object.assign(registrations.pi, {
+                appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
+            });
+            await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+            expect(texts).toHaveLength(1);
+            expect(texts[0]).toContain(`**Memory:** ${said} Automatic capture is off`);
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     // Stage 1, which the classifier decides, runs under the per-memory review: `review: memory`, or
     // `apply: propose` under either `review`. A session review asks no classifier.
     it.each([

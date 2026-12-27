@@ -140,7 +140,7 @@ describe("eidnara_memory without a daemon", () => {
     test("a disabled client answers with the disabled text", async () => {
         const tool = harness(new FakeKernel(), false);
         expect(await tool.execute(createArgs("x"), "call-disabled")).toBe(
-            "Error: Memory is disabled by configuration (memory.enabled = false).",
+            "Error: Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
         );
     });
 

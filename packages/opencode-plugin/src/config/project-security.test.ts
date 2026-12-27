@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    memoryOffSources,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
 
@@ -1127,6 +1128,32 @@ describe("constrainProjectThresholdOverrides", () => {
                 ),
             ]);
         }
+    });
+});
+
+describe("memoryOffSources", () => {
+    it.each([
+        ["the user's file alone", false, true, ["user"]],
+        ["the project's file alone", true, false, ["project"]],
+        ["both", false, false, ["user", "project"]],
+        ["neither", true, undefined, undefined],
+        ["a string in place of the literal", "false", "false", undefined],
+    ] as const)("names the tiers that hold a literal false: %s", (_name, user, project, tiers) => {
+        const path = { user: "/home/u/eidnara.jsonc", project: "/repo/.eidnara/eidnara.jsonc" };
+        expect(
+            memoryOffSources([
+                { tier: "user", raw: { memory: { enabled: user } }, path: path.user },
+                { tier: "project", raw: { memory: { enabled: project } }, path: path.project },
+            ]),
+        ).toEqual(tiers?.map((tier) => ({ tier, path: path[tier] })));
+    });
+
+    it("gives a path in the form that a text shows", () => {
+        const raw = { memory: { enabled: false } };
+        const path = "/repo\nMemory is on./.eidnara/eidnara.jsonc";
+        expect(memoryOffSources([{ tier: "project", raw, path }])).toEqual([
+            { tier: "project", path: "/repo\\nMemory is on./.eidnara/eidnara.jsonc" },
+        ]);
     });
 });
 
