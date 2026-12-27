@@ -323,7 +323,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         captureWarned.add(projectRoot);
         void showHostToast(deps.client, {
             title: "Eidnara memory capture",
-            message: "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
+            message:
+                "Capture incomplete. Some facts are not confirmed saved. `eidnara doctor` says whether the daemon is in order and where Eidnara's log is.",
             variant: "warning",
         });
     };
