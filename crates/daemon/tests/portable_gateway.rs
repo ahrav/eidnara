@@ -18,6 +18,8 @@ mod config_faults;
 mod config_log;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/dependency.rs"]
+mod dependency;
 #[path = "portable_gateway/draws.rs"]
 mod draws;
 #[path = "portable_gateway/find.rs"]

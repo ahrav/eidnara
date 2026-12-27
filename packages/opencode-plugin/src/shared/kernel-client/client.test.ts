@@ -619,6 +619,20 @@ describe("KernelClient transport mapping", () => {
         expect(kernel.tokens.get(PROJECT, "mem_a")).toEqual({ object_id: "mem_a", known_as_of: 3 });
     });
 
+    test("a row carries the mark of one principal's record as the caller gave it, and none where it gave none", async () => {
+        const reply = commitReply(3, false, "mem_a");
+        const transport = new FakeTransport().queue(readReply(2, "mem_a"), reply, reply, reply);
+        const kernel = client(transport);
+        await kernel.read({ surface: "auto_inject" });
+        const marked: DecisionSpecInput = { ...spec, principal_only: true };
+        await kernel.create(marked, intent);
+        await kernel.revise("mem_a", marked, intent);
+        await kernel.create(spec, intent);
+        const sent = transport.bodies("kernel.commit").map((body) => body.operations);
+        expect(sent).toMatchObject([[{ spec: marked }], [{ spec: marked }], [{ spec }]]);
+        expect(JSON.stringify(sent[2])).not.toContain("principal_only");
+    });
+
     test("a connection identity refusal after a reissued write stays outcome_unknown", async () => {
         const transport = new FakeTransport().queue(
             new HostCallError("outcome_unknown", "dropped", "connection_dropped"),

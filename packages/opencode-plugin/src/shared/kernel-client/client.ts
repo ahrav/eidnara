@@ -94,6 +94,8 @@ export interface DecisionSpecInput {
     source_id: string;
     source_revision: number;
     sensitivity?: Sensitivity;
+    /** Whether the route's principal alone reads the row. The daemon refuses it on a route that names none; a successor carries what its predecessor did. */
+    principal_only?: boolean;
 }
 
 /** A repository file at a git object id: the `evidence_ref` a dispute may cite. The daemon validates both fields. */

@@ -15950,6 +15950,55 @@ mod tests {
         }
     }
 
+    /// Capture's page of existing memories lists a memory that one principal alone reads for a binding that names that
+    /// principal and for no other, and so does the delivery read, its second one. A cap of one row is charged with no row
+    /// that the reader is not served: hers sorts ahead of the shared one. A drain hands the page the project alone.
+    #[test]
+    fn the_existing_memories_follow_the_reader_of_the_binding_given() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let text = "The lantern hangs at the harbor.";
+        kernel_routes::project::tests::lay_shared_and_hers(&kernel, &project, text);
+        let batch = [CaptureMessage {
+            id: "source_1".into(),
+            role: CaptureRole::User,
+            text: text.into(),
+            own_id: true,
+        }];
+        let hers = ["object-hers", "object-shared"];
+        for (principal, all) in [
+            (None, &hers[1..]),
+            (Some("bob"), &hers[1..]),
+            (Some("alice"), &hers),
+        ] {
+            let reader = project.clone().read_by(principal);
+            for rows in [1, 1_000] {
+                let caps = (rows, 1 << 20);
+                let page = select_existing_memories(&kernel, &reader, &batch, &[None], caps);
+                let mut page: Vec<_> = page.unwrap().into_iter().map(|row| row.id).collect();
+                page.sort_unstable();
+                let (tip, session) = (kernel.tip().unwrap(), [Some("reader")]);
+                let served = crate::canonical_memory::read_other_sessions(
+                    &kernel, &reader, &session, tip, caps,
+                );
+                let served = served.unwrap();
+                let mut read: Vec<_> = served
+                    .rows
+                    .iter()
+                    .map(|row| &*row.object.object_id)
+                    .collect();
+                read.sort_unstable();
+                let expected = &all[..rows.min(all.len())];
+                assert!(
+                    page == expected && read == expected,
+                    "{principal:?} {page:?} {read:?}"
+                );
+                assert_eq!(served.truncated, all.len() > rows, "{principal:?}");
+            }
+        }
+    }
+
     /// Anchor rows as `(anchor_id, object_id, oid)` and decision rows as
     /// `(decision_id, object_id, anchor_id, payload)`.
     type PublishedRows = (

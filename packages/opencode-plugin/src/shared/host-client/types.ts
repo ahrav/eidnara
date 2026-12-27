@@ -13,6 +13,8 @@ export interface BindIdentity {
     project_root: string;
     harness: string;
     session: string;
+    /** The principal on whose behalf the route is opened. A claim: it grants nothing and selects which records the route serves. */
+    principal?: string;
     credential_fingerprints?: CredentialFingerprints;
 }
 
