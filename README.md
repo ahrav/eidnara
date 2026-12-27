@@ -277,6 +277,11 @@ The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0,
 install gives the daemon no copy, and the plugin log names the reason. A daemon that it starts goes on with a copy from
 before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by itself.
 
+Name each model by the whole id in Pi's list, as in `openai/gpt-6.3-astra`; the region, vendor, date and version of an
+Amazon Bedrock id can be left out, but not the region `us-gov.` of GovCloud, nor a `-v2` that ends the id, which belongs
+to the name. For another short name Pi would take a different model. Eidnara refuses that one, goes on with the next
+model you configured, and says in the session and in `/eidnara-status` which name Pi does not have.
+
 For OpenCode, install release 1.19.6: with npm (`npm install -g opencode-ai@1.19.6`), with OpenCode's own install
 script, or from its release archive for Linux x64. All three hold the same program. The daemon makes its OpenCode model
 calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of another release, or one that a
@@ -550,8 +555,8 @@ answers with that reason, which for a large store can be minutes. Where it answe
 `store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` with its
 arguments again, and send the statement as before. Where it then answers the same reason, the restart has not helped: the
 daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, has the cause and the store's file in its
-`store open failed` line, and for a foreign or damaged store the way on. Sent while no daemon runs under the data
-root, as behind a `host stop` or a refused `start`, the statement answers
+`store open failed` line, unless the daemon lost that line, and for a foreign or damaged store the way on. Sent while
+no daemon runs under the data root, as behind a `host stop` or a refused `start`, the statement answers
 `seeding rejected (seeding_publication_foreign); nothing was written`, under which a build of this checkout's source
 says in a second line that no daemon runs and the pinned build of release 1 says nothing more: run `host status`, and
 where it reads `stopped`, run `host start` with its arguments again and send the statement again; where it reads
@@ -772,9 +777,10 @@ plugin instance, and in Pi with a UI at the end of the turn, one for each reason
 has it too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice.
 `eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
 `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
-full, has the cause in its `kernel store open failed` line. For `store_unavailable`, repair that cause and run
-`eidnara daemon restart`, since the daemon does not try the open again by itself. A single failed read of an open store
-can bring the same notice, writes no such line, and can pass by the next request. For `store_unsupported`, section 5 of
+full, has the cause in its `kernel store open failed` line, unless the daemon lost that line. For `store_unavailable`,
+repair that cause and run `eidnara daemon restart`, since the daemon does not try the open again by itself. A single
+failed read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
+`store_unsupported`, section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 
