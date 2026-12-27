@@ -5944,7 +5944,11 @@ impl HandlerCore {
         else {
             return Some("authority_project_resolution_failed");
         };
-        let config = self.effective_config(binding);
+        let mut config = self.effective_config(binding);
+        // The load is shared with the config cache, so a pass that carries `false` turns memory off in a copy of it. The request's own member is read here: `binding` also holds the route's reading at its open, which recovery does not go by.
+        if !parsed.memory_enabled {
+            Arc::make_mut(&mut config).memory_enabled = false;
+        }
         let Ok(loaded) = store.load(&parsed.session_id) else {
             return Some("recovery_load_failed");
         };
@@ -10022,7 +10026,7 @@ impl HandlerCore {
                 };
             }
         };
-        let (binding, bind_seq) = match self.resolve_bound_route(channel, &parsed.session_id) {
+        let (mut binding, bind_seq) = match self.resolve_bound_route(channel, &parsed.session_id) {
             Ok(bound) => bound,
             Err(BindingError::Unbound) => {
                 return PreparedOutcome::Error {
@@ -10038,6 +10042,8 @@ impl HandlerCore {
                 };
             }
         };
+        // The pass's copy alone takes the consumer's reading; the route keeps its own for the passes behind this one.
+        binding.config.memory_enabled &= parsed.memory_enabled;
         let _admission = match self.admit_pass() {
             Ok(admission) => admission,
             Err(outcome) => return outcome,
@@ -11106,7 +11112,7 @@ impl HandlerCore {
     }
 
     /// Whether a committed pass's thread would touch the session's use-outcome records: a
-    /// Kernel is expected, the route has memory on, and no serve job took the touch.
+    /// Kernel is expected, the pass has memory on, and no serve job took the touch.
     fn touch_wanted(&self, env: &PassEnv) -> bool {
         self.kernel.expected()
             && env.binding.config.memory_enabled
@@ -50446,6 +50452,123 @@ mod tests {
         wait_for_reattach_to_finish(&handler).await;
         assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+    }
+
+    /// A pass that carries `memory_enabled` as `false` settles the reserved firing as one whose memory is disabled, and the run goes idle; the same pass with no member retains the reservation, also on a route that was opened with memory off. A pass that carries `true` turns on no memory that the recovery's own load reads as off.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers() {
+        for (opened, loaded, member, settled) in [
+            (true, true, None, false),
+            (false, true, None, false),
+            (true, true, Some(false), true),
+            (true, false, Some(true), true),
+        ] {
+            let case = format!("route {opened}, load {loaded}, member {member:?}");
+            let reading = |memory_enabled| DaemonConfig {
+                memory_enabled,
+                ..default_test_config()
+            };
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) = handler_with_store(producer, reading(loaded));
+            let mut route = binding(project.to_str().unwrap(), "ses");
+            route.config = reading(opened);
+            handler.bind_route(test_route(7), route);
+            seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+            seed_retained_reservation(&store);
+            let mut pass = request(big_messages());
+            if let Some(member) = member {
+                pass["memory_enabled"] = json!(member);
+            }
+
+            let recovering = call_transform_request(&handler, pass).await;
+            assert_eq!(recovering["history_summarizer"]["no_fire"], "recovering");
+            wait_for_reattach_to_finish(&handler).await;
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            let idle = run.state == HistorySummarizerPhase::Idle;
+            assert_eq!(idle, settled, "{case}");
+            assert_eq!(run.holds_reservation(), !settled, "{case}");
+            let told = format!("{:?}", run.last_failure);
+            assert_eq!(
+                told.contains("memory is disabled"),
+                settled,
+                "{case}: {told}"
+            );
+        }
+    }
+
+    /// A run that awaits its model's output when the pass looks at it, and that holds a reserved firing by the time the recovery's task loads it, is settled by that task as one whose memory is disabled where the pass carried `memory_enabled` as `false`, and where the recovery's own load reads memory as off under a pass that carried `true`. With both on, the task retains the reservation.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_carries_memory_off_settles_a_firing_reserved_behind_its_look() {
+        for (loaded, member, settled) in [
+            (true, true, false),
+            (true, false, true),
+            (false, true, true),
+        ] {
+            let case = format!("load {loaded}, member {member}");
+            let reading = DaemonConfig {
+                memory_enabled: loaded,
+                ..default_test_config()
+            };
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) = handler_with_store(producer, reading);
+            let messages = big_messages();
+            seed_awaiting(&store, &messages);
+            let mut parsed = transform_request(messages, 1, 200_000);
+            parsed.memory_enabled = member;
+            let projection = wire::project_messages(&parsed.messages).unwrap();
+            let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+            let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
+            let look = handler.maybe_spawn_reattach(
+                Arc::clone(&store),
+                &parsed,
+                generation,
+                &binding,
+                &projection,
+                now_ms(),
+            );
+            assert_eq!(look, Some("reattaching"), "{case}");
+            // The task has not run yet, so its own load is the first to see the reservation.
+            seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+            seed_retained_reservation(&store);
+            wait_for_reattach_to_finish(&handler).await;
+
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            let idle = run.state == HistorySummarizerPhase::Idle;
+            assert_eq!(idle, settled, "{case}");
+            assert_eq!(run.holds_reservation(), !settled, "{case}");
+            let told = format!("{:?}", run.last_failure);
+            assert_eq!(
+                told.contains("memory is disabled"),
+                settled,
+                "{case}: {told}"
+            );
+        }
+    }
+
+    /// A pass that carries `memory_enabled` as `false` and reattaches to a run that awaits its model's output publishes the run's history and judges none of its facts; the same pass with no member judges them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_carries_memory_off_judges_no_fact_of_the_run_it_reattaches_to() {
+        for (member, judged) in [(None, true), (Some(false), false)] {
+            let producer = Arc::new(ProducerState::default());
+            let output = history_summarizer_output_with_fact(1, 3, "A fact with no citation.");
+            producer.outputs.lock().unwrap().push_back(output);
+            let (handler, store, _dir, _project) =
+                handler_with_store(producer, default_test_config());
+            seed_awaiting(&store, &big_messages());
+            let mut pass = request(big_messages());
+            if let Some(member) = member {
+                pass["memory_enabled"] = json!(member);
+            }
+
+            let answer = call_transform_request(&handler, pass).await;
+            assert_eq!(answer["history_summarizer"]["no_fire"], "reattaching");
+            wait_for_idle(&store).await;
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            assert_eq!(run.last_failure, None, "{member:?}");
+            let judgement = run.memory_reviewer_nonadmission.latest;
+            assert_eq!(judgement.is_some(), judged, "{member:?}: {judgement:?}");
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
