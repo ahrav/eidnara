@@ -442,6 +442,7 @@ pub(crate) mod tests {
         let swept = ScopeFilter::for_digest(project.digest()).unwrap();
         assert_eq!(names(swept), [true, false]);
         assert_eq!(names(ScopeFilter::new(&reader)), [true, true]);
+        assert_eq!(project.reader_id(), project.scope_id());
         assert_eq!(
             [&shared, &hers].map(|scope| is_principal_scope(scope)),
             [false, true]

@@ -163,6 +163,9 @@ async fn lay_down(daemon: &KernelDaemon, alice: &Reader<'_>) {
 
 /// What each kernel reader answers `reader`, with the reader's name.
 async fn answers(reader: &Reader<'_>) -> Vec<(&'static str, Value)> {
+    let candidate = |id: &str, revision: i64| json!({"object_id": id, "source_revision": revision});
+    let batch = json!({"destination": "local", "candidates": [
+        candidate("shared-1", 1), candidate("note-1", 1), candidate("note-0b", 2)]});
     let ids = json!(["shared-1", "note-0", "note-0b", "note-1"]);
     let matching = json!({"matching": "harbor lantern", "decisions_of": "memory"});
     let mut told = Vec::new();
@@ -184,6 +187,8 @@ async fn answers(reader: &Reader<'_>) -> Vec<(&'static str, Value)> {
     }
     let chain = reader.call("kernel.chain", json!({"ids": ids})).await;
     told.push(("chain lookup", chain));
+    let verdicts = reader.call("kernel.eligibility.batch", batch).await;
+    told.push(("eligibility batch", verdicts));
     told
 }
 
@@ -231,7 +236,11 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
                 assert!(told.contains("shared-1"), "{what}: {told}");
             }
         }
-        let (mine, later) = (answers(&alice).await, answers(&again).await);
+        let (mut mine, mut later) = (answers(&alice).await, answers(&again).await);
+        for told in [&mut mine, &mut later] {
+            told.iter_mut()
+                .for_each(|(_, answer)| answer["cache_hits"] = json!(null));
+        }
         assert!(mine == later, "her two sessions differ");
         let of = |what: &str| &mine.iter().find(|(name, _)| *name == what).unwrap().1;
         assert_eq!(of("plain page")["truncated"], true);
@@ -246,6 +255,7 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
         );
         assert!(of("ranked page")["ranked"].as_u64().unwrap() > 1_000);
         assert_eq!(of("chain lookup")["chains"][1]["head_id"], "note-0b");
+        assert_eq!(of("eligibility batch")["verdicts"][1]["verdict"], "ok");
     }
 
     // Delivery: the block that a pass composes.
