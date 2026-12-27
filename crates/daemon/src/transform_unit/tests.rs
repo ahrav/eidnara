@@ -229,8 +229,10 @@ async fn aborted_waiter_preserves_commit_bookkeeping_and_worker_charges() {
     assert_eq!(handler.transform_units.available_permits(), 4);
     assert_pool_released(&pool);
 
-    // The pass's after-pass job holds the store until it writes the breadcrumbs.
+    // The pass's after-pass job holds the store until it writes the breadcrumbs. Its look at the user's file, which runs
+    // behind it for a session with capture off, holds the store while it asks for the mark.
     handler.after_pass_jobs.settled().await;
+    super::capture_consent_tests::settled(&handler).await;
     *handler.store.lock().unwrap() = None;
     drop(store);
     let store = Arc::new(
@@ -1490,4 +1492,41 @@ async fn waiting_unpaged_pass_is_refused_when_a_page_stream_started_meanwhile() 
     assert_eq!(error_code(refused), "authority_transform_page_in_progress");
     assert_eq!(runner.submitted.load(Ordering::SeqCst), 1);
     assert!(handler.transform_session_lanes.0.lock().unwrap().is_empty());
+}
+
+/// The notes in a retained answer are of the notes project of the route that it was made for. No other route gets it: not
+/// one at another root, not one at another spelling of that root, which is another notes project, and not one at the same.
+#[tokio::test(flavor = "current_thread")]
+async fn a_retained_answer_replays_to_no_route_of_another_root() {
+    let (handler, store, dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let runner = JoinedUnitRunner::default();
+    let call = |route: u16, page: Value| {
+        watchdog(handler.handle_transform_with_runner(test_route(route), page, &runner))
+    };
+    crate::transform::deferred_notes::ready_note(&store, project.to_str().unwrap(), "alpha note");
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    let spelled = dir.path().join("spelled");
+    std::os::unix::fs::symlink(&project, &spelled).unwrap();
+    let full = same_session_pass(&handler, &project, 31, "a prompt");
+    same_session_pass(&handler, &project, 32, "a prompt");
+    same_session_pass(&handler, &other, 33, "a prompt");
+    same_session_pass(&handler, &spelled, 34, "a prompt");
+
+    let staged = tool_body(call(31, page_of_two(&full, "series", 0)).await);
+    assert_eq!(staged["staged"], true);
+    let tail = request(vec![ck("m2", 2, "another prompt")]);
+    let last = page_of_two(&tail, "series", 1);
+    let applied = tool_body(call(31, last.clone()).await);
+    assert!(applied.to_string().contains("alpha note"), "{applied}");
+    for route in [32, 33, 34] {
+        assert_eq!(
+            error_code(call(route, last.clone()).await),
+            "authority_transform_page_attempt_mismatch",
+            "route {route}"
+        );
+    }
+    assert_eq!(tool_body(call(31, last).await), applied);
+    runner.join_all().await;
 }

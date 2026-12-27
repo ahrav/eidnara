@@ -103,6 +103,7 @@ function harness(
         memoryNotice: () => options.memoryNotice,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
+        drawn = undefined;
         const command = fake.commands.get("eidnara-memory-mark") as {
             handler: (args: string, ctx: unknown) => Promise<void>;
         };
@@ -337,6 +338,53 @@ describe("Pi /eidnara-memory-mark", () => {
         const malformed = await h.run("stale mem_q");
         expect(malformed.level).toBe("error");
         expect(malformed.text).toContain("Invalid Arguments");
+    });
+
+    it("answers a named file's id, plain and confirmed, and asks the daemon nothing", async () => {
+        const h = harness();
+        const hex = "58543811d6f363858f368626007af796";
+        for (const args of [`explicit_reject nfu_${hex}`, `mark_stale dnf_${hex} --yes`])
+            expect((await h.run(args)).text).toContain(
+                "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
+            );
+        expect(h.transport.calls).toEqual([]);
+        // An encoded id goes to the daemon as before.
+        await h.run(`explicit_reject --id=nfu_${hex}`);
+        expect(h.transport.calls).toHaveLength(1);
+    });
+
+    it("lists and marks a memory of an older store whose id has a named file's prefix and not its form", async () => {
+        const h = harness();
+        const hex = "58543811d6f363858f368626007af796";
+        for (const rest of ["1", hex.toUpperCase(), `g${hex.slice(1)}`])
+            for (const object_id of [`nfu_${rest}`, `dnf_${rest}`]) {
+                const summary = "User stated: Use tabs.";
+                h.kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary });
+                expect((await h.run(`list ${object_id}`)).text).toContain(`- ${object_id}\n`);
+                const marked = await h.run(`explicit_reject ${object_id} --yes`);
+                expect(marked.text).toContain(`by explicit_reject on ${object_id}\n`);
+                expect(h.kernel.objects.get(object_id)?.disposition).toBe("rejected");
+            }
+    });
+
+    it.each([
+        "explicit_reject",
+        "quarantine",
+    ])("says after %s that the text is kept, and shows none of it", async (event) => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+        });
+        expect((await h.run("list")).text).toContain("Always run clippy");
+        for (const title of ["Applied", "Unchanged"]) {
+            const reply = await h.run(`${event} mem_rule --yes`);
+            expect(reply.text).toStartWith(`## Eidnara Memory: ${title}\n\n`);
+            expect(reply.text).toContain("The memory's text stays in the store");
+            expect(reply.text).not.toContain("clippy");
+        }
     });
 
     it("lists and marks the memories of the session's project alone, with ids the mark form takes", async () => {
@@ -613,7 +661,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const h = harness({ memoryNotice: "Memory extraction waits for a summarizer model." });
         const empty = await h.run("list");
         expect(empty.text).toContain(
-            `${PROJECT} has no memory to list. A rejected memory is not listed.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
+            `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
         );
     });
 });

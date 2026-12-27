@@ -152,7 +152,7 @@ describe("two directories of one process", () => {
 
     test("each instance says where OpenCode sends the calls of its directory, until it ends", async () => {
         const moved = "https://gateway.example";
-        const chain = { model: "fixture/deterministic", fallback_models: ["anthropic/m"] };
+        const chain = { model: "anthropic/m", fallback_models: ["fixture/deterministic"] };
         writeFileSync(
             join(root, "config/eidnara/eidnara.jsonc"),
             JSON.stringify({ history_summarizer: chain }),
@@ -174,8 +174,12 @@ describe("two directories of one process", () => {
         const own = clients.map(([, , addresses]) => addresses);
         clientSpy.mockRestore();
         const model_failures = [{ model: "anthropic/m", cause: "harness_unavailable" }];
-        const statusOf = (hooks: Record<string, unknown>, sessionID: string) => {
-            callSpy.mockImplementation(async () => ({ history_summarizer: { model_failures } }));
+        const statusOf = (
+            hooks: Record<string, unknown>,
+            sessionID: string,
+            history_summarizer: object = { model_failures },
+        ) => {
+            callSpy.mockImplementation(async () => ({ history_summarizer }));
             const command = hooks["command.execute.before"] as Hook;
             return answerOf(
                 command(
@@ -204,6 +208,25 @@ describe("two directories of one process", () => {
             const elsewhere = "sends the calls to anthropic to gateway.example";
             expect(await statusOf(folds, "ses_folds")).toContain(elsewhere);
             expect(await statusOf(leaves, "ses_leaves")).not.toContain(elsewhere);
+            // Also what no try has shown yet, where Eidnara folds: the other directory has no summaries of Eidnara's.
+            const keyless = "Eidnara's daemon has no ANTHROPIC_API_KEY, this session shows none";
+            const answer = { credentialDifferences: {}, keyless: ["anthropic"] } as const;
+            for (const [client, hooks, says] of [
+                [clients[0], folds, true],
+                [clients[1], leaves, false],
+            ] as const) {
+                client?.[1]?.({ credentialDifferences: {} }, daemon, {});
+                expect(await statusOf(hooks, "ses_untried", {})).not.toContain(keyless);
+                client?.[1]?.(answer, daemon, {});
+                const untried = await statusOf(hooks, "ses_keyless", {});
+                expect(untried.includes(keyless)).toBe(says);
+            }
+            // She puts another model first, as she was told. The daemon goes by that at once, and no route opens for it.
+            writeFileSync(
+                join(root, "config/eidnara/eidnara.jsonc"),
+                JSON.stringify({ history_summarizer: { model: "openai/m" } }),
+            );
+            expect(await statusOf(folds, "ses_moved_first", {})).not.toContain(keyless);
         } finally {
             await (folds.dispose as () => Promise<void>)();
             await (leaves.dispose as () => Promise<void>)();

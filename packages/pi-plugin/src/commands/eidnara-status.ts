@@ -30,6 +30,8 @@ export type RegisterCtxStatusDeps = DaemonSessionDeps &
     Pick<StatusDialogDeps, "kernelClient"> & {
         /** Resolves the invoking context's project settings; the daemon request and the dialog then describe the same project. */
         resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings;
+        /** Why the chain was empty at the start; without it `compactionOff` comes from the switch. */
+        compactionOffCause?: string;
     };
 
 export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStatusDeps): void {
@@ -103,7 +105,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false) — native compaction owns the context window.`,
+                        `**Compaction:** disabled (${deps.compactionOffCause ?? `${COMPACTION_ENABLED_PATH}: false`}). Pi's own compaction, if it is on, owns the context window.`,
                     );
                 }
                 if (daemonStatus) {
@@ -140,6 +142,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
+                if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 sendCtxStatusMessage(
                     pi,
                     { title: "/eidnara-status", text: lines.join("\n"), level: "info" },

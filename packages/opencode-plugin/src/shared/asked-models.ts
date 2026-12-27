@@ -1,6 +1,11 @@
 import { statSync } from "node:fs";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
-import { literalChainModel, normalizeSummarizerChain } from "../config/fold-authority";
+import {
+    emptyChainCause,
+    literalChainModel,
+    normalizeSummarizerChain,
+    SUMMARIZER_DISABLED,
+} from "../config/fold-authority";
 import { resolveConnectionOrigin } from "./host-lifecycle/ownership";
 
 export interface AskedModelsConfig {
@@ -15,18 +20,32 @@ export interface AskedModelsConfig {
     };
 }
 
+/** Whether `history_summarizer.disable` ends each use of a model, also those by a model of their own. */
+const asksNobody = (config: { history_summarizer?: unknown }): boolean =>
+    emptyChainCause(config.history_summarizer) === SUMMARIZER_DISABLED;
+
+/** The reviewer where the daemon reviews by it. */
+export function activeReviewer<Reviewer extends { enabled?: boolean }>(config: {
+    history_summarizer?: unknown;
+    memory_reviewer?: Reviewer;
+}): Reviewer | undefined {
+    const reviews = config.memory_reviewer?.enabled && !asksNobody(config);
+    return reviews ? config.memory_reviewer : undefined;
+}
+
 /**
  * The `provider/model` references that `config` has the daemon ask, as `DaemonConfig::asks_under_other_keys` lists them:
  * the summarizer chain, and those of the statement reading and of the reviewer where these are on, each in the spelling
  * in which the daemon asks for it.
  */
 export function askedModels(config: AskedModelsConfig): string[] {
+    if (asksNobody(config)) return [];
     const reading = config.memory?.statement_reading;
-    const reviewer = config.memory_reviewer;
+    const reviewer = activeReviewer(config);
     const written = [
         ...normalizeSummarizerChain(config.history_summarizer),
         reading?.enabled ? reading.model : undefined,
-        ...(reviewer?.enabled ? [reviewer.model, reviewer.stage1_model, reviewer.classifier] : []),
+        ...(reviewer ? [reviewer.model, reviewer.stage1_model, reviewer.classifier] : []),
     ];
     return written.flatMap((model) => literalChainModel(model) ?? []);
 }
@@ -55,9 +74,10 @@ export function namedForDaemon(
     config: AskedModelsConfig,
     read: string,
 ): () => readonly string[] | undefined {
-    const { host, memory_reviewer: reviewer } = config;
+    const { host } = config;
+    const reviewer = activeReviewer(config);
     const origin = resolveConnectionOrigin({ connectionFile: host?.connection_file });
-    const isDerived = reviewer?.enabled === true && !reviewer.stage1_model?.trim();
+    const isDerived = reviewer !== undefined && !reviewer.stage1_model?.trim();
     const hasChain = normalizeSummarizerChain(config.history_summarizer).length > 0;
     if (origin !== "managed-default" || isDerived || !hasChain) return () => undefined;
     const named = askedModels(config);

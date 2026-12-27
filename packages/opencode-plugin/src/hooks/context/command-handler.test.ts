@@ -1161,6 +1161,20 @@ describe("createEidnaraCommandHandler", () => {
             expect(kernel.objects.get(RULE)?.disposition).toBe("quarantined");
         });
 
+        it.each([
+            "explicit_reject",
+            "quarantine",
+        ])("says after %s that the text is kept, and shows none of it", async (event) => {
+            const { answer } = marked();
+            expect(await answer("list")).toContain("Always run clippy");
+            for (const title of ["Applied", "Unchanged"]) {
+                const reply = await answer(`${event} ${RULE} --yes`);
+                expect(reply).toStartWith(`Eidnara Memory: ${title}\n\n`);
+                expect(reply).toContain("The memory's text stays in the store");
+                expect(reply).not.toContain("clippy");
+            }
+        });
+
         it("reports usage for malformed arguments and disabled when no kernel client is wired", async () => {
             const { run } = setup();
             const answer = (args: string) => answerOf(run(COMMAND, "ses-mark", args));
@@ -1207,6 +1221,18 @@ describe("createEidnaraCommandHandler", () => {
             const unknown = await answer(`mark_stale mem_${"f".repeat(32)}`);
             expect(unknown).toContain("(invalid:not_found)");
             expect(unknown).not.toContain("needs memory on");
+        });
+
+        it("answers a named file's id, plain and confirmed, and asks the daemon nothing", async () => {
+            const { answer, scopes } = marked();
+            const hex = "58543811d6f363858f368626007af796";
+            for (const args of [`explicit_reject nfu_${hex}`, `mark_stale dnf_${hex} --yes`])
+                expect(await answer(args)).toContain(
+                    "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
+                );
+            expect(scopes).toEqual([]);
+            // An encoded id goes to the daemon as before.
+            expect(await answer(`explicit_reject --id=nfu_${hex}`)).toContain("Preview Refused");
         });
 
         it("lists the stored memories for the bare command, with ids the mark form takes", async () => {
@@ -1276,7 +1302,7 @@ describe("createEidnaraCommandHandler", () => {
                 memoryNotice: "Memory extraction waits for a summarizer model.",
             });
             expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
-                "/repo/project has no memory to list. A rejected memory is not listed.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
             );
         });
 

@@ -12,6 +12,7 @@
 //! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
 //! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
 //! write output, or if the launch of its tool mode does not bind.
+//! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -42,6 +43,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use daemon::kernel_routes::commit::MAX_OPERATOR_ID_BYTES;
 use daemon::release_contract;
 use host_runtime::generation::{
     GenerationError, GenerationManifest, GenerationStore, SourceSpec, StageMeta,
@@ -389,6 +391,8 @@ enum Command {
     Search(SearchOperation),
     /// Serves the portable contract on standard input and output, or writes one seeding statement.
     Gateway(GatewayMode),
+    /// Erases one memory of a workspace or an existing project through the running daemon.
+    EraseRecord(portable_gateway::RecordErase),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -507,6 +511,49 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
         }
         _ => Err("search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>".to_owned()),
     }
+}
+
+/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words. One
+/// of the four names in a value's place is a value left out, since an erase has no way back.
+fn parse_workspace(args: &[&str]) -> Result<portable_gateway::RecordErase, String> {
+    let ["erase-record", rest @ ..] = args else {
+        return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>".to_owned());
+    };
+    let names = ["--workspace", "--directory", "--key", "--operator"];
+    let mut values: [Option<String>; 4] = Default::default();
+    let mut rest = rest.iter();
+    while let Some(arg) = rest.next() {
+        let at = names.iter().position(|name| name == arg);
+        let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
+        let value = (rest.next())
+            .filter(|value| !value.is_empty() && !asks_help(value) && !names.contains(value))
+            .ok_or_else(|| format!("{} requires a value", names[at]))?;
+        if values[at].replace((*value).to_owned()).is_some() {
+            return Err(format!("duplicate {}", names[at]));
+        }
+    }
+    let [workspace, directory, key, operator] = values;
+    let required = |value: Option<String>, name| {
+        value.ok_or_else(|| format!("workspace erase-record requires {name}"))
+    };
+    let erase = portable_gateway::RecordErase {
+        workspace: required(workspace, "--workspace")?,
+        directory,
+        key: required(key, "--key")?,
+        operator: required(operator, "--operator")?,
+    };
+    if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
+        return Err("--workspace requires 1 to 256 bytes".to_owned());
+    }
+    if (erase.directory.as_deref()).is_some_and(|directory| {
+        !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
+    }) {
+        return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
+    }
+    if erase.operator.trim().is_empty() || erase.operator.len() > MAX_OPERATOR_ID_BYTES {
+        return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
+    }
+    Ok(erase)
 }
 
 /// Sends `operation` over a context route bound with harness `cli` and prints the daemon's answer as one JSON line; exits 0 only for an answer that is not a terminal.
@@ -867,26 +914,72 @@ impl Write for QueuedLog {
     }
 }
 
+/// The managed directory under the default data root and the connection file in it, or why a command that writes through
+/// its daemon takes none: no data root is named, its path is too long, or the rule of owner, mode and link refuses it. The
+/// reason is one line, whatever the path holds.
+fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
+    let unnamed = |error| match error {
+        InstanceError::DataDirTooLong(_) => error.to_string(),
+        _ => "no data directory".to_owned(),
+    };
+    let managed = host_runtime::managed_dir_path(None).map_err(unnamed)?;
+    let connection_file = publication_path().map_err(unnamed)?;
+    let look = || NamespaceAnchor::capture(None).err();
+    let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
+    match refused.filter(refuses_data_root) {
+        Some(error) => Err(error.to_string().replace(char::is_control, "?")),
+        None => Ok((managed, connection_file)),
+    }
+}
+
+/// Prints `line` whole on standard output.
+fn print_line(line: &serde_json::Value) -> std::io::Result<()> {
+    let mut stdout = std::io::stdout().lock();
+    writeln!(stdout, "{line}").and_then(|()| stdout.flush())
+}
+
+/// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
+/// for an answer that says `done` alone. One line on standard error says what an applied erase leaves, or why there is
+/// no line on standard output. The command puts no value of the arguments into that line.
+fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
+    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let done = (|| {
+        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let answer = runtime.inner.block_on(erase.send(&config));
+        runtime.inner.shutdown_background();
+        let answer = answer?;
+        print_line(&answer).map_err(|error| {
+            let kind = error.kind();
+            format!("the erase was applied, and its line was not printed: {kind}")
+        })?;
+        Ok(answer["state"] == "done")
+    })();
+    let (status, line) = match done {
+        Ok(true) => (0, ERASE_DONE.to_owned()),
+        Ok(false) => (1, ERASE_PENDING.to_owned()),
+        Err(line) => (1, line),
+    };
+    errln!("eidnara-host workspace: {line}");
+    status
+}
+
+const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
+const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
+
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
 /// writes nothing, and stderr also names that file. Behind a refused publication, where the
 /// root holds no connection file and reads as stopped, stderr also says that no daemon runs.
 fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
-    let (Ok(managed), Ok(connection_file)) =
-        (host_runtime::managed_dir_path(None), publication_path())
-    else {
-        match host_runtime::data_dir_path(None) {
-            Err(error @ InstanceError::DataDirTooLong(_)) => gateway_error(&error.to_string()),
-            _ => gateway_error("no data directory"),
+    let (managed, connection_file) = match admitted_paths() {
+        Ok(paths) => paths,
+        Err(reason) => {
+            gateway_error(&reason);
+            return 1;
         }
-        return 1;
     };
-    let look = || NamespaceAnchor::capture(None).err();
-    let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
-    if let Some(error) = refused.filter(refuses_data_root) {
-        gateway_error(&error.to_string());
-        return 1;
-    }
     let runtime = match Runtime::for_gateway() {
         Ok(Runtime { inner }) => inner,
         Err(reason) => {
@@ -931,8 +1024,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
             return 1;
         }
     };
-    let mut stdout = std::io::stdout().lock();
-    match writeln!(stdout, "{}", serde_json::json!(written)).and_then(|()| stdout.flush()) {
+    match print_line(&serde_json::json!(written)) {
         Ok(()) => 0,
         Err(error) => {
             let kind = error.kind();
@@ -968,6 +1060,9 @@ usage: eidnara-host <command>
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -977,7 +1072,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 12] = [
+const OPTIONS: [&str; 15] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -987,6 +1082,9 @@ const OPTIONS: [&str; 12] = [
     "--authorization",
     "--operator",
     "--reason",
+    "--workspace",
+    "--directory",
+    "--key",
     "--version",
     "--help",
     "-h",
@@ -1060,7 +1158,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     let Some(first) = first.to_str() else {
         return Err("command is not valid UTF-8".to_owned());
     };
-    if first == "search" || first == "gateway" {
+    if matches!(first, "search" | "gateway" | "workspace") {
         // A `<bind>` outside UTF-8 stands as a line feed, which Bind's decoder refuses unread, as it does those bytes.
         let is_bind = |place| first == "gateway" && place == 1 && args[1] == "--tools";
         let rest = iter
@@ -1070,6 +1168,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             .collect::<Result<Vec<_>, _>>()?;
         return match (first, rest.as_slice()) {
             ("search", rest) => parse_search(rest).map(Command::Search),
+            ("workspace", rest) => parse_workspace(rest).map(Command::EraseRecord),
             (_, ["--help" | "-h"]) => Ok(Command::Help),
             (_, rest) => parse_gateway(rest).map(Command::Gateway),
         };
@@ -1447,8 +1546,8 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// The runtime of the `gateway` subcommand's two modes and of `status`'s query: [`Runtime::new`]'s, with a panic
-    /// of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
+    /// The runtime of the `gateway` subcommand's two modes, of `workspace erase-record` and of `status`'s query:
+    /// [`Runtime::new`]'s, with a panic of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
     fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
             Self::new()
@@ -1797,6 +1896,7 @@ struct StartOutcome {
     state: &'static str,
     reason: &'static str,
     daemon: Option<DaemonBuild>,
+    // A pass covers this launch's required checks, including shape rather than content for two assets on a stamp hit.
     generation_check: Option<(&'static str, &'static str)>,
 }
 
@@ -1839,13 +1939,20 @@ fn start_phase(
     let ResolvedGeneration {
         digest,
         launcher: generation_launcher,
+        reused_check,
     } = match generation {
         SuccessorGeneration::Preflighted(resolved) => resolved,
         SuccessorGeneration::Resolve {
             payload_dir,
             payload_manifest_digest,
             transaction,
-        } => match resolve_generation(payload_dir, payload_manifest_digest, None, transaction) {
+        } => match resolve_generation(
+            payload_dir,
+            payload_manifest_digest,
+            None,
+            transaction,
+            true,
+        ) {
             Ok(resolved) => resolved,
             Err((state, reason)) => return unresolved(state, reason),
         },
@@ -1884,7 +1991,12 @@ fn start_phase(
         Ok(path) => path,
         Err(_) => return resolved_but_failed("stopped", "internal_error"),
     };
-    let child = match spawn::spawn_detached(&log_path, &envelope_bytes, generation_launcher) {
+    let child = match spawn::spawn_detached(
+        &log_path,
+        &envelope_bytes,
+        generation_launcher,
+        reused_check,
+    ) {
         Ok(child) => child,
         Err(error) => {
             // The result reason vocabulary is closed, so the cause goes to stderr.
@@ -2242,6 +2354,7 @@ fn another_builds(differs: &'static str, named: Option<&str>) -> Refusal {
 struct ResolvedGeneration {
     digest: String,
     launcher: Option<std::os::fd::OwnedFd>,
+    reused_check: bool,
 }
 
 /// Opens the production launcher from a validated generation.
@@ -2273,14 +2386,30 @@ fn generation_launcher(
         .map_err(|e| generation_failure(&e))
 }
 
-/// Settles what an earlier start may have left half done and gives back the current generation, where its digest is
-/// `expected`, the one that staging the payload would give, and it is whole.
+fn resolved_launcher(
+    store: &GenerationStore,
+    generation: host_runtime::generation::ValidatedGeneration,
+    transaction: &LifecycleTransactionLock,
+    checked_start: bool,
+) -> Result<ResolvedGeneration, (&'static str, &'static str)> {
+    let launcher = generation_launcher(&generation)?;
+    if checked_start && let Err(error) = store.remember_start_check(&generation, transaction) {
+        errln!("eidnara-host: could not record the generation check: {error}");
+    }
+    let reused_check = checked_start && !generation.has_full_start_check();
+    Ok(ResolvedGeneration {
+        digest: generation.digest,
+        launcher,
+        reused_check,
+    })
+}
+
+/// Reuses the installed generation if it matches `expected` and passes this launch's checks. On a stamp hit only the
+/// ONNX weights and runtime library defer their hashes; a failed full check retires the stamp before any repair.
 ///
-/// A start that uses it renames nothing, so it owes the two syncs that a staging would have made: the directory that
-/// names `current`, ahead of the prune, which removes what `current` no longer names, and the directory that names the
-/// generation. `reclaim` holds what the prune has to keep, and is `None` where that is unknown and nothing is removed.
-/// A sync that fails ends the start with its reason. `Ok(None)` asks for a staging: the generation is missing, damaged
-/// or another one.
+/// Reuse still syncs the selector's directory before pruning, and the generation's directory before returning it.
+/// `reclaim` holds what the prune must keep, or is `None` when that is unknown and nothing is removed.
+/// A sync failure is an error. `Ok(None)` asks for staging when the generation is missing, rejected or another one.
 fn settle_installed(
     store: &GenerationStore,
     reclaim: Option<&BTreeSet<String>>,
@@ -2288,6 +2417,7 @@ fn settle_installed(
     transaction: &LifecycleTransactionLock,
     selector: &mut dyn FnMut(host_runtime::generation::ProfileEvent) -> Result<(), GenerationError>,
     staging: &mut host_runtime::generation::StageObserver<'_>,
+    checked_start: bool,
 ) -> Result<Option<host_runtime::generation::ValidatedGeneration>, (&'static str, &'static str)> {
     let current = store
         .reconcile_current(transaction, selector)
@@ -2302,7 +2432,7 @@ fn settle_installed(
         return Ok(None);
     }
     store
-        .confirm_staged(&digest, transaction, staging)
+        .confirm_for_start(&digest, transaction, staging, checked_start)
         .map_err(|e| generation_failure(&e))
 }
 
@@ -2317,14 +2447,15 @@ fn settle_installed(
 /// `running_generation` is the digest the incumbent's lifecycle record names when one is
 /// running; staging protects it from the prune because that generation is still executing.
 ///
-/// The current generation is used as it stands where it is the one that staging that payload would give and validates in
-/// full, so a start of the release that is installed copies nothing and asks for no free room. A damaged one is staged
-/// anew, unless a daemon runs from it or the pins of the projection cannot be read.
+/// A matching current generation needs no new copy. Ordinary start may defer the two checked embedding files;
+/// every other file and every restart follow the full validation path. A damaged generation is staged anew unless
+/// a daemon runs from it or the pins of the projection cannot be read.
 fn resolve_generation(
     payload_dir: Option<&Path>,
     payload_manifest_digest: Option<&str>,
     running_generation: Option<&str>,
     transaction: &LifecycleTransactionLock,
+    checked_start: bool,
 ) -> Result<ResolvedGeneration, (&'static str, &'static str)> {
     // `unsupported_platform` takes precedence over `native_payload_missing`, so `supported_target()` runs before payload inspection.
     let target = supported_target()?;
@@ -2378,12 +2509,9 @@ fn resolve_generation(
                 transaction,
                 &mut |_| Ok(()),
                 &mut |_| Ok(()),
+                checked_start,
             )? {
-                let launcher = generation_launcher(&installed)?;
-                return Ok(ResolvedGeneration {
-                    digest: installed.digest,
-                    launcher,
-                });
+                return resolved_launcher(&store, installed, transaction, checked_start);
             }
             // Staging checks the capacity and hashes each source as it copies it, so a payload that does not fit or does not
             // match its manifest fails here.
@@ -2398,12 +2526,11 @@ fn resolve_generation(
                     e => generation_failure(&e),
                 })?;
             let validated = store
-                .validate(&digest)
+                .validate_full_start(&digest)
                 .map_err(|e| generation_failure(&e))?;
             generation_identity_matches(&validated.manifest, target)
                 .map_err(|_| refused(INVALID_PAYLOAD, "staged, it is not this build's", dir))?;
-            let launcher = generation_launcher(&validated)?;
-            Ok(ResolvedGeneration { digest, launcher })
+            resolved_launcher(&store, validated, transaction, checked_start)
         }
         None => {
             let store = GenerationStore::open_probe(None)
@@ -2411,8 +2538,10 @@ fn resolve_generation(
                 .ok_or(("stopped", "native_payload_missing"))?;
             match store.read_current().map_err(|e| generation_failure(&e))? {
                 host_runtime::generation::CurrentProfile::Current(digest) => {
-                    let validated = store
-                        .validate(&digest)
+                    let validated = checked_start
+                        .then(|| store.validate_checked_start(&digest))
+                        .flatten()
+                        .map_or_else(|| store.validate_full_start(&digest), Ok)
                         .map_err(|e| generation_failure(&e))?;
                     generation_identity_matches(&validated.manifest, target)
                         .map_err(|differs| another_builds(differs, payload_manifest_digest))?;
@@ -2424,8 +2553,7 @@ fn resolve_generation(
                         let cause = "the current payload does not record the named digest, and no --payload-dir is given";
                         return Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()));
                     }
-                    let launcher = generation_launcher(&validated)?;
-                    Ok(ResolvedGeneration { digest, launcher })
+                    resolved_launcher(&store, validated, transaction, checked_start)
                 }
                 host_runtime::generation::CurrentProfile::Absent => {
                     Err(("stopped", "native_payload_missing"))
@@ -2489,17 +2617,10 @@ fn generation_has_own_inputs(store: &GenerationStore, digest: &str, target: &str
 
 /// Checks that generation `digest` was staged from payload manifest digest `expected`.
 ///
-/// Within the generation directory the check reads only `manifest.json` and verifies that its bytes hash to
-/// `digest`. A match decides the recorded source digest alone; the staged files, the warm demand's other checks
-/// and component readiness stay outside it. `digest` must name a generation that a launch validated, such as the
-/// running daemon's generation: the daemon's own validation at startup hashed every staged file (`serve::run`),
-/// its embedding lane loads its staged files at most once, when something first needs it, and holds them to
-/// their recorded digests then, and its AWS credential helper runs the running image (`serve::aws_refresh`).
-///
-/// Each launch validates the generation it selects. When the launcher's validation finds a staged file that
-/// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a
-/// damaged tree only when no owner profile, pin, retained composition or running daemon protects it
-/// (`GenerationStore::stage_and_promote`), and a launch of another payload validates that payload's generation.
+/// Reads only `manifest.json`, checking its bytes against `digest`. A match establishes the recorded source identity,
+/// not component readiness or a new full validation. A running daemon checked its generation at startup; only an
+/// ordinary Linux start with a matching stamp defers the embedding weights and runtime library hashes to first use.
+/// Those bytes must pass then before use. The AWS credential helper runs the running image (`serve::aws_refresh`).
 fn generation_staged_from(
     store: &GenerationStore,
     digest: &str,
@@ -2815,7 +2936,7 @@ fn cmd_start(
                 payload_manifest_digest,
                 transaction: &_tx,
             },
-            None => match resolve_generation(None, payload_manifest_digest, None, &_tx) {
+            None => match resolve_generation(None, payload_manifest_digest, None, &_tx, true) {
                 Ok(resolved) => SuccessorGeneration::Preflighted(resolved),
                 Err((state, reason)) => {
                     let refused = StartOutcome {
@@ -3198,6 +3319,7 @@ fn cmd_restart(
         payload_manifest_digest,
         running_generation,
         &_tx,
+        false,
     ) {
         Ok(resolved) => resolved,
         Err((_, reason)) => {
@@ -3463,6 +3585,7 @@ fn real_main() -> i32 {
             gateway_serve(scan_bound, tools.as_ref())
         }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
+        Command::EraseRecord(erase) => erase_record(&erase),
         Command::BuildProfile => {
             println!(
                 "{}",
@@ -3860,6 +3983,54 @@ mod tests {
         }
     }
 
+    /// The launcher's real resolution exit records a full check only for an ordinary start.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_ordinary_start_records_its_generation_check_but_restart_does_not() {
+        use host_runtime::generation::{
+            DEFERRED_MODEL, DEFERRED_ORT, EMBEDDING_BUNDLE, SourceSpec,
+        };
+
+        let root = tempfile::tempdir().unwrap();
+        let tx = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+        let store = GenerationStore::open(Some(root.path())).unwrap();
+        let source = root.path().join("fixture");
+        std::fs::write(&source, b"resolved as a descriptor, never executed").unwrap();
+        let launcher = "payload/bin/eidnara-host";
+        let files =
+            [launcher, DEFERRED_MODEL, DEFERRED_ORT, EMBEDDING_BUNDLE].map(|path| SourceSpec {
+                rel_path: path.into(),
+                source: source.clone(),
+                executable: path == launcher,
+                expected_size: None,
+                expected_sha256: None,
+            });
+        let digest = store
+            .stage_and_promote(
+                &files,
+                &StageMeta {
+                    target: "linux-x64-gnu".into(),
+                    release_contract_sha256: "a".repeat(64),
+                    inputs_lock_sha256: "b".repeat(64),
+                    source_payload_manifest_sha256: "c".repeat(64),
+                },
+                &BTreeSet::new(),
+            )
+            .unwrap();
+        let restart =
+            resolved_launcher(&store, store.validate(&digest).unwrap(), &tx, false).unwrap();
+        assert!(!restart.reused_check);
+        assert!(store.validate_checked_start(&digest).is_none());
+        let first = resolved_launcher(&store, store.validate(&digest).unwrap(), &tx, true).unwrap();
+        assert!(
+            !first.reused_check,
+            "a miss preserves the child's full validation too"
+        );
+        let stamped = store.validate_checked_start(&digest).unwrap();
+        let second = resolved_launcher(&store, stamped, &tx, true).unwrap();
+        assert!(second.reused_check);
+    }
+
     /// A start that uses the installed payload settles the selector ahead of the prune that acts on it, and the generation
     /// ahead of its use, with or without a prune. Where one of these syncs fails the start ends with the reason, and
     /// nothing behind it is done. A generation of another digest is not used, and neither is a damaged one.
@@ -3923,6 +4094,7 @@ mod tests {
                         step(format!("{event:?}")).map_err(|_| GenerationError::InsufficientStorage)
                     },
                     &mut |event| step(format!("{event:?}")),
+                    false,
                 );
                 (
                     found.map(|generation| generation.map(|generation| generation.digest)),
@@ -4345,6 +4517,16 @@ mod tests {
             &["install-search-admission", "gateway", "--scan-bound"],
             &["search", "status"],
             &["search", "gateway"],
+            &[
+                "workspace",
+                "erase-record",
+                "--workspace",
+                "w",
+                "--key",
+                "k",
+                "--operator",
+                "o",
+            ],
             &["--version"],
             &["--help"],
         ];
@@ -4402,7 +4584,7 @@ mod tests {
             }
         }
         // The seeding statement and each other command parsed, so the listed lines held both readings.
-        assert_eq!((served, others), (6, 17));
+        assert_eq!((served, others), (6, 18));
         // Each read gives one part whole; behind the last part the read fails.
         let flagged_behind = |parts: &[&[u8]]| {
             let mut parts = parts.iter();

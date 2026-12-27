@@ -950,6 +950,13 @@ fn blank_redaction_tokens(text: &str, blanks: impl Fn(usize) -> usize) -> Cow<'_
     Cow::Owned(kept)
 }
 
+/// The byte at which the first redaction marker of `text` begins.
+#[must_use]
+pub fn first_redaction_token(text: &str) -> Option<usize> {
+    let mut starts = text.match_indices('<').map(|(start, _)| start);
+    starts.find(|&start| redaction_token_length(&text[start..]).is_some())
+}
+
 /// The length of the redaction marker that `text` begins with.
 fn redaction_token_length(text: &str) -> Option<usize> {
     let body = text.strip_prefix('<')?;
@@ -1036,6 +1043,8 @@ mod tests {
                 plain.split_whitespace().collect::<Vec<_>>()
             );
         }
+        assert_eq!(first_redaction_token("<a><<JWT_REDACTED>>"), Some(4));
+        assert_eq!(first_redaction_token("a <REDACTED:pass"), None);
         for text in [
             "",
             "a < b, <REDACTED>, <_REDACTED>, <REDACTED:>",

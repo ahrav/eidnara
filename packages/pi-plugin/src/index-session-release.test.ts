@@ -28,6 +28,7 @@ import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     type CaptureMessage,
+    MEMORY_EXTRACTION_OFF_STATUS,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
     piCaptureMessages,
@@ -333,13 +334,22 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     it.each([
-        ["names the summarizer setup with no summarizer chain", undefined, true],
         [
-            "clears the key under a summarizer chain",
-            { history_summarizer: { model: "provider/summarizer" } },
-            false,
+            "names the summarizer setup with no summarizer chain",
+            undefined,
+            MEMORY_EXTRACTION_WAITS_STATUS,
         ],
-    ] as const)("the footer's memory key at session start %s", async (_name, userConfig, named) => {
+        [
+            "names the key that turns the summarizer off",
+            { history_summarizer: { model: "provider/summarizer", disable: true } },
+            MEMORY_EXTRACTION_OFF_STATUS,
+        ],
+        [
+            "is cleared under a summarizer chain",
+            { history_summarizer: { model: "provider/summarizer" } },
+            undefined,
+        ],
+    ] as const)("the footer's memory key at session start %s", async (_name, userConfig, line) => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
             state: "disabled",
         }));
@@ -354,7 +364,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await (handler as SessionHandler)({ reason: "startup" }, ctx);
             }
             expect(setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY)).toEqual([
-                [MEMORY_STATUS_KEY, named ? MEMORY_EXTRACTION_WAITS_STATUS : undefined],
+                [MEMORY_STATUS_KEY, line],
             ]);
             await shutdown({ reason: "quit" }, ctx);
         } finally {
