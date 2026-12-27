@@ -46465,25 +46465,49 @@ mod tests {
                 "{looked} {} {}",
                 bind.memory_enabled, bind.memory_auto_capture
             );
-            let (handler, store, _dir, project) =
+            let (mut handler, store, _dir, project) =
                 handler_with_store(Arc::new(ProducerState::default()), now);
+            // The pass has the user's file looked at beside itself. That look finds a yes and ends once the disk answers.
+            let (looks, look_began) = std::sync::mpsc::channel();
+            let (disk_waits, disk) = std::sync::mpsc::channel::<()>();
+            let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+            let (switch, disk) = (Arc::clone(&core.capture_switch), Mutex::new(disk));
+            core.capture_consent = memory_capture::UserConsent::of(move || {
+                switch.look(|| {
+                    looks.send(()).unwrap();
+                    // It answers from the moment on in which the other end is gone.
+                    let _ = disk.lock().unwrap().recv();
+                    config::CaptureSetting::Yes {
+                        in_jsonc: true,
+                        changed: config::Changed::at((0, 1)),
+                        models: config::CaptureModels::Any,
+                    }
+                })
+            });
+            let mut disk_waits = Some(disk_waits);
+            let mut every_look_ends = async || {
+                drop(disk_waits.take());
+                capture_consent_tests::settled(&handler).await;
+            };
             call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+            look_began
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the pass has the file looked at");
             let binding = SessionBinding {
                 config: bind,
                 ..capture_binding(&project, "pi")
             };
             handler.bind_route(test_route(7), binding);
+            every_look_ends().await;
             if looked {
-                // A look that a pass has begun finds it too.
-                handler
-                    .capture_yeses
-                    .store(0, std::sync::atomic::Ordering::SeqCst);
                 let no = memory_store::CaptureMark {
                     off_ms: Some(1),
                     ..Default::default()
                 };
                 store.keep_capture_mark(no).unwrap();
             }
+            // One that was still under way would end here with its older yes, and take the no back.
+            every_look_ends().await;
             let key = capture_key(&project);
             let source_of = || memory_store::memory_capture::CaptureSource {
                 project: &key,
@@ -54697,7 +54721,7 @@ mod release_contract_tests {
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "e249ea46887b5b5329c7a4ee7eb5f23ece07e031652ae6c0ee8ab1fbed026295"
+            "cf7fc4472a152a2a5c9002ee92bbc6e6fbe39fa26615eebaee480d652b859d51"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));
