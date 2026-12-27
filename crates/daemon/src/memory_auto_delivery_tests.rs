@@ -8912,6 +8912,38 @@ async fn a_session_id_under_two_project_roots_shares_one_task_and_one_delete_fen
     ));
 }
 
+/// A `session.delete` that is refused retires no task: with the session's
+/// lineage on the first root alone, a delete on a route of the other root is
+/// refused, and the first root's handed-off task records its result behind
+/// it. The control is the served delete of
+/// `a_session_id_under_two_project_roots_shares_one_task_and_one_delete_fence`.
+#[tokio::test]
+async fn a_session_delete_refused_on_a_route_of_the_other_root_retires_no_task() {
+    let (handler, _store, dir, project) = delivery_handler(failure_config()).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, OTHER_PROJECT, &other, "s1", failure_config());
+    // A live transform route of the session on the first root is its lineage there.
+    let lineage = ("s1".to_string(), canonical_root(&project));
+    let routes = &handler.transform_route_channels;
+    routes.lock().unwrap().insert(test_route(FIRST), lineage);
+    let window = command_window("s1", &[failed_run("call-1", "cargo test -p api", 1_000)]);
+    let handed_off = handler
+        .failure_checkpoint(&failure_binding(&project, "pi", "s1"), &window)
+        .expect("the first root's pass hands off");
+    let request = json!({ "method": "session.delete", "session_id": "s1" });
+    let refused = handler
+        .core
+        .handle_session_delete_value(test_route(OTHER_PROJECT), &request)
+        .await;
+    assert_eq!(error_frame(refused).0, "session_unresolved");
+    assert_eq!(
+        handed_off.run().await,
+        1,
+        "a refused delete retires no task"
+    );
+}
+
 /// A session writes 64 failure records in a project, resolved copies
 /// included. The count is the number of the session's commits in the
 /// Kernel's log: a resolution counts for the session that writes it, a

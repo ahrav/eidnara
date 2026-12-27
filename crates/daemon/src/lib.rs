@@ -29348,13 +29348,14 @@ mod tests {
     }
 
     /// Leaves `lock` as a holder that panics under it leaves it.
-    fn poison<T: Send + 'static>(lock: &Arc<Mutex<T>>) {
-        let taken = Arc::clone(lock);
-        let holder = std::thread::spawn(move || {
-            let _held = taken.lock();
-            panic!("a holder of the lock panics in this test");
+    fn poison<T: Send>(lock: &Mutex<T>) {
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let _held = lock.lock();
+                panic!("a holder of the lock panics in this test");
+            });
+            assert!(holder.join().is_err());
         });
-        assert!(holder.join().is_err());
         assert!(lock.is_poisoned());
     }
 
@@ -37177,17 +37178,23 @@ mod tests {
             .unwrap()
     }
 
-    /// Polls `call` once while tasks of the test's own hold the whole blocking pool, so that blocking work the poll starts waits; then lets the pool go and, where the call is pending, waits for its next wake. That work has then answered, and the call has not gone on.
-    fn poll_behind_a_held_pool<F: Future>(
-        call: &mut std::pin::Pin<Box<F>>,
-        wakes: &Arc<Wakes>,
-    ) -> std::task::Poll<F::Output> {
+    /// Fills the blocking pool of [`runtime_with_a_small_pool`] with tasks of the test's own, so that blocking work started behind them waits until the sender that is returned drops.
+    fn hold_the_pool() -> std::sync::mpsc::Sender<()> {
         let (release, held) = std::sync::mpsc::channel::<()>();
         let held = Arc::new(Mutex::new(held));
         for _ in 0..HELD_POOL {
             let held = Arc::clone(&held);
             tokio::task::spawn_blocking(move || held.lock().unwrap().recv().is_ok());
         }
+        release
+    }
+
+    /// Polls `call` once while tasks of the test's own hold the whole blocking pool, so that blocking work the poll starts waits; then lets the pool go and, where the call is pending, waits for its next wake. That work has then answered, and the call has not gone on.
+    fn poll_behind_a_held_pool<F: Future>(
+        call: &mut std::pin::Pin<Box<F>>,
+        wakes: &Arc<Wakes>,
+    ) -> std::task::Poll<F::Output> {
+        let release = hold_the_pool();
         let before = wakes.counted();
         let waker = std::task::Waker::from(Arc::clone(wakes));
         let polled = call
@@ -37208,10 +37215,17 @@ mod tests {
     /// A handler whose store alone holds the proof of `ses` on the project: a pass committed, and its route closed.
     async fn handler_with_a_stored_proof() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf)
     {
+        handler_with_a_stored_proof_and(Arc::new(MissingSessionResolver)).await
+    }
+
+    /// [`handler_with_a_stored_proof`] with the resolver that its facade calls ask.
+    async fn handler_with_a_stored_proof_and(
+        resolver: Arc<dyn SessionResolver>,
+    ) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
         let (handler, store, dir, project) = handler_with_store_and_resolver(
             Arc::new(ProducerState::default()),
             default_test_config(),
-            Arc::new(MissingSessionResolver),
+            resolver,
         );
         bind_ses(&handler, 7, &project);
         let pass = request(vec![ck("m0", 0, "a")]);
@@ -37373,36 +37387,77 @@ mod tests {
     async fn a_session_delete_dropped_ahead_of_its_lineage_answer_deletes_the_session() {
         let (handler, store, _dir, project) = handler_with_a_stored_proof().await;
         bind_ses(&handler, 8, &project);
+        // The tasks that the set-up's pass started end first, so that the tracker holds the delete's task alone when it is counted. The count stands ahead of the route's close, which starts a tracked job of its own.
+        let joined = || tokio::time::timeout(Duration::from_secs(10), handler.tasks.wait());
+        handler.tasks.close();
+        assert!(joined().await.is_ok());
         let mut call = Box::pin(answer_on(&handler, 8, delete_ses()));
         let mut context = std::task::Context::from_waker(std::task::Waker::noop());
         assert!(call.as_mut().poll(&mut context).is_pending());
         drop(call);
+        assert_eq!(
+            handler.tasks.len(),
+            1,
+            "the delete is a task that shutdown joins"
+        );
         handler.unbind_route(test_route(8));
-        handler.tasks.close();
-        let joined = tokio::time::timeout(Duration::from_secs(10), handler.tasks.wait());
-        assert!(joined.await.is_ok());
+        assert!(joined().await.is_ok());
         assert!(!store.has_cache_state("ses").unwrap());
     }
 
-    /// A store that opens behind the lineage question was not asked, so the call that asked goes on without it: a route at the second root is given no segment and deletes no row.
-    #[tokio::test(flavor = "current_thread")]
-    async fn a_store_that_opens_behind_the_lineage_question_is_not_read_by_the_call() {
-        let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
-        for request in [status_with_segments(), delete_ses()] {
-            let handler = restarted(&store, &roots);
-            *handler.store.lock().unwrap() = None;
-            let mut call = Box::pin(answer_on(&handler, 8, request));
-            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
-            let polled = call.as_mut().poll(&mut context);
-            tokio::task::yield_now().await;
-            handler.install_store_for_test(Arc::clone(&store));
-            let answer = match polled {
-                std::task::Poll::Ready(answer) => answer,
-                std::task::Poll::Pending => call.await,
+    /// Once shutdown has closed the admission of tasks, a `session.delete` runs its check and its deletion in its request, and is served. The request is polled by hand with no turn of the runtime between two polls, so it goes on by its own blocking work alone: a task that it had left its work to would not run, and the wait for the call's next wake would end the test.
+    #[test]
+    fn a_session_delete_behind_the_close_of_the_task_admission_runs_in_its_request() {
+        runtime_with_a_small_pool().block_on(async {
+            let (handler, store, _dir, project) = handler_with_a_stored_proof().await;
+            bind_ses(&handler, 8, &project);
+            handler.cancel.cancel();
+            let refused = handler.core.admission().try_spawn(async {});
+            assert!(refused.is_err(), "the admission is closed");
+            let mut call = Box::pin(answer_on(&handler, 8, delete_ses()));
+            let wakes = Arc::new(Wakes(Default::default()));
+            let answer = loop {
+                if let std::task::Poll::Ready(answer) = poll_behind_a_held_pool(&mut call, &wakes) {
+                    break answer;
+                }
             };
-            assert!(answer.starts_with("store_unavailable: "), "{answer}");
-            assert_eq!(store.load_history_segments("ses").unwrap().len(), 2);
-        }
+            assert!(answer.contains("\"ok\":true"), "{answer}");
+            assert!(!store.has_cache_state("ses").unwrap());
+        });
+    }
+
+    /// A `session.delete` whose task ends with no answer is answered for the store and deletes nothing. The task ends so where its lineage check panics, here at the map of the sessions' roots, which a holder that panicked has left poisoned.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_delete_whose_task_does_not_report_back_is_answered_for_the_store() {
+        let (handler, store, _dir, project) = handler_with_a_stored_proof().await;
+        bind_ses(&handler, 8, &project);
+        poison(&handler.transform_session_roots);
+        let answer = answer_on(&handler, 8, delete_ses()).await;
+        assert!(answer.starts_with("store_unavailable: "), "{answer}");
+        assert!(store.has_cache_state("ses").unwrap());
+    }
+
+    /// A store that opens behind the lineage question was not asked, so the call that asked goes on without it: a route at the second root is given no segment and deletes no row. The blocking pool is held whole until the store has opened, so the call's look at the cache row, which it makes with the store as it stood, answers behind the opening.
+    #[test]
+    fn a_store_that_opens_behind_the_lineage_question_is_not_read_by_the_call() {
+        runtime_with_a_small_pool().block_on(async {
+            let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
+            for request in [status_with_segments(), delete_ses()] {
+                let handler = restarted(&store, &roots);
+                *handler.store.lock().unwrap() = None;
+                let release = hold_the_pool();
+                let mut call = Box::pin(answer_on(&handler, 8, request));
+                let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+                assert!(call.as_mut().poll(&mut context).is_pending());
+                // A delete asks in its task, which runs here as far as its look.
+                tokio::task::yield_now().await;
+                handler.install_store_for_test(Arc::clone(&store));
+                drop(release);
+                let answer = call.await;
+                assert!(answer.starts_with("store_unavailable: "), "{answer}");
+                assert_eq!(store.load_history_segments("ses").unwrap().len(), 2);
+            }
+        });
     }
 
     /// A look at the session's cache row or lineage rows that fails is not a session without lineage: each caller of the rule is answered for the store, and a delete deletes nothing.
@@ -37446,6 +37501,34 @@ mod tests {
                 .unwrap();
             let answer = call.await;
             assert!(answer.starts_with("store_unavailable: "), "{answer}");
+        });
+    }
+
+    /// The facade's own look at the session's cache row, behind the rule, counts a read that fails as lineage: the bound session is not taken for the conversation, and the resolver is asked. The session has cache state and no lineage row, so the rule neither proves nor refuses it, and the row's table is set aside once the store has answered the rule's question, so that this look alone fails.
+    #[test]
+    fn a_facade_call_whose_own_look_at_the_cache_row_fails_asks_the_resolver() {
+        runtime_with_a_small_pool().block_on(async {
+            let resolver = FakeSessionResolver::with(&[]);
+            let (handler, store, dir, project) =
+                handler_with_a_stored_proof_and(resolver.clone()).await;
+            drop_lineage_rows(&store, None);
+            bind_ses(&handler, 8, &project);
+            let mut call = Box::pin(call_facade_on_channel(
+                &handler,
+                8,
+                "eidnara_note",
+                note_write(),
+            ));
+            let wakes = Arc::new(Wakes(Default::default()));
+            assert!(poll_behind_a_held_pool(&mut call, &wakes).is_pending());
+            assert!(resolver.calls().is_empty(), "the rule asks no resolver");
+            let beside = hold_store_writer(dir.path());
+            beside
+                .execute_batch("ROLLBACK; ALTER TABLE cache_state RENAME TO set_aside")
+                .unwrap();
+            assert!(store.has_cache_state("ses").is_err(), "the look fails");
+            assert_eq!(error_frame(call.await).0, "session_unresolved");
+            assert_eq!(resolver.calls(), ["ses"]);
         });
     }
 
@@ -38206,14 +38289,28 @@ mod tests {
             assert!(lineage.unwrap());
         };
         assert_rows_stand();
-        assert_eq!(
-            answer_on(&handler, 8, delete_ses()).await,
-            ANOTHER_ROOTS_SESSION
+        // The harness is a client's claim: a route under one that the facade's rule does not name deletes nothing either.
+        let second = roots[1].to_str().unwrap();
+        handler.bind_route(
+            test_route(9),
+            binding_with_harness(second, "another-harness", "ses"),
         );
-        assert_rows_stand();
+        let epoch = handler.source_capture.epoch();
+        for route in [8, 9] {
+            assert_eq!(
+                answer_on(&handler, route, delete_ses()).await,
+                ANOTHER_ROOTS_SESSION
+            );
+            assert_rows_stand();
+        }
         assert!(
             handler.transform_session_roots.lock().unwrap()["ses"].contains(&first),
             "a refused delete purges no state"
+        );
+        assert_eq!(
+            handler.source_capture.epoch(),
+            epoch,
+            "a refused delete fences no source capture"
         );
         let note = call_facade_on_channel(&handler, 7, "eidnara_note", note_write()).await;
         assert!(!tool_is_error(note), "the first root's facade still serves");
@@ -38225,9 +38322,15 @@ mod tests {
             ANOTHER_ROOTS_SESSION
         );
         assert_rows_stand();
+        let epoch = handler.source_capture.epoch();
         let own = call_dispatch_request_on_channel(&handler, 7, delete_ses()).await;
         assert_eq!(own["ok"], json!(true), "the session's own root deletes it");
         assert!(!store.has_history_segments("ses").unwrap());
+        assert_ne!(
+            handler.source_capture.epoch(),
+            epoch,
+            "the control: a served delete fences the source captures"
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]
