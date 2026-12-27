@@ -23,7 +23,8 @@ use super::scripted::{
 };
 use super::sequences::Rng;
 use super::{
-    BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, seeded, start,
+    ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, seeded,
+    start,
 };
 
 /// A route of the double: the root it was opened at, and whether the workspace's memory was off then.
@@ -500,7 +501,7 @@ async fn a_reach_refused_at_its_ninth_entry_leaves_no_route_open_and_a_later_one
 #[tokio::test]
 async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
     let double = Workspaces::default();
-    let aliases = ["a", "b"];
+    let aliases = ["a", "b", "c"];
     let bind = bind_of("ws-own", &aliases);
     let mut bound = Bound::new(&double, &bind).await;
     let last = |source: &str, workspace: &str, directory: Option<&str>| {
@@ -515,6 +516,8 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
     unresolved.sources[0].directory = absent.map(str::to_owned);
     unresolved.sources[0].existing_project = true;
     let another = reach_of("another-handle", &[("a", "w-a")]);
+    // The first entry's workspace once more, behind an entry of another.
+    let third = reach_of(&bound.handle, &[("a", "w-a"), ("b", "w-b"), ("c", "w-a")]);
     let malformed = "malformed_request";
     let cases = [
         // `denied` is decided ahead of any workspace, that of the first entry too.
@@ -522,6 +525,7 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
         (another, "outcome", "denied"),
         (last("unlisted", "w-b", None), "outcome", "denied"),
         (last("b", "w-a", None), "refusal", malformed),
+        (third, "refusal", malformed),
         (last("b", "ws-own", None), "refusal", malformed),
         (last("b", "w-b", Some("relative")), "refusal", malformed),
         (last("b", "w-b", absent), "refusal", "directory_unresolved"),
@@ -558,7 +562,8 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
 }
 
 /// SC1, I2: a source the binding does not reach answers `denied` with no call to the daemon, for a key that stands in
-/// the workspace a later `reach` could map and for one never written alike: an alias Bind did not list, one that no
+/// the workspace a later `reach` could map and for one never written alike: an alias Bind did not list, a name that
+/// begins with the mapped alias's, one that no
 /// `reach` mapped, and each alias of a binding whose Bind lists no `memory`. The alias that is mapped is the control.
 #[tokio::test]
 async fn a_source_not_reached_is_denied_with_no_call() {
@@ -575,7 +580,7 @@ async fn a_source_not_reached_is_denied_with_no_call() {
         bound.reach(&[("a", "w-a")]).await,
         json!({"outcome": "reached"})
     );
-    let sources = ["memory", "b", "unlisted"];
+    let sources = ["memory", "b", "unlisted", "ab"];
     let binding = bound.gateway.binding(&bound.handle).unwrap();
     for operation in [Operation::Find, Operation::Read] {
         assert!(binding.allows("a", operation));
@@ -953,6 +958,10 @@ async fn a_find_that_the_stores_first_commit_races_answers_from_the_store_withou
                 store.alters = Some((root.clone(), "page", cut));
                 let fails = look.map(|fails| (root, "look", fails));
                 store.failing.extend(fails);
+                // A second commit lands behind the page of the second source, in a workspace that no source reaches: the
+                // look is asked at the state that page was read at, and not at the tip.
+                let later = |store: &mut Store| store.write("w-later", 2, "later", "alpha");
+                store.behind = Some((0, "page", Box::new(later)));
             };
             double.store().behind = Some((0, "page", Box::new(commit)));
             let answer = bound.find(&[first, second, HOST], "alpha", 1).await;
@@ -1043,31 +1052,60 @@ async fn a_source_lost_behind_its_first_page_leaves_its_state_to_the_next() {
 
 /// The results of a Find stood at one state behind its lookups. The records of `a` and then of `b` are hidden once the
 /// heads of `a` were read, so no state holds the first without the second: `a` is read again at the state `b` and `c`
-/// were read at, and has a gap, the deadline's where that read outlasts it. A Find ahead of the change is the control.
+/// were read at, and has a gap, the deadline's where that read outlasts it; where it finds the route of `a` ended, `a` is
+/// `unavailable`, and where it finds the connection ended, every source is. The state it reads at is the newest that a
+/// source was read at, and not the tip: a record of `a` that is hidden behind the reads of `b` and `c` is a result. A Find
+/// ahead of the change is the control.
 #[tokio::test]
 async fn a_record_hidden_between_the_checks_of_two_sources_is_no_result() {
-    for (takes_ms, of_a) in [(0, interrupted("a")), (1000, late("a"))] {
+    let order = ["a", "b", "c"];
+    let all: &[_] = &[("c", "in-c"), ("b", "in-b"), ("a", "in-a")];
+    let whole = found(all, order.map(complete).to_vec());
+    let beside = |of_a: Value| vec![of_a, interrupted("b"), complete("c")];
+    let lost = order.map(|source| word(source, "unavailable")).to_vec();
+    let (route, connection) = (CallFailed::RouteEnded, CallFailed::Unanswered);
+    let cases = [
+        (false, 0, None, &all[..1], beside(interrupted("a"))),
+        (false, 1000, None, &all[..1], beside(late("a"))),
+        (
+            false,
+            0,
+            Some(route),
+            &all[..1],
+            beside(word("a", "unavailable")),
+        ),
+        (false, 0, Some(connection), &all[..0], lost),
+        (true, 0, None, all, order.map(complete).to_vec()),
+    ];
+    for (is_behind_all, takes_ms, fails, results, reports) in cases {
         let double = Workspaces::default();
         for (workspace, seq, id) in [("w-a", 1, "in-a"), ("w-b", 2, "in-b"), ("w-c", 3, "in-c")] {
             double.write(workspace, seq, id, "alpha");
         }
         let entries = [("a", "w-a"), ("b", "w-b"), ("c", "w-c")];
-        let (bound, order) = (Bound::reached(&double, &entries).await, ["a", "b", "c"]);
-        let whole = found(
-            &[("c", "in-c"), ("b", "in-b"), ("a", "in-a")],
-            order.map(complete).to_vec(),
-        );
+        let bound = Bound::reached(&double, &entries).await;
         assert_eq!(bound.find(&order, "alpha", 4).await, whole);
         let hide = move |store: &mut Store| {
-            store.hidden = [("in-a".to_owned(), 4), ("in-b".to_owned(), 5)].into();
-            store.tip = 5;
             let takes = Duration::from_millis(takes_ms);
             store.takes.insert(unmapped_root("w-a"), takes);
+            let fails = fails.map(|fails| (unmapped_root("w-a"), "heads", Some(fails)));
+            store.failing.extend(fails);
+            if is_behind_all {
+                // A commit that hides nothing moves the tip ahead of the reads of `b` and `c`.
+                store.tip = 4;
+                let hide = |store: &mut Store| {
+                    store.hidden = [("in-a".to_owned(), 5)].into();
+                    store.tip = 5;
+                };
+                store.behind = Some((1, "heads", Box::new(hide)));
+            } else {
+                store.hidden = [("in-a".to_owned(), 4), ("in-b".to_owned(), 5)].into();
+                store.tip = 5;
+            }
         };
         double.store().behind = Some((0, "heads", Box::new(hide)));
-        let reports = vec![of_a, interrupted("b"), complete("c")];
         let answer = bound.find(&order, "alpha", 4).await;
-        assert_eq!(answer, found(&[("c", "in-c")], reports));
+        assert_eq!(answer, found(results, reports), "{takes_ms} ms, {fails:?}");
     }
 }
 
@@ -1426,4 +1464,28 @@ async fn a_refused_reach_ends_its_routes_on_the_host_and_no_other() {
     host.await_ended(2).await;
     gateway.close().await;
     host.await_ended(5).await;
+}
+
+/// SC1 on the internal client: a call on an alias's route that was closed alone fails as the end of that route, with the
+/// connection standing, and a call on an alias's route once the connection has ended fails as the end of the connection,
+/// the call that meets the end and the one behind it alike.
+#[tokio::test]
+async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own() {
+    let host = ScriptedHost::start();
+    let wire = Wire::at(host.config().connection_file());
+    let first = wire.open(Path::new(ALPHA_ROOT), "own").await.unwrap();
+    let closed = wire.open_beside(&first, Path::new(BETA_ROOT), "closed");
+    let closed = closed.await.unwrap();
+    let alias = wire.open_beside(&first, Path::new(BETA_ROOT), "alias");
+    let alias = alias.await.unwrap();
+    let limit = Duration::from_secs(5);
+    assert!(wire.close_beside(&closed).await, "the connection stands");
+    let alone = wire.chain(&closed, &["key"], limit).await;
+    assert_eq!(alone, Err(CallFailed::RouteEnded));
+    drop(host);
+    for call in ["the first", "the second"] {
+        let ended = wire.chain(&alias, &["key"], limit).await;
+        assert_eq!(ended, Err(CallFailed::Unanswered), "{call} call");
+    }
+    assert!(!wire.close_beside(&alias).await, "the connection has ended");
 }
