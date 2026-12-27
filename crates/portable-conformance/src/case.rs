@@ -1626,6 +1626,7 @@ impl Case {
                 _ => {}
             }
         }
+        declared.one_build()?;
         for (index, step) in self.steps.iter().enumerate() {
             declared.step = index;
             self.check_step(step, &mut declared)
@@ -2125,7 +2126,6 @@ impl BindCall {
                 declared.first_version = decided.or(open.then_some(CONTRACT_VERSION_2));
             }
         }
-        declared.one_build()?;
         declared.gateways.insert(self.gateway.clone());
         Ok(())
     }
@@ -2303,7 +2303,8 @@ impl FindExpect {
         let may_be_refused = find.candidates.is_some();
         meetable(&line, self.refused, self.expects_results(), may_be_refused)?;
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
-        let version_2 = grant.is_some_and(|grant| grant.version == Some(CONTRACT_VERSION_2));
+        let bound = declared.bound.get(&find.gateway);
+        let version_2 = bound.is_some_and(|grant| grant.version == Some(CONTRACT_VERSION_2));
         let of_alias = |entry: &Candidate| entry.source != MEMORY_SOURCE;
         let taken = |entries: &Vec<Candidate>| {
             !entries.iter().any(of_alias)

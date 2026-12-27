@@ -332,7 +332,7 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
             shut,
         ),
         (
-            ("bound", with_candidate),
+            ("mapped", with_candidate),
             Some("asks aliases alone, is refused"),
         ),
         (
@@ -466,8 +466,9 @@ fn the_bind_answers_of_two_versions_may_list_other_capabilities() {
             "{refused}"
         );
     }
-    let version_1_first = needing(vec![on("g", &[1]), on("h", &[2])]);
-    assert!(passes(ScriptedProvider::both_versions(), version_1_first));
+    let refused = reach("north b", "malformed_request");
+    let version_1_alone = needing(vec![on("g", &[1, 2]), refused]);
+    assert!(passes(ScriptedProvider::new(), version_1_alone));
 }
 
 /// The most entries a `reach` holds, on a Bind that lists as many aliases and not `memory`.

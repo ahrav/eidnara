@@ -209,7 +209,7 @@ struct CaseState {
     served: Option<Vec<u32>>,
     /// Whether the build serves a version, for each that a binding of the case has shown served or not, and version 2
     /// where the answer to a `reach` has.
-    versions: HashMap<u32, bool>,
+    versions: BTreeMap<u32, bool>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
 }
@@ -360,7 +360,7 @@ impl Run<'_> {
             behind: HashSet::new(),
             finds: HashMap::new(),
             served: None,
-            versions: HashMap::new(),
+            versions: BTreeMap::new(),
             reads: HashMap::new(),
         };
         for (index, step) in case.steps.iter().enumerate() {
@@ -806,15 +806,15 @@ impl CaseState {
     }
 
     /// The sources that take candidates: as the version of the gateway's binding lists them, or where it holds none, as
-    /// every version that the case has bound does. `None` where these differ, and ahead of every binding.
+    /// every version that the case has bound does, version 1 among them. `None` elsewhere.
     fn taking(&self, gateway: &str) -> Option<&HashSet<String>> {
         let own = self.grants.get(gateway).and_then(|grant| grant.version);
         if let Some(version) = own {
             return self.listings.get(&version).map(|(_, taking)| taking);
         }
-        let mut all = self.listings.values().map(|(_, taking)| taking);
-        let first = all.next()?;
-        all.all(|taking| taking == first).then_some(first)
+        let first = &self.listings.get(&CONTRACT_VERSION)?.1;
+        let mut all = self.listings.values();
+        all.all(|(_, taking)| taking == first).then_some(first)
     }
 
     /// Keeps what an answer shows of a version, and refuses what another answer of the case rules out.
