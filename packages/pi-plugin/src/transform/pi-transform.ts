@@ -19,7 +19,7 @@ import {
     type TransformBoundary,
     type TransformPassOutcome,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
-import { piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capture";
+import { type PiTyped, piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capture";
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
 import { isPiRole, PI_RESERVED_ID_PREFIX, type PiRow, piRowSize } from "./pi-ck";
@@ -88,14 +88,14 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
  * The allowance bounds the comparison's work. The row of a matched user message carries
  * `userTyped: false` where `userOffer`, given the entry's id and stored text, offers anything
  * other than that text, and beside it the offer as `typedLine` where it is a well-formed string
- * that is not blank and the text begins with it.
+ * that is not blank and the text begins with it. Its `typedAt` is the offer's time, where it has one.
  */
 export function entryRow(
     id: string,
     message: Json,
     reader: PiBranchReader,
     allowance: ReferenceableAllowance,
-    userOffer?: (entryId: string, stored: string) => string | null,
+    userOffer?: (entryId: string, stored: string) => PiTyped,
 ): PiRow {
     const entryId = rowEntry(id)?.entryId;
     const entry = entryId === undefined ? undefined : reader.getEntry(entryId);
@@ -107,7 +107,8 @@ export function entryRow(
         if (!matches) return { id, message };
         if (stored?.role === "user" && userOffer) {
             const text = piMessageText(stored);
-            const offer = userOffer(entry.id, text);
+            const { text: offer, at } = userOffer(entry.id, text);
+            const typedAt = at === undefined ? {} : { typedAt: at };
             if (offer !== text) {
                 // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
                 const line =
@@ -116,8 +117,9 @@ export function entryRow(
                     (offer as string & { isWellFormed(): boolean }).isWellFormed()
                         ? { typedLine: offer }
                         : {};
-                return { ...row, userTyped: false, ...line, message };
+                return { ...row, userTyped: false, ...line, ...typedAt, message };
             }
+            return { ...row, ...typedAt, message };
         }
     }
     return { ...row, message };
@@ -361,7 +363,7 @@ export interface PiTransformOptions {
      * Without it a row reads the branch's records alone, so a pairing that outranks a record, or
      * a record not yet written, does not reach the row.
      */
-    typedFor?: (sessionId: string) => (entryId: string) => string | null | undefined;
+    typedFor?: (sessionId: string) => (entryId: string) => PiTyped | undefined;
 }
 
 /** The latest compaction entry on `branch`, read through `reader`. */
@@ -522,7 +524,7 @@ export function createPiTransform(options: PiTransformOptions) {
         // once per attempt, before the attempt's first window read.
         let allowance = new ReferenceableAllowance();
         const userOffer = (entryId: string, stored: string) =>
-            piUserOffer(stored, typed?.(entryId), branch.recordedTexts(entryId));
+            piUserOffer(stored, typed?.(entryId), branch.recorded(entryId));
         const rows = (start: number, end: number, fresh: boolean): PiRow[] | undefined => {
             const window: PiRow[] = [];
             for (let index = end - 1; index >= start; index -= 1) {

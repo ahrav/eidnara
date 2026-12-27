@@ -324,7 +324,7 @@
         {
             "path": "tests/rust-native-delivery.test.ts",
             "tier": "rust-only",
-            "rationale": "OpenCode knowledge delivery under native authority against the direct-host fixture: with an empty summarizer chain and OpenCode's own compaction on, a stored project memory reaches m0 exactly once per request over three turns, the provider sees one main request per turn, and the fixture reports no summarizer firing",
+            "rationale": "OpenCode knowledge delivery under native authority against the direct-host fixture: with an empty summarizer chain and OpenCode's own compaction on, a stored project memory reaches m0 exactly once per request over three turns, the provider sees one main request per turn, and the fixture reports no summarizer firing. Under Eidnara's fold authority a subagent has that memory ahead of its task and no history, and OpenCode's summary of its session does not have it",
             "contract_refs": [
                 "U5-PORT"
             ]

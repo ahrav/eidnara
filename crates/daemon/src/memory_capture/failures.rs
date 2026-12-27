@@ -46,7 +46,10 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use super::native::{completes_failure_line, is_output_failure_line, printable};
-use super::{CAPTURE_SOURCE_KIND, COMMIT_WAIT, CommitGate, GATE_POLL, capture_enabled};
+use super::switch::CaptureWord;
+use super::{
+    CAPTURE_SOURCE_KIND, COMMIT_WAIT, CommitGate, GATE_POLL, UserConsent, capture_enabled,
+};
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
 use crate::tool_vocabulary::command_line;
@@ -224,6 +227,8 @@ struct Candidate<'a> {
     /// The command line the call carries, as written.
     command: &'a str,
     output: &'a OutputKind,
+    /// When the harness began the message that holds the call, in milliseconds.
+    called_at_ms: Option<i64>,
     /// When the harness wrote the result, in milliseconds.
     at_ms: Option<i64>,
 }
@@ -236,6 +241,7 @@ struct Readable<'a> {
     command: &'a str,
     /// The text of a result the harness marked.
     marked: Option<&'a str>,
+    called_at_ms: Option<i64>,
     at_ms: i64,
 }
 
@@ -253,6 +259,9 @@ struct Input {
     /// The text of a result the harness marked. An unmarked result's text
     /// decides nothing and stays in the window.
     marked: Option<String>,
+    /// When the harness began the message that holds the call, in
+    /// milliseconds, and `None` where it gives no time.
+    called_at_ms: Option<i64>,
     /// When the harness wrote the result, in milliseconds.
     at_ms: i64,
 }
@@ -1246,6 +1255,7 @@ fn summary_of(unit: &Observed, session: &str, failure: &Failure) -> String {
 /// its pinned entry is current, so a result handed off before a delete
 /// writes nothing after it.
 pub(crate) struct FailureCheckpoint {
+    consent: UserConsent<CaptureWord>,
     kernel: Arc<kernel_routes::KernelOpenCoordinator>,
     commit_gate: Arc<CommitGate>,
     project: ProjectBinding,
@@ -1303,7 +1313,7 @@ fn carried(value: Option<&Value>) -> Option<&str> {
 /// when the row's message is that entry's message, so a message that a
 /// context handler changed, and one whose entry the plugin cannot read,
 /// carry no entry's identity. Source capture reads a row by the same field.
-fn entry_row(row: &Value) -> bool {
+pub(crate) fn entry_row(row: &Value) -> bool {
     row.get("type").and_then(Value::as_str) == Some("message")
 }
 
@@ -1341,6 +1351,7 @@ fn native_result_id(row: &Value) -> Option<&str> {
 struct Waiting<'a> {
     tool: &'a str,
     command: &'a str,
+    called_at_ms: Option<i64>,
 }
 
 /// The tool turn under way while a window's results are paired.
@@ -1436,7 +1447,12 @@ fn command_results<'a>(
                     }
                     if let Some(command) = command_line(input).filter(|_| role == "assistant") {
                         let tool = name.as_str();
-                        turn.calls.insert(id, Waiting { tool, command });
+                        let waiting = Waiting {
+                            tool,
+                            command,
+                            called_at_ms: message.ck.meta.created_at_ms,
+                        };
+                        turn.calls.insert(id, waiting);
                     }
                 }
                 BlockKind::ToolResult { id, output, .. } => {
@@ -1447,13 +1463,14 @@ fn command_results<'a>(
                     if !turn.answered.insert(call) {
                         turn.shared.insert(call);
                     }
-                    if let Some(Waiting { tool, command }) = turn.calls.remove(call) {
+                    if let Some(waiting) = turn.calls.remove(call) {
                         turn.paired.push(Candidate {
                             entry: message.mid.as_str(),
                             call,
-                            tool,
-                            command,
+                            tool: waiting.tool,
+                            command: waiting.command,
                             output: &output.kind,
+                            called_at_ms: waiting.called_at_ms,
                             at_ms: message.ck.meta.created_at_ms,
                         });
                     }
@@ -1556,6 +1573,7 @@ impl HandlerCore {
             });
         }
         Some(FailureCheckpoint {
+            consent: self.capture_consent.clone(),
             kernel: Arc::clone(&self.kernel),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: binding.kernel_project.clone(),
@@ -1601,6 +1619,7 @@ impl<'a> Candidate<'a> {
             tool: self.tool,
             command: Some(self.command).filter(|command| command.len() <= MAX_OUTPUT_BYTES)?,
             marked: marked.then_some(text),
+            called_at_ms: self.called_at_ms,
             at_ms,
         })
     }
@@ -1623,6 +1642,7 @@ impl Readable<'_> {
             tool: self.tool.to_owned(),
             command: self.command.to_owned(),
             marked: self.marked.map(str::to_owned),
+            called_at_ms: self.called_at_ms,
             at_ms: self.at_ms,
         }
     }
@@ -1778,6 +1798,7 @@ impl FailureCheckpoint {
     /// of the result.
     fn record(self, interrupt: &Arc<AtomicBool>) -> usize {
         let Self {
+            consent,
             kernel,
             commit_gate,
             project,
@@ -1812,13 +1833,23 @@ impl FailureCheckpoint {
             left(&"the redactor changes the session's id, or it holds a control character");
         }
         let stopped = || cancel.is_cancelled() || interrupt.load(Ordering::Acquire);
+        let CaptureWord::Yes { read_from, .. } = consent.word() else {
+            return 0;
+        };
         let mut written = 0;
         for result in &pending {
             if stopped() {
                 break;
             }
             let unit = match &result.input {
-                Some(input) if session_whole => input.observe(writer.scope).map_err(Some),
+                // A command that was called under the user's no can end behind it.
+                Some(input)
+                    if session_whole
+                        && read_from.takes(input.called_at_ms)
+                        && read_from.takes(Some(input.at_ms)) =>
+                {
+                    input.observe(writer.scope).map_err(Some)
+                }
                 _ => Err(None),
             };
             // The gate orders the Kernel reads, the commit, and the memo
@@ -2396,6 +2427,7 @@ mod tests {
             tool: "bash",
             command,
             output: &output,
+            called_at_ms: Some(900),
             at_ms: Some(1_000),
         };
         let readable = candidate
@@ -4240,6 +4272,7 @@ mod tests {
             tool,
             command: "make",
             output: &output,
+            called_at_ms: Some(900),
             at_ms,
         };
         let of = |at_ms| candidate("entry-1", "call-1", "bash", at_ms).readable(OBSERVED);
@@ -4302,6 +4335,7 @@ mod tests {
                 tool: "bash",
                 command: call,
                 output: &output,
+                called_at_ms: Some(900),
                 at_ms: Some(1_000),
             };
             let readable = candidate.readable(OBSERVED).unwrap();
@@ -4337,6 +4371,7 @@ mod tests {
                 tool: "bash",
                 command,
                 output,
+                called_at_ms: Some(900),
                 at_ms: Some(1_000),
             };
             assert_eq!(candidate.readable(OBSERVED).is_some(), read);

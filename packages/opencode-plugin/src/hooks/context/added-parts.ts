@@ -65,9 +65,10 @@ export function partDigest(part: unknown): string {
 
 /**
  * Finds the parts of the user's first message in `target` that another plugin has put there, and changes nothing. Such
- * a plugin copies a part of the message, id and all, and gives the copy a text of its own. `stored` has the digest
- * of a part as OpenCode stored it. Of the parts with one id the one with that digest is OpenCode's, and the others are
- * not.
+ * a plugin copies a part of the message, id and all, and gives the copy a text of its own. `stored` has the digests
+ * of the parts whose id is `shared` as OpenCode stored them, and is asked once, ahead of all that is judged by them;
+ * `present` has each id in the message. Of the parts with one id the one with its digest is OpenCode's, and the others
+ * are not.
  *
  * `undefined` where there are none, and where one of them cannot be told for certain: the user's own words must not
  * pass for a plugin's. That is so where a part has no id that can be read, where not exactly one part has the stored
@@ -75,7 +76,11 @@ export function partDigest(part: unknown): string {
  */
 export function findAddedParts(
     target: unknown[],
-    stored: (messageId: string, partId: string) => string | undefined,
+    stored: (
+        messageId: string,
+        shared: readonly string[],
+        present: Pick<ReadonlyMap<string, unknown>, "has">,
+    ) => ReadonlyMap<string, string>,
 ): AddedParts | undefined {
     if (publicationRejection(target, 0) !== null) return undefined;
     const index = firstOfUser(target);
@@ -94,9 +99,14 @@ export function findAddedParts(
     if (!new ReferenceableAllowance().admits(whole)) return undefined;
 
     const added = new Set<number>();
-    for (const [id, same] of places) {
-        if (same.length === 1) continue;
-        const digest = stored(message, id);
+    const shared = [...places].filter(([, same]) => same.length > 1);
+    const digests = stored(
+        message,
+        shared.map(([id]) => id),
+        places,
+    );
+    for (const [id, same] of shared) {
+        const digest = digests.get(id);
         if (digest === undefined) return undefined;
         const own = same.filter((at) => partDigest(parts[at]) === digest);
         if (own.length !== 1) return undefined;

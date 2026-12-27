@@ -2,6 +2,15 @@
 
 <!-- line anchors: pinned -->
 
+## Dated note (2026-12-26, D83)
+
+This is a primary replay property, not a claim that only a HARD can freeze
+m0. A folding child can freeze at the first kept pass or at a nonempty
+rebuild: behind a proved withdrawal, for another project, or for a block
+stored without one. The delivery switch can remove the block. A
+replay names the composition of the bytes actually frozen and served.
+The historical test below uses a primary, not the child's first pass.
+
 ## Discovery trigger
 
 Spec #1145 surface S1: the record writer (#1155) stores the ids of the frozen

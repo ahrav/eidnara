@@ -105,3 +105,13 @@ pub const REFERENCE_BIND_WAIT: Duration = Duration::from_secs(60);
 pub fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")
 }
+
+/// The directory of this crate's cases of version 2 of the contract, which no release names yet.
+/// [`ScriptedProvider::both_versions`] serves them, and no build of this repository binds version 2 yet. A repository
+/// that takes this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2.
+///
+/// The path is `fixtures-version-2/` of the crate's manifest directory, fixed and unchecked as [`fixtures_dir`]'s is.
+#[must_use]
+pub fn fixtures_version_2_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures-version-2")
+}

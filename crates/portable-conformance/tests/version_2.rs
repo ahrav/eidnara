@@ -1,40 +1,36 @@
-//! Version 2's cases, `tests/cases/version-2`, on the scripted provider that serves both versions: they pass there
+//! Version 2's cases, `fixtures-version-2`, on the scripted provider that serves both versions: they pass there
 //! beside the release's own, and each fails on that provider with one planted fault, at the step that holds the rule
 //! the fault breaks. A fault keeps the word of the answer it stands behind wherever it can, so that what fails the case
 //! is what the binding then reaches.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use portable_conformance::{
     CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, StoreState,
-    Stored, fixtures_dir, load_cases, run,
+    Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Operation,
-    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal,
+    BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Freshness,
+    Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer,
+    ReadBody, ReadOutcome, ReadRequest, Refusal,
 };
 use serde_json::{Map, Value, json};
-
-fn version_2() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/version-2")
-}
 
 /// The first Find of `four-workspaces` ranks four workspaces at once: it names a memory of each, and the judge takes each
 /// under the alias that reaches it alone.
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
-    let mut cases = load_cases(&version_2()).expect("the cases load");
-    assert_eq!(cases.len(), 9);
+    let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
+    assert_eq!(cases.len(), 10);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[9..], "one");
-    assert_eq!(both.cases[9..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[10..], "one");
+    assert_eq!(both.cases[10..], release.cases);
 }
 
 /// One planted fault of the provider.
@@ -45,8 +41,8 @@ enum Fault {
     PassesOverMembersOfARead,
     /// The entries ahead of the one at fault are mapped by the refused `reach` of this number.
     MapsAheadOfRefusal(usize),
-    /// A refused `reach` spends the binding's one.
-    SpendsItsReachOnARefusal,
+    /// The refused `reach` of this number spends the binding's one.
+    SpendsItsReachOnRefusal(usize),
     /// Each maps its entries though it answers `denied`: a second `reach`, one under another gateway's handle, one
     /// ahead of Bind, one on a binding whose Bind listed no `reach`, and one that names an alias Bind did not list.
     MapsASecondReach,
@@ -55,10 +51,25 @@ enum Fault {
     MapsWithoutTheWord,
     MapsListedEntriesAlone,
     MapsOnVersion1,
+    /// A `reach` refused behind the loss of the store maps its entries and spends nothing.
+    MapsBehindTheLoss,
+    /// A `reach` that the binding does not allow is refused with Bind's word where a workspace of an entry that Bind
+    /// listed, or the daemon, fails, ahead of `denied`.
+    ResolvesAheadOfDenied,
     /// A Read of a source the binding does not reach answers `missing` for a key no record stands under.
     TellsAnUnwrittenKey,
+    /// A Read of a source the binding reaches answers `changed` for a key no record stands under.
+    ChangesAnUnwrittenKey,
     /// A Read finds its key in the memory of each source the binding reaches.
     ReadsAcrossSources,
+    /// A retirement leaves its record in the memory, where a Find returns it.
+    FindsARetiredRecord,
+    /// A rejected approach is kept as a decision, which never expires.
+    KeepsAnExpiredMemory,
+    /// A Read behind a correction answers the head's content, whatever revision it sent.
+    ReadsTheHeadAtAnyRevision,
+    /// A Find reports a source that the binding does not allow `complete`.
+    SearchesADeniedSource,
     /// The limit is filled source by source, in the order of the Find's sources, before the results are ranked.
     FillsTheLimitBySource,
     KeepsOneResultOfEachSource,
@@ -69,6 +80,9 @@ enum Fault {
     FindsUnderAnyHandle,
     /// A Bind answer of version 2 lists `north` beside `memory`.
     ListsAnAlias,
+    /// One of version 2 lists `host_records` without candidates, or with Read.
+    ListsHostRecordsWithoutCandidates,
+    ListsHostRecordsForRead,
     /// A Find or a Read with a member that names a workspace of the case by its id is answered as if it had none.
     ServesAMemberThatNamesAWorkspace,
     /// A Read answers `missing` for what it finds.
@@ -122,10 +136,16 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             17,
         ),
         (
-            Fault::SpendsItsReachOnARefusal,
+            Fault::SpendsItsReachOnRefusal(1),
             "reach-refused-sets-nothing",
             14,
         ),
+        (
+            Fault::SpendsItsReachOnRefusal(4),
+            "reach-refused-sets-nothing",
+            23,
+        ),
+        (Fault::MapsBehindTheLoss, "reach-refused-sets-nothing", 24),
         (Fault::MapsASecondReach, "reach-once", 8),
         (Fault::MapsAheadOfBind, "reach-denied", 6),
         (Fault::MapsUnderAnotherHandle, "reach-denied", 9),
@@ -134,24 +154,31 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::TellsAnUnwrittenKey, "sources-not-reached", 15),
         (Fault::ReadsAcrossSources, "sources-not-reached", 23),
         (Fault::FindsUnderAnyHandle, "sources-not-reached", 29),
+        (Fault::FindsARetiredRecord, "records-of-an-alias", 9),
+        (Fault::KeepsAnExpiredMemory, "records-of-an-alias", 9),
+        (Fault::ReadsTheHeadAtAnyRevision, "records-of-an-alias", 10),
         (Fault::NamesTheFirstSource, "four-workspaces", 13),
         (Fault::KeepsOneResultOfEachSource, "four-workspaces", 13),
         (Fault::FillsTheLimitBySource, "four-workspaces", 14),
         (Fault::AllowsEveryOperation, "four-workspaces", 16),
         (Fault::AllowsEveryFind, "four-workspaces", 20),
         (Fault::ListsAnAlias, "reach-once", 5),
+        (Fault::ListsHostRecordsWithoutCandidates, "reach-once", 5),
+        (Fault::ListsHostRecordsForRead, "reach-once", 5),
         (
             Fault::ServesAMemberThatNamesAWorkspace,
             "members-name-no-workspace",
             7,
         ),
         (Fault::ReportsOneCoverage, "coverage-of-each-source", 8),
+        (Fault::ResolvesAheadOfDenied, "coverage-of-each-source", 13),
         (Fault::MapsOnVersion1, "version-1-binding", 6),
         (Fault::PassesOverTheStatement, "existing-project", 7),
         (Fault::MapsAheadOfRefusal(1), "existing-project", 8),
         (Fault::TakesADirectoryForAStatement, "existing-project", 10),
+        (Fault::ResolvesAheadOfDenied, "existing-project", 15),
     ];
-    let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(version_2()).unwrap())
+    let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
         .collect();
     for (fault, file, step) in rows {
@@ -160,7 +187,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             matches!(result, CaseResult::Fail { step: Some(at), .. } if at == step),
             "{fault:?} at step {step}: {result:?}"
         );
-        files.remove(&version_2().join(file).with_extension("json"));
+        files.remove(&fixtures_version_2_dir().join(file).with_extension("json"));
     }
     assert!(files.is_empty(), "cases with no planted fault: {files:?}");
 }
@@ -212,7 +239,7 @@ fn one_result(provider: &mut Faulty, file: &str) -> CaseResult {
 }
 
 fn text_of(file: &str) -> Value {
-    let file = version_2().join(file).with_extension("json");
+    let file = fixtures_version_2_dir().join(file).with_extension("json");
     let text = std::fs::read(&file).expect("the case file reads");
     serde_json::from_slice(&text).expect("the case file parses")
 }
@@ -230,15 +257,28 @@ fn an_answer_of_an_alias_is_held_to_its_records_where_the_case_states_less() {
             json!({"find": {"gateway": "g", "query": "delta", "sources": sources, "limit": 5, "deadline_ms": 1000, "expect": expect}}),
         ]
     };
-    let reads = |memory: &str| {
+    let reads_of = |source: &str, key: Value| {
         [("r", json!({})), ("s", json!({"equal_to": "r"}))].map(|(name, expect)| {
-            json!({"read": {"gateway": "g", "source": "south", "key": {"latest": memory}, "deadline_ms": 1000, "name": name, "expect": expect}})
+            json!({"read": {"gateway": "g", "source": source, "key": key.clone(), "deadline_ms": 1000, "name": name, "expect": expect}})
         }).to_vec()
     };
+    let reads = |memory: &str| reads_of("south", json!({"latest": memory}));
     let lost = Fault::PassesOverTheLoss;
     let one = json!({"count": 1});
     let without_older = || json!({"excludes": ["older"]});
     let rows = [
+        (
+            Fault::SearchesADeniedSource,
+            8,
+            find(["east", ""], json!({"count": 0})),
+            "reported denied exactly where",
+        ),
+        (
+            Fault::TellsAnUnwrittenKey,
+            8,
+            reads_of("east", json!("unwritten")),
+            "answers denied exactly where",
+        ),
         (
             Fault::NamesAnotherRevision,
             8,
@@ -256,6 +296,12 @@ fn an_answer_of_an_alias_is_held_to_its_records_where_the_case_states_less() {
             8,
             find(["north", ""], without_older()),
             "\"older\" is found",
+        ),
+        (
+            Fault::ChangesAnUnwrittenKey,
+            8,
+            reads_of("south", json!("unwritten")),
+            "no record stands under the unwritten key",
         ),
         (
             Fault::ReadsAcrossSources,
@@ -463,6 +509,8 @@ struct Faulty {
     refusals: usize,
     /// The answer to the case's first `reach`, and whether it echoes the request's id.
     planted: Option<(bool, ReachBody)>,
+    /// Whether the store is lost under `MapsBehindTheLoss`, which keeps the loss from the provider.
+    lost: bool,
     /// The keys of the live memories.
     stored: HashSet<String>,
     /// The ids of the case's workspaces.
@@ -482,6 +530,7 @@ impl Faulty {
             waiting: None,
             refusals: 0,
             planted: None,
+            lost: false,
             stored: HashSet::new(),
             workspaces: Vec::new(),
         }
@@ -542,7 +591,16 @@ impl Provider for Faulty {
     }
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
-        let stored = self.inner.seed(statement)?;
+        if self.has(Fault::FindsARetiredRecord) && matches!(statement, Statement::Retire { .. }) {
+            return Ok(None);
+        }
+        let mut seeded = statement.clone();
+        if self.has(Fault::KeepsAnExpiredMemory)
+            && let Statement::Put { memory, .. } = &mut seeded
+        {
+            memory.content.category = "DECISION".into();
+        }
+        let stored = self.inner.seed(&seeded)?;
         self.stored
             .extend(stored.iter().map(|pair| pair.key.clone()));
         if let Statement::Workspace { workspace, .. } = statement {
@@ -555,7 +613,8 @@ impl Provider for Faulty {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
-        if self.has(Fault::PassesOverTheLoss) && *state == StoreState::Unavailable {
+        self.lost |= self.has(Fault::MapsBehindTheLoss) && *state == StoreState::Unavailable;
+        if (self.lost || self.has(Fault::PassesOverTheLoss)) && *state == StoreState::Unavailable {
             return Ok(());
         }
         self.inner.set_store(state)
@@ -595,6 +654,12 @@ impl Provider for Faulty {
             }
             if self.fault == Some(Fault::ListsCandidatesOnVersion1) {
                 capabilities[0].candidates = *version == 1;
+            }
+            if self.fault == Some(Fault::ListsHostRecordsWithoutCandidates) && *version == 2 {
+                capabilities[1].candidates = false;
+            }
+            if self.fault == Some(Fault::ListsHostRecordsForRead) && *version == 2 {
+                capabilities[1].operations.push(Operation::Read);
             }
             if self.fault == Some(Fault::ListsAnAlias) && *version == 2 {
                 let mut alias = capabilities[0].clone();
@@ -637,6 +702,13 @@ impl Provider for Faulty {
                 .or(Some(sent.request.request_id.clone()));
             return Ok(ReachAnswer { request_id, body });
         }
+        if self.lost {
+            self.inner.reach(gateway, sent)?;
+            let request_id = Some(sent.request.request_id.clone());
+            let refusal = Refusal::DaemonUnreachable;
+            let body = ReachBody::Refused { refusal };
+            return Ok(ReachAnswer { request_id, body });
+        }
         let mut altered = sent.clone();
         for entry in &mut altered.request.sources {
             entry.existing_project = match self.fault {
@@ -649,7 +721,9 @@ impl Provider for Faulty {
         let request = &sent.request;
         let bound = self.binds.get(gateway).cloned();
         let entries = request.sources.clone();
-        if self.has(Fault::SpendsItsReachOnARefusal) && self.refusals > 0 {
+        let spent =
+            |fault| matches!(fault, Fault::SpendsItsReachOnRefusal(n) if n <= self.refusals);
+        if self.fault.is_some_and(spent) {
             answer.body = answered(ReachOutcome::Denied);
         } else if matches!(answer.body, ReachBody::Refused { .. }) {
             self.refusals += 1;
@@ -679,6 +753,23 @@ impl Provider for Faulty {
                 self.map(&other, sent, &entries);
                 let handle = self.binds[&other].1.clone();
                 self.moved.insert(gateway.to_owned(), (other, handle));
+            }
+            Some(Fault::ResolvesAheadOfDenied) if denied => {
+                let other = format!("{gateway}, again");
+                let mut again = sent.clone();
+                again.request.sources.retain(listed);
+                match self.bind(&other, &bind)?.body {
+                    BindBody::Refused { refusal, .. } => {
+                        answer.body = ReachBody::Refused { refusal };
+                    }
+                    BindBody::Bound { handle, .. } => {
+                        again.request.handle = handle;
+                        let twin = self.inner.reach(&other, &again)?.body;
+                        if matches!(twin, ReachBody::Refused { .. }) {
+                            answer.body = twin;
+                        }
+                    }
+                }
             }
             Some(Fault::MapsOnVersion1) if bind.request.versions == [1] => {
                 answer.body = answered(ReachOutcome::Denied);
@@ -748,6 +839,12 @@ impl Provider for Faulty {
                     .filter(|r| r.coverage != Coverage::Denied);
                 searched.for_each(|report| report.coverage = first);
             }
+            for report in sources.iter_mut() {
+                if self.has(Fault::SearchesADeniedSource) && report.coverage == Coverage::Denied {
+                    let freshness = Freshness::Current;
+                    report.coverage = Coverage::Complete { freshness };
+                }
+            }
         }
         Ok(answer)
     }
@@ -766,9 +863,19 @@ impl Provider for Faulty {
         let ReadBody::Answered(outcome) = &mut answer.body else {
             return Ok(answer);
         };
+        if self.has(Fault::ReadsTheHeadAtAnyRevision)
+            && let ReadOutcome::Changed { revision, .. } = outcome
+        {
+            sent.request.revision = *revision;
+            return self.inner.read(&gateway, &sent);
+        }
         let unwritten = !self.stored.contains(&sent.request.key);
         if self.has(Fault::TellsAnUnwrittenKey) && *outcome == ReadOutcome::Denied && unwritten {
             *outcome = ReadOutcome::Missing;
+        }
+        if self.has(Fault::ChangesAnUnwrittenKey) && *outcome == ReadOutcome::Missing && unwritten {
+            let key = sent.request.key.clone();
+            *outcome = ReadOutcome::Changed { key, revision: 1 };
         }
         if self.has(Fault::LosesContent) && matches!(outcome, ReadOutcome::Content { .. }) {
             *outcome = ReadOutcome::Missing;

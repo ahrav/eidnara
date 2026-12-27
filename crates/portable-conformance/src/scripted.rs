@@ -30,7 +30,7 @@ use portable_contract::{
     SourceReport, choose_version, decode_request, expired, query_terms, rank,
 };
 
-use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE, REACH_WORD};
+use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE, REACH_WORD, of_contract};
 use crate::provider::{
     Caution, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
@@ -145,8 +145,7 @@ impl ScriptedProvider {
 
     /// The provider of [`new`](Self::new), which serves version 2 of the contract beside version 1. A binding of
     /// version 1 lists what `new` lists; one of version 2 lists `memory` and [`HOST_RECORDS_SOURCE`] alone, since every
-    /// other source name of its
-    /// Bind is an alias the host chose.
+    /// other source name of its Bind is an alias the host chose.
     #[must_use]
     pub fn both_versions() -> Self {
         Self::new().with_version_2()
@@ -170,12 +169,11 @@ impl ScriptedProvider {
         }
     }
 
-    /// What the provider lists on a binding of the version: `memory` and the source of candidates alone for version 2,
-    /// where every other source name is an alias the host chose.
+    /// What the provider lists on a binding of the version: for version 2 the sources that the contract names alone, as
+    /// [`both_versions`](Self::both_versions) says.
     fn listed(&self, version: u32) -> impl Iterator<Item = &Capability> {
-        (self.capabilities.iter()).filter(move |of| {
-            version == CONTRACT_VERSION || of.source == MEMORY_SOURCE || of.candidates
-        })
+        (self.capabilities.iter())
+            .filter(move |of| version == CONTRACT_VERSION || of_contract(&of.source))
     }
 
     fn lists(&self, version: u32, source: &str, operation: Operation) -> bool {
@@ -184,7 +182,7 @@ impl ScriptedProvider {
         })
     }
 
-    /// Whether the source takes the candidates a Find carries.
+    /// Whether the source takes the candidates a Find carries, which is one answer for both versions.
     fn takes(&self, source: &str) -> bool {
         (self.capabilities.iter())
             .any(|capability| capability.candidates && capability.source == source)
@@ -638,14 +636,15 @@ impl Provider for ScriptedProvider {
         }
         let binding = self.binding(gateway, &request.handle);
         let mut scanned = Vec::new();
-        let mut candidates: Vec<&Candidate> = Vec::new();
+        let mut candidates: Vec<(usize, &Candidate)> = Vec::new();
         let mut sources = Vec::new();
         for (place, source) in request.sources.iter().enumerate() {
             let serving = binding.filter(|it| self.serves(it, source, Operation::Find));
             let coverage = match serving {
                 None => Coverage::Denied,
                 Some(_) if self.takes(source) => {
-                    candidates.extend(request.candidates.iter().flatten());
+                    let entries = request.candidates.iter().flatten();
+                    candidates.extend(entries.map(|entry| (place, entry)));
                     let freshness = Freshness::Current;
                     Coverage::Complete { freshness }
                 }
@@ -679,29 +678,27 @@ impl Provider for ScriptedProvider {
                     row.memory.content.summary, row.memory.content.rationale
                 )
             })
-            .chain(candidates.iter().map(|entry| entry.matched_text()))
+            .chain(candidates.iter().map(|(_, entry)| entry.matched_text()))
             .collect();
-        // A write is numbered from 1, so a memory stands ahead of a candidate that holds as many terms. Equal ranks
-        // take the order of the Find's sources, and then the keys' byte order.
-        let ids: Vec<Vec<u8>> = (scanned.iter())
-            .map(|(place, row)| [&place.to_be_bytes(), row.key.as_bytes()].concat())
-            .chain(
-                candidates
-                    .iter()
-                    .map(|entry| entry.key.clone().into_bytes()),
-            )
+        // A write is numbered from 1, so a memory stands ahead of a candidate that holds as many terms. Equal ranks take
+        // the order of the Find's sources, and then the keys' byte order.
+        let orders: Vec<(u64, Vec<u8>)> = (scanned.iter())
+            .map(|&(place, row)| (row.written, place, &row.key))
+            .chain((candidates.iter()).map(|&(place, entry)| (0, place, &entry.key)))
+            .map(|(recency, place, key)| (recency, [&place.to_be_bytes(), key.as_bytes()].concat()))
             .collect();
-        let entries: Vec<RankEntry<'_>> = (scanned.iter().map(|(_, row)| row.written))
-            .chain(candidates.iter().map(|_| 0))
-            .zip(&texts)
-            .zip(&ids)
-            .map(|((recency, text), id)| RankEntry { text, recency, id })
+        let entries: Vec<RankEntry<'_>> = (orders.iter().zip(&texts))
+            .map(|((recency, id), text)| RankEntry {
+                text,
+                recency: *recency,
+                id,
+            })
             .collect();
         let results = rank(&request.query, request.limit as usize, &entries)
             .into_iter()
             .map(|position| {
                 let Some(&(place, row)) = scanned.get(position) else {
-                    let entry = candidates[position - scanned.len()];
+                    let (_, entry) = candidates[position - scanned.len()];
                     return FindResult {
                         source: entry.source.clone(),
                         key: entry.key.clone(),

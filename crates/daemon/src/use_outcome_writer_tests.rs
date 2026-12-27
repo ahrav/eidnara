@@ -415,30 +415,23 @@ async fn a_discarded_attempt_leaves_no_serve_and_the_retry_records_one() {
     assert_eq!(counts(&handler), [("written", 1)]);
 }
 
-/// On the additive engine a subagent pass that freezes a Canonical composition records the `subagent` role; on the `eidnara_folds` engine the same request plans no HARD, is served no block and no composition, and records nothing. A primary pass records `primary` on each engine.
+/// A subagent pass that freezes a Canonical composition records the `subagent` role: on the additive engine a HARD freezes it, and on the `eidnara_folds` engine, where a subagent plans no HARD, its first pass does. A primary pass records `primary` on each engine.
 #[tokio::test(flavor = "current_thread")]
 async fn the_session_role_follows_the_pass_subagent_flag_on_each_engine() {
-    for (config, is_subagent, expected) in [
-        (
-            fold_authority_handler_tests::native_config(),
-            true,
-            Some(kernel::SessionRole::Subagent),
-        ),
-        (
-            fold_authority_handler_tests::native_config(),
-            false,
-            Some(kernel::SessionRole::Primary),
-        ),
-        (default_test_config(), true, None),
-        (
-            default_test_config(),
-            false,
-            Some(kernel::SessionRole::Primary),
-        ),
+    for (folds, is_subagent, role) in [
+        (false, true, kernel::SessionRole::Subagent),
+        (false, false, kernel::SessionRole::Primary),
+        (true, true, kernel::SessionRole::Subagent),
+        (true, false, kernel::SessionRole::Primary),
     ] {
         let producer = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(producer, default_test_config()).await;
+        let config = if folds {
+            default_test_config()
+        } else {
+            fold_authority_handler_tests::native_config()
+        };
         handler.bind_route(
             test_route(7),
             SessionBinding {
@@ -451,34 +444,30 @@ async fn the_session_role_follows_the_pass_subagent_flag_on_each_engine() {
             &project,
             &[("mem-a", "Rule a.")],
         );
-        let mut subagent = request(vec![ck("m1", 1, "hello")]);
-        subagent["is_subagent"] = json!(is_subagent);
-        let response = call_transform_request(&handler, subagent).await;
+        let mut pass = request(vec![ck("m1", 1, "hello")]);
+        pass["is_subagent"] = json!(is_subagent);
+        let response = call_transform_request(&handler, pass).await;
         assert_eq!(response["status"], "ok", "{response}");
-        if expected.is_none() {
-            // The folding engine plans Soft or Defer for a subagent pass; `SOFT+` is the wire name of Defer.
-            assert!(
-                response["action"] == "SOFT" || response["action"] == "SOFT+",
-                "{response}"
-            );
-            assert!(response["project_memory"].is_null(), "{response}");
-        }
         assert_eq!(
+            response["action"] == "HARD",
+            !(folds && is_subagent),
+            "{response}"
+        );
+        assert_eq!(
+            response["project_memory"]["kind"], "canonical",
+            "{response}"
+        );
+        assert!(
             serde_json::to_string(&response)
                 .unwrap()
                 .contains("<project-memory>"),
-            expected.is_some(),
             "{response}"
         );
         let roles: Vec<_> = served(&handler, &project)
             .iter()
             .map(|record| record.serve.session_role)
             .collect();
-        assert_eq!(
-            roles,
-            expected.into_iter().collect::<Vec<_>>(),
-            "{response}"
-        );
+        assert_eq!(roles, [role], "{response}");
     }
 }
 

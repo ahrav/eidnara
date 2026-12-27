@@ -2,6 +2,7 @@ import type { PluginContext } from "../../plugin/types";
 import { getErrorMessage } from "../../shared/error-message";
 import { KERNEL_NOTICES, type KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import { log, sessionLog } from "../../shared/logger";
+import { TYPED_AT } from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import {
     broadcastLiveNotification,
@@ -489,7 +490,8 @@ function isClientError(result: unknown): boolean {
  * input can report the loss. An `augmentation` goes in a second text part marked `synthetic`:
  * OpenCode 1.19.6 sends it to the model and hides it in the TUI transcript and in the input undo
  * restores; the plugin's `sourceTextPart` (`shared/memory-capture.ts`) and the daemon's `own_text`
- * (`harness_sources.rs`) leave it out of the user's text.
+ * (`harness_sources.rs`) leave it out of the user's text. The first part's metadata keeps `typedAt`,
+ * when the user typed the text, since OpenCode dates the message by this send.
  */
 export async function sendUserPrompt(
     client: unknown,
@@ -497,6 +499,7 @@ export async function sendUserPrompt(
     text: string,
     promptContext: NotificationParams = {},
     augmentation?: string,
+    typedAt?: number,
 ): Promise<void> {
     if (!hasNotificationSessionClient(client)) {
         throw new PromptRefusedError("session prompt API unavailable for user prompt");
@@ -514,7 +517,11 @@ export async function sendUserPrompt(
             ...(model ? { model } : {}),
             ...(promptContext.variant ? { variant: promptContext.variant } : {}),
             parts: [
-                { type: "text", text },
+                {
+                    type: "text",
+                    text,
+                    ...(typedAt === undefined ? {} : { metadata: { [TYPED_AT]: typedAt } }),
+                },
                 ...(augmentation ? [{ type: "text", text: augmentation, synthetic: true }] : []),
             ],
         },
