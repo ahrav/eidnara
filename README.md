@@ -775,9 +775,10 @@ Where your user configuration turns memory off, by the member `enabled` of its o
 the client says `reference_client: the Find named no result` and exits 1. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
-or, for a mapped Bind, the project's file; look for `config warning` if a file could not be read whole and the daemon
-held no whole version of it; and check the query with a word from the seeded summary and the workspace against
-`scope.workspace` in the Bind reply. In a build from this checkout's source,
+or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of
+that file, and `memory.enabled` written as one key, in any letter case, for that switch; look for `config warning` if a
+file could not be read whole and the daemon held no whole version of it; and check the query with a word from the seeded
+summary and the workspace against `scope.workspace` in the Bind reply. In a build from this checkout's source,
 `$contract/data/.eidnara-coordination/eidnara.log` names the user's configuration file at the daemon's start, also where
 the file is absent, and records each change in whether that file turns memory off, each line at a UTC time; of these
 empty Find cases, the pinned release 1 build writes `config warning` lines with no time only where the configuration has
