@@ -3341,6 +3341,13 @@ describe("a provider whose address the harness moved", () => {
                 await written.open();
                 expect([AWS_REGION, written.moved]).toEqual([AWS_REGION, [moved]]);
             }
+            // The AWS SDK of a Pi takes the FIPS host by a setting that the daemon is not started with.
+            const fips = at(() => status(), {
+                ...pi,
+                environment: { AWS_USE_FIPS_ENDPOINT: "true", AWS_REGION: "us-east-1" },
+            });
+            await fips.open();
+            expect(fips.moved).toEqual(["amazon-bedrock"]);
             const plain = at(() => status(), { ...pi, environment: {} });
             await plain.open();
             expect([plain.moved, plain.asked]).toEqual([[""], []]);

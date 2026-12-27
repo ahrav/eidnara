@@ -38,12 +38,14 @@ export function urlOf(address: string): URL | undefined {
 /** What a user of OpenCode can do where nothing folds the session and OpenCode's own compaction can be off. */
 export const TYPE_COMPACT = "When the conversation is too long for the model, type /compact.";
 
-/** The host in `address`. A slash in a password ends the host for a parser, so with an `@` behind it nothing is named. */
+/**
+ * The host in `address`. A slash in a password ends the host for a parser, so with an `@` behind it nothing is named. The
+ * text is asked as it stands, since a parser drops each segment that a `..` follows, and the `@` with it.
+ */
 function shownHost(address: string): string | undefined {
-    const url = urlOf(address);
-    return url && !/@/.test(url.pathname + url.search + url.hash)
-        ? url.host || undefined
-        : undefined;
+    const [authority = ""] = /^[^:]*:[/\\]*[^/\\?#]*/.exec(address) ?? [];
+    if (address.slice(authority.length).includes("@")) return undefined;
+    return urlOf(address)?.host || undefined;
 }
 
 /**
@@ -70,8 +72,8 @@ export function movedRemedy(provider: string, isPi: boolean): string {
     if (!isPi) return `${name} and run \`eidnara setup\` again`;
     const variable =
         provider === "amazon-bedrock"
-            ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, close every harness, run " +
-              "`eidnara daemon stop`, and start again"
+            ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
+              "in place of AWS_USE_FIPS_ENDPOINT, close every harness, run `eidnara daemon stop`, and start again"
             : "";
     return `${name}, and Pi compacts by itself unless you turned that off in its own settings${variable}`;
 }

@@ -37,6 +37,18 @@ export function bedrockEndpoint(env: Environment): string | undefined {
     return trimmed.length > 0 ? trimmed : address;
 }
 
+/**
+ * The address that a Pi with the environment `env` calls: `bedrockEndpoint`, or without one the FIPS host of the region
+ * where `AWS_USE_FIPS_ENDPOINT` is `true`, the one value that the AWS SDK takes. The daemon is not started with that
+ * setting. `use_fips_endpoint` in the AWS config file is not read here.
+ */
+export function calledEndpoint(env: Environment): string | undefined {
+    const named = bedrockEndpoint(env);
+    if (named !== undefined || env.AWS_USE_FIPS_ENDPOINT !== "true") return named;
+    const region = env.AWS_REGION || env.AWS_DEFAULT_REGION || "us-east-1";
+    return `https://bedrock-runtime-fips.${region}.amazonaws.com`;
+}
+
 /** Scheme, host and port. Check the raw authority as Rust's `plain_form` does before normalizing it. */
 function shown(address: string): string {
     const schemeEnd = address.indexOf("://");
@@ -83,8 +95,8 @@ export type ShownEndpoint = string | null;
 function compared(
     daemon: ShownEndpoint | undefined,
     env: Environment,
+    address = bedrockEndpoint(env),
 ): { there: string; here: string; differs: boolean } | undefined {
-    const address = bedrockEndpoint(env);
     const here = address === undefined ? null : shownIn(address, env);
     if (daemon === undefined || (daemon === null && here === null)) return undefined;
     const named = (value: ShownEndpoint): string => {
@@ -119,16 +131,17 @@ export function bedrockEndpointReport(
 
 /**
  * The address of Bedrock's that `session`, the environment of a Pi, names where the daemon does not call the same host, or
- * has not told yet. The daemon makes no Bedrock call for that session then. `undefined` where they agree, and where the
- * session names none: the user has named the daemon's address to it, so no text goes where they have named nothing.
+ * has not told yet or cannot show it: nobody can say then that it is the same. The daemon makes no Bedrock call for that
+ * session. `undefined` where they agree, and where the session names none: the user has named the daemon's address to it,
+ * so no text goes where they have named nothing.
  */
 export function bedrockElsewhere(
     daemon: ShownEndpoint | undefined,
     session: Environment,
 ): string | undefined {
-    const address = bedrockEndpoint(session);
-    if (address === undefined) return undefined;
-    const there = daemon == null || daemon === NOT_SHOWN ? daemon : shownIn(daemon, session);
+    const address = calledEndpoint(session);
+    if (address === undefined || daemon === NOT_SHOWN) return address;
+    const there = daemon == null ? daemon : shownIn(daemon, session);
     return there === shownIn(address, session) ? undefined : address;
 }
 
@@ -137,10 +150,11 @@ export function bedrockDifference(
     daemon: ShownEndpoint | undefined,
     session: Environment,
 ): string | undefined {
-    const both = compared(daemon, session);
+    const called = calledEndpoint(session);
+    const both = compared(daemon, session, called);
     if (!both?.differs) return undefined;
     const follows =
-        bedrockEndpoint(session) === undefined
+        called === undefined
             ? "so where a Bedrock model folds this session's history, its text goes to the daemon's address"
             : "so it makes no Bedrock call for this session";
     return `the daemon sends Pi's Bedrock calls to ${both.there} and this terminal names ${both.here}, ${follows}`;

@@ -107,6 +107,17 @@ describe("credential notices", () => {
             ["anthropic", "https://user:12?secret@gateway.example", "to another address, and"],
             ["anthropic", "https://user:12#secret@gateway.example", "to another address, and"],
             ["anthropic", "https://user\\secret@gateway.example", "to another address, and"],
+            // A parser drops the part in front of a `..`, and with it the sign that says where the host stands.
+            [
+                "anthropic",
+                "https://user:1234/secret@gateway.example/../v1",
+                "to another address, and",
+            ],
+            [
+                "anthropic",
+                "https:/user:1234/secret@gateway.example/../v1",
+                "to another address, and",
+            ],
             ["anthropic", "https://user:secret@gateway.example/v1", "to gateway.example, and"],
             ["amazon-bedrock", "region us-gov-west-1", "to region us-gov-west-1, and"],
             ["anthropic", "gateway", "to another address, and"],
@@ -119,7 +130,7 @@ describe("credential notices", () => {
                 { [provider]: address },
             );
             expect(text).toContain(shown);
-            expect(text).not.toMatch(/user|secret|pa@ss/);
+            expect(text).not.toMatch(/user|secret|pa@ss|1234/);
         }
 
         setHarness("pi");
@@ -131,8 +142,8 @@ describe("credential notices", () => {
                 { "amazon-bedrock": gateway },
             ),
         ).toEndWith(
-            "Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, close every harness, run " +
-                "`eidnara daemon stop`, and start again.",
+            "Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
+                "in place of AWS_USE_FIPS_ENDPOINT, close every harness, run `eidnara daemon stop`, and start again.",
         );
         _resetHarnessForTesting();
 

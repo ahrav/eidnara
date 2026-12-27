@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
-import { bedrockEndpoint, type ShownEndpoint } from "../../shared/bedrock";
+import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
 import { installFitsClosure } from "../../shared/harness-closure-fit";
@@ -1571,7 +1571,7 @@ export class HostModuleTransport {
         const started =
             getHarness() === "pi" ? startedWith(projectRoot, this.addresses) : undefined;
         const byVariable =
-            started && bedrockEndpoint(started) !== undefined
+            started && calledEndpoint(started) !== undefined
                 ? await untilAborted(
                       movedByVariable(
                           client,

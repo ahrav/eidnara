@@ -92,8 +92,20 @@ describe("a Pi session at a daemon that keeps the address of its start", () => {
             [null, { ...publicOf("eu-central-1"), AWS_REGION: "us-east-1" }, EU],
             [null, { AWS_ENDPOINT_URL: FIPS, AWS_REGION: "us-east-1" }, FIPS],
             [EU, { AWS_REGION: "eu-central-1", AWS_ENDPOINT_URL: EU }, undefined],
-            // Neither can be shown, so nothing says that they differ.
-            ["not_shown", { AWS_ENDPOINT_URL: "gw.corp" }, undefined],
+            // Two gateways of which neither can be shown can be two, and one that both name can be the same.
+            [
+                "not_shown",
+                { AWS_ENDPOINT_URL: "https://gw.corp/@team/v1" },
+                "https://gw.corp/@team/v1",
+            ],
+            ["not_shown", {}, undefined],
+            // The AWS SDK of a Pi goes to the FIPS host of its region, and that of the daemon is not told to.
+            [null, { AWS_USE_FIPS_ENDPOINT: "true", AWS_REGION: "us-east-1" }, FIPS],
+            [null, { AWS_USE_FIPS_ENDPOINT: "true" }, FIPS],
+            [undefined, { AWS_USE_FIPS_ENDPOINT: "true", AWS_DEFAULT_REGION: "us-east-1" }, FIPS],
+            [FIPS, { AWS_USE_FIPS_ENDPOINT: "true", AWS_REGION: "us-east-1" }, undefined],
+            [null, { AWS_USE_FIPS_ENDPOINT: "false", AWS_REGION: "us-east-1" }, undefined],
+            ["https://gw.corp", { ...named, AWS_USE_FIPS_ENDPOINT: "true" }, undefined],
             [null, { AWS_ENDPOINT_URL: "gw.corp" }, "gw.corp"],
             // The user has named the address of the daemon to the daemon.
             ["https://gw.corp", {}, undefined],
