@@ -274,8 +274,7 @@ roads! {
     a_subagents_pass: Road {
         body: json!({ "is_subagent": true }),
         taken: |store| {
-            let loaded = load(store);
-            loaded.row_version > Some(1) && loaded.core.frozen_units[0].frozen_payload == "stored m0"
+            last_recut(store).starts_with("native recomp reset") && fold_sequences(store).is_empty()
         },
         ..Road::default()
     };
