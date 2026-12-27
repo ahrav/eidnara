@@ -282,7 +282,7 @@ impl KernelStore {
     ) -> Result<Vec<(String, DecisionAttribution)>, KernelError> {
         let (_, rows) = self.read_snapshot(requested, |tx, _| {
             select_decisions_for_objects(tx, requested, object_ids, |row| {
-                Ok((row.get(1)?, payload_from(row)?))
+                Ok((row.get(1)?, attribution_from(row)?))
             })
         })?;
         Ok(rows)
@@ -729,6 +729,27 @@ fn payload_from<T: serde::de::DeserializeOwned>(row: &rusqlite::Row<'_>) -> rusq
             Box::new(error),
         )
     })
+}
+
+/// The attribution stored in a payload that reads as a [`DecisionPayload`]. The text's members stand ahead of it here as
+/// they do there, so a payload stored as a list of the two texts names nobody.
+fn attribution_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionAttribution> {
+    #[derive(serde::Deserialize)]
+    struct Stored {
+        #[serde(rename = "summary")]
+        _summary: String,
+        #[serde(rename = "rationale")]
+        _rationale: String,
+        #[serde(default)]
+        author: Option<String>,
+        #[serde(default)]
+        applies_to: Option<String>,
+    }
+    payload_from::<DecisionPayload>(row)?;
+    let Stored {
+        author, applies_to, ..
+    } = payload_from(row)?;
+    Ok(DecisionAttribution { author, applies_to })
 }
 
 /// Loads observations live at `requested`, ordered by `observation_id`.

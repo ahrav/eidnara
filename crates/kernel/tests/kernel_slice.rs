@@ -4,10 +4,11 @@ use std::{cell::Cell, fs};
 
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactDeletionIdentity, ArtifactDeletionKind,
-    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, DecisionEventPayload,
-    DecisionEventSpec, DecisionPayload, DecisionSpec, DependentObservationQuery, DomainSpec,
-    EventKind, KernelError, KernelStore, ObservationDependencySpec, ObservationPayload,
-    ObservationSpec, ProviderEgress, RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
+    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, DecisionAttribution,
+    DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec,
+    DependentObservationQuery, DomainSpec, EventKind, KernelError, KernelStore,
+    ObservationDependencySpec, ObservationPayload, ObservationSpec, ProviderEgress,
+    RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
 
@@ -1172,6 +1173,89 @@ fn a_secret_bearing_selector_cannot_reach_another_decision() {
         ),
         0
     );
+}
+
+/// A decision's attribution is stored as two named members behind its text and read by those names alone. A payload that
+/// stores the two texts as a list, which the decision's reader takes, names nobody; one that the decision's reader
+/// refuses is refused here too. A name that holds a secret is refused, not masked.
+#[test]
+fn an_attribution_is_stored_and_read_by_its_named_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    seed_domain(&store);
+    let named = DecisionAttribution {
+        author: Some("alice".to_string()),
+        applies_to: Some("bob".to_string()),
+    };
+    let write = |key: &str, attribution: DecisionAttribution| {
+        store.commit(intent(key, 'd'), |envelope| {
+            envelope.insert_attributed_decision(decision(1), attribution)?;
+            Ok(String::new())
+        })
+    };
+    let secret = DecisionAttribution {
+        author: Some(SECRET.to_string()),
+        applies_to: None,
+    };
+    assert!(matches!(
+        write("secret", secret),
+        Err(KernelError::InvalidInput)
+    ));
+    write("named", named.clone()).unwrap();
+    let db = Connection::open(dir.path().join("kernel.sqlite")).unwrap();
+    let stored: String = db
+        .query_row(
+            "SELECT CAST(decision_payload AS TEXT) FROM decisions",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let text =
+        r#"{"summary":"decision 1","rationale":"because 1","author":"alice","applies_to":"bob"}"#;
+    assert_eq!(stored, text);
+    let ids = ["decision-object-1".to_string()];
+    let tip = store.tip().unwrap();
+    let read = || {
+        let attributed = store.decision_attributions_as_of(&ids, tip);
+        let decided = store.decisions_for_objects_as_of(&ids, tip);
+        (
+            attributed.map(|mut rows| rows.remove(0).1),
+            decided.map(|mut rows| rows.remove(0).payload.summary),
+        )
+    };
+    let (attributed, summary) = read();
+    assert_eq!(
+        (attributed.unwrap(), summary.unwrap()),
+        (named, "decision 1".to_string())
+    );
+    let rewrite = |payload: &str| {
+        db.execute(
+            "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB)",
+            [payload],
+        )
+        .unwrap();
+    };
+    rewrite(r#"["decision 1","because 1"]"#);
+    let (attributed, summary) = read();
+    assert_eq!(
+        (attributed.unwrap(), summary.unwrap()),
+        (DecisionAttribution::default(), "decision 1".to_string())
+    );
+    for refused in [
+        r#"["decision 1","because 1","alice"]"#,
+        r#"{"author":"alice"}"#,
+    ] {
+        rewrite(refused);
+        let (attributed, summary) = read();
+        assert!(
+            matches!(attributed, Err(KernelError::CorruptCanonicalRow)),
+            "{refused}: {attributed:?}"
+        );
+        assert!(
+            matches!(summary, Err(KernelError::CorruptCanonicalRow)),
+            "{refused}: {summary:?}"
+        );
+    }
 }
 
 #[test]
