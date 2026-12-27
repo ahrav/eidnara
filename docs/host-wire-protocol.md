@@ -2126,8 +2126,10 @@ as long each time, up to six hours. The next extraction that is answered for
 another source ends it and gives the source the place back that such holds have
 cost it. An answer that nothing can be read from ends none. A daemon start ends
 the hold. Behind it the dispatches of a source whose last extraction ended so
-stand for these ends, but for those of its recorded failures, and no answer gives
-it back the place that these cost. `cancelled` and a lapsed lease move no stage. A
+stand for these ends, but for those of its recorded failures, which count towards
+a hold as above. The store does not keep their order, so the source can go behind
+the others sooner than it did ahead of the start. No answer gives it back the place
+that these ends cost. `cancelled` and a lapsed lease move no stage. A
 frozen plan the Kernel
 refuses on admission policy, invalid input, or a missing object, and a frozen
 plan the host cannot decode, records one dispatch per refused publication: the

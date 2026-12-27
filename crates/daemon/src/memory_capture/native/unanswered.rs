@@ -98,14 +98,16 @@ impl Unanswered {
 
     /// Notes for `job`, whose last extraction got no answer and of which nothing is held, the ends that an earlier daemon
     /// had noted: its dispatches but for those of its recorded failures. One that its harness cancelled counts among
-    /// them, since the store tells it from no other. They count as the source's own, and no answer gives it back its place:
-    /// the first answer behind each start would else bring every refused source to the head again. Whether another one was
-    /// answered beside it is not known, and an outage can go on behind the start.
+    /// them, since the store tells it from no other. Nor does it say in which order they came. So each third dispatch stands
+    /// for a rest, recorded failures among the three, but for those that brought a pause of the store's own, and a source can
+    /// go behind the others sooner than it did ahead of the start. They count as the source's own, and no answer gives it
+    /// back its place: the first answer behind each start would else bring every refused source to the head again. Whether
+    /// another one was answered beside it is not known, and an outage can go on behind the start.
     pub(super) fn recall(&mut self, queue: u64, job: &CaptureJob, now_ms: i64) {
-        let ends = job.attempts.saturating_sub(job.failures);
         let source = Source {
-            ends: ends % MAX_CAPTURE_FAILURES,
-            rests: ends / MAX_CAPTURE_FAILURES,
+            ends: job.attempts.saturating_sub(job.failures) % MAX_CAPTURE_FAILURES,
+            rests: (job.attempts / MAX_CAPTURE_FAILURES)
+                .saturating_sub(job.failures / MAX_CAPTURE_FAILURES),
             ..Source::of(queue, job)
         };
         self.sources.insert(job.rowid, source);
@@ -359,7 +361,9 @@ mod tests {
     }
 
     /// Behind a start of the daemon the dispatches of a source stand for its ends without an answer, but for those of its
-    /// recorded failures. They count as its own: an answer gives it no place back. An outage can go on behind the start, so
+    /// recorded failures, which count towards a rest as they do ahead of it. The rows with two and three of these are right
+    /// for failures that came first; the store does not tell. They count as its own: an answer gives it no
+    /// place back. An outage can go on behind the start, so
     /// its next rest is a whole pause only where another one was answered since, and half an hour where none was.
     #[test]
     fn the_dispatches_of_a_source_stand_for_its_ends_behind_a_start() {
@@ -368,7 +372,10 @@ mod tests {
             (8, 0, 2, false),
             (8, 1, 2, false),
             (9, 0, 0, true),
+            (9, 2, 0, true),
+            (9, 3, 0, false),
             (10, 1, 1, true),
+            (12, 3, 0, true),
         ] {
             let source = CaptureJob {
                 attempts,
