@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+    bedrockElsewhere,
     bedrockEndpoint,
     bedrockEndpointReport,
     bedrockSettings,
@@ -66,6 +67,33 @@ describe("the address of Pi's Bedrock calls", () => {
         ]) {
             expect(parseShownEndpoint(value)).toBeUndefined();
         }
+    });
+});
+
+describe("a Pi session at a daemon that keeps the address of its start", () => {
+    test("names an address that the daemon does not call, or has not told", () => {
+        const gateway = "https://u:secret@gw.corp/v1";
+        const named = { AWS_ENDPOINT_URL: gateway };
+        for (const [daemon, session, expected] of [
+            ["https://gw.corp", named, undefined],
+            ["https://gw.corp:443", named, undefined],
+            [null, named, gateway],
+            ["https://other.corp", named, gateway],
+            ["not_shown", named, gateway],
+            [undefined, named, gateway],
+            // Neither can be shown, so nothing says that they differ.
+            ["not_shown", { AWS_ENDPOINT_URL: "gw.corp" }, undefined],
+            [null, { AWS_ENDPOINT_URL: "gw.corp" }, "gw.corp"],
+            // The user has named the address of the daemon to the daemon.
+            ["https://gw.corp", {}, undefined],
+            [undefined, {}, undefined],
+            [null, { ...named, AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: "true" }, undefined],
+        ] as const)
+            expect([daemon, session, bedrockElsewhere(daemon, session)]).toEqual([
+                daemon,
+                session,
+                expected,
+            ]);
     });
 });
 

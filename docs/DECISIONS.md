@@ -1218,8 +1218,10 @@ repository, on the evaluation host.
   `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`. It reads them from the environment
   its process was started with, `/proc/self/environ`, and `AWS_BEDROCK_FORCE_HTTP1` beside them. Both go to the daemon
   with the credentials, on standard input, and from it to a Pi child that calls Bedrock. The status and the doctors show
-  scheme, host and port of the address. A Pi session whose environment names another host is told once, in the notice of
-  D48, with both hosts.
+  scheme, host and port of the address. For a Pi session whose environment names another host the daemon makes no Bedrock
+  call (D89). For one that names none it goes on, to its own address: the user gave it that one, so no text goes where the
+  user has named nothing, and a Pi that is started without the shell's variables keeps its summaries. Each is told once,
+  in the notice of D48, with both hosts and what follows.
 - Reason: a Pi child starts with an empty environment, so for a user with a gateway the harness called the gateway and
   the daemon sent their history to the public address. Pi speaks HTTP/2 to Bedrock unless `AWS_BEDROCK_FORCE_HTTP1` is
   `1`, so without that one a gateway of HTTP/1.1 alone would still fail for the daemon.
@@ -1233,11 +1235,12 @@ repository, on the evaluation host.
   lose and is restarted.
 - Not for OpenCode: its Bedrock client asks none of these variables. That was read in the program of OpenCode
   1.19.0, not in a run.
-- Known limits: `endpoint_url` and `services` in the AWS config file, which the SDK in Pi asks last, are not read. With
-  keys in the environment such a user has to set a variable; with `AWS_PROFILE` the admission of the profile refuses
-  both options and the daemon does not start. A `baseUrl` for Bedrock in Pi's `models.json` that no variable names is an
-  address that the daemon does not use (D89). The status does not tell the HTTP version or the path, so the notice, a
-  doctor and a restart do not see that these differ. The notice does not ask whether a Bedrock model folds the session.
+- Known limits: `endpoint_url` and `services` in the AWS config file, which the SDK in Pi asks last, are not read.
+  With keys in the environment such a user has to set a variable; with `AWS_PROFILE` the admission of the profile
+  refuses both options and the daemon does not start. A `baseUrl` for Bedrock in Pi's `models.json` that no variable
+  names is an address that the daemon does not use (D89). The status does not tell the HTTP version or the path, so the
+  claim, the notice, a doctor and a restart do not see that these differ. The notice does not ask whether a Bedrock
+  model folds the session.
 - Evidence: Pi 1.10.0's `dist/bundle/chunks/bedrock-converse-stream.js`, whose digest the closure manifest pins;
   `the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone` in
   `crates/host-runtime/tests/model_execution_subprocess.rs`,

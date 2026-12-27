@@ -498,12 +498,13 @@ What a fresh install does:
   step in for the first one here. Messages that an earlier version queued in such a session can still go out with
   another session of the project. Eidnara cannot see an OpenCode plugin that makes the calls in a way of its own, an
   `endpoint_url` in the AWS config file, or a gateway that only your network knows.
-- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
-  of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak
-  HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later with another address folds through the first
-  one, and says so once where the host is another. After a change, close every harness, run `eidnara daemon stop`, and
-  start again. `eidnara daemon doctor` names the host in use, and never the rest of the address, which can hold a key.
-  An `endpoint_url` in the AWS config file, which your Pi follows too, does not reach the daemon: set one of the two
+- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else
+  `AWS_ENDPOINT_URL`, of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true`
+  there, and speak HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later and names another host gets
+  no summaries by Bedrock, and nothing that you type in it becomes a memory by itself. One that names none folds through
+  the daemon's address. Each says so once. After a change, close every harness, run `eidnara daemon stop`, and start
+  again. `eidnara daemon doctor` names the host in use, and never the rest of the address, which can hold a key. An
+  `endpoint_url` in the AWS config file, which your Pi follows too, does not reach the daemon: set one of the two
   variables. With `AWS_PROFILE`, a profile that has this option or `services` keeps the daemon off.
 - When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
   model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the

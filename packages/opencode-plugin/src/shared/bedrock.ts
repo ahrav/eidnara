@@ -109,6 +109,21 @@ export function bedrockEndpointReport(
     };
 }
 
+/**
+ * The address of Bedrock's that `session`, the environment of a Pi, names where the daemon does not call the same host, or
+ * has not told yet. The daemon makes no Bedrock call for that session then. `undefined` where they agree, and where the
+ * session names none: the user has named the daemon's address to it, so no text goes where they have named nothing.
+ */
+export function bedrockElsewhere(
+    daemon: ShownEndpoint | undefined,
+    session: Environment,
+): string | undefined {
+    const address = bedrockEndpoint(session);
+    if (address === undefined) return undefined;
+    const there = daemon == null || daemon === NOT_SHOWN ? daemon : shown(daemon);
+    return there === shown(address) ? undefined : address;
+}
+
 /** What follows for a Pi session with the environment `session` where the daemon has another host, or `undefined`. */
 export function bedrockDifference(
     daemon: ShownEndpoint | undefined,
@@ -116,8 +131,9 @@ export function bedrockDifference(
 ): string | undefined {
     const both = compared(daemon, session);
     if (!both?.differs) return undefined;
-    return (
-        `the daemon sends Pi's Bedrock calls to ${both.there} and this terminal names ${both.here}, ` +
-        "so where a Bedrock model folds this session's history, its text goes to the daemon's address"
-    );
+    const follows =
+        bedrockEndpoint(session) === undefined
+            ? "so where a Bedrock model folds this session's history, its text goes to the daemon's address"
+            : "so it makes no Bedrock call for this session";
+    return `the daemon sends Pi's Bedrock calls to ${both.there} and this terminal names ${both.here}, ${follows}`;
 }
