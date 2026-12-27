@@ -11,6 +11,7 @@ import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara"
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
     type ConflictResult,
+    type DetectConflictsOptions,
     detectConflicts,
     resolveCompactionForBoot,
 } from "../shared/conflict-detector";
@@ -136,7 +137,7 @@ function showConflictDialog(
     api: TuiPluginApi,
     directory: string,
     result: ConflictResult,
-    redetect: () => ConflictResult,
+    modeOf: (loaded: LoadResultDetailed | undefined) => DetectConflictsOptions,
 ) {
     const disabled = result.disposition === "disable";
     const findings = [...result.reasons, ...result.unresolved].join("\n");
@@ -150,13 +151,38 @@ function showConflictDialog(
                 // an empty action list and a thrown error mean the conflict stands.
                 let actions: string[] = [];
                 let failure: string | null = null;
+                let current = [findings];
+                let remainingFindings: string[] = [];
                 try {
-                    actions = fixConflicts(directory, result);
+                    // The files can have changed since the dialog opened, so the one write and the dialog behind it
+                    // go by a look of their own. The running host keeps its boot configuration and is not asked again.
+                    const loaded = loadSessionConfigDetailed(directory);
+                    const mode = modeOf(loaded);
+                    // An unresolved source outlives any file edit, including one only the host observed. Where the
+                    // other side folds by now, the setting that it held is no conflict any more.
+                    const { conflicts, unresolved } = result;
+                    const outside =
+                        mode.compactionEnabled === conflicts.noFoldAuthority ? [] : unresolved;
+                    const standing = (found: ConflictResult) => [
+                        ...found.reasons,
+                        ...new Set([...outside, ...found.unresolved]),
+                    ];
+                    const found = detectConflicts(directory, mode);
+                    current = loaded.config.enabled === false ? [] : standing(found);
+                    if (current.length > 0) actions = fixConflicts(directory, found);
+                    remainingFindings = standing(detectConflicts(directory, mode));
                 } catch (error) {
                     failure = error instanceof Error ? error.message : String(error);
                 }
                 // DialogConfirm calls dialog.clear() after onConfirm, so defer the next dialog
                 setTimeout(() => {
+                    if (current.length === 0) {
+                        showConfigFileDialog(
+                            api,
+                            "The configuration files changed since this was asked. By them there is nothing to repair now, so nothing was written. Please restart OpenCode for their changes to take effect.",
+                        );
+                        return;
+                    }
                     if (failure !== null || actions.length === 0) {
                         const outcome =
                             failure !== null
@@ -165,7 +191,7 @@ function showConflictDialog(
                         api.ui.dialog.replace(() => (
                             <api.ui.DialogAlert
                                 title={`⚠️ Eidnara Still ${stillWord}`}
-                                message={`${outcome}\n\n${findings}\n\nResolve these by hand, then restart OpenCode. Run \`eidnara doctor\` for the settings each conflict needs.`}
+                                message={`${outcome}\n\n${current.join("\n")}\n\nResolve these by hand, then restart OpenCode. Run \`eidnara doctor\` for the settings each conflict needs.`}
                                 onConfirm={() => {
                                     showToast(api, {
                                         message: disabled
@@ -179,12 +205,6 @@ function showConflictDialog(
                         return;
                     }
                     const actionSummary = actions.map((a) => `• ${a}`).join("\n");
-                    const remaining = redetect();
-                    // An unresolved source outlives any file edit, including one only the host observed.
-                    const remainingFindings = [
-                        ...remaining.reasons,
-                        ...new Set([...result.unresolved, ...remaining.unresolved]),
-                    ];
                     api.ui.dialog.replace(() => (
                         <api.ui.DialogAlert
                             title={
@@ -1061,19 +1081,18 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     }
     // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
     const resolvedCompaction = await resolveCompactionForBoot(api.client);
-    const mode = {
-        compactionEnabled: isCompactionEnabled(pluginConfig ?? {}),
-        offCause: compactionOffCause(pluginConfig ?? {}),
+    const modeOf = (read: LoadResultDetailed | undefined) => ({
+        compactionEnabled: isCompactionEnabled(read?.config ?? {}),
+        offCause: compactionOffCause(read?.config ?? {}),
         // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
-        authorityUnknown: loaded?.admission.status !== "admitted",
-    };
+        authorityUnknown: read?.admission.status !== "admitted",
+    });
     const conflictResult = detectConflicts(directory, {
-        ...mode,
+        ...modeOf(loaded),
         resolvedCompaction: resolvedCompaction ?? undefined,
     });
     if (conflictResult.disposition !== "none") {
-        // The running host keeps its boot configuration, so the repair is re-checked against the files.
-        showConflictDialog(api, directory, conflictResult, () => detectConflicts(directory, mode));
+        showConflictDialog(api, directory, conflictResult, modeOf);
     }
     if (conflictResult.disposition === "disable") return;
 
