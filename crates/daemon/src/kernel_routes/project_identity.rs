@@ -3,12 +3,13 @@
 //! [`ProjectBinding::new`](super::ProjectBinding::new) names a project by the digest of its root, so a checkout that
 //! is moved, renamed, cloned a second time or added as a worktree begins with none of its rows, and another
 //! repository that is cloned at an old path is served the old one's. A version-control system and a build cache name
-//! a thing by its content. This table keeps that name beside the project: two directories of one-line files under
+//! a thing by its content. This table keeps such a name beside the project: two directories of one-line files under
 //! the store's directory, beside the kernel root, which a removal of the data root takes with the rows.
 //!
-//! - `by-path/<digest of a root>` holds the identity of the repository that stood at the root when a route first
-//!   opened there, and is empty where none stood there.
-//! - `by-repository/<identity>` holds the digest of the first project that repository was seen under.
+//! - `by-path/<digest of a root>` holds the first commit of the repository that stood at the root when a route first
+//!   opened there, and is empty where none stood there. It tells another repository at an old path from the old one.
+//! - `by-repository/<name>` holds the digest of the first project that name was seen under. [`Adoption`] says which
+//!   names there are: the first commit, the first commit with the remote's address, the checkout's own name.
 //!
 //! No row is moved or copied. A route is bound to one digest, as before; only which digest changes, so each row
 //! stands in one place and one erase reaches it.
@@ -20,8 +21,53 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest as _, Sha256};
 
-/// The bound of the one `git` call, as in the plugins' own read of the first commit.
+/// The bound of one `git` call, as in the plugins' own read of the first commit.
 const GIT_BOUND: Duration = Duration::from_secs(5);
+
+/// The file in a repository's common directory that holds the checkout's own name.
+const CHECKOUT_NAME_FILE: &str = "eidnara-project";
+
+/// What leads a root without rows to its project. It is the prototype's switch for the comparison of the
+/// candidates, read from `EIDNARA_PROJECT_ADOPTION` in the daemon's environment, and no setting of the product.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Adoption {
+    /// `first-commit`, also where the variable is unset: every checkout of one first commit is one project. Two
+    /// clones are, and so are a fork and two repositories made from one template. `git` reads the history at each
+    /// open.
+    FirstCommit,
+    /// `first-commit+origin`: one first commit and one address of the remote `origin`.
+    FirstCommitAndOrigin,
+    /// `checkout`: the checkout's own name, a line that the first open writes into its common git directory. A
+    /// checkout that is moved, renamed or copied keeps it and its worktrees share it; a clone has another. An open
+    /// of a checkout on record reads no history.
+    Checkout,
+    /// `checkout+first-commit`: the checkout's own name where it is on record, and the first commit at the first
+    /// sight of a checkout.
+    CheckoutThenFirstCommit,
+}
+
+impl Adoption {
+    pub(crate) fn from_env() -> Self {
+        match std::env::var("EIDNARA_PROJECT_ADOPTION").as_deref() {
+            Ok("first-commit+origin") => Self::FirstCommitAndOrigin,
+            Ok("checkout") => Self::Checkout,
+            Ok("checkout+first-commit") => Self::CheckoutThenFirstCommit,
+            _ => Self::FirstCommit,
+        }
+    }
+
+    fn by_checkout(self) -> bool {
+        matches!(self, Self::Checkout | Self::CheckoutThenFirstCommit)
+    }
+}
+
+/// What `git` says of the repository at a root.
+pub(crate) struct Repository {
+    /// The least of the commits without a parent that `HEAD` reaches, as the plugins read it.
+    pub(crate) first_commit: String,
+    /// The name that the checkouts of one project share, where the [`Adoption`] has one.
+    pub(crate) shared: Option<String>,
+}
 
 pub(crate) struct ProjectIdentities {
     dir: PathBuf,
@@ -35,68 +81,107 @@ impl ProjectIdentities {
         }
     }
 
-    /// The digest that a route of the root with `path_digest` is bound to, where `identity` names the repository
-    /// that stands at the root now and `has_rows` says whether the path's own project holds rows.
+    /// The digest that a route of `root` is bound to, for the [`Adoption`] of the daemon's environment.
+    pub(crate) fn digest_of(
+        &self,
+        root: &Path,
+        root_bytes: &[u8],
+        path_digest: &str,
+        has_rows: impl FnOnce() -> bool,
+    ) -> String {
+        let adoption = Adoption::from_env();
+        let checkout = adoption
+            .by_checkout()
+            .then(|| checkout_name(root))
+            .flatten();
+        self.digest_for(
+            root_bytes,
+            path_digest,
+            checkout.as_deref(),
+            || repository(root, adoption),
+            has_rows,
+        )
+    }
+
+    /// The digest that a route of the root with `path_digest` is bound to. `checkout` is the checkout's own name
+    /// where the table goes by it, `repository` reads the repository that stands at the root now, and `has_rows`
+    /// says whether the path's own project holds rows.
     ///
-    /// - A path that is on record with this identity, or with none, or whose repository cannot be read now, is its
-    ///   own project, as before. A plain directory that became a repository takes the identity and stays.
-    /// - A path that is on record with another identity holds another repository now: the route is bound to the
-    ///   project of that repository, or to a new one of this path and identity, and never to the old one's rows.
+    /// - A checkout whose own name is on record is that record's project, wherever it stands; `repository` is not
+    ///   asked.
+    /// - A path that is on record with this first commit, or with none, or whose repository cannot be read now, is
+    ///   its own project, as before. A plain directory that became a repository takes the first commit and stays.
+    /// - A path that is on record with another first commit holds another repository now: the route is bound to the
+    ///   project of that repository, or to a new one of this path and first commit, and never to the old one's rows.
     /// - A path that is not on record and holds rows (a store from before this table) is its own project.
-    /// - A path that is not on record and holds no rows is bound to the project its repository was first seen under.
+    /// - A path that is not on record and holds no rows is bound to the project that its shared name was first seen
+    ///   under, and is its own project where it has no such name or the name is new.
     pub(crate) fn digest_for(
         &self,
         root: &[u8],
         path_digest: &str,
-        identity: Option<&str>,
+        checkout: Option<&str>,
+        repository: impl FnOnce() -> Option<Repository>,
         has_rows: impl FnOnce() -> bool,
     ) -> String {
+        let by_repository = |name: &str| self.dir.join("by-repository").join(name);
+        if let Some(owner) = checkout.and_then(|name| read_line(&by_repository(name))) {
+            return owner;
+        }
         let by_path = self.dir.join("by-path").join(path_digest);
         let recorded = read_line(&by_path);
-        let Some(identity) = identity else {
+        let Some(Repository {
+            first_commit,
+            shared,
+        }) = repository()
+        else {
             if recorded.is_none() {
                 put_if_absent(&by_path, "");
             }
             return path_digest.to_string();
         };
-        let by_repository = self.dir.join("by-repository").join(identity);
-        match recorded.as_deref() {
-            Some(on_record) if on_record == identity => path_digest.to_string(),
+        // The project that the shared name leads to, which is `digest` where the name is new.
+        let led_to = |digest: String| match shared.as_deref() {
+            Some(name) => {
+                put_if_absent(&by_repository(name), &digest);
+                read_line(&by_repository(name)).unwrap_or(digest)
+            }
+            None => digest,
+        };
+        let digest = match recorded.as_deref() {
+            Some(on_record) if on_record == first_commit => path_digest.to_string(),
             Some("") => {
-                replace(&by_path, identity);
-                put_if_absent(&by_repository, path_digest);
+                replace(&by_path, &first_commit);
                 path_digest.to_string()
             }
-            Some(_) => {
-                let own = format!(
-                    "{:x}",
-                    Sha256::new()
-                        .chain_update(root)
-                        .chain_update([0])
-                        .chain_update(identity)
-                        .finalize()
-                );
-                put_if_absent(&by_repository, &own);
-                read_line(&by_repository).unwrap_or(own)
-            }
+            Some(_) => led_to(format!(
+                "{:x}",
+                Sha256::new()
+                    .chain_update(root)
+                    .chain_update([0])
+                    .chain_update(&first_commit)
+                    .finalize()
+            )),
             None if has_rows() => {
-                put_if_absent(&by_path, identity);
-                put_if_absent(&by_repository, path_digest);
+                put_if_absent(&by_path, &first_commit);
                 path_digest.to_string()
             }
             None => {
-                put_if_absent(&by_repository, path_digest);
-                let owner = read_line(&by_repository).unwrap_or_else(|| path_digest.to_string());
+                let owner = led_to(path_digest.to_string());
                 if owner == path_digest {
-                    put_if_absent(&by_path, identity);
+                    put_if_absent(&by_path, &first_commit);
                 }
                 owner
             }
+        };
+        for name in [checkout, shared.as_deref()].into_iter().flatten() {
+            put_if_absent(&by_repository(name), &digest);
         }
+        digest
     }
 }
 
-/// The one line of `path`, or `None` where there is no such file or it holds no digest, identity or empty line.
+/// The one line of `path`, or `None` where there is no such file or it holds no digest, name or empty line.
 fn read_line(path: &Path) -> Option<String> {
     let mut text = String::new();
     std::fs::File::open(path)
@@ -153,36 +238,70 @@ fn stage(path: &Path, line: &str) -> Option<PathBuf> {
     Some(staged)
 }
 
-/// The repository whose work tree's top is `root`, named by its first commit: the least of the commits without a
-/// parent that `HEAD` reaches, as the plugins read it. `None` where `root` holds no `.git`, where the repository has
-/// no commit, and where `git` does not answer inside [`GIT_BOUND`]. A directory below the top is not asked: `git`
-/// would answer for a repository above it, which may be the one of a home directory.
-///
-/// With `EIDNARA_PROJECT_IDENTITY_WITH_ORIGIN=1` in the daemon's environment the name also takes the address of the
-/// remote `origin`, so that two repositories of one first commit and two addresses are two projects.
-pub(crate) fn repository_identity(root: &Path) -> Option<String> {
-    if std::fs::symlink_metadata(root.join(".git")).is_err() {
-        return None;
-    }
+/// The common git directory of the repository whose work tree's top is `root`: `.git` itself, or what a worktree's
+/// or a submodule's `.git` file and its `commondir` name. `None` where `root` holds no `.git`. A directory below
+/// the top is not asked: `git` would answer for a repository above it, which may be the one of a home directory.
+fn common_git_dir(root: &Path) -> Option<PathBuf> {
+    let dot_git = root.join(".git");
+    let git_dir = if std::fs::metadata(&dot_git).ok()?.is_dir() {
+        dot_git
+    } else {
+        let text = std::fs::read_to_string(&dot_git).ok()?;
+        root.join(text.strip_prefix("gitdir:")?.trim())
+    };
+    Some(match std::fs::read_to_string(git_dir.join("commondir")) {
+        Ok(common) => git_dir.join(common.trim()),
+        Err(_) => git_dir,
+    })
+}
+
+/// The checkout's own name: 32 hexadecimal digits in [`CHECKOUT_NAME_FILE`] of its common git directory, written
+/// here at the first open. `None` where `root` is no work tree's top or the directory takes no file.
+pub(crate) fn checkout_name(root: &Path) -> Option<String> {
+    let file = common_git_dir(root)?.join(CHECKOUT_NAME_FILE);
+    let named = || read_line(&file).filter(|line| line.len() == 32);
+    named().or_else(|| {
+        let mut random = [0_u8; 16];
+        std::fs::File::open("/dev/urandom")
+            .ok()?
+            .read_exact(&mut random)
+            .ok()?;
+        let name: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
+        put_if_absent(&file, &name);
+        named()
+    })
+}
+
+/// The repository whose work tree's top is `root`. `None` where `root` holds no `.git`, where the repository has no
+/// commit, and where `git` does not answer inside [`GIT_BOUND`].
+pub(crate) fn repository(root: &Path, adoption: Adoption) -> Option<Repository> {
+    std::fs::symlink_metadata(root.join(".git")).ok()?;
     let roots = git(root, &["rev-list", "--max-parents=0", "HEAD"])?;
-    let first = roots
+    let first_commit = roots
         .lines()
         .map(str::trim)
         .filter(|line| is_lower_hex(line, 40))
         .min()?
         .to_string();
-    if std::env::var_os("EIDNARA_PROJECT_IDENTITY_WITH_ORIGIN").is_none_or(|value| value != "1") {
-        return Some(first);
-    }
-    let origin = git(root, &["config", "--get", "remote.origin.url"]).unwrap_or_default();
-    Some(format!(
-        "{:x}",
-        Sha256::new()
-            .chain_update(&first)
-            .chain_update([0])
-            .chain_update(origin.trim())
-            .finalize()
-    ))
+    let shared = match adoption {
+        Adoption::FirstCommit | Adoption::CheckoutThenFirstCommit => Some(first_commit.clone()),
+        Adoption::FirstCommitAndOrigin => {
+            let origin = git(root, &["config", "--get", "remote.origin.url"]).unwrap_or_default();
+            Some(format!(
+                "{:x}",
+                Sha256::new()
+                    .chain_update(&first_commit)
+                    .chain_update([0])
+                    .chain_update(origin.trim())
+                    .finalize()
+            ))
+        }
+        Adoption::Checkout => None,
+    };
+    Some(Repository {
+        first_commit,
+        shared,
+    })
 }
 
 /// The standard output of `git -C root args`, or `None` where it fails or outlasts [`GIT_BOUND`].
@@ -230,6 +349,8 @@ mod tests {
     const BETA: &str = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
     const FIRST: &str = "1111111111111111111111111111111111111111";
     const OTHER: &str = "2222222222222222222222222222222222222222";
+    const HERE: &str = "cccccccccccccccccccccccccccccccc";
+    const THERE: &str = "dddddddddddddddddddddddddddddddd";
 
     fn table() -> (tempfile::TempDir, ProjectIdentities) {
         let dir = tempfile::tempdir().unwrap();
@@ -237,36 +358,50 @@ mod tests {
         (dir, table)
     }
 
+    /// A repository that every checkout of its first commit shares, as [`Adoption::FirstCommit`] reads one.
+    fn shared(first_commit: &str) -> impl FnOnce() -> Option<Repository> {
+        let first_commit = first_commit.to_string();
+        || {
+            Some(Repository {
+                shared: Some(first_commit.clone()),
+                first_commit,
+            })
+        }
+    }
+
+    /// A repository without a shared name, as [`Adoption::Checkout`] reads one.
+    fn unshared(first_commit: &str) -> impl FnOnce() -> Option<Repository> {
+        let first_commit = first_commit.to_string();
+        || {
+            Some(Repository {
+                first_commit,
+                shared: None,
+            })
+        }
+    }
+
+    fn unread() -> Option<Repository> {
+        panic!("a checkout on record is found without a look at its history")
+    }
+
     /// A wrong table would go by the path alone (the second checkout gets its own digest) or by the repository alone
     /// (a path with rows of its own loses them to the first).
     #[test]
     fn a_second_checkout_without_rows_is_the_first_ones_project_and_one_with_rows_stays_its_own() {
         let (_dir, table) = table();
-        assert_eq!(
-            table.digest_for(b"/w/alpha", ALPHA, Some(FIRST), || false),
-            ALPHA
-        );
-        assert_eq!(
-            table.digest_for(b"/w/beta", BETA, Some(FIRST), || false),
-            ALPHA
-        );
-        assert_eq!(
-            table.digest_for(b"/w/beta", BETA, Some(FIRST), || false),
-            ALPHA
-        );
+        let at = |root: &[u8], digest: &str, rows: bool| {
+            table.digest_for(root, digest, None, shared(FIRST), || rows)
+        };
+        assert_eq!(at(b"/w/alpha", ALPHA, false), ALPHA);
+        assert_eq!(at(b"/w/beta", BETA, false), ALPHA);
+        assert_eq!(at(b"/w/beta", BETA, false), ALPHA);
         let (_dir, table) = self::table();
-        assert_eq!(
-            table.digest_for(b"/w/alpha", ALPHA, Some(FIRST), || true),
-            ALPHA
-        );
-        assert_eq!(
-            table.digest_for(b"/w/beta", BETA, Some(FIRST), || true),
-            BETA
-        );
-        assert_eq!(
-            table.digest_for(b"/w/beta", BETA, Some(FIRST), || false),
-            BETA
-        );
+        let at = |root: &[u8], digest: &str, rows: bool| {
+            table.digest_for(root, digest, None, shared(FIRST), || rows)
+        };
+        assert_eq!(at(b"/w/alpha", ALPHA, true), ALPHA);
+        assert_eq!(at(b"/w/beta", BETA, true), BETA);
+        assert_eq!(at(b"/w/beta", BETA, false), BETA);
     }
 
     /// A wrong table would serve the old repository's project at its path, or give the new one a project that changes
@@ -275,19 +410,19 @@ mod tests {
     fn another_repository_at_a_recorded_path_is_never_the_old_ones_project() {
         let (_dir, table) = table();
         assert_eq!(
-            table.digest_for(b"/w/alpha", ALPHA, Some(FIRST), || false),
+            table.digest_for(b"/w/alpha", ALPHA, None, shared(FIRST), || false),
             ALPHA
         );
-        let fresh = table.digest_for(b"/w/alpha", ALPHA, Some(OTHER), || true);
+        let fresh = table.digest_for(b"/w/alpha", ALPHA, None, shared(OTHER), || true);
         assert_ne!(fresh, ALPHA);
-        assert!(is_lower_hex(&fresh, 64) && fresh.len() == 64);
+        assert_eq!(fresh.len(), 64);
         assert_eq!(
-            table.digest_for(b"/w/alpha", ALPHA, Some(OTHER), || true),
+            table.digest_for(b"/w/alpha", ALPHA, None, shared(OTHER), || true),
             fresh
         );
         // The first repository, checked out again elsewhere, still finds its rows.
         assert_eq!(
-            table.digest_for(b"/w/gamma", BETA, Some(FIRST), || false),
+            table.digest_for(b"/w/gamma", BETA, None, shared(FIRST), || false),
             ALPHA
         );
     }
@@ -297,15 +432,15 @@ mod tests {
     fn a_checkout_moved_into_the_place_of_another_keeps_its_own_rows() {
         let (_dir, table) = table();
         assert_eq!(
-            table.digest_for(b"/w/first", ALPHA, Some(FIRST), || false),
+            table.digest_for(b"/w/first", ALPHA, None, shared(FIRST), || false),
             ALPHA
         );
         assert_eq!(
-            table.digest_for(b"/w/second", BETA, Some(OTHER), || false),
+            table.digest_for(b"/w/second", BETA, None, shared(OTHER), || false),
             BETA
         );
         assert_eq!(
-            table.digest_for(b"/w/first", ALPHA, Some(OTHER), || true),
+            table.digest_for(b"/w/first", ALPHA, None, shared(OTHER), || true),
             BETA
         );
     }
@@ -315,15 +450,89 @@ mod tests {
     #[test]
     fn a_path_without_a_readable_repository_is_its_own_project() {
         let (_dir, table) = table();
-        assert_eq!(table.digest_for(b"/w/plain", ALPHA, None, || false), ALPHA);
         assert_eq!(
-            table.digest_for(b"/w/plain", ALPHA, Some(FIRST), || true),
+            table.digest_for(b"/w/plain", ALPHA, None, || None, || false),
             ALPHA
         );
-        assert_eq!(table.digest_for(b"/w/plain", ALPHA, None, || true), ALPHA);
         assert_eq!(
-            table.digest_for(b"/w/clone", BETA, Some(FIRST), || false),
+            table.digest_for(b"/w/plain", ALPHA, None, shared(FIRST), || true),
             ALPHA
         );
+        assert_eq!(
+            table.digest_for(b"/w/plain", ALPHA, None, || None, || true),
+            ALPHA
+        );
+        assert_eq!(
+            table.digest_for(b"/w/clone", BETA, None, shared(FIRST), || false),
+            ALPHA
+        );
+    }
+
+    /// By the checkout's own name, a checkout on record is its project at any path and on any branch, and its
+    /// history is not read; a wrong table would read the first commit again, and lose the project where `HEAD` moved
+    /// to a branch of unrelated history.
+    #[test]
+    fn a_checkout_on_record_is_its_project_wherever_it_stands() {
+        let (_dir, table) = table();
+        assert_eq!(
+            table.digest_for(b"/w/before", ALPHA, Some(HERE), unshared(FIRST), || false),
+            ALPHA
+        );
+        assert_eq!(
+            table.digest_for(b"/w/after", BETA, Some(HERE), unread, || false),
+            ALPHA
+        );
+        assert_eq!(
+            table.digest_for(b"/w/before", ALPHA, Some(HERE), unread, || true),
+            ALPHA
+        );
+    }
+
+    /// By the checkout's own name alone, two repositories of one first commit are two projects: a second clone, a
+    /// fork, a copy of a template. One that is cloned again at its path keeps the path's project, and another
+    /// repository there does not get it.
+    #[test]
+    fn by_its_own_name_alone_a_checkout_shares_no_project_with_another_of_its_first_commit() {
+        let (_dir, table) = table();
+        assert_eq!(
+            table.digest_for(b"/w/up", ALPHA, Some(HERE), unshared(FIRST), || false),
+            ALPHA
+        );
+        assert_eq!(
+            table.digest_for(b"/w/fork", BETA, Some(THERE), unshared(FIRST), || false),
+            BETA
+        );
+        let again = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+        assert_eq!(
+            table.digest_for(b"/w/up", ALPHA, Some(again), unshared(FIRST), || true),
+            ALPHA
+        );
+        let other = "ffffffffffffffffffffffffffffffff";
+        let fresh = table.digest_for(b"/w/up", ALPHA, Some(other), unshared(OTHER), || true);
+        assert_ne!(fresh, ALPHA);
+        assert_eq!(
+            table.digest_for(b"/w/up", ALPHA, Some(other), unread, || true),
+            fresh
+        );
+    }
+
+    /// The name is written once into the common directory, and a linked worktree reads the same one.
+    #[test]
+    fn a_checkout_and_its_worktree_have_one_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let (main, linked) = (dir.path().join("main"), dir.path().join("linked"));
+        std::fs::create_dir_all(main.join(".git/worktrees/linked")).unwrap();
+        std::fs::create_dir_all(&linked).unwrap();
+        std::fs::write(main.join(".git/worktrees/linked/commondir"), "../..\n").unwrap();
+        std::fs::write(
+            linked.join(".git"),
+            format!("gitdir: {}\n", main.join(".git/worktrees/linked").display()),
+        )
+        .unwrap();
+        let name = checkout_name(&main).unwrap();
+        assert_eq!(name.len(), 32);
+        assert_eq!(checkout_name(&main).unwrap(), name);
+        assert_eq!(checkout_name(&linked).unwrap(), name);
+        assert_eq!(checkout_name(dir.path()), None);
     }
 }

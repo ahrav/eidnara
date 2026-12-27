@@ -358,11 +358,10 @@ impl KernelOpenCoordinator {
         let Some(kernel_root) = self.root.get() else {
             return by_path;
         };
-        let identity = project_identity::repository_identity(by_path.root());
-        let digest = project_identity::ProjectIdentities::beside(kernel_root).digest_for(
+        let digest = project_identity::ProjectIdentities::beside(kernel_root).digest_of(
+            by_path.root(),
             by_path.root_bytes(),
             by_path.digest(),
-            identity.as_deref(),
             || {
                 !matches!(
                     store.scope_terms(&by_path.scope_id()),
