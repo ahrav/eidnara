@@ -155,8 +155,10 @@ describe("Pi names a settings file below the checkout root that it does not read
         const shown: Array<{ text: string }> = [];
         const appendEntry = (_type: string, entry: { text: string }) => shown.push(entry);
         await eidnaraPiExtension({ ...registrations.pi, appendEntry } as never);
-        const start = async (cwd: string, hasUI = true) => {
-            const notify = mock((_text: string, _level: string) => undefined);
+        const start = async (cwd: string, { hasUI = true, failNotify = false } = {}) => {
+            const notify = mock((_text: string, _level: string) => {
+                if (failNotify) throw new Error("notify failed");
+            });
             const setStatus = mock((_key: string, _text: string | undefined) => undefined);
             const ctx = { ...fakeContext("ses-unread", cwd), hasUI, ui: { notify, setStatus } };
             for (const handler of registrations.allHandlers.get("session_start") ?? [])
@@ -176,13 +178,14 @@ describe("Pi names a settings file below the checkout root that it does not read
     const unread = (file: string, rootFile: string) =>
         `${file} is not read: a Pi session takes a project's settings from ${rootFile}. Put the setting there.`;
 
-    it("warns once for each file in a runtime, and only with a UI", async () => {
+    it("warns once for each file in a runtime, with a UI, and again where the warning failed", async () => {
         const { root, nested, configPath } = checkoutWithProjectConfig();
         const file = turnMemoryOffIn(nested);
         const other = turnMemoryOffIn(join(root, "packages"));
         const { start } = await runtimeIn(nested, false);
-        expect((await start(nested, false)).warnings).toEqual([]);
+        expect((await start(nested, { hasUI: false })).warnings).toEqual([]);
         expect((await start(root)).warnings).toEqual([]);
+        await start(nested, { failNotify: true });
         expect((await start(nested)).warnings).toEqual([
             [`Eidnara config warning: ${unread(file, configPath)}`, "warning"],
         ]);
@@ -207,11 +210,16 @@ describe("Pi names a settings file below the checkout root that it does not read
         expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, folds ? undefined : text]]);
     });
 
-    it("gives the text answer of /eidnara-status a line of its own", async () => {
+    it.each([
+        ["beside its memory line", false],
+        ["without a memory line", true],
+    ] as const)("gives the text answer of /eidnara-status a line of its own, %s", async (_name, folds) => {
         const { root, nested, configPath } = checkoutWithProjectConfig();
         const file = turnMemoryOffIn(nested);
-        const { statusText } = await runtimeIn(nested, false);
-        expect(await statusText(nested)).toContain(unread(file, configPath));
+        const { statusText } = await runtimeIn(nested, folds);
+        const below = await statusText(nested);
+        expect(below).toContain(unread(file, configPath));
+        expect(below.some((line) => line.startsWith("**Memory:** "))).toBe(!folds);
         for (const cwd of [root, join(root, "packages")]) {
             const answer = await statusText(cwd);
             expect(answer[0]).toBe("## Eidnara Status");

@@ -972,14 +972,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "configuration notice not shown:", error);
         }
     });
-    const unreadFilesShown = new Set<string>();
+    const unreadNoticesShown = new Set<string>();
     pi.on("session_start", (_event, ctx) => {
         if (!ctx.hasUI) return;
         try {
             const notice = unreadProjectFileNotice(ctx.cwd);
-            if (notice === undefined || unreadFilesShown.has(notice)) return;
+            if (notice === undefined || unreadNoticesShown.has(notice)) return;
             ctx.ui.notify(`Eidnara config warning: ${notice}`, "warning");
-            unreadFilesShown.add(notice);
+            unreadNoticesShown.add(notice);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
         }

@@ -46,6 +46,7 @@ function reservedWindowContext(sessionId: string) {
 /** A Pi UI whose `custom` renders the dialog once at `width` and records the lines. */
 function renderingContext(sessionId: string, width: number, keepOpen = false) {
     const rendered: string[][] = [];
+    const warnings: string[] = [];
     let component: { render: (width: number) => string[]; dispose?: () => void } | undefined;
     const ctx = {
         ...fakeContext(sessionId),
@@ -62,7 +63,13 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
                 ) => { render: (width: number) => string[]; dispose?: () => void };
                 component = makeComponent(
                     { requestRender: () => undefined },
-                    { fg: (_name, text) => text, bold: (text) => text },
+                    {
+                        fg: (name, text) => {
+                            if (name === "warning") warnings.push(text);
+                            return text;
+                        },
+                        bold: (text) => text,
+                    },
                     undefined,
                     () => undefined,
                 );
@@ -83,6 +90,7 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
         ctx,
         text: () => rendered.flat().join("\n"),
         rows: () => rendered.flat(),
+        warnings: () => warnings.join(" "),
         reset: () => (rendered.length = 0),
         refresh,
         dispose: () => component?.dispose?.(),
@@ -382,7 +390,7 @@ describe("Pi status dialog", () => {
         const unreadFileNotice =
             "/r/api/.eidnara/eidnara.jsonc is not read: put the setting there.";
         for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
-            const { ctx, rows } = renderingContext("ses-status-unread-file", 60);
+            const { ctx, rows, warnings } = renderingContext("ses-status-unread-file", 60);
             await showStatusDialog(
                 fakePi,
                 ctx as never,
@@ -395,6 +403,7 @@ describe("Pi status dialog", () => {
             expect(text).toContain(
                 memoryNotice ? `${memoryNotice} ${unreadFileNotice}` : unreadFileNotice,
             );
+            expect(warnings()).toEndWith(unreadFileNotice);
         }
     });
 

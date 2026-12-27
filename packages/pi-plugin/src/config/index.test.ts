@@ -1965,10 +1965,11 @@ describe("a project settings file that Pi does not read", () => {
     const MEMORY_OFF = JSON.stringify({ memory: { enabled: false } });
 
     function checkout() {
-        const root = realpathSync.native(makeTempRoot("eidnara-pi-unread-"));
+        // A directory's name can hold a control character, which the sentence shows escaped.
+        const root = join(realpathSync.native(makeTempRoot("eidnara-pi-unread-")), "a\u0007b");
         const below = join(root, "services", "api");
-        mkdirSync(join(root, ".git"));
         mkdirSync(below, { recursive: true });
+        mkdirSync(join(root, ".git"));
         return { root, below };
     }
 
@@ -1983,9 +1984,21 @@ describe("a project settings file that Pi does not read", () => {
         if (atRoot !== "none") writeProjectConfig(root, "{}", atRoot);
         const notice = unreadProjectFileNotice(below);
         expect(notice).toBe(
-            `${file} is not read: a Pi session takes a project's settings from ${root}/.eidnara/eidnara.${named}. Put the setting there.`,
+            `${file} is not read: a Pi session takes a project's settings from ${root}/.eidnara/eidnara.${named}. Put the setting there.`.replaceAll(
+                "\u0007",
+                "\\u0007",
+            ),
         );
         expect(notice).not.toMatch(/memory|false/);
+    });
+
+    it("names the file of a directory that cannot be looked up", () => {
+        const directory = join(makeTempRoot("eidnara-pi-unread-gone-"), "link");
+        symlinkSync("nowhere", directory);
+        mkdirSync(join(directory, "..", ".git"));
+        expect(unreadProjectFileNotice(directory)).toStartWith(
+            `${directory}/.eidnara/eidnara.jsonc is not read: `,
+        );
     });
 
     it("no_line_at_the_root", () => {
