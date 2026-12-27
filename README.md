@@ -1172,12 +1172,12 @@ and in a project's file `memory.auto_capture` written so turns capture off. A `c
 names the file, the key and the place where it belongs; your own `"enabled": false` gets none, since it is written as it
 should be. Any other key at the top level or inside `memory` that the schema does not hold is named there too, and sets
 nothing. But in your own file any key that the schema does not hold can be a misspelled no: while it stands there, also
-one with a `true`, nothing that you say is taken into memory and no new summary is made. Both plugins refuse to start
-over a key that the schema does not hold, and name it and the file; the removed `transform_mode` alone they drop with a
-warning. They follow your own `enabled`, and read one that is no boolean as `true` with a warning, while the daemon
-takes it for a no: memory is off, and a session gets no new summary. They ignore a project's `enabled` with a warning
-and go on, while the daemon keeps that project's memory off unless the value is `true`. The pinned build of the
-contract's release 1 follows `memory.enabled` alone and gives no such line.
+one with a `true`, nothing that you say is taken into memory, no new summary is made and no memory is reviewed. Both
+plugins refuse to start over a key that the schema does not hold, and name it and the file; the removed `transform_mode`
+alone they drop with a warning. They follow your own `enabled`, and read one that is no boolean as `true` with a
+warning, while the daemon takes it for a no: memory is off, and a session gets no new summary. They ignore a project's
+`enabled` with a warning and go on, while the daemon keeps that project's memory off unless the value is `true`. The
+pinned build of the contract's release 1 follows `memory.enabled` alone and gives no such line.
 
 A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its
 `.eidnara/eidnara.jsonc`, holds for a session that starts anywhere below that root as well, whatever the file of its own

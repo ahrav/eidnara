@@ -181,12 +181,14 @@ const TABLE: &[Row] = &[
     // A review takes both of these with it, so neither no holds beside one.
     row(File::Own(r#"{"source_capture": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Own(r#"{"contradiction_candidates": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
-    // A file that nobody can read, and keys that can be a misspelled no.
+    // A file that nobody can read, and keys that can be a misspelled no. The daemon has accepted a whole file before, and
+    // what that one names stands in where a file is refused. One that is started behind such a file asks less, not more.
     row(File::OwnText("{"), BOTH, [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Own(r#"{"history_summarizer": {"disabled": true}}"#), BOTH, [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Own(r#"{"compaction": {"enable": false}}"#), BOTH, [N, N,  Y, Y, Y, Y,  N, N, N,  N]),
-    row(File::Own(r#"{"memory": {"auto_captured": false}}"#), BOTH, [N, N,  N, N, N, N,  Y, Y, Y,  N]),
-    row(File::Own(r#"{"memory.auto_capture": false}"#), BOTH, [N, N,  N, N, N, N,  Y, Y, Y,  N]),
+    row(File::Own(r#"{"memory": {"auto_captured": false}}"#), BOTH, [N, N,  N, N, N, N,  N, N, N,  N]),
+    row(File::Own(r#"{"memory.auto_capture": false}"#), BOTH, [N, N,  N, N, N, N,  N, N, N,  N]),
+    row(File::Own(r#"{"memory_reviewer": {"enable": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
 
     // A project's file. It holds for the sessions that start from then on, and for what is stored at once.
     row(File::Project(r#"{"memory": {"enabled": false}}"#), &[Before], [Y, Y,  N, N, N, N,  N, N, N,  N]),
