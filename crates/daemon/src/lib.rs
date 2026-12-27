@@ -5037,6 +5037,11 @@ impl HandlerCore {
         let mut config = Arc::unwrap_or_clone(config);
         let other_keys =
             differences.is_some_and(|found| config.asks_under_other_keys(&identity.harness, found));
+        config.session_keys = config::SessionKeys {
+            harness: identity.harness.clone(),
+            differences: differences.cloned().unwrap_or_default(),
+            held: other_keys && config.memory_auto_capture,
+        };
         if other_keys {
             config.keep_text_from_models();
         }
@@ -31682,6 +31687,7 @@ mod tests {
             memory_numbered_block: false,
             memory_auto_capture: false,
             capture_keeps_to_session: false,
+            session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,

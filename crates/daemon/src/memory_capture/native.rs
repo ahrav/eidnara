@@ -459,6 +459,9 @@ impl HandlerCore {
             retained: false,
             decided: Some(decided),
         };
+        let consent = self
+            .capture_consent
+            .for_session(&binding.config.session_keys);
         let mut work = self.native_capture_work(store, binding);
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
@@ -468,7 +471,6 @@ impl HandlerCore {
         // the batch's model dispatch is recorded only once the work is
         // issued. A frozen plan the claim commits and the Kernel refuses
         // records its own dispatch during the claim and keeps it.
-        let consent = self.capture_consent.clone();
         kernel_routes::blocking(move || {
             let mut guard = guard;
             #[cfg(test)]

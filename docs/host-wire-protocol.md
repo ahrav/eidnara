@@ -825,13 +825,14 @@ request without that member brings no look and no write: its answer goes by the 
 no, and says nothing of a yes. A
 project that turns memory off behind the bind stops no call of an open session, so
 the member says nothing of it. It is absent for a session whose keys are not the
-daemon's, which has capture off by no wish of the user, for one that was bound with
-`memory.auto_capture` off and whose file says yes since, for one that the daemon knows as
-deleted, unless the member says `"off"` of it, and where the store does not
-keep the user's word. A consumer that does not hand in what is said, as in a
-subagent's session, says nothing of `"on"` and `"unanswered"`. While
-the user's file says no, nothing is queued and so nothing expires; behind a no of
-the project alone, an enqueue of another one can still expire what waits.
+daemon's for a model that the file names as the status looks, which has capture off by
+no wish of the user, for one that was bound with `memory.auto_capture` off and whose
+file says yes since, for one that the daemon knows as deleted, unless the member says
+`"off"` of it, and where the store does not keep the user's word. A consumer that does
+not hand in what is said, as in a subagent's session, says nothing of `"on"` and
+`"unanswered"`. While the user's file says no, nothing is queued and so nothing
+expires; behind a no of the project alone, an enqueue of another one can still expire
+what waits.
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of

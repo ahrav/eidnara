@@ -1904,10 +1904,11 @@ repository, on the evaluation host.
   itself, answers `differs` to it whether it has a key or not. It never takes it for the first claim of a harness (D51).
   So the session counts as one with another key: no summary by that provider, nothing of what is typed in the queue of
   messages to learn from, nothing taken from that queue, and no source for a review. The memory tool, the notes and the
-  search go on. A notice says which address it is, what is missing and what helps, and the status says the same in the
-  place of the last try's failure. `eidnara doctor` cannot ask the harness, so it names a moved address as a possible
-  cause and points to that status. In OpenCode both, and the notice of another key, say to type `/compact` when the
-  conversation is too long for the model.
+  search go on. Which models count is asked anew, at each message, of the user's file: a session is held once a model of
+  such a provider is named there, and taken again once none is. A notice says which address it is, what is missing and
+  what helps, and the status says the same in the place of the last try's failure. `eidnara doctor` cannot ask the
+  harness, so it names a moved address as a possible cause and points to that status. In OpenCode both, and the notice
+  of another key, say to type `/compact` when the conversation is too long for the model.
 - Where the address comes from: in OpenCode from `config.providers()` for the instance's directory, which has what
   every configuration of the user, a project or a plugin set. OpenCode 1.19.6 goes by the first that is named:
   `baseURL`, for Bedrock `endpoint`, the address of the model in its list, and `ANTHROPIC_BASE_URL` or
@@ -1949,9 +1950,11 @@ repository, on the evaluation host.
   compaction off, only `/compact` compacts such a session until the user names another model, or none and runs setup
   again.
 - Known limits: a refused summary does not go on to the next model of the chain, so a first model behind a gateway
-  leaves the session without summaries though the second could give them. Messages that an earlier version queued stay
-  in the queue. Work of capture or of the classifier that is handed out when the address changes was claimed for the one
-  that stood, and goes on; the next is asked for anew. While no summarizer model is named, nobody knows which provider
+  leaves the session without summaries though the second could give them. Messages that an earlier version queued, or
+  that were queued before the user named a model of such a provider, stay in the queue, and another session of the
+  project can send them. Work of capture or of the classifier that is handed out when the address changes was claimed
+  for the one that stood, and goes on; the next is asked for anew. The sources of a review, and whose keys it runs
+  under, go by the models at the opening of the session. While no summarizer model is named, nobody knows which provider
   will read what waits (D51). So any provider that is called elsewhere keeps the session's messages out of the queue,
   also one that nobody uses. No notice says so: the status says that nothing is learned until a model is named. Once one
   of another provider is named, a session that goes on has its last 48 hours read. Where `models.json` cannot be read,
