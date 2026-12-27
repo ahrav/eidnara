@@ -61,11 +61,12 @@ interface Session {
 
 /**
  * A session of the real OpenCode at a daemon with the session's own key for Bedrock, whose model summarizes. The daemon
- * answers a claim as the product does, and its calls go to `peers.closure`, which stands for Bedrock's public address.
- * The conversation runs on another provider, so whatever `peers.live` or `peers.closure` gets is Eidnara's.
+ * answers a claim as the product does, unless `takesMoved` has it take that of a moved provider for a key like its own.
+ * Its calls go to `peers.closure`, which stands for Bedrock's public address. The conversation runs on another provider,
+ * so whatever `peers.live` or `peers.closure` gets is Eidnara's.
  */
 async function withSession(
-    { isMoved }: { isMoved: boolean },
+    { isMoved, takesMoved = false }: { isMoved: boolean; takesMoved?: boolean },
     body: (session: Session) => Promise<void>,
 ): Promise<void> {
     if (!sources.ok) throw new Error(sources.reason);
@@ -101,7 +102,7 @@ async function withSession(
                 credentials: CREDENTIALS,
             }),
             credentialSource: AWS_ENV,
-            daemonEnv: { EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER: "1" },
+            daemonEnv: takesMoved ? {} : { EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER: "1" },
             daemonConfig: { history_summarizer: { module_model: MODEL_REF }, memory },
         });
         const gateway = {
@@ -205,6 +206,31 @@ describe.skipIf(!active)("a gateway for the summarizer's provider: OpenCode", ()
         });
     }, 600_000);
 
+    // The control for the queue: the session is that of the next case, and the daemon's answer to its claim alone is
+    // another. What is typed is queued then, and OpenCode reads it at the gateway.
+    it("is what the queue goes by: a daemon that takes the claim keeps what is typed", async () => {
+        await withSession({ isMoved: true, takesMoved: true }, async (session) => {
+            const { peers, diagnostics } = session;
+            await session.prompt("Use port 4321 for the staging deploys of this project.");
+            const kept = await waitFor(
+                "a message in the queue",
+                async () => {
+                    const { pending, completed } = await session.capture();
+                    return Number(pending) + Number(completed) || undefined;
+                },
+                60_000,
+                diagnostics,
+            );
+            expect(kept).toBeGreaterThan(0);
+            await waitFor(
+                "OpenCode's reading of it at the gateway",
+                async () => (served(peers.live, "memory_capture") > 0 ? true : undefined),
+                60_000,
+                diagnostics,
+            );
+        });
+    }, 600_000);
+
     it("keeps the session's text from the provider's own address, and the user reads why", async () => {
         await withSession({ isMoved: true }, async (session) => {
             const { peers } = session;
@@ -221,7 +247,12 @@ describe.skipIf(!active)("a gateway for the summarizer's provider: OpenCode", ()
             expect(peers.closure.requests, session.diagnostics()).toEqual([]);
             expect(peers.sentinel.requests).toEqual([]);
             // Nothing is queued, so OpenCode has nothing to read at the gateway either.
-            expect(await session.capture()).toMatchObject({ pending: 0, completed: 0 });
+            expect(await session.capture()).toMatchObject({
+                pending: 0,
+                prepared: 0,
+                completed: 0,
+                failed: 0,
+            });
             expect(peers.live.requests, session.diagnostics()).toEqual([]);
             expect(await session.segments()).toBe(0);
         });
