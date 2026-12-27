@@ -119,6 +119,48 @@ describe("the providers whose address the user moved, in OpenCode", () => {
         );
     });
 
+    it("are judged by the models that the daemon is asked for, where OpenCode's list has them all", () => {
+        // The list comes from the network, and a new model in it can have a host that nobody knows yet.
+        const grown = (url: string) =>
+            untouched().map((entry) =>
+                entry.id === "anthropic"
+                    ? {
+                          ...entry,
+                          models: { named: model(""), second: model(""), grown: model(url) },
+                      }
+                    : entry,
+            );
+        const list = grown("https://new.anthropic.example");
+        const moved = { anthropic: "https://new.anthropic.example" };
+        expect(openCodeAddresses(list, {}, ["anthropic/named"])).toEqual({});
+        expect(openCodeAddresses(list, {}, ["anthropic/named", "anthropic/second"])).toEqual({});
+        expect(openCodeAddresses(list, {}, ["anthropic/named", "anthropic/grown"])).toEqual(moved);
+        // None of the provider is named, or OpenCode does not have one that is.
+        expect(openCodeAddresses(list, {})).toEqual(moved);
+        expect(openCodeAddresses(list, {}, ["openai/named"])).toEqual(moved);
+        expect(openCodeAddresses(list, {}, ["anthropic/named", "anthropic/gone"])).toEqual(moved);
+        // What holds for the provider holds for the named one.
+        const named = ["anthropic/named"];
+        expect(openCodeAddresses(list, { ANTHROPIC_BASE_URL: GATEWAY }, named)).toEqual({
+            anthropic: GATEWAY,
+        });
+        const configured = list.map((entry) =>
+            entry.id === "anthropic" ? { ...entry, options: { baseURL: GATEWAY } } : entry,
+        );
+        expect(openCodeAddresses(configured, {}, named)).toEqual({ anthropic: GATEWAY });
+
+        let names: string[] | undefined = named;
+        const source = openCodeAddressSource(
+            async () => {},
+            {},
+            () => names,
+        );
+        source.found(list, 1);
+        expect(source.current()).toEqual({});
+        names = undefined;
+        expect(source.current()).toEqual(moved);
+    });
+
     it("are Bedrock with a private endpoint, and in another region than the daemon's calls go to", () => {
         const endpoint = "https://vpce-1.bedrock-runtime.eu-central-1.vpce.amazonaws.com";
         for (const [options, expected] of [
@@ -178,6 +220,35 @@ describe("the providers whose address the user moved, in Pi", () => {
         expect(moved("google-antigravity", "https://googleapis.com.gateway.example")).toEqual({
             google: "https://googleapis.com.gateway.example",
         });
+    });
+});
+
+describe("the models in Pi's list that count", () => {
+    const publicOf = (provider: string, id: string) => ({
+        provider,
+        id,
+        baseUrl:
+            provider === "openai-codex"
+                ? "https://chatgpt.com/backend-api"
+                : "https://api.openai.com/v1",
+    });
+    const grown = { provider: "openai", id: "grown", baseUrl: "https://new.openai.example" };
+    const list = [publicOf("openai", "a"), publicOf("openai-codex", "b"), grown];
+    const moved = { openai: grown.baseUrl };
+
+    it("are those that the daemon is asked for, where the list has them all", () => {
+        expect(piAddresses(list, {}, ["openai/a"])).toEqual({});
+        // Both names of Pi's stand for one provider of the daemon's.
+        expect(piAddresses(list, {}, ["openai-codex/b"])).toEqual({});
+        expect(piAddresses(list, {}, ["openai/a", "openai/grown"])).toEqual(moved);
+        for (const named of [undefined, [], ["openai/a", "openai/gone"], ["anthropic/a"]])
+            expect(piAddresses(list, {}, named)).toEqual(moved);
+    });
+
+    it("have the one that the session holds where that is one of them, at the address it had", () => {
+        const held = { ...publicOf("openai", "a"), baseUrl: GATEWAY };
+        expect(piAddresses([...list, held], {}, ["openai/a"])).toEqual({ openai: GATEWAY });
+        expect(piAddresses([...list, { ...held, id: "c" }], {}, ["openai/a"])).toEqual({});
     });
 });
 

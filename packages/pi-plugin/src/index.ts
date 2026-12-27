@@ -55,6 +55,7 @@ import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { namedForDaemon, userFileMark } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { createRouteNotices } from "@eidnara/opencode/shared/credential-notice";
@@ -590,6 +591,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Invalid config fields use defaults per key.
     //
     // `warn()` surfaces invalid-config warnings to users.
+    const userFile = userFileMark();
     let loaded: LoadPiConfigResult;
     try {
         loaded = loadPiConfig({ cwd: projectDir });
@@ -630,8 +632,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         session = ctx;
     });
     const environment = piNetworkEnvironment();
+    const named = namedForDaemon(config, userFile);
     const addresses: AddressSource = {
-        current: () => session && piAddresses(calledModels(session), environment),
+        current: () => session && piAddresses(calledModels(session), environment, named()),
         environment,
     };
     let unserved: UnservedAddresses | undefined;

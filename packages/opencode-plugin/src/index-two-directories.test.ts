@@ -152,7 +152,16 @@ describe("two directories of one process", () => {
 
     test("each instance says where OpenCode sends the calls of its directory, until it ends", async () => {
         const moved = "https://gateway.example";
-        const models = { m: { limit: { context: 1_000, output: 100 } } };
+        const chain = { model: "fixture/deterministic", fallback_models: ["anthropic/m"] };
+        writeFileSync(
+            join(root, "config/eidnara/eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: chain }),
+        );
+        // OpenCode's list can have a model on another host that the user has not named for the daemon.
+        const models = {
+            m: { limit: { context: 1_000, output: 100 } },
+            grown: { api: { url: "https://new.example" } },
+        };
         const provider = (options: object) => [{ id: "anthropic", options, models }];
         const saved = process.env.ANTHROPIC_BASE_URL;
         delete process.env.ANTHROPIC_BASE_URL;

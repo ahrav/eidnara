@@ -48,6 +48,7 @@ import { createSessionHooksAsync } from "./plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
+import { namedForDaemon, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
 import { createRouteNotices } from "./shared/credential-notice";
@@ -174,6 +175,7 @@ const server: Plugin = async (ctx) => {
         );
         return {};
     }
+    const userFile = userFileMark();
     let loadedPluginConfig: LoadResultDetailed;
     try {
         loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
@@ -259,11 +261,14 @@ const server: Plugin = async (ctx) => {
 
     const liveSessionState = createLiveSessionState(ctx.directory);
     const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
-    const addresses = openCodeAddressSource(() =>
-        refreshModelLimitsFromApi(liveSessionState.modelLimits, ctx.client, {
-            retries: 3,
-            retryDelayMs: 1000,
-        }),
+    const addresses = openCodeAddressSource(
+        () =>
+            refreshModelLimitsFromApi(liveSessionState.modelLimits, ctx.client, {
+                retries: 3,
+                retryDelayMs: 1000,
+            }),
+        process.env,
+        namedForDaemon(pluginConfig, userFile),
     );
     liveSessionState.modelLimits.onProviders = addresses.found;
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.

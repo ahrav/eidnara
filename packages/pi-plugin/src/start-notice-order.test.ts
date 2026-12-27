@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
     __setProjectIdentityTestHooks,
@@ -130,6 +130,9 @@ describe("Pi start notice delivery order", () => {
         tempRoots.push(root);
         process.env.XDG_CONFIG_HOME = join(root, "config");
         process.env.XDG_DATA_HOME = join(root, "data");
+        const file = join(root, "config", "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, '{ "history_summarizer": { "model": "openai/m" } }');
         delete process.env[EIDNARA_PI_SUBAGENT_ENV];
         const { extension, __test } = await freshExtension();
         activeTest = __test;
@@ -166,6 +169,9 @@ describe("Pi start notice delivery order", () => {
         }
         // Whichever handler opens the first route finds the addresses there.
         expect(seen[0]).toEqual({});
+        // Pi's list can grow by a model that the user has not named for the daemon.
+        models.push({ provider: "openai", id: "grown", baseUrl: "https://new.example" });
+        expect(movedAddresses(project)).toEqual({});
         models.push({ provider: "anthropic", id: "m", baseUrl: gateway });
         expect(movedAddresses(project)).toEqual({ anthropic: gateway });
         expect(own?.current()).toEqual({ anthropic: gateway });

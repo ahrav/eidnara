@@ -1,5 +1,6 @@
 import { isCompactionEnabled } from "../config/agent-disable";
 import { normalizeSummarizerChain } from "../config/fold-authority";
+import { type AskedModelsConfig, askedModels } from "./asked-models";
 import { getHarness, type HarnessId } from "./harness";
 import { piModelRefToCanonical } from "./harness-provider-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
@@ -11,16 +12,8 @@ import { type MovedAddresses, movedCause, movedRemedy, TYPE_COMPACT } from "./mo
 import { FOLD_HISTORY, runnerNotice, type Withheld } from "./runner-notice";
 
 type NoticeConfig = Parameters<typeof isCompactionEnabled>[0] &
-    Parameters<typeof memoryAutoCaptureEnabled>[0] & {
-        host?: { connection_file?: string };
-        memory?: { statement_reading?: { enabled?: boolean; model?: string } };
-        memory_reviewer?: {
-            enabled?: boolean;
-            model?: string;
-            stage1_model?: string;
-            classifier?: string;
-        };
-    };
+    Parameters<typeof memoryAutoCaptureEnabled>[0] &
+    AskedModelsConfig;
 
 const CREDENTIALS: Readonly<Record<ModelExecutionProvider, string>> = {
     anthropic: "ANTHROPIC_API_KEY",
@@ -79,15 +72,12 @@ function movedNotice(
 }
 
 /**
- * `provider/model` references, by the provider that the daemon knows. It takes the spaces around one off, and an empty
- * one names nothing. Pi's own provider names are the daemon's in Pi alone.
+ * `provider/model` references, by the provider that the daemon knows. Pi's own provider names are the daemon's in Pi
+ * alone.
  */
-function providersOf(models: readonly (string | undefined)[]): string[] {
+function providersOf(models: readonly string[]): string[] {
     const canonical = getHarness() === "pi" ? piModelRefToCanonical : (model: string) => model;
-    return models.flatMap((written) => {
-        const model = written?.trim();
-        return model ? [canonical(model).split("/", 1)[0] as string] : [];
-    });
+    return models.map((model) => canonical(model).split("/", 1)[0] as string);
 }
 
 /** What the daemon's own model calls do for a session. */
@@ -116,15 +106,8 @@ function loss(
 ): string | undefined {
     const captures = memoryAutoCaptureEnabled(config);
     const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
-    const reading = config.memory?.statement_reading;
     const reviewer = config.memory_reviewer;
-    const asked = new Set([
-        ...chain,
-        ...providersOf([reading?.enabled ? reading.model : undefined]),
-        ...providersOf(
-            reviewer?.enabled ? [reviewer.model, reviewer.stage1_model, reviewer.classifier] : [],
-        ),
-    ]);
+    const asked = new Set(providersOf(askedModels(config)));
     const kept = difference === "differs" && (chain.length === 0 || asked.has(provider));
     const reviews = reviewer?.enabled === true && config.memory?.enabled !== false;
     const jobs = [

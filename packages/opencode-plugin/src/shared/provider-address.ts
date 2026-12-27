@@ -79,23 +79,29 @@ interface Configured {
 /**
  * The addresses in OpenCode's answer to `config.providers()`, which has the settings of every configuration that counts for
  * the directory. OpenCode goes by the first of these that is named: `baseURL`, for Bedrock `endpoint`, the address of the
- * model, and the variable of its client.
+ * model, and the variable of its client. Where it has each model of a provider that `named` names, these alone count: the
+ * list comes from the network, and one on a host that nobody knows yet is no address that the user has moved.
  */
-function configured(providers: readonly unknown[]): Configured[] {
+function configured(providers: readonly unknown[], named?: readonly string[]): Configured[] {
     return MODEL_EXECUTION_PROVIDERS.map((provider) => {
         const entry = providers.find((candidate) => member(candidate, "id") === provider);
         const options = member(entry, "options");
         const isBedrock = provider === "amazon-bedrock";
-        const named =
+        const baseUrl =
             setting(member(options, "baseURL")) ??
             (isBedrock ? setting(member(options, "endpoint")) : undefined);
-        const ofModels = Object.values(member(entry, "models") ?? {}).map((model) =>
-            setting(member(member(model, "api"), "url")),
+        const models = new Map(Object.entries(member(entry, "models") ?? {}));
+        const asked = (named ?? []).flatMap((name) =>
+            name.startsWith(`${provider}/`) ? [name.slice(provider.length + 1)] : [],
+        );
+        const areThere = asked.length > 0 && asked.every((id) => models.has(id));
+        const ofModels = (areThere ? asked : [...models.keys()]).map((id) =>
+            setting(member(member(models.get(id), "api"), "url")),
         );
         const addresses = new Set(
-            named ? [named] : ofModels.filter((address) => address !== undefined),
+            baseUrl ? [baseUrl] : ofModels.filter((address) => address !== undefined),
         );
-        const isLeftOpen = !named && (ofModels.length === 0 || !ofModels.every(Boolean));
+        const isLeftOpen = !baseUrl && (ofModels.length === 0 || !ofModels.every(Boolean));
         return {
             provider,
             addresses: [...addresses],
@@ -123,21 +129,47 @@ function movedUnder(providers: readonly Configured[], env: Environment): MovedAd
     return moved;
 }
 
-/** The moved addresses by OpenCode's answer to `config.providers()` and the environment `env`. */
-export function openCodeAddresses(providers: readonly unknown[], env: Environment): MovedAddresses {
-    return movedUnder(configured(providers), env);
+/** The moved addresses by OpenCode's answer to `config.providers()`, the environment `env` and `named` of {@link configured}. */
+export function openCodeAddresses(
+    providers: readonly unknown[],
+    env: Environment,
+    named?: readonly string[],
+): MovedAddresses {
+    return movedUnder(configured(providers, named), env);
+}
+
+/**
+ * Of the models in Pi's list, those that `named` names, for each provider of the daemon's of which the list has all of
+ * these, and else each one. Pi's list grows from the network as OpenCode's does ({@link configured}).
+ */
+function countedInPi(models: readonly unknown[], named: readonly string[]): readonly unknown[] {
+    const providerOf = (name: unknown) =>
+        typeof name === "string" && Object.hasOwn(PI_PROVIDERS, name) && PI_PROVIDERS[name]?.[0];
+    const nameOf = (model: unknown) => `${member(model, "provider")}/${member(model, "id")}`;
+    const listed = new Set(models.map(nameOf));
+    return models.filter((model) => {
+        const provider = providerOf(member(model, "provider"));
+        const asked = named.filter((name) => providerOf(name.split("/", 1)[0]) === provider);
+        const areThere = asked.length > 0 && asked.every((name) => listed.has(name));
+        return !areThere || asked.includes(nameOf(model));
+    });
 }
 
 /**
  * The moved addresses by the models in Pi's registry, whose `baseUrl` has what models.json or an extension set. Pi asks
- * no variable but those for Bedrock, whose address the daemon gets as well (`bedrock.ts`).
+ * no variable but those for Bedrock, whose address the daemon gets as well (`bedrock.ts`). `named` has the models that the
+ * daemon can be asked for, where these are known.
  */
-export function piAddresses(models: readonly unknown[], env: Environment): MovedAddresses {
+export function piAddresses(
+    models: readonly unknown[],
+    env: Environment,
+    named: readonly string[] = [],
+): MovedAddresses {
     const moved: Partial<Record<ModelExecutionProvider, string>> = {};
     const bedrock = bedrockEndpoint(env);
     // Each call of a session asks this of some hundred models, which have a few addresses between them.
     const seen = new Set<string>();
-    for (const model of models) {
+    for (const model of countedInPi(models, named)) {
         const name = member(model, "provider");
         const isKnown = typeof name === "string" && Object.hasOwn(PI_PROVIDERS, name);
         const address = setting(member(model, "baseUrl"));
@@ -305,12 +337,14 @@ export function askAddresses(directory: string, own?: AddressSource): Promise<un
  *
  * The environment is read each time, since a plugin can set a variable behind the answer and OpenCode makes the client of
  * a provider at its first use. It keeps that client, so a provider that a variable has moved once stays moved here.
+ * `named` answers with the models that the daemon can be asked for, and with `undefined` once these are not known.
  */
 export function openCodeAddressSource(
     read: () => Promise<unknown>,
     env: Environment = process.env,
+    named: () => readonly string[] | undefined = () => undefined,
 ) {
-    let answer: readonly Configured[] | undefined;
+    let answer: readonly unknown[] | undefined;
     let byVariable: MovedAddresses = {};
     let latest = 0;
     let isAsking = false;
@@ -327,13 +361,14 @@ export function openCodeAddressSource(
         found(providers: readonly unknown[], request: number): void {
             if (request < latest) return;
             latest = request;
-            answer = configured(providers);
+            answer = providers;
             first.resolve();
         },
         current(): MovedAddresses | undefined {
             if (answer === undefined) return undefined;
-            const moved = movedUnder(answer, env);
-            const byConfiguration = movedUnder(answer, {});
+            const all = configured(answer, named());
+            const moved = movedUnder(all, env);
+            const byConfiguration = movedUnder(all, {});
             const others = Object.entries(moved).filter(
                 ([name, address]) => !(name in byConfiguration) || address?.includes("${"),
             );
