@@ -2603,7 +2603,8 @@ automatic surfaces, once the Kernel accepts both the record and the admission th
 text without its label, edge whitespace, and closing end marks, among the statement records of the project. An approved fact
 of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected or quarantined makes it a fact that is
 stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
-records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
+records within one second, finds more than 1,024 of the texts the message states, or finds one whose fact later facts
+replaced more than 16 times over, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
 record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew.
 The bounds of that lookup are these. A statement whose stored plan names `replaces` or
 `also_replaces` is not looked up, so a correction in the words of a fact that was rejected or quarantined can be

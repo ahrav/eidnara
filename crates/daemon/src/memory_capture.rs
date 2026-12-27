@@ -7293,11 +7293,12 @@ enum Restated {
     /// delivery class.
     Approved(String),
     Rejected(String),
-    /// The scan of the project's statement records ended at its time limit, or
-    /// at its bound on matches, with neither found.
+    /// The lookup ended at a bound with neither found: the scan of the
+    /// project's statement records at its time limit or its bound on matches,
+    /// or the walk from a record to its live row at [`MAX_STATEMENT_REWRITES`].
     Unread,
-    /// The lookup could not finish: a record did not decode, a walk reached
-    /// its bound, or an admission was unreadable.
+    /// The lookup met a row it could not read: a record did not decode, a live
+    /// row was not served, or an admission was unreadable.
     Unknown,
 }
 
@@ -7313,13 +7314,15 @@ fn restated(
 ) -> Result<Option<Restated>, kernel::KernelError> {
     let recorded = records.by_key.get(statement_text(content));
     let mut incomplete = recorded.is_some_and(|recorded| recorded.unreadable);
+    let mut cut = records.cut;
     let mut rejected = None;
     for stored in recorded.iter().flat_map(|recorded| &recorded.memories) {
         let head = match live_successor(envelope, project, stored)? {
             Successor::Live(head) => head,
             Successor::Absent => continue,
+            // The row that stands behind the bound can be one the user took out.
             Successor::Exhausted => {
-                incomplete = true;
+                cut = true;
                 continue;
             }
         };
@@ -7385,7 +7388,7 @@ fn restated(
     }
     Ok(match rejected {
         Some(row) => Some(Restated::Rejected(row)),
-        None if records.cut => Some(Restated::Unread),
+        None if cut => Some(Restated::Unread),
         None if incomplete => Some(Restated::Unknown),
         None => None,
     })
@@ -16450,6 +16453,12 @@ mod tests {
         states.remove(0)
     }
 
+    fn cut_note(id: &str) -> String {
+        format!(
+            "stored {id} for explicit search alone: the lookup of its text among the project's statement records was cut short"
+        )
+    }
+
     fn unchecked_note(id: &str) -> String {
         format!("wrote {id} unchecked: the stored statements of its text were not read in full")
     }
@@ -17200,12 +17209,7 @@ mod tests {
         );
         assert!(delivered_rows(&kernel, &project).is_empty());
         assert!(object_state(&kernel, &format!("stm_{}", &cut[4..])).is_none());
-        assert_eq!(
-            LOGGED_NOTES.with(|logged| logged.take()),
-            [format!(
-                "stored {cut} for explicit search alone: the lookup of its text among the project's statement records was cut short"
-            )]
-        );
+        assert_eq!(LOGGED_NOTES.with(|logged| logged.take()), [cut_note(&cut)]);
 
         assert_eq!(state("job-again", STATEMENT_SCAN).1, "1");
         assert_eq!(
@@ -17297,10 +17301,11 @@ mod tests {
 
     /// A statement record names the row first written, and each contest
     /// rewrite supersedes the statement with a row of the same text. The
-    /// commit finds the live row 16 rewrites on; one rewrite more ends the
-    /// walk unfinished, so the repeat is written as before and logged.
+    /// commit finds the live row 16 rewrites on. One rewrite more ends the walk
+    /// ahead of that row, which the user can have rejected: the repeat is
+    /// stored for search alone, whether the row stands or was taken out.
     #[test]
-    fn a_statement_is_found_through_sixteen_rewrites_and_a_longer_chain_is_unchecked() {
+    fn a_statement_behind_more_than_sixteen_rewrites_is_stored_for_search_alone() {
         let dir = tempfile::tempdir().unwrap();
         let project = ProjectBinding::new(dir.path());
         let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
@@ -17359,16 +17364,32 @@ mod tests {
         let (_, receipt) = repeat("job-repeat-sixteen");
         assert_eq!(receipt.result, "0", "the live row 16 rewrites on is found");
 
-        rewrite(&head, 16);
-        let (unchecked, receipt) = repeat("job-repeat-seventeen");
+        let head = rewrite(&head, 16);
+        let served = delivered_rows(&kernel, &project);
+        assert_eq!(served.len(), 1, "the row behind the bound stands");
+        let (beside, receipt) = repeat("job-repeat-seventeen");
         assert_eq!(receipt.result, "1");
-        assert_eq!(
-            dispositions(&kernel, &[&unchecked]),
-            [Some(kernel::Disposition::Active)]
+        assert!(object_state(&kernel, &format!("stm_{}", &beside[4..])).is_none());
+        assert_eq!(delivered_rows(&kernel, &project), served);
+
+        dispose(
+            &kernel,
+            &project,
+            &head,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        assert!(delivered_rows(&kernel, &project).is_empty());
+        let (behind, receipt) = repeat("job-repeat-rejected");
+        assert_eq!(receipt.result, "1");
+        assert!(object_state(&kernel, &format!("stm_{}", &behind[4..])).is_none());
+        assert!(
+            delivered_rows(&kernel, &project).is_empty(),
+            "a repeat brings back no rule the user rejected"
         );
         assert_eq!(
             LOGGED_NOTES.with(|logged| logged.take()),
-            [unchecked_note(&unchecked)]
+            [cut_note(&beside), cut_note(&behind)]
         );
     }
 

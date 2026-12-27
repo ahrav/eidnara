@@ -417,14 +417,15 @@ repository, on the evaluation host.
   approval and given the `explicit_reject` event, so it holds the disposition `rejected` and the visibility
   `review_only`; the row records its contests in neither its rationale nor the rows it names, and the commit logs one
   line naming that row as a memory that was taken out, whichever of the two marks it has. (c) A lookup that cannot
-  finish is no proof of absence. A lookup its time limit or that bound ends would end there again, so the plan is not
-  kept for another try: with no approved match and none that was taken out among the records it did reach, the statement
-  is stored for explicit search alone, labeled and with no statement record, the row records its contests in neither its
+  finish is no proof of absence. A lookup that its time limit, the bound on records or that of 16 rows ends would end
+  there again, so the plan is not kept for another try: with no approved match and none that was taken out among the
+  records it did reach, the statement is stored for explicit search alone, labeled and with no statement record, the row
+  records its contests in neither its
   rationale nor the rows it names, as a rejected one does, the commit logs one line naming it, and the job completes. A
   wait for a reader or for the writer, or a scan, that the publication's own deadline ends fails the publication, and
   the plan is kept. A lookup that met a damaged or unusual row is the other case: a record whose memory id does not
-  decode, a walk that reaches its bound, a live row with no served row or no decision row, a capture row whose rationale
-  does not decode, or an admission the Kernel refuses to read. With no approved match found and none that was taken out,
+  decode, a live row with no served row or no decision row, a capture row whose rationale does not decode, or an
+  admission the Kernel refuses to read. With no approved match found and none that was taken out,
   such a statement is written as it was before this check, and the commit logs one line naming it.
 - Reason: owner-queue rows 206 and 164. A statement record holds the text and the memory id of every
   approved capture statement, and a user's rejection of the memory leaves the record visible, so one read
@@ -458,7 +459,10 @@ repository, on the evaluation host.
   rule that was taken out is approved. A memory with the disposition `contradicted` holds nothing back: the agent's
   memory tool can record that one where its `dispute` action is allowed, and the user's later statement is newer than
   its evidence. A project whose records take longer than the scan's second gets each new statement of the user on
-  explicit search alone, until a scan fits: the statement stated again then is approved as a row of its own. The scan
+  explicit search alone, until a scan fits: the statement stated again then is approved as a row of its own. Where
+  contests and corrections replaced the row of a statement more than 16 times, no later repeat of it is approved: the
+  user can have rejected the row that stands now. That row is served as it was, and each repeat is for explicit search
+  alone. Until 2026-12-27 such a repeat was approved. The scan
   takes the time it is given on the host it runs on, so a slow disk can end one that a faster one would finish. On an
   x86-64 server that held the store in memory, a release build read 300,000 records of some 470 bytes in 0.26 seconds at
   the most, so a second reaches about a million there; a store that comes from the disk was not measured. The log lines
@@ -475,7 +479,7 @@ repository, on the evaluation host.
   `a_statement_whose_record_scan_is_cut_is_stored_for_search_alone`,
   `a_reader_the_statement_read_does_not_get_fails_the_publication`,
   `a_committed_plan_replays_without_reading_the_statement_records`,
-  `a_statement_is_found_through_sixteen_rewrites_and_a_longer_chain_is_unchecked`,
+  `a_statement_behind_more_than_sixteen_rewrites_is_stored_for_search_alone`,
   `a_statement_that_contests_another_takes_the_stored_statement_checks`,
   `a_stored_statement_whose_rationale_does_not_decode_leaves_its_repeat_unchecked`,
   `a_statement_recorded_between_the_record_read_and_the_commit_is_found` and
