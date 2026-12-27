@@ -121,6 +121,9 @@ function makeDeps(): RustModeTransformDeps {
 
 let recipeOutputCounter = 0;
 
+/** What an answer says beside its recipe where the daemon leaves the folding to OpenCode. */
+const LEFT_TO_OPENCODE = { history_summarizer: { no_fire: "native_authority" } };
+
 /**
  * A daemon answer that inserts `output` whole, bound to the request's base revision. Tests that
  * exercise `previous` keeps build their operations by hand.
@@ -703,7 +706,8 @@ describe("Rust mode transform request", () => {
         ];
         const anchored = scenario === "anchored" || intervening > 0;
         const { client, bodies } = recordingClient(
-            (request) => recipeResponse(request, []),
+            (request) =>
+                recipeResponse(request, [], scenario === "compactor" ? LEFT_TO_OPENCODE : {}),
             undefined,
             () => ({ anchors: anchored ? [{ mid: "m-3", sequence: 1 }] : [] }),
         );
@@ -716,7 +720,11 @@ describe("Rust mode transform request", () => {
         deps.modelLimits = limits;
         deps.executeThresholdTokens = { [key(parent)]: 64_000, [key(worker)]: 36_000 };
         const transform = createRustModeTransform(deps, { moduleClient: client });
-        if (scenario === "compactor") transform.compacting(sessionId);
+        if (scenario === "compactor") {
+            await transform.run(sessionId, { messages: makeMessages(sessionId) });
+            bodies.length = 0;
+            transform.compacting(sessionId);
+        }
         // Model selection must work without a live usage sample, even when the pass uses transcript usage.
         expect(deps.contextUsageMap.get(sessionId)).toBeUndefined();
         await transform.run(sessionId, { messages: [...messages] });
@@ -857,7 +865,7 @@ describe("Rust mode transform request", () => {
             } = {},
         ) => {
             const { client, bodies } = recordingClient(
-                (request) => recipeResponse(request, []),
+                (request) => recipeResponse(request, [], compacting ? LEFT_TO_OPENCODE : {}),
                 undefined,
                 () => ({ anchors: isAhead ? anchors : [] }),
             );
@@ -874,7 +882,11 @@ describe("Rust mode transform request", () => {
                 })),
                 { info: { ...user, id: "m-9", model }, parts: [{ type: "text", text: "next" }] },
             ];
-            if (compacting) transform.compacting(sessionId);
+            if (compacting) {
+                await transform.run(sessionId, { messages: makeMessages(sessionId) });
+                bodies.length = 0;
+                transform.compacting(sessionId);
+            }
             if (hidesFirst) Object.defineProperty(messages, 0, unread);
             if (isAhead)
                 for (const row of messages.slice(1, -1))
@@ -1313,11 +1325,14 @@ describe("Rust mode transform request", () => {
         installAvailabilityDb(sessionId, {});
         installRawRows(sessionId, rawRows(1));
         const read = Promise.withResolvers<{ data: { directory: string } }>();
-        const { client } = recordingClient((request) => recipeResponse(request, []));
+        const { client } = recordingClient((request) =>
+            recipeResponse(request, [], LEFT_TO_OPENCODE),
+        );
         const deps = makeDeps();
-        Object.assign(deps.client.session, { get: () => read.promise });
         const transform = createRustModeTransform(deps, { moduleClient: client });
-        // Behind a start OpenCode has reported the message that asks for the summary, and nothing before it.
+        await transform.run(sessionId, { messages: makeMessages(sessionId) });
+        Object.assign(deps.client.session, { get: () => read.promise });
+        // OpenCode has reported the message that asks for the summary, and nothing before it.
         transform.promptShown(sessionId, "m-asks");
         transform.compacting(sessionId);
         const stopped = transform.run(sessionId, { messages: makeMessages(sessionId) });
@@ -1326,6 +1341,67 @@ describe("Rust mode transform request", () => {
         read.resolve({ data: { directory: "/project" } });
         expect((await next)?.kind).toBe("applied");
         expect((await stopped)?.kind).toBe("declined");
+    });
+
+    it("leaves OpenCode the array of its own summary call as it cut it, but where the daemon leaves the folding to OpenCode", async () => {
+        const pair = { mid: "m-3", sequence: 1 };
+        for (const [compactionOff, answered, begins] of [
+            [false, {}, false],
+            // The settings leave the folding to OpenCode, and the daemon has not come to it yet.
+            [true, {}, false],
+            [true, LEFT_TO_OPENCODE, true],
+            [false, LEFT_TO_OPENCODE, true],
+            // Nothing was answered since OpenCode started.
+            [true, undefined, false],
+            [false, undefined, false],
+        ] as const) {
+            const sessionId = `rust-own-summary-${crypto.randomUUID()}`;
+            installAvailabilityDb(sessionId, {});
+            installRawRows(sessionId, rawRows(5));
+            const front = {
+                info: { role: "user", sessionID: sessionId },
+                parts: [{ type: "text", text: "a fold", synthetic: true }],
+            };
+            const isFolded = answered !== LEFT_TO_OPENCODE;
+            const { client, bodies, discoveries } = recordingClient(
+                (request) => {
+                    const window = request.native_messages as MessageLike[];
+                    const end = isFolded
+                        ? window.findIndex(({ info }) => info?.id === pair.mid)
+                        : -1;
+                    return recipeResponse(request, [front, ...window.slice(end + 1)], {
+                        ...(isFolded ? { boundary: pair, boundary_id: "m-3#0" } : {}),
+                        ...answered,
+                    });
+                },
+                undefined,
+                () => ({ anchors: [] }),
+            );
+            const transform = createRustModeTransform(
+                { ...makeDeps(), compactionOff },
+                { moduleClient: client },
+            );
+            const rows = rowMessages(sessionId, rawRows(5));
+            if (answered) await transform.run(sessionId, { messages: [...rows] });
+            const before = { sent: bodies.length, asked: discoveries.length };
+
+            transform.compacting(sessionId);
+            const cut = { messages: rows.slice(0, 2) as unknown[] };
+            const outcome = await transform.run(sessionId, cut);
+            const label = JSON.stringify({ compactionOff, answered });
+            expect(outcome?.kind, label).toBe(begins ? "applied" : undefined);
+            expect(bodies.length - before.sent, label).toBe(begins ? 1 : 0);
+            if (begins) continue;
+            expect(discoveries, label).toHaveLength(before.asked);
+            expect(cut.messages, label).toHaveLength(2);
+            for (const [index, message] of cut.messages.entries())
+                expect(message, label).toBe(rows[index]);
+
+            // The mark was for that array alone, and the next request goes on from the fold in use.
+            const next = { messages: [...rows] as unknown[] };
+            expect((await transform.run(sessionId, next))?.kind, label).toBe("applied");
+            expect(bodies.at(-1)?.boundary, label).toEqual(answered ? pair : null);
+        }
     });
 
     it("serves a prompt that waits behind a stopped one where the stop is reported once more", async () => {

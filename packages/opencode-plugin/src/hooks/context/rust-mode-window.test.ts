@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { HostCallError } from "../../shared/host-client";
 import * as logger from "../../shared/logger";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
@@ -612,6 +613,30 @@ describe("boundary discovery", () => {
         expect(timeouts[0]).toBeGreaterThan(2_000);
         expect(timeouts[0]).toBeLessThanOrEqual(3_000);
         expect(timeouts[1]).toBeLessThanOrEqual(1_000);
+    });
+
+    it("gives a walk behind a request that did not fit three seconds until an answer comes", async () => {
+        const sessionId = `discovery-lost-${Date.now()}`;
+        const { client, bodies, timeouts } = fakeDaemon({
+            pages: (_before, index) => {
+                if (index === 1) throw new Error("the daemon is slow");
+                return { anchors: [] };
+            },
+            transform: (body, index) => {
+                if (index === 1)
+                    throw new HostCallError("not_sent", "too long", "frame_body_too_large");
+                return keepAll(body, index === 2 ? { mid: "m-3", sequence: 1 } : null);
+            },
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        for (const count of [3, 3, 3, 3, 2])
+            await transform.run(sessionId, { messages: hostArray(sessionId, count) });
+        // The first pass is answered and the second does not fit. The walk of the third fails, so nothing goes out. The
+        // fourth is answered. The fifth lacks the message of that boundary, and its walk has a second again.
+        expect(bodies).toHaveLength(4);
+        expect(timeouts).toHaveLength(4);
+        for (const timeout of timeouts.slice(0, 3)) expect(timeout).toBeGreaterThan(2_000);
+        expect(timeouts[3]).toBeLessThanOrEqual(1_000);
     });
 
     it("declines when the time budget fires with no null submission", async () => {

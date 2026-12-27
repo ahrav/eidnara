@@ -934,6 +934,32 @@ describe("Pi publication by return", () => {
         const sent = transport.calls.filter((call) => call.method === "transform").at(-1)?.body;
         expect((sent?.native_messages as { id: string }[])[0]?.id).toBe(older.mid);
     }, 60_000);
+
+    it("looks for no earlier output where a navigation dropped the boundary and the walk fails", async () => {
+        const count = 10_000;
+        const { reader, messages, navigate } = syntheticBranch(count);
+        const anchor = { mid: `e${count - 299}`, sequence: 8 };
+        const transport = fakeTransport({
+            "transform.boundary": [
+                () => ({ anchors: [anchor] }),
+                () => {
+                    throw new Error("the connection is lost");
+                },
+            ],
+            transform: [foldReply(anchor)],
+        });
+        const branch = new PiBranchIndex();
+        const transform = transformOver(transport.client, branch);
+        expect((await transform.run(passOver(reader, messages, branch))).outcome?.kind).toBe(
+            "applied",
+        );
+        navigate(count - 300);
+        const failed = await transform.run(passOver(reader, messages, branch));
+        expect(failed.outcome).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(failed.messages).toBeUndefined();
+        // The newest entry is read to know the request that goes out unchanged.
+        expect(failed.entriesAligned).toBeLessThanOrEqual(1);
+    });
 });
 
 function branchOver(messages: readonly Json[]): PiBranchReader {

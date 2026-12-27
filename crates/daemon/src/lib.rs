@@ -6340,9 +6340,10 @@ impl HandlerCore {
                 ..not_fired
             });
         }
-        // The next pass removes the folds of the messages that are gone. A run or an archive of this pass would stand
-        // behind those folds and count from their end, over messages that are in no fold then. The pass that removes
-        // them has cleared the mark by now, so it can begin the run itself.
+        // The pass left folds in use that its window disproves, as it does for a session that was switched or whose
+        // lineage anchor fails its check. A run or an archive of this pass would stand behind those folds and count from
+        // their end, over messages that are in no fold once they go. A pass that removes them has cleared the mark by
+        // now, so it can begin the run itself.
         if loaded.core.reconcile_pending {
             blocked("reconcile_pending");
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
@@ -6352,7 +6353,13 @@ impl HandlerCore {
         }
         // A consumer of native messages ends its window at the cap by itself and keeps what stands
         // behind it, so an archive would bound nothing there and only take messages away.
-        let archived = if parsed.keeps_unsummarized() {
+        // An archive starts behind the newest stored fold, as a run does, so it asks as one does.
+        let archives = !parsed.keeps_unsummarized()
+            && matches!(
+                transform::later_folds(&store, parsed),
+                Ok(transform::LaterFolds::Stand)
+            );
+        let archived = if !archives {
             Ok(None)
         } else {
             history_summarizer_archive::archive_window(
@@ -6411,9 +6418,10 @@ impl HandlerCore {
         }
         // The pass asked this of the folds that it read. An earlier run can have published since, and the
         // next chunk starts behind the newest fold by its number. No run is under way now.
-        let moved = transform::folds_that_moved(&store, parsed);
-        if !matches!(moved, Ok(None)) {
-            let no_fire = match moved {
+        let later = transform::later_folds(&store, parsed);
+        if !matches!(later, Ok(transform::LaterFolds::Stand)) {
+            let no_fire = match later {
+                Ok(transform::LaterFolds::Disordered) => "assemble:folds_disordered",
                 Ok(_) => "assemble:folds_moved",
                 Err(error) => {
                     reportln!(
@@ -6902,19 +6910,8 @@ impl HandlerCore {
             ));
         }
         // As ahead of a run that a pass starts.
-        match transform::folds_that_moved(&store, parsed) {
-            Ok(None) => {}
-            Ok(Some(_)) => {
-                return PreparedWrapupAction::Failed(
-                    "a stored summary no longer stands in this session; the next message removes it"
-                        .to_string(),
-                );
-            }
-            Err(error) => {
-                return PreparedWrapupAction::Failed(format!(
-                    "the stored summaries could not be read: {error}"
-                ));
-            }
+        if let Some(refusal) = wrapup_fold_refusal(&store, parsed) {
+            return PreparedWrapupAction::Failed(refusal);
         }
         // The round's `now` is older than the load.
         let loaded_at = now_ms();
@@ -8667,6 +8664,11 @@ impl HandlerCore {
                 "wrapup unavailable until a full session transform has been observed",
             );
         }
+        // A run can have published since the pass whose window this is, and what is left to fold is counted
+        // from behind the newest fold.
+        if let Some(refusal) = wrapup_fold_refusal(&store, &parsed) {
+            return Self::retryable_wrapup_response(RetryableWrapupReason::SnapshotStale, refusal);
+        }
         let projection = match transform::window_projection(&parsed).project() {
             Ok(projection) => projection,
             Err(error) => {
@@ -8812,6 +8814,10 @@ impl HandlerCore {
                         until.saturating_sub(round_now)
                     ),
                 ));
+                break;
+            }
+            if let Some(refusal) = wrapup_fold_refusal(&store, &parsed) {
+                failure = Some((RetryableWrapupReason::SnapshotStale, refusal));
                 break;
             }
             let current_end = match store.max_history_segment_end_ordinal(&session_id) {
@@ -19520,6 +19526,22 @@ fn history_summarizer_status_summary(
         return format!("published seq {}", state.firing_seq);
     }
     "none".to_string()
+}
+
+/// Why a wrapup cannot count from the stored folds: one of them no longer stands in the window that the
+/// session's last pass left.
+fn wrapup_fold_refusal(store: &MemoryStore, parsed: &TransformRequest) -> Option<String> {
+    match transform::later_folds(store, parsed) {
+        Ok(transform::LaterFolds::Stand) => None,
+        Ok(transform::LaterFolds::Disordered) => {
+            Some("the stored summaries of this session are damaged".to_string())
+        }
+        Ok(_) => Some(
+            "a stored summary no longer stands in this session; the next message removes it"
+                .to_string(),
+        ),
+        Err(error) => Some(format!("the stored summaries could not be read: {error}")),
+    }
 }
 
 fn wrapup_has_remaining_messages(
@@ -48877,6 +48899,40 @@ mod tests {
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
     }
 
+    /// A wrapup counts what is left from behind the newest stored fold. Where the window of the last pass
+    /// shows that this one moved, it waits for the pass that removes it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_behind_a_fold_that_moved_asks_for_another_pass() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let messages = (1..=20)
+            .map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "text"))
+            .collect();
+        let passed =
+            call_transform_request(&handler, request_with_usage(messages, 1, 200_000)).await;
+        assert_eq!(passed["status"], "ok", "{passed}");
+        // It ends on m2 under the number 3.
+        let moved = StoredHistorySegment {
+            start_message_id: "m1#0".to_string(),
+            ..stored_comp(1, 1, 3, "m2", "moved")
+        };
+        store.append_history_segments("ses", &[moved]).unwrap();
+
+        let body = tool_body(
+            handler
+                .dispatch_value(
+                    test_route(7),
+                    json!({ "method": "session.wrapup", "session_id": "ses" }),
+                )
+                .await,
+        );
+        assert_eq!(body["disposition"], json!("retryable"), "{body}");
+        assert_eq!(body["reason"], json!("snapshot_stale"), "{body}");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+    }
+
     /// A segment can end on a tool result, so the next window opens on a result whose call the
     /// segment covers. The pass's ready snapshot projects that head as covered for wrapup too.
     #[tokio::test(flavor = "current_thread")]
@@ -50729,10 +50785,12 @@ mod tests {
     async fn a_run_that_was_taken_up_is_stored_behind_a_later_pass_while_its_messages_stand() {
         let edited =
             "publish rejected: selected history_summarizer message m2 changed after firing";
+        let replaced = "publish rejected: selected history_summarizer message m2 left its place in the window after firing";
         for (case, refusal) in [
             ("no pass comes behind", None),
             ("a message comes behind", None),
             ("a message of its own is edited", Some(edited)),
+            ("a message of its own is replaced", Some(replaced)),
         ] {
             let producer = Arc::new(ProducerState::default());
             producer.block_output.store(true, Ordering::SeqCst);
@@ -50755,6 +50813,7 @@ mod tests {
             match case {
                 "a message comes behind" => messages.push(ck("m81", 81, "go on")),
                 "a message of its own is edited" => messages[1] = ck("m2", 2, "another text"),
+                "a message of its own is replaced" => messages[1] = ck("n2", 2, "another text"),
                 _ => {}
             }
             if case != "no pass comes behind" {
@@ -50776,11 +50835,10 @@ mod tests {
         }
     }
 
-    /// The run is stored while a pass is under way that has a message of it edited and has not said so yet. The pass
-    /// begins anew behind the publication, and takes the fold away ahead of its first use.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_run_that_is_stored_inside_a_pass_with_an_edited_message_goes_ahead_of_its_first_use()
-    {
+    /// A run that was taken up tells of three messages, and it is stored while a pass is under way that has `second`
+    /// in the place of the second one and has not said so yet. The pass begins anew behind the publication, takes the
+    /// fold away ahead of its first use, and sends `second` itself.
+    async fn a_run_is_stored_inside_a_pass_with(second: IngressMessage) -> ModuleMeta {
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         producer
@@ -50811,7 +50869,7 @@ mod tests {
             // The pass begins a run of its own behind the fold that it takes away, and that one is not to be stored.
             inside.block_output.store(true, Ordering::SeqCst);
         });
-        messages[1] = ck("m2", 2, "another text");
+        messages[1] = second;
         let later = call_transform(&handler, messages).await;
 
         assert_eq!(later["status"], "ok", "{later}");
@@ -50820,8 +50878,22 @@ mod tests {
         assert!(served.contains("another text"));
         assert!(!served.contains("what the run told"));
         assert!(store.load_history_segments("ses").unwrap().is_empty());
-        let summarizer = store.load("ses").unwrap().meta.history_summarizer;
-        assert_eq!(summarizer.counters.superseded_before_activation, 1);
+        store.load("ses").unwrap().meta
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_run_that_is_stored_inside_a_pass_with_an_edited_message_goes_ahead_of_its_first_use()
+    {
+        let meta = a_run_is_stored_inside_a_pass_with(ck("m2", 2, "another text")).await;
+        let counters = meta.history_summarizer.counters;
+        assert_eq!(counters.superseded_before_activation, 1);
+    }
+
+    /// The message was not edited, another one took its place. Both ends of the fold stand under their numbers, and
+    /// the new message has no stored identity that would tell of an edit.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_run_that_is_stored_inside_a_pass_with_a_replaced_message_hides_it_from_no_request() {
+        a_run_is_stored_inside_a_pass_with(ck("n2", 2, "another text")).await;
     }
 
     /// A wrapup over 80 messages whose run waits in `held_call`, for a model that does not answer.
@@ -51514,6 +51586,16 @@ mod tests {
     async fn status_diagnostics_surface_pending_history_summarizer_side_channel_failure() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let window = || {
+            vec![
+                ck("m20", 20, "covered"),
+                ck("m21", 21, "follow up"),
+                ck("m22", 22, "small reply"),
+            ]
+        };
+        // A run reads messages that a pass has seen, and the next pass asks that of each one under its summary.
+        let seen = call_transform_with_usage(&handler, window(), 1_000, 200_000).await;
+        assert_ne!(seen["history_summarizer"]["fired"], true, "{seen}");
         seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
         store.fail_next_history_summarizer_side_channel_for_test("event");
         let loaded = store.load("ses").unwrap();
@@ -51561,15 +51643,7 @@ mod tests {
         );
 
         tokio::time::sleep(Duration::from_millis(1_100)).await;
-        let _ = call_transform(
-            &handler,
-            vec![
-                ck("m20", 20, "covered"),
-                ck("m21", 21, "follow up"),
-                ck("m22", 22, "small reply"),
-            ],
-        )
-        .await;
+        let _ = call_transform(&handler, window()).await;
         assert_eq!(store.load_history_segment_events("ses").unwrap().len(), 1);
         let recovered =
             call_dispatch_request(&handler, json!({ "kind": "status", "session_id": "ses" })).await;

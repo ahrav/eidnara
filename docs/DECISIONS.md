@@ -1342,6 +1342,15 @@ repository, on the evaluation host.
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
   can summarize would end all folding of the session.
+- What an edit does to the summaries: a summary stands for its messages by their numbers, and an undo, a deleted
+  message or a compaction by the harness moves the messages under them. So a request that shows the messages which a
+  summary stands for is asked whether they are still those. Where the last of them is not under its number, or where
+  one that no run can have read is among them, that summary and each later one is removed in the same request, and the
+  model gets the messages themselves until a run has summarized them again. OpenCode's own summary request is not
+  asked, since OpenCode leaves its newest messages out of it: the plugin sends the daemon nothing for it, and OpenCode's
+  messages stay as OpenCode cut them. Before, the daemon left such a summary in use for one more request, and a repeat
+  of the request, a crash or a run under way could go on from it, so a message that came in was in no request and under
+  no summary.
 - Reason: with no summary to start from and more than 400 blocks, the plugins sent the newest 400 and published the
   answer over the whole conversation. The daemon numbered the first of them 1, so nothing before it was in a request or
   could ever come under a summary. On main at `0c6d8440d` a session of 500 messages lost the first 101 when Eidnara met
@@ -1383,6 +1392,8 @@ repository, on the evaluation host.
   `crates/daemon/src/transform/window_admission.rs`,
   `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in `crates/daemon/tests/fold_faults.rs`, and
   `a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request` in `crates/daemon/src/transform.rs`.
+  For what an edit of the array does, the table of `crates/daemon/src/transform/fold_cells.rs`, which holds each state of
+  the stored summaries against each kind of request.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 

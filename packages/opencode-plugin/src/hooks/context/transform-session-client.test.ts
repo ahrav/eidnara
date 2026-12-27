@@ -314,6 +314,241 @@ describe("transform session client over plain data", () => {
         expect(client.state("ses")).toMatchObject({ consecutiveFailures: 1, failureCount: 1 });
     });
 
+    /** The ends of two folds, newest first. */
+    const ENDS = [
+        { mid: "m4", sequence: 2 },
+        { mid: "m2", sequence: 1 },
+    ] as const;
+    const nothingFolded: Reply = () => ({ anchors: [] });
+    const lost: Reply = () => {
+        throw new Error("the connection is lost");
+    };
+
+    const refused: Reply = () => {
+        throw new HostCallError("terminal", "refused", "transform_failed");
+    };
+    /** What each request declared and which messages it had, and how often the anchors were asked for. */
+    function requestsOf(calls: { method: string; body: Record<string, unknown> }[]) {
+        const sent = calls.filter((call) => call.method === "transform");
+        return {
+            boundaries: sent.map(({ body }) => body.boundary),
+            newest: ids(sent.at(-1)?.body.native_messages),
+            walks: calls.filter((call) => call.method === "transform.boundary").length,
+        };
+    }
+
+    it("sends no boundary again behind such a request whose answer says nothing of what is in use", async () => {
+        const unknown: Reply = () => ({ status: "boundary_unknown" });
+        const unreadable: Reply = (body) => ({ ...(foldReply(null)(body) as object), boundary: 7 });
+        for (const [name, answer] of Object.entries({ lost, refused, unknown, unreadable })) {
+            const host = plainHost(6);
+            const transport = fakeTransport({
+                "transform.boundary": [nothingFolded],
+                transform: [foldReply(null), answer, foldReply(ENDS[0]), foldReply(ENDS[0])],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            await pass(client, admission, host);
+            // Behind `boundary_unknown` the whole goes out in the same pass, and here it ends ahead of that.
+            const admitted = admission.admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            let prepared = 0;
+            const plain = source(host);
+            await client.run("ses", admitted.lease, {
+                ...plain,
+                prepare: async (...args) => {
+                    prepared += 1;
+                    if (prepared === 2) throw new Error("the inputs cannot be read");
+                    return plain.prepare(...args);
+                },
+            });
+
+            // The daemon has the messages from the first one on, so it sees the one that came in ahead of the folds.
+            host.values.splice(1, 0, { id: "n1", text: "a message that no fold has read" });
+            await pass(client, admission, host);
+            expect(requestsOf(transport.calls), name).toEqual({
+                boundaries: [null, null, null],
+                newest: ["m1", "n1", "m2", "m3", "m4", "m5", "m6"],
+                walks: 1,
+            });
+            await pass(client, admission, host);
+            expect(requestsOf(transport.calls).boundaries.at(-1), name).toEqual(ENDS[0]);
+        }
+    });
+
+    it("walks the anchors where a request from the first message on does not fit", async () => {
+        const long = "word ".repeat(40_000);
+        const oversized: Reply = () => {
+            throw new HostCallError("not_sent", "the frame is too long", "frame_body_too_large");
+        };
+        for (const answers of [[refused, refused], [refused, lost, refused], [oversized], [lost]]) {
+            const isRefused = answers.length > 1 || answers[0] === oversized;
+            const nulls = [null, ...answers.map(() => null)];
+            const host = plainHost(6);
+            const transport = fakeTransport({
+                "transform.boundary": [nothingFolded, () => ({ anchors: ENDS })],
+                transform: [foldReply(null), ...answers, foldReply(ENDS[0])],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes: 600_000 });
+            for (const _ of nulls) await pass(client, admission, host);
+            if (!isRefused) {
+                // The answer was lost, and by now the array holds more than a pass may.
+                (host.values[0] as { text: string }).text = long;
+                expect((await pass(client, admission, host)).kind).toBe("declined");
+                expect(requestsOf(transport.calls)).toMatchObject({ boundaries: [null, null] });
+            }
+            expect((await pass(client, admission, host)).kind).toBe("applied");
+            expect(requestsOf(transport.calls)).toEqual({
+                boundaries: [...nulls, ENDS[0]],
+                newest: ["m4", "m5", "m6"],
+                walks: 2,
+            });
+        }
+    });
+
+    it("takes a request that was stopped ahead of its send for none that was refused", async () => {
+        const host = plainHost(6);
+        const turn = new AbortController();
+        const stopped: Reply = () => {
+            turn.abort();
+            throw new HostCallError("not_sent", "the call was aborted", "aborted");
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [nothingFolded],
+            transform: [foldReply(null), stopped, foldReply(ENDS[0])],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        const admitted = admission.admit("ses");
+        if (!("lease" in admitted)) throw new Error("admission declined");
+        await client.run("ses", admitted.lease, { ...source(host), turn: turn.signal });
+        await pass(client, admission, host);
+        expect(requestsOf(transport.calls)).toMatchObject({
+            boundaries: [null, null, null],
+            walks: 1,
+        });
+    });
+
+    it("goes on from no boundary that it did not declare last, whatever became of the answer", async () => {
+        const [newer, older] = ENDS;
+        const both: Reply = () => ({ anchors: ENDS });
+        for (const isAnswered of [true, false]) {
+            const host = plainHost(6);
+            const transport = fakeTransport({
+                "transform.boundary": [both, nothingFolded],
+                transform: [foldReply(newer), isAnswered ? foldReply(null) : lost, foldReply(null)],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            await pass(client, admission, host);
+            // Its message is gone, so none is in use as far as the walk says. The answer does not go out.
+            const taken = host.values.splice(3, 1);
+            const admitted = admission.admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            await client.run("ses", admitted.lease, {
+                ...source(host),
+                publicationRejection: () => "a frozen array",
+            });
+            expect(client.state("ses").boundary).toBe(isAnswered ? null : undefined);
+            // The message is back, and the fold of before can be gone all the same.
+            host.values.splice(3, 0, ...taken);
+            await pass(client, admission, host);
+            expect(requestsOf(transport.calls)).toMatchObject({
+                boundaries: [newer, null, null],
+                walks: 2,
+            });
+        }
+
+        const host = plainHost(6);
+        const transport = fakeTransport({
+            "transform.boundary": [both, both, () => ({ anchors: [older] })],
+            transform: [foldReply(newer), lost, foldReply(older)],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        const taken = host.values.splice(3, 1);
+        await pass(client, admission, host);
+        host.values.splice(3, 0, ...taken);
+        await pass(client, admission, host);
+        expect(requestsOf(transport.calls)).toMatchObject({
+            boundaries: [newer, older, older],
+            walks: 3,
+        });
+    });
+
+    it("serves what it served last behind a fold while the daemon does not answer to a request from the first message on", async () => {
+        const host = plainHost(6);
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: ENDS }), nothingFolded],
+            transform: [foldReply(ENDS[0]), lost, lost],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        const [applied = []] = host.published;
+        const taken = host.values.splice(3, 1);
+        expect(await pass(client, admission, host)).toMatchObject({ servedLastApplied: false });
+
+        host.values.splice(3, 0, ...taken);
+        host.values.push({ id: "m7", text: "message 7" });
+        expect(await pass(client, admission, host)).toEqual({
+            kind: "declined",
+            servedLastApplied: true,
+        });
+        expect(host.published.at(-1)).toEqual([...applied, host.values[6]]);
+        expect(client.state("ses")).toMatchObject({ consecutiveFailures: 2 });
+        expect(admission.chargedBytes).toBe(0);
+    });
+
+    it("goes by an answer that it could not put into the request, without another walk", async () => {
+        const host = plainHost(6);
+        const transport = fakeTransport({
+            "transform.boundary": [nothingFolded],
+            transform: [foldReply(null), foldReply(ENDS[0]), foldReply(ENDS[0])],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        const admitted = admission.admit("ses");
+        if (!("lease" in admitted)) throw new Error("admission declined");
+        const refused = await client.run("ses", admitted.lease, {
+            ...source(host),
+            publicationRejection: () => "a frozen array",
+        });
+        expect(refused.kind).toBe("declined");
+
+        await pass(client, admission, host);
+        expect(transport.calls.at(-1)?.body.boundary).toEqual(ENDS[0]);
+    });
+
+    it("serves what it served last while the daemon is away", async () => {
+        const host = plainHost(4);
+        const transport = fakeTransport({
+            "transform.boundary": [nothingFolded],
+            transform: [foldReply(null), lost, lost, foldReply(null)],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        const [applied = []] = host.published;
+        for (const id of ["m5", "m6"]) {
+            host.values.push({ id, text: `message ${id}` });
+            expect(await pass(client, admission, host)).toEqual({
+                kind: "declined",
+                servedLastApplied: true,
+            });
+            expect(host.published.at(-1)).toEqual([...applied, ...host.values.slice(4)]);
+        }
+        expect(await pass(client, admission, host)).toEqual({ kind: "applied", boundary: null });
+        expect(requestsOf(transport.calls)).toMatchObject({
+            boundaries: [null, null, null, null],
+            walks: 1,
+        });
+    });
+
     async function passEditedDuringPrepare(
         host: PlainHost,
         edit: () => void,
@@ -538,6 +773,9 @@ describe("transform session client over plain data", () => {
             "transform.boundary": [
                 () => ({ anchors: [newer, older] }),
                 () => ({ anchors: [newer, older] }),
+                () => {
+                    throw new Error("the connection is lost");
+                },
             ],
             transform: [foldReply(newer), foldReply(older)],
         });
@@ -571,6 +809,51 @@ describe("transform session client over plain data", () => {
         expect(await run()).toEqual({ kind: "applied", boundary: older });
         expect(idReads).toBe(300);
         expect(host.windows.at(-1)).toEqual([600, 900]);
+
+        // Nor is what was served last looked for behind a walk that fails.
+        host.values.length = 500;
+        idReads = 0;
+        expect(await run()).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(idReads).toBe(0);
+    });
+
+    it("looks for nothing that was served last where the harness keeps its own array on a failed pass", async () => {
+        const host = plainHost(1_000);
+        const anchor = { mid: "m901", sequence: 3 };
+        const transport = fakeTransport({
+            "transform.boundary": [
+                () => ({ anchors: [anchor] }),
+                () => {
+                    throw new Error("the connection is lost");
+                },
+            ],
+            transform: [foldReply(anchor)],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        let idReads = 0;
+        const run = () => {
+            const admitted = admission.admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            const plain = source(host);
+            return client.run("ses", admitted.lease, {
+                ...plain,
+                failOpen: false,
+                host: {
+                    length: host.values.length,
+                    idAt: (index) => {
+                        idReads += 1;
+                        return host.values[index]?.id;
+                    },
+                },
+            });
+        };
+        expect(await run()).toEqual({ kind: "applied", boundary: anchor });
+        host.values.length = 900;
+        idReads = 0;
+        expect(await run()).toEqual({ kind: "declined", servedLastApplied: false });
+        // Once for the boundary that is known, and not again for the output behind it.
+        expect(idReads).toBe(900);
     });
 });
 
@@ -1239,26 +1522,23 @@ describe("a request that would pass the model's limit", () => {
                 setTimeout(() => stop(), 0);
                 return reply(body);
             };
-        for (const [name, passes, looks, discovery, asks] of [
-            ["while it looks", [], [stopping(silent)], undefined, ["pass", "look"]],
-            ["between two looks", [], [stopping(alive)], undefined, ["pass", "look"]],
-            ["in the last pass", [stopping(silent)], [over], undefined, ["pass", "look", AHEAD]],
+        for (const [name, passes, looks, asks] of [
+            ["while it looks", [], [stopping(silent)], ["pass", "look"]],
+            ["between two looks", [], [stopping(alive)], ["pass", "look"]],
+            ["in the last pass", [stopping(silent)], [over], ["pass", "look", AHEAD]],
             [
-                "while it looks for the anchors again",
-                [unknown],
+                "while the daemon has the whole array",
+                [unknown, stopping(silent)],
                 [over],
-                stopping(silent),
-                ["pass", "look", AHEAD],
+                ["pass", "look", AHEAD, AHEAD],
             ],
         ] as const) {
             const host = edgeHost(LIMIT - 200);
-            const { send, told, turn, asked, discoveries } = edge(
-                host,
-                [whole(BUSY), ...passes],
-                [...looks],
-                { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 },
-            );
-            if (discovery) discoveries.push(discovery);
+            const { send, told, turn, asked } = edge(host, [whole(BUSY), ...passes], [...looks], {
+                forMs: 1_200_000,
+                everyMs: 600_000,
+                lastMs: 0,
+            });
             stop = () => turn.abort();
             const outcome = await send();
             expect([name, outcome]).toEqual([name, { kind: "declined", servedLastApplied: false }]);
@@ -2314,19 +2594,14 @@ describe("a request that the daemon does not answer", () => {
             () => ({ status: "session_busy" }),
         ]) {
             const { send, told, looks, passes, asked } = lone(longHost(11));
-            looks.push(page, page);
+            looks.push(page);
             passes.push(first, (body) => ({
                 ...(foldReply({ mid: "m8", sequence: 1 })(body) as Record<string, unknown>),
                 history_summarizer: { fired: false, no_fire: "busy" },
             }));
             expect((await send()).kind).toBe("applied");
             expect(told).toEqual(["absent"]);
-            expect(asked()).toEqual([
-                "transform.boundary",
-                "transform",
-                "transform.boundary",
-                "transform",
-            ]);
+            expect(asked()).toEqual(["transform.boundary", "transform", "transform"]);
         }
     });
 
@@ -3154,8 +3429,9 @@ describe("transform session client over a host longer than the window cap", () =
         expect(ids(host.published.at(-1))).toEqual(ids(host.values));
         await send(sizedSource(host));
         expect(sent().at(-1)).toEqual([CAP_BLOCKS, true]);
+        // The daemon finds the fold in the whole array, and with it a message that came in ahead of its end.
         const asked = transport.calls.filter(({ method }) => method === "transform.boundary");
-        expect(asked).toHaveLength(2);
+        expect(asked).toHaveLength(1);
     });
 
     it("measures a message once while the window starts at the same one", async () => {

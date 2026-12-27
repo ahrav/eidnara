@@ -10,6 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { isHostCallError } from "../../shared/host-client/errors";
 import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
@@ -100,7 +101,8 @@ const DISCOVERY_BUDGET_MS = TRANSFORM_SEND_TIMEOUT_MS - 4_000;
 if (DISCOVERY_BUDGET_MS <= 0) throw new Error("the transform deadline leaves no discovery budget");
 /**
  * What the first pass of a session has in this process. That pass has no earlier window to serve, and
- * it can be the one that waits for this process to check its start of the daemon.
+ * it can be the one that waits for this process to check its start of the daemon. So has a pass behind a
+ * request without a boundary that did not fit, since no answer has come since.
  */
 const FIRST_DISCOVERY_BUDGET_MS = DISCOVERY_BUDGET_MS + 2_000;
 /** Charged on top of the heuristic estimate because the estimator undercounts relative to the provider's tokenizer. */
@@ -268,6 +270,18 @@ function sameBoundary(left: TransformBoundary | null, right: TransformBoundary |
     return left === right || (left?.mid === right?.mid && left?.sequence === right?.sequence);
 }
 
+/** Whether the next request has no boundary, since none is known behind one that had none. */
+function asksWhole(unanswered: TransformSessionState["unanswered"]): boolean {
+    return unanswered === "again" || unanswered === "refused";
+}
+
+/** Whether a request does not fit by itself: more than a pass or a frame may hold, or a message that cannot be read. */
+function doesNotFit(error: unknown): boolean {
+    if (error instanceof PassDeclined) return error.reason === "unsupported_source";
+    if (error instanceof CaptureBudgetExceeded) return true;
+    return isHostCallError(error) && error.kind === "not_sent" && answersLater(error) === undefined;
+}
+
 /** `undefined` when `value` is neither `null` nor a well-formed anchor. */
 export function parseBoundary(value: unknown): TransformBoundary | null | undefined {
     if (value === null) return null;
@@ -369,6 +383,13 @@ export interface TransformSessionState {
     initialized: boolean;
     consecutiveFailures: number;
     passCount: number;
+    /**
+     * A request without a boundary went out, and no answer has said since what is in use. The next one has
+     * none `again`, so that the daemon looks at each message from the first one on. The daemon can answer with
+     * an error behind its commit, or for a moment, so one that was `refused` goes out once more. Where such a
+     * request does not fit, or is refused a second time, a `walk` over the anchors finds where to begin.
+     */
+    unanswered: false | "again" | "refused" | "walk";
     /**
      * The declared anchor, which the next window starts at: `null` starts it at the first message, and
      * `undefined` is not yet discovered.
@@ -764,6 +785,7 @@ const LAST_APPLIED_DECLINES: ReadonlySet<PassDeclineReason> = new Set([
     "capture_bytes",
     "daemon_session_busy",
     "daemon_status_unrecognized",
+    "discovery_declined",
     "summary_late",
     "answer_late",
     "history_unreadable",
@@ -1122,6 +1144,7 @@ function ensureState(
             initialized: false,
             consecutiveFailures: 0,
             passCount: 0,
+            unanswered: false,
             boundary: undefined,
             failureCount: 0,
             routeRoot: null,
@@ -1268,6 +1291,8 @@ export function createTransformSessionClient(
             toEnd?: boolean;
             /** A message was edited since the last pass, and with its size the window ends elsewhere. */
             measuresAnew?: boolean;
+            /** The daemon gave no answer to a window from the first message on. What was served last can begin at a fold. */
+            ended?: { readonly error: unknown };
             /** The request passes the limit by this count, and the pass can wait `until` then. */
             ahead?: {
                 readonly tokens: number;
@@ -2004,10 +2029,11 @@ export function createTransformSessionClient(
         const discover = async (
             projectRoot: string,
         ): Promise<{ boundary: TransformBoundary | null; index: number }> => {
+            const waitsLonger = state.passCount === 1 || state.unanswered !== false;
             // A daemon that needs longer than a look has would never answer one that waits for it.
             const budgetMs = rerun?.absent
                 ? TRANSFORM_SEND_TIMEOUT_MS
-                : state.passCount === 1
+                : waitsLonger
                   ? FIRST_DISCOVERY_BUDGET_MS
                   : DISCOVERY_BUDGET_MS;
             const deadline = passStartedAt + budgetMs;
@@ -2100,6 +2126,21 @@ export function createTransformSessionClient(
                 before = last.sequence;
             }
         };
+        /** Where the window of what was served last begins, and `undefined` where the host does not hold it. */
+        const lastServedAt = ():
+            | { boundary: TransformBoundary | null; index: number }
+            | undefined => {
+            // A harness that keeps its own array on a failed pass gets nothing from the search.
+            if (source.failOpen === false) return undefined;
+            const last = retainedOutputs.peek(sessionId);
+            if (!last?.applied || last.disowned) return undefined;
+            const boundary = last.basis;
+            if (boundary && host.holds?.(boundary.mid) === false) return undefined;
+            const index = boundary === null ? 0 : scan((id) => id === boundary.mid);
+            return index < 0 ? undefined : { boundary, index };
+        };
+        /** The window begins at the first message, and the host is all that this pass has to go by. */
+        let startsAtFirst = false;
         try {
             assertCurrentPass();
             // The next prompt waits until a stopped pass has given up its place, so no step of one that
@@ -2109,21 +2150,38 @@ export function createTransformSessionClient(
                 : source.preflight());
             assertCurrentPass();
             // An unknown boundary, or one the scan cannot find, needs a discovery walk.
-            const known = state.boundary;
+            const known = asksWhole(state.unanswered) ? null : state.boundary;
             let boundary = known ?? null;
             let boundaryIndex = !known
                 ? 0
                 : host.holds?.(known.mid) === false
                   ? -1
                   : scan((id) => id === known.mid);
-            if (known === undefined || boundaryIndex < 0) {
+            let ended = rerun?.ended;
+            if (ended) {
+                const last = lastServedAt();
+                if (!last) throw ended.error;
+                ({ boundary, index: boundaryIndex } = last);
+            } else if (known === undefined || boundaryIndex < 0) {
                 const charged = lease.chargedBytes;
-                const discovered = await discover(options.projectRoot ?? directory);
+                try {
+                    const discovered = await discover(options.projectRoot ?? directory);
+                    boundary = discovered.boundary;
+                    boundaryIndex = discovered.index;
+                } catch (error) {
+                    const isDeclined =
+                        error instanceof PassDeclined && error.reason === "discovery_declined";
+                    // What was served last can go out again from where it began, so the pass goes on to the
+                    // capture that shows whether it still fits, and ends behind it.
+                    const last = isDeclined ? lastServedAt() : undefined;
+                    if (!last) throw error;
+                    ended = { error };
+                    ({ boundary, index: boundaryIndex } = last);
+                }
                 // The filter of the host's ids is gone with the walk.
                 lease.giveBack(lease.chargedBytes - charged);
-                boundary = discovered.boundary;
-                boundaryIndex = discovered.index;
             }
+            startsAtFirst = boundary === null;
             // A decline serves the whole host array, so the slots before the window weigh with it.
             const servedBeforeWindow = (needed: number): number | undefined => {
                 try {
@@ -2290,6 +2348,7 @@ export function createTransformSessionClient(
                     contextLimit: reportedContextLimit,
                     prefix: servedPrefix,
                 };
+            if (ended) throw ended.error;
             // The wire charge derives from the capture, so byte pressure declines before the next await.
             let wireBytes = 0;
             for (let index = 0; index < messageWireBytes.length; index += 1)
@@ -2466,14 +2525,25 @@ export function createTransformSessionClient(
                 }
                 return result.response;
             };
+            // This request can put a fold to use, or take away the one that was, and its answer can be lost. So
+            // no more is known from here on than a boundary that it declares, until an answer says it.
+            if (boundary === null && state.unanswered !== "refused") state.unanswered = "again";
+            if (!boundary || !sameBoundary(state.boundary ?? null, boundary))
+                state.boundary = undefined;
             const response = await sendTransformSeriesWithSingleRestart(body, "");
+            // A pass that a newer one took the place of says nothing over what that one has learned.
+            const isLatest = !lease.signal.aborted;
             if (response.status === "boundary_unknown") {
                 assertCurrentPass();
                 state.boundary = undefined;
                 if (previous) retainedOutputs.disown(sessionId, previous);
-                // Section 7.10.4: the first `boundary_unknown` rediscovers, whether or not this attempt walked; the second declines.
-                if (rerun?.toEnd)
+                // Section 7.10.4: behind the first `boundary_unknown` a boundary is looked for anew, whether or not this
+                // attempt walked, and a request without one goes out again without one. The second declines.
+                if (rerun?.toEnd) {
+                    // It had each message that there is, so another one without a boundary says no more.
+                    if (boundary === null) state.unanswered = "walk";
                     throw new PassDeclined(sessionId, "boundary_unknown", "after rediscovery");
+                }
                 // Nothing of this attempt is kept, so the rerun pays only for its own capture. The
                 // `return` is not awaited: this frame, its window, and its capture are gone before the rerun captures.
                 lease.refund();
@@ -2485,12 +2555,16 @@ export function createTransformSessionClient(
                     toEnd: true,
                 });
             }
-            // A missing or malformed boundary leaves the next pass to rediscover it.
+            // A missing or malformed boundary says as little as no answer.
             const nextBoundary = parseBoundary(response.boundary);
             if (nextBoundary === undefined && response.boundary !== undefined)
                 sessionLog.warn(sessionId, "rust transform response boundary is malformed");
             const hadFolds = state.hasFolded === true || boundary !== null;
             state.hasFolded = hadFolds || Boolean(nextBoundary);
+            if (isLatest && nextBoundary !== undefined) state.unanswered = false;
+            // Also where the answer does not go into the request after all. A first pass that did not go out begins anew.
+            if (isLatest && known !== undefined && state.boundary === undefined)
+                state.boundary = nextBoundary;
             captureResponseTelemetry(response);
             const nativeAuthority = reportsNativeAuthority(response);
             if (nativeAuthority !== undefined) state.nativeAuthority = nativeAuthority;
@@ -2795,6 +2869,32 @@ export function createTransformSessionClient(
             appliedAt = performance.now();
             finishPass(true);
         } catch (caught) {
+            if (startsAtFirst && !rerun?.ended) {
+                // A pass that was stopped or overtaken says nothing of its request.
+                const isOver = signal.aborted || source.turn?.aborted === true;
+                if (asksWhole(state.unanswered) && !isOver) {
+                    const isRefused =
+                        isHostCallError(caught) &&
+                        caught.kind === "terminal" &&
+                        answersLater(caught) === undefined;
+                    if (doesNotFit(caught) || (isRefused && state.unanswered === "refused"))
+                        state.unanswered = "walk";
+                    else if (isRefused) state.unanswered = "refused";
+                }
+                const isServable =
+                    !(caught instanceof PassDeclined) || LAST_APPLIED_DECLINES.has(caught.reason);
+                // What was served last began at a fold, so the messages from there on have to be looked at.
+                if (isServable && !failOpenSource && !isOver && lastServedAt()?.boundary) {
+                    lease.refund();
+                    return execute(sessionId, source, lease, {
+                        ...rerun,
+                        deliveries,
+                        timings,
+                        startedAt: passStartedAt,
+                        ended: { error: caught },
+                    });
+                }
+            }
             servedFrom = "raw";
             materializeReason = "none";
             // The harness sends its own array all the same, and what stands in it is not told here. Only a turn
