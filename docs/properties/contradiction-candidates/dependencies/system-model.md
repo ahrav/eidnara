@@ -238,7 +238,10 @@ C13 `docs/host-wire-protocol.md`, Section 7, the review operations: strict bodie
 the body is read, `disabled`/`store_unavailable` terminals.
 C14 `types.ts:6-33`, `tools.ts:122-125`: closed action list; `get` and
 `candidates` are the reads; an omitted allowlist admits the default actions (all but
-`dispute`), an empty one admits none.
+`dispute`), an empty one admits none. Since 27 December 2026 (#1854) the
+default actions leave out `candidates` too, and each plugin adds it where the
+configuration it loaded has `contradiction_candidates.enabled` or
+`memory_reviewer.enabled` true.
 
 ## Lens: claimed liveness guarantees
 

@@ -1000,6 +1000,9 @@ Open questions:
   frozen flag is off; the A1 golden
   (`packages/opencode-plugin/src/shared/prompt-surface-a1-golden.md`) carries
   the schema change.
+  Since 27 December 2026 (#1854) both plugins show the action only where the
+  configuration they loaded has `contradiction_candidates.enabled` or
+  `memory_reviewer.enabled` true, and the golden holds the schema without it.
 
 ## S-H confirm linkage
 

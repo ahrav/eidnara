@@ -1030,6 +1030,10 @@ admit; `eidnara_memory candidates`
 it without a tool-call id, and `Pi eidnara_memory candidates`
 (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:532`) shows it and its
 paging fields in Pi's default schema.
+Since 27 December 2026 (#1854) the default list leaves `candidates` out, and
+`packages/opencode-plugin/src/tools/eidnara-memory/types.ts#eidnaraMemoryActions`
+adds it in both plugins where the loaded configuration has
+`contradiction_candidates.enabled` or `memory_reviewer.enabled` true.
 Impact: P5 R6 adds `candidates` as a read; it must enter the closed list and
 `EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:25`), and its default-allowlist
 membership is a rollout decision in both plugins.

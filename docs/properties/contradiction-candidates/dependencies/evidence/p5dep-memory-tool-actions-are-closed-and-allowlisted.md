@@ -118,3 +118,6 @@ None; synchronous guards before any network call.
   omitted allowlist withholds (`types.ts:18-20`).
 - Conclusion: resolved with answer: both plugins carry the allowlist, and
   `candidates` is in the default list of both.
+- Since 27 December 2026 (#1854) `candidates` is in the default list of
+  neither, and both plugins add it where the configuration they loaded has
+  `contradiction_candidates.enabled` or `memory_reviewer.enabled` true.
