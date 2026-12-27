@@ -128,10 +128,16 @@ fn run_with_envelope_and_env(
     }
 }
 
+/// Holds one result line of `command`; that of `probe` names `status`.
 #[cfg(target_os = "linux")]
 fn assert_result(value: &Value, command: &str, ok: bool, state: &str, reason: &str) {
+    let named = if command == "probe" {
+        "status"
+    } else {
+        command
+    };
     assert_eq!(value["schema"], "eidnara.daemon/v1");
-    assert_eq!(value["command"], command);
+    assert_eq!(value["command"], named);
     assert_eq!(value["ok"], ok);
     assert_eq!(value["state"], state);
     assert_eq!(value["reason"], reason);
@@ -154,13 +160,16 @@ fn assert_result(value: &Value, command: &str, ok: bool, state: &str, reason: &s
     );
 }
 
-/// Standard error holds one line that says why a result has its `reason`: that word behind the prefix, and `path` last.
+/// Standard error holds one line that says why a result has its `reason`: that word behind the prefix, a cause, and
+/// `path` last.
 #[cfg(target_os = "linux")]
 fn assert_cause_line(out: &CliOutput, reason: &str, path: &Path) {
+    let cause = out
+        .stderr
+        .strip_prefix(&format!("eidnara-host: {reason}: "))
+        .and_then(|rest| rest.strip_suffix(&format!(": {}\n", path.display())));
     assert!(
-        out.stderr.starts_with(&format!("eidnara-host: {reason}: "))
-            && out.stderr.ends_with(&format!(": {}\n", path.display()))
-            && out.stderr.lines().count() == 1,
+        cause.is_some_and(|cause| !cause.trim().is_empty() && !cause.contains('\n')),
         "no one line of {reason} that ends in {}: {:?}",
         path.display(),
         out.stderr
@@ -3467,12 +3476,7 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
             let out = launch(&[command]);
             assert_eq!(out.status.code(), Some(1), "{command} {quoted}: {out:?}");
             let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
-            let answered = if command == "probe" {
-                "status"
-            } else {
-                command
-            };
-            assert_result(&answer, answered, false, "unavailable", "no_data_dir");
+            assert_result(&answer, command, false, "unavailable", "no_data_dir");
             assert_eq!(answer["remediation"], "set_data_directory");
             if command == "restart" {
                 assert_eq!(effects(&answer), (false, false));
@@ -3688,9 +3692,9 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     };
     assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
     fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
-    let stop = |data: &Path, read: &CliOutput| {
+    let answer = |data: &Path, command: &str, stdout: &str| {
         let began = Instant::now();
-        let mut child = host_command(data, &["stop"])
+        let mut child = host_command(data, &[command])
             .stdout(Stdio::piped())
             .stderr(writer.try_clone().expect("the full pipe"))
             .spawn()
@@ -3706,12 +3710,20 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         let took = began.elapsed();
         let out = child.wait_with_output().expect("standard output");
         assert_eq!(out.status.code(), Some(1));
-        assert_eq!(String::from_utf8_lossy(&out.stdout), read.stdout);
+        assert_eq!(String::from_utf8_lossy(&out.stdout), stdout);
         took
     };
     // A loaded host can slow a run, and a command that gives the line a second or more is never under one.
-    for (data, read) in [(&data, &read), (&fenced, &wedged)] {
-        let took: Vec<Duration> = (0..3).map(|_| stop(data, read)).collect();
+    let looked = run(&fenced, &["status"]);
+    for (data, command, read) in [
+        (&data, "stop", &read),
+        (&fenced, "stop", &wedged),
+        (&fenced, "status", &looked),
+        (&fenced, "probe", &looked),
+    ] {
+        let took: Vec<Duration> = (0..3)
+            .map(|_| answer(data, command, &read.stdout))
+            .collect();
         assert!(
             took.iter().any(|took| *took < Duration::from_secs(1)),
             "each of three commands took a second or more behind a full standard error: {took:?}"
@@ -4036,33 +4048,29 @@ fn a_closed_directory_on_the_way_to_the_data_root_is_named_and_stays_closed() {
     let set = |path: &Path, mode| {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
     };
-    // A repair by name alone opens the one that is named as the product's own directory is.
-    for (closed, data) in [
-        ("parent", "parent/data"),
-        ("eidnara", "eidnara/data"),
-        ("data", "data"),
-    ]
-    .map(|(closed, data)| (root.path().join(closed), root.path().join(data)))
-    {
+    // A repair by name alone opens the one that is named as the product's own directory is. A parent of mode 0600 opens
+    // and lets nobody in, so the root below it is the one that does not open.
+    for (closed, data, shut, named) in [
+        ("parent", "parent/data", 0o000, "parent"),
+        ("eidnara", "eidnara/data", 0o000, "eidnara"),
+        ("data", "data", 0o000, "data"),
+        ("parent", "parent/data", 0o600, "parent/data"),
+    ] {
+        let [closed, data, named] = [closed, data, named].map(|path| root.path().join(path));
         std::fs::create_dir_all(&data).expect("data root");
         for command in ["status", "probe", "start", "stop", "restart"] {
-            set(&closed, 0o000);
+            set(&closed, shut);
             let out = run(&data, &[command]);
             let mode = std::fs::metadata(&closed).expect("metadata").permissions();
             set(&closed, 0o700);
-            assert_eq!(mode.mode() & 0o7777, 0, "{command} opened {closed:?}");
+            assert_eq!(mode.mode() & 0o7777, shut, "{command} opened {closed:?}");
             let written = std::fs::read_dir(&data).expect("data root").count();
             assert_eq!(written, 0, "{command} wrote below {closed:?}");
             assert_eq!(out.code, 1, "{command}: {}", out.stdout);
             let answer = out.json();
-            let named = if command == "probe" {
-                "status"
-            } else {
-                command
-            };
-            assert_result(&answer, named, false, "unavailable", "data_dir_insecure");
+            assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
             assert_eq!(answer["remediation"], "secure_data_directory");
-            assert_cause_line(&out, "data_dir_insecure", &closed);
+            assert_cause_line(&out, "data_dir_insecure", &named);
         }
     }
 }
@@ -4142,13 +4150,11 @@ fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
         for (command, out) in outs {
             assert_eq!(out.code, 1, "{command}: {}", out.stdout);
             let answer = out.json();
-            let named = if command == "probe" {
-                "status"
-            } else {
-                command
-            };
-            assert_result(&answer, named, false, "wedged", "wedged");
+            assert_result(&answer, command, false, "wedged", "wedged");
             assert_eq!(answer["remediation"], "inspect_daemon_process");
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
             if open.is_file() {
                 assert_cause_line(&out, "wedged", &open);
             } else {

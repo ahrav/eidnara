@@ -981,7 +981,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 
 // -------------------------------------------------------------------------
 // The process never serializes native error detail.
-// This covers results, which carry only closed static reasons; `instance_failure` writes its error's text to standard error.
+// This covers results, which carry only closed static reasons; `instance_failure` writes the cause to standard error.
 // -------------------------------------------------------------------------
 
 /// What `look` finds, or nothing where it gets no thread or takes longer than `bound`. Nothing joins its thread, so the
@@ -1036,12 +1036,23 @@ fn wedged_line(observed: &LifecycleProbe) -> String {
 
 /// The words for a namespace that is no longer the one `anchor` saw, with the cause on standard error: the root's
 /// refusal where [`refuses_data_root`] now tells one, `wedged` for a drift or for what lies beneath the root, and
-/// `internal_error` where a directory beneath the root does not open. Its callers have committed nothing; the start
-/// phase's two checks keep `wedged`, since the plugin takes the root's refusal as a daemon left as it was found.
+/// `internal_error` where a directory does not open for another cause. Its callers have committed nothing; the start
+/// phase's two checks are [`left_as_seen`]'s.
 fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> {
     #[cfg(feature = "test-support")]
     test_gate("EIDNARA_NAMESPACE_CHECK_GATE");
     anchor.verify().err().map(|error| instance_failure(&error))
+}
+
+/// Whether the namespace is still the one that `anchor` saw, for the start phase, which answers `wedged` where it is not:
+/// a stop or a spawn may be committed there, and the plugin takes the root's refusal as a daemon left as it was found.
+/// The cause goes to standard error.
+fn left_as_seen(anchor: &NamespaceAnchor) -> bool {
+    let error = anchor.verify().err();
+    if let Some(error) = &error {
+        bounded_line(&format!("eidnara-host: wedged: {error}"));
+    }
+    error.is_none()
 }
 
 /// The command's refusal of a data root that [`refuses_data_root`] tells, from a look ahead of the wait for the launcher's
@@ -1395,7 +1406,7 @@ fn probed() -> (DaemonResult, Option<String>) {
         }
     };
     if observed.state == LifecycleState::Wedged {
-        errln!("{}", wedged_line(&observed));
+        bounded_line(&wedged_line(&observed));
     }
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
@@ -1569,7 +1580,7 @@ fn start_phase(
         },
     };
 
-    if anchor.verify().is_err() {
+    if !left_as_seen(anchor) {
         return resolved_but_failed("wedged", "wedged");
     }
 
@@ -1666,7 +1677,7 @@ fn start_phase(
                 };
             }
             // The named publication path must still resolve to the namespace observed before the spawn; a replaced managed subtree would make `started` name a daemon clients cannot reach, so the daemon is stopped and the drift reported.
-            if anchor.verify().is_err() {
+            if !left_as_seen(anchor) {
                 // The publication path now resolves into a replacement tree, so a path-based shutdown could reach a different daemon; the owned child is terminated through its PID instead.
                 child.terminate(phase_cap(STOP_TEARDOWN));
                 return StartOutcome {

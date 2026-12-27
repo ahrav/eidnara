@@ -1204,6 +1204,56 @@ async fn restart_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeou
     assert_resumed_and_running(&mut host);
 }
 
+/// A `start` behind whose spawn a directory of the namespace opened to others ends what it started, answers `wedged` and
+/// says on standard error which directory it was. A gate holds the command between its spawn and its first connect.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_whose_namespace_turned_insecure_behind_its_spawn_names_the_directory() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    if !cfg!(debug_assertions) {
+        panic!("a payload unbound by a manifest stages in a debug build alone");
+    }
+    let payload = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
+    let start = ["start", "--payload-dir", &payload];
+    let gate = gate_in(root.path());
+    let gated = ("EIDNARA_START_CONNECT_GATE", gate.to_str().expect("gate"));
+    let cap = ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000");
+    let _started = Killed(|| {
+        let file = host_runtime::read_connection_file(publication_at(&data));
+        Some(file.ok()?.pid)
+    });
+    // The first start makes `eidnara/lifecycle`, which the next one then sees ahead of its spawn.
+    assert_eq!(run_with(&data, &start, &[cap]).0, 0);
+    assert_eq!(run_with(&data, &["stop"], &[]).0, 0);
+    let lifecycle = data.join("eidnara/lifecycle");
+
+    let mut command = host_command(&data, &start, &[cap, gated])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start starts");
+    let held = hold_at(&gate, &mut command);
+    std::fs::set_permissions(&lifecycle, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    drop(held);
+    let output = command.wait_with_output().expect("start ends");
+    let result: Value = serde_json::from_slice(&output.stdout).expect("one JSON line");
+    assert_eq!(
+        (&result["state"], &result["reason"]),
+        (&Value::from("wedged"), &Value::from("wedged"))
+    );
+    let cause = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+    assert!(
+        cause.starts_with("eidnara-host: wedged: ")
+            && cause.contains(lifecycle.to_str().expect("path"))
+            && cause.lines().count() == 1,
+        "{cause:?}"
+    );
+    assert!(!publication_at(&data).exists(), "the daemon was left");
+}
+
 /// Stages `launcher` as the launcher of a payload under `dir`: the tree the command stages, unbound by a manifest.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 fn payload_with_launcher(dir: &Path, launcher: &Path) -> String {
