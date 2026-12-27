@@ -4082,6 +4082,7 @@ mod tests {
         use super::super::*;
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::mpsc::{Receiver, Sender, channel};
+        use std::task::Poll;
 
         use rustix::process::{
             Pid, Resource, Rlimit, Signal, WaitId, WaitIdOptions, getrlimit, setrlimit,
@@ -4249,6 +4250,13 @@ mod tests {
                 assert!(started.elapsed() < bound, "{missed}");
                 sleep(Duration::from_millis(5)).await;
             }
+        }
+
+        /// Polls `run` once, and says whether it has ended.
+        async fn ends_in_a_poll(
+            mut run: std::pin::Pin<&mut impl Future<Output = io::Result<SubprocessResult>>>,
+        ) -> bool {
+            std::future::poll_fn(|context| Poll::Ready(run.as_mut().poll(context).is_ready())).await
         }
 
         /// Waits until the spawner has sent the reply of each run that was queued ahead of this call. It takes its jobs in turn, so its answer to a command that it cannot start comes behind them.
@@ -5201,14 +5209,17 @@ mod tests {
                             .expect("the case's own child");
                         let number = group_of(&own).expect("an unreaped child");
                         let mut own = Some(own);
-                        hook_behind_spawn(move |spawned| {
-                            assert!(spawned.is_err(), "the run's child passed its barrier");
-                            Ok(own.take().expect("one reply"))
+                        hook_behind_spawn(move |spawned| match own.take() {
+                            Some(own) => {
+                                assert!(spawned.is_err(), "the run's child passed its barrier");
+                                Ok(own)
+                            }
+                            None => spawned,
                         });
                         record_the_signals();
                         let ended = runtime.block_on(async {
                             let mut limits = SubprocessLimits {
-                                termination_grace: SHORT,
+                                termination_grace: GRACE,
                                 ..Default::default()
                             };
                             if name == "timed out" {
@@ -5216,9 +5227,12 @@ mod tests {
                             }
                             let run = run_marking_in(data, data, limits, &cancel);
                             let mut run = std::pin::pin!(run);
-                            until_ahead_of(&mut run, sleep(SHORT / 2)).await;
-                            // The run is not polled from here until its handshake has ended without a record.
-                            sleep(SHORT * 2).await;
+                            // This poll queues the fork, and the next one comes behind the reply. The case moves the clock past the handshake's deadline. The registrar's waiter holds the child's barrier until it ends, so behind the reply the handshake has ended without a record.
+                            assert!(!ends_in_a_poll(run.as_mut()).await, "{name}: no handshake");
+                            tokio::time::pause();
+                            tokio::time::advance(GRACE).await;
+                            tokio::time::resume();
+                            until_replied().await;
                             match name {
                                 "cancelled" | "unscanned" => cancel.cancel(),
                                 "reaped" => {
