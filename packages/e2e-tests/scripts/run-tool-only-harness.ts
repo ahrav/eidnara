@@ -375,8 +375,9 @@ export async function output(
 }
 
 /**
- * Seeds the case's memory through the seeding mode. The statement is sent again while the store starts, and no send
- * runs past `SEED_MS`; one that its limit ended is not sent again.
+ * Seeds the case's memory through the seeding mode. The statement is sent again while the launcher says that the store
+ * starts (`SeedError::Unknown` in `crates/portable-gateway/src/seed.rs`, printed behind `eidnara-host gateway: seeding`),
+ * and no send runs past `SEED_MS`; one that its limit ended is not sent again.
  */
 function seed(host: PayloadHost, launcher: string, dataRoot: string, { put }: RoundTripCase) {
     writeFileSync(join(managedSubtreePath(dataRoot), "portable-seeding.marker"), "");
@@ -391,7 +392,8 @@ function seed(host: PayloadHost, launcher: string, dataRoot: string, { put }: Ro
             const receipt = await output(command, dataRoot, { XDG_DATA_HOME: dataRoot }, limits);
             return JSON.parse(receipt) as { object_id: string; revision: number };
         } catch (error) {
-            const starting = / ended with 1: .*\(unavailable: store_starting\)\n$/s;
+            const starting =
+                / ended with 1: .*outcome unknown \(unavailable: store_starting\); sending the statement again replays it\n$/s;
             if (error instanceof Error && starting.test(error.message)) return undefined;
             throw error;
         }
