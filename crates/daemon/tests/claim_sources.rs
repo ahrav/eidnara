@@ -3304,7 +3304,19 @@ fn a_decision_that_one_principal_alone_reads_is_left_out_by_its_scopes_terms() {
         (DAMAGED, vec![project.clone(), hers]),
         (LOOKALIKE, vec![project]),
     ];
+    // Artifact ingestion takes no domain id longer than 1,024 bytes, so a decision of this domain is never published.
+    let long: &'static str = Box::leak("d".repeat(1025).into_boxed_str());
+    let domain = DomainSpec {
+        domain_id: long.to_string(),
+        object_id: "long-domain-object".to_string(),
+        name: "A domain with a long id".to_string(),
+        source_kind: "fixture".to_string(),
+        source_id: "long-domain".to_string(),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    };
     let laid = corpus.kernel.commit(intent("scopes"), |envelope| {
+        envelope.insert_domain(domain)?;
         for (id, terms) in scopes {
             envelope.insert_scope(ScopeSpec {
                 scope_id: id.to_string(),
@@ -3371,13 +3383,25 @@ fn a_decision_that_one_principal_alone_reads_is_left_out_by_its_scopes_terms() {
     let mut restarted = ClaimProgress::default();
     corpus.catch_up(&mut restarted, slice_bounds(8), |_| {});
     assert_eq!(corpus.live_objects(), live(&["k0", "k1", "k2"]));
+    // A batch that the kernel refuses is applied one decision at a time, and hers is left out there too. The two
+    // commits make one page and one batch, and the refusal is of the decision beside hers.
+    let refused = Seed::scoped("long", long, "PROJECT_RULES", 1, "Refused.", "");
+    decide(refused, LOOKALIKE);
+    decide(memory("p3", "Hers three."), PRIVATE);
+    reports.extend(corpus.catch_up(&mut progress, batched_bounds(64, 8), |_| {}));
+    assert_eq!(corpus.live_objects(), live(&["k0", "k1", "k2"]));
     let left_out = |reason: ClaimExclusion| -> BTreeSet<String> {
         let excluded = reports.iter().flat_map(|report| &report.exclusions);
         let excluded = excluded.filter(|(_, exclusion)| *exclusion == reason);
         excluded.map(|(object, _)| object.clone()).collect()
     };
-    assert_eq!(left_out(ClaimExclusion::OnePrincipal), live(&["p1", "p2"]));
+    assert_eq!(
+        left_out(ClaimExclusion::OnePrincipal),
+        live(&["p1", "p2", "p3"])
+    );
     assert_eq!(left_out(ClaimExclusion::Unscoped), live(&["d1"]));
+    let refused = ClaimExclusion::PublicationRefused(Representation::DecisionSummary);
+    assert_eq!(left_out(refused), live(&["long"]));
 }
 
 #[test]
