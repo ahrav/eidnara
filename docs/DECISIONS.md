@@ -1911,16 +1911,20 @@ repository, on the evaluation host.
 - Where the address comes from: in OpenCode from `config.providers()` for the instance's directory, which has what
   every configuration of the user, a project or a plugin set. OpenCode 1.19.6 goes by the first that is named:
   `baseURL`, for Bedrock `endpoint`, the address of the model in its list, and `ANTHROPIC_BASE_URL` or
-  `OPENAI_BASE_URL`, which its client asks and that answer does not show. In Pi from the `baseUrl` of the models in its
-  registry, which has what `models.json` and the extensions set. One model with another address moves its provider. A
-  `region` for Bedrock in OpenCode's configuration other than that of the environment is another address too, since the
-  daemon calls the latter. Pi's list names one region for Bedrock and its client passes over it, so no region is
-  compared there. A variable that names Bedrock's address where Pi started counts where the daemon does not call that
-  host, which the plugin asks the daemon itself once (D67). A daemon that has not told it yet counts as one that does
-  not. The public address of the session's own region, written out in that variable, is the public one; the FIPS host or
-  another region's is another address. A `baseUrl` in `models.json` that is the same as the variable's goes by that
-  answer. A model of Pi's under `google-antigravity` counts for Google, whom the daemon calls for it, and each host of
-  `googleapis.com` is its own.
+  `OPENAI_BASE_URL`, which its client asks and that answer does not show. The variables are read at each call, since a
+  plugin can set one behind the answer. A provider that a variable moved once stays moved, as OpenCode keeps the client
+  that it has made. In Pi from the `baseUrl` of the models in its registry, its classifiers among them, which has what
+  `models.json` and the extensions set, and from the model that the session holds, which keeps its address when the
+  registry is read anew. One model with another address moves its provider. A `region` for Bedrock in OpenCode's
+  configuration other than that of the environment is another address too, since the daemon calls the latter. Pi's list
+  names one region for Bedrock and its client passes over it, so no region is compared there. A variable that names
+  Bedrock's address where Pi started counts where the daemon does not call that host, which the plugin asks the daemon
+  itself once (D67). A daemon that has not told it yet counts as one that does not, and so does one whose address cannot
+  be shown, with an `@` behind the host: a session at the same gateway goes without the daemon's Bedrock calls then too.
+  `AWS_USE_FIPS_ENDPOINT` at `true` counts as the FIPS host. The public address of the session's own region, written out
+  in that variable, is the public one; the FIPS host or another region's is another address. A `baseUrl` in
+  `models.json` that is the same as the variable's goes by that answer. A model of Pi's under `google-antigravity`
+  counts for Google, whom the daemon calls for it, and each host of `googleapis.com` is its own.
 - The provider's own address, written out, is no other one: https, one of its hosts, no port and no login. OpenCode's
   list has Bedrock addresses with `${AWS_REGION}` in them, which are the provider's as well. Bedrock's FIPS hosts are
   others: the daemon does not call them.
@@ -1930,7 +1934,8 @@ repository, on the evaluation host.
   first use. Meanwhile the status says what the session goes without, and there is no notice. A process that names no
   harness counts as one that has not answered, so an entry that forgets it does not send text past a gateway.
 - A plugin instance asks for its own transport, whatever directory a session has, since its harness makes the calls.
-  The transports of the memory tools serve every instance of a process and look for the one of the session's directory.
+  The transports of the memory tools serve every instance of a process and name the root of the repository. They go by
+  every instance that works there or in a directory below it, so a provider that one of them moved is moved in all.
 - Reason: who has a gateway has it so that no text goes past it. The daemon's children read neither harness's
   configuration, so summaries and the sorting of statements went to the provider's public address, with the user's own
   key.
@@ -1949,12 +1954,12 @@ repository, on the evaluation host.
   that stood, and goes on; the next is asked for anew. While no summarizer model is named, nobody knows which provider
   will read what waits (D51). So any provider that is called elsewhere keeps the session's messages out of the queue,
   also one that nobody uses. No notice says so: the status says that nothing is learned until a model is named. Once one
-  of another provider is named, a session that goes on has its last 48 hours read. A daemon of an earlier release that
-  runs on without a key beside this plugin can take the zeros for a first claim, until it is started anew. Where
-  `models.json` cannot be read, Pi itself calls the providers' own addresses and says so, and Eidnara goes by that. Of
-  Bedrock's address by a variable the host alone is compared, since the daemon tells no more of its own. Not seen are a
-  plugin of OpenCode's that puts its own `fetch` in the place of the provider's, `endpoint_url` in the AWS config file,
-  an address that Pi gets with a sign-in, and a gateway that only the name server or the network knows.
+  of another provider is named, a session that goes on has its last 48 hours read. Where `models.json` cannot be read,
+  Pi itself calls the providers' own addresses and says so, and Eidnara goes by that. Of Bedrock's address by a variable
+  the host alone is compared, since the daemon tells no more of its own. Not seen are a plugin of OpenCode's that puts
+  its own `fetch` in the place of the provider's, `endpoint_url` and `use_fips_endpoint` in the AWS config file, a
+  variable for Bedrock that changes while Pi runs, an address that Pi gets with a sign-in, and a gateway that only the
+  name server or the network knows.
 - Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
   credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
 - Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what
