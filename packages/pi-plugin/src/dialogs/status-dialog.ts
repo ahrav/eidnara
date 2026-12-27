@@ -90,6 +90,7 @@ export interface StatusDialogDeps {
     offersCapture?: boolean;
     /** See `DaemonSessionDeps`. */
     unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
+    isNamedDaemon?: boolean | undefined;
 }
 
 interface StatusDialogDetail {
@@ -498,6 +499,7 @@ export function buildPiStatusDetail(
         "Pi",
         refusedModels,
         deps.unservedAddresses?.(),
+        deps.isNamedDaemon,
     );
     const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
 

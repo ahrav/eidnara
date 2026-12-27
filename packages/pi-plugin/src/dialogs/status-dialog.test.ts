@@ -233,6 +233,24 @@ describe("Pi status dialog", () => {
         expect(shown).not.toContain("verified copy");
     });
 
+    it("names the daemon's own start for a gateway of Bedrock's where the user has named the daemon", async () => {
+        const model_failures = [{ model: "amazon-bedrock/m", cause: "harness_unavailable" }];
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { model_failures },
+        };
+        const unservedAddresses = () => ({ "amazon-bedrock": "https://gateway.example" });
+        for (const isNamedDaemon of [false, true]) {
+            const { ctx, text } = renderingContext(`ses-status-named-${isNamedDaemon}`, 78);
+            const moved = { ...deps(), unservedAddresses, isNamedDaemon };
+            await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
+            const shown = text().replace(/[\s│]+/g, " ");
+            expect(shown.includes("eidnara daemon stop")).toBe(!isNamedDaemon);
+            expect(shown.includes("where it was started")).toBe(isNamedDaemon);
+        }
+    });
+
     it("says running for a summary that the daemon makes behind a turn", async () => {
         const { ctx, text } = renderingContext("ses-status-behind", 90);
         const status = {

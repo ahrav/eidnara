@@ -145,6 +145,17 @@ describe("credential notices", () => {
             "Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
                 "in place of AWS_USE_FIPS_ENDPOINT, close every harness, run `eidnara daemon stop`, and start again.",
         );
+        // `eidnara daemon stop` does not end a daemon that the user has named.
+        const atNamed = routeNotices().answered(
+            { ...chain("amazon-bedrock/m"), host: { connection_file: "/run/eidnara.json" } },
+            { credentialDifferences: { "amazon-bedrock": "differs" } },
+            DAEMON,
+            { "amazon-bedrock": gateway },
+        );
+        expect(atNamed).toEndWith(
+            "and start the daemon that your host.connection_file names again where it was started, with the same variable.",
+        );
+        expect(atNamed).not.toContain("daemon stop");
         _resetHarnessForTesting();
 
         // No model is named, or the provider is none of the chain.

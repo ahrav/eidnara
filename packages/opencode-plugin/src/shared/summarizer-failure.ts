@@ -257,13 +257,13 @@ const shownName = (model: string) => model.replace(/[\p{Cc}\p{Cf}`]/gu, " ").tri
  * The words for a model whose provider the harness calls at `address`. The daemon does not call it for the session, so
  * neither a copy of the harness nor another start helps, whatever cause the last try had.
  */
-function movedWords(provider: string, address: string): Words {
+function movedWords(provider: string, address: string, isNamedDaemon: boolean): Words {
     const why = movedCause(provider, address);
     return {
         short: (model) => `the daemon does not call ${model} at your address`,
         fact: (model) => `${why}, so it does not call ${model}.`,
         step: (host) =>
-            movedRemedy(provider, host === "Pi") +
+            movedRemedy(provider, host === "Pi", isNamedDaemon) +
             (host === "Pi" ? "" : `. ${TYPE_COMPACT.slice(0, -1)}`),
         otherModel: false,
     };
@@ -273,6 +273,7 @@ function byName(
     { model, cause }: Failure,
     moved: MovedAddresses,
     host: SummarizerHost,
+    isNamedDaemon = false,
 ): NamedFailure {
     const name = shownName(model);
     const called = (host === "Pi" ? piModelRefToCanonical(name) : name).split("/", 1)[0] ?? "";
@@ -282,7 +283,7 @@ function byName(
             name,
             quoted: `\`${name}\``,
             variable: "the key",
-            words: movedWords(called, address),
+            words: movedWords(called, address, isNamedDaemon),
         };
     }
     const provider = name.split("/", 1)[0] ?? "";
@@ -304,13 +305,14 @@ function byPlace(position: number, cause: string): NamedFailure {
  * `refused`, of which {@link refusedModelNotices} says more. A `gave_way` of `true` says that the last try asked no
  * model, so a failure beside it is of one before it. `moved` has the addresses that the harness calls providers at
  * and that the daemon has answered it does not call. While these are not known the daemon asks no model for the
- * session, whatever the last try gave.
+ * session, whatever the last try gave. `isNamedDaemon` says that `host.connection_file` names the daemon.
  */
 export function summarizerNotice(
     status: unknown,
     host: SummarizerHost,
     refused?: RefusedModels,
     moved: UnservedAddresses = {},
+    isNamedDaemon = false,
 ): SummarizerNotice | undefined {
     if (moved === UNKNOWN_ADDRESS) {
         const text =
@@ -331,7 +333,7 @@ export function summarizerNotice(
     const failed = notice(
         parseFailures(model_failures)
             .filter(({ model }) => !refused?.models.some(({ named }) => named === model))
-            .map((failure) => byName(failure, moved, host)),
+            .map((failure) => byName(failure, moved, host, isNamedDaemon)),
         host,
         `The last try to summarize this session${asked} failed.`,
     );

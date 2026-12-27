@@ -57,6 +57,7 @@ function movedNotice(
     address: string,
     lost: string,
     folds: boolean,
+    origin: ConnectionOrigin,
 ): Notice {
     const isPi = getHarness() === "pi";
     const why = movedCause(provider, address);
@@ -65,7 +66,7 @@ function movedNotice(
             folds && !isPi
                 ? `This session is not compacted where \`eidnara setup\` turned OpenCode's own compaction off: ${why}, so ${lost}.`
                 : `${why.replace(/^y/, "Y")}, so ${lost}.`,
-        remedy: `${movedRemedy(provider, isPi)}.`,
+        remedy: `${movedRemedy(provider, isPi, origin !== "managed-default")}.`,
         folds,
         isOfInstance: true,
     };
@@ -217,7 +218,7 @@ export function createRouteNotices(
                 if (address !== undefined) {
                     // Without a summarizer model nothing is summarized or learned from anyhow.
                     if (chain.length === 0) waiting.delete(provider);
-                    else wait(provider, movedNotice(provider, address, lost, folds));
+                    else wait(provider, movedNotice(provider, address, lost, folds, origin));
                     continue;
                 }
                 wait(provider, {

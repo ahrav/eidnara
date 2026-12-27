@@ -21,6 +21,8 @@ export interface DaemonSessionDeps {
     compactionOff?: boolean;
     /** What the daemon does not call for this process's sessions, by its answer to their latest route. */
     unservedAddresses?: () => UnservedAddresses | undefined;
+    /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
+    isNamedDaemon?: boolean;
 }
 
 export type DaemonSessionMethod = Parameters<RustModeModuleClient["call"]>[0]["method"];
@@ -107,6 +109,7 @@ export function statusContextLimitTokens(value: Record<string, unknown>): number
 export function formatRustStatusText(
     value: Record<string, unknown>,
     unserved?: UnservedAddresses,
+    isNamedDaemon?: boolean,
 ): string {
     const tokens = statusInputTokens(value);
     const limit = statusContextLimitTokens(value);
@@ -115,7 +118,13 @@ export function formatRustStatusText(
     const history_segments =
         typeof value.history_segment_count === "number" ? value.history_segment_count : 0;
     const refused = parseRefusedModels(value.refused_models);
-    const notice = summarizerNotice(value.history_summarizer, "Pi", refused, unserved);
+    const notice = summarizerNotice(
+        value.history_summarizer,
+        "Pi",
+        refused,
+        unserved,
+        isNamedDaemon,
+    );
     return [
         "### Module Cache",
         `- Usage: ${tokens.toLocaleString()}${limit === undefined ? " tokens" : ` / ${limit.toLocaleString()} tokens`}`,

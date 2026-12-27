@@ -655,6 +655,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         moduleClient,
         compactionOff,
         unservedAddresses: () => unserved,
+        isNamedDaemon: config.host?.connection_file !== undefined,
     };
 
     type ResolvedPiProjectDeps = {

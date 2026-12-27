@@ -1,5 +1,3 @@
-// The terminal UI loads this module from the installed package, so it imports nothing.
-
 /**
  * Where the user's harness sends the calls of a provider, for those that it does not send to the provider itself. A
  * person with a gateway has it so that no text goes past it. The daemon calls the provider itself, so a session claims
@@ -66,14 +64,20 @@ export function movedCause(provider: string, address: string): string {
     );
 }
 
-/** What helps there, without a period at its end. */
-export function movedRemedy(provider: string, isPi: boolean): string {
+/**
+ * What helps there, without a period at its end. `eidnara daemon stop` ends the managed daemon and not one that
+ * `host.connection_file` names.
+ */
+export function movedRemedy(provider: string, isPi: boolean, isNamedDaemon: boolean): string {
     const name = "Name a summarizer model of a provider that you call at its own address, or none";
     if (!isPi) return `${name} and run \`eidnara setup\` again`;
+    const restart = isNamedDaemon
+        ? "and start the daemon that your host.connection_file names again where it was started, with the same variable"
+        : "close every harness, run `eidnara daemon stop`, and start again";
     const variable =
         provider === "amazon-bedrock"
             ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
-              "in place of AWS_USE_FIPS_ENDPOINT, close every harness, run `eidnara daemon stop`, and start again"
+              `in place of AWS_USE_FIPS_ENDPOINT, ${restart}`
             : "";
     return `${name}, and Pi compacts by itself unless you turned that off in its own settings${variable}`;
 }
