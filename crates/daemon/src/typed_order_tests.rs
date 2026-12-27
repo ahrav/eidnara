@@ -760,3 +760,61 @@ async fn typed_order_table() {
     }
     println!("H165|end");
 }
+
+const PI_THREE: (u16, &str) = (67, "three");
+const TWO_SPACES: &str = "Indent the zorblax module with two spaces.";
+
+/// Three statements on the rule from three sessions of one harness, typed half a minute apart in the order tabs,
+/// spaces, two spaces, an hour before the queue gets them. They reach the queue in each of the six orders, and
+/// each is extracted as it arrives. A build serves the last typed rule where a line says `served=two spaces`.
+#[tokio::test]
+async fn three_statements_table() {
+    let typed = [
+        ("tabs", "typed-tabs", ONE, TABS),
+        ("spaces", "typed-spaces", TWO, SPACES),
+        ("two spaces", "typed-two-spaces", PI_THREE, TWO_SPACES),
+    ];
+    for arrival in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let mut order = rig().await;
+        bind_as(&order.handler, PI_THREE.0, &order.project, "pi", PI_THREE.1);
+        let at = crate::now_ms() - HOUR;
+        for index in arrival {
+            let (_, id, (channel, session), text) = typed[index];
+            let said = Said {
+                channel,
+                session,
+                id,
+                text,
+                at_ms: Some(at + index as i64 * HALF_MINUTE),
+            };
+            order.say(said).await;
+            order.extract((channel, session)).await;
+        }
+        bind_as(&order.handler, READER, &order.project, "pi", "reader");
+        let response = serve(&order.handler, READER, "reader").await;
+        let block = project_memory_block(&response).unwrap_or_default();
+        let served: Vec<&str> = typed
+            .iter()
+            .filter(|(_, _, _, text)| block.contains(text))
+            .map(|(name, ..)| *name)
+            .collect();
+        let rows = listed_rows(&order.handler, (READER, "reader"), &order.project).await;
+        let listed: Vec<String> = rows.iter().map(listed_line).collect();
+        let queued: Vec<&str> = arrival.iter().map(|&index| typed[index].0).collect();
+        println!(
+            "H165-3|queued: {}|served={}|requests={}|list={}",
+            queued.join(", "),
+            served.join("+"),
+            order.cost.requests,
+            json!(listed),
+        );
+    }
+    println!("H165-3|end");
+}
