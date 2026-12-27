@@ -107,6 +107,7 @@ import {
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
+import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { calledModels } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
@@ -742,6 +743,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
+        memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
     });
     info(
         compactionOff

@@ -1,5 +1,6 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
+import { resolveEidnaraUserConfigPath } from "../../config/config-paths";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient, TokenCache } from "../../shared/kernel-client";
@@ -9,6 +10,7 @@ import {
     EIDNARA_MEMORY_ACTIONS,
     EIDNARA_MEMORY_DEFAULT_ACTIONS,
     type EidnaraMemoryAction,
+    eidnaraMemoryActions,
 } from "./types";
 
 const PROJECT = "git:kernel-opencode";
@@ -606,6 +608,64 @@ describe("eidnara_memory lifecycle and merge", () => {
         const bare = tool.transport.calls.filter((call) => call.method === "kernel.commit")[1]
             ?.body as { intent: { cause: string } };
         expect(bare.intent.cause).toBe("call-archive-bare");
+    });
+
+    test("an archive refused for the user's own statement names the user's command", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_a",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: A.",
+        });
+        const tool = harness(kernel);
+        // The daemon answers this state to an agent's archive of a memory that rests on the user's statement.
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        const text = await tool.execute(
+            { action: "archive", objectId: "mem_a", reason: "the user asked to forget it" },
+            "call-archive-refused",
+        );
+        expect(text).toStartWith("Error:");
+        // The description promises that an error names what to do next, and only the user's command lowers such a memory.
+        expect(text).toContain("/eidnara-memory-mark");
+    });
+
+    test("a write that the admission policy refuses names a likely cause and the user's ways for a named memory alone", async () => {
+        const kernel = new FakeKernel();
+        for (const object_id of ["mem_a", "mem_b"])
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+        const tool = harness(kernel);
+        const refused = (args: Record<string, unknown>) => {
+            kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            return tool.execute(args, `call-${args.action}`);
+        };
+        const written = { category: "NAMING", content: "C." };
+        // A create names no memory, so its text is the state's alone, which is what the others begin with.
+        const state = await refused({ action: "create", ...written });
+        expect(state).toStartWith("Error: Admission policy rejected the request");
+        expect(state).not.toContain("user's own statement");
+        expect(state).not.toContain("/eidnara-memory-mark");
+        for (const [args, rests, id] of [
+            [{ action: "archive", objectId: "mem_a" }, "mem_a rests", "mem_a"],
+            [{ action: "revise", objectId: "mem_a", ...written }, "mem_a rests", "mem_a"],
+            [
+                { action: "merge", objectIds: ["mem_a", "mem_b"], ...written },
+                "one of mem_a, mem_b rests",
+                "<object_id>",
+            ],
+        ] as const) {
+            const text = await refused(args);
+            expect(text).toStartWith(state);
+            const added = text.slice(state.length);
+            // The daemon's answer has no cause, so the text says which condition it takes and that the cause is likely.
+            expect(added).toStartWith(" If memory is on for this session, the likely cause is ");
+            expect(added).toContain(`${rests} on the user's own statement or approval`);
+            for (const mark of ["mark_stale", "explicit_reject"])
+                expect(added).toContain(`/eidnara-memory-mark ${mark} ${id} `);
+            expect(added).toEndWith("stays in the store either way.");
+            // The state's sentence has said it.
+            expect(added).not.toMatch(/wrote nothing|nothing was written/i);
+        }
+        expect(kernel.receipts.size).toBe(0);
     });
 
     test("an archive redelivered with another target keeps its key regardless of the reason text", async () => {
@@ -1589,6 +1649,8 @@ describe("eidnara_memory candidates", () => {
         created_at_ms: 1_700_000_000_000,
     };
 
+    const WITH_CANDIDATES = eidnaraMemoryActions({ contradiction_candidates: { enabled: true } });
+
     function candidatesHarness(
         replies: unknown[] | ((body: Record<string, unknown>) => unknown),
         allowedActions?: readonly EidnaraMemoryAction[],
@@ -1607,7 +1669,7 @@ describe("eidnara_memory candidates", () => {
             kernelClient: ({ sessionId, projectRoot }) =>
                 new KernelClient({ transport, enabled: true, sessionId, projectRoot }),
             resolveProjectPath: () => PROJECT,
-            ...(allowedActions === undefined ? {} : { allowedActions: [...allowedActions] }),
+            allowedActions: [...(allowedActions ?? WITH_CANDIDATES)],
         }).eidnara_memory;
         const execute = (args: Record<string, unknown>) =>
             definition.execute(
@@ -1622,7 +1684,7 @@ describe("eidnara_memory candidates", () => {
         return { definition, execute, calls };
     }
 
-    test("is a default read: admitted without a tool-call identity and present in the schema", async () => {
+    test("is a read with its switch on: admitted without a tool-call identity and present in the schema", async () => {
         const h = candidatesHarness([{ kind: "page", as_of: 41, items: [ITEM], next: null }]);
         const action = (h.definition.args as Record<string, any>).action;
         expect(action.safeParse("candidates").success).toBe(true);
@@ -1676,9 +1738,12 @@ describe("eidnara_memory candidates", () => {
         expect(first).toEqual(
             expect.objectContaining({ candidates: [], next: "7500.1.61", asOf: 9 }),
         );
-        expect(await h.execute({ action: "candidates", objectId: "m" })).toBe(
-            "Contradiction candidates are off in the daemon for this project.",
-        );
+        // The key and the user's own file, and that memory has to be on: the daemon says only that they are off.
+        const off = await h.execute({ action: "candidates", objectId: "m" });
+        expect(off).toStartWith("Contradiction candidates are off in the daemon for this project.");
+        expect(off).toContain("only while memory is on");
+        expect(off).toContain("contradiction_candidates.enabled is true");
+        expect(off).toContain(resolveEidnaraUserConfigPath() ?? "no user file");
         const refused = await h.execute({ action: "candidates", objectId: "m" });
         expect(refused).toContain("not_live");
         // The terminal does not say why: the text names every cause, a live pasted block among them, and does not call the memory retired.

@@ -157,6 +157,53 @@ describe("Pi fork token caches across session lifecycle events", () => {
     });
 });
 
+describe("what the loaded configuration says to the memory list and to eidnara_memory", () => {
+    it.each([
+        [{}, true, false],
+        [{ memory: { auto_inject: { enabled: false } } }, false, false],
+        [{ contradiction_candidates: { enabled: true } }, true, true],
+    ])("under %j", async (config, given, candidates) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-config-"));
+        tempRoots.push(root);
+        const connectionFile = join(root, "host.json");
+        writeFileSync(connectionFile, "{}");
+        const { registrations } = await registeredHandlers({
+            host: { connection_file: connectionFile },
+            ...config,
+        });
+        const tool = registrations.toolDefinitions.get("eidnara_memory");
+        expect(JSON.stringify([tool?.description, tool?.parameters]).includes("candidates")).toBe(
+            candidates,
+        );
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+        });
+        const answered = spyOn(registrations.pi, "appendEntry");
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) =>
+                request.method === "kernel.read" ? kernel.reply(request) : { state: "ready" },
+        );
+        try {
+            await registrations.commandHandlers.get("eidnara-memory-mark")?.("list", {
+                ...contextFor("ses-config"),
+                cwd: root,
+                hasUI: false,
+                mode: "json",
+            });
+            const { text } = answered.mock.calls[0]?.[1] as { text: string };
+            expect(text).toContain("block: User stated: Always run clippy.");
+            expect(text.includes("while memory.auto_inject.enabled is on.")).toBe(given);
+            expect(text.includes("no session is given it now")).toBe(!given);
+        } finally {
+            call.mockRestore();
+        }
+    });
+});
+
 describe("a memory list under way when Pi leaves its session", () => {
     it("reads nothing more once the switch released the routes, and answers a session that stays", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-release-"));

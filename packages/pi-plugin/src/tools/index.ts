@@ -12,6 +12,7 @@ import type { KernelClientResolver } from "@eidnara/opencode/shared/kernel-clien
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import type { EidnaraMemoryAction } from "@eidnara/opencode/tools/eidnara-memory/types";
 import type { SummarySearch } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import type { PiRustToolBackends } from "../rust-tool-backends";
 import { createEidnaraMemoryTool } from "./eidnara-memory";
@@ -47,6 +48,8 @@ export interface RegisterToolsOptions {
      */
     foldsIn?: (projectRoot: string) => boolean;
     promptSurface?: PromptSurfaceConfig;
+    /** The actions of eidnara_memory; the default ones where it is left out. */
+    memoryActions?: readonly EidnaraMemoryAction[];
     promptSurfaceRuntime?: PromptSurfaceRuntime;
 }
 
@@ -91,7 +94,11 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
     if (opts.memoryToolEnabled !== false) {
         pi.registerTool(
             surfaceTool(
-                createEidnaraMemoryTool({ kernelClient: opts.kernelClient, resolveProjectPath }),
+                createEidnaraMemoryTool({
+                    kernelClient: opts.kernelClient,
+                    resolveProjectPath,
+                    allowedActions: opts.memoryActions,
+                }),
             ),
         );
     }

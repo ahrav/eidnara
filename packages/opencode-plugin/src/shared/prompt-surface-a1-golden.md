@@ -267,7 +267,7 @@ Example: eidnara_note(action="write", content="Revisit the retry logic after the
 }
 ```
 
-### eidnara_memory — description ~271 tokens, params ~417 tokens (total ~688)
+### eidnara_memory — description ~243 tokens, params ~398 tokens (total ~641)
 
 **Description:**
 
@@ -287,8 +287,6 @@ Positive categories (exact names): PROJECT_RULES (project conventions), ARCHITEC
 REJECTED_APPROACH requires antiMemory, not content. Do not invent category names.
 
 Memories created here are available through explicit search as labeled model inference. Automatic context injection follows the kernel's admission policy. Agent calls to approve/enforce are rejected.
-
-candidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.
 ```
 
 **Parameters (JSON Schema per parameter, as serialized to the provider):**
@@ -414,7 +412,7 @@ candidates: objectId, with optional after (a prior page's next) and limit (1 to 
     "additionalProperties": false
   },
   "objectId": {
-    "description": "Object id for revise/archive/candidates",
+    "description": "Object id for revise/archive",
     "type": "string"
   },
   "objectIds": {
@@ -429,33 +427,15 @@ candidates: objectId, with optional after (a prior page's next) and limit (1 to 
     "description": "Lifecycle-change reason",
     "type": "string"
   },
-  "after": {
-    "description": "The next cursor of a prior candidates page",
-    "anyOf": [
-      {
-        "type": "string"
-      },
-      {
-        "type": "null"
-      }
-    ]
-  },
-  "limit": {
-    "description": "candidates page size, 1 to 64",
-    "type": "integer",
-    "minimum": 1,
-    "maximum": 64
-  },
   "action": {
-    "description": "create, get, revise, archive, merge, or candidates",
+    "description": "create, get, revise, archive, or merge",
     "type": "string",
     "enum": [
       "create",
       "get",
       "revise",
       "archive",
-      "merge",
-      "candidates"
+      "merge"
     ]
   }
 }

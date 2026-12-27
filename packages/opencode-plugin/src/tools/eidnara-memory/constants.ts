@@ -68,6 +68,12 @@ export function actionList(actions: readonly EidnaraMemoryAction[]): string {
     return `${actions.slice(0, -1).join(", ")}, or ${actions[actions.length - 1]}`;
 }
 
+/** The schema's `objectId` description, for the actions a caller exposes. */
+export function objectIdDescription(actions: readonly EidnaraMemoryAction[]): string {
+    const more = (["dispute", "candidates"] as const).filter((action) => actions.includes(action));
+    return ["Object id for revise/archive", ...more].join("/");
+}
+
 /** The tool description for the actions a caller exposes. */
 export function eidnaraMemoryDescription(actions: readonly EidnaraMemoryAction[]): string {
     let description = EIDNARA_MEMORY_DESCRIPTION;

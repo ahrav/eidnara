@@ -96,8 +96,6 @@ describe("createToolRegistry — registered tool set", () => {
                 "objectId",
                 "objectIds",
                 "reason",
-                "after",
-                "limit",
             ],
         };
 
@@ -111,6 +109,32 @@ describe("createToolRegistry — registered tool set", () => {
             expect(jsonSchema.properties).not.toHaveProperty("reduced");
             expect(jsonSchema.properties).not.toHaveProperty("summary");
         }
+    });
+});
+
+describe("createToolRegistry — eidnara_memory's candidates", () => {
+    /** What a provider gets of the tool: its description, and each parameter by its name. */
+    const surface = (config: Partial<EidnaraPluginConfig>) => {
+        const { description, args } = buildRegistry(config).eidnara_memory ?? {};
+        const { properties } = tool.schema.toJSONSchema(tool.schema.object(args ?? {}));
+        return { text: JSON.stringify([description, properties]), names: Object.keys(properties) };
+    };
+
+    it("stand in the description and the schema where the loaded key is true, and nowhere else", () => {
+        for (const config of [{}, { contradiction_candidates: { enabled: false } }]) {
+            const { text, names } = surface(config);
+            expect(text).not.toContain("candidates");
+            expect(names).not.toContain("after");
+            expect(names).not.toContain("limit");
+        }
+        const on = surface({ contradiction_candidates: { enabled: true } });
+        expect(on.names).toEqual(expect.arrayContaining(["after", "limit"]));
+        for (const named of [
+            "candidates: objectId, with optional after",
+            "Object id for revise/archive/candidates",
+            "create, get, revise, archive, merge, or candidates",
+        ])
+            expect(on.text).toContain(named);
     });
 });
 
