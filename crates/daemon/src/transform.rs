@@ -29342,6 +29342,79 @@ pub(crate) mod tests {
         });
     }
 
+    /// A release ahead of the refusal of such drops could freeze the drop of a user's text, and it stands until a fold.
+    /// The turn stays where it is, with a placeholder for the text, so that no two messages of the assistant meet. The
+    /// picture beside the text and the signed thinking of the latest answer stay as they were.
+    #[test]
+    fn a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text() {
+        let answer = |mid: &str, ordinal: u64| {
+            let mut message = assistant_form(mid, ordinal, &["an answer"]);
+            message.ck.content_mut().insert(
+                0,
+                WireBlock::bare(wire::BlockKind::Reasoning {
+                    text: format!("thinking of {mid}"),
+                    signature: Some(format!("sig-{mid}")),
+                }),
+            );
+            message
+        };
+        let picture = WireBlock::bare(wire::BlockKind::Media(wire::MediaBlock {
+            kind: wire::MediaKind::Image,
+            media_type: "image/png".to_string(),
+            filename: None,
+            source: json!({"type": "data_base64", "data": "iVBORw0KGgo="}),
+        }));
+        let mut pasted = item("pasted", 4, "Here is a log of the failing session.");
+        pasted.ck.content_mut().push(picture.clone());
+        let messages = vec![
+            item("covered", 1, "covered"),
+            item("asked", 2, "how does the drop work?"),
+            answer("a1", 3),
+            pasted,
+            answer("a2", 5),
+            item("last", 6, "go on"),
+        ];
+        for provider in [None, Some("anthropic")] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            s.replace_history_segments("old-drop", &[comp(1, 1, 1, "covered", "SUMMARY")])
+                .unwrap();
+            let mut request = active_cc_req("old-drop", "cfg0", messages.clone());
+            request.provider_id = provider.map(str::to_string);
+            run(&s, &request, &spine());
+            let before = run(&s, &request, &spine());
+            let drops = with_reductions(vec![reduce("pasted#0", "drop", "[dropped]")]);
+            let dropped = run(&s, &request, &drops);
+            assert!(frozen_red_targets(&s.load("old-drop").unwrap().core).contains("pasted#0"));
+            request.render_config = "cfg1".to_string();
+            let anew = run(&s, &request, &spine());
+            assert_eq!(anew.action, "HARD", "{provider:?}");
+
+            let live = |served: &TransformResponse| -> Vec<Value> {
+                let messages = served.messages().iter();
+                messages
+                    .filter(|message| !message.meta.synthetic)
+                    .map(|message| serde_json::to_value(message).unwrap())
+                    .collect()
+            };
+            let latest_answer = live(&before)[3].clone();
+            for served in [&dropped, &anew] {
+                let text = tail_bytes(served, "pasted");
+                assert!(text.starts_with("[dropped"), "{provider:?}: {text}");
+                let messages = live(served);
+                let roles: Vec<_> = messages.iter().map(|message| &message["role"]).collect();
+                assert_eq!(
+                    roles,
+                    ["user", "assistant", "user", "assistant", "user"],
+                    "{provider:?}"
+                );
+                let beside = &messages[2]["content"][1];
+                assert_eq!(*beside, json!(picture), "{provider:?}");
+                assert_eq!(messages[3], latest_answer, "{provider:?}");
+            }
+        }
+    }
+
     #[test]
     fn channel1_hygiene_ratio_nudge_replays_and_suppresses_refire() {
         run_active_surface_test(|| {

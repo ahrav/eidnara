@@ -513,7 +513,8 @@ repository.
   reminders' count of tokens still to reduce includes tagged text of the user and of the assistant, so a large paste can
   bring a reminder of room that cannot be won.
 - Evidence: the tests `an_agent_drop_of_user_text_is_refused_and_leaves_the_queue`,
-  `absent_target_pending_row_survives_subset_pass` and
+  `absent_target_pending_row_survives_subset_pass`,
+  `a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text` and
   `a_held_remainder_rides_a_fresh_drop_of_assistant_text_and_no_refused_one` in `crates/daemon/src/transform.rs`, and
   `late_drops_of_user_text_do_not_put_a_fold_off` in `crates/daemon/src/lib.rs`.
 
