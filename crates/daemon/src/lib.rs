@@ -87,6 +87,7 @@ pub mod metered_decode;
 mod named_files;
 pub mod packing;
 mod parallel_map;
+mod plain_address;
 pub mod process_memory;
 pub(crate) mod project_docs;
 pub(crate) mod prompt_surface;
@@ -6058,7 +6059,7 @@ impl HandlerCore {
                     drop(guard);
                     return Some("recovering");
                 };
-                // `usize::MAX` builds the full frozen ordinal range before `presented_input` truncates it to `token_budget` and withdraws the aliases the cut removes.
+                // `usize::MAX` builds the full frozen ordinal range before `presented_chunk` truncates it to `token_budget` and withdraws the aliases the cut removes.
                 let mut chunk = history_summarizer_chunk::build_history_summarizer_chunk(
                     parsed.messages.as_slice(),
                     &live,
@@ -6082,7 +6083,12 @@ impl HandlerCore {
                             &config.model_chain,
                         )
                     });
-                let _ = history_summarizer_chunk::presented_input(&mut chunk, token_budget);
+                let _ = history_summarizer_chunk::presented_chunk(
+                    parsed.messages.as_slice(),
+                    &live,
+                    &mut chunk,
+                    token_budget,
+                );
                 let chunk_transcript = history_summarizer_chunk::stored_chunk_transcript(
                     parsed.messages.as_slice(),
                     &live,
@@ -21547,13 +21553,13 @@ mod tests {
                 let (expected_text, expected_end) = match budget {
                     1 => ("[1-2] U: «s1»α🙂e\u{301} 中文".to_string(), 2),
                     128 => (
-                        "[1-2] U: «s1»α🙂e\u{301} 中文\n[3-4] A: «s2»TC: bash / «s3»TC: bash; completed; bytes=16; output=\"tool output 🙂\""
+                        "[1-2] U: «s1»α🙂e\u{301} 中文\n[3-4] A: «s2»TC: bash / «s3»TC: bash(printf output); completed; bytes=16; output=\"tool output 🙂\""
                             .to_string(),
                         4,
                     ),
                     _ => (
                         format!(
-                            "[1-2] U: «s1»α🙂e\u{301} 中文\n[3-4] A: «s2»TC: bash / «s3»TC: bash; completed; bytes=16; output=\"tool output 🙂\"\n[5] U: «s4»{}\n[8] A: «s5»kept reply",
+                            "[1-2] U: «s1»α🙂e\u{301} 中文\n[3-4] A: «s2»TC: bash / «s3»TC: bash(printf output); completed; bytes=16; output=\"tool output 🙂\"\n[5] U: «s4»{}\n[8] A: «s5»kept reply",
                             "word ".repeat(2_000).trim_end(),
                         ),
                         8,
@@ -21585,8 +21591,8 @@ mod tests {
                 assert_eq!(firing.prompt.as_bytes(), expected_prompt.as_bytes());
                 let expected_digest = match budget {
                     1 => "cc8e4171645e669d0e79005cfff6da6e5dfbdf9bf3a45673d0e91200d3759e2a",
-                    128 => "c8840b8897a7539e77f599d5a643e909e72c23d078b866654409fa67a425dd9e",
-                    _ => "798b8bf14d5f583d1646a8b2c182ca6f697be6c6ee75ba67f452676ff0a7c722",
+                    128 => "238856ecd31138bf66a94bd240b36555693fc00d29dcf7b6f1738d0f9e99e7ba",
+                    _ => "82c1dd0809af5870c0a4c432e8dd0f92b3005411f377efe736924c1b93d375b9",
                 };
                 assert_eq!(
                     format!("{:x}", Sha256::digest(firing.prompt.as_bytes())),
@@ -51743,6 +51749,164 @@ mod tests {
         );
     }
 
+    /// The idle state behind a run over message 1 of `messages` that is taken up again, and the claims of the summary that it published. The answer has a fact that cites the first bytes of that message, and `claims`. The prompt of the run had `presented` tokens at the most.
+    async fn settled_reattach_of_a_citing_answer(
+        config: DaemonConfig,
+        messages: Vec<IngressMessage>,
+        presented: usize,
+        chunk_retry: Option<memory_store::HistorySummarizerChunkRetry>,
+        claims: &str,
+    ) -> (HistorySummarizerDurableState, Vec<memory_store::Claim>) {
+        let canonical_messages = transform_request(messages.clone(), 1, 200_000).messages;
+        let projection = crate::wire::project_messages(&canonical_messages).unwrap();
+        let frozen = history_summarizer_chunk::build_history_summarizer_chunk(
+            &canonical_messages,
+            &projection.blocks,
+            1,
+            usize::MAX,
+            2,
+        );
+        let fact = "[s1:0-4] cites the first bytes of the message";
+        let answer = history_summarizer_output_with_fact(1, 1, fact)
+            .replace("<meta>", &format!("{claims}<meta>"));
+        let producer = Arc::new(ProducerState::default());
+        producer.outputs.lock().unwrap().push_back(answer);
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let fingerprint_items: Vec<_> = frozen.snapshot.iter().map(|item| item.as_item()).collect();
+        store.upsert_block_identities_for_test("ses", projection.identity_by_mid.clone());
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer = HistorySummarizerDurableState {
+            state: HistorySummarizerPhase::AwaitingProducer,
+            firing_seq: 1,
+            chunk_range: Some(HistorySummarizerChunkRange {
+                from_ordinal: 1,
+                to_ordinal: 1,
+            }),
+            chunk_fingerprint: history_summarizer::compute_chunk_fingerprint(&fingerprint_items),
+            selected_range_identities: vec![
+                memory_store::HistorySummarizerSelectedMessageIdentity {
+                    mid: "m1".to_string(),
+                    block_identities: projection.identity_by_mid["m1"].clone(),
+                },
+            ],
+            producer_session_id: Some("producer-session".to_string()),
+            producer_run_id: Some("run-reattach".to_string()),
+            fired_at_ms: Some(1),
+            presented_token_budget: Some(presented),
+            chunk_retry,
+            ..HistorySummarizerDurableState::default()
+        };
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+
+        let response = call_transform(&handler, messages).await;
+        assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
+        wait_for_idle(&store).await;
+
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(state.last_failure, None, "{state:?}");
+        let segments = store.load_history_segments("ses").unwrap();
+        let [segment] = segments.as_slice() else {
+            panic!("one message, one summary");
+        };
+        (state, segment.claims.clone())
+    }
+
+    /// A prompt that was over its budget with the commands went out without them. The run that is taken up again has the same text, so it takes a claim by the place of its value in the text without the commands.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_reattach_leaves_the_commands_out_as_the_fired_prompt_did() {
+        let session = |input: Value| {
+            let blocks = (0..40).flat_map(|at| {
+                let id = format!("call-{at}");
+                let call = BlockKind::ToolCall {
+                    id: id.clone(),
+                    name: "bash".to_string(),
+                    input: input.clone(),
+                    provider_executed: false,
+                };
+                let result = BlockKind::ToolResult {
+                    id,
+                    tool_name: "bash".to_string(),
+                    output: memory_store::ToolOutput::bare(memory_store::OutputKind::Text {
+                        text: format!("result {at}"),
+                    }),
+                    provider_executed: false,
+                };
+                [WireBlock::bare(call), WireBlock::bare(result)]
+            });
+            let mut calls = wire_with_role("m1", 1, "assistant", "");
+            calls.ck = WireMessage::from_parts(
+                "assistant",
+                blocks.collect(),
+                None,
+                ProviderExtras::new(),
+                HarnessMeta {
+                    harness_id: Some("m1".to_string()),
+                    ..Default::default()
+                },
+            );
+            vec![
+                calls,
+                wire_with_role("m2", 2, "user", "go on"),
+                wire_with_role("m3", 3, "assistant", "done"),
+            ]
+        };
+        let chunk_of = |messages: &[IngressMessage]| {
+            let messages = transform_request(messages.to_vec(), 1, 200_000).messages;
+            let projection = crate::wire::project_messages(&messages).unwrap();
+            history_summarizer_chunk::build_history_summarizer_chunk(
+                &messages,
+                &projection.blocks,
+                1,
+                usize::MAX,
+                2,
+            )
+        };
+        let bare = chunk_of(&session(json!({})));
+        let budget = tokenizer::estimate_tokens(&bare.text);
+        let messages = session(json!({ "command": "run this ".repeat(20) }));
+        let mut cut = chunk_of(&messages);
+        assert_eq!(cut.chunk.aliases.aliases.len(), 1);
+        let said = "result 0";
+        let at = bare.chunk.aliases.aliases[0].presented.find(said).unwrap();
+        let cited = at..at + said.len();
+        assert_ne!(
+            cut.chunk.aliases.aliases[0].presented.get(cited.clone()),
+            Some(said),
+            "another text stands there with the commands"
+        );
+        history_summarizer_chunk::presented_input(&mut cut, budget);
+        assert!(
+            cut.chunk.aliases.aliases.is_empty(),
+            "a cut of the text with the commands withdraws the alias"
+        );
+
+        let config = default_test_config();
+        let claim = format!(
+            "<claims><claim><key>tool.output</key><cite>[s1:{}-{}]</cite><value>{said}</value></claim></claims>",
+            cited.start, cited.end
+        );
+        let (state, claims) =
+            settled_reattach_of_a_citing_answer(config, messages, budget, None, &claim).await;
+        let latest = state.memory_reviewer_nonadmission.latest.as_ref();
+        assert_eq!(
+            latest.map(|recorded| recorded.code),
+            Some(memory_store::MemoryReviewerNonadmissionCode::MemoryReviewerUnavailable),
+            "the fact is accepted, and no reviewer is there to take it: {state:?}"
+        );
+        assert_eq!(
+            claims,
+            [memory_store::Claim {
+                key: "tool.output".to_string(),
+                value: said.to_string(),
+                ordinal: 1,
+                anchor: None,
+            }]
+        );
+    }
+
     /// The budget a reattachment presents is the one the firing was sent under, even when the model chain changed while the run was in flight; recomputing it from the new configuration would restore aliases the fired prompt withdrew.
     #[tokio::test(flavor = "current_thread")]
     async fn handler_reattach_keeps_the_fired_budget_across_a_model_chain_change() {
@@ -51790,65 +51954,22 @@ mod tests {
             "the live firing withdrew the cut alias"
         );
 
-        let producer = Arc::new(ProducerState::default());
-        producer
-            .outputs
-            .lock()
-            .unwrap()
-            .push_back(history_summarizer_output_with_fact(
-                1,
-                1,
-                "[s1:0-4] cites bytes past the presented cut",
-            ));
-        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
-        let frozen = rebuild();
-        let fingerprint_items: Vec<_> = frozen.snapshot.iter().map(|item| item.as_item()).collect();
-        store.upsert_block_identities_for_test("ses", projection.identity_by_mid.clone());
-        let loaded = store.load("ses").unwrap();
-        let mut meta = loaded.meta;
-        meta.history_summarizer = HistorySummarizerDurableState {
-            state: HistorySummarizerPhase::AwaitingProducer,
-            firing_seq: 1,
-            chunk_range: Some(HistorySummarizerChunkRange {
-                from_ordinal: 1,
-                to_ordinal: 1,
-            }),
-            chunk_fingerprint: history_summarizer::compute_chunk_fingerprint(&fingerprint_items),
-            selected_range_identities: vec![
-                memory_store::HistorySummarizerSelectedMessageIdentity {
-                    mid: "m1".to_string(),
-                    block_identities: projection.identity_by_mid["m1"].clone(),
-                },
-            ],
-            producer_session_id: Some("producer-session".to_string()),
-            producer_run_id: Some("run-reattach".to_string()),
-            fired_at_ms: Some(1),
-            presented_token_budget: Some(configured_budget / 2),
-            // The chain that counted the failures is no longer the configured one.
-            chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
-                chunk_start: 1,
-                chunk_end: 1,
-                chunk_head: None,
-                failures,
-                overruns: 0,
-                model_chain_digest: crate::history_summarizer::model_chain_digest(&[
-                    "retired/model".to_string(),
-                ]),
-                token_budget: configured_budget,
-            }),
-            ..HistorySummarizerDurableState::default()
+        // The chain that counted the failures is no longer the configured one.
+        let chunk_retry = memory_store::HistorySummarizerChunkRetry {
+            chunk_start: 1,
+            chunk_end: 1,
+            chunk_head: None,
+            failures,
+            overruns: 0,
+            model_chain_digest: crate::history_summarizer::model_chain_digest(&[
+                "retired/model".to_string()
+            ]),
+            token_budget: configured_budget,
         };
-        store
-            .commit("ses", loaded.row_version, &loaded.core, &meta)
-            .unwrap();
-
-        let response = call_transform(&handler, messages).await;
-        assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
-        wait_for_idle(&store).await;
-
-        let state = store.load("ses").unwrap().meta.history_summarizer;
-        assert_eq!(state.last_failure, None, "{state:?}");
-        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        let presented = configured_budget / 2;
+        let (state, _) =
+            settled_reattach_of_a_citing_answer(config, messages, presented, Some(chunk_retry), "")
+                .await;
         assert_eq!(
             state
                 .memory_reviewer_nonadmission

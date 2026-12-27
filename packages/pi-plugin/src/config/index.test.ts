@@ -280,6 +280,24 @@ describe("loadPiConfig", () => {
         expect(result.loadedFromPaths).toEqual([]);
     });
 
+    it("tells of a key that stands more than once in the user's file, and takes the last one", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(
+            home,
+            '{ "memory": { "auto_capture": false }, "memory": { "pasted_text": { "enabled": true } } }',
+        );
+
+        const result = loadPiConfig({ cwd });
+
+        expect(result.config.memory.auto_capture).toBe(true);
+        expect(result.warnings).toHaveLength(1);
+        expect(result.warnings[0]).toContain(
+            ": memory stands more than once. Only the last one counts",
+        );
+    });
+
     it("loads project config only", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");

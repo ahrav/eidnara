@@ -2144,7 +2144,7 @@ async fn state_pnpm(handler: &Handler, project: &Path) -> String {
 
 /// `event` on `object_id`, with a repository reference where the event takes
 /// evidence.
-fn disposition_of(object_id: &str, event: &str) -> Value {
+pub(super) fn disposition_of(object_id: &str, event: &str) -> Value {
     let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
     if matches!(event, "mark_disputed" | "contradict") {
         operation["evidence_ref"] = json!({"path": "a", "git_object_id": "0".repeat(40)});
