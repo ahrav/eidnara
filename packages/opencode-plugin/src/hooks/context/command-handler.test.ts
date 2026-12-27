@@ -1099,7 +1099,7 @@ describe("createEidnaraCommandHandler", () => {
             ].join("\n");
             const asked = expect.stringMatching(
                 new RegExp(
-                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on `,
+                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell in this project's directory:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on `,
                 ),
             );
             const back = expect.stringContaining(
@@ -1183,11 +1183,14 @@ describe("createEidnaraCommandHandler", () => {
                 `contradict ${RULE} --path src/lib.rs@${OID}`,
                 // Each of these characters means something to a shell.
                 `contradict ${RULE} --evidence $(id);'x' --path a&b/*.rs@${OID}`,
+                `mark_disputed ${RULE} --evidence =id`,
             ]) {
                 const lines = (await marked().answer(args)).split("\n");
                 const slash = lines.findIndex((line) => line.startsWith(`/${COMMAND} `));
                 expect(lines[slash]).toBe(`/${COMMAND} ${args} --yes`);
-                expect(lines[slash + 1]).toBe("Or, from a shell:");
+                expect(lines[slash + 1]).toBe("Or, from a shell in this project's directory:");
+                // Quoting `=id` keeps the argument literal where zsh's `EQUALS` option would expand it to the path of `id`.
+                expect(lines[slash + 2]?.includes(" '=id' ")).toBe(args.endsWith(" =id"));
                 // The words that a shell hands to `opencode`, which joins those behind `--` with spaces.
                 const { stdout } = Bun.spawnSync([
                     "sh",
@@ -1227,7 +1230,7 @@ describe("createEidnaraCommandHandler", () => {
                 const text = await marked().answer(args);
                 expect(text).toStartWith(`${title}\n\n`);
                 expect(text).toEndWith(
-                    "\nFrom a shell: opencode run --command eidnara-memory-mark -- <mark> <object_id> --yes",
+                    "\nFrom a shell in the project's directory: opencode run --command eidnara-memory-mark -- <mark> <object_id> --yes",
                 );
             }
         });

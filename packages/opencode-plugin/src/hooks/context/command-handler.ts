@@ -466,15 +466,15 @@ export const MEMORY_MARK_ACTOR = "user:opencode";
 
 /** Behind a bare `--`, `opencode run` takes no word for an option of its own. */
 const RUN_FORM = `opencode run --command ${MEMORY_MARK_COMMAND} --`;
-/** Characters that a POSIX shell passes through unquoted. */
-const SHELL_WORD = /^[\w@%+=:,./-]+$/;
+/** Words that a shell passes through unquoted. zsh replaces a word that begins with `=`. */
+const SHELL_WORD = /^(?!=)[\w@%+=:,./-]+$/;
 
-/** Nothing in a request says that it came from `opencode run`, so each command with a flag has that form behind it. */
+/** The `opencode run` command must parse to the same mark as the flagged command. */
 function withRunForm(answer: string): string {
     return answer.replace(/^\/\S+ (?:.* )?--.*$/gm, (line) => {
         const [, ...words] = line.split(" ");
         const quoted = words.map((word) => (SHELL_WORD.test(word) ? word : shellQuote(word)));
-        return `${line}\nOr, from a shell:\n${RUN_FORM} ${quoted.join(" ")}`;
+        return `${line}\nOr, from a shell in this project's directory:\n${RUN_FORM} ${quoted.join(" ")}`;
     });
 }
 
@@ -497,7 +497,7 @@ async function executeMemoryMark(
 ): Promise<string> {
     const parsed = parseMemoryMarkArgs(rawArguments);
     if (!parsed.ok) {
-        return `${formatMemoryMarkUsage(parsed)}\nFrom a shell: ${RUN_FORM} <mark> <object_id> ${MEMORY_MARK_CONFIRM_FLAG}`;
+        return `${formatMemoryMarkUsage(parsed)}\nFrom a shell in the project's directory: ${RUN_FORM} <mark> <object_id> ${MEMORY_MARK_CONFIRM_FLAG}`;
     }
     if (!deps.kernelClient) {
         return formatMemoryMarkOutcome(
