@@ -415,7 +415,7 @@
         {
             "path": "tests/command-run-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request",
+            "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request; a mark typed in the form that its answer prints reaches the daemon with each of its flags",
             "contract_refs": [
                 "U5-PORT"
             ]
