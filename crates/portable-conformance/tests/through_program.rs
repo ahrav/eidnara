@@ -22,8 +22,9 @@ use portable_conformance::{
     StoreState, Stored, ThroughProgram, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindRequest, Client, FindAnswer, FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, Request, decode_answer,
+    BindAnswer, BindRequest, Client, FindAnswer, FindBody, FindRequest, MAX_LINE_BYTES,
+    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply,
+    Request, decode_answer,
 };
 use serde_json::json;
 
@@ -53,14 +54,33 @@ fn client_filter() -> PathBuf {
     BUILT.get_or_init(built).clone()
 }
 
-/// A scratch directory of the test's own, which the test removes.
+/// A scratch directory of the test's own, which the test removes. A name that is taken is passed over, and what stands
+/// there is left alone: another run on a shared temporary directory can have this process's id.
 fn scratch(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&path);
-    let made = std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
-        .create(&path);
-    made.expect("a scratch directory");
-    path
+    let mut private = std::fs::DirBuilder::new();
+    std::os::unix::fs::DirBuilderExt::mode(&mut private, 0o700);
+    let free = |place: u32| {
+        let path = std::env::temp_dir().join(format!("{name}-{}-{place}", std::process::id()));
+        match private.create(&path) {
+            Ok(()) => Some(path),
+            Err(taken) if taken.kind() == std::io::ErrorKind::AlreadyExists => None,
+            Err(error) => panic!("a scratch directory: {error}"),
+        }
+    };
+    (0..).find_map(free).expect("a free name")
+}
+
+/// A helper that cleared the name it is given would delete the first directory with what it holds.
+#[test]
+fn a_scratch_directory_leaves_what_stands_at_its_name() {
+    let first = scratch("through-program-scratch");
+    let kept = first.join("kept");
+    std::fs::write(&kept, b"kept").expect("a file in the first");
+    let second = scratch("through-program-scratch");
+    assert_ne!(first, second);
+    std::fs::remove_dir_all(&second).expect("the second goes");
+    assert!(kept.exists());
+    std::fs::remove_dir_all(&first).expect("the first goes");
 }
 
 /// The names in `dir`, sorted.
@@ -80,11 +100,11 @@ fn entries(dir: &Path) -> Vec<String> {
 }
 
 /// CF1 through a program on the scripted provider: every case of the release set has the result of the run at
-/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 349 Bind, Find
-/// and Read steps, the 14 with a member the contract does not define and the 6 of `out-of-range.json` with a limit
-/// or a deadline out of its range are lines the contract's decoding refuses, which the program refuses itself;
-/// the other 329 go through its client, and the scripted provider answers each of them, so no line is answered by
-/// the client's own `unavailable`. The report names the wrapped provider's build. Behind the run and the provider's
+/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 371 Bind, Find
+/// and Read steps, 22 of them in the three files of the host's own records (11, 5 and 6), the 14 with a member the
+/// contract does not define and the 6 of `out-of-range.json` with a limit or a deadline out of its range are lines the
+/// contract's decoding refuses, which the program refuses itself; the other 351 go through its client, and the scripted
+/// provider answers each of them, so no line is answered by the client's own `unavailable`. The report names the wrapped provider's build. Behind the run and the provider's
 /// drop, the caller's directory holds the log alone: no named pipe stays.
 #[test]
 fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on_the_scripted_provider()
@@ -114,8 +134,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
     assert_eq!(through.build, at_interface.build, "the build named");
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (329, 20, 0), "the filter's lines");
-    assert_eq!(words.lines().count(), 349, "one word for each step");
+    assert_eq!(counted, (351, 20, 0), "the filter's lines");
+    assert_eq!(words.lines().count(), 371, "one word for each step");
     assert_eq!(left, ["filter.log"], "what stays in the caller's directory");
 }
 
@@ -145,7 +165,7 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
         let count = |word| words.lines().filter(|line| *line == word).count();
         let counted = [count("client"), count("itself"), count("unavailable")];
         // The filter logs every line it reads, so a missing log fails the run as a wrong count does; `env` logs none.
-        let logged = logs && (counted != [329, 20, 0] || words.lines().count() != 349);
+        let logged = logs && (counted != [351, 20, 0] || words.lines().count() != 371);
         failed.extend(logged.then(|| format!("the filter's lines {counted:?}")));
         failed
     };
@@ -1429,6 +1449,19 @@ fn read(id: &str) -> Request {
     })
 }
 
+fn reach(id: &str) -> Request {
+    Request::Reach(ReachRequest {
+        request_id: id.to_owned(),
+        handle: "h".to_owned(),
+        sources: vec![ReachSource {
+            source: "team".to_owned(),
+            workspace: "w".to_owned(),
+            directory: None,
+            existing_project: false,
+        }],
+    })
+}
+
 fn bind(id: &str) -> BindRequest {
     BindRequest {
         request_id: id.to_owned(),
@@ -1535,17 +1568,19 @@ fn the_filter_answers_unavailable_behind_its_gateway_s_end_and_exits_with_1() {
 #[test]
 fn the_filter_exits_with_0_behind_a_gateway_that_exits_with_0() {
     let gateway = format!("while IFS= read -r line; do {REFUSE}; done");
-    let (answers, code, words) = filtered("served", &gateway, &[find("f-1"), find("f-2")]);
+    let requests = [find("f-1"), reach("h-2"), find("f-3")];
+    let (answers, code, words) = filtered("served", &gateway, &requests);
     let decoded: Vec<_> = answers
         .iter()
         .map(|line| decode_answer::<FindAnswer>(line))
         .collect();
     assert_eq!(
         decoded,
-        [Some(refused_find("f-1")), Some(refused_find("f-2"))]
+        ["f-1", "h-2", "f-3"].map(|id| Some(refused_find(id)))
     );
     assert_eq!(code, Some(0));
-    assert_eq!(words, ["client", "client"]);
+    // The filter refuses the `reach` itself, since its client sends none.
+    assert_eq!(words, ["client", "itself", "client"]);
 }
 
 /// Behind a gateway that answers every line and exits with 3 at the end of its input, the filter exits with 1: a
@@ -1565,6 +1600,44 @@ fn the_filter_ends_with_1_and_no_answer_at_a_bind_its_client_returns_no_answer_f
     let requests = [Request::Bind(bind("b-1")), find("f-2")];
     let (answers, code, words) = filtered("no-answer", "exit 0", &requests);
     assert_eq!((answers.len(), code, words.len()), (0, Some(1), 0));
+}
+
+/// A gateway that binds the highest version it is offered gets the filter to hand on version 1, and to end with 1 and
+/// no answer where the offer holds version 2, whose `reach` the filter would refuse. An offer that the gateway refuses
+/// reaches it whole, and its refusal comes back with the versions it serves.
+#[test]
+fn the_filter_hands_on_no_binding_of_a_version_it_does_not_serve() {
+    let gateway = r#"while IFS= read -r line; do
+        id=$(printf '%s\n' "$line" | sed 's/.*"request_id":"\([^"]*\)".*/\1/')
+        case $line in
+            *'"versions":[9]'*) printf '{"request_id":"%s","refusal":"unsupported_version","versions":[1,2]}\n' "$id"; continue;;
+            *'"versions":[1]'*) version=1;;
+            *) version=2;;
+        esac
+        printf '{"request_id":"%s","version":%s,"handle":"h","capabilities":[],"scope":{"workspace":"w","principal":"p"}}\n' "$id" "$version"
+    done"#;
+    let offering = |versions: &[u32]| {
+        let request = Request::Bind(BindRequest {
+            versions: versions.to_vec(),
+            ..bind("b-1")
+        });
+        let (answers, code, words) = filtered("version", gateway, &[request]);
+        let answers = answers.iter().map(|line| serde_json::from_slice(line));
+        let answers: Vec<serde_json::Value> = answers.collect::<Result<_, _>>().expect("JSON");
+        (answers, code, words)
+    };
+    let bound = json!({"request_id": "b-1", "version": 1, "handle": "h", "capabilities": [],
+        "scope": {"workspace": "w", "principal": "p"}});
+    let refused =
+        json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1, 2]});
+    for (offer, answer) in [([1], bound), ([9], refused)] {
+        let expected = (vec![answer], Some(0), vec!["client".to_owned()]);
+        assert_eq!(offering(&offer), expected, "{offer:?}");
+    }
+    for offer in [&[1, 2][..], &[2]] {
+        let ended = (Vec::new(), Some(1), Vec::new());
+        assert_eq!(offering(offer), ended, "{offer:?}");
+    }
 }
 
 /// The filter waits longer for a Bind's answer than the 10 s it gives its gateway to end: behind a gateway that

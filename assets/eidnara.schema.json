@@ -537,19 +537,19 @@
           "<!-- eidnara: skip -->"
         ]
       },
-      "description": "Controls whether and where Eidnara augments the system prompt. Lets users opt specific agents out of the Eidnara guidance and the surrounding project-docs / user-profile blocks. OpenCode's internal hidden agents — title, summary, and compaction — are always skipped automatically.",
+      "description": "Controls only Eidnara's system-prompt guidance. It does not turn off message blocks such as <project-memory>. Use memory.auto_inject.enabled to switch automatic project-memory and user-profile delivery off for every session. OpenCode's hidden title and summary agents get no guidance. OpenCode's compaction agent gets none in the session of a subagent; the compaction of your own session has it.",
       "type": "object",
       "properties": {
         "enabled": {
           "default": true,
-          "description": "When false, NO injection happens for ANY agent — global escape hatch. (default: true)",
+          "description": "When false, Eidnara adds no guidance to any system prompt (default: true). It does not change the blocks in messages.",
           "type": "boolean"
         },
         "skip_signatures": {
           "default": [
             "<!-- eidnara: skip -->"
           ],
-          "description": "Substring opt-out list. If the agent's system prompt contains any of these strings, skip ALL Eidnara injection for that call. Default \"<!-- eidnara: skip -->\" is meant to be added inside a user's custom agent prompt to opt that agent out.",
+          "description": "When this call's own system prompt contains one of these nonempty strings, Eidnara adds no guidance to it. Message blocks are unchanged. Put the default \"<!-- eidnara: skip -->\" in a custom agent's system prompt to opt that agent out of guidance.",
           "type": "array",
           "items": {
             "type": "string"
@@ -881,7 +881,7 @@
           "properties": {
             "enabled": {
               "default": true,
-              "description": "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
+              "description": "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). While Eidnara manages the context window, an OpenCode subagent receives the <project-memory> block alone, chosen at its first request and again when a rule in it is withdrawn or the session moves to another project. System-prompt opt-outs do not suppress the block. Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
               "type": "boolean"
             }
           },

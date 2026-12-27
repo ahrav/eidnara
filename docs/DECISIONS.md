@@ -415,45 +415,46 @@ repository, on the evaluation host.
   its class whose own disposition is `rejected` or `quarantined` makes the statement a row of its own, admitted without
   approval and given the `explicit_reject` event, so it holds the disposition `rejected` and the visibility
   `review_only`; the row records its contests in neither its rationale nor the rows it names, and the commit logs one
-  line naming the rejected memory. (c) A lookup that cannot finish is no proof of absence. A lookup its
-  time limit or that bound ends would end there again, so the plan is not kept for another try: with no approved or rejected
-  match among the records it did reach, the statement is stored for explicit search alone, labeled and with no
-  statement record, the row records its contests in neither its rationale nor the rows it names, as a rejected
-  one does, the commit logs one line naming it, and the job completes. A wait for a reader or for the
-  writer, or a scan, that the publication's own deadline ends fails the publication, and the plan is kept. A lookup that
-  met a damaged or unusual row is the other case: a record whose
-  memory id does not decode, a walk that reaches its bound, a live row with no served row or no decision row, a
-  capture row whose rationale does not decode, or an admission the Kernel refuses to read. With no approved or
-  rejected match found, such a statement is written as it was before this check, and the commit logs one line
-  naming it.
+  line naming that row as a memory that was taken out, whichever of the two marks it has. (c) A lookup that cannot
+  finish is no proof of absence. A lookup its time limit or that bound ends would end there again, so the plan is not
+  kept for another try: with no approved match and none that was taken out among the records it did reach, the statement
+  is stored for explicit search alone, labeled and with no statement record, the row records its contests in neither its
+  rationale nor the rows it names, as a rejected one does, the commit logs one line naming it, and the job completes. A
+  wait for a reader or for the writer, or a scan, that the publication's own deadline ends fails the publication, and
+  the plan is kept. A lookup that met a damaged or unusual row is the other case: a record whose memory id does not
+  decode, a walk that reaches its bound, a live row with no served row or no decision row, a capture row whose rationale
+  does not decode, or an admission the Kernel refuses to read. With no approved match found and none that was taken out,
+  such a statement is written as it was before this check, and the commit logs one line naming it.
 - Reason: owner-queue rows 206 and 164. A statement record holds the text and the memory id of every
   approved capture statement, and a user's rejection of the memory leaves the record visible, so one read
   finds both the copies two sessions race to write and the statements the user rejected. The rejected state is
   the state the user's rejection gave the same words, so the restatement stays out of every block and keeps
   its row. A contest puts the contesting memory's words beside the statement it names in every block, so the
   words the user rejected leave the statements they name as they are.
-- Known limits: the rejected check covers a rejected memory that holds a visible statement record. A labeled row the
-  user rejects, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
-  explicit search too. A user who states a rejected rule again in the same words, in the same delivery class and under
-  the same lead, gets such a row, and no message beyond the daemon's log line. No event of the Kernel's admission table
-  returns the rejected memory itself to `active`, and a correction of its lineage is refused. The way back is two steps:
-  `/eidnara-memory-mark mark_stale <object_id>` moves the memory to `stale` while the approval of its own statement
-  record is valid, and the same words stated after that are approved as a row of their own. The id is the first rejected
-  memory's, which no block and no search shows and that log line names; the mark on a repeat, which holds no approval,
-  is denied. A match found only at commit settles no contest: an unlinked repeat of a contested statement writes nothing
-  and the contest stays. A session review looks up the sentence that it would write in the same way, inside its commit,
-  whatever it does with it: words that the user rejected replace, contest, retire and end nothing, and neither do words
-  whose lookup met a damaged row or did not reach its end. An earlier message's change of that statement is written in
-  their place. A quotation that capture stores as the correction of another memory is not looked up, so a correction in
-  the words of a rejected rule is approved. A memory with the disposition `contradicted` holds nothing back: the agent's
-  memory tool can record that one where its `dispute` action is allowed, and the user's later statement is newer than
-  its evidence. A project whose records take longer than the scan's second gets each new
-  statement of the user on explicit search alone, until a scan fits: the statement stated again then is approved as a
-  row of its own. The scan takes the time it is given on the host it runs on, so a slow disk can end one that a faster
-  one would finish. On an x86-64 server that held the store in memory, a release build read 300,000 records of some 470
-  bytes in 0.26 seconds at the most, so a second reaches about a million there; a store that comes from the disk was not
-  measured. The log lines are best effort: a plan whose receipt is stored replays it before anything is read, and logs
-  none.
+- Known limits: "taken out" is said here of a memory with the mark `rejected` or `quarantined`, as the store holds it,
+  whoever had the right to set it. The check covers one that holds a visible statement record. A labeled row that is
+  taken out, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
+  explicit search too. A user who states such a rule again in the same words, in the same delivery class and under
+  the same lead, gets such a row, and no message beyond the daemon's log line. No event of the Kernel's
+  admission table returns the memory itself to `active`, and a correction of its lineage is refused. The way back is two
+  steps: `/eidnara-memory-mark mark_stale <object_id>` moves the memory to `stale` while the approval of its own
+  statement record is valid, and the same words stated after that are approved as a row of their own. The id is that of
+  the memory that was taken out, which no block and no search shows and that log line names; the mark on a repeat, which
+  holds no approval, is denied. Where two approved copies of the same words were taken out, each holds them back until
+  it is marked. A match found only at commit settles no contest: an unlinked repeat of a contested statement writes
+  nothing and the contest stays. A session review looks up the sentence that it would write in the same way, inside its
+  commit, whatever it does with it: words of a memory that was taken out replace, contest, retire and end nothing, and
+  neither do words whose lookup met a damaged row or did not reach its end. An earlier message's change of that
+  statement is written in their place. A quotation that capture stores as the correction of another memory is not looked
+  up, so a correction in the words of a rule that was taken out is approved. A memory with the disposition
+  `contradicted` holds nothing back: the agent's memory tool can record that one where its `dispute` action is allowed,
+  and the user's later statement is newer than its evidence. A project whose records take longer than the scan's second
+  gets each new statement of the user on explicit search alone, until a scan fits: the statement stated again then is
+  approved as a row of its own. The scan takes the time it is given on the host it runs on, so a slow disk can end one
+  that a faster one would finish. On an x86-64 server that held the store in memory, a release build read 300,000
+  records of some 470 bytes in 0.26 seconds at the most, so a second reaches about a million there; a store that comes
+  from the disk was not measured. The log lines are best effort: a plan whose receipt is stored replays it before
+  anything is read, and logs none.
 - Evidence: the tests `a_statement_committed_after_the_plan_was_frozen_is_stored_once`,
   `a_statement_the_user_rejected_is_stored_rejected_when_stated_again`,
   `a_restatement_of_a_stale_memory_or_one_of_another_class_is_approved`,
@@ -1172,7 +1173,8 @@ repository, on the evaluation host.
 
 ### D70. Pi reads what the last session left when a session opens, and no request waits for it
 
-- State: in force from 2026-12-25.
+- State: in force from 2026-12-25; ticket #1680 (pull request #1783, 2026-12-26) replaced its count of nine dispatches
+  by nine recorded failures.
 - Choice: a quarter of a second behind the opening of a session, and once more at two and a half seconds, Pi claims the
   capture queue of the project, where a summarizer model is configured. The second claim is for a batch that the last
   session handed back, which the daemon holds for a second or two. Nothing waits for the answer. The calls that claim a
@@ -1253,7 +1255,9 @@ repository, on the evaluation host.
   holds a mark goes to the line behind its row. Where fields are put out as one text, a secret can reach over the joint:
   `served_parts` judges the whole as it is stored and sets the marks behind that, and a finished block is scanned once
   more. A field whose own scan fails is shown as one placeholder and is not searched, and it takes no other field with
-  it. Where the scan of the whole fails, all the parts in that join are left out of the search and of the hint. The body
+  it, but for a summary that `eidnara_search` looks through: the name of a secret can stand at the end of such a field,
+  so the whole summary is no hit. Where the scan of the whole fails, all the parts in that join are left out of the
+  search and of the hint. The body
   of a hint holds a memory's text and its short form one behind the other, and both can be the same text. The scan of
   the finished hint can then take the end of the one and the start of the other for a secret and set a mark there.
 - Known limits: what is stored already stays so in the store. The running build masks it wherever it gives it out,
@@ -1266,9 +1270,11 @@ repository, on the evaluation host.
   that of the memory classifier. So behind such an upgrade a block with an old secret in it changes once, and the
   provider reads the request anew from there. These still give what is stored: a message that an older build queued,
   which goes to the extractor; the compiled check and the manifest of a note that an evaluator claims, since their
-  hash holds for these bytes; a block or a to-do list of a session whose scan fails; the error text of a failed
-  summary, which is no text of the user; and a hint that an older build cut between the name of a secret and the
-  secret. What a harness has written into its own files stays there, such as a block in a session file of Pi. A page
+  hash holds for these bytes; the error text of a failed summary, which is no text of the user; and a hint that an
+  older build cut between the name of a secret and the secret. A block of a session whose scan fails is given out as one
+  placeholder for the whole of it, and a to-do list with a placeholder in the place of each of its strings whose scan
+  fails, each as the store keeps it. What a harness has written into its own files stays there, such as a block in a
+  session file of Pi. A page
   of `kernel.read` for a query tests the masked text and ranks by it, so within its limits of stored bytes its rows,
   their order, its length and its end say nothing about a masked secret. It scans each decision ahead of the test,
   whatever the query, and remembers what it found, so a guess that is right takes the walk no longer than one that is
@@ -1280,8 +1286,9 @@ repository, on the evaluation host.
   masked secret, and a word of a placeholder is found. The search for the automatic hint, and the list of memories that
   the capture offers to its model, match, rank and cut by the masked text of each candidate too, so among the rows that
   their reads bring a hidden word neither wins a place nor takes one. The words of a placeholder count for nothing in
-  that search, and where the capture judges whether two statements speak of one thing: each hides a password, and that
-  relates them in nothing. The first search of a session behind a start scans all its rows.
+  that search, in the one by words over a session's summaries, and where the capture judges whether two statements speak
+  of one thing: each hides a password, and that relates them in nothing. The first search of a session behind a start
+  scans all its rows.
   A message or an artifact that the build with version 13 stored with such a value in it is not recognized when it is
   offered again, since `scan_earlier` makes the scan of version 11. The message can be read once more (D45), and a
   retry of the artifact can be refused. One whose text both versions store alike is still found. A passphrase of several plain words with no quotes behind a colon stays,
@@ -1377,17 +1384,19 @@ repository, on the evaluation host.
   is asked for no more until then, since each run is paid. A long one that others follow in its window comes to it with
   the first run, as before. While the window ends early there is no
   search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
-  itself leaves out, or of the oldest summaries, which the history budget still drops. Since #1739 the daemon keeps
-  the summary of OpenCode's own compaction where it is the first or second message of the window. That of an older one
-  stands further back and is still left out. Where a user edited an early prompt, worked on and went back, the request
-  behind the return could begin a run before the summaries of the other branch were removed. They then stayed, and the
-  prompts that stood under their numbers were lost. No request begins such a run any more, and the next one removes
-  its summary where an earlier build has stored it. A session that has sent that next request already stays as it is
-  until the user goes back ahead of that summary, since the daemon cannot tell it from a sound one: its newest summary
-  ends on a message that the harness holds. Pi's plugin can, since it has the whole branch: an older summary ends on
-  an entry of another one. It says so once for each such loss, behind an applied pass that began at the newest summary's
-  end, and names the prompt where the branches part. It does not mend it, since everything behind that prompt would go
-  out as messages at once.
+  itself leaves out, or of the oldest summaries, which the history budget still drops. The history then begins with a
+  line that names their messages, "Messages 1-330 have no summary here", since an agent that does not know that
+  something is missing does not look for it. The note over a part that no model could summarize goes early, and its
+  messages are named in that line from then on. Since #1739 the daemon keeps the summary of OpenCode's own compaction
+  where it is the first or second message of the window. That of an older one stands further back and is still left
+  out. Where a user edited an early prompt, worked on and went back, the request behind the return could begin a run
+  before the summaries of the other branch were removed. They then stayed, and the prompts that stood under their
+  numbers were lost. No request begins such a run any more, and the next one removes its summary where an earlier build
+  has stored it. A session that has sent that next request already stays as it is until the user goes back ahead of
+  that summary, since the daemon cannot tell it from a sound one: its newest summary ends on a message that the harness
+  holds. Pi's plugin can, since it has the whole branch: an older summary ends on an entry of another one. It says so
+  once for each such loss, behind an applied pass that began at the newest summary's end, and names the prompt where
+  the branches part. It does not mend it, since everything behind that prompt would go out as messages at once.
 - Evidence: owner-queue rows 388, 396, 397 and 419, the tests "meets a long OpenCode session for the first time and
   tells every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
   `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` and
@@ -1505,14 +1514,81 @@ repository, on the evaluation host.
 - Rejected: to lay the failure to the section in which it stood. The scan can say where a match begins that it could not
   finish and not where it ends, so a match can run from a document into the history, and a scan of each section by
   itself misses that.
+- A value that is short enough for the scan, and whose closing quotation mark is missing in the document, ran on as well,
+  to the first mark of the history or of the memories, and its mask took the summaries ahead of that mark along. Such a
+  mask ends with the documents now, and the missing mark is set behind it. It costs one more scan where there is one.
 - Known limits: a reader of the change holds that a second scan that passes proves nothing on the first one, since the
   documents may have been one end of the match; the choice was made with that known. Every document goes, also those
   without the value. A covered system message, a profile or a history that cannot be scanned by itself still costs the
   whole message, and D85 says what goes out then. The block of what is new since the last fold (m1) is not cut in this
-  way. The user gets no notice; the line stands in the prompt, where the agent reads it.
+  way. The user gets no notice; the line stands in the prompt, where the agent reads it. A mask that begins behind the
+  documents, in a covered system message or in a summary, still runs over the end of its section, and so does one from a
+  document into the next.
 - Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
+
+### D83. A subagent of a session that Eidnara folds starts with the memory block, and with nothing else of that message
+
+- State: in force with the pull request that adds this entry.
+- Choice: where Eidnara folds, a session of OpenCode's that has a parent gets the `<project-memory>` block as the first
+  message of its first request, chosen for its project under `memory.injection_budget_tokens` as for any new session.
+  The project documents, the profile and a history do not stand beside it. The block is chosen once, and again where a
+  rule of it was withdrawn: a correction, a stale mark or a rejection. The next request then has the block of that
+  moment, with the rules that were added since, or none where nothing is left. A rule that is only added changes
+  nothing, and a session that had no block to take at its start gets none later. Turning memory or its delivery off
+  takes the block out, and it does not come back.
+  A rule that a read lacks was withdrawn only where that read reached each rule. In a project with more rules than one
+  read may hold, a subagent would lose some at random otherwise, and nothing else brings one back to it.
+  The block is stored with its project. A request of the same session under another project gets that project's block in
+  its place, or none. A session that the plugin first took for the user's own loses all that it was served as such, and
+  its folds: its next request begins anew, with the block and every message. Until then nothing of that time goes out
+  again in place of an answer that fails, and a pass that waits while OpenCode names the parent is given up: OpenCode's
+  own messages go out in both cases.
+  Where OpenCode summarizes the session, that request has OpenCode's own messages, without the block: another model can
+  write the summary, and what it takes over stays in the session for good.
+- Reason: the agent hands work to a subagent whose prompt holds what the agent wrote into the task. A user had stated
+  "never edit an applied migration", and the subagent that was sent to change the schema did not see it, unless the
+  agent had thought of repeating it. Without a summarizer, where OpenCode folds by itself, the same subagent had the
+  rule.
+- Rejected: to leave the two kinds of folding different and say so in README, since the user loses work by it without
+  noticing. To give the block at a later request as well: it would change the head of a prompt that the provider has
+  cached, and a subagent is short. To keep a withdrawn rule for that same reason: a user who takes a rule back expects
+  the next request to follow, and README says that it does.
+- Cost: up to the budget of the block, 4,000 tokens by default, in each subagent's prompt.
+- Known limits: a rule that the user states in the message that sets the agent to work can still be waiting for its
+  extraction when the subagent starts. A session that the plugin does not know as a subagent's yet is served as the
+  user's own (D40), until it is known.
+  Where the store cannot be read, a request shows no withdrawal, so the block stays until the next one that reads it.
+  Nor does one whose read was cut short, so in a project with more memories than one read may hold (8,192, or 8 MiB) an
+  open subagent can keep a rule that was withdrawn. So can one whose list of rules was too large to store beside its
+  block.
+  Where the store cannot be read at the first request, the session has no block for good. The answer names the reason.
+  As in a session of the user's own, a notice follows only for a store that this build cannot use or that could not be
+  opened or read. A subagent that starts while the store is still opening goes without the block, and no notice says so.
+  Where no answer of the daemon can be used, what the session was last served as a subagent's can go out again, until an
+  answer can be used. It can hold a rule that was withdrawn since, also by the very pass whose answer was lost.
+  How often a subagent acts against a stated rule is not counted.
+- Evidence: `a_folding_subagent_starts_with_what_its_parent_stored`,
+  `an_open_subagent_loses_a_statement_that_the_user_withdrew` and
+  `an_open_subagent_keeps_a_rule_that_a_capped_read_did_not_reach` in `crates/daemon/src/memory_auto_delivery_tests.rs`,
+  `a_read_that_cuts_the_files_alone_short_disproves_a_withdrawn_statement` in `crates/daemon/src/named_files_tests.rs`,
+  `a_subagents_first_pass_stores_an_inventory_past_the_core_bound_oversized` in
+  `crates/daemon/src/transform/memory_epoch.rs`, and `a_folding_subagent_takes_the_memory_block_once_at_its_start`,
+  `a_folding_subagent_without_a_block_at_its_start_gets_none_later`,
+  `a_folding_subagent_loses_its_block_once_memory_is_switched_off`,
+  `a_folding_subagents_block_loses_a_line_that_was_withdrawn`,
+  `a_folding_subagents_block_stands_where_a_named_file_left_the_list`,
+  `a_folding_subagent_is_served_no_block_of_another_project`,
+  `a_subagents_block_without_an_inventory_is_replaced_and_its_reductions_stay` and
+  `a_session_known_late_as_a_subagents_keeps_nothing_of_its_own_head` in `crates/daemon/src/transform.rs`, "leaves
+  OpenCode its own messages for the summary of a subagent's session", "gives a subagent nothing of what it was served as
+  the user's own session", "leaves a request as OpenCode made it where the parent is named while its pass waits" and
+  "asks OpenCode again whose session it is where a thousand others came behind it" in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts`, and with OpenCode, the plugin and the daemon "has the
+  project's rule ahead of its task, and OpenCode's summary of its session does not" in
+  `packages/e2e-tests/tests/rust-native-delivery.test.ts`. In that last one Eidnara folds, so of a summary where
+  OpenCode folds it says nothing.
 
 ### D84. A request that is too long without the daemon waits for the daemon
 
@@ -1613,7 +1689,136 @@ repository, on the evaluation host.
   `packages/pi-plugin/src/transform/pi-transform.test.ts` and "sends its own messages for a history that no scan could
   read" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
 
-### D86. A gateway serves Find and Read as two tools by a mode of its own, written by hand
+### D86. The summarizer sees the start of a command, and no more
+
+- State: in force from 2026-12-26.
+- Choice: the line of a tool result that the summarizer reads shows the command of a shell call without a description,
+  up to its first 140 characters. A call that stands on a message without its result shows none.
+- Reason: Pi's shell calls have no description, and those recorded from OpenCode 1.19.0 have none either. The
+  summarizer read "TC: bash" and the output, so a summary could say what was built, deployed or started only where the
+  output or the agent's own words said it. Pi's own compaction shows its summarizer the whole call.
+- What it costs: a chunk holds fewer calls, so a session of many commands is summarized in more calls of the
+  summarizer. Counted over 33 Pi sessions of an agent that works on this repository, some 18,900 shell calls, half of
+  them longer than 381 characters, with a model of the chunk builder at a budget of 32,000 tokens, three bytes taken
+  for a token. A command ends at its first `<<`, which stood ahead of the cut in 2,764 of them. The last column leaves
+  out 1,359 calls that have no second word:
+
+  | Shown of a command | Chunks | Calls whose text holds the program and one more word of the command |
+  | --- | --- | --- |
+  | nothing | 105 | 2.9 % |
+  | the first 60 characters | 115 | 78.5 % |
+  | the first 100 | 123 | 85.1 % |
+  | the first 140 | 128 | 87.9 % |
+  | the first 200 | 139 | 89.3 % |
+
+  With the text of heredocs the first 140 had 131 chunks and 91.5 %. A second agent's sessions, 11,176 calls, gave 3.1 %
+  for nothing. With shorter commands the cost is lower. Whoever finds the calls too many turns the one number in
+  `extract_command`.
+- A prompt that is over its budget with commands and addresses is rendered without them. This is for one message, or one
+  call with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
+  16,944 that were counted was near it.
+- Rejected: the end of a command beside its start. The last 60 characters behind the first 140 gave 140 chunks in place
+  of 129, for half a point. At equal length the start alone shows as many of the steps of a command.
+- A command is shown up to its first `<<`. The text of a heredoc can be a secret that has no name and no form, and the
+  scan does not find it there. In the part of a command that is shown, a secret without a name or a known form is shown.
+  A web address with a `<<` in its word, or right ahead of a heredoc, is judged with it, so it ends the text itself.
+- A command ends at its first web address that is not plain. So do a description, a file path, a pattern, a query and a
+  symbol. Plain is a host or a variable of the shell, with a port or without one, a path of letters, digits and
+  `/ . _ ~ + -`, and behind these the signs that close something. A quote right ahead of the address has to close in it,
+  and no other one stands ahead of it but around an earlier address: which quotes are open is for a shell to say, and a
+  count of them is wrong where one stands inside of another, in a comment or behind a backslash. A login, a query and a
+  fragment can be a key, and the scan for secrets does not know one there. The text ends with the scheme of that address
+  and `…`, and nothing behind it is shown: the rest of a command is lost behind a signed link, and behind any address
+  that follows a quoted word, as in `curl -H "..." https://...`. Of the commands that were counted two had an address at
+  all, and both ended at it, behind their first 140 characters.
+- What that does not hold: an address without `http://` or `https://`, or with its slashes escaped, is shown as it
+  stands. Of an address inside `${NAME:-...}` that holds a blank, what stands behind the blank is shown.
+- Rejected: to name the signs that end an address, and take all others for plain. Each reading of such a list found one
+  more sign, or one more place of a quote, that still showed a part of a key. To leave the query out and go on behind
+  it: where an address ends is for a shell to say, and code that read its quotes still showed keys in made commands.
+- Of the page of a fetch the scheme, the host, the port and the path are shown, the path up to its first sign that is
+  not one of those above. The scan reads the whole address, and where it finds something in the part that would be
+  shown, the path is left out. Behind an address of whose path a part is not shown stands `…`, since `/release` in the
+  place of `/release%20notes.pdf` would read as another page. A page that only its query names loses that name without a
+  sign; its text stands in the output. Where an `@` stands anywhere in the address, as it is or as `%40`, also encoded
+  again, nothing is shown, since a login can be cut so that it reads as a host and a port. A page with an `@` in its path
+  loses its line by that, and so does one whose address is longer than the 512 KiB that a scan reads.
+- Where a command has continued lines and the scan finds anything in it as it was typed, the command is not shown. It is
+  scanned with its lines joined for the marks, and where a value that only the end of its line gives away stands in that
+  text is not known. 77 of the commands that were counted have a continued line. The shown text ends with `…` at the
+  first line that a shell may not join: one with a single quote anywhere ahead of it, one in a comment, and one that ends
+  in a carriage return. `sed 's/,/\` and `/g'` on the next line would else read as a command that did not run.
+- Known limits: the table says what a summary can name, and not what a model does name. It holds no OpenCode session.
+  What an edit or a write changed is not shown, only its path. A call that no result ever answers, as where the session
+  was broken off, shows no command at all. A summary that an earlier build wrote stays without the commands.
+- Evidence: `a_shell_call_shows_its_command_beside_its_outcome` and `a_command_redacts_before_it_is_cut` in
+  `crates/daemon/src/history_summarizer_chunk.rs`. The scripts that counted lie outside the repository.
+
+### D87. A subagent hears of `eidnara_reduce` where its rules leave it the tool
+
+- State: in force from 2026-12-26.
+- Choice: for a subagent of OpenCode the plugin reads the rules of its agent and then those of its session, once, in the
+  first request that it sees of it under that agent, and takes the last rule that matches the tool, with OpenCode's
+  wildcards. The answer stands for the session while it goes on under that agent, and a request that names no agent
+  keeps it. OpenCode can take the session up under another agent, and then the answer goes and the rules are read again.
+  The plugin remembers the answers of a thousand sessions, and reads again for one that it has let go of. The guidance
+  in the system prompt and the tags of the messages go by it. Where the read fails, neither says a word of the tool in
+  that request, and the next request reads again.
+- Where OpenCode names the parent while the guidance is being fetched, that request has no guidance: what was asked for
+  a session of the user's own is not for a subagent.
+- The user's own session stays as it was: the tools map of its first prompt decides, for good.
+- Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
+  map shows it. The guidance told such a subagent to call a tool that it did not have.
+- Rejected: to follow the rules while a session is open, for the user's own session too. That took a time limit, an
+  answer kept over a failed read, and a comparison of prompts, and the review found five faults in them, for rules that
+  seldom change under an open session.
+- Known limits: a rule that changes in an open subagent does not count there while its agent stays the same. The hook
+  for the system prompt knows no agent, so where the pass of the first request under another agent ends ahead of the
+  read, its guidance still goes by the agent before. A user's own session in which an earlier prompt turned the tool
+  off, and a later one says nothing of it, can be told of the tool. The guidance names the other tools of Eidnara to a
+  subagent also where it has none of them.
+- Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
+  subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
+  `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
+  `packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts`.
+
+### D88. What another plugin writes into the first prompt goes out in each request, and is no user's words to Eidnara
+
+- State: in force with the pull request that adds this entry, for OpenCode.
+- Choice: a pass reads the user's first message without the parts that another plugin added to it, and puts them into
+  what it publishes. OpenCode's array stays as it is until then, so a pass that gives nothing leaves it whole, with what
+  was changed in it meanwhile. The request has the parts with the same bytes and at the same place as without Eidnara:
+  those ahead of the prompt are the first of all, ahead of what Eidnara puts there, and those behind it stay behind it,
+  or behind the summary that stands for it. Their bytes count for the limit of the model, and a pass during which they
+  change gives nothing.
+- What is told for an added part: it shares its id with another part of the message, and OpenCode's database has other
+  data under that id. Exactly one of the parts with that id must have the stored data. A digest of that is kept for the
+  session, of the parts that the prompt has now, for a read that fails: a request whose first prompt a summary covers
+  would lose the text otherwise. In every other case the message stays as it is, for the daemon as well: where the user
+  has just edited the prompt, where a part has no id, where an added part stands between two of OpenCode's, and where a
+  part could be read by the host's code alone. The user's own words that passed for a plugin's would be worse than what
+  was before.
+- Reason: OpenCode hands its messages to each plugin in turn ahead of every request, and does not store what one adds.
+  Superpowers puts its instructions ahead of the first part of the first prompt, as a copy of that part with another
+  text. The first summary stood for the prompt with everything in it, so from then on no request had these instructions,
+  and nobody was told. The summarizer read them as the user's words.
+- Rejected: to put Eidnara first in the user's list of plugins. The other plugin then writes into the message that
+  Eidnara puts ahead, but the list is the user's, and other plugins can lean on its order. To say it in README alone:
+  nobody looks there for why another plugin has stopped working. To take a part without an id for an added one:
+  OpenCode's types give each part an id, but that is no proof that it has not made this one.
+- Cost: a look at the ids of one message in each request, and with such a plugin a read of one row of OpenCode's
+  database by its key and a digest of each part that shares the id.
+- Known limits: a plugin that gives its part no id or one of its own is not noticed, and one that writes into another
+  message is not looked for. Their text goes into the summary with the message, as before. Pi hands its messages to each
+  extension in the same way, and there nothing is told apart. A summary that OpenCode makes by itself reads such a text
+  as part of the prompt. Where a read fails and no earlier one is remembered, as behind OpenCode's start, a request
+  behind a summary goes out without the text.
+- Evidence: the tests of `packages/opencode-plugin/src/hooks/context/added-parts.test.ts`, those under "a text that
+  another plugin puts into the first prompt" in
+  `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the
+  daemon in both orders `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.
+
+### D89. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
 - State: in force from 2026-12-26, in a build from source. The pinned build of release 1 lacks the mode.
 - Choice: `eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read`
@@ -1642,6 +1847,34 @@ repository, on the evaluation host.
   ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
   refused one, does not show the loss.
 - Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
-  files through the mode, 29 of the release's 37, 6 of them not served by any build of release 1, in
+  files through the mode, 29 of the 40, 6 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.
+
+### D98. The store keeps no second copy of what was said
+
+- State: in force from 2026-12-27.
+- Choice: a publication stores its summaries alone. It used to store the text that they stand for beside them, redacted
+  and compressed, up to 8 MiB for a session.
+- Reason: nothing of the product reads that text, and the harness has its own transcript. Each rule for secrets had to
+  hold for the copy as well. And it lost summaries: where one message is longer than the 512 KiB of a stored field, as a
+  log that was pasted whole, the store refused the summary once the model had answered, and each new try was paid and
+  refused again.
+- What stays in the schema: the table `chunk_transcripts` with its triggers and its sums. Without it the baseline
+  would be another one, and an earlier release would refuse the store. The row of a publication that waits keeps the
+  member for the text, always empty, since an earlier release cannot read the row without it.
+- What an earlier release stored goes without being asked, also where no new summary is made: the daemon's own pass
+  over its stores, which runs every 30 seconds, and after 5 while it has work, deletes eight of those texts, of whatever
+  session. Nobody was asked either when they were stored, no one can reach them, and Pi tells Eidnara of no deleted
+  session, so its users could not be rid of them but with everything. By rows and not by sessions, since the store zeroes
+  what it frees and a session can have 8 MiB. A session that goes on under another key takes none along. Where a
+  publication from before the update still waits, its text goes when that publication ends.
+- Rejected: to delete with each publication. The store has one connection, and a request can wait for the summary that
+  is just being published. To keep the text for a search in all that was said: such a search needs an index and bounds
+  of its own, and the copy had neither: over its 8 MiB it lost the oldest.
+- Evidence: `handler_reattach_stores_the_summary_and_no_text_of_its_messages` in `crates/daemon/src/lib.rs`,
+  `a_pass_deletes_some_of_the_texts_that_an_earlier_release_stored` in
+  `crates/daemon/src/memory_reviewer/lifecycle.rs`,
+  `the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication` and
+  `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
+  and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.

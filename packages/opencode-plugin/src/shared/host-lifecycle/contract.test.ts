@@ -66,6 +66,16 @@ describe("parseDaemonResult", () => {
         expect(parsed.versions.daemon).toBe("eidnara-host/0.1.0");
     });
 
+    test("takes the versions with and without the daemon's wire word", () => {
+        const { versions } = validResult() as { versions: Record<string, unknown> };
+        const parsed = (wire: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ versions: { ...versions, wire } })));
+        expect(parsed(undefined).versions).toEqual(versions as never);
+        for (const wire of [null, "ab".repeat(32)]) expect(parsed(wire).versions.wire).toBe(wire);
+        for (const wire of [7, "", "unknown", "AB".repeat(32), "zz".repeat(32)])
+            expect(() => parsed(wire)).toThrow(ContractViolation);
+    });
+
     test("accepts a closed aws_credentials observation and refuses any other shape", () => {
         const block = {
             kind: "profile",

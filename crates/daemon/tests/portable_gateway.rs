@@ -22,6 +22,8 @@ mod draws;
 mod find;
 #[path = "portable_gateway/held.rs"]
 mod held;
+#[path = "portable_gateway/host_records.rs"]
+mod host_records;
 #[path = "portable_gateway/label.rs"]
 mod label;
 #[path = "portable_gateway/masked.rs"]
@@ -68,8 +70,9 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received, Rows, SeedError,
-    SeedMemory, SeedStatement, Served, Written, internal_session, seed, serve, unmapped_root,
+    ANOTHER_BUILD, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received,
+    Rows, SeedError, SeedMemory, SeedStatement, Served, ToolLaunch, Written, internal_session,
+    seed, serve, serve_tools, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -487,7 +490,7 @@ fn refusal_of(answer: &BindAnswer) -> Refusal {
     }
 }
 
-/// PC1: Bind answers the highest version both sides list, the capabilities of release 1, a handle and the scope;
+/// PC1: Bind answers the highest version both sides list, what the build serves, a handle and the scope;
 /// a host that offers only versions the build does not serve is refused with the served versions and gets no
 /// handle, and the refused gateway stays open to another Bind.
 #[tokio::test]
@@ -504,7 +507,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
             "request_id": "b-1",
             "version": 1,
             "handle": handle,
-            "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
+            "capabilities": served(),
             "scope": {"workspace": "ws-alpha", "principal": "p-1"},
         })
     );
@@ -515,6 +518,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     assert!(binding.allows("memory", Operation::Find));
     assert!(binding.allows("memory", Operation::Read));
     assert!(!binding.allows("other", Operation::Find));
+    assert!(!binding.allows("host_records", Operation::Find));
 
     let mut other = daemon.gateway();
     let refused = other
@@ -535,17 +539,33 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     other.close().await;
 }
 
-/// PC1: the binding serves what both the host allowed and the build serves, so an operation or a source the host
-/// left out is not served, and a word the build does not know is allowed and served nowhere.
+/// What the build lists at each Bind, whatever the request allowed.
+fn served() -> Value {
+    json!([
+        {"source": "memory", "operations": ["find", "read"]},
+        {"source": "host_records", "operations": ["find"], "candidates": true},
+    ])
+}
+
+/// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an
+/// operation or a source the host left out is not served, no Read is served on `host_records`, and a word the build
+/// does not know is allowed and served nowhere.
 #[tokio::test]
 async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
     let daemon = Daemon::start().await;
     let cases = [
-        (vec!["memory"], vec!["find"], [true, false]),
-        (vec!["memory"], vec!["read", "write"], [false, true]),
-        (vec!["other"], vec!["find", "read"], [false, false]),
+        (vec!["memory"], vec!["find"], [true, false], false),
+        (vec!["memory"], vec!["read", "write"], [false, true], false),
+        (vec!["other"], vec!["find", "read"], [false, false], false),
+        (
+            vec!["host_records"],
+            vec!["find", "read"],
+            [false, false],
+            true,
+        ),
+        (vec!["host_records"], vec!["read"], [false, false], false),
     ];
-    for (sources, operations, [find, read]) in cases {
+    for (sources, operations, [find, read], hosted) in cases {
         let request = BindRequest {
             sources: sources.iter().map(|word| word.to_string()).collect(),
             operations: operations.iter().map(|word| word.to_string()).collect(),
@@ -558,7 +578,7 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
         };
         assert_eq!(
             serde_json::to_value(capabilities).unwrap(),
-            json!([{"source": "memory", "operations": ["find", "read"]}]),
+            served(),
             "{operations:?}"
         );
         let binding = gateway.binding(&handle_of(&answer)).unwrap();
@@ -572,6 +592,12 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
             read,
             "{operations:?}"
         );
+        assert_eq!(
+            binding.allows("host_records", Operation::Find),
+            hosted,
+            "{sources:?} {operations:?}"
+        );
+        assert!(!binding.allows("host_records", Operation::Read));
         assert!(!binding.allows("other", Operation::Find));
         assert!(!binding.allows("other", Operation::Read));
         gateway.close().await;
@@ -1940,6 +1966,9 @@ fn the_gateway_depends_on_no_logging_crate() {
     );
 }
 
+/// Whether the host refuses a request.
+type Refuses = fn(&Value) -> bool;
+
 /// What a scripted host is told to do at its admission boundary, and what it saw there.
 #[derive(Default)]
 struct Script {
@@ -1955,6 +1984,8 @@ struct Script {
     /// The body of each request, and the answer every request gets, as the bytes the host sends.
     requests: Mutex<Vec<Value>>,
     answer: Mutex<String>,
+    /// The requests the host answers with `invalid_params`.
+    refuses: Mutex<Option<Refuses>>,
     /// Whether the host takes requests yet.
     active: AtomicBool,
 }
@@ -2011,7 +2042,12 @@ impl HostHandler for Scripted {
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
         let request = serde_json::from_slice(&ctx.body).expect("a request is JSON");
+        let refuses = *self.0.refuses.lock().unwrap();
+        let refused = refuses.is_some_and(|refuses| refuses(&request));
         self.0.requests.lock().unwrap().push(request);
+        if refused {
+            return RequestOutcome::error("invalid_params", "invalid kernel.read");
+        }
         let answer = self.0.answer.lock().unwrap().clone();
         let Ok(mut body) = ctx.reserve_output(answer.len()).await else {
             return RequestOutcome::error("internal_error", "no output buffer");
@@ -2051,6 +2087,11 @@ struct ScriptedHost {
 
 impl ScriptedHost {
     fn start() -> Self {
+        Self::of_wire(Some(host_runtime::wire_digest()))
+    }
+
+    fn of_wire(word: Option<&str>) -> Self {
+        let wire_digest = word.map(str::to_owned);
         let scratch = tempfile::tempdir().expect("scratch directory");
         let data_dir = scratch.path().join("host");
         let connection_file = host_runtime::runtime_dir_path(Some(data_dir.as_path()))
@@ -2067,6 +2108,7 @@ impl ScriptedHost {
                 .expect("host runtime");
             let config = HostConfig {
                 data_dir: Some(data_dir),
+                wire_digest,
                 ..HostConfig::default()
             };
             let _ = runtime.block_on(host_runtime::run(handler, config, stopped));
@@ -2133,6 +2175,165 @@ macro_rules! reached {
         );
         answer
     }};
+}
+
+/// The answers and the log of a gateway that serves `requests` on `host`.
+async fn serve_all(gateway: &mut Gateway, requests: &[Request]) -> (Vec<Value>, Vec<Value>) {
+    let mut input = Vec::new();
+    for request in requests {
+        serde_json::to_writer(&mut input, request).unwrap();
+        input.push(b'\n');
+    }
+    let (mut answers, mut log) = (Vec::new(), Vec::new());
+    let ended = serve(gateway, input.as_slice(), &mut answers, &mut log).await;
+    assert_eq!(ended.unwrap(), Served::Ended);
+    (scripted::json_lines(answers), scripted::json_lines(log))
+}
+
+fn named_another_build(log: &[Value]) -> usize {
+    log.iter()
+        .filter(|line| line["event"] == "another_build")
+        .count()
+}
+
+#[tokio::test]
+async fn bind_at_a_daemon_with_another_wire_word_or_none_asks_for_no_route_and_the_log_says_so_once()
+ {
+    let another = "0".repeat(64);
+    for word in [Some(another.as_str()), Some("no digest"), None] {
+        let host = ScriptedHost::of_wire(word);
+        let mut gateway = Gateway::new(host.config());
+        let bind = |id: &str| Request::Bind(bind_request(id, &[1], "ws-alpha", "p-1"));
+        let (answers, log) = serve_all(&mut gateway, &[bind("b-1"), bind("b-2")]).await;
+        for answer in &answers {
+            assert_eq!(
+                answer["refusal"], "daemon_unreachable",
+                "{word:?}: {answer}"
+            );
+        }
+        assert_eq!(answers.len(), 2);
+        assert!(host.opens().is_empty(), "{word:?}: a route was asked for");
+        assert_eq!(log[0]["cause"], "another_build", "{word:?}");
+        assert_eq!(named_another_build(&log), 1, "{word:?}: {log:?}");
+        let seeded = seed(
+            &host.config(),
+            &bind_request("b-3", &[1], "ws-alpha", "p-1"),
+            &put("m", "never sent"),
+        )
+        .await;
+        assert_eq!(seeded, Err(SeedError::Rejected(ANOTHER_BUILD.to_owned())));
+        assert!(
+            host.opens().is_empty(),
+            "{word:?}: a seed asked for a route"
+        );
+    }
+}
+
+/// A tool server's launch at a daemon of another build asks for no route, and its log names the build behind the launch's
+/// line, once.
+#[tokio::test]
+async fn a_tool_servers_log_names_a_daemon_of_another_build_once() {
+    let another = "0".repeat(64);
+    let host = ScriptedHost::of_wire(Some(&another));
+    let bind = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    let launch = ToolLaunch::new(serde_json::to_string(&bind).unwrap(), 1000).unwrap();
+    let (mut answers, mut log) = (Vec::new(), Vec::new());
+    let mut gateway = Gateway::new(host.config());
+    let served = serve_tools(&mut gateway, &launch, [], &mut answers, &mut log).await;
+    assert_eq!((served.unwrap(), answers), (None, Vec::new()));
+    let log = scripted::json_lines(log);
+    assert_eq!(log[0]["cause"], "another_build", "{log:?}");
+    assert_eq!(
+        log[1..],
+        [json!({"event": "another_build", "message": ANOTHER_BUILD})]
+    );
+    assert!(host.opens().is_empty(), "a tool launch asked for a route");
+}
+
+/// A Bind whose question for the daemon's word gets no usable answer asks for no route, as one that reads another
+/// word. The host here serves a first gateway's open, and then refuses `host.status` alone.
+#[tokio::test]
+async fn bind_whose_question_for_the_wire_word_is_refused_asks_for_no_route() {
+    let host = ScriptedHost::start();
+    // The control: the host answers the question, and the open behind it is seen.
+    let mut bound = Gateway::new(host.config());
+    handle_of(
+        &bound
+            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+            .await,
+    );
+    assert_eq!(host.opens().len(), 1);
+
+    let published = host_runtime::read_connection_file(&host.connection_file).expect("publication");
+    host_runtime::refuse_host_status_for_test(published.daemon_id);
+    let mut gateway = Gateway::new(host.config());
+    let bind = Request::Bind(bind_request("b-2", &[1], "ws-alpha", "p-1"));
+    let (answers, log) = serve_all(&mut gateway, &[bind]).await;
+    assert_eq!(answers[0]["refusal"], "daemon_unreachable", "{answers:?}");
+    assert_eq!(log[0]["cause"], "route_not_opened", "{log:?}");
+    assert_eq!(named_another_build(&log), 0, "{log:?}");
+    assert_eq!(host.opens().len(), 1, "a route was asked for");
+    bound.close().await;
+}
+
+#[tokio::test]
+async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logged_once() {
+    let host = ScriptedHost::start();
+    let mut gateway = Gateway::new(host.config());
+    let bind = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    let handle = handle_of(&gateway.bind(&bind).await);
+    let find = |handle: &str, id: &str| {
+        Request::Find(FindRequest {
+            request_id: id.to_owned(),
+            handle: handle.to_owned(),
+            query: "harbor lantern".to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit: 5,
+            deadline_ms: 5_000,
+            candidates: None,
+        })
+    };
+    // A store that gives no page is no other build.
+    host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
+    let (answers, log) = serve_all(&mut gateway, &[find(&handle, "f-1")]).await;
+    assert_eq!(answers[0]["sources"][0]["outcome"], "unavailable");
+    assert_eq!(named_another_build(&log), 0, "{log:?}");
+
+    // Nor is one that refuses `top` alone and answers the page asked for without it.
+    *host.script.refuses.lock().unwrap() = Some(|request| request.get("top").is_some());
+    host.answer(scripted::page(Vec::new(), false).expect("a page"));
+    let (answers, log) = serve_all(&mut gateway, &[find(&handle, "f-1")]).await;
+    assert_eq!(answers[0]["sources"][0]["outcome"], "complete");
+    assert_eq!(named_another_build(&log), 0, "{log:?}");
+    host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
+    let (_, log) = serve_all(&mut gateway, &[find(&handle, "f-1")]).await;
+    assert_eq!(
+        named_another_build(&log),
+        1,
+        "no page behind a refusal: {log:?}"
+    );
+    gateway.close().await;
+
+    let mut gateway = Gateway::new(host.config());
+    let handle = handle_of(&gateway.bind(&bind).await);
+    host.script.requests.lock().unwrap().clear();
+    *host.script.refuses.lock().unwrap() = Some(|_| true);
+    let (answers, log) =
+        serve_all(&mut gateway, &[find(&handle, "f-2"), find(&handle, "f-3")]).await;
+    for answer in &answers {
+        assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
+    }
+    let asked: Vec<bool> = (host.script.requests.lock().unwrap().iter())
+        .map(|request| request.get("top").is_some())
+        .collect();
+    assert_eq!(
+        asked,
+        [true, false, true, false],
+        "with `top`, then without"
+    );
+    assert_eq!(named_another_build(&log), 1, "{log:?}");
+    assert_eq!(log[1]["event"], "another_build", "behind its Find's line");
+    gateway.close().await;
 }
 
 /// A fresh commit's answer at sequence 7, as the daemon shapes it, whose tokens name `objects`.

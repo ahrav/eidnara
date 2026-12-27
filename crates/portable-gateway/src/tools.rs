@@ -21,8 +21,8 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
 use crate::seed::present;
-use crate::serve::{Answered, Arrival, Note, Served, answer, note, refused};
-use crate::{Daemon, Gateway, word};
+use crate::serve::{Answered, Arrival, Note, Served, answer, note, note_another_build, refused};
+use crate::{Daemon, Gateway, MEMORY_SOURCE, word};
 
 /// The one revision of the protocol the mode serves, whatever revision a client offers.
 const REVISION: &str = "2025-11-25";
@@ -110,7 +110,7 @@ pub async fn serve_tools<D: Daemon>(
                         Ok(call) => {
                             calls += 1;
                             let request_id = format!("{numbered}-{calls}");
-                            let answered = if call.takes_candidates() {
+                            let answered = if call.holds_candidates() {
                                 refused(Some(request_id), Fault::CANDIDATES_NOT_SERVED)?
                             } else {
                                 let line = call.line(&request_id, &handle, launch.deadline_ms);
@@ -143,6 +143,7 @@ pub async fn serve_tools<D: Daemon>(
         if let Some(answered) = &worked {
             let took = (gateway.clock)().saturating_duration_since(received.at);
             note(&mut log, &Note::answered(answered, took, waited));
+            note_another_build(gateway, &mut log);
         }
     }
     note(&mut log, &Note::event("daemon_lost"));
@@ -180,6 +181,7 @@ async fn bind<D: Daemon>(
         answered.request_id = None;
     }
     note(log, &Launched { answered, answer });
+    note_another_build(gateway, log);
     Ok(bound)
 }
 
@@ -351,7 +353,7 @@ impl<'a> Call<'a> {
 
     /// Whether a Find holds `candidates`, which the contract defines for Find and the tool does not. A member that the
     /// contract's decoder refuses by itself, where it is given twice, `null` or in a Read, reads as absent here.
-    fn takes_candidates(&self) -> bool {
+    fn holds_candidates(&self) -> bool {
         #[derive(Deserialize)]
         struct Candidates {
             candidates: Option<IgnoredAny>,
@@ -366,10 +368,16 @@ impl<'a> Call<'a> {
 fn result(answered: &Answered) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
+    // A Find's sentence follows its `memory` report alone; the log's word is the least of every source it searched.
+    let of_memory = answer["sources"].as_array().map(|reports| {
+        let memory = reports.iter().find(|it| it["source"] == MEMORY_SOURCE);
+        memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())
+    });
+    let next = next_step(of_memory.unwrap_or(&answered.outcome));
     let mut result = json!({
         "content": [
             {"type": "text", "text": text},
-            {"type": "text", "text": next_step(&answered.outcome)},
+            {"type": "text", "text": next},
         ],
     });
     result["structuredContent"] = answer;
@@ -380,8 +388,8 @@ fn result(answered: &Answered) -> io::Result<Value> {
 }
 
 /// What the caller does at an answer word: the word's row of "The caller's action for each word" in
-/// `docs/portable-contract.md` as one sentence, for `denied` and `unavailable` less the acts of a host. A word without a
-/// row reads as `unavailable`, as the table has it.
+/// `docs/portable-contract.md` as one sentence, for `denied` and `unavailable` less the acts of a host and for
+/// `malformed_request` less what it says of a `reach`. A word without a row reads as `unavailable`, as the table has it.
 fn next_step(word: &str) -> &'static str {
     match word {
         "complete" => {
@@ -401,7 +409,8 @@ fn next_step(word: &str) -> &'static str {
             "Read again with the key and revision it names, within the client rules' bound on follows."
         }
         "missing" => {
-            "Drop the stored key; the record is gone, never was the binding's, or is hidden from it."
+            "Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the \
+             binding."
         }
         "denied" => "Do not resend; the binding does not allow the request.",
         "malformed_request" => "Fix the request; the same line is refused again.",

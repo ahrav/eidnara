@@ -782,6 +782,7 @@ mod tests {
                 daemon_id,
                 pid: 1,
                 daemon_ver: "test".to_owned(),
+                wire_digest: None,
             },
             Duration::from_secs(1),
         )

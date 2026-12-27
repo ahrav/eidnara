@@ -14,9 +14,9 @@ use portable_contract::{
 use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
 use serde_json::{Value, json};
 
-use super::Daemon;
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
+use super::{Daemon, served};
 use crate::support::gateway_process::{
     GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
 };
@@ -767,8 +767,7 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     let launched = &notes(&log)[0];
     assert_eq!(launched["request_id"], "launch");
     assert_eq!(launched["version"], 1);
-    let capabilities = json!([{"source": "memory", "operations": ["find", "read"]}]);
-    assert_eq!(launched["capabilities"], capabilities, "{log}");
+    assert_eq!(launched["capabilities"], served(), "{log}");
 }
 
 /// ID6: the binding is the launch's alone. The same Find answers the same line from another working directory, with a
@@ -799,6 +798,31 @@ async fn the_working_directory_the_environment_and_the_client_move_no_answer() {
     assert_eq!(first, second);
 }
 
+/// The environment gives a tool server what it gives every serving gateway: it runs under the kernel's flag that keeps
+/// it on small pages, and where its host sets the allocator's option to `1` it has the flag of the test itself. A mode that
+/// the reading of the arguments ahead of `main` does not name runs without the flag.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_tool_server_has_a_serving_gateways_huge_page_flag() {
+    use crate::support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
+
+    require_own_huge_page_flag();
+    let daemon = Daemon::start().await;
+    let own = huge_page_flag("self");
+    let off = own.as_ref().map(|_| "THP_enabled:\t0".to_owned());
+    for (option, expected) in [(None, off), (Some("1"), own)] {
+        daemon.await_live_connections(1).await;
+        let mut command = gateway_command(daemon.fixture.root(), &["--tools", &launch("ws-pages")]);
+        command.envs(option.map(|value| ("MIMALLOC_ALLOW_THP", value)));
+        let mut server = Process::spawn(command);
+        let ping = request(1, "ping", json!({})).to_string();
+        assert_eq!(result(&mut server, &ping), json!({}));
+        let flag = huge_page_flag(&server.pid().to_string());
+        assert_eq!(flag, expected, "{option:?}");
+        assert_eq!(server.finish().0, 0);
+    }
+}
+
 /// The third column of `word`'s row in the contract's table "The caller's action for each word".
 fn action(word: &str) -> &'static str {
     let (_, table) = CONTRACT
@@ -815,7 +839,8 @@ fn action(word: &str) -> &'static str {
 }
 
 /// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `denied` and
-/// `unavailable` the row less what a host does, written by hand here and held to the row's words.
+/// `unavailable` the row less what a host does, and for `malformed_request` less what it says of a `reach`, written by
+/// hand here and held to the row's words.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
@@ -842,6 +867,11 @@ fn sentence(word: &str) -> String {
             let without = kept.replace(" or on a new gateway,", ",");
             assert_ne!(kept, without);
             without
+        }
+        "malformed_request" => {
+            let kept = "Fix the request; the same line is refused again.";
+            assert!(row.starts_with(&format!("{kept} For a `reach`")), "{row}");
+            kept.to_owned()
         }
         _ => row.to_owned(),
     }
@@ -958,6 +988,32 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     assert!(left.is_empty(), "{left:?}");
     assert_eq!(notes(&log).last().expect("a line")["event"], "daemon_lost");
     assert_eq!(plain.finish().0, 1);
+}
+
+/// A launch may allow `host_records`, whose candidates no call carries. A Find of that source answers `complete` for it,
+/// as the log has it, with the sentence of `denied`: it asks no `memory`, or its launch withheld it. With a well-formed
+/// candidate, which the gateway behind the mode would rank and return, it is refused.
+#[tokio::test]
+async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
+    let daemon = Daemon::start().await;
+    let launch = launch("ws-hosted").replace(r#"["memory"]"#, r#"["host_records"]"#);
+    let mut server = started(&daemon, &["--tools", &launch]).await;
+    let mut find = json!({"query": "lantern", "limit": 8});
+    for (id, sources) in [
+        (1, json!(["memory", "host_records"])),
+        (2, json!(["host_records"])),
+    ] {
+        find["sources"] = sources;
+        let found = result(&mut server, &call(id, "memory_find", &find.to_string()));
+        assert_eq!(found["content"][1]["text"], sentence("denied"), "{found}");
+    }
+    find["candidates"] =
+        json!([{"source": "host_records", "key": "k", "revision": 1, "fields": ["lantern"]}]);
+    let refused = result(&mut server, &call(3, "memory_find", &find.to_string()));
+    let answer = &refused["structuredContent"];
+    assert_eq!(answer["refusal"], "malformed_request", "{refused}");
+    let words = ["bound", "complete", "complete", "malformed_request"];
+    assert_eq!(outcomes(&server.finish().2), words);
 }
 
 /// Two calls that stand in the input together are answered in their order, each under its own id, and each answer's

@@ -18,7 +18,10 @@ import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { caughtField } from "../../shared/guarded-read";
 import { isHostCallError } from "../../shared/host-client/errors";
-import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
+import {
+    type KernelStoreRefusal,
+    SESSION_STATE_UNSUPPORTED_NOTICE,
+} from "../../shared/host-lifecycle/start-notice";
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
 import {
@@ -43,6 +46,7 @@ import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
 import { dropWaitingAnswers, notifySession } from "../../shared/rpc-notifications";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
+import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
 import {
@@ -714,13 +718,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // outlast, so what is lost is said and written first.
         for (const waiting of waitingLines) waiting();
         captureStop.abort(new Error("memory capture closed"));
+        // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
+        const drained = memoryCaptureDrain.close();
         // A call that stood in the transport has ended by the next turn, and its line has said so.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         flushLogger();
         await Promise.all(
             [...pendingUserCaptures.values()].map((pending) => pending.catch(() => undefined)),
         );
-        await memoryCaptureDrain.close();
+        await drained;
     };
 
     const rustToolBackends: RustToolBackends = {
@@ -777,6 +783,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 },
             });
         },
+        summaries: async (request) => {
+            const projectRoot = await projectRootForLiveSession(request.sessionId);
+            return moduleClient.call(summariesCall({ ...request, projectRoot }));
+        },
     };
 
     // Guidance comes from the daemon, which is already on the prompt path and serves the tags
@@ -808,6 +818,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const stateNoticed = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     /** The end of the history at the latest request without it. */
@@ -959,6 +970,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (outcome?.kind !== "declined") return;
         if (outcome.overLimit) noticeOnce(overLimitNoticed, sessionId, OVER_LIMIT_NOTICE);
         if (outcome.isBareAgain) noticeOnce(bareNoticed, sessionId, BARE_NOTICE);
+        if (outcome.sessionStateUnsupported)
+            noticeOnce(stateNoticed, sessionId, SESSION_STATE_UNSUPPORTED_NOTICE, 20_000);
     };
 
     const eventHandler = createEventHandler({
@@ -970,6 +983,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionOrigins,
         deletedSessions,
         namedDirectoryBySession,
+        sessionMetadataReadStateBySession,
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },
@@ -993,6 +1007,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
+            stateNoticed.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);
             noHistoryEnds.delete(sessionId);

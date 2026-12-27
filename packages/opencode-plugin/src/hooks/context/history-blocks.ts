@@ -4,10 +4,16 @@ export const isPlaceholder = (text: string): boolean => /^<REDACTED:\w+>$/.test(
 /** The same below the heading of a summary, where the daemon escapes it. What later summaries correct can stand behind it. */
 const UNREAD_SUMMARY = /^## [^\n]*\n&lt;REDACTED:\w+&gt;(?:\n\[corrections: [\s\S]*)?$/;
 
+/** The first line of a history that leaves summaries out names their messages. It is none itself. */
+const LEFT_OUT = /^Messages \d[^\n]* have no summary here\.\n+/;
+
 /** Whether `summaries`, the inside of a block, holds nothing but summaries whose scan gave up. */
 const areUnread = (summaries: string): boolean =>
     // The daemon indents a line like a heading inside a summary.
-    summaries.split(/\n+(?=## )/).every((summary) => UNREAD_SUMMARY.test(summary));
+    summaries
+        .replace(LEFT_OUT, "")
+        .split(/\n+(?=## )/)
+        .every((summary) => UNREAD_SUMMARY.test(summary));
 
 /**
  * The place behind the block `tag` that begins at `from` in `text`, and behind the `gap` that follows

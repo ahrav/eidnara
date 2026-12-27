@@ -4,10 +4,13 @@
 //! the expiry rule, the reference ranking over those terms, the cut at the limit, a chain lookup that maps
 //! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
 //! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
-//! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves, the
+//! hidden since the scan read it. Beside it stands the ranking of the candidates a request carries ([`candidates`]), and
+//! [`joined`] makes one list of the two. Read shares the decoded answers, the rule of the rows the contract serves, the
 //! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -86,6 +89,42 @@ impl Received {
                 u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
             });
         Self { at, unix_ms }
+    }
+}
+
+/// One Find under work: its request, the instant it was received, and the terms of its query, made once, so a
+/// candidate and a memory are counted against the same ones.
+pub(crate) struct Query<'a> {
+    request: &'a FindRequest,
+    received: Received,
+    terms: OnceLock<(String, TermMatcher)>,
+}
+
+impl<'a> Query<'a> {
+    pub(crate) fn new(request: &'a FindRequest, received: Received) -> Self {
+        Self {
+            request,
+            received,
+            terms: OnceLock::new(),
+        }
+    }
+
+    /// The string of [`scan_query`] and the matcher of its terms. A query of many terms takes a table to count them, so
+    /// a Find whose budget is spent does not ask for them.
+    fn terms(&self) -> &(String, TermMatcher) {
+        self.terms.get_or_init(|| {
+            let query = scan_query(&self.request.query);
+            let matcher = TermMatcher::new(&query);
+            (query, matcher)
+        })
+    }
+
+    fn limit(&self) -> usize {
+        usize::try_from(self.request.limit).unwrap_or(usize::MAX)
+    }
+
+    fn budget(&self, clock: &'a Clock, met: &'a Met) -> Option<Budget<'a>> {
+        Budget::starting(self.received.at, self.request.deadline_ms, clock, met)
     }
 }
 
@@ -360,7 +399,7 @@ pub(crate) enum Chain {
     Unknown,
 }
 
-const COMPLETE: Coverage = Coverage::Complete {
+pub(crate) const COMPLETE: Coverage = Coverage::Complete {
     freshness: Freshness::Current,
 };
 
@@ -380,6 +419,8 @@ struct Memory {
     /// Whole, also where the gateway does not name it: it orders the memory and tells it from every other.
     object_id: String,
     revision: u64,
+    /// Its result, once [`keys`] confirmed it.
+    result: Option<FindResult>,
 }
 
 impl Memory {
@@ -401,6 +442,7 @@ impl Memory {
             recency: row.object.created_commit_seq,
             object_id: row.object.object_id,
             revision,
+            result: None,
         })
     }
 }
@@ -420,6 +462,71 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
     order
         .into_iter()
         .filter_map(|position| slots[position].take())
+        .collect()
+}
+
+/// One record of a source's ranked list: how many of the Find's terms it holds, and its result, `None` for a memory
+/// that was ranked and then left out.
+pub(crate) struct Ranked {
+    matched: usize,
+    result: Option<FindResult>,
+}
+
+/// The best of the candidates of `query`, within its limit, in rank order, each under the key and at the revision it was
+/// sent with, or `None` where the budget ended before they were decided. A candidate that holds none of the terms is no
+/// result, and of two that hold equally many the one with the lower key in byte order stands first. The budget is read
+/// ahead of the query's terms, before each candidate and once behind the ranking. Nothing is sent to the daemon and nothing is kept.
+pub(crate) fn candidates(query: &Query<'_>, clock: &Clock, met: &Met) -> Option<Vec<Ranked>> {
+    let budget = query.budget(clock, met)?;
+    let lasts = || (!budget.left().is_zero()).then_some(());
+    lasts()?;
+    let sent = query.request.candidates.as_deref().unwrap_or_default();
+    // A Find with no candidate needs no terms, and a query with no term reads no candidate.
+    if sent.is_empty() || query.terms().1.is_empty() {
+        return lasts().map(|()| Vec::new());
+    }
+    let (_, matcher) = query.terms();
+    let mut counted = Vec::with_capacity(sent.len());
+    for candidate in sent {
+        lasts()?;
+        counted.push(Counted {
+            matched: matcher.matched(&candidate.matched_text()),
+            recency: 0,
+            id: candidate.key.as_bytes(),
+        });
+    }
+    let ranked = rank_counted(query.limit(), &counted)
+        .into_iter()
+        .map(|position| Ranked {
+            matched: counted[position].matched,
+            result: Some(FindResult {
+                source: sent[position].source.clone(),
+                key: sent[position].key.clone(),
+                revision: sent[position].revision,
+                label: None,
+            }),
+        })
+        .collect();
+    lasts()?;
+    Some(ranked)
+}
+
+/// The results of one Find over both ranked lists, cut once at its limit: more distinct terms first, and of records that
+/// hold equally many a memory ahead of a candidate, each list in its own order. A memory that was left out keeps its
+/// place, which stays empty.
+pub(crate) fn joined(
+    query: &Query<'_>,
+    memories: Vec<Ranked>,
+    candidates: Vec<Ranked>,
+) -> Vec<FindResult> {
+    let mut ranked = memories;
+    ranked.extend(candidates);
+    // The sort is stable, so equal counts keep the order they were put in here.
+    ranked.sort_by_key(|record| Reverse(record.matched));
+    ranked.truncate(query.limit());
+    ranked
+        .into_iter()
+        .filter_map(|record| record.result)
         .collect()
 }
 
@@ -474,28 +581,38 @@ fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> b
             .is_some_and(|last| last.matched == terms && last.recency > unranked_from)
 }
 
-/// The time a Find or a Read has left at the clock's present instant, and the gateway's mark of a lost daemon.
+/// What the calls of a gateway met of its daemon. Each mark stays once it is set.
+#[derive(Default)]
+pub(crate) struct Met {
+    /// A Find or a Read found its connection ended, as [`Budget::lose`] marks it.
+    pub(crate) lost: AtomicBool,
+    /// The daemon is of another build: a Bind read another wire word than this build's, or none, or the daemon did not
+    /// take a request for a page, which a daemon of this build always takes.
+    pub(crate) another_build: AtomicBool,
+}
+
+/// The time a Find or a Read has left at the clock's present instant, and the gateway's marks of its daemon.
 pub(crate) struct Budget<'a> {
     deadline: Instant,
     clock: &'a Clock,
-    /// [`Budget::lose`] sets this mark when a call finds its connection ended.
-    lost: &'a AtomicBool,
+    /// The gateway's marks of its daemon, which its calls set.
+    met: &'a Met,
 }
 
 impl<'a> Budget<'a> {
     /// The one budget of a request received at `received` on `clock`, which ends `deadline_ms` later and marks
-    /// `lost` where a call finds its connection ended; `None` where the clock holds no such instant.
+    /// `met` where a call finds its connection ended; `None` where the clock holds no such instant.
     pub(crate) fn starting(
         received: Instant,
         deadline_ms: u32,
         clock: &'a Clock,
-        lost: &'a AtomicBool,
+        met: &'a Met,
     ) -> Option<Self> {
         let deadline = received.checked_add(Duration::from_millis(deadline_ms.into()))?;
         Some(Self {
             deadline,
             clock,
-            lost,
+            met,
         })
     }
 
@@ -505,8 +622,8 @@ impl<'a> Budget<'a> {
 
     /// A call invokes `lose` when it finds its connection closed.
     fn lose(&self) -> Lost {
-        self.lost.store(true, Ordering::Relaxed);
-        Lost(())
+        self.met.lost.store(true, Ordering::Relaxed);
+        Lost::Connection
     }
 
     /// The gap of a call that failed or was not sent: `deadline` when the budget has ended, else `read_interrupted`.
@@ -519,8 +636,8 @@ impl<'a> Budget<'a> {
     }
 }
 
-/// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The query's terms are those of [`scan_query`].
+/// Searches the workspace's memory on `route` for `query`, and answers the memories ranked within its limit beside
+/// `candidates`, best first, with the memory source's coverage, or [`Lost`]. The query's terms are those of [`scan_query`].
 /// The scan asks each page for the best `limit` of the memory rows whose served or answered text holds a term of the
 /// query and for their count, since no other row of the page can be among the best `limit` of the scan while it keeps
 /// each of those, and reads on
@@ -547,42 +664,50 @@ impl<'a> Budget<'a> {
 ///
 /// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
 /// with the first cause met otherwise; a first page the scan does not use, unless the budget ends behind one that was
-/// read, and a daemon lost at a call whatever time is left, answer `unavailable`.
+/// read, answers `unavailable`. A daemon lost at a call is [`Lost`] whatever time is left, for the whole Find,
+/// and one that refuses the root at a call answers `unavailable` for the memory.
 /// `search` checks the budget before it reads the query's terms and once more behind them, before matching each row
 /// and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
-/// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
+/// expiry inside the scan, `search` returns no memory, with `deadline`, and on expiry behind it each ranked memory with
+/// no result, with `deadline` unless an earlier cause set the gap. A memory that the candidates rank past the limit is no
+/// result: it is not looked up, and nothing that befalls it moves the coverage. A kept
 /// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup, with `deadline` where the
 /// budget is spent at that point and `read_interrupted` otherwise.
-/// Neither such a row nor one [`keys`] leaves out is replaced from below the limit.
+/// Such a row, and one [`keys`] leaves out, stands in the list with no result, so nothing from below the limit takes its
+/// place.
 /// When `search` omits a row, it preserves any gap cause already set.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     clock: &Clock,
-    lost: &AtomicBool,
-    request: &FindRequest,
-    received: Received,
+    met: &Met,
+    query: &Query<'_>,
+    candidates: &[Ranked],
     scan_bound: usize,
-) -> (Vec<FindResult>, Coverage) {
-    let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
-        return (Vec::new(), Coverage::Unavailable);
+) -> Result<(Vec<Ranked>, Coverage), Lost> {
+    let Some(budget) = query.budget(clock, met) else {
+        return Ok((Vec::new(), Coverage::Unavailable));
     };
-    // A query of many terms takes a table to count them: a Find whose budget is spent builds none.
     if budget.left().is_zero() {
-        return (Vec::new(), Coverage::Unavailable);
+        return Ok((Vec::new(), Coverage::Unavailable));
     }
-    let query = scan_query(&request.query);
-    let terms = TermMatcher::new(&query);
+    let (matching, terms) = query.terms();
     if terms.is_empty() {
         let decided = if budget.left().is_zero() {
             Coverage::Unavailable
         } else {
             COMPLETE
         };
-        return (Vec::new(), decided);
+        return Ok((Vec::new(), decided));
     }
-    let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
+    let limit = query.limit();
+    // A call that answers [`Lost`] ends the whole Find where the connection ended. Where the daemon refused the root it
+    // still answers, so the memory alone is unavailable and a ranked one leaves its place empty.
+    let unanswered = |why: Lost, kept: Vec<Memory>| match why {
+        Lost::Connection => Err(why),
+        Lost::Root => Ok((ranked(kept, false), Coverage::Unavailable)),
+    };
     let scan_bound = u64::try_from(scan_bound).unwrap_or(u64::MAX);
     let mut pass = Pass::default();
     // The rows the scan held when it started again. They stand inside the bound at the scan's snapshot, so where the
@@ -601,13 +726,14 @@ pub(crate) async fn search<D: Daemon>(
         let room = if counting { 0 } else { MAX_ROOM.min(left) };
         let asked = Some(Matching {
             decisions_of: MEMORY_DOMAIN,
-            matching: &query,
+            matching,
             max_rows,
             best: (!whole).then_some(Best { top: limit, room }),
         });
         let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
-        let Ok(page) = page(daemon, route, &budget, rows).await else {
-            return (Vec::new(), Coverage::Unavailable);
+        let page = match page(daemon, route, &budget, rows).await {
+            Ok(page) => page,
+            Err(why) => return unanswered(why, Vec::new()),
         };
         let fits = |page: &Page| page.follows(cursor.as_ref()) && page.counts_fit(limit, room);
         let used = page.filter(fits).and_then(|page| {
@@ -617,7 +743,7 @@ pub(crate) async fn search<D: Daemon>(
         let Some((page, ids)) = used else {
             // A position to read behind says that a page was read, one the scan asked for again whole among them.
             if cursor.is_some() && budget.left().is_zero() {
-                return (Vec::new(), partial(Gap::Deadline));
+                return Ok((Vec::new(), partial(Gap::Deadline)));
             }
             break Some(budget.gap());
         };
@@ -629,7 +755,7 @@ pub(crate) async fn search<D: Daemon>(
         let mut memories = Vec::new();
         for row in page.rows {
             if budget.left().is_zero() {
-                return (Vec::new(), partial(Gap::Deadline));
+                return Ok((Vec::new(), partial(Gap::Deadline)));
             }
             if row.ranks() {
                 if counted >= left {
@@ -637,7 +763,7 @@ pub(crate) async fn search<D: Daemon>(
                     break;
                 }
                 counted += 1;
-                memories.extend(Memory::of(row, &terms, received.unix_ms));
+                memories.extend(Memory::of(row, terms, query.received.unix_ms));
             }
         }
         let over = cut.is_some_and(|count| count > left);
@@ -692,38 +818,61 @@ pub(crate) async fn search<D: Daemon>(
         cursor = next;
     };
     let Some(snapshot) = snapshot else {
-        return (Vec::new(), Coverage::Unavailable);
+        return Ok((Vec::new(), Coverage::Unavailable));
     };
     if gap == Some(Gap::ReadInterrupted) {
         first_pass.retain(|first| (pass.kept.iter()).all(|kept| kept.object_id != first.object_id));
         pass.kept.extend(first_pass);
         pass.kept = best(limit, pass.kept);
     }
-    // When `search` omits a row, it preserves any gap cause already set.
     let mut kept = pass.kept;
-    let ranked = kept.len();
-    kept.retain(|memory| named(&memory.object_id));
-    let gap = gap.or_else(|| (kept.len() < ranked).then(|| budget.gap()));
-    let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept, snapshot).await else {
-        return (Vec::new(), Coverage::Unavailable);
+    // The order of [`joined`]: a memory stands behind each memory before it and each candidate that holds more terms.
+    let mut place = 0;
+    kept.retain(|memory| {
+        let ahead = (candidates.iter()).filter(|candidate| candidate.matched > memory.matched);
+        place += 1;
+        place + ahead.count() <= limit
+    });
+    // When `search` omits a row, it preserves any gap cause already set.
+    let within = kept.len();
+    let asked: Vec<&mut Memory> = (kept.iter_mut())
+        .filter(|memory| named(&memory.object_id))
+        .collect();
+    let gap = gap.or_else(|| (asked.len() < within).then(|| budget.gap()));
+    let unkeyed = match keys(daemon, route, &budget, asked, snapshot).await {
+        Ok(unkeyed) => unkeyed,
+        Err(why) => return unanswered(why, kept),
     };
     let gap = gap.or(unkeyed);
-    if budget.left().is_zero() {
-        return (Vec::new(), partial(gap.unwrap_or(Gap::Deadline)));
-    }
-    (results, gap.map_or(COMPLETE, partial))
+    let ended = budget.left().is_zero();
+    let gap = gap.or(ended.then_some(Gap::Deadline));
+    Ok((ranked(kept, !ended), gap.map_or(COMPLETE, partial)))
+}
+
+/// `kept` as a ranked list, with the results [`keys`] gave where they are `served`, and else each place empty.
+fn ranked(kept: Vec<Memory>, served: bool) -> Vec<Ranked> {
+    (kept.into_iter())
+        .map(|memory| Ranked {
+            matched: memory.matched,
+            result: memory.result.filter(|_| served),
+        })
+        .collect()
 }
 
 /// [`Lost`] indicates that a Find or Read call detected a closed connection, or an answer read while the budget
-/// lasted says the daemon refused the route's root; the whole operation then answers `unavailable`. A closed
+/// lasted says the daemon refused the route's root; a Read, and a Find for `memory`, then answers `unavailable`. A closed
 /// connection also marks the gateway lost through [`Budget::lose`]; a refused root leaves the gateway serving.
-pub(crate) struct Lost(());
+pub(crate) enum Lost {
+    Connection,
+    Root,
+}
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
 /// it, the daemon answers it with an error, or the answer holds no page. A ranked page whose call fails is asked for
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
-/// replacement of the connection that met the fault, and the next replacement waits.
+/// replacement of the connection that met the fault, and the next replacement waits. A daemon that refuses an ask with
+/// `invalid_params` and gives no page behind it is marked as another build's.
 ///
 /// A count on the answer to an ask without `top`, the second ask for a ranked page among them, is dropped, since
 /// nothing asked for it: a page this answers has a count only where it was asked for its best rows.
@@ -738,18 +887,25 @@ pub(crate) async fn page<D: Daemon>(
         return Ok(None);
     }
     let mut answer = daemon.read(route, rows, left).await;
+    let mut is_refused = answer == Err(CallFailed::InvalidParams);
     // The rows of a ranked ask, asked for whole; `None` once the answer is one to an ask without `top`.
     let mut ranked = rows.whole();
-    if answer == Err(CallFailed::Answered)
-        && let Some(whole) = ranked.take()
+    if matches!(
+        answer,
+        Err(CallFailed::Answered | CallFailed::InvalidParams)
+    ) && let Some(whole) = ranked.take()
     {
         let left = budget.left();
-        if left.is_zero() {
-            return Ok(None);
+        if !left.is_zero() {
+            answer = daemon.read(route, whole, left).await;
+            is_refused |= answer == Err(CallFailed::InvalidParams);
         }
-        answer = daemon.read(route, whole, left).await;
     }
-    let mut page = decoded(budget, answer, Page::well_formed)?;
+    let answered = decoded(budget, answer, Page::well_formed);
+    if is_refused && !matches!(answered, Ok(Some(_))) {
+        budget.met.another_build.store(true, Ordering::Relaxed);
+    }
+    let mut page = answered?;
     if ranked.is_none()
         && let Some(page) = &mut page
     {
@@ -772,16 +928,16 @@ fn decoded<T: DeserializeOwned>(
         Ok(_) if budget.left().is_zero() => Ok(None),
         Ok(body) => match serde_json::from_slice::<T>(&body) {
             Ok(value) if keep(&value) => Ok(Some(value)),
-            _ if refuses_root(&body) => Err(Lost(())),
+            _ if refuses_root(&body) => Err(Lost::Root),
             _ => Ok(None),
         },
         Err(CallFailed::Unanswered) => Err(budget.lose()),
-        Err(CallFailed::Answered) => Ok(None),
+        Err(CallFailed::Answered | CallFailed::InvalidParams) => Ok(None),
     }
 }
 
-/// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and the label
-/// the lookup gave its head, as long as its record is still served.
+/// Gives each of `kept` its result, with its own chain's first id as its key, the revision it was read at and the label
+/// the lookup gave its head, as long as its record is still served, and answers the gap of those left without one.
 ///
 /// One chain lookup gives each memory's first id and its chain's head. The lookup's row total counts the ids asked
 /// beside an id, so the ids it answers `unresolved` behind its first id are asked again in a request of their own, and
@@ -798,16 +954,16 @@ fn decoded<T: DeserializeOwned>(
 /// read of the heads that the daemon fails or that outlasts the budget leaves out all of them, and a further lookup
 /// that does, or that a spent budget keeps unsent, leaves out the ids it would ask for, with `read_interrupted` or,
 /// where the budget ended, `deadline`; the first cause met stays. A call whose connection ends, or whose answer, read
-/// while the budget lasts, refuses the route's root, is [`Lost`], and the whole Find answers `unavailable`.
+/// while the budget lasts, refuses the route's root, is [`Lost`].
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
-    kept: Vec<Memory>,
+    kept: Vec<&mut Memory>,
     snapshot: u64,
-) -> Result<(Vec<FindResult>, Option<Gap>), Lost> {
+) -> Result<Option<Gap>, Lost> {
     if kept.is_empty() {
-        return Ok((Vec::new(), None));
+        return Ok(None);
     }
     let ids: Vec<&str> = kept
         .iter()
@@ -815,7 +971,7 @@ async fn keys<D: Daemon>(
         .collect();
     let mut left = budget.left();
     let Some(mut chains) = lookup(daemon, route, budget, &ids).await? else {
-        return Ok((Vec::new(), Some(budget.gap())));
+        return Ok(Some(budget.gap()));
     };
     let mut took = left.saturating_sub(budget.left());
     let unresolved =
@@ -871,21 +1027,22 @@ async fn keys<D: Daemon>(
     if !served(daemon, route, budget, &mut keyed, snapshot).await? {
         let left_out = keyed.iter().any(|keyed| keyed.served == Some(false));
         let first = gap.or(left_out.then_some(Gap::ReadInterrupted));
-        return Ok((Vec::new(), first.or(Some(budget.gap()))));
+        return Ok(first.or(Some(budget.gap())));
     }
-    let mut results = Vec::with_capacity(keyed.len());
     for keyed in keyed {
         match keyed.served {
-            Some(true) => results.push(FindResult {
-                source: MEMORY_SOURCE.to_owned(),
-                key: keyed.first_id,
-                revision: keyed.memory.revision,
-                label: keyed.caution,
-            }),
+            Some(true) => {
+                keyed.memory.result = Some(FindResult {
+                    source: MEMORY_SOURCE.to_owned(),
+                    key: keyed.first_id,
+                    revision: keyed.memory.revision,
+                    label: keyed.caution,
+                });
+            }
             _ => gap = Some(Gap::ReadInterrupted),
         }
     }
-    Ok((results, gap))
+    Ok(gap)
 }
 
 /// The entries of one `kernel.chain` for `ids`, while the budget lasts: `None` when no time is left, the call
@@ -908,8 +1065,8 @@ pub(crate) async fn lookup<D: Daemon>(
 }
 
 /// The chain lookup supplies the memory's key, its live head and the head's caution.
-struct Keyed {
-    memory: Memory,
+struct Keyed<'a> {
+    memory: &'a mut Memory,
     first_id: String,
     caution: Option<Label>,
     /// A read by id determines whether the daemon serves the head as it was scanned, with no labeled mark where the
@@ -928,7 +1085,7 @@ async fn served<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
-    keyed: &mut [Keyed],
+    keyed: &mut [Keyed<'_>],
     snapshot: u64,
 ) -> Result<bool, Lost> {
     let mut as_of = None;

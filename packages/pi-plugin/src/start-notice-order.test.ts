@@ -7,7 +7,10 @@ import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/contex
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
-import { STORAGE_UNAVAILABLE_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
+    STORAGE_UNAVAILABLE_NOTICE,
+} from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
@@ -333,6 +336,11 @@ describe("Pi start notice delivery order", () => {
             expect(notify.mock.calls[0]?.[1]).toBe("warning");
             expect(prepare).not.toHaveBeenCalled();
             expect(dial).not.toHaveBeenCalled();
+
+            for (let report = 0; report < 2; report++) demandStart.reportForeignDaemon?.();
+            expect(notify.mock.calls.slice(1)).toEqual([
+                [NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, "warning"],
+            ]);
         } finally {
             try {
                 for (const shutdown of handlers.get("session_shutdown") ?? [])

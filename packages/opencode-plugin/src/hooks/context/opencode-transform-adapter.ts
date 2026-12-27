@@ -19,6 +19,15 @@ import {
 } from "../../shared/prompt-surface-runtime";
 import type { WindowGeometryResult } from "../../shared/window-geometry";
 import {
+    type AddedParts,
+    findAddedParts,
+    handOn,
+    hasItsBytes,
+    partDigest,
+    slotsWithout,
+} from "./added-parts";
+import {
+    readSubagentReduceAvailability,
     resolveEidnaraReduceAvailability,
     resolveTodowriteAvailability,
     type ToolAvailabilityVerdict,
@@ -35,8 +44,13 @@ import {
     resolveTrustedContextLimit,
 } from "./event-resolvers";
 import { encodeOpenCodeMessagesToCk } from "./module-wire";
-import { findLastAssistantModelFromOpenCodeDb, isMidTurn } from "./read-session-db";
-import { isRawCompactionSummaryInfo } from "./read-session-raw";
+import {
+    findLastAssistantModelFromOpenCodeDb,
+    isMidTurn,
+    refreshOpenCodeDbPresence,
+    withReadOnlySessionDb,
+} from "./read-session-db";
+import { isRawCompactionSummaryInfo, readStoredPartFromDb } from "./read-session-raw";
 import { isLengthRefusal } from "./refusals";
 import type { SummaryWait } from "./request-ahead";
 import {
@@ -48,7 +62,6 @@ import type { MessageLike } from "./tag-content-primitives";
 import {
     CaptureBudgetExceeded,
     type CaptureLease,
-    copyWindow,
     defaultTransformCaptureAdmission,
     fnv1a32,
     hidesNone,
@@ -123,6 +136,19 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     isInternalChildSession?: (sessionId: string) => boolean;
     /** Aborted when this OpenCode instance is disposed, ahead of the transport. */
     lifetime?: AbortSignal;
+}
+
+/** The data of a part as OpenCode has stored it, `undefined` where its database does not say. */
+function storedPart(sessionId: string, messageId: string, partId: string): unknown {
+    try {
+        if (!refreshOpenCodeDbPresence()) return undefined;
+        return withReadOnlySessionDb((db) =>
+            readStoredPartFromDb(db, sessionId, messageId, partId),
+        );
+    } catch (error) {
+        sessionLog.debug(sessionId, "a stored part of the first prompt cannot be read:", error);
+        return undefined;
+    }
 }
 
 function nonEmptyString(value: unknown): string | undefined {
@@ -625,6 +651,27 @@ export function createRustModeTransform(
      * memory alone, so a refusal whose note is gone can make room once more.
      */
     const madeRoomFor = new BoundedSessionMap<string[]>(RETAINED_OUTPUT_SESSION_CAPACITY);
+    /** The digests of the stored parts of a session's first prompt, by the last read of each. */
+    const storedDigests = new BoundedSessionMap<{ messageId: string; of: Map<string, string> }>(
+        RETAINED_OUTPUT_SESSION_CAPACITY,
+    );
+    /** Behind a summary nothing but this look brings another plugin's text, so a read that fails takes the last answer. */
+    const addedTo = (sessionId: string, target: unknown[]): AddedParts | undefined => {
+        const known = storedDigests.get(sessionId);
+        return findAddedParts(target, (messageId, shared, present) => {
+            const last = known?.messageId === messageId ? [...known.of] : [];
+            // Those of the parts that have left the prompt go.
+            const of = new Map(last.filter(([partId]) => present.has(partId)));
+            for (const partId of shared) {
+                const data = storedPart(sessionId, messageId, partId);
+                if (data !== null && typeof data === "object") of.set(partId, partDigest(data));
+            }
+            storedDigests.set(sessionId, { messageId, of });
+            return of;
+        });
+    };
+    /** The sessions whose last applied output went out as a subagent's. */
+    const servedAsSubagent = new BoundedSessionMap<boolean>(RETAINED_OUTPUT_SESSION_CAPACITY);
     /** The pass of each session that is under way. */
     const running = new Map<
         string,
@@ -654,7 +701,12 @@ export function createRustModeTransform(
         summarizes: boolean,
         turn: AbortSignal,
         lease: CaptureLease,
+        added: AddedParts | undefined,
     ): TransformPassSource => {
+        // The pass reads the first prompt without what another plugin put there, and puts that into what it publishes.
+        // The array is as OpenCode gave it until then, so a pass that gives nothing leaves it whole.
+        const slots = (start: number, end: number) => slotsWithout(added, target, start, end);
+        const asRead = () => (added && slots(0, target.length)) ?? target;
         let model: PassModel | undefined;
         let preflightError: unknown;
         let resolvedContextLimit: number | undefined;
@@ -671,6 +723,16 @@ export function createRustModeTransform(
         /** The refusal that this pass makes room for, by the attempt that was prepared last. */
         let refusal: string | undefined;
         let promptSent: (() => string | undefined) | undefined;
+        /** Whether the session was a subagent's when this pass began. All that it prepares goes by that. */
+        let beganAsSubagent: boolean | undefined;
+        /** An event can name the parent while the pass waits, and then nothing of it is for this session. */
+        const assertRole = (): void => {
+            if (
+                beganAsSubagent !== undefined &&
+                deps.isSubagentSession(sessionId) !== beganAsSubagent
+            )
+                throw new PassDeclined(sessionId, "parent_learned");
+        };
         const unreadNewest = (): PassDeclined => {
             resolvedContextLimit = undefined;
             resolvedWindowGeometry = undefined;
@@ -692,9 +754,8 @@ export function createRustModeTransform(
             const from = Math.max(end, length - NEWEST_SLOTS);
             let prompt = length - 1;
             while (prompt >= end && !isUsers(prompt)) prompt -= 1;
-            const lone =
-                prompt >= end && prompt < from ? copyWindow(target, prompt, prompt + 1) : [];
-            const tail = copyWindow(target, from, length);
+            const lone = prompt >= end && prompt < from ? slots(prompt, prompt + 1) : [];
+            const tail = slots(from, length);
             if (!lone || !tail) throw unreadNewest();
             // The client inspected the window and the tail but has not read this one prompt.
             // The fallback may know nothing of those reads, so admit its whole sample together.
@@ -771,14 +832,27 @@ export function createRustModeTransform(
                 }
                 if (deps.isInternalChildSession?.(sessionId))
                     throw new PassDeclined(sessionId, "internal_child");
+                // A summary keeps what stands in its prompt, and another model can write it. A subagent's
+                // session has no history here that OpenCode's own messages would lack.
+                if (summarizes && deps.isSubagentSession(sessionId))
+                    throw new PassDeclined(sessionId, "subagent_summary");
+                beganAsSubagent ??= deps.isSubagentSession(sessionId);
+                assertRole();
                 return directory;
             },
-            readWindow: (start, end) => copyWindow(target, start, end),
+            assertCurrent: assertRole,
+            // What went out while the session was taken for the user's own is not for a subagent.
+            get failOpen() {
+                return (
+                    !deps.isSubagentSession(sessionId) || servedAsSubagent.get(sessionId) === true
+                );
+            },
+            readWindow: slots,
             sessionFlags,
             // The window ends at the cap only where Eidnara folds, since a fold moves the next one on.
             // An additive output omits no host message but an older compaction's summary, which the
             // daemon's codec leaves out.
-            measure: () => (deps.compactionOff === true ? undefined : openCodeSlotSizes(target)),
+            measure: () => (deps.compactionOff === true ? undefined : openCodeSlotSizes(asRead())),
             idOf: messageId,
             // OpenCode gives each of its messages an id, and the daemon gives none to those that it puts ahead of them.
             textAhead(value) {
@@ -790,10 +864,13 @@ export function createRustModeTransform(
             liveWindow: (start, end, hostLength) =>
                 readOwnDataProperty(output, "messages") === target &&
                 rootArrayRejection(target) === undefined &&
-                target.length === hostLength
-                    ? copyWindow(target, start, end)
+                target.length === hostLength &&
+                // A pass is judged with the added parts, which can lie ahead of its window.
+                (!added || hasItsBytes(added))
+                    ? slots(start, end)
                     : undefined,
-            userBytesAt: (index) => openCodeUserBytes(readOwnDataProperty(target, index)),
+            userBytesAt: (index) => openCodeUserBytes(slots(index, index + 1)?.[0]),
+            besideBytes: () => added?.bytes ?? 0,
             requestTokensAt: (index) =>
                 openCodeRequestTokens(readOwnDataProperty(target, index), model),
             // The row of a compaction and its summary stand ahead of the messages that it keeps.
@@ -848,23 +925,32 @@ export function createRustModeTransform(
                     model?.modelID === usageModel?.modelID;
                 const usageForWindow = sameModel ? usage : undefined;
                 // Both verdicts come from the session's earliest persisted user row, never the window's first user; a missing database freezes fail-open, and an unpersisted row or a read error stays provisional and fails closed.
-                const reduceAvailability = resolveEidnaraReduceAvailability(
+                let reduceAvailability = resolveEidnaraReduceAvailability(
                     sessionId,
                     deps.compactionOff !== true,
                 );
                 const todoAvailability = resolveTodowriteAvailability(sessionId);
-                const toolPresent = reduceAvailability.frozen && reduceAvailability.callable;
                 const activeAgent = activeAgentFromMessages(messages);
                 // OpenCode's own array is read, since a row can lie ahead of the window. The daemon saves
                 // what a pass sends, so a summary's array, where no request may have ended, brings a 0.
                 const byRows =
                     deps.compactionOff === true
                         ? undefined
-                        : (sizeByRows(target, model) ?? (summarizes ? { tokens: 0 } : undefined));
+                        : (sizeByRows(asRead(), model) ?? (summarizes ? { tokens: 0 } : undefined));
                 // Every message read above is synchronous; the awaits below read nothing from the source, so a recheck precedes encoding.
                 const systemPromptHash = deps.systemPromptHashFor(sessionId);
                 const transformGeometry = transformGeometryForWire(resolvedWindowGeometry);
                 assertCurrent();
+                if (sessionFlags().is_subagent) {
+                    reduceAvailability = await readSubagentReduceAvailability(
+                        sessionId,
+                        deps.compactionOff !== true,
+                        deps.client,
+                        activeAgent,
+                        assertCurrent,
+                    );
+                }
+                const toolPresent = reduceAvailability.frozen && reduceAvailability.callable;
                 // Pass the module one bool combining the frozen map verdict and OpenCode's live permission decision.
                 // Synthesis fails closed when host evidence is provisional or missing.
                 const todoToolPresent = await resolveCombinedTodowriteVerdict(
@@ -967,7 +1053,7 @@ export function createRustModeTransform(
                 assertNativeBoundary(values, sessionId, boundaryId),
             publicationRejection: (slots) => publicationRejection(target, slots),
             publish(values, window, boundaryIndex, end) {
-                const rest = copyWindow(target, end, target.length);
+                const rest = slots(end, target.length);
                 if (!rest) return { detail: "a slot behind the window cannot be read" };
                 const sent = [...values, ...rest];
                 const own = [...window, ...rest];
@@ -976,11 +1062,15 @@ export function createRustModeTransform(
                     const ids = new Set(sent.map(messageId));
                     return firstPrompt(own.filter((message) => ids.has(messageId(message))));
                 };
-                return publishInPlace(target, sent, own, boundaryIndex);
+                if (!added) return publishInPlace(target, sent, own, boundaryIndex);
+                handOn(sent, added);
+                const given = own.map((message) => (message === added.own ? added.whole : message));
+                return publishInPlace(target, sent, given, boundaryIndex);
             },
             // A pass that was declined made no room, and neither did one of a session that OpenCode's own
             // compaction folds, so they use no refusal up.
             applied({ isWithoutHistory, boundary }) {
+                servedAsSubagent.set(sessionId, beganAsSubagent === true);
                 if (isWithoutHistory) deps.onNoHistory?.(sessionId, promptSent?.(), boundary?.mid);
                 else if (!summarizes) deps.onHistory?.(sessionId);
                 if (refusal === undefined || client.state(sessionId).nativeAuthority) return;
@@ -1018,8 +1108,8 @@ export function createRustModeTransform(
             // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
             // prompt can come while the pass of the stopped one still has the session's place. Nobody needs
             // its answer any more, and this prompt would go out without Eidnara beside it. Each call to the
-            // daemon ends at the stop. The two reads of OpenCode that a pass can be at have two seconds each,
-            // and this prompt needs what they bring.
+            // daemon ends at the stop. The reads of OpenCode that a pass can be at have two seconds each, and
+            // the stopped one ends behind the read that it is at, since this prompt takes its place first.
             const stopped = running.get(sessionId);
             if (stopped?.turn.signal.aborted) {
                 // Ahead of the wait, so that a stop of this prompt marks it, and the next one waits for it.
@@ -1029,6 +1119,8 @@ export function createRustModeTransform(
                 // A newer prompt has the place now, and nobody needs this one any more.
                 if (running.get(sessionId) !== pass) return undefined;
             }
+            // Ahead of the admission, so that a failure here leaves no lease behind.
+            const added = addedTo(sessionId, target);
             const admission = captureAdmission.admit(sessionId);
             if ("declined" in admission) {
                 // Global count exhaustion is a saturation signal; a same-session supersession is routine.
@@ -1054,7 +1146,7 @@ export function createRustModeTransform(
             const outcome = await client.run(
                 sessionId,
                 lease,
-                passSource(sessionId, output, target, summarizes, turn.signal, lease),
+                passSource(sessionId, output, target, summarizes, turn.signal, lease, added),
             );
             const isOwn = outcome.kind === "declined" && !outcome.isWithoutHistory;
             if (isOwn && !summarizes && !turn.signal.aborted) deps.onHistory?.(sessionId);
@@ -1098,6 +1190,8 @@ export function createRustModeTransform(
             shown.delete(sessionId);
             summarizing.delete(sessionId);
             madeRoomFor.delete(sessionId);
+            storedDigests.delete(sessionId);
+            servedAsSubagent.delete(sessionId);
             captureAdmission.requestCancel(sessionId, `rust session ${sessionId} cleared`);
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
             options.moduleClient.closeSession?.(sessionId);

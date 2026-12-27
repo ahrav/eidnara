@@ -1947,6 +1947,11 @@ describe("Pi eviction at a reserved boundary row", () => {
     // The daemon does not escape a system message.
     const SYSTEM =
         "<covered-system-messages>\n<covered-system-message>It quotes:\n\n<user-profile>\n- Any.\n</user-profile>\n\nand goes on.</covered-system-message>\n</covered-system-messages>\n\n";
+    /** A system message that quotes the end of a section, and with it the section that the daemon puts behind it. */
+    const quotingWhole = (tag: string) =>
+        `<covered-system-messages>\n<covered-system-message>It ends:\n</${tag}>\n\n<session-history>\nand goes on.</covered-system-message>\n</covered-system-messages>\n\n`;
+    const QUOTING_ENDS =
+        "<covered-system-messages>\n<covered-system-message>Both end:\n</project-docs>\n\nand\n</user-profile>\n\nand go on.</covered-system-message>\n</covered-system-messages>\n\n";
     const mark = (summary: string) => ({
         sequence: 3,
         eidnaraSummarySha256: createHash("sha256").update(summary).digest("hex"),
@@ -2125,6 +2130,11 @@ describe("Pi eviction at a reserved boundary row", () => {
         ],
         ["the profile alone", `${USER}${HISTORY}`, HISTORY],
         [
+            "the profile ahead of a system message that quotes both ends with what follows them",
+            `${DOCS}${USER}${quotingWhole("project-docs")}${quotingWhole("user-profile")}${HISTORY}`,
+            `${DOCS}${quotingWhole("project-docs")}${quotingWhole("user-profile")}${HISTORY}`,
+        ],
+        [
             "the memory alone where a mask took the end of the documents along and no profile is there",
             `<project-docs>\nOne: [masked]" and more.\n${HISTORY}${MEMORY}`,
             `<project-docs>\nOne: [masked]" and more.\n${HISTORY}`,
@@ -2177,6 +2187,26 @@ describe("Pi eviction at a reserved boundary row", () => {
         [
             "a mask took the end of the documents and the profile's first line along",
             `<project-docs>\nOne: [masked]" here.\n- Speaks Danish.\n</user-profile>\n\n${HISTORY}`,
+            NEWER,
+        ],
+        [
+            "a mask took the end of the documents along and a system message has one",
+            `<project-docs>\nOne: [masked]" here.\n\n${USER}${QUOTING_ENDS}${HISTORY}`,
+            NEWER,
+        ],
+        [
+            "a mask took the end of the profile along and a system message has one",
+            `<user-profile>\n- One: [masked]" here.\n\n${QUOTING_ENDS}${HISTORY}`,
+            NEWER,
+        ],
+        [
+            "a mask took the end of the documents along and a system message has one with a history behind it",
+            `<project-docs>\nOne: [masked]" here.\n\n${USER}${quotingWhole("project-docs")}${HISTORY}`,
+            NEWER,
+        ],
+        [
+            "a mask took the end of the profile along and a system message has one with a history behind it",
+            `<user-profile>\n- One: [masked]" here.\n\n${quotingWhole("user-profile")}${HISTORY}`,
             NEWER,
         ],
     ])("writes nothing, and no newer summary either, where %s", async (_, served, m1) => {

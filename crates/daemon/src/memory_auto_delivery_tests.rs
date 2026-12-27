@@ -8,6 +8,8 @@ const SECOND: u16 = 22;
 const THIRD: u16 = 23;
 const SWITCHED_OFF: u16 = 24;
 const OTHER_PROJECT: u16 = 25;
+const CHILD: u16 = 26;
+const EARLY_CHILD: u16 = 27;
 
 const THURSDAY: &str = "Release branches are cut from main every Thursday.";
 const TUESDAY: &str = "We moved the release cut from Thursday to Tuesday.";
@@ -288,6 +290,10 @@ fn ids_containing(existing: &[Value], needle: &str) -> Vec<String> {
 }
 
 async fn serve(handler: &Handler, channel: u16, session: &str) -> Value {
+    serve_as(handler, channel, session, false).await
+}
+
+async fn serve_as(handler: &Handler, channel: u16, session: &str, is_subagent: bool) -> Value {
     let messages = vec![
         ck("00000001", 1, "Please tidy the README headings."),
         wire_with_role(
@@ -299,6 +305,7 @@ async fn serve(handler: &Handler, channel: u16, session: &str) -> Value {
     ];
     let mut request = request_with_usage(messages, 1_000, 200_000);
     request["session_id"] = json!(session);
+    request["is_subagent"] = json!(is_subagent);
     call_transform_request_on_channel(handler, channel, request).await
 }
 
@@ -419,6 +426,147 @@ async fn a_user_statement_reaches_the_next_session_and_a_correction_replaces_it(
         [stated(TUESDAY)],
         "the replaced statement's approval is retired with it"
     );
+}
+
+/// A subagent of a session that Eidnara folds starts with what its project holds, its parent's
+/// own statements among them. Its block is decided once: what another session states later
+/// changes no byte of it, and a child that started before anything was stored gets none later.
+#[tokio::test]
+async fn a_folding_subagent_starts_with_what_its_parent_stored() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    for (channel, session) in [(CHILD, "child"), (EARLY_CHILD, "early")] {
+        bind(&handler, channel, &project, session, capture_config());
+    }
+    let early = serve_as(&handler, EARLY_CHILD, "early", true).await;
+    assert_eq!(project_memory_block(&early), None, "{early}");
+
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    let first = serve_as(&handler, CHILD, "child", true).await;
+    let block = project_memory_block(&first).expect("the child starts with the block");
+    assert!(block.contains(&stated(THURSDAY)), "{block}");
+
+    capture(&handler, SECOND, "s2", &[("m2", "user", PNPM)], |_, _| {
+        vec![fact(PNPM)]
+    })
+    .await;
+    let primary = serve(&handler, THIRD, "s3").await;
+    let both = project_memory_block(&primary).expect("a primary session carries both");
+    assert!(both.contains(&stated(PNPM)), "{both}");
+    let second = serve_as(&handler, CHILD, "child", true).await;
+    assert_eq!(project_memory_block(&second), Some(block), "{second}");
+    let early = serve_as(&handler, EARLY_CHILD, "early", true).await;
+    assert_eq!(project_memory_block(&early), None, "{early}");
+}
+
+/// A statement that the user corrects, marks stale or rejects while a subagent is open is in no later
+/// request of that subagent. The statement beside it stays in its block.
+#[tokio::test]
+async fn an_open_subagent_loses_a_statement_that_the_user_withdrew() {
+    for event in [None, Some("mark_stale"), Some("explicit_reject")] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, CHILD, &project, "child", capture_config());
+        let thursday = [("m1", "user", THURSDAY)];
+        capture(&handler, FIRST, "s1", &thursday, |_, _| {
+            vec![fact(THURSDAY)]
+        })
+        .await;
+        let pnpm = [("m2", "user", PNPM)];
+        capture(&handler, SECOND, "s2", &pnpm, |_, _| vec![fact(PNPM)]).await;
+        let first = serve_as(&handler, CHILD, "child", true).await;
+        let block = project_memory_block(&first).expect("the child starts with the block");
+        assert!(block.contains(&stated(THURSDAY)), "{block}");
+        assert!(block.contains(&stated(PNPM)), "{block}");
+
+        if let Some(event) = event {
+            let id = memory_id(&handler, &project, &stated(THURSDAY));
+            let withdrawn = json!({"op": "disposition", "object_id": id, "event": event});
+            let mut request = kernel_route_fixtures::commit_request(
+                &project,
+                "s1",
+                "withdraw",
+                vec![withdrawn],
+                vec![],
+            );
+            request["source_kind"] = json!("user");
+            let answer = handler.dispatch_value_for_test(test_route(FIRST), request);
+            let answer = body(answer.await);
+            assert_eq!(answer["dispositions"][0]["denied"], false, "{answer}");
+        } else {
+            let tuesday = [("m3", "user", TUESDAY)];
+            capture(&handler, THIRD, "s3", &tuesday, |_, existing| {
+                vec![Extracted {
+                    quote: TUESDAY.to_string(),
+                    replaces: ids_containing(existing, "Thursday"),
+                    ..Extracted::default()
+                }]
+            })
+            .await;
+        }
+        let later = serve_as(&handler, CHILD, "child", true).await;
+        let block = project_memory_block(&later).expect("the other statement keeps its block");
+        assert!(!block.contains(&stated(THURSDAY)), "{event:?}: {block}");
+        assert!(block.contains(&stated(PNPM)), "{event:?}: {block}");
+        assert_eq!(
+            block.contains(&stated(TUESDAY)),
+            event.is_none(),
+            "{event:?}: {block}"
+        );
+    }
+}
+
+/// A read that its caps cut short does not reach each rule, so a rule that it lacks stays in the block of
+/// an open subagent, also one that was withdrawn meanwhile. The first read that reaches all of them
+/// takes that one out.
+#[tokio::test]
+async fn an_open_subagent_keeps_a_rule_that_a_capped_read_did_not_reach() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, CHILD, &project, "child", capture_config());
+    let thursday = [("m1", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &thursday, |_, _| {
+        vec![fact(THURSDAY)]
+    })
+    .await;
+    let first = serve_as(&handler, CHILD, "child", true).await;
+    let block = project_memory_block(&first).expect("the child starts with the block");
+    assert!(block.contains(&stated(THURSDAY)), "{block}");
+    // Two newer rules, so that a cap of one leaves a rule out with the first one and without it.
+    let newer = [("m2", "user", PNPM), ("m3", "user", HUGO)];
+    capture(&handler, SECOND, "s2", &newer, |text, _| vec![fact(text)]).await;
+
+    let bound = kernel_routes::ProjectBinding::new(&project);
+    canonical_memory::cap_reads_for_test(&bound, (1, 1 << 20));
+    let own = serve(&handler, THIRD, "s3").await;
+    let own = project_memory_block(&own).expect("another session has a block");
+    assert!(
+        !own.contains(&stated(THURSDAY)),
+        "the cap leaves it out: {own}"
+    );
+    let capped = serve_as(&handler, CHILD, "child", true).await;
+    assert_eq!(project_memory_block(&capped), Some(block.clone()));
+
+    let id = memory_id(&handler, &project, &stated(THURSDAY));
+    let stale = json!({"op": "disposition", "object_id": id, "event": "mark_stale"});
+    let mut request =
+        kernel_route_fixtures::commit_request(&project, "s1", "withdraw", vec![stale], vec![]);
+    request["source_kind"] = json!("user");
+    let answer = handler.dispatch_value_for_test(test_route(FIRST), request);
+    assert_eq!(body(answer.await)["dispositions"][0]["denied"], false);
+    let capped = serve_as(&handler, CHILD, "child", true).await;
+    assert_eq!(project_memory_block(&capped), Some(block));
+
+    canonical_memory::cap_reads_for_test(&bound, (100, 1 << 20));
+    let whole = serve_as(&handler, CHILD, "child", true).await;
+    let block = project_memory_block(&whole).expect("the other rules have its place");
+    assert!(!block.contains(&stated(THURSDAY)), "{block}");
+    assert!(block.contains(&stated(PNPM)), "{block}");
+    assert!(block.contains(&stated(HUGO)), "{block}");
 }
 
 fn live_statement_records(handler: &Handler, project: &Path) -> Vec<String> {
@@ -2144,7 +2292,7 @@ async fn state_pnpm(handler: &Handler, project: &Path) -> String {
 
 /// `event` on `object_id`, with a repository reference where the event takes
 /// evidence.
-fn disposition_of(object_id: &str, event: &str) -> Value {
+pub(super) fn disposition_of(object_id: &str, event: &str) -> Value {
     let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
     if matches!(event, "mark_disputed" | "contradict") {
         operation["evidence_ref"] = json!({"path": "a", "git_object_id": "0".repeat(40)});

@@ -15,12 +15,15 @@ import {
     type ReadRow,
     renderToolStateText,
 } from "../../shared/kernel-client";
+import { estimateTokens } from "../../shared/token-estimator";
 import {
     boundDynamicField,
     describeQueryBoundsViolation,
     type ExplicitQueryPreparation,
+    MAX_RENDERED_RESULT_TOKENS,
     normalizeSearchResultLimit,
 } from "./bounds";
+import { SEARCH_SOURCES } from "./constants";
 import {
     type KernelMemorySearchResult,
     prepareSnapshotWords,
@@ -33,9 +36,17 @@ import {
 import { normalizeEidnaraSearchArgs, prepareQueryFromNormalizedArgs } from "./query-input";
 import { type ExplicitDeliveryReason, type PackedSearchResults, packSearchResults } from "./render";
 import { ROUTE_SEARCH_DEADLINE_MS, searchThroughRoute } from "./route-search";
+import {
+    type FoundSummaries,
+    findSummaries,
+    leastTokens,
+    MAX_SUMMARIES,
+    renderSummaries,
+    UNSEARCHED,
+} from "./session-summaries";
 import type { EidnaraSearchArgs, EidnaraSearchSource, EidnaraSearchToolDeps } from "./types";
 
-const VALID_SOURCES: ReadonlySet<EidnaraSearchSource> = new Set(["memory"]);
+const VALID_SOURCES: ReadonlySet<EidnaraSearchSource> = new Set(SEARCH_SOURCES);
 
 /** Refusing keeps `MAX_QUERY_TOKENS` and `MAX_RENDERED_RESULT_TOKENS` enforced when the counter cannot run. */
 function tokenCountingUnavailable(error: unknown): EidnaraSearchExecution {
@@ -63,6 +74,9 @@ function normalizeSources(sources?: string[]): EidnaraSearchSource[] | undefined
     }
     return result;
 }
+
+/** The blank line between the results of the memory and the summaries, at most, where no blank stands ahead of it. */
+const SEPARATOR_TOKENS = 2;
 
 /** Unknown source names echoed back in the validation error; the rest are counted. */
 const MAX_ECHOED_UNKNOWN_SOURCES = 3;
@@ -114,6 +128,15 @@ export type EidnaraSearchExecution =
           reason: ExplicitDeliveryReason;
       };
 
+/** What an answer without a memory in it says of the memories. */
+const NO_MEMORIES = {
+    status: "complete",
+    prePack: [],
+    delivered: [],
+    omittedCount: 0,
+    reason: "empty-results",
+} as const satisfies Partial<EidnaraSearchExecution>;
+
 /** One memory read for the search: the rows it returned, or the state that refused it. */
 type MemoryRead =
     | {
@@ -160,13 +183,35 @@ export async function executeEidnaraSearch(
     }
     const projectRoot = resolveProjectRootDirectory(directory);
 
-    const completeFrom = (
+    const requestedSources = normalizeSources(args.sources);
+    const asks = (source: EidnaraSearchSource) =>
+        requestedSources === undefined || requestedSources.includes(source);
+    const limit = normalizeSearchResultLimit(args.limit);
+    // A caller that names no limit gets the memories of the default one and the summaries beside them.
+    const namesLimit = Number.isFinite(args.limit);
+    const places = namesLimit ? limit : MAX_SUMMARIES;
+    // The id of a memory is in no summary. All that an answer can hold are asked for, so that a short one can stand in for
+    // a long one that finds no room.
+    const summaries: Promise<FoundSummaries> =
+        deps.summaries && asks("session") && preflight.ids === null
+            ? findSummaries(deps.summaries, {
+                  sessionId: toolContext.sessionID,
+                  projectRoot,
+                  query,
+                  limit: MAX_SUMMARIES,
+                  ...(toolContext.abort ? { signal: toolContext.abort } : {}),
+              })
+            : Promise.resolve([]);
+    const completeFrom = async (
         results: KernelMemorySearchResult[],
         memoryNote?: string,
-    ): EidnaraSearchExecution => {
+    ): Promise<EidnaraSearchExecution> => {
+        const found = await summaries;
         let packed: PackedSearchResults;
         try {
-            packed = packSearchResults(query, results, memoryNote);
+            const kept = leastTokens(found);
+            const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
+            packed = packSearchResults(query, results, memoryNote, budget);
         } catch (error) {
             return tokenCountingUnavailable(error);
         }
@@ -180,18 +225,52 @@ export async function executeEidnaraSearch(
             reason: packed.reason,
         };
     };
-
-    // An explicit `sources: []` names no source, so the search completes empty without a daemon round trip.
-    const requestedSources = normalizeSources(args.sources);
-    if (requestedSources !== undefined && !requestedSources.includes("memory")) {
-        return completeFrom([]);
+    /**
+     * `execution` with what the summaries have behind it. Where they have nothing, it stays as it is. A memory that is off
+     * or gave no answer says so ahead of the hits, and the search is no failure then. Where both failed, it is, and says
+     * both.
+     */
+    const withSummaries = async (
+        execution: EidnaraSearchExecution,
+    ): Promise<EidnaraSearchExecution> => {
+        const found = await summaries;
+        const hasFailed = "hasFailed" in found;
+        const isRefused = execution.status !== "complete";
+        if ((!hasFailed && found.length === 0) || (isRefused && toolContext.abort?.aborted)) {
+            return execution;
+        }
+        try {
+            // Blanks at its end would grow into more tokens with the blank line.
+            const ahead = execution.text.trimEnd();
+            const room = MAX_RENDERED_RESULT_TOKENS - estimateTokens(ahead) - SEPARATOR_TOKENS;
+            const memories = isRefused || !namesLimit ? 0 : execution.delivered.length;
+            const text = `${ahead}\n\n${renderSummaries(found, room, places - memories)}`;
+            const tokenCount = estimateTokens(text);
+            if (!isRefused) return { ...execution, text, tokenCount };
+            return hasFailed ? { ...execution, text } : { ...NO_MEMORIES, text, tokenCount };
+        } catch (error) {
+            return tokenCountingUnavailable(error);
+        }
+    };
+    if (!asks("memory")) {
+        const found = await summaries;
+        if ("hasFailed" in found) return { status: "invalid", text: `Error: ${UNSEARCHED}` };
+        try {
+            const text = !asks("session")
+                ? "No results found: no source was named, so nothing was searched."
+                : found.length === 0
+                  ? `No results found for "${boundDynamicField(query)}" in the summaries of this session.`
+                  : renderSummaries(found, MAX_RENDERED_RESULT_TOKENS, places);
+            return { ...NO_MEMORIES, text, tokenCount: estimateTokens(text) };
+        } catch (error) {
+            return tokenCountingUnavailable(error);
+        }
     }
 
     const client = deps.kernelClient({
         sessionId: toolContext.sessionID,
         projectRoot,
     });
-    const limit = normalizeSearchResultLimit(args.limit);
     const pass: SearchPass = {
         client,
         query,
@@ -207,9 +286,9 @@ export async function executeEidnaraSearch(
     const connection = client.connectionIdentity();
     const first = await searchPass(pass);
     if (first.status === "invalid" && client.connectionIdentity() !== connection) {
-        return await searchPass(pass);
+        return withSummaries(await searchPass(pass));
     }
-    return first;
+    return withSummaries(first);
 }
 
 /** What one pass of a search reads with. Both passes of a search rank inside `routeDeadline`; a pass that falls back to the snapshot scan starts that scan's own budget, as a search of one pass does. */
@@ -224,7 +303,7 @@ interface SearchPass {
     completeFrom: (
         results: KernelMemorySearchResult[],
         memoryNote?: string,
-    ) => EidnaraSearchExecution;
+    ) => Promise<EidnaraSearchExecution>;
     routeDeadline: Deadline;
 }
 

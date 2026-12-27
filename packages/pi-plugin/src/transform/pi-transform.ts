@@ -297,12 +297,20 @@ function withoutMemoryBlock(m0: string): string | undefined {
  * ahead of it do not end. The wire document gives the block its place: at the start, or right behind
  * the project documents. A system message further on can quote the same tags. The daemon escapes the
  * rest, so each first closing tag is the block's own, and a text with neither tag has no profile. The
- * daemon masks a secret in m0 as a whole, and the mask can take the end of a block along.
+ * daemon masks a secret in m0 as a whole, and the mask can take the end of a block along. A closing tag behind the
+ * opening one of a later section is then none of the block: no section has such a tag in it as it is, but for a system
+ * message.
  */
 function withoutProfile(m0: string): string | undefined {
     if (!m0.includes("user-profile>\n")) return m0;
-    const from = behindBlock(m0, "project-docs", 0, "\n\n");
-    const end = from < 0 ? -1 : behindBlock(m0, "user-profile", from, "\n\n");
+    const isAheadOf = (section: RegExp) => (at: number) => {
+        const opening = m0.search(section);
+        return opening < 0 || at <= opening + 1;
+    };
+    const isDocsEnd = isAheadOf(/\n<(?:user-profile|covered-system-messages)>\n/);
+    const isProfileEnd = isAheadOf(/\n<covered-system-messages>\n/);
+    const from = behindBlock(m0, "project-docs", 0, "\n\n", isDocsEnd);
+    const end = from < 0 ? -1 : behindBlock(m0, "user-profile", from, "\n\n", isProfileEnd);
     return end < 0 ? undefined : m0.slice(0, from) + m0.slice(end);
 }
 

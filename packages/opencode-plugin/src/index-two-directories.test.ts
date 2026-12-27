@@ -91,6 +91,7 @@ describe("two directories of one process", () => {
         server: PluginServer,
         name: string,
         providers: unknown[] | Promise<unknown[]>,
+        rules?: { agents: () => Promise<unknown>; session: (id: string) => object },
     ) => {
         const directory = join(root, name);
         const client = {
@@ -100,10 +101,13 @@ describe("two directories of one process", () => {
                     return { data: { providers: await providers } };
                 },
             },
+            ...(rules ? { app: { agents: rules.agents } } : {}),
             session: {
                 list: async () => [],
                 messages: async () => ({ data: [] }),
-                get: async () => ({ data: { directory } }),
+                get: async ({ path }: { path: { id: string } }) => ({
+                    data: { directory, ...rules?.session(path.id) },
+                }),
             },
         };
         const hooks = await server({ directory, client });
@@ -146,6 +150,191 @@ describe("two directories of one process", () => {
     /** An instance ends once, however often it is asked to. */
     const end = (hooks: Record<string, unknown>) => (hooks.dispose as () => Promise<void>)();
     const model = { providerID: "local", modelID: "m" };
+
+    test("a subagent hears of the reduce tool only where its agent and its session leave it, by one read", async () => {
+        const rule = (permission: string, action: "allow" | "deny") => ({
+            permission,
+            pattern: "*",
+            action,
+        });
+        const wide = [rule("*", "allow")];
+        const narrow = [rule("*", "deny"), rule("read", "allow")];
+        // The rules of todowrite are read beside these: at the first request, behind the update, and again after a failure.
+        const sessions = {
+            own: { agent: "narrow", session: [], present: true, reads: 2 },
+            unregistered: { parentID: "own", agent: "wide", session: [], present: false, reads: 0 },
+            wide: { parentID: "own", agent: "wide", session: [], present: true, reads: 3 },
+            narrow: { parentID: "own", agent: "narrow", session: [], present: false, reads: 3 },
+            denied: {
+                parentID: "own",
+                agent: "wide",
+                session: [rule("eidnara_reduc?", "deny")],
+                present: false,
+                reads: 3,
+            },
+            allowed: {
+                parentID: "own",
+                agent: "narrow",
+                session: [rule("*", "deny"), rule("eidnara_*", "allow")],
+                present: true,
+                reads: 3,
+            },
+            failed: { parentID: "own", agent: "wide", session: [], present: true, reads: 5 },
+        };
+        type Name = keyof typeof sessions;
+        let reads = 0;
+        let changed: string | undefined;
+        let fails = false;
+        const rules = {
+            agents: async () => {
+                reads += 1;
+                if (fails) throw new Error("no answer");
+                return {
+                    data: Object.entries({ wide, narrow }).map(([name, permission]) => ({
+                        name,
+                        permission,
+                    })),
+                };
+            },
+            session: (id: string) => {
+                const {
+                    agent: _agent,
+                    present,
+                    reads: _reads,
+                    session,
+                    ...rest
+                } = sessions[id as Name];
+                const other = [rule("eidnara_reduce", present ? "deny" : "allow")];
+                return { ...rest, permission: changed === id ? other : session };
+            },
+        };
+        const server = await freshPluginServer();
+        const folds = await start(server, "folds", [], rules);
+        const leaves = await start(server, "leaves", [], rules);
+        try {
+            for (const [id, { agent, present, reads: expected }] of Object.entries(sessions)) {
+                const hooks = id === "unregistered" ? leaves : folds;
+                const system = hooks["experimental.chat.system.transform"] as Hook;
+                // OpenCode asks the messages hook of a request first.
+                const request = async () => {
+                    await pass(hooks, id, { model, agent });
+                    await system({ sessionID: id, model }, { system: ["You are a coding agent."] });
+                };
+                reads = 0;
+                fails = id === "failed";
+                await request();
+                const first = present && !fails;
+                expect([id, told[id]]).toEqual([id, { "guidance.get": first, transform: first }]);
+                fails = false;
+                await request();
+                expect([id, told[id]]).toEqual([
+                    id,
+                    { "guidance.get": present, transform: present },
+                ]);
+                // The answer stands while the session lives, whatever its rules become.
+                changed = id;
+                await (hooks.event as Hook)(
+                    { event: { type: "session.updated", properties: { sessionID: id } } },
+                    {},
+                );
+                await request();
+                expect([id, told[id]]).toEqual([
+                    id,
+                    { "guidance.get": present, transform: present },
+                ]);
+                expect([id, reads]).toEqual([id, expected]);
+            }
+        } finally {
+            await end(folds);
+            await end(leaves);
+        }
+    });
+
+    test("a subagent that goes on under another agent hears of the reduce tool by the rules of that one", async () => {
+        let fails = false;
+        const whole = (permission: string, action: "allow" | "deny") => [
+            { permission, pattern: "*", action },
+        ];
+        const rules = {
+            agents: async () => {
+                if (fails) throw new Error("no answer");
+                return {
+                    data: [
+                        { name: "wide", permission: whole("*", "allow") },
+                        { name: "narrow", permission: whole("eidnara_reduce", "deny") },
+                    ],
+                };
+            },
+            session: () => ({ parentID: "own" }),
+        };
+        const hooks = await start(await freshPluginServer(), "folds", [], rules);
+        try {
+            const system = hooks["experimental.chat.system.transform"] as Hook;
+            for (const [id, first, second] of [
+                ["narrowed", "wide", "narrow"],
+                ["widened", "narrow", "wide"],
+            ] as const) {
+                const heard = async (agent?: string) => {
+                    await pass(hooks, id, { model, agent });
+                    await system({ sessionID: id, model }, { system: ["You are a coding agent."] });
+                    return told[id];
+                };
+                const by = (agent: string | undefined) => ({
+                    "guidance.get": agent === "wide",
+                    transform: agent === "wide",
+                });
+                expect([id, await heard(first)]).toEqual([id, by(first)]);
+                // The rules of the second one cannot be read. The answer for the first one is none for it.
+                fails = true;
+                expect([id, await heard(second)]).toEqual([id, by(undefined)]);
+                fails = false;
+                expect([id, await heard(second)]).toEqual([id, by(second)]);
+                // A request that names no agent says nothing of a change.
+                expect([id, await heard()]).toEqual([id, by(second)]);
+                expect([id, await heard(first)]).toEqual([id, by(first)]);
+            }
+        } finally {
+            await end(hooks);
+        }
+    });
+
+    test("a session whose parent is named while its guidance is fetched goes out without that guidance", async () => {
+        const hooks = await start(await freshPluginServer(), "folds", []);
+        const asked = Promise.withResolvers<void>();
+        const guidance = Promise.withResolvers<object>();
+        const others = callSpy.getMockImplementation();
+        callSpy.mockImplementation(async (call: { method: string }) => {
+            if (call.method !== "guidance.get") return others?.(call);
+            asked.resolve();
+            return await guidance.promise;
+        });
+        try {
+            const system = hooks["experimental.chat.system.transform"] as Hook;
+            const output = { system: ["You are a coding agent."] };
+            const pending = system({ sessionID: "late", model }, output);
+            await asked.promise;
+            const info = {
+                id: "late",
+                parentID: "own",
+                directory: join(root, "folds"),
+                title: "A task",
+            };
+            await (hooks.event as Hook)(
+                { event: { type: "session.updated", properties: { sessionID: "late", info } } },
+                {},
+            );
+            guidance.resolve({ bytes: "## Eidnara" });
+            await pending;
+            expect(output.system).toEqual(["You are a coding agent."]);
+
+            const own = { system: ["You are a coding agent."] };
+            await system({ sessionID: "own", model }, own);
+            expect(own.system[0]).toContain("## Eidnara");
+        } finally {
+            await end(hooks);
+        }
+    });
+
     const answer = async (hooks: Record<string, unknown>, name: string) => {
         const info = { id: `${name}-2`, sessionID: name, role: "assistant", ...model };
         const event = {
