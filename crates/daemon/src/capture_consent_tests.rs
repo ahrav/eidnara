@@ -991,7 +991,7 @@ async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_wor
         tokio::task::block_in_place(|| asked_last.recv().unwrap());
         // The claim comes first however slow the host is: what follows waits until it holds what waits unread.
         let until = Instant::now() + Duration::from_secs(30);
-        while !store.unread_captures_are_held_for_test() {
+        while !store.unread_captures_are_held() {
             assert!(
                 Instant::now() < until,
                 "{case}: the claim issues its work and holds nothing"

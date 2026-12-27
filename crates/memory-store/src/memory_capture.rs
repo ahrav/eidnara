@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::ops::Range;
 use std::sync::atomic::Ordering;
-use std::sync::{MutexGuard, PoisonError};
+use std::sync::{MutexGuard, PoisonError, TryLockError};
 
 use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text, redact_durable_text};
 use rusqlite::{OptionalExtension, ToSql, params};
@@ -574,9 +574,10 @@ impl MemoryStore {
     }
 
     /// No source that awaits extraction leaves the queue unread while the guard lives. A claim asks the queue for the
-    /// last time and hands its work out under one guard. The user's drop, the deletion of a session and an expiry hold
-    /// it for their one write. So each of them ends ahead of that question, or it comes behind the hand-out and cannot
-    /// call it back. A source that a failed extraction gives up has been read, and its lease keeps other claims away.
+    /// last time and hands its work out under one guard. The user's drop and the deletion of a session hold it for
+    /// their one write. So each of them ends ahead of that question, or it comes behind the hand-out and cannot call it
+    /// back. An expiry waits for nobody: while the guard lives, it is left to a later enqueue. A source that a failed
+    /// extraction gives up has been read, and its lease keeps other claims away.
     ///
     /// Nobody holds it for longer than one write of the store. It is taken behind the daemon's capture commit gate, and
     /// ahead of the store's connection and of the leases. Whoever holds it waits for no gate.
@@ -584,9 +585,10 @@ impl MemoryStore {
         (self.memory_capture_unread.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn unread_captures_are_held_for_test(&self) -> bool {
-        self.memory_capture_unread.try_lock().is_err()
+    /// Whether somebody has the guard of [`Self::hold_unread_captures`] now. This waits for nobody.
+    pub fn unread_captures_are_held(&self) -> bool {
+        let tried = self.memory_capture_unread.try_lock();
+        matches!(tried, Err(TryLockError::WouldBlock))
     }
 
     /// Claims the prune an enqueue runs: the first after the store opens, which drops
@@ -594,6 +596,10 @@ impl MemoryStore {
     /// the last, by a clock that moved either way. The
     /// reading is kept before the write, so a failed transaction skips one interval
     /// instead of retrying the prune on every enqueue.
+    ///
+    /// The caller has the store's connection. An expiry takes sources out unread, so where a claim is about to hand
+    /// one out ([`Self::hold_unread_captures`]) the prune is left to the next enqueue, and nobody waits here. A claim
+    /// that begins to hold them from here on asks the queue behind the caller's write.
     fn claim_capture_prune(&self, now_ms: i64) -> Option<CapturePrune> {
         let mut last = self
             .memory_capture_last_prune_ms
@@ -603,8 +609,12 @@ impl MemoryStore {
         if step_ms.is_some_and(|step| step.saturating_abs() < CAPTURE_PRUNE_INTERVAL_MS) {
             return None;
         }
+        let prune = CapturePrune { step_ms };
+        if prune.expires() && self.unread_captures_are_held() {
+            return None;
+        }
         *last = Some(now_ms);
-        Some(CapturePrune { step_ms })
+        Some(prune)
     }
 
     /// [`Self::enqueue_memory_capture_fragment`] of a message that is not split.
@@ -705,12 +715,11 @@ impl MemoryStore {
         let earlier = earlier_job_id(&source, &text);
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
-        let prune = self.claim_capture_prune(now_ms);
+        let mut prune = None;
         let mut expired = Vec::new();
-        let unread =
-            (prune.is_some_and(CapturePrune::expires)).then(|| self.hold_unread_captures());
         let enqueued = write.execute(&self.inner, |tx| {
             let tx = tx.tx();
+            prune = self.claim_capture_prune(now_ms);
             if let Some(CapturePrune {
                 step_ms: Some(step_ms),
             }) = prune.filter(|prune| prune.expires())
@@ -752,7 +761,6 @@ impl MemoryStore {
             self.memory_capture_highest_rowid.store(rowid, Ordering::Relaxed);
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
-        drop(unread);
         // After the commit, so no line and no count names a drop that was rolled back.
         self.count_expired_captures(&expired);
         if let Some(prune) = prune {
@@ -3698,8 +3706,9 @@ mod tests {
         assert_eq!(waiting(), (513, 512));
     }
 
-    /// A claim holds what waits unread while it hands a source to a model. The user's drop, the deletion of the session
-    /// and an expiry wait for it, and an enqueue that expires nothing does not.
+    /// A claim holds what waits unread while it hands a source to a model. The user's drop and the deletion of the
+    /// session wait for it. An enqueue does not: its own message is stored, and what it would have expired goes with
+    /// the next one.
     #[test]
     fn no_source_leaves_the_queue_unread_while_a_claim_holds_it() {
         type Leaves = fn(&MemoryStore);
@@ -3718,26 +3727,13 @@ mod tests {
         let deletes: Leaves = |store| {
             store.delete_session("read-last", "/project").unwrap();
         };
-        let expires: Leaves = |store| {
-            let source = CaptureSource {
-                session_id: "other",
-                message_id: "behind-a-week",
-                ..source("A later project fact.")
-            };
-            let now_ms = 2 + WEEK_MS + HOUR_MS;
-            accepted(store.enqueue_memory_capture(source, now_ms).unwrap());
-        };
-        for (case, leaves) in [("drop", drops), ("deletion", deletes), ("expiry", expires)] {
+        for (case, leaves) in [("drop", drops), ("deletion", deletes)] {
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open_for_test(dir.path(), "capture");
             let job = offer(&store, "read-last", "u1", 1);
             let row = store.capture_row_for_test("/project", &job);
             let awaits = || store.memory_capture_awaits_extraction(row).unwrap();
             let held = store.hold_unread_captures();
-            if case == "expiry" {
-                // This one prunes nothing, since the clock moved by a week, and does not wait.
-                offer(&store, "other", "in-a-week", 2 + WEEK_MS);
-            }
             std::thread::scope(|scope| {
                 let leaving = scope.spawn(|| leaves(&store));
                 std::thread::sleep(std::time::Duration::from_millis(200));
@@ -3748,6 +3744,23 @@ mod tests {
             });
             assert!(!awaits(), "{case}: it leaves behind the claim");
         }
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let job = offer(&store, "read-last", "u1", 1);
+        let row = store.capture_row_for_test("/project", &job);
+        let awaits = || store.memory_capture_awaits_extraction(row).unwrap();
+        // The clock moved by a week, so this one expires nothing.
+        offer(&store, "other", "in-a-week", 2 + WEEK_MS);
+        let held = store.hold_unread_captures();
+        let expires_at = 2 + WEEK_MS + HOUR_MS;
+        let job = offer(&store, "other", "beside-the-claim", expires_at);
+        let beside = store.capture_row_for_test("/project", &job);
+        assert!(store.memory_capture_awaits_extraction(beside).unwrap());
+        assert!(awaits(), "expiry: it left the queue under the claim");
+        drop(held);
+        offer(&store, "other", "behind-the-claim", expires_at + 1);
+        assert!(!awaits(), "expiry: the next enqueue takes it out");
     }
 
     #[test]
