@@ -185,10 +185,21 @@ function isSubagentSession(ctx: Pick<ExtensionContext, "mode">): boolean {
     return startedInsidePi() && ctx.mode !== "tui";
 }
 
-/** Notices stay queued until a live UI accepts them. */
-export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
+/**
+ * Notices stay queued until a live UI accepts them. A subagent's session has none, and the
+ * program that started it reads its standard error, so it tells them there.
+ */
+export function showPendingStartNotices(
+    ctx: Pick<ExtensionContext, "ui" | "hasUI" | "mode">,
+): void {
     try {
-        if (!ctx.hasUI) return;
+        if (!ctx.hasUI) {
+            // stdout carries print output and the JSON event stream.
+            if (isSubagentSession(ctx))
+                while (pendingStartNotices.length > 0)
+                    console.error(`[eidnara] subagent: ${pendingStartNotices.shift()}`);
+            return;
+        }
         while (pendingStartNotices.length > 0) {
             ctx.ui.notify(pendingStartNotices[0] as string, "warning");
             pendingStartNotices.shift();
