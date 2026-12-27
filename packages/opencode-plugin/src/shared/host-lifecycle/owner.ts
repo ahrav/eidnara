@@ -380,7 +380,7 @@ function payloadPackageFor(target: PayloadTarget): string {
 }
 
 /** `runNativeLifecycle` rejects a relative `--payload-dir`; the daemon it spawns runs with `cwd: "/"`. */
-function resolveVerifiedPayload(options: ResolveManagedPayloadDirOptions): VerifiedPayload {
+export function resolveVerifiedPayload(options: ResolveManagedPayloadDirOptions): VerifiedPayload {
     const resolution = resolvePayloadPackageDir({
         packageName: payloadPackageFor(options.target),
         ...(options.declaringParentRoot === undefined

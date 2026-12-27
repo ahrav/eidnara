@@ -1,6 +1,7 @@
 import {
     ContextResearcherConfigSchema,
     HistorySummarizerConfigSchema,
+    shownFilePath,
 } from "@eidnara/opencode/config/schema/eidnara";
 
 export type AgentBlockKind = "history_summarizer" | "context-researcher";
@@ -32,4 +33,22 @@ export function pruneInvalidAgentFields(
     }
     for (const field of invalid) delete block[field];
     return [...invalid].sort();
+}
+
+/**
+ * Deletes from `block`, the `history_summarizer` of the file at `path`, the two keys that would count ahead of its
+ * `model` and `fallback_models`, and tells `report` which of them were there, if any.
+ */
+export function removeModuleChain(
+    block: Record<string, unknown>,
+    path: string,
+    report: ((notice: string) => void) | undefined,
+): void {
+    const found = ["module_model", "module_fallback_models"].filter((key) => key in block);
+    if (found.length === 0) return;
+    for (const key of found) delete block[key];
+    const names = found.map((key) => `history_summarizer.${key}`).join(" and ");
+    report?.(
+        `By your answer on the summarizer, setup takes ${names} out of ${shownFilePath(path)}.`,
+    );
 }

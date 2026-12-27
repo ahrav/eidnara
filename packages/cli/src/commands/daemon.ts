@@ -5,6 +5,7 @@ import {
     createManagedLifecyclePolicy,
     type DaemonReason,
     type DaemonResultV1,
+    installedLauncherDigest,
     type LifecycleCommand,
     payloadRefusal,
     resolveLifecycleDataRoot,
@@ -14,6 +15,7 @@ import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/co
 import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import {
     adviceBeside,
+    harnessHint,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import {
@@ -33,6 +35,12 @@ const ACTIONS = new Set<LifecycleCommand>(["start", "stop", "restart", "status",
 
 /** Parent package this command reports to the managed lifecycle policy; the host release contract lists it under `packages.parents`. */
 export const PARENT_PACKAGE_NAME = "@eidnara/cli";
+
+/** What doctor puts behind this command's version, which every build of a release shares. Empty without a payload. */
+export function buildSuffix(): string {
+    const digest = installedLauncherDigest(import.meta.url, PARENT_PACKAGE_NAME);
+    return digest === undefined ? "" : ` (eidnara-host SHA-256 ${digest})`;
+}
 
 /** Bounds redacted version text so a peer cannot flood the terminal or the JSON result. */
 const MAX_VERSION_TEXT_LEN = 128;
@@ -402,7 +410,18 @@ export async function runDaemonCommand(
             kept = lostBedrock(replaced, dependencies.env);
         }
         result = kept ?? (await invoke(policy, parsed.action));
-        if (!parsed.json) obstacle = obstacleOf(policy, result);
+        if (!parsed.json) {
+            // A remediation stands for another cause. So can a refusal beside a running daemon: a start that joins it does
+            // not look at the AWS source, and a restart can be refused ahead of that look. Neither gets the hint.
+            const canBeAwsSource =
+                result.reason === "harness_unavailable" &&
+                result.remediation === null &&
+                result.state !== "running";
+            obstacle = canBeAwsSource
+                ? shownPlainText(harnessHint(dependencies.env), Number.POSITIVE_INFINITY) ||
+                  undefined
+                : obstacleOf(policy, result);
+        }
     } catch {
         dependencies.stderr(
             `Daemon ${parsed.action} failed before a lifecycle result could be formed.`,

@@ -538,6 +538,43 @@ describe("Pi doctor", () => {
         expect(await warned()).toBe(false);
     });
 
+    it("names each file that turns a memory switch off, and the switch", async () => {
+        const root = makeTempRoot();
+        // A repository can hold a directory whose name moves the cursor.
+        const cwd = join(makeTempRoot("eidnara-pi-doctor-cwd-"), "pr\u001b[2K");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const lines = async (ofUser: string, ofProject: string) => {
+            writeFileSync(user, ofUser);
+            writeFileSync(project, ofProject);
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.filter((line) => line.includes("Memory switches"));
+        };
+        const off = '{ "memory": { "enabled": false } } // mine';
+        const inject = '{ "memory": { "auto_inject": { "enabled": false } } }';
+        const both = '{ "memory": { "enabled": false, "auto_inject": { "enabled": false } } }';
+        const says = (path: string, what: string) =>
+            `info:INFO Memory switches: ${path.replace("\u001b", "\\u001b")} holds ${what}.`;
+
+        expect(await lines("{}", off)).toEqual([says(project, "memory.enabled: false")]);
+        expect(await lines(inject, "{}")).toEqual([
+            says(user, "memory.auto_inject.enabled: false"),
+        ]);
+        expect(await lines(both, off)).toEqual([
+            says(user, "memory.enabled: false and memory.auto_inject.enabled: false"),
+            says(project, "memory.enabled: false"),
+        ]);
+        for (const none of [
+            '{ "memory": { "enabled": "false", "auto_inject": { "enabled": "false" } } }',
+            '{ "memory": { "enabled": true, "auto_inject": { "enabled": true } } }',
+            '{ "memory": false }',
+            '{ "memory": { "enabled": false }',
+        ])
+            expect(await lines(none, none)).toEqual([]);
+    });
+
     it("fails on a project configuration that does not load, and goes on, from the root and below it", async () => {
         const root = makeTempRoot();
         const repository = makeTempRoot("eidnara-pi-doctor-cwd-");

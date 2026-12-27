@@ -29,7 +29,11 @@ import {
 import type { DaemonReason } from "./contract";
 import { type NativeStartupEnvelope, withNetworkSettings } from "./native-launcher";
 import { networkSettings } from "./network-settings";
-import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
+import {
+    prepareManagedLaunchTarget,
+    resolveManagedPayloadDir,
+    resolveVerifiedPayload,
+} from "./owner";
 import {
     admitLifecycleFilesystem,
     connectionFilePath,
@@ -704,6 +708,26 @@ export function payloadRefusal(pluginRoot: string): DaemonReason | undefined {
         const { reason } = error;
         const judged = version === hostRelease.release.version;
         return judged || reason === "native_payload_missing" ? reason : undefined;
+    }
+}
+
+/**
+ * The SHA-256 that the manifest of the installed payload states for its launcher: two builds of one release differ in
+ * it. `moduleUrl` is a module of the package `packageName`, beside which the payload lies. `undefined` where no payload
+ * can be used.
+ */
+export function installedLauncherDigest(
+    moduleUrl: string,
+    packageName: string,
+): string | undefined {
+    const platform = checkPlatform();
+    if (!platform.ok) return undefined;
+    try {
+        const declaringParentRoot = findDeclaringParentRoot(moduleUrl, packageName);
+        return resolveVerifiedPayload({ target: platform.target, declaringParentRoot })
+            .launcherDigest;
+    } catch {
+        return undefined;
     }
 }
 

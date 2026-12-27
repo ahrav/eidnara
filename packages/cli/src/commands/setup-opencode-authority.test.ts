@@ -407,6 +407,8 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             model: MODEL,
             fallback_models: ["openai/gpt-5.6-mini"],
         });
+        const removed = `warn:By your answer on the summarizer, setup takes history_summarizer.module_model and history_summarizer.module_fallback_models out of ${eidnaraConfig}.`;
+        expect(prompts.messages.filter((line) => line.includes("module_"))).toEqual([removed]);
         expect(prompts.transcript()).toContain(
             `Fold authority: Eidnara folds (summarizer chain: ${MODEL}, openai/gpt-5.6-mini)`,
         );
@@ -433,15 +435,31 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const keep = new ScriptedPrompts([false, false], ["keep"]);
         expect(await runSetup(false, { io: keep })).toBe(0);
         expect(readJson(eidnaraConfig).history_summarizer).toEqual(chain);
+        expect(keep.transcript()).not.toContain("your answer on the summarizer");
         expect(keep.transcript()).toContain(
             `Fold authority: Eidnara folds (summarizer chain: ${MODEL}, google/gemini-3.5-flash)`,
         );
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: false });
 
+        const removed = `warn:By your answer on the summarizer, setup takes history_summarizer.module_model and history_summarizer.module_fallback_models out of ${eidnaraConfig}.`;
+        const saved = readFileSync(eidnaraConfig, "utf-8");
+        const dry = new ScriptedPrompts([false, false, true], ["remove"]);
+        expect(await runSetup(true, { io: dry })).toBe(0);
+        expect(
+            dry.messages.filter((line) => line.includes("your answer on the summarizer")),
+        ).toEqual([removed]);
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(saved);
+
         const remove = new ScriptedPrompts([false, false, true], ["remove"]);
         expect(await runSetup(false, { io: remove })).toBe(0);
+        expect(
+            remove.messages.filter((line) => line.includes("your answer on the summarizer")),
+        ).toEqual([removed]);
         expect(readJson(eidnaraConfig).history_summarizer).toEqual({ variant: "high" });
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true, prune: false });
+        const again = new ScriptedPrompts([false, false, true], ["remove"]);
+        expect(await runSetup(false, { io: again })).toBe(0);
+        expect(again.transcript()).not.toContain("your answer on the summarizer");
     });
 
     it.each([
