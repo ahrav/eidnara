@@ -2009,6 +2009,21 @@ pub fn read_tier(project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<
     Some(read_discovered(project_root, identity, held))
 }
 
+/// A reader of the tiers that finds the user's own under `config_home` in place of the environment's, so a test that needs
+/// one changes no environment that another thread reads.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn tiers_with_the_users_in(config_home: &Path) -> Arc<TierReader> {
+    let base = config_home.join("eidnara/eidnara");
+    Arc::new(move |project_root, held| match project_root {
+        Some(_) => read_tier(project_root, held),
+        None => Some(read_discovered(
+            None,
+            discover_user_tier(base.clone()),
+            held,
+        )),
+    })
+}
+
 /// The tier for a route whose file discovery found at `identity`. [`discover_tier`] or [`discover_user_tier`] takes a file it cannot look up for absent, and looks at the `eidnara.json` only where it finds no `eidnara.jsonc`. So the file it did not name is the tier's where that file is the `eidnara.jsonc`, or where the named one is gone at its read, unless it is known to be absent, which a link without a target is not; its read then reports a failed lookup. Of the `eidnara.json` beside an `eidnara.jsonc` that could not be looked up, a `false` of `memory.enabled` still holds and nothing else, so that no route loses the opt-out.
 fn read_discovered(
     project_root: Option<&Path>,
@@ -3465,17 +3480,9 @@ impl crate::Handler {
 
     /// A route's configuration loads the user tier under `config_home` in place of the environment's, so a test that needs one changes no environment that another thread reads. As [`Self::without_user_tier_for_test`] otherwise.
     pub fn with_user_tier_in_for_test(mut self, config_home: &Path) -> Self {
-        let base = config_home.join("eidnara/eidnara");
         Arc::get_mut(&mut self.core)
             .expect("the handler is not shared yet")
-            .tier_reader = Arc::new(move |project_root, held| match project_root {
-            Some(_) => read_tier(project_root, held),
-            None => Some(read_discovered(
-                None,
-                discover_user_tier(base.clone()),
-                held,
-            )),
-        });
+            .tier_reader = tiers_with_the_users_in(config_home);
         self
     }
 }
