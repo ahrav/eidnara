@@ -1363,7 +1363,7 @@ impl CaptureWork {
     }
 
     /// A model has answered for the sources of the rows `answered`, so each rest of another one that an outage can have
-    /// brought ends. One that the store does not end goes on to its own end.
+    /// brought ends. One that the store does not end goes on, and the next answer ends it.
     fn end_doubtful_rests(&self, answered: &[i64], now: i64) {
         let queue = self.reading_queue();
         let ended = {
@@ -1379,6 +1379,8 @@ impl CaptureWork {
             };
             let has_ended = self.store.end_memory_capture_pause(row, rest.until_ms);
             if has_ended.is_err() {
+                let mut state = self.native.lock().expect("native capture leases mutex");
+                state.unanswered.owe(&rest);
                 reportln!(
                     "daemon: native memory capture: a source goes on resting behind an outage"
                 );

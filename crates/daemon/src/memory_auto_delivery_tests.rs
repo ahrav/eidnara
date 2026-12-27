@@ -3838,6 +3838,41 @@ async fn an_answer_that_can_be_read_ends_a_rest_and_no_pause_of_a_recorded_failu
     }
 }
 
+/// A rest that an outage can have brought ends where another message is answered. The store fails at that moment, so the
+/// message rests on, and the next answer ends its rest.
+#[tokio::test]
+async fn a_rest_that_the_store_has_not_ended_ends_with_the_next_answer() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    enqueue(&handler, FIRST, "s1", &[("bad", "user", THURSDAY)]).await;
+    enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
+    for held in [&[THURSDAY, PNPM][..], &[THURSDAY], &[THURSDAY]] {
+        end_backoffs(&store);
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(prompt_texts(&prompt), held);
+        end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+    }
+    let fails = "CREATE TRIGGER rests_on BEFORE UPDATE OF paused_until_ms ON memory_capture_jobs
+                 WHEN OLD.paused_until_ms>0 AND NEW.paused_until_ms=0
+                 BEGIN SELECT RAISE(ABORT,'rests on'); END";
+    for (trigger, answered, text, waiting) in [
+        (fails, "m1", PNPM, vec![]),
+        (
+            "DROP TRIGGER rests_on",
+            "m2",
+            ASSISTANT_NOTE,
+            vec![("bad".to_owned(), 3, 0)],
+        ),
+    ] {
+        store.execute_tag_sql_for_test(trigger).unwrap();
+        enqueue(&handler, FIRST, "s1", &[(answered, "user", text)]).await;
+        end_backoffs(&store);
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(prompt_texts(&prompt), [text]);
+        answer_with_nothing(&handler, &work, &prompt).await;
+        assert_eq!(ripe_now(&store, &project), waiting, "behind {answered}");
+    }
+}
+
 /// One answer is for two messages and says nothing of the first. That is the third recorded failure of the first one, so
 /// it is paused for six hours. An answer for another message ends a rest that an outage can have brought, and by the
 /// daemon's memory the first one still has such a rest, as where the clock was set back since. The six hours go on.

@@ -58,6 +58,8 @@ struct Source {
     doubtful_rests: u32,
     /// When its last rest ends.
     rests_until_ms: i64,
+    /// The end of a rest that an answer has ended and the store has not. The next answer asks the store again.
+    owed_until_ms: i64,
     /// Its other rests.
     rests: u32,
 }
@@ -205,15 +207,28 @@ impl Unanswered {
                 continue;
             }
             source.another_was_answered = true;
-            if std::mem::take(&mut source.doubtful_rests) > 0 && now_ms < source.rests_until_ms {
+            let mut until_ms = std::mem::take(&mut source.owed_until_ms);
+            if std::mem::take(&mut source.doubtful_rests) > 0 {
+                until_ms = std::mem::take(&mut source.rests_until_ms);
+            }
+            if now_ms < until_ms {
                 ended.push(EndedRest {
                     rowid,
                     job_id: source.job_id.clone(),
-                    until_ms: std::mem::take(&mut source.rests_until_ms),
+                    until_ms,
                 });
             }
         }
         ended
+    }
+
+    /// The store has not ended `rest`, so the source rests on, and the next answer ends the rest.
+    pub(super) fn owe(&mut self, rest: &EndedRest) {
+        let source = self.sources.get_mut(&rest.rowid);
+        if let Some(source) = source.filter(|source| source.job_id == rest.job_id) {
+            source.rests_until_ms = rest.until_ms;
+            source.owed_until_ms = rest.until_ms;
+        }
     }
 
     /// The source of `rowid` was read.
@@ -332,6 +347,14 @@ mod tests {
             "an outage was the reason"
         );
         assert!(unanswered.note_answer(QUEUE, ANOTHER, 1).is_empty());
+        // One that the store has not ended is ended by the next answer, and gives no place back a second time.
+        unanswered.owe(&ended[0]);
+        assert!(!unanswered.goes_behind(&jobs[0]));
+        assert_eq!(unanswered.note_answer(QUEUE, ANOTHER, 1), ended);
+        assert!(unanswered.note_answer(QUEUE, ANOTHER, 1).is_empty());
+        unanswered.owe(&ended[0]);
+        let behind_it = CAPTURE_FAILURE_PAUSE_MS;
+        assert!(unanswered.note_answer(QUEUE, ANOTHER, behind_it).is_empty());
         for goes_behind in [false, false, true] {
             assert_eq!(rest(&mut unanswered), CAPTURE_FAILURE_PAUSE_MS);
             assert!(unanswered.note_answer(QUEUE, ANOTHER, 1).is_empty());
