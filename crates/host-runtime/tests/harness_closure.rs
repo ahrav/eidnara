@@ -2737,8 +2737,8 @@ fn deep_wide_closure_fd_budget_child() {
 }
 
 /// The temp that a materialization leaves which was killed in its copy: `files` with each of `nodes` at the bytes given.
-fn cut_materialization(store_root: &Path, nodes: &[(&str, &[u8])]) -> PathBuf {
-    let temp = store_root.join(".tmp-0123456789abcdef01234567");
+fn cut_materialization(store_root: &Path, name: &str, nodes: &[(&str, &[u8])]) -> PathBuf {
+    let temp = store_root.join(name);
     for (path, bytes) in nodes {
         let file = temp.join("files").join(path);
         std::fs::DirBuilder::new()
@@ -2762,6 +2762,7 @@ fn a_materialization_goes_on_with_the_nodes_that_a_cut_one_left() {
     let store = HarnessClosureStore::open(&store_root).expect("store");
     let left = cut_materialization(
         &store_root,
+        ".tmp-0123456789abcdef01234567",
         &[
             ("bin/node", b"node-runtime"),
             (ENTRYPOINT, &ENTRYPOINT_BYTES[..10]),
@@ -2798,7 +2799,8 @@ fn a_changed_byte_in_what_a_cut_materialization_left_is_not_kept() {
         let (temp, _source, candidate) = setup();
         let store_root = temp.path().join("closures");
         let store = HarnessClosureStore::open(&store_root).expect("store");
-        cut_materialization(&store_root, &[(ENTRYPOINT, &changed[..left])]);
+        let name = ".tmp-0123456789abcdef01234567";
+        cut_materialization(&store_root, name, &[(ENTRYPOINT, &changed[..left])]);
 
         let closure = store
             .materialize(&candidate, &BTreeSet::new())
@@ -2812,24 +2814,40 @@ fn a_changed_byte_in_what_a_cut_materialization_left_is_not_kept() {
     }
 }
 
-/// A materialization that went on in a temp with a file of another closure would fail its own validation on that file.
+/// A materialization that went on in a temp with a file of another closure would fail its own validation on that
+/// file, and one that left such a temp, or a second temp of its own closure, would leave bytes that no run reads.
 #[test]
-fn a_temp_that_holds_a_file_of_no_node_is_not_gone_on_with() {
+fn the_temps_that_a_materialization_does_not_go_on_in_are_removed() {
     let (temp, _source, candidate) = setup();
     let store_root = temp.path().join("closures");
     let store = HarnessClosureStore::open(&store_root).expect("store");
-    let left = cut_materialization(
+    let of_another = cut_materialization(
         &store_root,
+        ".tmp-0123456789abcdef01234567",
         &[("bin/node", b"node-runtime"), ("stray.js", b"stray")],
     );
+    let smaller = cut_materialization(
+        &store_root,
+        ".tmp-1123456789abcdef01234567",
+        &[("bin/node", b"node")],
+    );
+    let larger = cut_materialization(
+        &store_root,
+        ".tmp-2123456789abcdef01234567",
+        &[("bin/node", b"node-runtime")],
+    );
+    let kept = std::fs::metadata(larger.join("files/bin/node"))
+        .expect("stat")
+        .ino();
 
     let closure = store
         .materialize(&candidate, &BTreeSet::new())
         .expect("materialize");
 
+    let node = closure.path().join("files/bin/node");
+    assert_eq!(std::fs::metadata(node).expect("stat").ino(), kept);
     assert!(!closure.path().join("files/stray.js").exists());
-    assert!(
-        left.is_dir(),
-        "the temp is left for the prune, as any young temp"
-    );
+    for left in [of_another, smaller, larger] {
+        assert!(!left.exists(), "{left:?}");
+    }
 }

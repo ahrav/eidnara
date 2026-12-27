@@ -2456,17 +2456,26 @@ fn settle_installed(
     let current = store
         .reconcile_current(transaction, selector)
         .map_err(|e| generation_failure(&e))?;
+    let installed = match &current {
+        host_runtime::generation::CurrentProfile::Current(digest)
+            if expected == Some(digest.as_str()) =>
+        {
+            Some(digest.clone())
+        }
+        _ => None,
+    };
     if let Some(protected) = reclaim {
-        store
-            .prune_before_staging(protected)
-            .map_err(|e| generation_failure(&e))?;
+        // Where the installed generation is another or none, a staging follows, and the temp of a start that was cut
+        // stays for it to go on in. Where none follows, that temp is nobody's and goes with the others.
+        match installed {
+            Some(_) => store.prune(protected),
+            None => store.prune_before_staging(protected),
+        }
+        .map_err(|e| generation_failure(&e))?;
     }
-    let host_runtime::generation::CurrentProfile::Current(digest) = current else {
+    let Some(digest) = installed else {
         return Ok(None);
     };
-    if expected != Some(digest.as_str()) {
-        return Ok(None);
-    }
     store
         .confirm_for_start(&digest, transaction, staging, checked_start)
         .map_err(|e| generation_failure(&e))
@@ -4193,6 +4202,22 @@ mod tests {
             settle(None, &former_digest, None),
             (Ok(None), selector(false).to_vec())
         );
+        // The temp of a start that was cut stays for the staging that follows, and goes where none follows.
+        let temp = store
+            .root()
+            .join(GENERATIONS_DIR_NAME)
+            .join("tmp-00000000000000aa");
+        std::fs::create_dir(&temp).expect("temp");
+        assert_eq!(
+            settle(Some(&nothing), &former_digest, None),
+            (Ok(None), selector(false).to_vec())
+        );
+        assert!(temp.exists(), "a staging follows and can go on in the temp");
+        assert_eq!(
+            settle(Some(&nothing), &digest, None).0,
+            Ok(Some(digest.clone()))
+        );
+        assert!(!temp.exists(), "no staging follows, so the temp goes");
         std::fs::write(installed.join("payload/notices.txt"), b"NOTICES").expect("damage");
         assert_eq!(
             settle(None, &digest, None),

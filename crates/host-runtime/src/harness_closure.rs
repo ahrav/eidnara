@@ -868,21 +868,36 @@ impl HarnessClosureStore {
     /// The temp that a materialization which was cut left behind, where this one can go on in it: an owner-only temp
     /// that holds nothing but what [`staged_bytes`] admits for the candidate; of several, the one with the most
     /// bytes. [`copy_node`] checks each kept file's bytes against the manifest. The caller holds `transaction.lock`,
-    /// so no other materialization owns a temp; the temps that are not taken age and `prune` reclaims them.
+    /// so a temp that stands is no run's: every temp that is not taken is removed here, and none is left to age.
     fn resumable_temp(&self, candidate: &ClosureCandidate) -> Option<(String, OwnedFd)> {
         let (names, _) = read_dir_names_partitioned(&self.root_fd).ok()?;
-        names
-            .into_iter()
-            .filter(|name| is_temp_name(name, TEMP_PREFIX, TEMP_HEX_LEN))
-            .filter_map(|name| {
-                let flags = HARDENED_DIR_FLAGS;
-                let temp_fd = openat(&self.root_fd, name.as_str(), flags, Mode::empty()).ok()?;
-                verify_owned_directory(&temp_fd).ok()?;
-                let bytes = staged_bytes(&temp_fd, candidate)?;
-                Some((bytes, name, temp_fd))
-            })
-            .max_by(|left, right| (left.0, &left.1).cmp(&(right.0, &right.1)))
-            .map(|(_, name, temp_fd)| (name, temp_fd))
+        let mut fitting = Vec::new();
+        for name in names {
+            if !is_temp_name(&name, TEMP_PREFIX, TEMP_HEX_LEN) {
+                continue;
+            }
+            let staged = openat(
+                &self.root_fd,
+                name.as_str(),
+                HARDENED_DIR_FLAGS,
+                Mode::empty(),
+            )
+            .ok()
+            .filter(|temp_fd| verify_owned_directory(temp_fd).is_ok())
+            .and_then(|temp_fd| Some((staged_bytes(&temp_fd, candidate)?, temp_fd)));
+            match staged {
+                Some((bytes, temp_fd)) => fitting.push((bytes, name, temp_fd)),
+                None => {
+                    let _ = remove_tree(&self.root_fd, &name);
+                }
+            }
+        }
+        fitting.sort_by(|left, right| (left.0, &left.1).cmp(&(right.0, &right.1)));
+        let taken = fitting.pop();
+        for (_, name, _) in fitting {
+            let _ = remove_tree(&self.root_fd, &name);
+        }
+        taken.map(|(_, name, temp_fd)| (name, temp_fd))
     }
 
     fn create_temp(&self) -> Result<(String, OwnedFd), HarnessClosureError> {
