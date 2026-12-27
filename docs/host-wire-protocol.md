@@ -1258,10 +1258,10 @@ Each call reads two windows of the pair's ripe sources in the order in which the
 most 32 frozen plans awaiting a commit, within 1 MiB of retained text and plan
 bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
-extraction window. While every source read so far has had three holds behind
-extractions with no answer (below), the call reads a further window of sources
-behind the last one, by the same bounds. The extraction window is then the first of
-them that holds another source, and the first of all where none does. The frozen
+extraction window. Where every source of the extraction window has had three holds
+behind extractions with no answer (below), the call lists the ripe sources behind it.
+The first of them that have had fewer, by the same bounds, are the extraction window
+then, and where there are none it stays as it was. The frozen
 commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is

@@ -99,9 +99,8 @@ enum PendingWindow {
     Sources,
     /// [`Self::Sources`] without those up to rowid `?5` that are of another session than `?4`.
     SourcesOfSession,
-    /// Those of the sources behind rowid `?6`. With no session in `?4` they are [`Self::Sources`], and else
-    /// [`Self::SourcesOfSession`].
-    SourcesBehind,
+    /// Those of [`Self::Sources`] whose rowids the JSON array `?4` names.
+    SourcesNamed,
 }
 
 /// The first 32 jobs of a window.
@@ -121,22 +120,52 @@ enum PendingWindow {
 /// nothing while it stands further ahead of that clock than the longest wait its
 /// writer stores: a clock that read later wrote it.
 fn pending_window_sql(window: PendingWindow) -> String {
-    let ended =
-        |column: &str, longest_ms: i64| format!("({column}<=?3 OR {column}>?3+{longest_ms})");
-    let retry_ended = ended("retry_at_ms", MAX_CAPTURE_RETRY_WAIT_MS);
-    let pause_ended = ended("paused_until_ms", CAPTURE_FAILURE_PAUSE_MS);
+    let pause_ended = wait_ended("paused_until_ms", CAPTURE_FAILURE_PAUSE_MS);
     let kind = match window {
         PendingWindow::Plans => "prepared_json IS NOT NULL".to_owned(),
-        PendingWindow::Sources => format!("prepared_json IS NULL AND {pause_ended}"),
+        PendingWindow::Sources | PendingWindow::SourcesNamed => {
+            format!("prepared_json IS NULL AND {pause_ended}")
+        }
         PendingWindow::SourcesOfSession => {
             format!("prepared_json IS NULL AND (+session_id=?4 OR +rowid>?5) AND {pause_ended}")
         }
-        PendingWindow::SourcesBehind => format!(
+    };
+    let listed = match window {
+        PendingWindow::SourcesNamed => "SELECT value FROM json_each(?4)",
+        _ => QUEUED_ROWIDS_SQL,
+    };
+    let ripe = ripe_rows_sql(
+        "job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid",
+        listed,
+        &kind,
+    );
+    format!("{ripe} LIMIT {MAX_CAPTURE_BATCH_JOBS}")
+}
+
+/// The end of a stored wait, as [`pending_window_sql`] says.
+fn wait_ended(column: &str, longest_ms: i64) -> String {
+    format!("({column}<=?3 OR {column}>?3+{longest_ms})")
+}
+
+/// Reads `columns` of the pair's pending rows among those that `listed` lists, of one `kind` and with no dispatch to wait
+/// for, in the order of arrival.
+fn ripe_rows_sql(columns: &str, listed: &str, kind: &str) -> String {
+    let retry_ended = wait_ended("retry_at_ms", MAX_CAPTURE_RETRY_WAIT_MS);
+    format!(
+        "SELECT {columns} FROM memory_capture_jobs WHERE rowid IN ({listed}) AND +project=?1 AND +harness=?2 AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL AND {kind} AND {retry_ended} ORDER BY rowid"
+    )
+}
+
+/// What [`RipeSource`] holds of each source behind rowid `?6`. With a session in `?4` it leaves out those up to rowid `?5`
+/// that are of another one.
+fn ripe_sources_sql() -> String {
+    let pause_ended = wait_ended("paused_until_ms", CAPTURE_FAILURE_PAUSE_MS);
+    ripe_rows_sql(
+        "rowid,job_id,attempts,failures,last_error IS 'provider_unavailable'",
+        QUEUED_ROWIDS_SQL,
+        &format!(
             "prepared_json IS NULL AND +rowid>?6 AND (?4 IS NULL OR +session_id=?4 OR +rowid>?5) AND {pause_ended}"
         ),
-    };
-    format!(
-        "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE rowid IN ({QUEUED_ROWIDS_SQL}) AND +project=?1 AND +harness=?2 AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL AND {kind} AND {retry_ended} ORDER BY rowid LIMIT {MAX_CAPTURE_BATCH_JOBS}"
     )
 }
 const GOT_NO_ANSWER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND last_error='provider_unavailable')";
@@ -325,6 +354,17 @@ pub struct CaptureJob {
     /// The recorded model failures, across pauses and store owners.
     pub failures: u32,
     pub rowid: i64,
+}
+
+/// How the dispatches of a source have ended that awaits its extraction and is ripe, without its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RipeSource {
+    pub rowid: i64,
+    pub job_id: String,
+    pub attempts: u32,
+    pub failures: u32,
+    /// Its last extraction ended with no answer ([`MemoryStore::last_extraction_got_no_answer`]).
+    pub got_no_answer: bool,
 }
 
 impl CaptureJob {
@@ -846,19 +886,49 @@ impl MemoryStore {
         self.read_pending_windows(&[(PendingWindow::Plans, &bound[..3]), sources])
     }
 
-    /// The next window of sources behind the row `behind`, by the same bounds and in the same order as
-    /// [`Self::pending_memory_captures_for`], and without a frozen plan.
-    pub fn pending_memory_capture_sources_behind(
+    /// Each source behind the row `behind` that a window of [`Self::pending_memory_captures_for`] could hold, in the same
+    /// order and without its text: at most [`MAX_PENDING_CAPTURE_PER_PROJECT`].
+    pub fn ripe_memory_capture_sources_behind(
         &self,
         project: &str,
         harness: &str,
         now_ms: i64,
         session: Option<&str>,
         behind: i64,
-    ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
+    ) -> Result<Vec<RipeSource>, MemoryStoreError> {
         let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
-        let bound: [&dyn ToSql; 6] = [&project, &harness, &now_ms, &session, &at_open, &behind];
-        self.read_pending_windows(&[(PendingWindow::SourcesBehind, &bound[..])])
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached(&ripe_sources_sql())?
+                    .query_map(
+                        params![project, harness, now_ms, session, at_open, behind],
+                        |row| {
+                            Ok(RipeSource {
+                                rowid: row.get(0)?,
+                                job_id: row.get(1)?,
+                                attempts: row.get(2)?,
+                                failures: row.get(3)?,
+                                got_no_answer: row.get(4)?,
+                            })
+                        },
+                    )?
+                    .collect()
+            })
+            .map_err(Into::into)
+    }
+
+    /// The first window of the sources `rowids`, by the bounds of [`Self::pending_memory_captures_for`]. One that is not
+    /// ripe any more is left out.
+    pub fn pending_memory_captures_of(
+        &self,
+        project: &str,
+        harness: &str,
+        now_ms: i64,
+        rowids: &[i64],
+    ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
+        let rowids = serde_json::Value::from(rowids).to_string();
+        let bound: [&dyn ToSql; 4] = [&project, &harness, &now_ms, &rowids];
+        self.read_pending_windows(&[(PendingWindow::SourcesNamed, &bound[..])])
     }
 
     fn read_pending_windows(
@@ -2514,11 +2584,12 @@ mod tests {
         );
     }
 
-    /// The window behind a row goes on where the one ahead ended, here at its 64 KiB of text, and offers what that one
-    /// would: no source that rests, that waits behind its dispatch or that holds a frozen plan, and none of another
-    /// session that was queued before the store was opened, where the reader keeps to its own.
+    /// The list of the sources behind a row goes on where the window ahead ended, here at its 64 KiB of text, and names what
+    /// a window would hold: no source that rests, that waits behind its dispatch or that holds a frozen plan, and none of
+    /// another session that was queued before the store was opened, where the reader keeps to its own. The window of named
+    /// sources has the bounds of any other one and leaves out what is not ripe.
     #[test]
-    fn a_window_behind_a_row_goes_on_where_the_one_ahead_ended() {
+    fn a_list_behind_a_row_goes_on_where_the_window_ahead_ended() {
         const NOW: i64 = 1_700_000_000_000;
         let dir = tempfile::tempdir().unwrap();
         let descriptor = MemoryStore::test_descriptor(dir.path(), "capture");
@@ -2538,7 +2609,7 @@ mod tests {
             queue(&store, "session", message_id, &long);
         }
         let short = "A short fact.";
-        queue(&store, "other", "elsewhere", short);
+        let elsewhere = queue(&store, "other", "elsewhere", short);
         let resting = queue(&store, "session", "resting", short);
         let waiting = queue(&store, "session", "waiting", short);
         let frozen = queue(&store, "session", "frozen", short);
@@ -2567,11 +2638,15 @@ mod tests {
             (None, &["fifth", "elsewhere", "short", "since"][..]),
             (Some("session"), &["fifth", "short", "since"]),
         ] {
-            let behind = |row: &CaptureJob| {
+            let behind = |rowid: i64| {
                 store
-                    .pending_memory_capture_sources_behind(
-                        "/project", "pi", NOW, session, row.rowid,
-                    )
+                    .ripe_memory_capture_sources_behind("/project", "pi", NOW, session, rowid)
+                    .unwrap()
+            };
+            let named = |ripe: &[RipeSource]| {
+                let rowids: Vec<i64> = ripe.iter().map(|ripe| ripe.rowid).collect();
+                store
+                    .pending_memory_captures_of("/project", "pi", NOW, &rowids)
                     .unwrap()
             };
             let ahead = store
@@ -2582,10 +2657,72 @@ mod tests {
                 ["frozen", "first", "second", "third", "fourth"],
                 "{session:?}"
             );
-            let next = behind(ahead.last().unwrap());
-            assert_eq!(messages(&next), further, "{session:?}");
-            assert!(behind(next.last().unwrap()).is_empty(), "{session:?}");
+            let ripe = behind(ahead.last().unwrap().rowid);
+            assert_eq!(messages(&named(&ripe)), further, "{session:?}");
+            assert!(behind(ripe.last().unwrap().rowid).is_empty(), "{session:?}");
+            // The first four fill the text of a window, whoever names the fifth.
+            assert_eq!(messages(&named(&behind(0))), messages(&ahead[1..]));
         }
+        let first_short = store.capture_row_for_test("/project", &elsewhere).rowid;
+        let short_ones: Vec<i64> = (first_short..first_short + 10).rev().collect();
+        for (harness, ripe) in [
+            ("pi", &["elsewhere", "short", "since"][..]),
+            ("opencode", &[]),
+        ] {
+            let named = store.pending_memory_captures_of("/project", harness, NOW, &short_ones);
+            assert_eq!(messages(&named.unwrap()), ripe, "{harness}");
+        }
+    }
+
+    /// The list says of each source how its dispatches have ended. A failure of the model's own is no end without an answer.
+    #[test]
+    fn a_list_of_ripe_sources_says_how_their_dispatches_ended() {
+        const NOW: i64 = 1_700_000_000_000;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let ends = [
+            None,
+            Some("provider_unavailable"),
+            Some("model_failed"),
+            Some("cancelled"),
+        ];
+        let ids: Vec<String> = (0..ends.len())
+            .map(|index| {
+                let source = numbered_source(index, "Keep this project fact.");
+                accepted(store.enqueue_memory_capture(source, NOW).unwrap())
+            })
+            .collect();
+        for (id, end) in ids.iter().zip(ends) {
+            let row = store.capture_row_for_test("/project", id);
+            if let Some(end) = end {
+                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+                store
+                    .fail_memory_capture(row, end, 0, end == "model_failed", NOW)
+                    .unwrap();
+            }
+        }
+        let ripe = store.ripe_memory_capture_sources_behind("/project", "pi", NOW, None, 0);
+        let ripe: Vec<_> = (ripe.unwrap().into_iter())
+            .map(|ripe| {
+                let row = store.capture_row_for_test("/project", &ripe.job_id);
+                assert_eq!(row.rowid, ripe.rowid);
+                assert_eq!(
+                    store.last_extraction_got_no_answer(row).unwrap(),
+                    ripe.got_no_answer
+                );
+                (
+                    ripe.job_id,
+                    ripe.attempts,
+                    ripe.failures,
+                    ripe.got_no_answer,
+                )
+            })
+            .collect();
+        let said = [(0, 0, false), (1, 0, true), (1, 1, false), (1, 0, false)];
+        let expected: Vec<_> = (ids.into_iter().zip(said))
+            .map(|(id, (attempts, failures, got_none))| (id, attempts, failures, got_none))
+            .collect();
+        assert_eq!(ripe, expected);
     }
 
     /// Each window holds 1 MiB of retained bytes of its own, and the 64 KiB
@@ -3190,13 +3327,21 @@ mod tests {
             steps_of(PendingWindow::Sources, &["", "pi", "0"]),
             "what is left out for a session is left out of the same walk"
         );
+        let mut listed = plan(&ripe_sources_sql(), &["", "pi", "0", "ses", "0", "0"]);
+        listed.retain(|step| step != "CREATE BLOOM FILTER");
         assert_eq!(
-            steps_of(
-                PendingWindow::SourcesBehind,
-                &["", "pi", "0", "ses", "0", "0"]
-            ),
+            listed,
             steps_of(PendingWindow::Sources, &["", "pi", "0"]),
             "and so is what stands ahead of a row"
+        );
+        let named = steps_of(PendingWindow::SourcesNamed, &["", "pi", "0", "[]"]);
+        assert_eq!(
+            named[0],
+            "SEARCH memory_capture_jobs USING INTEGER PRIMARY KEY (rowid=?)"
+        );
+        assert!(
+            !named.iter().any(|step| step.contains("TEMP B-TREE")),
+            "no sorter may hold the text of named rows: {named:?}"
         );
         for window in [PendingWindow::Plans, PendingWindow::Sources] {
             let steps = steps_of(window, &["", "pi", "0"]);

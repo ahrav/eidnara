@@ -20,7 +20,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use memory_store::memory_capture::{CAPTURE_FAILURE_PAUSE_MS, CaptureJob, MAX_CAPTURE_FAILURES};
+use memory_store::memory_capture::{
+    CAPTURE_FAILURE_PAUSE_MS, CaptureJob, MAX_CAPTURE_FAILURES, RipeSource,
+};
 
 /// The sources that are held at most.
 const MAX_SOURCES: usize = 1024;
@@ -95,6 +97,18 @@ impl Source {
             ..Self::default()
         }
     }
+
+    fn goes_behind(&self) -> bool {
+        self.rests.saturating_add(self.doubtful_rests) > RESTS_IN_PLACE
+    }
+}
+
+/// The rests that a source has had, as far as the store tells. It holds how many dispatches and how many recorded failures
+/// there were, and not their order. So each third dispatch stands for a rest, recorded failures among the three, but for
+/// those that brought a pause of the store's own, and a source can go behind the others sooner than it did ahead of the
+/// start.
+fn rests_by_the_store(attempts: u32, failures: u32) -> u32 {
+    (attempts / MAX_CAPTURE_FAILURES).saturating_sub(failures / MAX_CAPTURE_FAILURES)
 }
 
 impl Unanswered {
@@ -104,23 +118,34 @@ impl Unanswered {
         job.attempts > job.failures && source.is_none_or(|source| source.job_id != job.job_id)
     }
 
-    /// Notes for `job`, whose last extraction got no answer and of which nothing is held, the ends that an earlier daemon
-    /// had noted: its dispatches but for those of its recorded failures. One that its harness cancelled counts among
-    /// them, since the store tells it from no other. Nor does it say in which order they came. So each third dispatch stands
-    /// for a rest, recorded failures among the three, but for those that brought a pause of the store's own, and a source can
-    /// go behind the others sooner than it did ahead of the start. They count as the source's own, and no answer gives it
-    /// back its place: the first answer behind each start would else bring every refused source to the head again. An outage
-    /// can go on behind the start, so another one was answered beside it where that was since the start.
-    pub(super) fn recall(&mut self, queue: u64, job: &CaptureJob, now_ms: i64) {
-        let source = Source {
-            ends: job.attempts.saturating_sub(job.failures) % MAX_CAPTURE_FAILURES,
-            another_was_answered: self.answered.contains(&queue),
-            rests: (job.attempts / MAX_CAPTURE_FAILURES)
-                .saturating_sub(job.failures / MAX_CAPTURE_FAILURES),
-            ..Source::of(queue, job)
-        };
-        self.sources.insert(job.rowid, source);
-        self.keep_to_the_bound(std::slice::from_ref(job), now_ms);
+    /// Notes for those of `jobs` in the rows `got_no_answer`, whose last extraction got no answer and of which nothing is
+    /// held, the ends that an earlier daemon had noted: their dispatches but for those of their recorded failures. One that
+    /// its harness cancelled counts among them, since the store tells it from no other. They count as the source's own, and
+    /// no answer gives it back its place: the first answer behind each start would else bring every refused source to the
+    /// head again. An outage can go on behind the start, so another one was answered beside it where that was since the
+    /// start.
+    ///
+    /// None of `jobs` gives its place to another one of them.
+    pub(super) fn recall(
+        &mut self,
+        queue: u64,
+        jobs: &[CaptureJob],
+        got_no_answer: &[i64],
+        now_ms: i64,
+    ) {
+        for job in jobs {
+            if !got_no_answer.contains(&job.rowid) {
+                continue;
+            }
+            let source = Source {
+                ends: job.attempts.saturating_sub(job.failures) % MAX_CAPTURE_FAILURES,
+                another_was_answered: self.answered.contains(&queue),
+                rests: rests_by_the_store(job.attempts, job.failures),
+                ..Source::of(queue, job)
+            };
+            self.sources.insert(job.rowid, source);
+        }
+        self.keep_to_the_bound(jobs, now_ms);
     }
 
     /// The failure stage of `job`: its recorded failures since its pause and its ends without an answer.
@@ -133,10 +158,19 @@ impl Unanswered {
     /// Whether `job` goes behind the other sources.
     pub(super) fn goes_behind(&self, job: &CaptureJob) -> bool {
         let source = self.sources.get(&job.rowid);
-        source.is_some_and(|source| {
-            let rests = source.rests.saturating_add(source.doubtful_rests);
-            source.job_id == job.job_id && rests > RESTS_IN_PLACE
-        })
+        source.is_some_and(|source| source.job_id == job.job_id && source.goes_behind())
+    }
+
+    /// Whether `ripe` goes behind the other sources, now or once it is recalled. It is not recalled for the question.
+    pub(super) fn would_go_behind(&self, ripe: &RipeSource) -> bool {
+        match self.sources.get(&ripe.rowid) {
+            Some(source) if source.job_id == ripe.job_id => source.goes_behind(),
+            _ => {
+                ripe.got_no_answer
+                    && ripe.attempts > ripe.failures
+                    && rests_by_the_store(ripe.attempts, ripe.failures) > RESTS_IN_PLACE
+            }
+        }
     }
 
     /// An extraction of `jobs` got no answer. Returns those of them that rest now, and until when.
@@ -427,10 +461,23 @@ mod tests {
                 assert!(unanswered.note_answer(queue, &[2], 1).is_empty());
                 assert!(unanswered.note_answer(QUEUE, &[], 1).is_empty());
                 assert!(unanswered.has_forgotten(&source));
-                unanswered.recall(QUEUE, &source, 0);
+                let ripe = |got_no_answer| RipeSource {
+                    rowid: source.rowid,
+                    job_id: source.job_id.clone(),
+                    attempts,
+                    failures,
+                    got_no_answer,
+                };
+                assert_eq!(unanswered.would_go_behind(&ripe(true)), goes_behind);
+                assert!(!unanswered.would_go_behind(&ripe(false)));
+                let jobs = std::slice::from_ref(&source);
+                unanswered.recall(QUEUE, jobs, &[], 0);
+                assert!(unanswered.has_forgotten(&source));
+                unanswered.recall(QUEUE, jobs, &[source.rowid], 0);
                 assert!(!unanswered.has_forgotten(&source));
                 let turn = (unanswered.stage(&source), unanswered.goes_behind(&source));
                 assert_eq!(turn, (stage, goes_behind), "{attempts}, {failures}");
+                assert_eq!(unanswered.would_go_behind(&ripe(false)), goes_behind);
                 if is_answered_beside {
                     assert!(unanswered.note_answer(QUEUE, &[2], 1).is_empty());
                     assert_eq!(unanswered.goes_behind(&source), goes_behind);
@@ -476,5 +523,28 @@ mod tests {
         // The answer has ended its rest, and it is the oldest.
         unanswered.note_silence(QUEUE, &[job(5, 0)], 1);
         assert_eq!(unanswered.stage(&resting[0]), resting[0].failures);
+    }
+
+    /// Each place is taken by a source that rests, and a claim recalls the sources of its window. None of them loses its
+    /// place to another one of the window, so all go behind the others, as they did ahead of the start.
+    #[test]
+    fn a_window_that_is_recalled_over_the_bound_is_held_whole() {
+        let mut unanswered = Unanswered::default();
+        let resting: Vec<_> = (100..)
+            .take(MAX_SOURCES)
+            .map(|rowid| job(rowid, 2))
+            .collect();
+        let rests = unanswered.note_silence(QUEUE, &resting, 0);
+        assert_eq!(rests.len(), MAX_SOURCES);
+        let window: Vec<_> = (1..=32)
+            .map(|rowid| CaptureJob {
+                attempts: 9,
+                ..job(rowid, 0)
+            })
+            .collect();
+        let rowids: Vec<_> = window.iter().map(|job| job.rowid).collect();
+        unanswered.recall(QUEUE, &window, &rowids, 1);
+        assert_eq!(unanswered.held_for_test(), MAX_SOURCES);
+        assert!(window.iter().all(|job| unanswered.goes_behind(job)));
     }
 }

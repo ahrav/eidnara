@@ -4,6 +4,7 @@
 use super::*;
 use crate::config::CaptureModels;
 use memory_store::MemoryStoreError;
+use memory_store::memory_capture::RipeSource;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -1489,21 +1490,55 @@ impl CaptureWork {
     /// Whether each of `jobs` goes behind the other sources. Behind a start of the daemon the store stands in for the
     /// ends without an answer that were noted before it.
     fn recall_and_ask_if_all_go_behind(&self, jobs: &[CaptureJob]) -> Result<bool, &'static str> {
+        let mut got_no_answer = Vec::new();
         for job in jobs {
             let has_forgotten = {
                 let state = self.native.lock().expect("native capture leases mutex");
                 state.unanswered.has_forgotten(job)
             };
-            let got_no_answer = has_forgotten
+            if has_forgotten
                 && (self.store.last_extraction_got_no_answer(job.row()))
-                    .map_err(|_| "store_failed")?;
-            if got_no_answer {
-                let mut state = self.native.lock().expect("native capture leases mutex");
-                state.unanswered.recall(self.reading_queue(), job, now_ms());
+                    .map_err(|_| "store_failed")?
+            {
+                got_no_answer.push(job.rowid);
             }
         }
-        let state = self.native.lock().expect("native capture leases mutex");
-        Ok(jobs.iter().all(|job| state.unanswered.goes_behind(job)))
+        let mut state = self.native.lock().expect("native capture leases mutex");
+        let unanswered = &mut state.unanswered;
+        unanswered.recall(self.reading_queue(), jobs, &got_no_answer, now_ms());
+        Ok(jobs.iter().all(|job| unanswered.goes_behind(job)))
+    }
+
+    /// The first window of the sources behind `window` that do not go behind the others. The rest of the queue is listed
+    /// once, without its texts.
+    fn others_behind(
+        &self,
+        window: &[CaptureJob],
+        session: Option<&str>,
+    ) -> Result<Vec<CaptureJob>, &'static str> {
+        let Some(last) = window.last() else {
+            return Ok(Vec::new());
+        };
+        let (project, harness, now) = (self.project(), &self.binding.harness, now_ms());
+        let ripe = (self.store)
+            .ripe_memory_capture_sources_behind(&project, harness, now, session, last.rowid)
+            .map_err(|_| "store_failed")?;
+        let others: Vec<_> = {
+            let state = self.native.lock().expect("native capture leases mutex");
+            let is_other = |ripe: &&RipeSource| !state.unanswered.would_go_behind(ripe);
+            ripe.iter()
+                .filter(is_other)
+                .map(|ripe| ripe.rowid)
+                .collect()
+        };
+        if others.is_empty() {
+            return Ok(Vec::new());
+        }
+        let others = (self.store)
+            .pending_memory_captures_of(&project, harness, now, &others)
+            .map_err(|_| "store_failed")?;
+        self.recall_and_ask_if_all_go_behind(&others)?;
+        Ok(others)
     }
 
     fn next_native_plan(
@@ -1568,24 +1603,12 @@ impl CaptureWork {
             return Ok(None);
         }
         // A source that goes behind the others waits while there are any, so such
-        // sources come to be the oldest and can fill the window. Then the first
-        // window behind it that holds another one takes its place.
-        let mut all_go_behind = self.recall_and_ask_if_all_go_behind(&unprepared)?;
-        let mut last = unprepared.last().map(|job| job.rowid);
-        while let Some(behind) = last.filter(|_| all_go_behind) {
-            let further = (self.store)
-                .pending_memory_capture_sources_behind(
-                    &project,
-                    &self.binding.harness,
-                    now_ms(),
-                    session,
-                    behind,
-                )
-                .map_err(|_| "store_failed")?;
-            last = further.last().map(|job| job.rowid);
-            all_go_behind = self.recall_and_ask_if_all_go_behind(&further)?;
-            if !all_go_behind {
-                unprepared = further;
+        // sources come to be the oldest and can fill the window. Then a window of
+        // the others takes its place.
+        if self.recall_and_ask_if_all_go_behind(&unprepared)? {
+            let others = self.others_behind(&unprepared, session)?;
+            if !others.is_empty() {
+                unprepared = others;
             }
         }
         // The model and the request shape follow the head's failures since its
