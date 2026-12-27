@@ -1127,6 +1127,7 @@ describe("createEidnaraCommandHandler", () => {
         });
 
         it("asks with the id alone where the memory is hidden when it is read, and where the read fails", async () => {
+            let refusedRows = "";
             for (const [name, onRead] of [
                 [
                     "rejected meanwhile",
@@ -1141,6 +1142,28 @@ describe("createEidnaraCommandHandler", () => {
                         expect(kind).toBe("applied");
                     },
                 ],
+                ...(["hidden", "secret"] as const).map(
+                    (says) =>
+                        [
+                            `a reply whose row says that it is ${says}`,
+                            async (kernel: FakeKernel) => {
+                                const reply = kernel.reply.bind(kernel);
+                                kernel.reply = (call) => {
+                                    const answered = reply(call) as { rows: { object: object }[] };
+                                    const rows = answered.rows.map((row) =>
+                                        says === "hidden"
+                                            ? { ...row, visibility: "hidden", labeled: false }
+                                            : {
+                                                  ...row,
+                                                  object: { ...row.object, sensitivity: "secret" },
+                                              },
+                                    );
+                                    refusedRows = JSON.stringify(rows);
+                                    return { ...answered, rows };
+                                };
+                            },
+                        ] as const,
+                ),
                 [
                     "a failed read",
                     async (_kernel: FakeKernel, transport: FakeKernelTransport) => {
@@ -1173,6 +1196,9 @@ describe("createEidnaraCommandHandler", () => {
                 expect(asked, name).not.toContain("as the list shows it");
                 expect(asked, name).not.toContain("clippy");
                 expect(transport.methods(), name).toEqual(["kernel.commit", "kernel.read"]);
+                // A failure inside of the read would pass for a failed read, so the refused reply is looked at here.
+                if (name.startsWith("a reply")) expect(refusedRows, name).toContain("clippy");
+                refusedRows = "";
             }
         });
 
