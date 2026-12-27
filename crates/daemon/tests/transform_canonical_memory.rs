@@ -359,7 +359,8 @@ async fn commit_through_cli(daemon: &KernelDaemon) {
 
 /// With memory disabled no canonical read is taken: the pass records no
 /// composition at all, rather than a `canonical` record for a block it never
-/// rendered, and a store that would have withheld is never consulted.
+/// rendered, and a store that would have withheld is never consulted. A pass
+/// whose consumer sends `memory_enabled` as `true` turns no memory on here.
 #[tokio::test]
 async fn a_memory_disabled_pass_takes_no_canonical_read() {
     let daemon =
@@ -379,14 +380,20 @@ async fn a_memory_disabled_pass_takes_no_canonical_read() {
     let response = daemon.call(transform_request()).await;
     assert_eq!(response["status"], "ok", "{response}");
     assert_eq!(response["action"], "HARD", "{response}");
-    assert!(
-        !served_text(&response).contains("<project-memory>"),
-        "{response}"
-    );
-    assert!(
-        response.get("project_memory").is_none(),
-        "a disabled pass must record no composition: {response}"
-    );
+    let mut carrying = transform_request();
+    carrying["memory_enabled"] = json!(true);
+    let carried = daemon.call(carrying).await;
+    assert_eq!(carried["status"], "ok", "{carried}");
+    for response in [response, carried] {
+        assert!(
+            !served_text(&response).contains("<project-memory>"),
+            "{response}"
+        );
+        assert!(
+            response.get("project_memory").is_none(),
+            "a disabled pass must record no composition: {response}"
+        );
+    }
     daemon.shutdown().await;
 }
 

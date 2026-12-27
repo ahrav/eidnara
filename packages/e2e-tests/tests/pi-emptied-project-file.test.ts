@@ -1,8 +1,9 @@
-// A Pi session beside the project's own configuration file, whose every whole version sets memory.enabled to false and
-// which a refused write left at 0 bytes. The extension takes such a file for no file and reads memory as on; the
-// daemon reads it as off. The setup follows pi-rust-delivery.test.ts.
+// A Pi session beside the project's own configuration file, whose every whole version sets memory.enabled to false:
+// left at 0 bytes by a refused write, which the extension takes for no file and reads as memory on while the daemon
+// reads it as off, and held aside by a save while the first prompt runs, where the two read it the other way round.
+// The setup follows pi-rust-delivery.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -37,13 +38,28 @@ type PiHarness = ScriptedPiSession & {
     requests: { messages: unknown[]; systemPrompt: string | undefined }[];
 };
 
-/** The project's own file when the session starts, and whether the session's request is to carry project memory. */
+/**
+ * The project's own file when the session starts, whether a save holds it aside while the first prompt runs, and
+ * whether the session's request is to carry project memory.
+ */
 const STATES = [
-    { name: "no file of its own", bytes: null, served: true },
-    { name: "a whole file that sets memory.enabled to false", bytes: OFF, served: false },
+    { name: "no file of its own", bytes: null, aside: false, served: true },
+    {
+        name: "a whole file that sets memory.enabled to false",
+        bytes: OFF,
+        aside: false,
+        served: false,
+    },
     {
         name: "the file left at 0 bytes by a refused write of that document",
         bytes: "",
+        aside: false,
+        served: false,
+    },
+    {
+        name: "that whole file, held aside by a save while the first prompt runs",
+        bytes: OFF,
+        aside: true,
         served: false,
     },
 ] as const;
@@ -115,13 +131,61 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                 });
                 const query = { query: "Pi message" };
                 try {
+                    if (state.aside) renameSync(file, `${file}~`);
                     await h.session.prompt("turn one");
+                    if (state.aside) {
+                        // The daemon reads memory as on while the save lasts: a route opened now is served the row.
+                        const session = "beside-the-save";
+                        const page = await stack.contextRequest(
+                            { project_root: project, harness: "pi", session },
+                            {
+                                method: "kernel.read",
+                                session_id: session,
+                                project_root: project,
+                                surface: "explicit_search",
+                            },
+                        );
+                        expect(JSON.stringify(page)).toContain(RULE.text);
+                        renameSync(`${file}~`, file);
+                    }
                     const request = JSON.stringify(h.requests.at(-1));
                     expect(request).toContain("turn one");
+                    // The daemon served the pass: the request opens with the block it composes.
+                    expect(request).toContain("<session-history>");
+                    const before = h.requests.length;
+                    if (state.aside) {
+                        // The extension read the whole file when it loaded: its own memory tool refuses, in this
+                        // session, so a block in the request is none of its doing.
+                        const probe = {
+                            action: "create",
+                            content: "a probe",
+                            category: RULE.category,
+                        };
+                        expect(await toolResult(h, "eidnara_memory", probe)).toContain(
+                            "Memory is disabled by configuration",
+                        );
+                    }
                     expect(
                         [occurrences(request, PROJECT_MEMORY), occurrences(request, RULE.text)],
                         request.slice(0, 900),
                     ).toEqual(state.served ? [1, 1] : [0, 0]);
+                    if (state.aside) {
+                        // The save has ended, and neither request of the session's next prompt carries a block:
+                        // the prompt's own and the one behind the tool's result. The daemon served both.
+                        const sent = h.requests.slice(before).map((made) => JSON.stringify(made));
+                        expect(sent).toHaveLength(2);
+                        for (const behind of sent) {
+                            expect(behind).toContain("Use the tool.");
+                            expect(behind).toContain("<session-history>");
+                            expect(
+                                [
+                                    occurrences(behind, PROJECT_MEMORY),
+                                    occurrences(behind, RULE.text),
+                                ],
+                                behind.slice(0, 900),
+                            ).toEqual([0, 0]);
+                        }
+                    }
                     // The rule is in no other request of the session either.
                     const all = JSON.stringify(h.requests);
                     expect(occurrences(all, RULE.text)).toBe(state.served ? 1 : 0);
