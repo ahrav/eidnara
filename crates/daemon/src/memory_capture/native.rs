@@ -1107,12 +1107,13 @@ impl CaptureWork {
         (self.reading.model).take_if(|model| !named.permits_reading(model));
     }
 
-    /// Whether what waits in the project is all for others: a session that keeps to its own sources gets none of another
-    /// one that waited at the start, and nobody gets one of another harness.
+    /// Whether what waits in the project is all for others: nobody gets a source of another harness, and a session that
+    /// keeps to its own sources gets none of another one that waited at the start.
     fn waits_for_others_alone(&self) -> bool {
-        let (harness, session) = (&self.binding.harness, &self.binding.session);
-        let waits = || (self.store).memory_capture_waits_for(&self.project(), harness, session);
-        self.binding.config.capture_keeps_to_session && !waits().unwrap_or(true)
+        let (harness, session) = (&self.binding.harness, &*self.binding.session);
+        let keeps_to = (self.binding.config.capture_keeps_to_session).then_some(session);
+        let waits = (self.store).memory_capture_waits_for(&self.project(), harness, keeps_to);
+        !waits.unwrap_or(true)
     }
 
     fn claim(&self, compact_references: bool) -> NextStep {

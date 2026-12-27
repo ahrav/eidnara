@@ -152,8 +152,8 @@ const OLDEST_UNPREPARED_SQL: &str = "SELECT MIN(created_at_ms) FROM memory_captu
 /// How many wait so in the queue of one project and harness, and since when, and how many of them, up to rowid ?4, are of
 /// another session than ?3. One statement, so that the parts do not come from two states of the queue.
 const UNPREPARED_IN_QUEUE_SQL: &str = "SELECT COUNT(*),MIN(created_at_ms),COALESCE(SUM(session_id<>?3 AND rowid<=?4),0) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
-/// Whether the queue holds a frozen plan, a source of session ?3, or one above rowid ?4.
-const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (prepared_json IS NOT NULL OR session_id=?3 OR rowid>?4))";
+/// Whether the queue holds anything, and where ?3 names a session a frozen plan, a source of it, or one above rowid ?4.
+const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?3 IS NULL OR prepared_json IS NOT NULL OR session_id=?3 OR rowid>?4))";
 /// The rows of [`UNPREPARED_IN_QUEUE_SQL`] over every project of one harness, `?1`, each with its project.
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
@@ -1260,13 +1260,13 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Whether anything in the queue of `project` and `harness` is left to a `session` for which
-    /// [`Self::pending_memory_captures_for`] leaves some out, whenever it is due.
+    /// Whether anything waits in the queue of `project` and `harness`, whenever it is due, and where `session` is one for
+    /// which [`Self::pending_memory_captures_for`] leaves some out, whether anything is left to it.
     pub fn memory_capture_waits_for(
         &self,
         project: &str,
         harness: &str,
-        session: &str,
+        session: Option<&str>,
     ) -> Result<bool, MemoryStoreError> {
         let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
         self.inner
@@ -3884,10 +3884,13 @@ mod tests {
         let first = offer("pi", "first");
         offer("opencode", "other");
         store.restart_memory_capture_for_test();
-        let waits = |harness: &str, session: &str| {
+        let waits_for = |harness: &str, session: Option<&str>| {
             let waits = store.memory_capture_waits_for("/project", harness, session);
             waits.unwrap()
         };
+        let waits = |harness: &str, session: &str| waits_for(harness, Some(session));
+        assert!(waits_for("pi", None) && waits_for("opencode", None));
+        assert!(!waits_for("cli", None), "nothing waits for this harness");
         let row = store.capture_row_for_test("/project", &first);
         store.begin_memory_capture_attempt(row, i64::MAX).unwrap();
         assert!(waits("pi", "first"), "it is not due and waits all the same");

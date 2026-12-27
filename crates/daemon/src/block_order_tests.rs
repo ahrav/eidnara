@@ -927,7 +927,8 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
     settle(&handler).await;
     assert_eq!(connects(&producer), 0, "a source awaits extraction");
     // A route of another harness holds no lease and has no source of its own, so its claim
-    // finds no plan and answers by the project's count: one source pending, no run.
+    // finds no plan. It has nothing to come back for, and the project's count says that one
+    // source is pending, so no run begins.
     bind_as(
         &handler,
         OTHER_HARNESS,
@@ -936,7 +937,7 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
         capture_config(),
     );
     let waiting = next(&handler, OTHER_HARNESS, "other").await;
-    assert_eq!(waiting["state"], "pending", "{waiting}");
+    assert_eq!(waiting["state"], "ready", "{waiting}");
     assert_eq!(waiting["pending"], 1, "{waiting}");
     settle(&handler).await;
     assert_eq!(

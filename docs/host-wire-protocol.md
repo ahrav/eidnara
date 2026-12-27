@@ -1451,11 +1451,11 @@ words.
 
 Other `next` states are `ready`, `pending`, `stale`, `disabled`,
 `store_failed`, and `unavailable`. `ready` means the project has no pending
-sources and no checkpoint admitted by a transform still waiting to reach the
-store. Where the session gets, of what waited when the daemon was started, its own
-sources alone (`absent_on_host`, Section 7.2), it means so much of what this
-session can get, and `pending` beside it counts the others: those of other
-sessions and those of the other harness. It does not count
+source that this session can get, and no checkpoint admitted by a transform still
+waiting to reach the store. A session gets none of the other harness. Where it
+gets, of what waited when the daemon was started, its own sources alone
+(`absent_on_host`, Section 7.2), it gets none of these of other sessions either.
+`pending` beside `ready` counts what is left to the others. It does not count
 saved memories. Retry backoff, exhausted failures,
 another claimant, missing model selection, or unavailable preparation can
 produce `pending`. A lease that expired or was replaced while its work was
