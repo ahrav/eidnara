@@ -28952,7 +28952,7 @@ mod tests {
 
         handler.unbind_route(test_route(7));
         let other = capture_next(&handler, 8, "elsewhere").await;
-        assert_eq!(other["state"], "pending", "{other}");
+        assert_eq!(other["state"], "ready", "{other}");
         handler.bind_route(test_route(9), capture_binding(&project, "pi"));
         let answered = capture_submit(&handler, 9, "ses", &work).await;
         assert_eq!(answered["state"], "processed", "{answered}");
