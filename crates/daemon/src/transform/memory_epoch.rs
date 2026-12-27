@@ -1,7 +1,7 @@
 //! KD-E05 on the additive path: a Pi or OpenCode pass keeps m0 across a project-memory epoch
 //! while the pass's own read shows each line of m0's inventory; a disable, a line the read does
 //! not show, a missing or unreadable inventory on any profile, a withheld read of an m0 that holds
-//! kernel memory, a project move, the folding path, and every profile other than Pi and OpenCode
+//! kernel memory, a project move, and every profile other than Pi and OpenCode
 //! keep the epoch's HARD.
 //! When memory is disabled, the folding path omits memory from both deferred and raw pending-rewrite answers.
 
@@ -385,6 +385,38 @@ fn an_epoch_between_injected_revisions_keeps_m0_and_reports_it_held_once() {
         let next = s.pass(1_000);
         assert_eq!((outcome(&next), next.committed), (STEADY, false));
         assert_eq!(served(&next), served(&s.first), "{profile}");
+    }
+}
+
+/// The folding path under the same rule as the additive one. The unchanged folding path fails the first
+/// assertion: it rebuilt m0 for every epoch. A hold that reads no inventory fails the last: it would keep
+/// the line of a fact that the read no longer shows.
+#[test]
+fn the_folding_path_holds_m0_while_each_line_shows_and_rebuilds_it_for_a_withdrawn_one() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, true);
+        let frozen = s.meta();
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let held = s.pass(1_000);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(served(&held), served(&s.first), "{profile}");
+        let meta = s.meta();
+        assert_eq!(meta.project_memory, frozen.project_memory, "{profile}");
+        assert_eq!(meta.m1_revision, frozen.m1_revision, "{profile}");
+        assert!(meta.m1_external_revision != frozen.m1_external_revision);
+        let next = s.pass(1_000);
+        assert_eq!((outcome(&next), next.committed), (STEADY, false));
+        assert_eq!(served(&next), served(&s.first), "{profile}");
+
+        // The pass's read no longer shows the fact that m0 holds.
+        s.ctx.project_memory = canonical_read(11, &[SECOND]);
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        let bytes = served(&rebuilt);
+        assert!(bytes.contains("Second rule.") && !bytes.contains("First rule."));
+        // The rebuilt m0 holds under its own inventory.
+        s.ctx.project_memory = canonical_read(13, &[SECOND, FIRST]);
+        assert_eq!(outcome(&s.pass(1_000)), HELD, "{profile}");
     }
 }
 
@@ -822,7 +854,7 @@ fn a_profile_that_cannot_hold_rebuilds_the_m0_a_native_pass_held() {
 }
 
 #[test]
-fn claude_code_and_the_folding_path_keep_the_epoch_hard_and_the_folding_digest() {
+fn claude_code_keeps_the_epoch_hard_and_a_folding_disable_moves_the_folding_digest() {
     let mut cc = Session::new(SerializerProfile::ClaudeCodeAnthropic.wire_id(), false);
     cc.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
     assert_eq!(outcome(&cc.pass(1_000)), HARD_EPOCH);
@@ -831,7 +863,7 @@ fn claude_code_and_the_folding_path_keep_the_epoch_hard_and_the_folding_digest()
         let frozen = s.digest(s.frozen_revision());
         assert_eq!(s.meta().m1_revision, frozen, "{profile}");
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
-        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
+        assert_eq!(outcome(&s.pass(1_000)), HELD, "{profile}");
         // A folding disable moves the digest, which its fold reads to record the transition.
         let moved = s.meta().m1_revision;
         s.ctx.memory_enabled = false;

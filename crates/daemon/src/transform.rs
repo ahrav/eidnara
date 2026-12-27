@@ -4838,7 +4838,34 @@ fn apply_once(
     } else {
         usage_percentage
     };
-    let mut current_m1_digest = m1_signal.revision;
+    // The additive path's hold, taken on the folding path too: an own session of Pi or OpenCode
+    // whose last HARD froze an inventory beside m0 keeps m0 across a project-memory epoch while
+    // the pass's own read shows every line of it. Its m1 digest hashes the revision m0 was frozen
+    // with, as there, so a held epoch latches no m1 refresh.
+    let inventory = m0_inventory(&loaded.core);
+    let holds_inventory = !req.is_subagent
+        && serializer_profile.is_some_and(SerializerProfile::serves_native)
+        && inventory
+            .as_ref()
+            .is_some_and(|inventory| !inventory.oversized);
+    let frozen_memory_revision = ctx
+        .memory_enabled
+        .then(|| {
+            loaded
+                .meta
+                .project_memory
+                .as_ref()
+                .and_then(ProjectMemoryComposition::revision)
+        })
+        .flatten();
+    let m1_digest = |signal: &M1RevisionSignal| {
+        if holds_inventory {
+            signal.in_session_revision(frozen_memory_revision)
+        } else {
+            signal.revision
+        }
+    };
+    let mut current_m1_digest = m1_digest(&m1_signal);
     let history_segment_seq_changed_since_meta = loaded.meta.initialized
         && m1_signal.max_history_segment_seq != meta_coverage_history_segment_seq(&loaded.meta);
     let memory_gate_digest_transition = !ctx.memory_enabled
@@ -4847,8 +4874,13 @@ fn apply_once(
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
-    let project_memory_epoch_hard_due = memory_disable_due(&loaded.meta, ctx)
-        || (loaded.meta.project_memory_epoch_pending && ctx.injects_memory());
+    let epoch_pending = loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
+    let epoch_held = holds_inventory
+        && (external_revision_changed || epoch_pending)
+        && memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref()) == Some(EpochHold::Held);
+    let external_revision_changed = external_revision_changed && !epoch_held;
+    let project_memory_epoch_hard_due =
+        memory_disable_due(&loaded.meta, ctx) || (epoch_pending && !epoch_held);
     let emergency_no_head_escape =
         req.emergency_recovery_armed && req.emergency_recovery_no_head_escape;
     if emergency_no_head_escape {
@@ -5211,6 +5243,14 @@ fn apply_once(
     log_reasoning_drop_seed_skips(&core, &live, &req.session_id);
     let mut meta = loaded.meta.clone();
     timings.state_clone = elapsed_ms(state_clone_started_at);
+    // A held epoch is observed: a pass that goes on to a HARD of another cause records it again.
+    if epoch_held {
+        meta.m1_external_revision = m1_signal.external_revision;
+        meta.project_memory_epoch_pending = false;
+    }
+    // An own session of Pi or OpenCode freezes the inventory of its block beside m0.
+    let freezes_inventory =
+        !req.is_subagent && serializer_profile.is_some_and(SerializerProfile::serves_native);
     let state_evolution_started_at = Instant::now();
     if !identity_observed && coordinator_identity {
         meta.last_provider_id = req.provider_id.clone().unwrap_or_default();
@@ -5664,7 +5704,7 @@ fn apply_once(
                                 Some(&mut m1_revision_read_timings),
                                 ctx,
                             )?;
-                            current_m1_digest = m1_signal.revision;
+                            current_m1_digest = m1_digest(&m1_signal);
                             let recut_coverage_bounds = stored_coverage_bounds(
                                 store,
                                 &req.session_id,
@@ -5780,6 +5820,9 @@ fn apply_once(
                 };
                 let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                 rendered.push(m1_unit);
+                if freezes_inventory {
+                    rendered.push(m0_inventory_unit(ctx, false));
+                }
                 rendered.extend(survivors);
                 rendered.extend(strip_survivors);
                 rendered.extend(terse_text_compression_survivors);
@@ -5792,6 +5835,9 @@ fn apply_once(
                     queued: Vec::new(),
                     run_started: false,
                 })?;
+                if freezes_inventory {
+                    bound_core_with_inventory(&mut core);
+                }
                 meta.initialized = true;
                 meta.bootstrap_seed_fold_pending = false;
                 if meta.descent_completed {
@@ -5957,6 +6003,9 @@ fn apply_once(
                     };
                     let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                     rendered.push(refold_m1_unit);
+                    if freezes_inventory {
+                        rendered.push(m0_inventory_unit(ctx, false));
+                    }
                     rendered.extend(survivors);
                     rendered.extend(strip_survivors);
                     rendered.extend(terse_text_compression_survivors);
@@ -5968,6 +6017,9 @@ fn apply_once(
                         queued: Vec::new(),
                         run_started: false,
                     })?;
+                    if freezes_inventory {
+                        bound_core_with_inventory(&mut core);
+                    }
                     plan = PassPlan::Hard;
                     materialize_reason = Some(MaterializeReason::PressureRefold);
                     meta.initialized = true;
@@ -6073,7 +6125,7 @@ fn apply_once(
                         ctx,
                     )?;
                     if m1_body != M1_PLACEHOLDER || memory_gate_digest_transition {
-                        meta.m1_revision = applied_m1_signal.revision;
+                        meta.m1_revision = m1_digest(&applied_m1_signal);
                     }
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
                     if m1.profile_rendered {
@@ -6638,7 +6690,9 @@ fn apply_once(
             committed: commit_required,
             boundary: None,
             project_memory: meta.project_memory.clone(),
-            project_memory_epoch: None,
+            project_memory_epoch: (epoch_held
+                && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
+            .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),
             cache_ttl: None,
