@@ -62,7 +62,8 @@ const SECOND_AT = Number(args.get("second-at") ?? "330");
 /**
  * What the cell varies beside the table. `capture-off`: the first session runs with `memory.auto_capture` false.
  * `other-project`: the second session is one of another project. `deleted`: the first session is deleted ahead of
- * the second. `many`: the first session types `--count` messages, the three rules first.
+ * the second. `many`: the first session types `--count` messages, the three rules first. `erase`: the memory of
+ * the first rule is erased with `eidnara-host workspace erase-record` in the second session, behind its first request.
  */
 const VARIANT = args.get("variant") ?? "plain";
 const COUNT = Number(args.get("count") ?? "3");
@@ -489,6 +490,50 @@ function blocks(session: Session): {
     };
 }
 
+/** Erases the memory that holds the first rule, as the README's section "Erasing one memory" says, while the daemon runs. */
+function eraseFirstRule(root: IsolatedEnv, home: string | undefined): void {
+    const store = join(root.dataDir, "eidnara", "context", "kernel", "kernel.sqlite");
+    const sql =
+        "select d.object_id from decisions d join object_registry o on o.object_id = d.object_id where o.domain_id = 'memory' and o.object_id like 'mem_%' and cast(d.decision_payload as text) like '%Rule h167 one:%' limit 1";
+    const key = spawnSync("sqlite3", [`file:${store}?mode=ro`, sql], {
+        encoding: "utf8",
+    }).stdout.trim();
+    if (!key) {
+        note("erase: no memory of the first rule found");
+        return;
+    }
+    for (let run = 1; run <= 6; run += 1) {
+        const erased = spawnSync(
+            join(PAYLOAD, "payload", "bin", "eidnara-host"),
+            [
+                "workspace",
+                "erase-record",
+                "--workspace",
+                "h167",
+                "--directory",
+                root.workdir,
+                "--key",
+                key,
+                "--operator",
+                "h167-seat",
+            ],
+            {
+                encoding: "utf8",
+                timeout: 60_000,
+                env: {
+                    ...process.env,
+                    HOME: home ?? process.env.HOME ?? "",
+                    XDG_DATA_HOME: root.dataDir,
+                } as Record<string, string>,
+            },
+        );
+        note(
+            `erase-record ${key} (run ${run}): exit ${erased.status} ${erased.stdout.trim().slice(0, 200)} | ${erased.stderr.trim().slice(0, 200)}`,
+        );
+        if (erased.status === 0) break;
+    }
+}
+
 async function main(): Promise<void> {
     const root = createIsolatedEnv();
     git(root.workdir, ["init", "-q"]);
@@ -596,6 +641,7 @@ async function main(): Promise<void> {
         await session
             .say(NEUTRAL)
             .catch((error) => note(`${name} say failed: ${String(error).slice(0, 200)}`));
+        if (VARIANT === "erase" && name === "second") eraseFirstRule(root, own?.baseDir);
         await Bun.sleep(25_000);
         await session
             .say(NEUTRAL)

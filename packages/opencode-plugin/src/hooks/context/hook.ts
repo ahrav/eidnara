@@ -882,11 +882,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (scope && !guard.stop()) memoryCaptureDrain.schedule(scope);
         }
     };
-    /** Stops capture for this hook before its transport is torn down: later checkpoints write
-     * nothing, no text that still waits to be offered is sent, pending user checkpoints settle, and
-     * the drain cancels its batch in flight. A call of the drain that waits in the transport is not
+    /** Stops capture for this hook before its transport is torn down: what was typed and has no yes of
+     * the daemon is offered once, for `CLOSE_OFFER_MS` at most; then later checkpoints write nothing, no
+     * text that still waits to be offered is sent, pending user checkpoints settle, and the drain cancels
+     * its batch in flight. A call of the drain that waits in the transport is not
      * stopped: it is sent in its turn. */
     const closeMemoryCapture = async (): Promise<void> => {
+        // Ahead of every wait below, so that a claim which is answered during one of them starts no model call.
+        const drained = memoryCaptureDrain.close();
         // One offer of what was typed and has no yes of the daemon, where the daemon answers in time.
         if (unaccepted.size > 0)
             await Promise.race([
@@ -898,8 +901,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // outlast, so what is lost is said and written first.
         for (const waiting of waitingLines) waiting();
         captureStop.abort(new Error("memory capture closed"));
-        // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
-        const drained = memoryCaptureDrain.close();
         // A call that stood in the transport has ended by the next turn, and its line has said so.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         flushLogger();

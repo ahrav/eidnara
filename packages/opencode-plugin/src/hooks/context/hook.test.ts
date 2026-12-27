@@ -2752,7 +2752,7 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).not.toHaveBeenCalled();
         });
 
-        it("closing capture waits for a pending user checkpoint and lets it write nothing", async () => {
+        it("closing capture offers a pending user checkpoint once, and nothing is written behind the close", async () => {
             useTempDataHome("capture-close-user-checkpoint-");
             const directory = Promise.withResolvers<{ data: { directory: string } }>();
             const client = createClientMock();
@@ -2779,11 +2779,16 @@ describe("eidnara hook", () => {
             expect(closed).toBe(false);
             directory.resolve({ data: hostSession(SESSION) });
             await closing;
+            // The close made the one offer of what was typed and had no yes of the daemon.
+            expect(fake.calls.map(({ method }) => method)).toEqual(["memory.capture"]);
+            expect(fake.calls[0]?.body).toMatchObject({
+                messages: [{ id: "native-user", role: "user", text: "A durable project fact." }],
+            });
             await hook.event({
                 event: { type: "session.idle", properties: { sessionID: SESSION } },
             });
             await hook.memoryCaptureDrain.settle();
-            expect(fake.calls).toHaveLength(0);
+            expect(fake.calls).toHaveLength(1);
         });
 
         it("closing capture waits for every outstanding user checkpoint, not only the latest", async () => {
