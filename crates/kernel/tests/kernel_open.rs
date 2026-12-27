@@ -567,7 +567,8 @@ fn log_transactions(log: &[u8]) -> Vec<std::ops::Range<usize>> {
 
 /// A truncating checkpoint empties the log file, says so, and says that it was held back while a read transaction
 /// stands on an earlier snapshot, and while another connection writes, also where the log file is empty. A deadline
-/// that has passed runs none.
+/// that has passed runs none. Its answer reads the file that stands under the log's name: one that is not empty is no
+/// empty log, though the checkpoint was held back by no one.
 #[cfg(feature = "test-support")]
 #[test]
 fn a_truncating_checkpoint_says_whether_it_left_an_empty_log() {
@@ -602,6 +603,10 @@ fn a_truncating_checkpoint_says_whether_it_left_an_empty_log() {
     let moved = root.path().join("moved");
     fs::rename(wal_path(root.path()), &moved).unwrap();
     assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
+    // A regular file there is read for its length: the answer says that no empty log stands under the name.
+    fs::write(wal_path(root.path()), b"frames").unwrap();
+    assert_eq!(store.checkpoint_truncate(later()), Ok(false));
+    fs::remove_file(wal_path(root.path())).unwrap();
     let fifo = std::process::Command::new("mkfifo")
         .arg(wal_path(root.path()))
         .status();
