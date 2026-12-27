@@ -9,6 +9,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { log } from "@eidnara/opencode/shared/logger";
 import { memoryBlockOf } from "./transform/pi-transform";
 
 const SERVED_MEMORY_BLOCK = Symbol.for("eidnara.pi.served-memory-block");
@@ -39,6 +40,8 @@ export function forgetServedMemoryBlock(): void {
     holder[SERVED_MEMORY_BLOCK] = undefined;
 }
 
+let saidNone = false;
+
 /** Registers, for a session inside a process whose runtime is active, the one handler that gives it the block. */
 export function serveParentsMemoryBlock(pi: ExtensionAPI): void {
     const chosen = new Map<string, Record<string, unknown> | undefined>();
@@ -50,6 +53,12 @@ export function serveParentsMemoryBlock(pi: ExtensionAPI): void {
                 served?.projectDir === resolveProjectRootDirectory(ctx.cwd)
                     ? served.block
                     : undefined;
+            if (block === undefined && !saidNone) {
+                saidNone = true;
+                log(
+                    "[eidnara][pi] a subagent inside this process starts without the project's memory: no block was served here for its project",
+                );
+            }
             chosen.set(
                 sessionId,
                 block === undefined
