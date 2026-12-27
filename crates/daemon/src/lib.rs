@@ -177,7 +177,7 @@ use memory_store::{
     NoteEvalRenewOutcome, NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput,
     PendingAgentDrop, PendingAgentDropSeedRow, PendingCompactionMarkerState,
     RecordWrapupCommandOutcome, StoredHistorySegment, StoredNote, TodoStateSetOutcome,
-    UserHintSeedRow, WrapupCommandRecord, canonical_root,
+    UserHintSeedRow, WrapupCommandRecord, lineage_root,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -5675,21 +5675,26 @@ impl HandlerCore {
     }
 
     /// What the store's lineage rows say of a session with cache state that this process does not
-    /// hold proven on `resolved_root`: `Some(true)` where a row is the root, `Some(false)` where
+    /// hold proven on the root of `project`: `Some(true)` where a row is the root, or the name that its directory
+    /// had where the root was bound through a link behind the directory's removal, `Some(false)` where
     /// they are lineage on another root, `None` with no cache state or no row. The store resolves
     /// the root and each row anew, with its connection released, and it is asked on the blocking
     /// pool, so a root whose file system does not answer holds the one thread of that pool its
     /// lookup runs on, and no other caller of the store. It answers for what the root names when it
-    /// is asked: a row proves the session where the root names itself ahead of the question and
-    /// behind it, and a row read while the root names another directory is refused as lineage on
-    /// another root, since the store cannot say whose it is. The outer `None`: a `session.delete` ran
+    /// is asked: a row proves the session where the root names what it named at its bind, ahead of the question and
+    /// behind it, and a row read while the root names another directory, standing or gone, is refused as lineage on
+    /// another root, since the store cannot say whose it is. The proof of a root that was gone at its bind is not published: a
+    /// route that was bound while a directory stood there has the same root and no share in it. The outer `None`: a `session.delete` ran
     /// while the store was asked, and the answer is of rows that may be gone. A read that fails is no answer of the
     /// rows and ends in `store_unavailable`.
     async fn stored_lineage(
         &self,
         session_id: &str,
-        resolved_root: &Path,
+        project: &kernel_routes::ProjectBinding,
     ) -> Option<Result<Option<bool>, PreparedOutcome>> {
+        let resolved_root = project.root();
+        let named = project.named.as_deref().unwrap_or(project).root();
+        let named = named.to_path_buf();
         let deletes = self.source_capture.epoch();
         let store = self.store()?;
         let (asked, session) = (store, session_id.to_string());
@@ -5698,11 +5703,11 @@ impl HandlerCore {
             if !asked.has_cache_state(&session)? {
                 return Ok(None);
             }
-            let names_itself = || canonical_root(&root) == root;
-            let stood = names_itself();
+            let still_named = || lineage_root(&root) == named;
+            let stood = still_named();
             let row = |root| asked.knows_transform_session_root(&session, root);
-            if root.to_str().map(row).transpose()? == Some(true) {
-                return Ok(Some(stood && names_itself()));
+            if root.to_str().map_or(Ok(false), row)? || named.to_str().map_or(Ok(false), row)? {
+                return Ok(Some(stood && still_named()));
             }
             let other = asked.knows_transform_session_root_other_than(&session, &root)?;
             Ok::<_, MemoryStoreError>(other.then_some(false))
@@ -5720,7 +5725,7 @@ impl HandlerCore {
                 .lock()
                 .expect("transform session roots mutex");
             let stands = deletes == self.source_capture.epoch();
-            if stands && proven == Some(true) {
+            if stands && proven == Some(true) && project.named.is_none() {
                 let proven_roots = roots.entry(session_id.to_string()).or_default();
                 proven_roots.insert(resolved_root.to_path_buf());
             }
@@ -5737,14 +5742,14 @@ impl HandlerCore {
     async fn durable_lineage(
         &self,
         session: &str,
-        root: &Path,
+        project: &kernel_routes::ProjectBinding,
         wait: Duration,
     ) -> Result<Option<bool>, PreparedOutcome> {
         let until = tokio::time::Instant::now() + wait;
         let mut asked = 0;
         loop {
             let began = tokio::time::Instant::now();
-            if let Some(lineage) = self.stored_lineage(session, root).await {
+            if let Some(lineage) = self.stored_lineage(session, project).await {
                 return lineage;
             }
             asked += 1;
@@ -5783,15 +5788,16 @@ impl HandlerCore {
     async fn session_proven_on_root(
         &self,
         session: &str,
-        root: &Path,
+        project: &kernel_routes::ProjectBinding,
         cached: bool,
         wait: Duration,
     ) -> Result<bool, PreparedOutcome> {
+        let root = project.root();
         if self.process_proves_session(session, root, cached) {
             return Ok(true);
         }
         let durable = if cached {
-            self.durable_lineage(session, root, wait).await?
+            self.durable_lineage(session, project, wait).await?
         } else {
             None
         };
@@ -7902,8 +7908,8 @@ impl HandlerCore {
         let Ok(Ok(cached)) = kernel_routes::blocking(read).await else {
             return Err(store_unavailable_error());
         };
-        let root = binding.kernel_project.root();
-        self.session_proven_on_root(session_id, root, cached, LINEAGE_WAIT)
+        let project = &binding.kernel_project;
+        self.session_proven_on_root(session_id, project, cached, LINEAGE_WAIT)
             .await
     }
 
@@ -13701,9 +13707,9 @@ impl HandlerCore {
         // both harnesses: `harness` is a client claim, not authority (§7.2).
         let harness_session_is_conversation = match binding.harness.as_str() {
             OPENCODE_HARNESS | PI_HARNESS => {
-                let resolved_root = binding.kernel_project.root();
+                let project = &binding.kernel_project;
                 let cached = self.has_cache_state(bound_session)?;
-                self.session_proven_on_root(bound_session, resolved_root, cached, Duration::ZERO)
+                self.session_proven_on_root(bound_session, project, cached, Duration::ZERO)
                     .await?
                     || !self.session_has_transform_lineage(bound_session)
             }
@@ -20991,7 +20997,7 @@ mod tests {
     use history_summarizer_producer::{ProducerOutput, RunHandle};
     use memory_store::{
         CacheStateSelect, HistorySummarizerChunkRange, HistorySummarizerDurableState, ModuleUsage,
-        NoteEvaluationInput, PendingAgentDrop, StoredHistorySegment, TagMintInput,
+        NoteEvaluationInput, PendingAgentDrop, StoredHistorySegment, TagMintInput, canonical_root,
     };
     use tokio::sync::Notify;
 
@@ -39431,6 +39437,85 @@ mod tests {
             assert!(!store.has_cache_state("ses").unwrap());
             assert!(!store.has_history_segments("ses").unwrap());
         }
+    }
+
+    /// What the store holds of `ses`: its cache row's version, how many history segments, and the roots of its lineage.
+    fn rows_of_ses(store: &MemoryStore) -> (Option<u64>, usize, Vec<String>) {
+        let roots = store.with_fenced_conn_for_test(|conn| {
+            conn.prepare(
+                "SELECT project_root FROM transform_session_roots
+                 WHERE session_id = 'ses' ORDER BY project_root",
+            )?
+            .query_map([], |row| row.get(0))?
+            .collect()
+        });
+        let segments = store.load_history_segments("ses").unwrap().len();
+        let version = store.load("ses").unwrap().row_version;
+        (version, segments, roots.unwrap())
+    }
+
+    /// Moves the directory `root` aside and leaves a link to `target` in its place.
+    #[cfg(unix)]
+    fn replace_by_link(root: &Path, target: &Path) {
+        std::fs::rename(root, root.with_file_name("aside")).unwrap();
+        std::os::unix::fs::symlink(target, root).unwrap();
+    }
+
+    /// A root that was bound while it was a directory of its own proves nothing by the link that has taken its place, with the other project's directory standing behind the link and with it removed: the delete, the status and a facade tool are refused, and the other project's session keeps its rows. A route bound once the root is that link names the other project from its bind on and is served, which proves nothing for the route beside it.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_bound_root_replaced_by_a_link_to_a_removed_project_deletes_nothing_of_it() {
+        let (handler, store, _dir, [theirs, bound]) = session_routed_at_a_second_root().await;
+        // The close of the session's last route leaves its lineage to the store alone.
+        handler.unbind_route(test_route(7));
+        handler.unbind_route(test_route(8));
+        bind_ses(&handler, 8, &bound);
+        replace_by_link(&bound, &theirs);
+        let rows = rows_of_ses(&store);
+        assert_eq!(rows.1, 2);
+        assert_eq!(rows.2, [canonical_root(&theirs).to_str().unwrap()]);
+        let assert_refused = async |state: &str| {
+            for request in [delete_ses(), status_with_segments()] {
+                let answer = answer_on(&handler, 8, request).await;
+                assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{state}");
+            }
+            let note = call_facade_on_channel(&handler, 8, "eidnara_note", note_write()).await;
+            let (code, message) = error_frame(note);
+            assert_eq!(format!("{code}: {message}"), ANOTHER_ROOTS_SESSION);
+            assert_eq!(rows_of_ses(&store), rows, "{state}");
+        };
+        assert_refused("the link's target stands").await;
+        std::fs::remove_dir_all(&theirs).unwrap();
+        assert_refused("the link's target is gone").await;
+
+        bind_ses(&handler, 9, &bound);
+        assert_served_both_segments(&handler, 9).await;
+        assert_refused("beside a route bound at the link").await;
+        let deleted = answer_on(&handler, 9, delete_ses()).await;
+        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        assert_eq!(rows_of_ses(&store), (None, 0, Vec::new()));
+    }
+
+    /// The other way round: the session's own root is the one that a link has replaced. Once the directory behind the link is removed, a route bound at that directory deletes nothing of the session.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_sessions_root_replaced_by_a_link_to_a_removed_project_is_not_that_project() {
+        let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
+        let [own, other] = &roots;
+        let handler = restarted(&store, &roots);
+        handler.unbind_route(test_route(7));
+        replace_by_link(own, other);
+        std::fs::remove_dir_all(other).unwrap();
+        bind_ses(&handler, 9, other);
+        let rows = rows_of_ses(&store);
+        assert_eq!(rows.1, 2);
+        for route in [8, 9] {
+            for request in [delete_ses(), status_with_segments()] {
+                let answer = answer_on(&handler, route, request).await;
+                assert_eq!(answer, ANOTHER_ROOTS_SESSION, "route {route}");
+            }
+        }
+        assert_eq!(rows_of_ses(&store), rows);
     }
 
     /// The store prunes the lineage rows of an idle session and keeps its cache row. Behind a restart nothing says whose such a session is, and either root is served.

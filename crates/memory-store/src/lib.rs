@@ -82,10 +82,10 @@ pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// The root as a session's lineage is compared by: [`canonical_root`], and for a root whose directory is gone the name
-/// that the directory had, so that a link to it still names it. That root's own identity stays its spelling, as
-/// `canonical_root` gives it.
-fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
+/// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
+/// so that a link to it still names it. That root's own identity stays its spelling, as `canonical_root` gives it. The
+/// daemon notes the name at the bind, and a root that has come to name another proves no session's lineage.
+pub fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
     let root = canonical_root(root);
     beneath_what_stands(&root, 40).unwrap_or(root)
 }
@@ -8869,9 +8869,9 @@ impl MemoryStore {
         session_id: &str,
         project_root: &str,
     ) -> Result<bool, MemoryStoreError> {
-        let candidate = lineage_root(project_root);
+        let candidate = canonical_root(project_root);
         self.any_committed_transform_session_root(session_id, |root| {
-            lineage_root(root) == candidate
+            canonical_root(root) == candidate
         })
     }
 
@@ -8880,9 +8880,9 @@ impl MemoryStore {
         session_id: &str,
         project_root: &Path,
     ) -> Result<bool, MemoryStoreError> {
-        let candidate = lineage_root(project_root);
+        let candidate = canonical_root(project_root);
         self.any_committed_transform_session_root(session_id, |root| {
-            lineage_root(root) != candidate
+            canonical_root(root) != candidate
         })
     }
 
@@ -8901,7 +8901,7 @@ impl MemoryStore {
                 .query_map(params![session_id], |row| row.get(0))?
                 .collect())
         })?;
-        // Older stores may contain symlink spellings. A caller can invoke `lineage_root` on a
+        // Older stores may contain symlink spellings. A caller can invoke `canonical_root` on a
         // stored root in `accept`, which can block on that root's file system. The loop therefore
         // runs outside `with_conn`, where the connection is free for other callers of the store.
         for root in stored {
