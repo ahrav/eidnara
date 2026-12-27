@@ -1351,8 +1351,7 @@ repository, on the evaluation host.
 - Known limits: what is stored already stays so in the store. The running build masks it wherever it gives it out,
   by one module (`crates/daemon/src/served_text.rs`): in a page of `kernel.read`, in what `eidnara_search` finds, in
   the notes that `eidnara_note` reads, in the answer that it or `session.wrapup` gives again to a command that is
-  sent twice, in the page of history segments of `session.status`, in the note that an evaluator claims, in
-  `mirror.pull`, where a note whose check was compiled from a masked text comes without the check and its hash,
+  sent twice, in the page of history segments of `session.status`, in the note that an evaluator claims,
   in the hint of the automatic search, in each block and to-do list that a session holds, and in the
   prompts that quote stored text: the summarizer's, that of the capture, that of the call that sorts statements, and
   that of the memory classifier. So behind such an upgrade a block with an old secret in it changes once, and the
