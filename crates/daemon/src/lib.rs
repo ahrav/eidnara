@@ -3666,6 +3666,7 @@ const CONFIG_UNREAD: &str = "config_unread";
 /// What `session.wrapup` tells the user of a `no_fire` that their file gives.
 fn no_summary_in_words(no_fire: &str) -> &'static str {
     match no_fire {
+        "eidnara_off" => "enabled is off in your eidnara.jsonc, so no new summary is made",
         "compaction_off" => {
             "compaction.enabled is off in your eidnara.jsonc, so no new summary is made"
         }
@@ -3682,6 +3683,7 @@ fn no_summary_in_words(no_fire: &str) -> &'static str {
 fn stalled_by(no_fire: Option<&str>) -> Option<&'static str> {
     match no_fire? {
         "no_models" => Some("no models"),
+        "eidnara_off" => Some("Eidnara off"),
         "compaction_off" => Some("compaction off"),
         CONFIG_UNREAD => Some("configuration unread"),
         _ => None,
@@ -4513,6 +4515,10 @@ impl HandlerCore {
         let review_producers = Arc::clone(&self.producer_factory);
         let capture_consent = self.capture_consent.clone();
         let review_reads = self.review_reads.clone();
+        // The worker asks each half minute, so its looks write no warning.
+        let memory_by_root = memory_reviewer::worker::memory_by_root(
+            self.loader_by(|cache, read, root| ConfigCache::load_for_project(cache, read, root).0),
+        );
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
             .memory_reviewer_host
@@ -4658,6 +4664,7 @@ impl HandlerCore {
                                     review_producers,
                                     capture_consent,
                                     review_reads,
+                                    memory_by_root,
                                     Some(claims_published),
                                     review_classifiers,
                                 ),
@@ -5117,7 +5124,7 @@ impl HandlerCore {
         config.session_keys = config::SessionKeys {
             harness: identity.harness.clone(),
             differences: differences.cloned().unwrap_or_default(),
-            held: other_keys && config.memory_auto_capture,
+            held: false,
         };
         if other_keys {
             config.keep_text_from_models();
@@ -5809,7 +5816,15 @@ impl HandlerCore {
     }
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
-    fn config_loader(&self) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + 'static {
+    fn config_loader(&self) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
+        self.loader_by(ConfigCache::effective_for_project)
+    }
+
+    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings.
+    fn loader_by(
+        &self,
+        load: fn(&Mutex<ConfigCache>, &config::TierReader, &Path) -> Arc<DaemonConfig>,
+    ) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
         #[cfg(test)]
         let fixed = self.fixed_config.clone();
         let (config, tier_reader) = (Arc::clone(&self.config), Arc::clone(&self.tier_reader));
@@ -5818,7 +5833,7 @@ impl HandlerCore {
             if let Some(config) = &fixed {
                 return Arc::new(config.clone());
             }
-            ConfigCache::effective_for_project(&config, &*tier_reader, project_root)
+            load(&config, &*tier_reader, project_root)
         }
     }
 
@@ -9293,7 +9308,7 @@ impl HandlerCore {
         if let Some((reason, detail)) = terminal_failure {
             // The harness shows the summary and not the detail, and what the user's file says they can mend.
             let stopped = match reason {
-                "no_models" | "compaction_off" => detail.as_str(),
+                "no_models" | "eidnara_off" | "compaction_off" => detail.as_str(),
                 _ => "wrapup stopped permanently",
             };
             return self.terminal_wrapup_response(
@@ -46369,6 +46384,12 @@ mod tests {
                 bound(|_| {}),
                 bound(|config| config.memory_enabled = false),
                 false,
+            ),
+            (
+                false,
+                bound(|config| config.memory_auto_capture = false),
+                bound(|_| {}),
+                true,
             ),
             (
                 false,

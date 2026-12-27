@@ -11,8 +11,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, Coverage, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody,
-    ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, Coverage, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReachBody,
+    ReadBody, ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -39,29 +39,32 @@ pub const ANOTHER_BUILD: &str =
 /// gateway works one request at a time: it reads a line, takes that moment as the request's receive instant, works
 /// the request and writes its answer as one line of `output` before it reads the next line. A line that holds
 /// [`MAX_LINE_BYTES`] bytes or more before its line feed is discarded up to it, keeping no more than the bound in
-/// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses, and a
-/// `reach`, which this build does not serve, is refused with the request id it yielded. `serve` writes answers alone to
+/// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses
+/// is refused with the request id it yielded. `serve` writes answers alone to
 /// `output` and its JSON events to `log`.
-/// Once a Find or a Read finds its connection to the daemon closed, `serve` returns [`Served::Lost`] after
-/// flushing that request's answer.
+/// Once a Find, a Read or a `reach` finds the connection to the daemon ended, or a Find or a Read the end of Bind's own
+/// route, `serve` returns [`Served::Lost`] after flushing that request's answer. The end of a route that a `reach` opened
+/// is the loss of its alias alone, and `serve` goes on.
 ///
 /// For each answer, `serve` logs one JSON line with `event` set to `answered`, `request_id` as a JSON string where
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
-/// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; the
+/// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; `reached`,
+/// `denied` or the refusal word for a `reach`; the
 /// refusal word, or the least coverage word among the reports of the sources it searched (`unavailable`, `partial`,
-/// `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a
-/// Read; and `malformed_request` for a `reach` and for a line that decodes as no request. Where `serve` returns `Ok`,
+/// `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
+/// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
 /// request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
-///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates` this
-///   build does not take, `not_served` and that member; for a well-formed `reach`, which this build does not serve,
-///   `not_served` alone.
-/// - `cause` for a Bind's `daemon_unreachable`: the word of the [`Cause`]: `discovery_failed`, `discovery_replaced`,
-///   `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`, `connection_retired`,
-///   `connect_failed`, `route_not_opened` or `another_build`.
+///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
+///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
+///   `out_of_range` and `sources`.
+/// - `cause` for the `daemon_unreachable` of a Bind or a `reach`: the word of the [`Cause`]: `discovery_failed`,
+///   `discovery_replaced`, `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`,
+///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`; a `reach` names the last, or
+///   `connection_retired` where the binding's connection had ended.
 ///
 /// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find or Read whose
 /// request for a page the daemon does not take, `serve` logs one `another_build` event, whose `message` says what to do. It logs
@@ -108,7 +111,7 @@ pub async fn serve<D: Daemon>(
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
 /// so a malformed or denied one answers as it would; it then reads no record, calls no daemon and answers
 /// `unavailable`, as a request whose budget is spent. A wait of exactly the deadline and the grace is not shed, a
-/// Bind never is, and every other line is answered as [`serve`] answers it.
+/// Bind and a `reach` never are, and every other line is answered as [`serve`] answers it.
 ///
 /// The log is [`serve`]'s, and an `answered` line's `wait_us` holds the line's wait from its arrival to its take-up.
 /// A wait for the next arrival blocks as a read of [`serve`]'s input does.
@@ -462,8 +465,24 @@ pub(crate) async fn answer<D: Daemon>(
     };
     match decode_request_or_fault(line) {
         Err((Malformed { request_id }, fault)) => refused(request_id, fault),
-        // This build serves version 1 alone, whose contract defines no `reach`, so the line is refused bound or not.
-        Ok(Request::Reach(request)) => refused(Some(request.request_id), Fault::REACH_NOT_SERVED),
+        Ok(Request::Reach(request)) => {
+            let mut cause = None;
+            let answer = gateway.reach_with_cause(&request, &mut cause).await;
+            let (outcome, fault) = match &answer.body {
+                ReachBody::Answered { outcome } => (word(outcome), None),
+                // A decoded `reach` is malformed for two names of one memory alone.
+                ReachBody::Refused { refusal } => (
+                    word(refusal),
+                    (*refusal == Refusal::MalformedRequest).then_some(Fault::MEMORY_REACHED_TWICE),
+                ),
+            };
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered {
+                fault,
+                cause,
+                ..answered
+            })
+        }
         Ok(Request::Bind(request)) => {
             let mut cause = None;
             let answer = gateway.bind_with_cause(&request, &mut cause).await;
@@ -1143,7 +1162,7 @@ mod tests {
         assert_eq!(
             values(&output),
             [
-                json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1]}),
+                json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1, 2]}),
                 json!({"request_id": "f-1", "refusal": "malformed_request"}),
                 json!({"request_id": "f-2", "results": [], "sources": [{"source": "other", "outcome": "denied"}]}),
             ]
@@ -1270,27 +1289,25 @@ mod tests {
         assert_faults(&rows);
     }
 
-    /// This build serves version 1 alone, so it refuses a `reach` with the line's request id, as release 1 does: a
-    /// well-formed one by a fault of its own, and one that is not by the rule it broke.
+    /// A `reach` ahead of any Bind is `denied` from the gateway's own state, as a Read is, and one that does not decode is
+    /// refused by the rule it broke. A gateway of version 1 alone refuses the first line too.
     #[test]
-    fn a_reach_is_refused_with_its_request_id_ahead_of_any_bind() {
+    fn a_reach_ahead_of_any_bind_is_denied_and_a_malformed_one_is_refused() {
         let reach = |id: &str, sources: &str| {
             format!(r#"{{"reach":{{"request_id":"{id}","handle":"h","sources":{sources}}}}}"#)
         };
-        assert_faults(&[
-            (
-                reach("h-1", r#"[{"source":"team","workspace":"ws-9"}]"#),
-                Some("h-1"),
-                "not_served",
-                None,
-            ),
-            (
-                reach("h-2", "[]"),
-                Some("h-2"),
-                "out_of_range",
-                Some("sources"),
-            ),
-        ]);
+        let input = reach("h-1", r#"[{"source":"team","workspace":"ws-9"}]"#);
+        let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
+        let served = ready(serve(&mut gateway, input.as_bytes(), &mut output, &mut log));
+        assert_eq!(served.unwrap(), Served::Ended);
+        assert_eq!(values(&output), [denied("h-1")]);
+        assert_eq!(notes(&log)[0], answered(Some("h-1"), "denied"));
+        assert_faults(&[(
+            reach("h-2", "[]"),
+            Some("h-2"),
+            "out_of_range",
+            Some("sources"),
+        )]);
     }
 
     /// A line over 64 KiB is not read a second time for its member: a value out of its range names the member as on a

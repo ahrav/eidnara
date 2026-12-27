@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
 import { buildSidebarSnapshot } from "../plugin/rpc-handlers";
 import { NO_KEY } from "../shared/moved-address";
-import { sidebarValues, summarizerState } from "./sidebar-values";
+import { memoryRootRows, sidebarValues, summarizerState } from "./sidebar-values";
 
 const snapshot = (moduleStatus: Record<string, unknown>) =>
     buildSidebarSnapshot(
@@ -42,6 +42,17 @@ describe("the sidebar's values", () => {
         const stale = { ...cut, memoryState: "stale" };
         expect(sidebarValues(stale).memories).toBe("4+ (stale)");
         expect(sidebarValues(cut).memories).toBe("4+");
+    });
+
+    test("say of which root the count is, and of which one the block where that is another", () => {
+        const read = snapshot({});
+        const count = { label: "Count of", root: "…/repo" };
+        const block = { label: "Block of", root: "…/repo/api" };
+        const one = { ...read, memoryRoot: count.root, blockRoot: undefined };
+        expect(memoryRootRows(null)).toEqual([]);
+        expect(memoryRootRows({ ...one, memoryRoot: undefined })).toEqual([]);
+        expect(memoryRootRows(one)).toEqual([count]);
+        expect(memoryRootRows({ ...one, blockRoot: block.root })).toEqual([count, block]);
     });
 
     test("name a summary that the daemon makes behind a turn", () => {

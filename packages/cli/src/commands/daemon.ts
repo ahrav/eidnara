@@ -224,7 +224,7 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
         return {
             status: "warn",
             reason,
-            message: `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness, run \`eidnara daemon stop\`, and open the harness again.`,
+            message: `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness. After an update of Eidnara alone with the daemon left running, run \`eidnara daemon restart\` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. In every other case, or where the restart answers \`harness_unavailable\`, run \`eidnara daemon stop\`. Then open the harness again.`,
         };
     const advice = remediation === null ? "" : `Remediation: ${remediation}.`;
     if (obstacle === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))

@@ -1,12 +1,16 @@
+use portable_gateway::Written;
 use serde_json::json;
 
-use super::harness::{Site, Table, Who, assert_missing, content, ended, found, set};
+use super::harness::{
+    Site, Table, Who, assert_missing, content, ended, found, found_over, reached, set,
+};
 
 const NAMES: [&str; 5] = ["2.1", "2.2", "2.3", "2.4", "2.5"];
 
-/// Case 2. A host says "a team" as a workspace, and a member of two teams holds two gateways. Each gateway takes one
-/// of the connections the daemon admits for all of its clients, so where the gateways of some members and one plugin
-/// hold them all, the next member's Bind is refused.
+/// Case 2. A host says "a team" as a workspace, and a member of two teams holds one gateway: its Bind names one team's
+/// workspace, and one `reach` maps an alias to the other's. Each gateway takes one of the connections the daemon admits
+/// for all of its clients, whatever it reaches, so a member of two teams takes no more of them than a member of one. As
+/// many members as the daemon admits connections still fill it.
 #[tokio::test]
 async fn case2_two_overlapping_teams() {
     let site = Site::start().await;
@@ -49,44 +53,52 @@ async fn case2_two_overlapping_teams() {
         "team y's alone",
     );
 
-    let (mut bob_x, x_handle) = site.bound(3, &member("team-x", "bob")).await;
-    let second = bob_x.exchange(&member("team-y", "bob").line("b-2"));
+    let bob = member("team-x", "bob").reaching(&["other_team"]);
+    let (mut bob, bob_handle) = site.bound(3, &bob).await;
+    let second = bob.exchange(&member("team-y", "bob").line("b-2"));
     assert_eq!(
         second,
         json!({"request_id": "b-2", "refusal": "already_bound"})
     );
-    let (mut bob_y, y_handle) = site.bound(4, &member("team-y", "bob")).await;
-    assert_eq!(found(&mut bob_x, &x_handle, "lantern"), set(&[&x_note]));
-    assert_eq!(found(&mut bob_y, &y_handle, "lantern"), set(&[&y_note]));
+    reached(&mut bob, &bob_handle, &[("other_team", "team-y")]);
+    let both = found_over(&mut bob, &bob_handle, &["memory", "other_team"], "lantern");
+    let of = |source: &str, note: &Written| (source.to_owned(), note.object_id.clone());
+    assert_eq!(
+        both,
+        [of("memory", &x_note), of("other_team", &y_note)].into()
+    );
     table.same(
         "2.3",
-        "bob, of both teams, sends a Bind of `team-y` to his gateway of `team-x`, then starts a second gateway \
-         and sends the Find to both",
-        "`already_bound`, then team x's note from one gateway and team y's from the other",
+        "bob, of both teams, sends a Bind of `team-y` to his gateway of `team-x`, then one `reach` that maps an alias to \
+         `team-y`, and sends one Find over both",
+        "`already_bound`, `reached`, then both teams' notes in one answer, each under its source",
         "both teams' notes",
     );
 
-    // The test's client, as a plugin's would, the four gateways and further ones of carol's hold each connection that
-    // the daemon admits.
+    // The test's client, as a plugin's would, the three gateways and further ones of carol's hold each connection that
+    // the daemon admits but one.
     let admitted = host_runtime::HostLimits::default().max_connections as u64;
     let mut further = Vec::new();
-    for held in 5..admitted {
+    for held in 4..admitted - 1 {
         let (process, _) = site.bound(held, &member("team-y", "carol")).await;
         further.push(process);
     }
-    let mut dave = site.gateway(admitted).await;
-    let refused = dave.exchange(&member("team-x", "dave").line("b-1"));
+    let (dave, _) = site.bound(admitted - 1, &member("team-x", "dave")).await;
+    assert_eq!(site.live().await, admitted);
+    let mut erin = site.gateway(admitted).await;
+    let refused = erin.exchange(&member("team-x", "erin").line("b-1"));
     assert_eq!(
         refused,
         json!({"request_id": "b-1", "refusal": "daemon_busy"})
     );
-    table.registered(
+    table.same(
         "2.4",
-        "dave, of team x, binds while the gateways of alice, carol and bob and one plugin hold each of the daemon's \
-         connections",
-        "bound: another member's bindings take nothing from dave",
+        "dave, of team x, binds while one plugin and the gateways of alice, carol and bob, whose one gateway reaches both \
+         teams, hold each of the daemon's connections but one",
+        "bound; the daemon then counts each of its connections as held, and the next member's Bind answers `daemon_busy`",
+        "bound: a member of two teams takes one connection. As many members as the daemon admits connections still fill it",
     );
-    further.extend([alice, carol, bob_x, bob_y, dave]);
+    further.extend([alice, carol, bob, dave, erin]);
     for process in further {
         ended(process);
     }

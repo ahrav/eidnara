@@ -1316,20 +1316,14 @@ The pinned build of release 1 serves nothing that this section lists. A build of
 serves each item that this document holds at that commit, and an item that replaces a statement of the section above
 says so.
 
-This document states two versions of the contract, and the gateway of the default branch's build serves version 1
-alone, as the pinned build does. An unbound gateway of either build refuses a well-formed Bind whose `versions` hold 2
-and not 1 with `unsupported_version` and the list `[1]`, and a Bind that offers both gets a binding of version 1 where
-it is bound. Either gateway refuses every `reach`, bound or not, with `malformed_request` and the request id the line
-yields.
-
 - A second source, `host_records`, in place of the first two items above: the capabilities are
   `[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]`,
   and a Find of `host_records` may carry `candidates`.
 - A ranking of candidates by the reference function of release 1, over the terms that the section above says the build
   takes from a query. A candidate that holds none of them is no result. In the one list of a Find, a record that holds
   more distinct terms stands first; of records that hold equally many, memories stand first, the newest first; of two
-  candidates that hold equally many, the one whose key is lower in byte order. The order of the request's `sources` and
-  `candidates` plays no part.
+  candidates that hold equally many, the one whose key is lower in byte order. Under version 1 the order of the
+  request's `sources` and `candidates` plays no part.
 - No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
 - A Find of `host_records` alone sends the daemon nothing.
 - A Find that searches both `memory` and `host_records` and whose deadline ends the work after `memory` has read at least
@@ -1362,6 +1356,10 @@ yields.
   named `eidnara` or `.eidnara-coordination` or below either name. It also applies to each directory that holds a link
   on the way to the data root, is passed on the way to that link, or is passed ahead of a parent segment of a link's
   target.
+- Version 2 beside version 1: the build's served versions are 1 and 2, so a Bind that it binds is of version 2 where
+  its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
+  its aliases share the one that Bind took. The scan bound holds for each source of memory alone, so a Find over
+  several of them can count up to the bound in each.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
