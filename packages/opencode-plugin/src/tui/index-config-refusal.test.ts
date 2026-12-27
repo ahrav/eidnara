@@ -339,6 +339,34 @@ describe("TUI entry config warnings", () => {
         }
     });
 
+    // The repair turns OpenCode's compaction on, which would be a conflict once the file is mended.
+    test("a refused config offers no repair of OpenCode's compaction, and one without a summarizer does", async () => {
+        const chain = '"history_summarizer": { "model": "openai/gpt-5.6" }';
+        for (const [text, toasts, confirms] of [
+            [`{ ${chain} "language": "fr" }`, 1, []],
+            ['{ "language": "fr" }', 0, ["⚠️ Eidnara Warning"]],
+        ] as const) {
+            writeUserConfig(text);
+            const fake = await startEntry();
+            try {
+                await fake.mountApp();
+                expect(fake.confirms).toEqual([...confirms]);
+                expect(fake.toast).toHaveBeenCalledTimes(toasts);
+            } finally {
+                fake.dispose();
+            }
+        }
+        writeUserConfig(`{ ${chain}, "langauge": "fr" }`);
+        liveEndpoint.mockImplementation(async () => true);
+        const fake = await startEntry();
+        try {
+            expect(fake.alerts).toHaveLength(1);
+            expect(fake.confirms).toEqual([]);
+        } finally {
+            fake.dispose();
+        }
+    });
+
     test("a clean config registers only the sidebar slot and shows no toast", async () => {
         writeProjectConfig(directory, { toast_duration_ms: 4000 });
         const fake = await startEntry();

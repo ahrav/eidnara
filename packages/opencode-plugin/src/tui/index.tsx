@@ -5,7 +5,7 @@ import type { TuiPlugin, TuiPluginApi, TuiThemeCurrent } from "@opencode-ai/plug
 import { useTerminalDimensions } from "@opentui/solid";
 import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
-import { loadPluginConfig } from "../config";
+import { type LoadResultDetailed, loadPluginConfigDetailed } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
@@ -1030,15 +1030,16 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     if (directory === undefined) return;
     // The TUI gates RPC discovery and socket startup so disabled installations perform no idle work.
     // `isCompactionEnabled` receives the loaded config to avoid deriving compaction mode from `directory` alone.
-    let pluginConfig: ReturnType<typeof loadPluginConfig> | undefined;
+    let loaded: LoadResultDetailed | undefined;
     try {
-        pluginConfig = loadPluginConfig(directory);
+        loaded = loadPluginConfigDetailed(directory);
     } catch (error) {
         if (error instanceof UnknownConfigKeyError) {
             showConfigFileDialog(api, openCodeConfigFileNotice(error));
             if (!(await hasLiveEndpoint(directory))) return;
         }
     }
+    const pluginConfig = loaded?.config;
     // The entry reports config warnings even when the plugin is disabled.
     if (pluginConfig?.configWarnings?.length) {
         showConfigWarningsOnMount(api, pluginConfig.configWarnings, pluginConfig.toast_duration_ms);
@@ -1046,16 +1047,18 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     if (pluginConfig?.enabled === false) return;
     // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
     const resolvedCompaction = await resolveCompactionForBoot(api.client);
-    const compactionEnabled = isCompactionEnabled(pluginConfig ?? {});
+    const mode = {
+        compactionEnabled: isCompactionEnabled(pluginConfig ?? {}),
+        // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
+        authorityUnknown: loaded?.admission.status !== "admitted",
+    };
     const conflictResult = detectConflicts(directory, {
-        compactionEnabled,
+        ...mode,
         resolvedCompaction: resolvedCompaction ?? undefined,
     });
     if (conflictResult.disposition !== "none") {
         // The running host keeps its boot configuration, so the repair is re-checked against the files.
-        showConflictDialog(api, directory, conflictResult, () =>
-            detectConflicts(directory, { compactionEnabled }),
-        );
+        showConflictDialog(api, directory, conflictResult, () => detectConflicts(directory, mode));
     }
     if (conflictResult.disposition === "disable") return;
 

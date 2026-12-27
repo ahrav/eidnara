@@ -9,6 +9,7 @@ import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
+import { unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
@@ -225,17 +226,29 @@ const server: Plugin = async (ctx) => {
     // Detection goes by the configuration files. OpenCode answers no request while a plugin starts, so a
     // question for its resolved configuration would wait here in vain.
     let conflictResult: ConflictResult | null = null;
+    const { admission } = loadedPluginConfig;
     if (pluginConfig.enabled) {
         conflictResult = detectConflicts(ctx.directory, {
             compactionEnabled: isCompactionEnabled(pluginConfig),
+            authorityUnknown: admission.status === "unresolved",
         });
+        // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
+        // without any compaction is told there in the place of a conflict.
+        if (
+            admission.status === "unresolved" &&
+            conflictResult.disposition === "none" &&
+            !conflictResult.nativeCompaction.auto
+        ) {
+            const reasons = [unresolvedConfigurationWarning(admission.reason)];
+            conflictResult = { ...conflictResult, disposition: "warn", reasons };
+        }
         const findings = [...conflictResult.reasons, ...conflictResult.unresolved].join("; ");
         if (conflictResult.disposition === "disable") {
             pluginConfig.enabled = false;
             log(`[eidnara] disabled due to conflicts: ${findings}`);
         } else if (conflictResult.disposition === "warn") {
             log(`[eidnara] configuration warning, plugin enabled: ${findings}`);
-        } else {
+        } else if (admission.status === "admitted") {
             log("[eidnara] no conflicts detected, plugin enabled");
         }
     }
@@ -333,8 +346,9 @@ const server: Plugin = async (ctx) => {
             conflictResult,
             serverUrlStr,
         );
-    } else if (pluginConfig.enabled) {
-        // The handler removes leftover conflict warnings only when no conflict exists and pluginConfig.enabled.
+    } else if (pluginConfig.enabled && admission.status === "admitted") {
+        // The handler removes leftover conflict warnings only when no conflict exists and pluginConfig.enabled, and then
+        // says that Eidnara is enabled.
         // SAFETY: same narrowed SDK-client shape as `sendConflictWarning`.
         void cleanupConflictWarnings(
             ctx.client as unknown as Record<string, unknown>,
