@@ -387,8 +387,8 @@ describe("Pi status dialog", () => {
     });
 
     it("renders which settings file is not read as rows under the memory notice, and without one", async () => {
-        const unreadFileNotice =
-            "/r/api/.eidnara/eidnara.jsonc is not read: put the setting there.";
+        const file = "/r/api/.eidnara/eidnara.jsonc";
+        const unreadFileNotice = `${file} is not read: a Pi session takes a project's settings from /r/.eidnara/eidnara.jsonc. Put the setting there.`;
         for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
             const { ctx, rows, warnings } = renderingContext("ses-status-unread-file", 60);
             await showStatusDialog(
@@ -397,10 +397,9 @@ describe("Pi status dialog", () => {
                 { ...deps(), memoryNotice, unreadFileNotice },
                 daemonSource(DAEMON_STATUS),
             );
-            const text = rows()
-                .map((row) => row.replace(/^│ | *│$/g, ""))
-                .join(" ");
-            expect(text).toContain(
+            const lines = rows().map((row) => row.replace(/^│ | *│$/g, ""));
+            expect(lines.some((line) => line.startsWith(`${file} is not read`))).toBe(true);
+            expect(lines.join(" ")).toContain(
                 memoryNotice ? `${memoryNotice} ${unreadFileNotice}` : unreadFileNotice,
             );
             expect(warnings()).toEndWith(unreadFileNotice);

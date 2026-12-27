@@ -4,7 +4,7 @@
  * Session state lives in the Rust daemon; this entry reaches it through `HostModuleTransport`.
  * The extension retains per-session state in process memory: UI state, the task-list snapshot, the system prompt hash, and until the runtime shuts down the typed-input state (the waiting events, and at most 1,024 paired texts and 1,024 unwritten records a session).
  *
- * `loadPiConfig()` reads project config from `$cwd/.eidnara/eidnara.jsonc` and user config from `~/.config/eidnara/eidnara.jsonc`.
+ * Here `loadPiConfig()` reads project config from `.eidnara/eidnara.jsonc` at the checkout's root, and user config from `~/.config/eidnara/eidnara.jsonc`.
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
@@ -972,14 +972,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "configuration notice not shown:", error);
         }
     });
-    const unreadNoticesShown = new Set<string>();
+    const unreadShownIn = new Set<string>();
     pi.on("session_start", (_event, ctx) => {
         if (!ctx.hasUI) return;
         try {
             const notice = unreadProjectFileNotice(ctx.cwd);
-            if (notice === undefined || unreadNoticesShown.has(notice)) return;
+            if (notice === undefined || unreadShownIn.has(ctx.cwd)) return;
             ctx.ui.notify(`Eidnara config warning: ${notice}`, "warning");
-            unreadNoticesShown.add(notice);
+            unreadShownIn.add(ctx.cwd);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
         }

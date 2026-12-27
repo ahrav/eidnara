@@ -1,6 +1,5 @@
 import "@eidnara/opencode/config/prune-config-leaf";
-import { existsSync, realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -575,18 +574,21 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
 
 /**
  * Names the project settings file in `directory` that Pi does not read, since it reads the one at the checkout's root, or
- * `undefined` where `directory` is that root or holds none, and where a link there leads to the root's own. No file is opened.
+ * `undefined` where `directory` is that root or holds none, and where a link there leads to the file that Pi reads. As for
+ * {@link findTierFile}, a path that cannot be looked at counts as a file. No file is opened.
  */
 export function unreadProjectFileNotice(directory: string): string | undefined {
-    const unread = findTierFile(eidnaraProjectConfigBasePath(directory));
-    if (unread === undefined) return undefined;
+    const own = findTierFile(eidnaraProjectConfigBasePath(directory));
+    if (own === undefined) return undefined;
     const root = resolveProjectRootDirectory(directory);
     const read = resolveEidnaraProjectConfigPath(root);
-    // The root is a physical path, or a spelled one where `directory` cannot be looked up.
-    const physical = (path: string) =>
-        existsSync(path) ? realpathSync.native(path) : resolve(path);
-    if (physical(directory) === root || physical(unread) === physical(read)) return undefined;
-    return `${shownFilePath(unread)} is not read: a Pi session takes a project's settings from ${shownFilePath(read)}. Put the setting there.`;
+    const real = realpathSync.native;
+    try {
+        if (own === read || real(directory) === root || real(own) === real(read)) return undefined;
+    } catch {
+        // Also where the root holds no settings file: nothing shows then that `own` is the file that Pi reads.
+    }
+    return `${shownFilePath(own)} is not read: a Pi session takes a project's settings from ${shownFilePath(read)}. Put the setting there.`;
 }
 
 function admissionOf(loadedFiles: readonly LoadedConfigFile[]): ConfigAdmission {

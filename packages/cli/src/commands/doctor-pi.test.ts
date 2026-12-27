@@ -548,6 +548,19 @@ describe("Pi doctor", () => {
         expect(atRoot.warned).toHaveLength(2);
         expect(ranBelow.warned).toEqual(atRoot.warned.map((count) => count + 1));
         expect(ranBelow.code).toBe(atRoot.code);
+        // A path that cannot be resolved behind the look at it ends no run.
+        const real = realpathSync.native;
+        const resolve = ((path: string) => {
+            if (path === file) throw new Error("ENOENT");
+            return real(path);
+        }) as never;
+        const failing = spyOn(realpathSync, "native").mockImplementation(resolve);
+        try {
+            expect(await run(below)).toEqual(ranBelow);
+            expect(failing).toHaveBeenCalledWith(file);
+        } finally {
+            failing.mockRestore();
+        }
     });
 
     it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {

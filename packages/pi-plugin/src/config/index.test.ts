@@ -1972,6 +1972,11 @@ describe("a project settings file that Pi does not read", () => {
         mkdirSync(join(root, ".git"));
         return { root, below };
     }
+    const sentence = (file: string, rootFile: string) =>
+        `${file} is not read: a Pi session takes a project's settings from ${rootFile}. Put the setting there.`.replaceAll(
+            "\u0007",
+            "\\u0007",
+        );
 
     it.each([
         ["jsonc", "none", "jsonc"],
@@ -1982,23 +1987,45 @@ describe("a project settings file that Pi does not read", () => {
         const { root, below } = checkout();
         const file = writeProjectConfig(below, MEMORY_OFF, own);
         if (atRoot !== "none") writeProjectConfig(root, "{}", atRoot);
-        const notice = unreadProjectFileNotice(below);
-        expect(notice).toBe(
-            `${file} is not read: a Pi session takes a project's settings from ${root}/.eidnara/eidnara.${named}. Put the setting there.`.replaceAll(
-                "\u0007",
-                "\\u0007",
-            ),
-        );
-        expect(notice).not.toMatch(/memory|false/);
+        const reads = spyOn(foldAuthority, "readTierFile");
+        try {
+            const notice = unreadProjectFileNotice(below);
+            expect(notice).toBe(sentence(file, join(root, ".eidnara", `eidnara.${named}`)));
+            const words = notice?.replaceAll(root.replace("\u0007", "\\u0007"), "");
+            expect(words).not.toMatch(/memory|false/);
+            expect(reads).not.toHaveBeenCalled();
+        } finally {
+            reads.mockRestore();
+        }
     });
 
     it("names the file of a directory that cannot be looked up", () => {
         const directory = join(makeTempRoot("eidnara-pi-unread-gone-"), "link");
         symlinkSync("nowhere", directory);
+        // Outside a repository Pi reads the directory's own file.
+        expect(unreadProjectFileNotice(directory)).toBeUndefined();
         mkdirSync(join(directory, "..", ".git"));
         expect(unreadProjectFileNotice(directory)).toStartWith(
             `${directory}/.eidnara/eidnara.jsonc is not read: `,
         );
+    });
+
+    it("names the file whose path cannot be resolved behind the look at it", () => {
+        const { root, below } = checkout();
+        const file = writeProjectConfig(below, MEMORY_OFF);
+        const real = realpathSync.native;
+        const resolved = spyOn(realpathSync, "native").mockImplementation(((path: string) => {
+            if (path === file) throw new Error("ENOENT");
+            return real(path);
+        }) as never);
+        try {
+            expect(unreadProjectFileNotice(below)).toBe(
+                sentence(file, join(root, ".eidnara", "eidnara.jsonc")),
+            );
+            expect(resolved).toHaveBeenCalledWith(file);
+        } finally {
+            resolved.mockRestore();
+        }
     });
 
     it("no_line_where_a_link_leads_to_the_root's_own_file", () => {
@@ -2010,12 +2037,13 @@ describe("a project settings file that Pi does not read", () => {
         expect(unreadProjectFileNotice(below)).toBeUndefined();
         rmSync(own);
         mkdirSync(own);
-        symlinkSync(read, join(own, "eidnara.jsonc"));
+        const file = join(own, "eidnara.jsonc");
+        symlinkSync(read, file);
         expect(unreadProjectFileNotice(below)).toBeUndefined();
         for (const target of [elsewhere, "nowhere"]) {
-            rmSync(join(own, "eidnara.jsonc"));
-            symlinkSync(target, join(own, "eidnara.jsonc"));
-            expect(unreadProjectFileNotice(below)).toContain(" is not read: ");
+            rmSync(file);
+            symlinkSync(target, file);
+            expect(unreadProjectFileNotice(below)).toBe(sentence(file, read));
         }
     });
 

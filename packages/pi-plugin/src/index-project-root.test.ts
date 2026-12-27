@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
@@ -207,6 +207,10 @@ describe("Pi names a settings file below the checkout root that it does not read
             [`Eidnara config warning: ${unread(file, configPath)}`, "warning"],
         ]);
         expect((await start(nested)).warnings).toEqual([]);
+        // The sentence names another file of the root then, of the same unread one.
+        renameSync(configPath, join(root, ".eidnara", "eidnara.json"));
+        expect((await start(nested)).warnings).toEqual([]);
+        renameSync(join(root, ".eidnara", "eidnara.json"), configPath);
         expect((await start(join(root, "packages"))).warnings).toEqual([
             [`Eidnara config warning: ${unread(other, configPath)}`, "warning"],
         ]);
@@ -237,6 +241,19 @@ describe("Pi names a settings file below the checkout root that it does not read
         const below = await statusText(nested);
         expect(below).toContain(unread(file, configPath));
         expect(below.some((line) => line.startsWith("**Memory:** "))).toBe(!folds);
+        // A path that cannot be resolved behind the look at it ends no answer.
+        const real = realpathSync.native;
+        const resolve = ((path: string) => {
+            if (path === file) throw new Error("ENOENT");
+            return real(path);
+        }) as never;
+        const failing = spyOn(realpathSync, "native").mockImplementation(resolve);
+        try {
+            expect(await statusText(nested)).toContain(unread(file, configPath));
+            expect(failing).toHaveBeenCalledWith(file);
+        } finally {
+            failing.mockRestore();
+        }
         for (const cwd of [root, join(root, "packages")]) {
             const answer = await statusText(cwd);
             expect(answer[0]).toBe("## Eidnara Status");
