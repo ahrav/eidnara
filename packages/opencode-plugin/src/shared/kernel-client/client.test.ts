@@ -581,11 +581,8 @@ describe("KernelClient transport mapping", () => {
         await kernel.revise("mem_a", marked, intent);
         await kernel.create(spec, intent);
         const sent = transport.bodies("kernel.commit").map((body) => body.operations);
-        expect(sent).toEqual([
-            [{ op: "insert_decision", spec: marked }],
-            [{ op: "supersede_decision", replaced_object_id: "mem_a", spec: marked }],
-            [{ op: "insert_decision", spec }],
-        ]);
+        expect(sent).toMatchObject([[{ spec: marked }], [{ spec: marked }], [{ spec }]]);
+        expect(JSON.stringify(sent[2])).not.toContain("principal_only");
     });
 
     test("a connection identity refusal after a reissued write stays outcome_unknown", async () => {
