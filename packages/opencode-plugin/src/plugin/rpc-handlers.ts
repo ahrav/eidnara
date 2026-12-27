@@ -456,6 +456,7 @@ export interface CompactionOwnership {
 
 const EIDNARA_COMPACTION: CompactionOwnership = { enabled: true };
 
+/** OpenCode gives our slot 37 of the 42 columns of its sidebar, and our box pads one on each side. */
 const SIDEBAR_ROW_COLUMNS = 35;
 const ROOT_COLUMNS = SIDEBAR_ROW_COLUMNS - "Count of  ".length;
 

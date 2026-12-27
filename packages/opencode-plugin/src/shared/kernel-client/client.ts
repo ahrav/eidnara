@@ -214,7 +214,9 @@ export interface KernelMemorySnapshot {
     knownAsOf: number | null;
     /** Mirrors the read's `truncated` flag: the daemon dropped rows to fit its per-read bounds, so `rows` is a capped prefix and counts derived from it are lower bounds. */
     truncated?: boolean;
+    /** The root that `rows` were read under. */
     projectRoot?: string;
+    /** Set by the sidebar's poll where OpenCode has not named the session's directory, so that the root of its block is not known. */
     blockRootUnknown?: boolean;
 }
 
