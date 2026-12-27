@@ -80,14 +80,14 @@ The loaders keep a literal `false` through schema recovery with
 (`packages/opencode-plugin/src/config/project-security.ts#keepMemorySwitchOptOuts`). A parse
 that falls back to schema defaults restores the switches from its own input, so
 a user-tier parse keeps the user's `false` (OpenCode
-`packages/opencode-plugin/src/config/index.ts:308`, Pi
-`packages/pi-plugin/src/config/index.ts:273`). A merged parse that cannot be
+`packages/opencode-plugin/src/config/index.ts:309`, Pi
+`packages/pi-plugin/src/config/index.ts:274`). A merged parse that cannot be
 repaired returns a clone of the validated user tier and ignores the project
-config for that load (`packages/opencode-plugin/src/config/index.ts:437`,
-`packages/pi-plugin/src/config/index.ts:405`). After the merged parse, each
+config for that load (`packages/opencode-plugin/src/config/index.ts:438`,
+`packages/pi-plugin/src/config/index.ts:406`). After the merged parse, each
 loader restores a `false` from the decoded user tier or the sanitized project
-tier (`packages/opencode-plugin/src/config/index.ts:648`,
-`packages/pi-plugin/src/config/index.ts:559`); in Pi this also restores a
+tier (`packages/opencode-plugin/src/config/index.ts:652`,
+`packages/pi-plugin/src/config/index.ts:560`); in Pi this also restores a
 project `false` that the fallback to a user block dropped.
 
 The schedule is user-only (`config.rs:667`), so a project cannot
@@ -110,7 +110,7 @@ switch to `ProjectAllowed` fails to compile.
 
 The daemon reads project config itself (`:262-274`), so TypeScript filtering
 does not replace the Rust policy. TypeScript independently removes project
-`cache_ttl` (`project-security.ts:391-396`) and
+`cache_ttl` (`packages/opencode-plugin/src/config/project-security.ts:392-397`) and
 `memory.injection_budget_tokens`
 (`packages/opencode-plugin/src/config/project-security.ts#stripUnsafeProjectConfigFields`). The guidance path is resolved
 after the merge from the user tier only (`config.rs:278-279`, `:408-419`);
@@ -235,7 +235,7 @@ claim; the current disposition follows them.
 - Sources examined: `config.rs:132-133` (both default `true`); the consumers,
   `inject_docs` gating the `<project-docs>` sub-block (`project_docs.rs` per the
   scope map at `:342`) and `temporal_awareness` gating the temporal gap overlay
-  (`transform.rs:8172-8206` `temporal_gap_prefix`).
+  (`crates/daemon/src/transform.rs:8251-8285` `temporal_gap_prefix`).
 - Findings: a project can only turn them off, which removes content rather than
   adding it. `inject_docs: false` from a project means the repository declines to
   have its own `ARCHITECTURE.md` and `STRUCTURE.md` injected, which is a coherent
