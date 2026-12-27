@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getEidnaraStorageDir } from "./data-path";
 import { HostCallError } from "./host-client/errors";
+import { sessionLog } from "./logger";
 import { deleteDaemonSession, resendDeletions } from "./session-deletions";
 
 const originalDataHome = process.env.XDG_DATA_HOME;
@@ -157,6 +158,31 @@ describe("deletions the daemon has not confirmed", () => {
             await resendDeletions(client);
             expect(client.deleted()).toEqual(["old"]);
             expect(noteFiles()).toHaveLength(left);
+        }
+    });
+
+    it("gives a deletion up at once that the daemon answers is another project's", async () => {
+        const refused = "this session's context lineage belongs to another project root";
+        const client = daemon(async (sessionId) => {
+            if (sessionId === "another")
+                throw new HostCallError("terminal", refused, "session_unresolved");
+        });
+        await expect(deleteDaemonSession(client, "another", project)).rejects.toThrow(refused);
+        await deleteWhileOff("own");
+        for (const file of noteFiles()) {
+            const { sessionId } = JSON.parse(readFileSync(file, "utf8"));
+            if (sessionId === "another") utimesSync(file, 0, 0);
+        }
+        const warned = spyOn(sessionLog, "warn");
+        try {
+            for (let turn = 0; turn < 3; turn++) await resendDeletions(client);
+            expect(client.deleted()).toEqual(["another", "another", "own"]);
+            expect(noteFiles()).toEqual([]);
+            expect(warned.mock.calls).toEqual([
+                ["another", "its deletion is given up: another project's"],
+            ]);
+        } finally {
+            warned.mockRestore();
         }
     });
 
