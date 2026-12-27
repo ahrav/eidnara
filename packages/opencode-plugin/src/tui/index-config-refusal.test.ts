@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as notificationSocket from "./data/notification-socket";
@@ -115,7 +115,7 @@ let liveEndpoint: ReturnType<typeof spyOn>;
 const savedEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), "eidnara-tui-config-project-"));
+    directory = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-tui-config-project-")));
     configHome = mkdtempSync(join(tmpdir(), "eidnara-tui-config-home-"));
     for (const key of HOST_ENV) savedEnv[key] = process.env[key];
     for (const key of HOST_ENV) delete process.env[key];

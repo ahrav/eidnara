@@ -130,16 +130,22 @@ function failing(cwd: string, preload: string): string[] {
             env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: undefined },
             stdout: "ignore",
             stderr: "pipe",
+            timeout: 50_000,
+            killSignal: "SIGKILL",
         },
     );
     const output = child.stderr.toString();
     // The runner names each failing case where it fails and once more at the end.
     const names = new Set(
-        [...output.matchAll(/^\(fail\) (.*) \[[\d.]+ms\]$/gm)].map(([, name]) => name ?? ""),
+        [...output.matchAll(/^\(fail\) (.*?)(?: \[[\d.]+ms\])?$/gm)].map(([, name]) => name ?? ""),
     );
     expect(output).toMatch(new RegExp(`^ ${names.size} fail$`, "m"));
-    // An error outside every case, as in a `describe`, is counted apart and leaves cases out.
-    expect(output).not.toMatch(/^ \d+ errors?$/m);
+    // An error outside every case, as in a `describe`, is counted apart and leaves cases out, as a skipped case is.
+    expect(output).not.toMatch(/^ \d+ (errors?|skip|todo|filtered out)$/m);
+    expect({ exitCode: child.exitCode, signal: child.signalCode ?? null }).toEqual({
+        exitCode: names.size > 0 ? 1 : 0,
+        signal: null,
+    });
     return [...names];
 }
 

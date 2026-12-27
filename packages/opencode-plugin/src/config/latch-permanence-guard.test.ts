@@ -54,7 +54,7 @@ function sourceFiles(directory: string): string[] {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
         const path = join(directory, entry.name);
         if (entry.isDirectory()) {
-            if (entry.name !== "__tests__") files.push(...sourceFiles(path));
+            files.push(...sourceFiles(path));
         } else if (entry.isFile() && path.endsWith(".ts") && !path.endsWith(".test.ts")) {
             files.push(path);
         }
@@ -95,7 +95,11 @@ describe("latch permanence classification guard", () => {
             }
         }
 
-        expect(inlineTestBlocks).toEqual([]);
+        // A preload replaces a module through `bun:test`, and the runner takes none that is a test file.
+        expect(inlineTestBlocks.sort()).toEqual([
+            "packages/pi-plugin/src/config/__tests__/opencode-through-pi.ts",
+            "packages/pi-plugin/src/config/__tests__/pi-through-opencode.ts",
+        ]);
         const unclassified = [...discovered].filter((slot) => !(slot in KNOWN_SLOTS)).sort();
         expect(
             unclassified,

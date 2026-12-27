@@ -20,17 +20,15 @@ const CREATE = { action: "create", content: MEMORY.text, category: MEMORY.catego
 
 /** The memory tool's answer to `create` in a Pi started in the subdirectory of a checkout with its opt-out at `where`. */
 async function createFromSubdirectory(where: "." | "sub"): Promise<string> {
+    const fixtureBin = await buildDirectHostFixture();
     const env = createPiIsolatedEnv();
-    const start = checkoutWithOptOut(env.workdir, where);
-    const dataDir = join(env.baseDir, "host");
-    mkdirSync(dataDir);
-    const stack = await HermeticHostStack.start({
-        dataDir,
-        fixtureBin: await buildDirectHostFixture(),
-        daemonConfig: DAEMON_CONFIG,
-    });
+    let stack: HermeticHostStack | undefined;
     let h: PiTestHarness | undefined;
     try {
+        const start = checkoutWithOptOut(env.workdir, where);
+        const dataDir = join(env.baseDir, "host");
+        mkdirSync(dataDir);
+        stack = await HermeticHostStack.start({ dataDir, fixtureBin, daemonConfig: DAEMON_CONFIG });
         await awaitStore(stack, env.workdir);
         h = await PiTestHarness.create({
             env: { ...env, workdir: start },
@@ -38,9 +36,12 @@ async function createFromSubdirectory(where: "." | "sub"): Promise<string> {
         });
         return await runScriptedPiToolCall(h, "eidnara_memory", CREATE);
     } finally {
-        await h?.dispose();
-        await stack.stop();
-        rmSync(env.baseDir, { recursive: true, force: true });
+        try {
+            await h?.dispose();
+        } finally {
+            await stack?.stop();
+            rmSync(env.baseDir, { recursive: true, force: true });
+        }
     }
 }
 

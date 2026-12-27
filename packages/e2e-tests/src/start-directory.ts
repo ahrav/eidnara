@@ -22,6 +22,7 @@ export function checkoutWithOptOut(checkout: string, where: "." | "sub"): string
     writeFileSync(
         join(checkout, where, ".eidnara", "eidnara.jsonc"),
         '{ "memory": { "enabled": false } }\n',
+        { flag: "wx" },
     );
     return start;
 }

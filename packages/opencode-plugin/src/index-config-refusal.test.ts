@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as config from "./config";
@@ -80,7 +80,7 @@ describe("plugin factory with a config file that holds an unknown key", () => {
     let restoreEnv: () => void;
 
     beforeEach(() => {
-        directory = mkdtempSync(join(tmpdir(), "eidnara-refusal-project-"));
+        directory = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-refusal-project-")));
         configHome = mkdtempSync(join(tmpdir(), "eidnara-refusal-config-"));
         dataHome = mkdtempSync(join(tmpdir(), "eidnara-refusal-data-"));
         restoreEnv = isolateEnv(HOST_CONFIG_ENV);

@@ -6157,7 +6157,9 @@ mod memory_switch {
     pub(super) fn load_of_route(home: &Path, project: &Path) -> (Arc<DaemonConfig>, Vec<String>) {
         let read = reader_of(home.join("eidnara/eidnara"));
         let config = ConfigCache::effective_for_project(&Mutex::default(), &read, project);
-        let (_, warnings) = ConfigCache::default().effective_for_env(home.to_str(), None, project);
+        let (read, warnings) =
+            ConfigCache::default().effective_for_env(home.to_str(), None, project);
+        assert_eq!(read, config, "the warnings are of another reading");
         (config, warnings)
     }
 

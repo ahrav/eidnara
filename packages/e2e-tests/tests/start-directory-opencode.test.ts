@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { DAEMON_CONFIG, MEMORY } from "../src/memory-epoch-binding";
 import { createdId } from "../src/memory-tool-results";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { runScriptedToolCall } from "../src/scripted-tool-call";
@@ -19,6 +20,7 @@ async function createFromSubdirectory(where: "." | "sub"): Promise<string> {
         }),
     );
     try {
+        await awaitStore(h.host, h.env.workdir);
         const start = checkoutWithOptOut(h.env.workdir, where);
         const call = await runScriptedToolCall(h, await h.createSession(start), {
             tool: "eidnara_memory",
