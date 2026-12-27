@@ -178,10 +178,8 @@ async fn refuses(handler: &Handler, store: &MemoryStore, body: Value) {
         );
         let told = trace.last_reject_error.unwrap();
         for text in [&message, &told] {
-            assert!(
-                !text.contains(FOREIGN_TEXT) && !text.contains("turn m"),
-                "{text}"
-            );
+            let named = [FOREIGN_TEXT, "of-a-newer-build", "turn m"];
+            assert!(named.iter().all(|name| !text.contains(name)), "{text}");
         }
         assert_eq!(unsupported_sessions(&handler.health().await), 1);
     }
@@ -396,6 +394,7 @@ const UNDECODABLE_META: Damage = (
     r#""last_render_config":7"#,
 );
 const NO_JSON: Damage = ("core_state", r#""boundary_id":"#, r#""boundary_id""#);
+const NO_JSON_META: Damage = ("meta", r#""initialized":"#, r#""initialized""#);
 const NO_ORDINAL: Damage = (
     "meta",
     r#""newest_live_ordinal":3"#,
@@ -419,7 +418,7 @@ fn damage(store: &MemoryStore, session: &str, (column, known, foreign): Damage) 
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_from_a_conversation_of_an_unknown_shape_is_left_for_a_build_that_knows_it() {
-    let cases: [&[(&str, Damage)]; 15] = [
+    let cases: [&[(&str, Damage)]; 17] = [
         &[("prior", FOREIGN_UNIT)],
         &[("prior", KEYLESS_UNIT)],
         &[("prior", POSITIONAL_UNIT)],
@@ -433,6 +432,8 @@ async fn a_descent_from_a_conversation_of_an_unknown_shape_is_left_for_a_build_t
         &[("prior", NO_DAMAGE), ("between", UNDECODABLE_META)],
         &[("prior", NO_JSON)],
         &[("prior", NO_JSON), ("between", NO_DAMAGE)],
+        &[("prior", NO_JSON_META)],
+        &[("prior", NO_DAMAGE), ("between", NO_ORDINAL)],
         &[("prior", UNDECODABLE_META), ("between", FOREIGN_UNIT)],
         &[("prior", UNDECODABLE_META), ("between", NO_ORDINAL)],
     ];
@@ -606,16 +607,20 @@ async fn a_descent_whose_fold_is_owed_is_refused_once_the_session_has_an_unknown
 async fn a_unit_that_is_told_by_no_known_key_is_of_an_unknown_shape() {
     let units = r#""frozen_units":["#;
     let queued = r#""pending_changes":[{"key":"of-a-newer-build","kind":"k","frozen_payload":"p","durability_class":"lineage"}],"frozen_units":["#;
+    let queued_in_no_array = r#""pending_changes":{},"frozen_units":["#;
+    let queued_as_null = r#""pending_changes":null,"frozen_units":["#;
     let initialized = r#""initialized":true"#;
     let renamed: Damage = ("core_state", r#""frozen_units":"#, r#""units":"#);
     let of_no_fold = json!({ "eidnara_folds": true, "initialized": false });
-    let cases: [(Option<&Value>, &[Damage]); 11] = [
+    let cases: [(Option<&Value>, &[Damage]); 13] = [
         (None, &[FOREIGN_UNIT]),
         (None, &[KEYLESS_UNIT]),
         (None, &[POSITIONAL_UNIT]),
         (None, &[("core_state", r#""key":"m1""#, r#""key":1"#)]),
         (None, &[("core_state", units, r#""frozen_units":["m0","#)]),
         (None, &[("core_state", units, queued)]),
+        (None, &[("core_state", units, queued_in_no_array)]),
+        (None, &[("core_state", units, queued_as_null)]),
         (None, &[renamed]),
         (Some(&of_no_fold), &[renamed]),
         (None, &[("meta", initialized, r#""once":true"#)]),
@@ -650,6 +655,7 @@ async fn a_unit_that_is_told_by_no_known_key_is_of_an_unknown_shape() {
             tx.execute("UPDATE cache_state SET core_state = ?1", [positional])
         })
         .unwrap();
+    owe_a_side_channel_item(&store);
     refuses(&handler, &store, body).await;
 }
 
@@ -658,18 +664,26 @@ async fn the_refusal_comes_ahead_of_the_answers_that_ask_for_another_request() {
     let gone = json!({ "boundary": { "mid": "m1", "sequence": 99 } });
     let of_a_subagent = merged(switched(), &json!({ "is_subagent": true }));
     let malformed = merged(switched(), &json!({ "descent_edge_id": 0 }));
-    for (body, action) in [
+    let misplaced = json!({ "boundary": { "mid": "m2", "sequence": 1 } });
+    for (body, expected) in [
         (gone, "BOUNDARY_UNKNOWN"),
         (of_a_subagent, "PASSTHROUGH"),
         (malformed, "PASSTHROUGH"),
+        (misplaced, "invalid_params"),
     ] {
         let road = Road {
             body,
             ..Road::default()
         };
         let (handler, _store, _dir, body) = on(&road, false);
-        let answer = call_transform_request(&handler, body).await;
-        assert_eq!(answer["action"], action, "{answer}");
+        let answer = match call_transform_outcome(&handler, body).await {
+            PreparedOutcome::Response(bytes) => {
+                let served: Value = serde_json::from_slice(&bytes).unwrap();
+                served["action"].as_str().unwrap().to_owned()
+            }
+            refused => error_frame(refused).0,
+        };
+        assert_eq!(answer, expected);
         let (handler, store, _dir, body) = on(&road, true);
         refuses(&handler, &store, body).await;
     }
@@ -707,5 +721,18 @@ async fn a_core_that_this_build_cannot_decode_is_not_reset() {
         let (code, message) = error_frame(call_transform_outcome(&handler, body).await);
         assert_eq!(code, "transform_failed", "{message}");
         assert_eq!(changed(&before, &store), []);
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_change_of_fold_authority_resets_a_known_shape_that_is_no_valid_set() {
+    let no_m1: Damage = ("core_state", r#""key":"m1""#, r#""key":"red:m1#0""#);
+    let no_fold: Damage = ("meta", r#""initialized":true"#, r#""initialized":false"#);
+    for known in [no_m1, no_fold] {
+        let (handler, store, _dir, body) = on(&changing_authority(), false);
+        damage(&store, "ses", known);
+        call_transform_request(&handler, body).await;
+        let reset = last_recut(&store);
+        assert!(reset.starts_with("fold authority reset"), "{known:?}");
     }
 }

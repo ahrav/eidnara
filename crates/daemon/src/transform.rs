@@ -2455,6 +2455,8 @@ fn apply_once_with_estimator(
                     found: coverage_row_version.unwrap_or_default(),
                 }));
             }
+            #[cfg(test)]
+            run_transform_attempt_hook(&format!("coverage_reset:{}", req.session_id));
             // This version's shape is judged; a core that does not decode fails here too.
             store.load(&req.session_id)?;
             match reset_coverage(store, &req.session_id, coverage_row_version, cause) {
@@ -24046,11 +24048,19 @@ pub(crate) mod tests {
 
     #[test]
     fn a_row_that_turns_unknown_behind_the_window_is_kept() {
-        for (stage, native) in [("fold_authority", true), ("lineage_descent", false)] {
+        for (stage, native) in [
+            ("fold_authority", true),
+            ("lineage_descent", false),
+            ("coverage_reset", false),
+        ] {
             let session = format!("{stage}-behind-the-window");
             let dir = tempfile::tempdir().unwrap();
             let s = Arc::new(store(dir.path()));
+            // The reset of the coverage needs a rendered fold that ends at no message of the window.
+            let covered = stage == "coverage_reset";
+            let boundary = covered.then(|| flat_id("m1"));
             let core = |second: &str| CoreState {
+                boundary_id: boundary.clone().unwrap_or_default(),
                 frozen_units: ["m0", second]
                     .map(|key| synth_region(key, "text".into()))
                     .to_vec(),
@@ -24059,9 +24069,14 @@ pub(crate) mod tests {
             let meta = ModuleMeta {
                 initialized: true,
                 eidnara_folds: Some(true),
+                coverage_ordinal: covered.then_some(1),
                 ..Default::default()
             };
             let version = s.commit(&session, None, &core("m1"), &meta).unwrap();
+            if covered {
+                let fold = comp(1, 1, 1, "m1", "text");
+                s.replace_history_segments(&session, &[fold]).unwrap();
+            }
             let (other, foreign, name) = (Arc::clone(&s), core("m2"), session.clone());
             let left = meta.clone();
             install_transform_attempt_hook(&format!("{stage}:{session}"), move || {
@@ -24070,7 +24085,7 @@ pub(crate) mod tests {
             let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
             ctx.fold_authority.eidnara_folds = !native;
             let mut request = req(&session, "cfg0", vec![item("a", 1, "X")]);
-            if !native {
+            if stage == "lineage_descent" {
                 request = switched(request);
             }
             let err = transform(&s, &request, &ctx).unwrap_err();
@@ -24107,6 +24122,21 @@ pub(crate) mod tests {
             ("m0 m0", "", used, PersistedShape::Unknown),
             ("m1", "", used, PersistedShape::Unknown),
             ("m0 m1 m2", "", used, PersistedShape::Unknown),
+            ("m0 m1 m0-inventory-v2", "", used, PersistedShape::Unknown),
+            ("m0 m1 m1-v2", "", used, PersistedShape::Unknown),
+            ("m0 m1 baseline-v2", "", used, PersistedShape::Unknown),
+            (
+                "m0 m1 migration:renderer-transition-v10",
+                "",
+                used,
+                PersistedShape::Unknown,
+            ),
+            (
+                "m0 m1 migration:renderer-transition-v20",
+                "",
+                used,
+                PersistedShape::Unknown,
+            ),
             ("", "", used, PersistedShape::Unknown),
             ("red:a cav:a", "", seeded, PersistedShape::Fresh),
             ("red:a m2", "", seeded, PersistedShape::Unknown),
