@@ -97,6 +97,12 @@ export interface Terminal {
     close(): Promise<void>;
 }
 
+/** OpenCode with no terminal of Eidnara's plugin beside it. */
+export interface OpenCodeTerminal extends Terminal {
+    /** The answer of one of Eidnara's commands, which ends the command's request as its error. */
+    command(name: string, args: string): Promise<string>;
+}
+
 /** The directories of one user of one harness, whose terminals share a store, a project and an install. */
 export interface User {
     readonly dataDir: string;
@@ -105,7 +111,27 @@ export interface User {
     remove(): void;
 }
 
-const EIDNARA_CONFIG = {
+export interface OpenCodeUser extends User {
+    open(session?: string): Promise<OpenCodeTerminal>;
+}
+
+/** Ends what a walk began, the newest first, and goes on where one of them fails. */
+export class Ends {
+    private readonly steps: (() => unknown)[] = [];
+    add(step: () => unknown): void {
+        this.steps.push(step);
+    }
+    async run(): Promise<void> {
+        for (const step of this.steps.splice(0).reverse())
+            try {
+                await step();
+            } catch (error) {
+                console.error("[release check] left behind:", error);
+            }
+    }
+}
+
+export const EIDNARA_CONFIG = {
     execute_threshold_percentage: 25,
     protected_tags: 1,
     history_summarizer: { model: MODEL_REF },
@@ -197,6 +223,7 @@ interface OpencodeClient {
     session: {
         create(args: unknown): Promise<{ data?: { id: string } }>;
         prompt(args: unknown): Promise<{ error?: unknown }>;
+        command(args: unknown): Promise<{ error?: unknown }>;
     };
     event: {
         subscribe(args: unknown): Promise<{
@@ -208,8 +235,15 @@ interface OpencodeClient {
     };
 }
 
-/** OpenCode's calls and its daemon's go to Bedrock's own address, which `front` answers. */
-export function openCodeUser(install: Install, front: TlsFront): User {
+/**
+ * OpenCode's calls and its daemon's go to Bedrock's own address, which `front` answers. The user's file has what
+ * `config` answers at each opening.
+ */
+export function openCodeUser(
+    install: Install,
+    front: TlsFront,
+    config: () => Record<string, unknown> = () => EIDNARA_CONFIG,
+): OpenCodeUser {
     const env = createIsolatedEnv();
     const base = dirname(env.dataDir);
     let opened = 0;
@@ -227,7 +261,7 @@ export function openCodeUser(install: Install, front: TlsFront): User {
                 pluginEntry: install.package("opencode"),
                 modelContextLimit: WINDOW,
                 bedrock: { region: CREDENTIALS.region, model: MODEL },
-                eidnaraConfig: EIDNARA_CONFIG,
+                eidnaraConfig: config(),
                 extraEnv: { ...AWS_ENV, ...front.env, EIDNARA_LOG_PATH: logFile },
             });
             const log = () => `${opencode.stderr().slice(-3_000)}\n${tail(logFile)}`;
@@ -269,6 +303,16 @@ export function openCodeUser(install: Install, front: TlsFront): User {
                         if (error)
                             throw new Error(`OpenCode took no prompt: ${JSON.stringify(error)}`);
                     },
+                    async command(name, args) {
+                        const { error } = await client.session.command({
+                            path: { id },
+                            query,
+                            body: { command: name, arguments: args, model: MODEL_REF },
+                        });
+                        if (typeof error !== "string")
+                            throw new Error(`/${name} gave no answer: ${JSON.stringify(error)}`);
+                        return error;
+                    },
                 };
             } catch (error) {
                 await close().catch(() => undefined);
@@ -300,6 +344,14 @@ export class Store {
             "SELECT p1 AS text FROM history_segments WHERE session_id = ? ORDER BY sequence",
             sessionId,
         ).map(({ text }) => text ?? "");
+    }
+
+    /** The text of each message of a session that waits to be read for memory, oldest first. */
+    waiting(sessionId: string): string[] {
+        return this.read<{ text: string }>(
+            "SELECT text FROM memory_capture_jobs WHERE session_id = ? AND commit_seq IS NULL AND abandoned_at_ms IS NULL ORDER BY rowid",
+            sessionId,
+        ).map(({ text }) => text);
     }
 
     /** How many of a session's messages were queued for memory, and how many of those nobody has read yet. */

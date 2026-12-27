@@ -20,6 +20,7 @@ import { CREDENTIALS, isolateProviderEnv, waitFor } from "../src/bedrock-peer/sc
 import { BedrockPeer } from "../src/bedrock-peer/server";
 import { startTlsFront, type TlsFront } from "../src/bedrock-peer/tls-front";
 import {
+    Ends,
     Install,
     missingPackages,
     openCodeUser,
@@ -112,22 +113,6 @@ interface Walk {
     readonly told: string[];
     readonly statuses: number[];
     readonly refused: string[];
-}
-
-/** Ends what a walk began, the newest first, and goes on where one of them fails. */
-class Ends {
-    private readonly steps: (() => unknown)[] = [];
-    add(step: () => unknown): void {
-        this.steps.push(step);
-    }
-    async run(): Promise<void> {
-        for (const step of this.steps.splice(0).reverse())
-            try {
-                await step();
-            } catch (error) {
-                console.error("[open-session-update] left behind:", error);
-            }
-    }
 }
 
 async function walk(harness: Harness, isAtWork: boolean, ends: Ends): Promise<Walk> {
