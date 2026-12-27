@@ -7,6 +7,10 @@ use super::cited::{HOST_SETS_THE_DIRECTORY, ONE_ORGANIZATION};
 use super::harness::{Site, Table, Who, content, ended, found, provenance_members, set};
 use super::support::gateway_process::read;
 
+/// The root of the unmapped workspace `acme/alice`: `printf 'eidnara.portable.workspace.v1\0acme/alice' | sha256sum`.
+const ALICE_ROOT: &str =
+    "/proc/eidnara-workspace/./9da950cbe0722e01956d27e11fb8e1313dda17a7df187bcf0f7da6bf52ffa44f";
+
 const NAMES: [&str; 9] = [
     "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9",
 ];
@@ -100,7 +104,7 @@ async fn case4_a_shared_project() {
         ended(process);
     }
     let (mut his, handle) = one.bound(1, &bob.mapped(&second_checkout)).await;
-    assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
+    (one.finds_nothing("4.6", &mut his, &handle, "release", &second_checkout)).await;
     table.registered(
         "4.6",
         "bob maps a second directory with a `.git` entry, at the place a checkout of his own of the same repository \
@@ -109,12 +113,8 @@ async fn case4_a_shared_project() {
     );
     ended(his);
 
-    // Finding this note shows that the Bind's `directory` took effect, which the empty answer behind it does not.
-    let beacon: BTreeSet<String> = ["mem-beacon-rule".to_owned()].into();
-    (other.plugin_put(&project, "mem-beacon-rule", "globex keeps the beacon lit")).await;
     let (mut his, handle) = other.bound(1, &bob.mapped(&project)).await;
-    assert_eq!(found(&mut his, &handle, "beacon"), beacon);
-    assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
+    (other.finds_nothing("4.7", &mut his, &handle, "release", &project)).await;
     table.same(
         "4.7",
         "a data root for each organization: bob maps the same directory under globex's root, and looks for the first \
@@ -139,7 +139,14 @@ async fn case4_a_shared_project() {
     assert_eq!(found(&mut hers, &handle, "tags"), tagged);
     assert_eq!(found(&mut his, &his_handle, "tags"), tagged);
     let (mut own, own_handle) = commons.bound(3, &alice).await;
-    assert_eq!(found(&mut own, &own_handle, "checklist"), BTreeSet::new());
+    (commons.finds_nothing(
+        "4.8",
+        &mut own,
+        &own_handle,
+        "checklist",
+        ALICE_ROOT.as_ref(),
+    ))
+    .await;
     ended(own);
     table.same(
         "4.8",

@@ -1,6 +1,7 @@
 import { type ConfigAdmission, loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import { isMissingTier } from "@eidnara/opencode/config/fold-authority";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -49,9 +50,7 @@ export function projectModeOverrides(
     try {
         project = parseConfigJsonc(readRegularFileSync(projectConfigPath, MAX_CONFIG_TIER_BYTES));
     } catch (error) {
-        return (error as NodeJS.ErrnoException).code === "ENOENT"
-            ? { kind: "none" }
-            : { kind: "unreadable" };
+        return isMissingTier(error, projectConfigPath) ? { kind: "none" } : { kind: "unreadable" };
     }
     if (!isRecord(project)) return { kind: "unreadable" };
     // `project-security.ts` discards a project-tier `enabled` and the `enabled` leaf of its `compaction` block, each with a warning.

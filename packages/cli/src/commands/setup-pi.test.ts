@@ -13,12 +13,13 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
+import { installedPluginEntry } from "../adapters/opencode";
 import { MissingPackageError } from "../lib/installed-package";
 import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
@@ -1317,6 +1318,106 @@ describe("runSetup", () => {
         expect(readFileSync(configPath, "utf-8")).toBe(text);
         expect(parseConfigJsonc<object>(text)).toEqual({ language: "fr" });
         expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+    });
+
+    it("says that OpenCode needs its setup too where the first summarizer meets OpenCode's own compaction", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const openCode = join(root, ".config", "opencode");
+        const project = join(root, "project");
+        for (const dir of [agentDir, openCode, project]) mkdirSync(dir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: getSharedUserConfigPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const entry = [installedPluginEntry()];
+        const config = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(config), { recursive: true });
+        const user = { plugin: entry, compaction: { auto: true } };
+        const run = async (
+            {
+                openCodeUser = user,
+                openCodeProject = {},
+                eidnara = {},
+            }: { openCodeUser?: object; openCodeProject?: object; eidnara?: object },
+            dryRun = false,
+            savedMeanwhile?: object,
+        ) => {
+            const files = [
+                [join(openCode, "opencode.json"), JSON.stringify(openCodeUser)],
+                [join(project, "opencode.json"), JSON.stringify(openCodeProject)],
+            ] as const;
+            for (const [path, text] of files) writeFileSync(path, text);
+            writeFileSync(config, JSON.stringify(eidnara));
+            const prompts = new MockPrompts({ confirms: [false, false] });
+            // Behind the moment at which setup has taken the file.
+            prompts.beforeConfirm = (message) => {
+                if (savedMeanwhile && message.startsWith("Enable context_researcher"))
+                    writeFileSync(config, JSON.stringify(savedMeanwhile));
+            };
+            expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+            for (const [path, text] of files) expect(readFileSync(path, "utf-8")).toBe(text);
+            return prompts.messages.join("\n").includes("eidnara setup --harness opencode");
+        };
+        // The test preload names a config directory of OpenCode's, which would hide the one of this home.
+        const names = [
+            "OPENCODE_CONFIG_DIR",
+            "OPENCODE_CONFIG",
+            "OPENCODE_CONFIG_CONTENT",
+            "OPENCODE_DISABLE_AUTOCOMPACT",
+            "OPENCODE_DISABLE_PROJECT_CONFIG",
+        ];
+        const saved = names.map((name) => [name, process.env[name]] as const);
+        for (const name of names) delete process.env[name];
+        const originalCwd = process.cwd();
+        process.chdir(project);
+        try {
+            expect(await run({})).toBe(true);
+            expect(await run({ openCodeUser: { ...user, compaction: { auto: false } } })).toBe(
+                false,
+            );
+            expect(await run({ openCodeUser: { ...user, plugin: [] } })).toBe(false);
+            // Registered by the project alone, as OpenCode loads it too.
+            const elsewhere = {
+                openCodeUser: { ...user, plugin: [] },
+                openCodeProject: { plugin: entry },
+            };
+            expect(await run(elsewhere)).toBe(true);
+            // Beside a project file that does not load, the setup for OpenCode would stop too.
+            const own = join(project, ".eidnara");
+            mkdirSync(own);
+            writeFileSync(join(own, "eidnara.jsonc"), '{ "compaction": { "bogus": true } }');
+            expect(await run(elsewhere)).toBe(false);
+            // From a subdirectory both go by the file at the checkout's root.
+            const sub = join(project, "sub");
+            for (const dir of [join(project, ".git"), sub]) mkdirSync(dir);
+            process.chdir(sub);
+            expect(await run({})).toBe(false);
+            rmSync(own, { recursive: true });
+            expect(await run({})).toBe(true);
+            process.chdir(project);
+            // Setup takes the old key out. Any other unknown key stays, and the file does not load.
+            expect(await run({ eidnara: { context_researcher: { enabled: false } } })).toBe(true);
+            expect(await run({ eidnara: { future_option: 1 } })).toBe(false);
+            expect(await run({ eidnara: { enabled: false } })).toBe(false);
+            const model = "anthropic/claude-haiku-4-5";
+            expect(await run({ eidnara: { history_summarizer: { model } } })).toBe(false);
+            expect(await run({}, true)).toBe(false);
+            // The user saves a chain of their own while a dry run asks.
+            expect(await run({}, true, { history_summarizer: { model } })).toBe(false);
+        } finally {
+            process.chdir(originalCwd);
+            for (const [name, value] of saved)
+                if (value === undefined) delete process.env[name];
+                else process.env[name] = value;
+        }
     });
 
     it("updates an existing eidnara.json instead of shadowing it with a new eidnara.jsonc", async () => {

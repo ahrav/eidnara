@@ -13,6 +13,7 @@ import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./confi
 import {
     type ConfigAdmission,
     findTierFile,
+    isMissingTier,
     readTierFile,
     rejectedAuthorityKeys,
     screenUserTier,
@@ -77,6 +78,8 @@ export interface LoadResultDetailed {
     config: EidnaraPluginConfig & { configWarnings?: string[] };
     /** The loader captures USER-tier defaults and overrides before merging project routing. */
     registrationPromptSurface: PromptSurfaceConfig;
+    /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
+    isHomeDeclined: boolean;
     loadOutcome: LoadOutcome;
     admission: ConfigAdmission;
     sources: {
@@ -129,7 +132,7 @@ function loadConfigFileDetailed(
         ({ rawText, rejections: refusals } = readTierFile(configPath, source));
     } catch (error) {
         const beside = loadBeside(configPath, (path) => loadConfigFileDetailed(path, source));
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return beside;
+        if (isMissingTier(error, configPath)) return beside;
         const failed = failedLoad(
             configPath,
             source,
@@ -679,6 +682,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     return {
         config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
+        isHomeDeclined: userLoaded?.config.allow_home_project === false,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,
         sources,

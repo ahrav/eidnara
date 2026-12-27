@@ -643,6 +643,7 @@ pub enum LifecycleState {
 pub struct PublicationSummary {
     pub daemon_id: String,
     pub daemon_ver: String,
+    pub wire_digest: Option<String>,
     pub pid: u32,
     pub setup_socket: String,
 }
@@ -777,6 +778,7 @@ fn publication_summary(bytes: &[u8]) -> Option<PublicationSummary> {
     Some(PublicationSummary {
         daemon_id: hex(&info.daemon_id),
         daemon_ver: info.daemon_ver,
+        wire_digest: info.wire_digest,
         pid: info.pid,
         setup_socket: info.setup_socket,
     })

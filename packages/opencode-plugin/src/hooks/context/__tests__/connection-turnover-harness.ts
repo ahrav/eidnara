@@ -28,7 +28,7 @@ export const MEMORY_SUMMARY = "Release branches are cut from main.";
  * the daemon side frame by frame, so it decides which requests stay pending.
  */
 export class ConnectionTurnoverHarness {
-    readonly daemon = new FakeDaemon();
+    readonly daemon = Object.assign(new FakeDaemon(), { ofOwnBuild: true });
     readonly kernel = new FakeKernel();
     /** Every client the plugin dialed, oldest first. */
     readonly clients: HostClient[] = [];

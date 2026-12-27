@@ -23,6 +23,12 @@ interface PiEntryRow {
     readonly type?: string;
     /** The session entry's `parentId`, present beside `type`. */
     readonly parentId?: string | null;
+    /**
+     * When Pi took the input that the entry of a user message was made from, or the command where
+     * `/eidnara-aug` sent it. Absent where the message is offered as stored and its stamp is at
+     * most a second later, where the plugin does not know the entry's input, and on every other row.
+     */
+    readonly typedAt?: number;
     readonly message: Record<string, unknown>;
 }
 

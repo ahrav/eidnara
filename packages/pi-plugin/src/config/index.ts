@@ -6,6 +6,7 @@ import {
 import {
     type ConfigAdmission,
     findTierFile,
+    isMissingTier,
     readTierFile,
     rejectedAuthorityKeys,
     screenUserTier,
@@ -55,6 +56,8 @@ export interface LoadPiConfigResult {
     config: EidnaraConfig;
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
+    /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
+    isHomeDeclined: boolean;
     warnings: string[];
     loadedFromPaths: string[];
     admission: ConfigAdmission;
@@ -144,7 +147,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
     } catch (error) {
         // A file that went between the look and the open is a missing one, as for the daemon.
         const beside = read ? null : loadBeside(path, (json) => loadConfigFile(json, scope));
-        if (read === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") return beside;
+        if (read === undefined && isMissingTier(error, path)) return beside;
         const failure = error instanceof Error ? error.message : String(error);
         const message = [...(read?.rejections ?? []), failure].join("; ");
         const warning = `${path}: failed to load config: ${message}; using defaults for this file.`;
@@ -405,9 +408,22 @@ function parsePiConfig(
 }
 
 export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult {
-    const { config, registrationPromptSurface, warnings, loadedFromPaths, admission } =
-        loadPiConfigDetailed(opts);
-    return { config, registrationPromptSurface, warnings, loadedFromPaths, admission };
+    const {
+        config,
+        registrationPromptSurface,
+        isHomeDeclined,
+        warnings,
+        loadedFromPaths,
+        admission,
+    } = loadPiConfigDetailed(opts);
+    return {
+        config,
+        registrationPromptSurface,
+        isHomeDeclined,
+        warnings,
+        loadedFromPaths,
+        admission,
+    };
 }
 
 function bindSubstitutionFailures(
@@ -550,6 +566,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     return {
         config: parsed.config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
+        isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,
         loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
         loadOutcome: combinedOutcome({

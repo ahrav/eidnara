@@ -18,7 +18,10 @@ import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { caughtField } from "../../shared/guarded-read";
 import { isHostCallError } from "../../shared/host-client/errors";
-import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
+import {
+    type KernelStoreRefusal,
+    SESSION_STATE_UNSUPPORTED_NOTICE,
+} from "../../shared/host-lifecycle/start-notice";
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
 import {
@@ -35,6 +38,7 @@ import {
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
+    tellingOfUnreadConfiguration,
 } from "../../shared/memory-capture";
 import { createModelLimits } from "../../shared/models-dev-cache";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
@@ -288,7 +292,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         ? deps.config.context_researcher
         : undefined;
     const moduleClient = deps.rustModeModuleClient;
-    const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
+    const captureClient = tellingOfUnreadConfiguration(
+        moduleClient,
+        deps.config.host?.connection_file,
+        (message, isFirst) => {
+            if (isFirst) log(message);
+            return showHostToast(deps.client, {
+                title: "Eidnara memory capture",
+                message,
+                variant: "warning",
+                duration: 20_000,
+            });
+        },
+    );
+    const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();
@@ -326,12 +343,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             title: "Eidnara memory capture",
             message: "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
             variant: "warning",
+        }).then((isShown) => {
+            if (!isShown) captureWarned.delete(projectRoot);
         });
     };
     // Model batches run detached from the idle checkpoint that schedules them, so the idle event
     // returns before any extraction work. One drain per completed turn sees the user's message
     // and the answer together.
-    const memoryCaptureDrain = createMemoryCaptureDrain(moduleClient, executeCapture, {
+    const memoryCaptureDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
         onSettled: (scope, result) => {
             if (result !== "pending") captureWarned.delete(scope.projectRoot);
         },
@@ -535,7 +554,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         };
         waitingLines.add(waiting);
         const id = `opencode-command-${randomUUID()}`;
-        void offerUserMessages(sessionId, [{ id, role: "user", text: line }], offer)
+        const said = { id, role: "user", text: line, created_at_ms: Date.now() } as const;
+        void offerUserMessages(sessionId, [said], offer)
             .then(
                 (outcome) => {
                     if (outcome === "closed") closed();
@@ -715,13 +735,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // outlast, so what is lost is said and written first.
         for (const waiting of waitingLines) waiting();
         captureStop.abort(new Error("memory capture closed"));
+        // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
+        const drained = memoryCaptureDrain.close();
         // A call that stood in the transport has ended by the next turn, and its line has said so.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         flushLogger();
         await Promise.all(
             [...pendingUserCaptures.values()].map((pending) => pending.catch(() => undefined)),
         );
-        await memoryCaptureDrain.close();
+        await drained;
     };
 
     const rustToolBackends: RustToolBackends = {
@@ -813,6 +835,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const stateNoticed = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     /** The end of the history at the latest request without it. */
@@ -964,6 +987,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (outcome?.kind !== "declined") return;
         if (outcome.overLimit) noticeOnce(overLimitNoticed, sessionId, OVER_LIMIT_NOTICE);
         if (outcome.isBareAgain) noticeOnce(bareNoticed, sessionId, BARE_NOTICE);
+        if (outcome.sessionStateUnsupported)
+            noticeOnce(stateNoticed, sessionId, SESSION_STATE_UNSUPPORTED_NOTICE, 20_000);
     };
 
     const eventHandler = createEventHandler({
@@ -975,6 +1000,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionOrigins,
         deletedSessions,
         namedDirectoryBySession,
+        sessionMetadataReadStateBySession,
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },
@@ -998,6 +1024,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
+            stateNoticed.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);
             noHistoryEnds.delete(sessionId);

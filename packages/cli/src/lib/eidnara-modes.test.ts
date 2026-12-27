@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
@@ -235,7 +235,10 @@ describe("projectModeOverrides", () => {
     it("reports a syntax error, a non-object root, and a path it cannot read as unreadable", () => {
         const directory = mkdtempSync(join(tmpdir(), "eidnara-modes-dir-"));
         roots.push(directory);
+        const dangling = join(directory, "eidnara.jsonc");
+        symlinkSync("gone", dangling);
         for (const path of [
+            dangling,
             write("syntax.jsonc", "{ nope\n"),
             write("array.jsonc", "[]"),
             write("scalar.jsonc", `"memory"`),

@@ -914,7 +914,19 @@ async fn an_accept_built_from_a_retired_jobs_read_is_not_selected_once_a_later_j
         "an acceptance of the retired job's proposal applies nothing"
     );
     assert_eq!(kernel.tip().unwrap(), tip);
-    let settled = daemon.call(accept("current", &read_second)).await;
+    // A route whose memory is off lists and reads none of what is stored, and settles the acceptance all the same: its
+    // gate is the owner's record.
+    std::fs::create_dir_all(project.join(".eidnara")).unwrap();
+    let off = json!({"memory": {"enabled": false}}).to_string();
+    std::fs::write(project.join(".eidnara/eidnara.jsonc"), off).unwrap();
+    let off = daemon.bind_root(9, &project).await;
+    for request in [read(), envelope("review.list", &project, json!({}))] {
+        assert_eq!(
+            daemon.call_on(off, request).await,
+            json!({ "kind": "terminal", "terminal": "disabled" })
+        );
+    }
+    let settled = daemon.call_on(off, accept("current", &read_second)).await;
     assert_eq!(
         (&settled["kind"], &settled["replayed"]),
         (&json!("settled"), &json!(false)),

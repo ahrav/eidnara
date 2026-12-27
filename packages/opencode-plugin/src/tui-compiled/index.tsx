@@ -1208,32 +1208,36 @@ const tui = async (api, _options, _meta) => {
   if (directory === undefined) return;
   // The TUI gates RPC discovery and socket startup so disabled installations perform no idle work.
   // `isCompactionEnabled` receives the loaded config to avoid deriving compaction mode from `directory` alone.
-  let pluginConfig;
+  let loaded;
   try {
-    pluginConfig = loadSessionConfigDetailed(directory).config;
+    loaded = loadSessionConfigDetailed(directory);
   } catch (error) {
     if (error instanceof UnknownConfigKeyError) {
       showConfigFileDialog(api, openCodeConfigFileNotice(error));
       if (!(await hasLiveEndpoint(directory))) return;
     }
   }
-  // The entry reports config warnings even when the plugin is disabled.
+  const pluginConfig = loaded?.config;
+  // Only the user's own file turns the plugin off, and its warnings then concern nothing that runs.
+  // The plugin log and `eidnara doctor` still give them.
+  if (pluginConfig?.enabled === false) return;
   if (pluginConfig?.configWarnings?.length) {
     showConfigWarningsOnMount(api, pluginConfig.configWarnings, pluginConfig.toast_duration_ms);
   }
-  if (pluginConfig?.enabled === false) return;
   // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
   const resolvedCompaction = await resolveCompactionForBoot(api.client);
-  const compactionEnabled = isCompactionEnabled(pluginConfig ?? {});
+  const mode = {
+    compactionEnabled: isCompactionEnabled(pluginConfig ?? {}),
+    // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
+    authorityUnknown: loaded?.admission.status !== "admitted"
+  };
   const conflictResult = detectConflicts(directory, {
-    compactionEnabled,
+    ...mode,
     resolvedCompaction: resolvedCompaction ?? undefined
   });
   if (conflictResult.disposition !== "none") {
     // The running host keeps its boot configuration, so the repair is re-checked against the files.
-    showConflictDialog(api, directory, conflictResult, () => detectConflicts(directory, {
-      compactionEnabled
-    }));
+    showConflictDialog(api, directory, conflictResult, () => detectConflicts(directory, mode));
   }
   if (conflictResult.disposition === "disable") return;
   initRpcClient(directory);

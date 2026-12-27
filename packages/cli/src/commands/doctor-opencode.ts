@@ -540,9 +540,11 @@ export async function runDoctor(
     for (const tier of eidnaraConfigTiers) {
         const fileName = basename(tier.path);
         pass(`Eidnara ${tier.label} config: ${shownFilePath(tier.path)}`);
+        let failed = "cannot be read";
         try {
             const { rawText, rejections } = readTierFile(tier.path, tier.label);
             if (rejections.length > 0) throw new Error(rejections.join("; "));
+            failed = "parse failed";
             const substituted = substituteConfigVariables({
                 text: rawText,
                 configPath: tier.path,
@@ -552,7 +554,7 @@ export async function runDoctor(
             pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC`);
         } catch (err) {
             fail(
-                `Eidnara ${tier.label} ${fileName} parse failed: ${err instanceof Error ? err.message : String(err)}`,
+                `Eidnara ${tier.label} ${fileName} ${failed}: ${err instanceof Error ? err.message : String(err)}`,
             );
         }
     }

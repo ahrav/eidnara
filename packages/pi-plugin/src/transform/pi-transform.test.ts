@@ -2594,7 +2594,7 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         const typed = manager.appendMessage(user("please update the changelog"));
         return { manager, expanded, drafted, extension, typed };
     }
-    type Typed = (entryId: string) => string | null | undefined;
+    type Typed = NonNullable<NonNullable<Parameters<typeof piCaptureMessages>[1]>["typed"]>;
     async function sent(manager: SessionManager, typed?: Typed, branch = new PiBranchIndex()) {
         const transport = fakeTransport({
             "transform.boundary": [() => ({ anchors: [] })],
@@ -2652,7 +2652,9 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         // A message another context handler changed matches no entry, so its row keeps its id and message alone, also where the entry offers nothing.
         const changed = user("another handler's text");
         expect(
-            entryRow(expanded, changed, manager, new ReferenceableAllowance(), () => null),
+            entryRow(expanded, changed, manager, new ReferenceableAllowance(), () => ({
+                text: null,
+            })),
         ).toEqual({ id: expanded, message: changed });
     });
 
@@ -2675,7 +2677,9 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
             ],
         };
         const id = manager.appendMessage(message);
-        const row = entryRow(id, message, manager, new ReferenceableAllowance(), () => offer);
+        const row = entryRow(id, message, manager, new ReferenceableAllowance(), () => ({
+            text: offer,
+        }));
         expect(row).toEqual({
             id,
             type: "message",
@@ -2694,6 +2698,35 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(id, line));
         const { rows } = await sent(manager);
         expect(rows).toMatchObject([{ id, userTyped: false, typedLine: line }]);
+        expect(rows[0]).not.toHaveProperty("typedAt");
+    });
+
+    it("names the time at which the user typed what /eidnara-aug sent later, beside a line and alone", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const line = "tidy the README";
+        const augmented = manager.appendMessage(user(`${line}\n\n<block>\nfound\n</block>`));
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(augmented, line, 7));
+        manager.appendMessage(assistant("done"));
+        const bare = manager.appendMessage(user(line));
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(bare, line, 8));
+        manager.appendMessage(assistant("done again"));
+        const paired = manager.appendMessage(user(line));
+        const { rows } = await sent(manager, (id) =>
+            id === paired ? { text: line, at: 9 } : undefined,
+        );
+        const users = rows.filter(({ message }) => message.role === "user");
+        expect(
+            users.map(({ id, userTyped, typedLine, typedAt }) => [
+                id,
+                userTyped,
+                typedLine,
+                typedAt,
+            ]),
+        ).toEqual([
+            [augmented, false, line, 7],
+            [bare, undefined, undefined, 8],
+            [paired, undefined, undefined, 9],
+        ]);
     });
 
     // At a limit of 8,000 tokens the gate takes up to 22,400 bytes, and more where the pass adds none.
@@ -2790,10 +2823,10 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
             timestamp: clock++,
         });
         // The expanded entry paired with its stored text; the typed one with nothing to offer.
-        const pairing = new Map<string, string | null>([
-            [expanded, BODY],
-            [typed, null],
-            [pasted, "see the screenshot\nand fix the header"],
+        const pairing = new Map<string, ReturnType<Typed>>([
+            [expanded, { text: BODY }],
+            [typed, { text: null }],
+            [pasted, { text: "see the screenshot\nand fix the header" }],
         ]);
         const { marked, offered } = await marks(manager, (id) => pairing.get(id));
         expect(marked).toEqual([extension, typed]);

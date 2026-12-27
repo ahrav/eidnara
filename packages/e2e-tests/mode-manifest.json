@@ -143,6 +143,14 @@
             ]
         },
         {
+            "path": "tests/opencode-another-plugin.test.ts",
+            "tier": "rust-only",
+            "rationale": "another plugin of OpenCode's that puts its instructions ahead of the first prompt, as Superpowers does, over OpenCode, both plugins and the daemon in both orders of the plugin list: the model gets that text once in each request, also once a summary stands for the first prompt, and neither the summarizer nor the memory takes it for words of the user's",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/opencode-emptied-project-file.test.ts",
             "tier": "rust-only",
             "rationale": "an OpenCode session started beside the project config file against the direct-host fixture, behind a restart of opencode serve: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; with that whole file held aside by a save while the first prompt runs, the memory tool refuses and no request of the session carries it",
@@ -316,7 +324,7 @@
         {
             "path": "tests/rust-native-delivery.test.ts",
             "tier": "rust-only",
-            "rationale": "OpenCode knowledge delivery under native authority against the direct-host fixture: with an empty summarizer chain and OpenCode's own compaction on, a stored project memory reaches m0 exactly once per request over three turns, the provider sees one main request per turn, and the fixture reports no summarizer firing",
+            "rationale": "OpenCode knowledge delivery under native authority against the direct-host fixture: with an empty summarizer chain and OpenCode's own compaction on, a stored project memory reaches m0 exactly once per request over three turns, the provider sees one main request per turn, and the fixture reports no summarizer firing. Under Eidnara's fold authority a subagent has that memory ahead of its task and no history, and OpenCode's summary of its session does not have it",
             "contract_refs": [
                 "U5-PORT"
             ]

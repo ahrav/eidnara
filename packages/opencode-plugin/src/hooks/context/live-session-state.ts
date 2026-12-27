@@ -10,6 +10,8 @@ export interface SessionMetadataReadState {
     attempts: number;
     retryAfterMs: number;
     inFlight?: Promise<Record<string, unknown> | null>;
+    /** The session's word was let go of while this read was under way; where it brings none, it does not count. */
+    isForgotten?: boolean;
 }
 
 export interface LiveSessionState {
@@ -81,6 +83,9 @@ function wholeSessionCreatedAt(session: Record<string, unknown>): number | undef
  * its title, whether this is a hidden Eidnara child; a title that is changed later makes none and ends
  * none. A missing `parentID` names the user's own session only in a whole record of this very session.
  * Any other record names nothing, and one of a session in `deletedSessions` says nothing at all.
+ * `sessionOrigins` and `subagentSessions` each let go of their oldest session for a new one. The reads of
+ * that one go with it, whoever named it and also where they failed, so that its next request asks OpenCode
+ * again. One that is under way can still bring the answer, and goes where it fails.
  */
 export function recordSession(
     state: Partial<
@@ -91,6 +96,7 @@ export function recordSession(
             | "sessionOrigins"
             | "deletedSessions"
             | "namedDirectoryBySession"
+            | "sessionMetadataReadStateBySession"
         >
     >,
     sessionId: string,
@@ -98,6 +104,13 @@ export function recordSession(
 ): { internalChild: boolean } {
     const { subagentSessions, internalChildSessions, sessionOrigins, deletedSessions } = state;
     if (deletedSessions?.has(sessionId)) return { internalChild: false };
+    const forgetReads = (forgotten: string | undefined): void => {
+        if (forgotten === undefined) return;
+        const reads = state.sessionMetadataReadStateBySession;
+        const read = reads?.get(forgotten);
+        if (read?.inFlight) read.isForgotten = true;
+        else reads?.delete(forgotten);
+    };
     const { parentID, title } = session;
     const named = session.id === sessionId;
     if (named && typeof session.directory === "string" && session.directory !== "")
@@ -105,12 +118,13 @@ export function recordSession(
     if (typeof parentID !== "string" || parentID === "") {
         const createdAt = parentID === undefined ? wholeSessionCreatedAt(session) : undefined;
         if (named && createdAt !== undefined && typeof sessionOrigins?.peek(sessionId) !== "string")
-            sessionOrigins?.set(sessionId, createdAt);
+            forgetReads(sessionOrigins?.set(sessionId, createdAt));
         return { internalChild: false };
     }
     const known = subagentSessions?.has(sessionId) === true;
-    if (named) sessionOrigins?.set(sessionId, parentID);
-    if (subagentSessions) addBoundedSession(subagentSessions, sessionId);
+    if (named) forgetReads(sessionOrigins?.set(sessionId, parentID));
+    // The user's own sessions count in `sessionOrigins` alone, so this one can know a child for longer.
+    if (subagentSessions) forgetReads(addBoundedSession(subagentSessions, sessionId));
     const internalChild = known
         ? internalChildSessions?.has(sessionId) === true
         : typeof title === "string" && title.startsWith(INTERNAL_CHILD_TITLE_PREFIX);
@@ -121,14 +135,16 @@ export function recordSession(
 /** Bounds retained session IDs when deletion events are absent; matches the plugin's other per-session caps. */
 export const MAX_TRACKED_SESSIONS = 1000;
 
-/** Adds `sessionId`, or moves it to the end, and drops the first entry once the set is full. `Set`
- * iterates in insertion order, so this one forgets as `BoundedSessionMap` does. */
-export function addBoundedSession(sessions: Set<string>, sessionId: string): void {
+/** Adds `sessionId`, or moves it to the end, and drops the first entry once the set is full, which it
+ * returns. `Set` iterates in insertion order, so this one forgets as `BoundedSessionMap` does. */
+export function addBoundedSession(sessions: Set<string>, sessionId: string): string | undefined {
+    let evicted: string | undefined;
     if (!sessions.delete(sessionId) && sessions.size >= MAX_TRACKED_SESSIONS) {
-        const oldest = sessions.values().next().value;
-        if (oldest !== undefined) sessions.delete(oldest);
+        evicted = sessions.values().next().value;
+        if (evicted !== undefined) sessions.delete(evicted);
     }
     sessions.add(sessionId);
+    return evicted;
 }
 
 export function createLiveSessionState(directory?: string): LiveSessionState {

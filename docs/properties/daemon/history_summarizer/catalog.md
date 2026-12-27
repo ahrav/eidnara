@@ -1,5 +1,7 @@
 # Part 4a property catalog: the history_summarizer publish path and its validation gate
 
+<!-- line anchors: pinned -->
+
 Scope: the history_summarizer subsystem of `crates/daemon`, five files.
 `src/history_summarizer.rs` (4,682 lines) holds the state machine, the publish
 projection, and the drive loop. `src/history_summarizer_producer.rs` (2,306) is the
@@ -336,18 +338,18 @@ Reachability: explicit-config-only
 Status: active
 Exercised: partial - `memory-store/src/lib.rs:16984`
 `publish_history_summarizer_chunk_persists_transcript_inside_cas` and `:17017`
-`publish_history_summarizer_chunk_cas_conflict_leaves_no_transcript_row` cover the
-transcript half of the atom; no test asserts all six writes land or none do, and
+`publish_history_summarizer_chunk_cas_conflict_leaves_nothing_behind` covered the
+transcript half of the atom, which is gone since D98 of `docs/DECISIONS.md`, and the
+second one still covers the side channels; no test asserts all six writes land or none do, and
 no CI job runs either (`ci.yml:167-168` is the only `daemon` test invocation
 and it runs one integration binary).
-Guarantee: The history_segment rows, the deflated original messages, the queued side
-channels, the raised publication floor, and the history_summarizer phase reset either all
-become durable together or none of them do.
+Guarantee: The history_segment rows, the queued side channels, the raised
+publication floor, and the history_summarizer phase reset either all become
+durable together or none of them do.
 Check: `always` - after any outcome of `publish_history_summarizer_chunk`, the observed
 store satisfies: `count(history_segments appended by this predicate) > 0` if and only
 if `publication_floor_ordinal >= validated.unprocessed_from` and
-`meta.history_summarizer.state == Idle` at the published `firing_seq` and a
-`chunk_transcripts` row exists for each appended sequence. Semantics are
+`meta.history_summarizer.state == Idle` at the published `firing_seq`. Semantics are
 `always` because it constrains every reachable post-publish state, not one code
 point.
 Fault/timing angle: Process kill or SQLite failure between any two of the six
@@ -547,7 +549,8 @@ also an unbounded growth term nothing measures.
 
 Type: safety
 Reachability: explicit-config-only
-Status: active
+Status: invalidated
+The store keeps no text of a chunk any more: `docs/DECISIONS.md` D98.
 Exercised: partial - `memory-store/src/lib.rs:16984` asserts a transcript row exists
 after a publish and `:17017` asserts none exists after a CAS conflict; neither
 asserts that `raw_messages_deflate` round-trips to the exact pre-publish
@@ -588,7 +591,8 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only
-Status: active
+Status: invalidated
+The store keeps no text of a chunk any more: `docs/DECISIONS.md` D98.
 Exercised: not yet - no test measures the growth of `raw_messages_deflate` across
 many publishes, and the eviction tests exercise only the transcript budget.
 Guarantee: Session transcript eviction never reclaims a raw-message payload, and
@@ -1042,7 +1046,8 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only
-Status: active
+Status: invalidated
+The store keeps no text of a chunk any more: `docs/DECISIONS.md` D98.
 Exercised: partial - `history_summarizer.rs:2929`
 `reattach_terminal_redrains_from_start_without_second_send`, `:3186`
 `reattach_redrains_full_run_from_start`, and `:4533`

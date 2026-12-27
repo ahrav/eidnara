@@ -1,5 +1,5 @@
-import { isAbsolute, join } from "node:path";
-import { detectConfigFile } from "../shared/jsonc-parser";
+import { existsSync, lstatSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 
 const CONFIG_FILE_BASENAME = "eidnara";
 
@@ -39,12 +39,54 @@ export function eidnaraProjectConfigBasePath(directory: string): string {
     return join(directory, ".eidnara", CONFIG_FILE_BASENAME);
 }
 
-/** Returns an existing `.jsonc` path, then `.json`, or the `.jsonc` path for a new file; `undefined` when there is no user tier. */
+/**
+ * The file of a tier that a loader has to read, `.jsonc` ahead of `.json`, or `undefined` where neither is there. As in
+ * the daemon (`read_discovered` in `crates/daemon/src/config.rs`), the first at which anything stands is the one, whether or
+ * not it reads. A path that cannot be looked at, such as one below a directory that nobody may search, is no missing
+ * file: the read of it fails and names the cause.
+ */
+export function findTierFile(basePath: string): string | undefined {
+    for (const path of [`${basePath}.jsonc`, `${basePath}.json`]) {
+        try {
+            lstatSync(path);
+            return path;
+        } catch (error) {
+            if (!isMissingTier(error, path)) return path;
+        }
+    }
+    return undefined;
+}
+
+/** Whether `error`, by which a look at the tier file `path` or a read of it ended, says that there is no such file. */
+export function isMissingTier(error: unknown, path: string): boolean {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" && !leadsNowhere(path);
+}
+
+/**
+ * Whether the way to `path` ends at a link without a target, at the path itself or at a directory above it. The daemon
+ * takes an opt-out for possible behind it, so that file does not count as missing (`leads_nowhere` in
+ * `crates/daemon/src/config.rs`).
+ */
+export function leadsNowhere(path: string): boolean {
+    for (let entry = path; ; entry = dirname(entry)) {
+        try {
+            return lstatSync(entry).isSymbolicLink() && !existsSync(entry);
+        } catch {
+            if (entry === dirname(entry)) return false;
+        }
+    }
+}
+
+/** The path that {@link findTierFile} gives, or the `.jsonc` path for a new file; `undefined` when there is no user tier. */
 export function resolveEidnaraUserConfigPath(): string | undefined {
     const base = eidnaraUserConfigBasePath();
-    return base === undefined ? undefined : detectConfigFile(base).path;
+    return base === undefined ? undefined : tierPath(base);
 }
 
 export function resolveEidnaraProjectConfigPath(directory: string): string {
-    return detectConfigFile(eidnaraProjectConfigBasePath(directory)).path;
+    return tierPath(eidnaraProjectConfigBasePath(directory));
+}
+
+function tierPath(basePath: string): string {
+    return findTierFile(basePath) ?? `${basePath}.jsonc`;
 }

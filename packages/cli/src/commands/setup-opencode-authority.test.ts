@@ -13,7 +13,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
@@ -699,6 +699,27 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             expect(await untouched(first, dryRun)).toContain(fallback);
             expect(first.confirmDefaults).toEqual([]);
         }
+    });
+
+    // Its settings can be on a disk that is not mounted, and a new file in their place would hide them.
+    it.each([
+        false,
+        true,
+    ])("a user file that is a link without a target stops setup, dry run %s", async (dryRun) => {
+        const target = join(dirname(eidnaraConfig), "dotfiles.jsonc");
+        const beside = eidnaraConfig.replace(/c$/, "");
+        writeFileSync(beside, "{}");
+        symlinkSync(target, eidnaraConfig);
+        const prompts = new ScriptedPrompts([], []);
+        expect(await runSetup(dryRun, { io: prompts })).toBe(1);
+
+        expect(prompts.confirmDefaults).toEqual([]);
+        expect(prompts.transcript()).toContain(`${eidnaraConfig}: a link that stands there`);
+        expect(prompts.transcript()).toContain("put the user configuration right as said above");
+        expect(prompts.transcript()).not.toContain("malformed");
+        expect(existsSync(target)).toBe(false);
+        expect(readFileSync(beside, "utf-8")).toBe("{}");
+        expect(existsSync(opencodeConfig)).toBe(false);
     });
 
     it.each([

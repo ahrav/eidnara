@@ -1,11 +1,14 @@
-import { lstatSync, statSync } from "node:fs";
+import { lstatSync } from "node:fs";
 
 import { visit } from "jsonc-parser";
 
-import { parseConfigJsonc } from "../shared/jsonc-parser";
+import { parseConfigJsonc, parseJsoncTree, repeatedKeyPaths } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileBytesSync } from "../shared/regular-file";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
+import { redactConfigIssuePath } from "./schema/issue-path";
+
+export { findTierFile, isMissingTier, leadsNowhere } from "./config-paths";
 
 export type ConfigAdmission = { status: "admitted" } | { status: "unresolved"; reason: string };
 
@@ -163,23 +166,6 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
 }
 
 /**
- * The file of a tier that a loader has to read, `.jsonc` ahead of `.json`, or `undefined` where neither is there. As in
- * the daemon (`read_discovered` in `crates/daemon/src/config.rs`), a path that cannot be looked at, such as one below a
- * directory that nobody may search, is no missing file: the read of it fails and names the cause.
- */
-export function findTierFile(basePath: string): string | undefined {
-    for (const path of [`${basePath}.jsonc`, `${basePath}.json`]) {
-        try {
-            statSync(path);
-            return path;
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT") return path;
-        }
-    }
-    return undefined;
-}
-
-/**
  * The text of a tier file as the plugins use it, and why the daemon refuses the whole file, if it does: it takes UTF-8
  * alone, and it follows no symbolic link in the place of a project's file (`FinalLink` in
  * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority alone. The other settings stay in force
@@ -220,7 +206,11 @@ export function screenUserTier(rawText: string): {
         };
     }
     let text = rawText;
-    const warnings: string[] = [];
+    // Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead.
+    const warnings = repeatedKeyPaths(parseJsoncTree(rawText)).map(
+        (path) =>
+            `${redactConfigIssuePath(path).join(".")} stands more than once. Only the last one counts, and nothing of the others does.`,
+    );
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         warnings.push(warning);

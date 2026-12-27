@@ -1143,6 +1143,7 @@ mod tests {
             daemon_id: expected_daemon_id,
             pid: 1,
             daemon_ver: TEST_DAEMON_VER.to_owned(),
+            wire_digest: None,
         };
         let (mut server, mut client) = duplex(4096);
         let task = tokio::spawn(async move {

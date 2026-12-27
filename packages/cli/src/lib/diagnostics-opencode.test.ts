@@ -21,6 +21,7 @@ import {
     registeredPluginRoot,
     renderDiagnosticsMarkdown,
 } from "./diagnostics-opencode";
+import { NO_TARGET } from "./paths";
 
 setDefaultTimeout(15_000);
 
@@ -323,6 +324,26 @@ describe("collectDiagnostics Eidnara config tiers", () => {
         expect(report.projectConfig.path).toBe(join(cwd, ".eidnara", "eidnara.jsonc"));
         expect(report.projectConfig.exists).toBe(true);
         expect(report.projectConfig.flags).toEqual({ context_researcher: { disable: true } });
+    });
+
+    it("names a link without a target as the file that counts, also beside a `.json` that reads", async () => {
+        const { configHome, cwd } = isolatedRoot();
+        const user = join(configHome, "eidnara", "eidnara.jsonc");
+        symlinkSync("gone", user);
+        writeFileSync(join(configHome, "eidnara", "eidnara.json"), '{ "enabled": true }');
+
+        const report = await collectDiagnostics(cwd);
+
+        expect(report.eidnaraConfig).toEqual({
+            path: user,
+            exists: true,
+            parseError: NO_TARGET,
+            refusal: "unreadable",
+            shown: { settings: [], unknown: 0 },
+            flags: {},
+        });
+        expect(report.projectConfig.exists).toBe(false);
+        expect(report.projectConfig.parseError).toBeUndefined();
     });
 
     it("captures a project parse error and renders it sanitized", async () => {

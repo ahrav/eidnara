@@ -1,4 +1,4 @@
-//! `eval-qualification/v3`: the fixed retained-history and outage qualification campaign.
+//! `eval-qualification/v4`: the fixed retained-history and outage qualification campaign.
 //! The case catalog, the required host, the numeric gates, the drain estimate, the outage and
 //! virtual rotation schedules, and the per-publication lineage oracle are values; the runner
 //! shell measures and this module judges.
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::scale::{Histogram, HostManifest};
 
-pub const QUALIFICATION_SCHEMA: &str = "eval-qualification/v3";
+pub const QUALIFICATION_SCHEMA: &str = "eval-qualification/v4";
 /// Fixture seed every generated history uses.
 pub const QUALIFICATION_SEED: u64 = 702;
 /// Measured lexical tokens in each ordinary message under the pinned tokenizer.
@@ -797,101 +797,20 @@ pub struct Publication {
     pub end: u64,
 }
 
-/// One retained raw transcript: its inclusive ordinal range and compressed size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One raw transcript that an earlier release stored: its inclusive ordinal range and compressed size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RawRange {
     pub start: u64,
     pub end: u64,
     pub bytes: u64,
 }
 
-/// What the store held at one instant: the retained raw transcripts and the covered ordinal
-/// the session's state records.
+/// What the store held at one instant: the raw transcripts of an earlier release and the covered ordinal the session's
+/// state records.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreObservation {
     pub raw: Vec<RawRange>,
     pub covered: u64,
-}
-
-impl StoreObservation {
-    fn ranges(&self) -> Vec<(u64, u64)> {
-        self.raw.iter().map(|r| (r.start, r.end)).collect()
-    }
-
-    fn bytes(&self) -> u64 {
-        self.raw.iter().map(|r| r.bytes).sum()
-    }
-}
-
-/// `ranges` sorted and merged into disjoint inclusive ranges.
-fn merged(ranges: &[(u64, u64)]) -> Vec<(u64, u64)> {
-    let mut sorted = ranges.to_vec();
-    sorted.sort_unstable();
-    let mut out: Vec<(u64, u64)> = Vec::new();
-    for (start, end) in sorted {
-        match out.last_mut() {
-            Some(last) if start <= last.1.saturating_add(1) => last.1 = last.1.max(end),
-            _ => out.push((start, end)),
-        }
-    }
-    out
-}
-
-/// The parts of `before` that `after` no longer covers.
-fn lost(before: &[(u64, u64)], after: &[(u64, u64)]) -> Vec<(u64, u64)> {
-    let after = merged(after);
-    let mut missing = Vec::new();
-    for (start, end) in merged(before) {
-        let mut cursor = start;
-        for &(a, b) in after.iter().filter(|(a, b)| *b >= start && *a <= end) {
-            if a > cursor {
-                missing.push((cursor, a - 1));
-            }
-            cursor = cursor.max(b.saturating_add(1));
-        }
-        if cursor <= end {
-            missing.push((cursor, end));
-        }
-    }
-    missing
-}
-
-/// The oldest-first retention model requires every missing range to precede every retained
-/// range. When the newest dropped transcript is one `before` observed, keeping it would also
-/// have exceeded the cap. Transcripts published and evicted between the observations are
-/// judged by order alone.
-fn evicted(
-    before: &StoreObservation,
-    after: &StoreObservation,
-    publications: &[Publication],
-    missing: &[(u64, u64)],
-    cap: u64,
-) -> bool {
-    let oldest_kept = after.raw.iter().map(|r| r.start).min().unwrap_or(u64::MAX);
-    if !missing.iter().all(|(_, end)| *end < oldest_kept) {
-        return false;
-    }
-    let newest_published_dropped = publications
-        .iter()
-        .filter(|p| {
-            !after
-                .raw
-                .iter()
-                .any(|r| r.start == p.start && r.end == p.end)
-        })
-        .map(|p| p.end)
-        .max();
-    let newest_observed_dropped = before
-        .raw
-        .iter()
-        .filter(|r| !after.raw.contains(r))
-        .max_by_key(|r| r.end);
-    match newest_observed_dropped {
-        Some(row) if newest_published_dropped.is_none_or(|end| end < row.end) => {
-            after.bytes() + row.bytes > cap
-        }
-        _ => true,
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -903,27 +822,19 @@ pub enum LineageViolation {
         start: u64,
         end: u64,
     },
-    RawHistoryLost {
-        start: u64,
-        end: u64,
-    },
+    /// The store took a second copy of the conversation.
+    RawHistoryStored { start: u64, end: u64 },
     /// Coverage advanced past every published range.
-    FalseProgress {
-        covered: u64,
-        published: u64,
-    },
+    FalseProgress { covered: u64, published: u64 },
 }
 
-/// Audits per-publication accounting: each lineage publishes once, ranges never overlap, raw
-/// messages are lost only to the store's oldest-first eviction under `raw_cap_bytes`, and
-/// coverage is contiguous from the prior coverage through the publications. The audited raw
-/// history is the `before` transcripts plus the transcript the store writes with each
-/// publication.
+/// Audits per-publication accounting: each lineage publishes once, ranges never overlap, coverage is contiguous from the
+/// prior coverage through the publications, and the store holds no raw transcript that `before` did not. The
+/// daemon deletes those of `before` in the background.
 pub fn audit_lineage(
     before: &StoreObservation,
     after: &StoreObservation,
     publications: &[Publication],
-    raw_cap_bytes: u64,
 ) -> Vec<LineageViolation> {
     let mut violations = BTreeSet::new();
     let mut sorted: Vec<&Publication> = publications.iter().collect();
@@ -945,14 +856,11 @@ pub fn audit_lineage(
         }
         reach = reach.max(publication.end);
     }
-    let mut expected = before.ranges();
-    expected.extend(publications.iter().map(|p| (p.start, p.end)));
-    let missing = lost(&expected, &after.ranges());
-    if !evicted(before, after, publications, &missing, raw_cap_bytes) {
-        for (start, end) in missing {
-            violations.insert(LineageViolation::RawHistoryLost { start, end });
-        }
-    }
+    let held: BTreeSet<RawRange> = before.raw.iter().copied().collect();
+    let added = after.raw.iter().filter(|range| !held.contains(range));
+    violations.extend(
+        added.map(|&RawRange { start, end, .. }| LineageViolation::RawHistoryStored { start, end }),
+    );
     if after.covered > contiguous {
         violations.insert(LineageViolation::FalseProgress {
             covered: after.covered,
@@ -1220,7 +1128,7 @@ mod tests {
         let mut audited = result("retained_1m", 10_000, 4_096);
         audited.repetitions[1]
             .lineage_violations
-            .push(LineageViolation::RawHistoryLost { start: 1, end: 2 });
+            .push(LineageViolation::RawHistoryStored { start: 1, end: 2 });
         assert_eq!(only(&audited), vec![GateFailure::Lineage { violations: 1 }]);
 
         let mut heavy = result("retained_1m", 10_000, 4_096);
@@ -1376,7 +1284,7 @@ mod tests {
             200,
             passing_samples(),
             0,
-            vec![LineageViolation::RawHistoryLost { start: 1, end: 1 }],
+            vec![LineageViolation::RawHistoryStored { start: 1, end: 1 }],
         );
         assert_eq!(
             lossy.judge(),
@@ -1396,10 +1304,9 @@ mod tests {
     }
 
     #[test]
-    fn the_lineage_audit_fires_on_duplicates_overlaps_loss_and_gaps() {
-        let uncapped = u64::MAX;
+    fn the_lineage_audit_fires_on_duplicates_overlaps_added_texts_and_gaps() {
         let before = StoreObservation {
-            raw: raw(&[(1, 10)]),
+            raw: raw(&[(1, 6), (7, 12)]),
             covered: 0,
         };
         let publish = |lineage: &str, start, end| Publication {
@@ -1412,9 +1319,9 @@ mod tests {
             covered,
         };
         let honest = vec![publish("1", 1, 5), publish("2", 6, 8)];
-        assert!(audit_lineage(&before, &after(8), &honest, uncapped).is_empty());
+        assert!(audit_lineage(&before, &after(8), &honest).is_empty());
         let duplicate = |publications: &[Publication]| {
-            audit_lineage(&before, &after(10), publications, uncapped)
+            audit_lineage(&before, &after(10), publications)
                 .iter()
                 .filter(|v| matches!(v, LineageViolation::DuplicatePublication { .. }))
                 .count()
@@ -1428,19 +1335,16 @@ mod tests {
             duplicate(&[publish("1", 1, 10), publish("2", 1, 2), publish("3", 5, 6)]),
             2
         );
-        let lost = StoreObservation {
-            raw: raw(&[(1, 3), (6, 9)]),
+        let changed = StoreObservation {
+            raw: raw(&[(7, 12), (13, 14)]),
             covered: 8,
         };
         assert_eq!(
-            audit_lineage(&before, &lost, &honest, uncapped),
-            vec![
-                LineageViolation::RawHistoryLost { start: 4, end: 5 },
-                LineageViolation::RawHistoryLost { start: 10, end: 10 },
-            ]
+            audit_lineage(&before, &changed, &honest),
+            vec![LineageViolation::RawHistoryStored { start: 13, end: 14 }]
         );
         assert_eq!(
-            audit_lineage(&before, &after(9), &honest, uncapped),
+            audit_lineage(&before, &after(9), &honest),
             vec![LineageViolation::FalseProgress {
                 covered: 9,
                 published: 8
@@ -1448,112 +1352,12 @@ mod tests {
         );
         let gapped = vec![publish("1", 1, 5), publish("2", 8, 10)];
         assert_eq!(
-            audit_lineage(&before, &after(10), &gapped, uncapped),
+            audit_lineage(&before, &after(10), &gapped),
             vec![LineageViolation::FalseProgress {
                 covered: 10,
                 published: 5
             }]
         );
-    }
-
-    #[test]
-    fn oldest_first_eviction_under_the_cap_is_not_raw_history_loss() {
-        let before = StoreObservation {
-            raw: raw(&[(1, 2), (3, 4), (5, 6)]),
-            covered: 6,
-        };
-        let evicted = StoreObservation {
-            raw: raw(&[(3, 4), (5, 6), (7, 8)]),
-            covered: 8,
-        };
-        let publication = [Publication {
-            lineage: "4".into(),
-            start: 7,
-            end: 8,
-        }];
-        assert!(audit_lineage(&before, &evicted, &publication, 30).is_empty());
-        let over_evicted = StoreObservation {
-            raw: raw(&[(7, 8)]),
-            covered: 8,
-        };
-        assert_eq!(
-            audit_lineage(&before, &over_evicted, &publication, 30),
-            vec![LineageViolation::RawHistoryLost { start: 1, end: 6 }],
-            "keeping the newest dropped transcript would have fit the cap"
-        );
-        assert_eq!(
-            audit_lineage(&before, &evicted, &publication, 100),
-            vec![LineageViolation::RawHistoryLost { start: 1, end: 2 }],
-            "under the cap nothing needed evicting"
-        );
-        let hole = StoreObservation {
-            raw: raw(&[(1, 2), (5, 6), (7, 8)]),
-            covered: 8,
-        };
-        assert_eq!(
-            audit_lineage(&before, &hole, &publication, 0),
-            vec![LineageViolation::RawHistoryLost { start: 3, end: 4 }],
-            "eviction removes the oldest transcripts first"
-        );
-    }
-
-    #[test]
-    fn eviction_of_transcripts_published_inside_the_window_is_not_raw_history_loss() {
-        let sized = |start, bytes| RawRange {
-            start,
-            end: start,
-            bytes,
-        };
-        let publish = |start: u64| Publication {
-            lineage: format!("segment-{start}"),
-            start,
-            end: start,
-        };
-        let before = StoreObservation {
-            raw: vec![sized(1, 10)],
-            covered: 1,
-        };
-        let cap = 100;
-        let segment_2_bytes = 95;
-        let segment_3_bytes = 20;
-        assert!(10 + segment_2_bytes > cap && segment_2_bytes + segment_3_bytes > cap);
-        let after = StoreObservation {
-            raw: vec![sized(3, segment_3_bytes)],
-            covered: 3,
-        };
-        let publications = [publish(2), publish(3)];
-        assert_eq!(
-            audit_lineage(&before, &after, &publications, cap),
-            Vec::new(),
-            "each publication evicted the transcript before it"
-        );
-    }
-
-    #[test]
-    fn a_transcript_published_inside_the_window_and_lost_is_raw_history_loss() {
-        let before = StoreObservation {
-            raw: raw(&[(1, 2), (3, 4)]),
-            covered: 4,
-        };
-        let publication = [Publication {
-            lineage: "segment-3".into(),
-            start: 5,
-            end: 6,
-        }];
-        let after = StoreObservation {
-            raw: raw(&[(1, 2), (3, 4)]),
-            covered: 6,
-        };
-        assert_eq!(
-            audit_lineage(&before, &after, &publication, u64::MAX),
-            vec![LineageViolation::RawHistoryLost { start: 5, end: 6 }],
-            "older transcripts survive, so eviction cannot explain the missing one"
-        );
-        let kept = StoreObservation {
-            raw: raw(&[(1, 2), (3, 4), (5, 6)]),
-            covered: 6,
-        };
-        assert!(audit_lineage(&before, &kept, &publication, u64::MAX).is_empty());
     }
 
     #[test]

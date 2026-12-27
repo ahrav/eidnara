@@ -560,7 +560,7 @@ export async function runSetup(
         user = takeUserConfig(eidnaraConfig);
     } catch (error) {
         log.error(error instanceof Error ? error.message : String(error));
-        io.outro("Setup stopped: fix the malformed config and rerun setup.");
+        io.outro("Setup stopped: put the user configuration right as said above and rerun setup.");
         return 1;
     }
 

@@ -1,5 +1,7 @@
 # Literal classification
 
+<!-- line anchors: pinned -->
+
 Every field, tool, and argument-key string literal in the production source of
 the interpretation layer, with one class per row. The record
 [`il-literal-classified-contract-or-vocabulary`](catalog.md#il-literal-classified-contract-or-vocabulary)
@@ -29,12 +31,15 @@ counts; the other rows were left as they were. When the Pi codec gained
 Pi 1.8.0's truncation notes, `bash_execution_text` replaced one rendered
 literal with three, added the `fullOutputError` field and two empty
 strings, and moved its rendered pieces two lines down; those rows and the
-counts were updated.
+counts were updated. When the digest of a result gained the command of a shell
+call, `tool_vocabulary.rs` took over the one other key of a command line,
+`cmd`; it was added to the rows and the counts. The same was
+done with `url`, the key of a fetched page's address.
 
-The extraction finds 260 distinct string literals at 905 occurrences.
-157 of them name a field, a tool, an argument key, or a discriminator
-value; they fill the 175 rows below (40 vocabulary, 35 Eidnara-owned,
-100 contract) and cover 759 occurrences. The other 103 are listed under
+The extraction finds 261 distinct string literals at 907 occurrences.
+158 of them name a field, a tool, an argument key, or a discriminator
+value; they fill the 177 rows below (42 vocabulary, 35 Eidnara-owned,
+100 contract) and cover 761 occurrences. The other 103 are listed under
 [Excluded literals](#excluded-literals) with the reason each is outside the rule.
 
 ## Classes
@@ -54,10 +59,10 @@ Where Eidnara's own media-source object reuses a harness spelling (`type`,
 `url`, `data`, `mime`, `filename`), the row takes the harness's class,
 contract, because the spelling originates in the harness record.
 
-One row is one literal under one class and one meaning. Fourteen spellings
+One row is one literal under one class and one meaning. Fifteen spellings
 carry more than one meaning at different sites and so have more than one
 row: `action`, `cancelled`, `command`, `completed`, `file`, `image`, `input`, `output`,
-`path`, `read`, and `status` have two rows each; `content` has three (a diff
+`path`, `read`, `status`, and `url` have two rows each; `content` has three (a diff
 key and a `todowrite` item key, both vocabulary, and the contract message
 field); `summary` has three (the reduced-call key, the OpenCode flag, and the
 Pi field); and `tool` has four (a role value, an OpenCode part type, the
@@ -126,6 +131,7 @@ not defined once:
 | `bash_kill` | vocabulary | tool name in a tool-vocabulary table | yes | `tool_vocabulary.rs:29` |
 | `bash_status` | vocabulary | tool name in a tool-vocabulary table | yes | `tool_vocabulary.rs:29` |
 | `cancelled` | vocabulary | `todowrite` item status value | no | `injection.rs:23` |
+| `cmd` | vocabulary | key of a command line, behind `command` | no | `crates/daemon/src/tool_vocabulary.rs#command_line` |
 | `command` | vocabulary | key of the command line Pi's `bash` runs | no | `tool_vocabulary.rs:236` |
 | `completed` | vocabulary | `todowrite` item status value | no | `injection.rs:22, 23, 24` |
 | `content` | vocabulary | `todowrite` item key the injection read-back parses | no | `injection.rs:407` |
@@ -154,6 +160,7 @@ not defined once:
 | `task` | vocabulary | tool name in a tool-vocabulary table | no | `tool_vocabulary.rs:31` |
 | `todos` | vocabulary | `todowrite` input key holding the list | no | `injection.rs:465` |
 | `todowrite` | vocabulary | tool name in a tool-vocabulary table | yes | `tool_vocabulary.rs:26` |
+| `url` | vocabulary | key of the address a fetched page has | no | `crates/daemon/src/tool_vocabulary.rs#page_address` |
 | `write` | vocabulary | tool name in a tool-vocabulary table | no | `tool_vocabulary.rs:28, 33` |
 | `A` | Eidnara-owned | transcript role tag for assistant | - | `chunk_text.rs:173`; `history_summarizer_chunk.rs:286, 305, 345` |
 | `action` | Eidnara-owned | `eidnara_note` argument key naming the action | - | `tool_vocabulary.rs:38` |
