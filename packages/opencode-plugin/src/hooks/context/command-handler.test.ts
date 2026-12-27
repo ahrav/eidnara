@@ -1,6 +1,9 @@
 /// <reference types="bun-types" />
 
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient } from "../../shared/kernel-client";
@@ -1227,6 +1230,59 @@ describe("createEidnaraCommandHandler", () => {
                 const words = stdout.toString().trimEnd().split("\n");
                 expect(words.splice(0, 4)).toEqual(["run", "--command", COMMAND, "--"]);
                 expect(words.join(" ")).toBe(`${args} --yes`);
+            }
+
+            // The way back from a rejection has no `--yes`, and an id that no word can hold has a flag's form.
+            const { answer, kernel } = marked();
+            kernel.seedDecision({
+                object_id: "note one",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Use tabs.",
+                labeled: false,
+            });
+            const back = "mark_stale --id=note%20one";
+            expect(await answer("explicit_reject --id=note%20one --yes")).toContain(
+                `\nTo take it back, run:\n/${COMMAND} ${back}\nOr, from a shell in this project's directory:\nopencode run --command ${COMMAND} -- ${back}\n`,
+            );
+        });
+
+        it("hands each printable character of an argument to `opencode run` as it was typed", async () => {
+            // The shell is the judge: a character that the answer leaves bare and a shell reads as its own, as `*`, `~` or `#`, changes the words.
+            const { answer } = marked();
+            // A bare `?` or `*` names these files, and a bare `>` writes here.
+            const directory = mkdtempSync(join(tmpdir(), "eidnara-run-form-"));
+            for (const name of ["a", "ax", "xay"]) writeFileSync(join(directory, name), "");
+            try {
+                for (let code = 0x21; code <= 0x7e; code += 1) {
+                    const character = String.fromCharCode(code);
+                    const typed = [character, `${character}x`, `x${character}y`].map(
+                        (evidence) => `mark_disputed ${RULE} --evidence ${evidence} --yes`,
+                    );
+                    const forms: string[] = [];
+                    for (const line of typed) {
+                        const asked = await answer(line.slice(0, -" --yes".length));
+                        const lines = asked.split("\n");
+                        const slash = lines.indexOf(`/${COMMAND} ${line}`);
+                        expect(slash, line).toBeGreaterThan(0);
+                        forms.push(lines[slash + 2] ?? "");
+                    }
+                    // A bare `~` is the home directory, which is set so that no shell leaves it as it is.
+                    const { stdout } = Bun.spawnSync(
+                        ["sh", "-c", `opencode() { printf '%s\\n' "$@"; }\n${forms.join("\n")}`],
+                        { cwd: directory, env: { ...process.env, HOME: "/home/reader" } },
+                    );
+                    expect(stdout.toString().trimEnd().split("\n"), character).toEqual(
+                        typed.flatMap((line) => [
+                            "run",
+                            "--command",
+                            COMMAND,
+                            "--",
+                            ...line.split(" "),
+                        ]),
+                    );
+                }
+            } finally {
+                rmSync(directory, { recursive: true });
             }
         });
 
