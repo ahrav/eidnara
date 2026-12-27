@@ -269,7 +269,7 @@ async fn census_host(
 ) -> (Host, Published) {
     let published: Published = Arc::new(Mutex::new(Vec::new()));
     let recorded = Arc::clone(&published);
-    let hook: host_runtime::ring_transport::PublishHook = Arc::new(move |kind, channel| {
+    let hook: host_runtime::ring_transport::PublishHook = Arc::new(move |kind, channel, _, _| {
         if kind == host_runtime::wire::FrameType::Error && channel != 0 {
             recorded
                 .lock()

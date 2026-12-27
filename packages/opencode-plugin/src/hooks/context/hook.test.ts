@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SUMMARIZER_DISABLED_NOTICE } from "../../config/fold-authority";
 import {
     clearHookInitFailure,
     getLastHookInitFailure,
@@ -13,6 +14,7 @@ import {
     resolveProjectIdentityForSession,
 } from "../../features/context/project-identity";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
+import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostCallError } from "../../shared/host-client/errors";
 import {
     KERNEL_UNAVAILABLE_NOTICE,
@@ -42,7 +44,12 @@ import {
     clearToolPermissionDenied,
     peekToolPermissionDeniedForTest,
 } from "./eidnara-reduce-availability";
-import { REFUSED_ELSEWHERE_NOTICE, REFUSED_FOR_LENGTH_NOTICE } from "./event-handler";
+import {
+    REFUSED_ELSEWHERE_NOTICE,
+    REFUSED_FOR_LENGTH_NOTICE,
+    REFUSED_UNFOLDED_ELSEWHERE_NOTICE,
+    REFUSED_UNFOLDED_NOTICE,
+} from "./event-handler";
 import * as eventResolvers from "./event-resolvers";
 import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
@@ -240,13 +247,25 @@ function createClientMock(promptMock = mock(() => undefined), sessionDirectory?:
     } as unknown as EidnaraDeps["client"];
 }
 
+const NO_SUMMARIZER_CAUSE =
+    "no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart";
 const FOLDING_SUMMARIZER = { model: "anthropic/claude-haiku-4-5", disallowed_tools: [] };
 
 function createDeps(overrides: Partial<EidnaraDeps> = {}): EidnaraDeps {
+    const config = overrides.config ?? {
+        protected_tags: 3,
+        cache_ttl: "5m",
+        history_summarizer: FOLDING_SUMMARIZER,
+    };
     return {
         client: createClientMock(),
         directory: "/tmp",
-        config: { protected_tags: 3, cache_ttl: "5m", history_summarizer: FOLDING_SUMMARIZER },
+        config,
+        foldAuthority: pluginFoldAuthority(
+            "/tmp",
+            { config, admission: { status: "admitted" } },
+            () => undefined,
+        ),
         rustModeModuleClient: createFakeModuleClient().client,
         // The terminal client's server, so that no hook test runs as an `opencode run`.
         processArgv: ["bun", "/$bunfs/root/src/cli/tui/worker.js"],
@@ -4047,6 +4066,40 @@ describe("eidnara hook", () => {
             expect(toasts).toHaveBeenCalledTimes(2);
         });
 
+        it("is answered with OpenCode's own compaction where the daemon can make no summary", async () => {
+            const { toasts, refuse, flush, liveSessionState } = refusing();
+            liveSessionState.foldsNothing = () => true;
+            const received: unknown[] = [];
+            const disconnect = registerNotificationSink({
+                sessionId: "ses-unfolded-shown",
+                protocol: 2,
+                send: ({ payload }) => received.push(payload),
+            });
+            try {
+                await refuse("ses-unfolded-shown", "m-1");
+                await refuse("ses-unfolded-shown", "m-2");
+            } finally {
+                disconnect();
+            }
+            expect(received).toEqual([{ ...TOAST.body, message: REFUSED_UNFOLDED_NOTICE }]);
+            await refuse("ses-unfolded-hidden", "m-1");
+            const elsewhere = { ...TOAST.body, message: REFUSED_UNFOLDED_ELSEWHERE_NOTICE };
+            expect(toasts.mock.calls).toEqual([[{ body: elsewhere }]]);
+            for (const notice of [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]) {
+                expect(notice).toContain("Type /compact");
+                expect(notice).not.toContain("Eidnara tries to make room");
+            }
+            expect(await flush("ses-unfolded-shown")).toContain(
+                "Type /compact, and OpenCode makes",
+            );
+
+            // The daemon has the session's credential again.
+            liveSessionState.foldsNothing = () => false;
+            await refuse("ses-folded-again", "m-1");
+            expect(toasts.mock.calls.at(-1) as unknown).toEqual([TOAST]);
+            expect(await flush("ses-folded-again")).toContain("Eidnara tries to make room");
+        });
+
         it("is said at the next refusal where OpenCode did not take the notice", async () => {
             const { toasts, send } = refusing();
             const properties = { sessionID: "ses-refused-untold", error: refusal };
@@ -5993,9 +6046,137 @@ describe("eidnara hook", () => {
     });
 
     it.each([
-        ["names the summarizer setup with no summarizer chain", {}, true],
-        ["omits it under a summarizer chain", { history_summarizer: FOLDING_SUMMARIZER }, false],
-    ] as const)("/eidnara-status %s", async (_name, chain, named) => {
+        ["with no summarizer and no compaction key", {}, NO_SUMMARIZER_CAUSE],
+        [
+            "with no summarizer and the key false",
+            { compaction: { enabled: false } },
+            NO_SUMMARIZER_CAUSE,
+        ],
+        [
+            "with a summarizer and the key false",
+            { compaction: { enabled: false }, history_summarizer: FOLDING_SUMMARIZER },
+            "compaction.enabled is false",
+        ],
+        [
+            "with a model, the key false and the summarizer turned off",
+            {
+                compaction: { enabled: false },
+                history_summarizer: { ...FOLDING_SUMMARIZER, disable: true },
+            },
+            "history_summarizer.disable is true",
+        ],
+        ["while compaction is on", { history_summarizer: FOLDING_SUMMARIZER }, undefined],
+    ] as const)("the status and two commands name the cause that holds %s", async (_name, chain, cause) => {
+        useTempDataHome("hook-compaction-cause-");
+        const fake = createFakeModuleClient(() => ({ result: {} }));
+        const config = { protected_tags: 3, cache_ttl: "5m", ...chain };
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client, config })),
+        );
+        const typed = (command: string) =>
+            answerOf(
+                hook["command.execute.before"](
+                    { command, sessionID: "ses-cause", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+        const status = await typed("eidnara-status");
+        const others = [await typed("eidnara-flush"), await typed("eidnara-wrapup")];
+        for (const text of [status, ...others]) {
+            expect(text.includes(NO_SUMMARIZER_CAUSE)).toBe(cause === NO_SUMMARIZER_CAUSE);
+            expect(text.includes("compaction.enabled")).toBe(
+                cause === "compaction.enabled is false",
+            );
+            if (cause !== undefined) expect(text).toContain(`(${cause})`);
+        }
+        // The section on fold authority names the same cause.
+        const startup = status.split("\n").find((line) => line.startsWith("- Plugin startup: "));
+        const named = cause?.split(";")[0];
+        if (cause?.includes("disable")) {
+            expect(startup).toStartWith(`- Plugin startup: Eidnara does not fold (${named}: `);
+        } else {
+            expect(startup).toBe(
+                cause === undefined
+                    ? "- Plugin startup: Eidnara folds (summarizer chain: anthropic/claude-haiku-4-5)"
+                    : `- Plugin startup: OpenCode's native compaction folds (${named})`,
+            );
+        }
+    });
+
+    it("the line of the cause, in the status and two commands, says that a configuration is refused and gives no path of it", async () => {
+        useTempDataHome("hook-compaction-refused-");
+        const fake = createFakeModuleClient(() => ({ result: {} }));
+        const config = { protected_tags: 3, cache_ttl: "5m", compaction: { enabled: false } };
+        const admission = { status: "unresolved", reason: "/home/ana/eidnara.jsonc: bad" } as const;
+        const foldAuthority = pluginFoldAuthority("/tmp", { config, admission }, () => undefined);
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ rustModeModuleClient: fake.client, config, foldAuthority }),
+            ),
+        );
+        for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"]) {
+            const answer = await answerOf(
+                hook["command.execute.before"](
+                    { command, sessionID: "ses-refused", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+            const said = answer.split("\n").find((line) => line.includes("disabled")) ?? "";
+            expect(said).toContain("(the configuration is refused; see `eidnara doctor`)");
+            expect(said).not.toContain("/home/ana");
+        }
+        expect(fake.calls.map((call) => call.method)).toEqual(["session.status"]);
+    });
+
+    it.each([
+        [
+            "disable beside a model",
+            { model: "a/b", disable: true },
+            "`context_researcher.disable` is true",
+        ],
+        ["no block", undefined, "no `context_researcher.model` is set"],
+        ["disable and no model", { disable: true }, "`context_researcher.disable` is true"],
+    ] as const)("/eidnara-aug names what keeps the researcher off: %s", async (_name, researcher, cause) => {
+        useTempDataHome("hook-aug-cause-");
+        const config = {
+            protected_tags: 3,
+            cache_ttl: "5m",
+            ...(researcher && { context_researcher: { timeout_ms: 1, ...researcher } }),
+        };
+        const hook = requireHook(createEidnaraHook(createDeps({ config })));
+        const answer = await answerOf(
+            hook["command.execute.before"](
+                { command: "eidnara-aug", sessionID: "ses-aug-cause", arguments: "a question" },
+                { parts: [{ type: "text", text: "" }] },
+            ),
+        );
+        // The whole text, written by hand: both harnesses print it, so it names neither.
+        expect(answer).toBe(
+            `/eidnara-aug: Off\n\nContextResearcher is off, since ${cause} in the settings it was started with. ` +
+                "To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.",
+        );
+    });
+
+    it.each([
+        [
+            "names the summarizer setup with no summarizer chain",
+            {},
+            MEMORY_EXTRACTION_WAITS_NOTICE,
+            NO_SUMMARIZER_CAUSE,
+        ],
+        [
+            "names the key that turns the summarizer off",
+            { history_summarizer: { ...FOLDING_SUMMARIZER, disable: true } },
+            SUMMARIZER_DISABLED_NOTICE,
+            "history_summarizer.disable is true",
+        ],
+        [
+            "omits both under a summarizer chain",
+            { history_summarizer: FOLDING_SUMMARIZER },
+            undefined,
+            undefined,
+        ],
+    ] as const)("/eidnara-status %s", async (_name, chain, notice, cause) => {
         useTempDataHome("hook-status-memory-");
         const fake = createFakeModuleClient(() => ({ result: {} }));
         const promptMock = mock((..._args: unknown[]) => undefined);
@@ -6019,7 +6200,9 @@ describe("eidnara hook", () => {
         expect(fake.calls.map((call) => call.method)).toEqual(["session.status"]);
         expect(promptMock).not.toHaveBeenCalled();
         expect(answer).toStartWith("Eidnara Status\n\n");
-        expect(answer.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(named);
+        for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
+            expect([text, answer.includes(text)]).toEqual([text, text === notice]);
+        expect(answer.match(/disabled at plugin startup \((.+?)\) —/)?.[1]).toBe(cause);
     });
 
     it("/eidnara-status names the window that OpenCode gives the model in this directory", async () => {

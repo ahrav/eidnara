@@ -4,6 +4,7 @@ import { formatMemoryStatus, type SidebarSnapshot } from "../shared/rpc-types";
 export function summarizerState(snapshot: SidebarSnapshot) {
     if (snapshot.history_summarizerRunning === undefined) return { label: "unknown", warns: false };
     if (snapshot.history_summarizerRunning) return { label: "comparting ⟳", warns: true };
+    if (snapshot.summarizerNotice?.unasked) return { label: "no summaries", warns: true };
     if (snapshot.summarizerNotice?.short) return { label: "last try failed", warns: true };
     return { label: "idle", warns: false };
 }
@@ -20,6 +21,14 @@ export function sidebarValues(snapshot: SidebarSnapshot | null) {
         memories: formatMemoryStatus(snapshot),
         status: `C:${snapshot.history_segmentCount} Q:${snapshot.pendingOpsCount}`,
     };
+}
+
+/** The rows under the count of the memories: the root it is of, and the root of the block where that is another one. */
+export function memoryRootRows(snapshot: SidebarSnapshot | null) {
+    return [
+        { label: "Count of", root: snapshot?.memoryRoot },
+        { label: "Block of", root: snapshot?.blockRoot },
+    ].flatMap(({ label, root }) => (root === undefined ? [] : [{ label, root }]));
 }
 
 /** The part of the input that the count of the history leaves. OpenCode's plugin measures no other part of it. */

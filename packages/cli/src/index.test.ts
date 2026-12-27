@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CliDispatchDependencies, dispatchCli, usageText } from "./dispatch";
@@ -262,6 +262,35 @@ describe("import-safe CLI dispatch", () => {
         expect(exit).toBe(0);
         expect(stdout).toContain("daemon start");
         expect(stderr).toBe("");
+    });
+
+    // `ignore` is /dev/null; `pipe` stays open and sends nothing.
+    test.each([
+        "ignore",
+        "pipe",
+    ] as const)("setup with standard input %s ends the process with status 1 and writes nothing", async (stdin) => {
+        const home = mkdtempSync(join(entrypointHome, "setup-"));
+        const child = Bun.spawn({
+            cmd: [process.execPath, "src/index.ts", "setup", "--harness", "pi"],
+            cwd: join(import.meta.dir, ".."),
+            env: {
+                ...process.env,
+                HOME: home,
+                XDG_CONFIG_HOME: join(home, ".config"),
+                PI_CODING_AGENT_DIR: join(home, ".pi", "agent"),
+                // `0` disables Bun's runtime transpiler cache, which it keeps below `HOME`.
+                BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+            },
+            stdin,
+            stdout: "pipe",
+            stderr: "pipe",
+        });
+
+        const [exit, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+
+        expect(exit).toBe(1);
+        expect(stdout).toContain("Setup did not run:");
+        expect(readdirSync(home)).toEqual([]);
     });
 
     test("subprocess entrypoint dispatches a daemon action as one JSON result", async () => {

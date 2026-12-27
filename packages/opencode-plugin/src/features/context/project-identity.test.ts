@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { execFileSync } from "node:child_process";
+import { type execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +7,7 @@ import { join } from "node:path";
 import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
+    readGitEntry,
     resolveProjectIdentity,
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
@@ -90,6 +91,40 @@ describe("resolveProjectRootDirectory", () => {
             );
         } finally {
             rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
+
+describe("readGitEntry", () => {
+    test("git itself leaves a file in a linked worktree and a submodule, and a directory in a first checkout and a clone", () => {
+        const base = realpathSync(tempDir());
+        const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
+        const env = {
+            ...Object.fromEntries(inherited),
+            GIT_CONFIG_NOSYSTEM: "1",
+            GIT_CONFIG_GLOBAL: "/dev/null",
+        };
+        const git = (...args: string[]) => {
+            const identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+            const options = [...identity, "-c", "protocol.file.allow=always"];
+            const { status, stderr } = spawnSync("git", [...options, ...args], { cwd: base, env });
+            expect(status, String(stderr)).toBe(0);
+        };
+        try {
+            git("init", "-q", "first");
+            git("-C", "first", "commit", "-q", "--allow-empty", "-m", "one");
+            git("-C", "first", "worktree", "add", "-q", join(base, "linked"));
+            git("clone", "-q", join(base, "first"), "clone");
+            git("-C", "clone", "submodule", "add", "-q", join(base, "first"), "module");
+            mkdirSync(join(base, "plain"));
+            const entryOf = (name: string) => readGitEntry(join(base, name));
+            expect(entryOf("linked")).toEqual({ isFile: true });
+            expect(entryOf("clone/module")).toEqual({ isFile: true });
+            expect(entryOf("first")).toEqual({ isFile: false });
+            expect(entryOf("clone")).toEqual({ isFile: false });
+            expect(entryOf("plain")).toBeUndefined();
+        } finally {
+            rmSync(base, { recursive: true, force: true });
         }
     });
 });

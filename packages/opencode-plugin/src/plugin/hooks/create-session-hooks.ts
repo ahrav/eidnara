@@ -25,7 +25,7 @@ export async function createSessionHooksAsync(args: {
     rustModeModuleClient: RustModeModuleClient;
     lifetime?: AbortSignal;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
-    foldAuthority?: PluginFoldAuthority;
+    foldAuthority: PluginFoldAuthority;
     pluginUrl?: string;
 }) {
     const { ctx, pluginConfig, liveSessionState } = args;

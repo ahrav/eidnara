@@ -29,6 +29,21 @@ function bullet(readme: string, label: string): string {
     return joined([section[first], ...rest.slice(0, end < 0 ? rest.length : end)].join("\n"));
 }
 
+// `opencode_argv_env_stdin_contract` in `crates/host-runtime/tests/model_execution_subprocess.rs` holds the two
+// settings behind these sentences, and `a_model_call_goes_through_the_proxy_of_the_daemons_start` in
+// `crates/daemon/tests/lifecycle_cli.rs` what the pinned OpenCode asks with them ahead of its model call.
+describe("README network claim", () => {
+    test("the network bullet names which hosts the OpenCode of a daemon's model run asks", () => {
+        const items = read("README.md").split(/\n(?=- |#)/);
+        const network = items.filter((item) => item.startsWith("- The daemon passes the starter's network settings"));
+        expect(network.map(joined)).toEqual([
+            expect.stringContaining(
+                "The OpenCode that the daemon starts for a model run asks the provider, and the hosts that `instructions` in a machine-wide OpenCode configuration (`/etc/opencode`) name. It does not fetch OpenCode's list of models, and it asks the npm registry only where an npm configuration above the data root is one that npm itself refuses.",
+            ),
+        ]);
+    });
+});
+
 // The README states what `eidnara_search` reaches as the code does: on OpenCode the tool binds the Git
 // worktree root of the session's directory (`resolveProjectRootDirectory` in
 // `packages/opencode-plugin/src/tools/eidnara-search/execute.ts`), while the block and capture bind the
@@ -75,6 +90,12 @@ describe("README search claim", () => {
         );
     });
 
+    test("the Scope and lifetime bullet says that another worktree, clone or submodule has none of a project's statements", () => {
+        expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
+            "A second worktree (git worktree add), a second clone and a submodule are projects of their own: each begins without the statements of the others, and no command copies them. Memory is kept by the path, so a checkout made where another one stood before has that one's statements.",
+        );
+    });
+
     test("the Project memory bullet credits the list of named files to Pi's recorder, not to extraction", () => {
         const memory = bullet(read("README.md"), "Project memory");
         expect(memory).toContain("extract what the user stated: standing rules and open work.");
@@ -111,5 +132,37 @@ describe("README search claim", () => {
             'README has no Search bullet under "## What it does"',
         );
         expect(() => bullet("- **Search.** one", "Search")).toThrow('README has no "## What it does" heading');
+    });
+});
+
+// The README says what the store keeps behind a named file, a correction, a dismissed note and the removal in the words
+// ruled for #1843, each at the place that the ruling names by the neighbours it quotes. The words are those of that issue's first
+// comment; "in your user configuration" and "normally" are the two clauses ruled behind the review. The plugins' answer
+// to a named file's id repeats the first sentence (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts`).
+// A merge that drops a sentence, moves it, or changes a word of it fails here.
+describe("README kept-text claim", () => {
+    test("says what keeps a named file out of later sessions, behind the sentence on what is not listed", () => {
+        expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
+            "and the named files are not listed. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back. With `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the stored path goes only when all of the store is deleted. When a rule no longer applies, run",
+        );
+    });
+
+    test("says what a correction replaces and keeps, directly behind the sentence on a stale rule stated again", () => {
+        expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
+            "stating it again can store it as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of a replaced rule stays in the store. ",
+        );
+    });
+
+    test("says in the One local store bullet that a dismissed note and a deleted session's notes stay", () => {
+        expect(bullet(read("README.md"), "One local store")).toContain(
+            " A note that the agent wrote with `eidnara_note` and dismissed stays in the Memory Store and can still be read with the `dismissed` or `all` filter, but not by default. The text of a session's notes also stays when that session is deleted. All of it at once can be deleted",
+        );
+    });
+
+    test("says in the removal's section what OpenCode's own database can keep", () => {
+        const [, behind = ""] = read("README.md").split("\n### Removing what Eidnara stored\n");
+        expect(joined(behind.split("\n## ")[0] ?? "")).toContain(
+            "and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and Eidnara's files are removed. While the plugin is on",
+        );
     });
 });

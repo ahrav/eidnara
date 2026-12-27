@@ -2,6 +2,7 @@
  * TUI data layer — pure RPC client, no direct SQLite access.
  */
 import { getEidnaraStorageDir } from "../../shared/data-path";
+import { UNCONFIRMED_DAEMON } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { EidnaraRpcClient } from "../../shared/rpc-client";
 import type { SidebarSnapshot, StatusDetail } from "../../shared/rpc-types";
 
@@ -114,21 +115,24 @@ export async function loadSidebarSnapshot(
     }
 }
 
-/** Answers `undefined` where the details could not be read: no server, an error answer or no answer in time. */
+/**
+ * Answers `undefined` where the details could not be read: no server, an error answer or no answer in time. Behind a
+ * daemon of another install it answers the advice on that, the one error with a text for the user.
+ */
 export async function loadStatusDetail(
     sessionId: string,
     directory: string,
     modelKey?: string,
-): Promise<StatusDetail | undefined> {
+): Promise<StatusDetail | string | undefined> {
     if (!rpcClient) return undefined;
     try {
-        const result = await rpcClient.call<StatusDetail>("status-detail", {
+        const result = await rpcClient.call<StatusDetail & { error?: string }>("status-detail", {
             sessionId,
             directory,
             modelKey,
         });
         if (isRpcError(result)) {
-            return undefined;
+            return result.error === UNCONFIRMED_DAEMON ? UNCONFIRMED_DAEMON : undefined;
         }
         return result;
     } catch {

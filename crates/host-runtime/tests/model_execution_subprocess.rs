@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead as _, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -45,7 +45,7 @@ use host_runtime::model_execution::pi::{
     EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, MODEL_EXECUTION_MODEL_ENV,
     MODEL_EXECUTION_PLAIN_SYSTEM_ENV, PI_ANOTHER_MODEL_STATUS, PI_CHILD_RUNTIME_ENV,
     PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE, PiBackend,
-    PiRuntimeDescriptor, RefusedModels, pi_model_ref,
+    PiRuntimeDescriptor, RefusedModels, hook_refusal, pi_model_ref,
 };
 use host_runtime::model_execution::protocol::SendRequest;
 use host_runtime::model_execution::source_health::{
@@ -144,6 +144,10 @@ fn main() {
             opencode_argv_env_stdin_contract,
         ),
         (
+            "opencode_google_child_gets_the_key_by_its_clients_name",
+            opencode_google_child_gets_the_key_by_its_clients_name,
+        ),
+        (
             "opencode_hostile_project_untouched",
             opencode_hostile_project_untouched,
         ),
@@ -188,6 +192,10 @@ fn main() {
         (
             "pi_run_for_a_model_pi_does_not_have_names_both_models",
             pi_run_for_a_model_pi_does_not_have_names_both_models,
+        ),
+        (
+            "pi_run_that_the_hook_refused_leaves_the_reason_in_the_log",
+            pi_run_that_the_hook_refused_leaves_the_reason_in_the_log,
         ),
         (
             "pi_refusal_without_a_readable_id_stays_a_plain_failure",
@@ -341,12 +349,40 @@ fn main() {
             the_sweep_removes_an_empty_run_directory_it_cannot_read,
         ),
         (
+            "the_sweep_stops_at_the_first_run_directory_it_cannot_remove",
+            the_sweep_stops_at_the_first_run_directory_it_cannot_remove,
+        ),
+        (
             "the_sweep_keeps_a_directory_that_is_no_run_directory",
             the_sweep_keeps_a_directory_that_is_no_run_directory,
         ),
         (
             "the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied",
             the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied,
+        ),
+        (
+            "the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell",
+            the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell,
+        ),
+        (
+            "the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount",
+            the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount,
+        ),
+        (
+            "the_sweep_answers_as_the_kernel_does_at_a_name_that_changes",
+            the_sweep_answers_as_the_kernel_does_at_a_name_that_changes,
+        ),
+        (
+            "the_sweep_removes_nothing_below_a_directory_on_another_mount",
+            the_sweep_removes_nothing_below_a_directory_on_another_mount,
+        ),
+        (
+            "the_sweep_removes_in_the_directory_it_listed_wherever_the_path_changes",
+            the_sweep_removes_in_the_directory_it_listed_wherever_the_path_changes,
+        ),
+        (
+            "the_sweep_retires_in_the_registry_it_listed_wherever_the_path_changes",
+            the_sweep_retires_in_the_registry_it_listed_wherever_the_path_changes,
         ),
         (
             "pi_auto_retry_supersedes_the_failed_attempts_terminal",
@@ -376,6 +412,10 @@ fn main() {
         (
             "sweep_spares_young_record_temps",
             sweep_spares_young_record_temps,
+        ),
+        (
+            "the_sweep_spares_a_record_temp_until_its_ten_minutes_end",
+            the_sweep_spares_a_record_temp_until_its_ten_minutes_end,
         ),
         (
             "incomplete_closure_reports_unavailable_without_run_state",
@@ -523,21 +563,29 @@ mod fixture {
             "grandchild" => grandchild(),
             "record_group" => record_group(),
             "sweep_run_dirs" => sweep_run_dirs(),
+            "sweep_groups" => sweep_groups(),
             "thread_shortage" => {
-                // The child's own bound, past its three runs' time limits: its parent waits for its end.
-                std::thread::spawn(|| {
-                    std::thread::sleep(Duration::from_secs(120));
-                    eprintln!("the child outlasted its bound");
-                    std::process::exit(1);
-                });
+                end_behind_the_bound();
                 runs_in_and_behind_a_moment_with_no_new_thread();
-                remove_process_fixtures();
+            }
+            "hook_refusals" => {
+                end_behind_the_bound();
+                runs_that_the_hook_refused();
             }
             other => {
                 eprintln!("unknown fixture mode {other}");
                 std::process::exit(70);
             }
         }
+    }
+
+    /// The child's own bound, past its runs' time limits: its parent waits for its end.
+    fn end_behind_the_bound() {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(120));
+            eprintln!("the child outlasted its bound");
+            std::process::exit(1);
+        });
     }
 
     /// The fixture simulates a host crash after spawning.
@@ -568,7 +616,22 @@ mod fixture {
         use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
         match sweep_orphaned_run_dirs(&state_root()) {
             Ok(removed) => println!("removed {removed}"),
-            Err(err) => println!("{:?}", err.kind()),
+            Err(err) => {
+                println!("{:?}", err.kind());
+                eprintln!("{err}");
+            }
+        }
+    }
+
+    /// The startup sweep of the crash-ownership records in a process of its own, so that a test can stop it under `strace`. It prints the sweep's answer.
+    fn sweep_groups() {
+        use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_groups;
+        match sweep_orphaned_groups(&state_root()) {
+            Ok(killed) => println!("killed {killed}"),
+            Err(err) => {
+                println!("{:?}", err.kind());
+                eprintln!("{err}");
+            }
         }
     }
 
@@ -658,8 +721,7 @@ mod fixture {
     }
 
     /// The fixture removes owner write permission from a populated private directory.
-    /// with no owner write bit fails `remove_dir_all` (children cannot be
-    /// The resulting `remove_dir_all` failure injects a cleanup failure.
+    /// The guard's removal then cannot unlink what stands in it, which injects a cleanup failure.
     fn sabotage_cleanup(args: &[String]) {
         let Some(private_file) = flag_value(args, "--system-prompt") else {
             return;
@@ -1141,15 +1203,19 @@ fn fixture_closure_uncached(
 }
 
 fn fixture_snapshot(extra: &[(&str, &str)]) -> EnvSnapshot {
-    let controls = serde_json::to_string(&serde_json::json!({
-        "credential": CREDENTIAL_SENTINEL,
-        "vars": extra.iter().copied().collect::<BTreeMap<_, _>>(),
-    }))
-    .expect("fixture controls serialize");
+    // Each value names its row, so no provider's key equals another's.
+    let row = |name: &str| {
+        let controls = serde_json::json!({
+            "credential": CREDENTIAL_SENTINEL,
+            "vars": extra.iter().copied().collect::<BTreeMap<_, _>>(),
+            "row": name,
+        });
+        (os(name), os(&controls.to_string()))
+    };
     let vars = vec![
-        (os("ANTHROPIC_API_KEY"), os(&controls)),
-        (os("GEMINI_API_KEY"), os(&controls)),
-        (os("OPENAI_API_KEY"), os(&controls)),
+        row("ANTHROPIC_API_KEY"),
+        row("GEMINI_API_KEY"),
+        row("OPENAI_API_KEY"),
         (os("EIDNARA_MODULE_ID"), os("host-identity")),
         (os("EIDNARA_LAUNCH_NONCE"), os("host-nonce")),
     ];
@@ -1528,10 +1594,16 @@ fn opencode_argv_env_stdin_contract() {
         !private_dir.exists(),
         "the private dir must be cleaned up after the run"
     );
-    // No project config is read, and no config may publish the run's session.
-    for name in ["OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_DISABLE_SHARE"] {
+    // The settings against a project's config, a published session, the fetch of the model list and
+    // the question to the npm registry.
+    for (name, expected) in [
+        ("OPENCODE_DISABLE_PROJECT_CONFIG", "1"),
+        ("OPENCODE_DISABLE_SHARE", "1"),
+        ("OPENCODE_DISABLE_MODELS_FETCH", "1"),
+        ("npm_config_offline", "true"),
+    ] {
         let value = env.get(name).map(String::as_str);
-        assert_eq!(value, Some("1"), "{name}");
+        assert_eq!(value, Some(expected), "{name}");
     }
     assert_eq!(
         env.get(EIDNARA_MODEL_EXECUTION_CHILD_ENV)
@@ -1543,6 +1615,7 @@ fn opencode_argv_env_stdin_contract() {
         Some(CREDENTIAL_SENTINEL),
         "provider credentials from the startup snapshot must reach the child"
     );
+    assert!(!env.contains_key("GOOGLE_GENERATIVE_AI_API_KEY"));
     assert!(!env.contains_key("EIDNARA_MODULE_ID"));
     assert!(!env.contains_key("EIDNARA_LAUNCH_NONCE"));
 
@@ -1571,6 +1644,44 @@ fn opencode_argv_env_stdin_contract() {
     assert_eq!(
         setup.stats().get("core_limit_hard"),
         Some(&serde_json::Value::from(inherited))
+    );
+}
+
+fn opencode_google_child_gets_the_key_by_its_clients_name() {
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &opencode_success_lines("from google"),
+    );
+    let transcript = transcript.to_string_lossy();
+    let extra = [(TRANSCRIPT_FILE_ENV, &*transcript)];
+    let run = request(
+        setup.project.path(),
+        Harness::OpenCode,
+        "google/gemini-test",
+        None,
+    );
+    let (terminal, _) = execute(&opencode_backend(&setup, &extra), run);
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    let env = setup.env();
+    // The fixture child writes the sentinel over the row's own name before it records.
+    assert_eq!(
+        env.get("GEMINI_API_KEY").map(String::as_str),
+        Some(CREDENTIAL_SENTINEL)
+    );
+    let snapshot = setup.snapshot(&extra);
+    let (_, key) = snapshot
+        .vars()
+        .iter()
+        .find(|(name, _)| name == "GEMINI_API_KEY")
+        .expect("the snapshot's key");
+    assert_eq!(
+        env.get("GOOGLE_GENERATIVE_AI_API_KEY").map(String::as_str),
+        Some(key.to_str().expect("the key is text"))
     );
 }
 
@@ -1949,6 +2060,8 @@ fn pi_provider_alias_mapping() {
         assert!(!args.iter().any(|arg| arg == "--thinking"));
         // Without a system prompt no private prompt file is passed.
         assert!(!args.iter().any(|arg| arg == "--system-prompt"));
+        let env = setup.env();
+        assert!(!env.contains_key("GOOGLE_GENERATIVE_AI_API_KEY"), "{model}");
     }
 }
 
@@ -2415,6 +2528,11 @@ console.log(JSON.stringify(apply({ model: "m", max_output_tokens: 999 }, "openai
 console.log(JSON.stringify(apply({ modelId: "m", inferenceConfig: { maxTokens: 999 } }, "bedrock-converse-stream")));
 console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, topK: 3, httpOptions: { extraBody: { generationConfig: {} } } }),
   "google-generative-ai")));
+console.log(JSON.stringify(apply({ modelId: "m", inferenceConfig: {} }, "bedrock-converse-stream")));
+console.log(JSON.stringify(apply({ input: [], model: "m", max_output_tokens: 128000, prompt_cache_key: "k", store: false,
+  stream: true }, "openai-responses")));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 999, max_output_tokens: 65536, maxOutputTokens: 65536,
+  messages: [] }, "openai-completions")));
 "#,
         &[(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000")],
     );
@@ -2532,6 +2650,28 @@ console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, topK: 3, httpOpt
             "httpOptions": {"extraBody": {"generationConfig": {"maxOutputTokens": 32_000}}},
         })
     );
+
+    // A generation object of the payload that holds no bound gets it.
+    let unbounded = next("bedrock without a bound");
+    assert_eq!(
+        unbounded["inferenceConfig"],
+        serde_json::json!({"maxTokens": 32_000})
+    );
+    // Under an API key Pi names a bound in its Responses request, which leaves with the admitted one.
+    let responses = next("openai responses");
+    assert_eq!(
+        responses,
+        serde_json::json!({"input": [], "model": "m", "max_output_tokens": 32_000, "prompt_cache_key": "k",
+            "store": false, "stream": true})
+    );
+    // `openai-completions` reads `max_tokens` alone as well, and the hook rewrites each top-level bound beside it in
+    // a spelling that the request's API does not read.
+    let second = next("other spellings");
+    assert_eq!(
+        second,
+        serde_json::json!({"model": "m", "max_tokens": 32_000, "max_output_tokens": 32_000,
+            "maxOutputTokens": 32_000, "messages": []})
+    );
 }
 
 /// Pi's runner catches a handler's exception and sends the payload as it stood before that handler, so the driver
@@ -2554,10 +2694,11 @@ console.log(JSON.stringify(sent));"#
     let refused = |setup: &str, payload: &str, ctx: &str, envs: &[(&str, &str)], reason: &str| {
         let output = hook_driver_output(&driver(setup, payload, ctx), envs);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let status = if reason.starts_with("another model: ") {
-            PI_ANOTHER_MODEL_STATUS
+        // The daemon's log names the reason of each refusal, and of another model no more than that.
+        let (status, logged) = if reason.starts_with("another model: ") {
+            (PI_ANOTHER_MODEL_STATUS, "another model")
         } else {
-            1
+            (1, reason)
         };
         assert_eq!(
             output.status.code(),
@@ -2574,6 +2715,7 @@ console.log(JSON.stringify(sent));"#
             format!("model_execution payload hook: {reason}\n"),
             "{payload} {ctx}"
         );
+        assert_eq!(hook_refusal(&output.stderr), Some(logged));
     };
     let anthropic = r#"{ model: { api: "anthropic-messages" } }"#;
     let bedrock = r#"{ model: { api: "bedrock-converse-stream" } }"#;
@@ -2591,6 +2733,22 @@ console.log(JSON.stringify(sent));"#
 
     let unread = "no output-token field the request's model API reads; refusing to send without generation controls";
     refused("", r#"{ foo: "bar" }"#, anthropic, &[limit], unread);
+    // A Responses payload without a bound stays refused, and the hook writes none: Pi leaves the bound out of an `openai` request where, by its source, the provider rejects the field. A bound in `max_tokens`, which the Responses API does not read, is none.
+    for api in ["openai-responses", "openai-codex-responses"] {
+        for payload in [
+            r#"{ input: [], model: "m", prompt_cache_key: "k", prompt_cache_options: undefined,
+  prompt_cache_retention: undefined, store: false, stream: true }"#,
+            r#"{ input: [], model: "m", max_tokens: 9 }"#,
+        ] {
+            refused(
+                "",
+                payload,
+                &format!(r#"{{ model: {{ api: "{api}" }} }}"#),
+                &[limit],
+                unread,
+            );
+        }
+    }
     // The bound counts only where the request's API reads it: Anthropic reads `max_tokens`, Bedrock
     // `inferenceConfig`, and the Google GenAI SDK `config`.
     refused(
@@ -2638,6 +2796,21 @@ console.log(JSON.stringify(sent));"#
         google,
         &[limit],
         "unsupported config shape",
+    );
+    refused(
+        "",
+        r#"{ model: "m", max_tokens: 9, messages: [], generationConfig: 7 }"#,
+        anthropic,
+        &[limit],
+        "unsupported generationConfig shape",
+    );
+    // No agent start gave this run the caller's own system text.
+    refused(
+        "",
+        valid,
+        anthropic,
+        &[limit, (MODEL_EXECUTION_PLAIN_SYSTEM_ENV, "1")],
+        "the system text could not be sent as written",
     );
     refused(
         "",
@@ -2689,6 +2862,16 @@ console.log(JSON.stringify(sent));"#
         &[],
         "missing or invalid EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS",
     );
+    // An empty variable would read as 0, and one that is no finite number would leave the request without a number.
+    for value in ["", "many", "Infinity"] {
+        refused(
+            "",
+            valid,
+            anthropic,
+            &[(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, value)],
+            "missing or invalid EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS",
+        );
+    }
     // A run that names its model sends nothing to another one, nor under a context that names none.
     let named = (MODEL_EXECUTION_MODEL_ENV, "openai/gpt-6");
     for (ctx, reason) in [
@@ -2815,6 +2998,137 @@ for (const line of readFileSync(process.env.NAMES, "utf8").trimEnd().split("\n")
     }
 }
 
+/// The runs of [`runs_that_the_hook_refused`] leave these lines on the standard error of the process that made them, each behind the time of a report, and nothing else: the reason of a refusal in the host's own words, and no byte of an id or of a text that the host does not know. That standard error is the subject, so this binary runs again as a child, which waits for the end of its input: a line that still waits when a process ends is dropped.
+fn pi_run_that_the_hook_refused_leaves_the_reason_in_the_log() {
+    let data = tempfile::tempdir().expect("the child's data root");
+    let mut child = std::process::Command::new(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, "hook_refusals")
+        .env(STATE_ROOT_ENV, data.path())
+        // Removing the data root also removes the child's scratch directories.
+        .env("TMPDIR", data.path())
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the child runs");
+    let mut said = Vec::new();
+    for line in BufReader::new(child.stderr.take().expect("stderr")).lines() {
+        let line = line.expect("a line of text");
+        // A report stands behind its time, `YYYY-MM-DDTHH:MM:SSZ`; a line without one is kept whole and matches no report.
+        let text = match line.split_once(' ') {
+            Some((time, text)) if time.len() == 20 && time.ends_with('Z') => text.to_owned(),
+            _ => format!("no time: {line}"),
+        };
+        if text == "every run ended" {
+            drop(child.stdin.take());
+        }
+        said.push(text);
+    }
+    assert!(child.wait().expect("the child ends").success(), "{said:?}");
+    assert_eq!(
+        said,
+        [
+            "eidnara-host: run no-bound: the Pi payload hook refused the request: no output-token field the request's model API reads; refusing to send without generation controls",
+            "eidnara-host: run other-model: the Pi payload hook refused the request: another model",
+            "every run ended",
+        ]
+    );
+    // `hook_refusal` requires a reason whole, from its first byte to its last, on the last line that begins with the hook's prefix, and the whole head of another model.
+    for unknown in [
+        &b"model_execution payload hook: unsupported config shape\nmodel_execution payload hook: unsupported provider payload shape and more\n"[..],
+        b"model_execution payload hook:  unsupported config shape\n",
+        b"model_execution payload hook: unsupported config shape \n",
+        b"model_execution payload hook: unsupported config\n",
+        b"model_execution payload hook: another model\n",
+    ] {
+        assert_eq!(hook_refusal(unknown), None, "{}", unknown.escape_ascii());
+    }
+}
+
+/// The child of the test above.
+fn runs_that_the_hook_refused() {
+    const NO_BOUND: &str = "model_execution payload hook: no output-token field the request's model API reads; refusing to send without generation controls\n";
+    // The last line that begins with the hook's prefix holds the reason. The rate limit gives the error its class and delay.
+    let among_others = format!(
+        "Warning: 429 rate limit; retry after 7 seconds\nmodel_execution payload hook: unsupported config shape\n{NO_BOUND}Pi quotes model_execution payload hook: unsupported provider payload shape\n"
+    );
+    let plain = (
+        "pi backend exited with status 1",
+        ErrorClass::Permanent,
+        None,
+    );
+    let another = PI_ANOTHER_MODEL_STATUS.to_string();
+    let secret = format!("sk-{}\n", "q7".repeat(20));
+    let behind_the_prefix = format!("model_execution payload hook: {secret}");
+    // The host stops a child at the bound of its standard error. It reads at most 8 KiB at a time and keeps each read that fits, so the first one, with the hook's line, is kept; behind a longer read nothing would be kept, and this run would hold nothing. The text cannot pass the bound of `quick_limits`: it travels in a credential's value, which ends at 16 KiB.
+    let limits = SubprocessLimits {
+        max_stderr_bytes: 8 * 1024,
+        ..quick_limits()
+    };
+    let past_the_bound = format!("{NO_BOUND}{}", "x".repeat(limits.max_stderr_bytes));
+    let setup = RunSetup::new();
+    for (run_id, status, stderr, expected) in [
+        (
+            "no-bound",
+            "1",
+            &*among_others,
+            (plain.0, ErrorClass::Transient, Some(7)),
+        ),
+        (
+            "other-model",
+            &*another,
+            "model_execution payload hook: another model: anthropic/a-private-id\n",
+            (
+                "pi has no model anthropic/m; it would use anthropic/a-private-id",
+                ErrorClass::Permanent,
+                None,
+            ),
+        ),
+        ("secret", "1", &*secret, plain),
+        ("secret-behind-the-prefix", "1", &*behind_the_prefix, plain),
+        // The hook ends the process with a failing status where it refuses a request.
+        (
+            "clean-exit",
+            "0",
+            NO_BOUND,
+            (
+                "pi backend output rejected: output ended without a terminal event",
+                ErrorClass::Permanent,
+                None,
+            ),
+        ),
+        // A child that the host stopped has no exit status.
+        (
+            "stopped",
+            "1",
+            &*past_the_bound,
+            (
+                "pi backend exceeded its bounded output limit",
+                ErrorClass::Permanent,
+                None,
+            ),
+        ),
+    ] {
+        let backend = pi_backend_with_limits(
+            &setup,
+            &[(EXIT_ENV, status), (STDERR_ENV, stderr)],
+            Vec::new(),
+            None,
+            limits.clone(),
+        );
+        let mut asked = request(setup.project.path(), Harness::Pi, "anthropic/m", None);
+        asked.run_id = run_id.to_owned();
+        let (terminal, _) = execute(&backend, asked);
+        let error = failed(&terminal);
+        assert_eq!(
+            (&*error.message, error.class, error.retry_after_secs),
+            expected,
+            "{run_id}"
+        );
+    }
+    host_runtime::reportln!("every run ended");
+    let _ = std::io::stdin().read_to_end(&mut Vec::new());
+}
+
 /// A run whose model Pi does not have fails for good with the name and the model Pi would have used, both under the provider the user wrote. Pi is not started for that name again, and another name is run as before.
 fn pi_run_for_a_model_pi_does_not_have_names_both_models() {
     // The first line alone would read as a missing credential, which gets the canonical provider.
@@ -2885,7 +3199,7 @@ fn pi_run_for_a_model_pi_does_not_have_names_both_models() {
     repair_sabotaged_dir(&setup);
 }
 
-/// Only an id of the provider that was asked for, short and printable, is taken out of the child's standard error, and only behind the hook's own exit status. Pi itself ends with 1 for what fails in it, and the same line on standard error says nothing then.
+/// Only an id of the provider that was asked for, short and printable, is taken out of the child's standard error, and only behind the hook's own exit status. Pi itself ends with 1 for what fails in it, and the same line on standard error gives no id then.
 fn pi_refusal_without_a_readable_id_stays_a_plain_failure() {
     let long = "x".repeat(257);
     let status = &*PI_ANOTHER_MODEL_STATUS.to_string();
@@ -4967,6 +5281,36 @@ fn the_sweep_removes_an_empty_run_directory_it_cannot_read() {
     assert_eq!(kept, b"KEPT");
 }
 
+/// What stays of the sweep: it stops at the first run directory that it cannot remove. Each of two dead runs holds a file that can go, beside a directory that denies writes and holds one that cannot go. The walk goes on behind that refusal inside the run it is in, so that run loses its own file. The other run is not looked at, in whichever order the two are listed. File modes do not bind root, so the case shows nothing there.
+fn the_sweep_stops_at_the_first_run_directory_it_cannot_remove() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let root = state.run_root().expect("run root");
+    let runs = [ORPHAN.to_owned(), ORPHAN.replace("dead", "beef")].map(|name| root.join(name));
+    let set_mode = |mode| {
+        for run in &runs {
+            fs::set_permissions(run.join("kept"), fs::Permissions::from_mode(mode))
+                .expect("a mode");
+        }
+    };
+    for run in &runs {
+        make_a_run(run);
+        fs::create_dir_all(run.join("kept/below")).expect("a directory in another");
+    }
+    set_mode(0o500);
+
+    let refused = sweep_orphaned_run_dirs(&state).map_err(|err| err.kind());
+    set_mode(0o700);
+    assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied));
+    let own_files = runs.iter().filter(|run| run.join("prompt.txt").exists());
+    assert_eq!(own_files.count(), 1, "one run was swept as far as it goes");
+}
+
 /// Both names end in numbers between hyphens, as a run directory's does, and the second has its five fields.
 fn the_sweep_keeps_a_directory_that_is_no_run_directory() {
     use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
@@ -4994,15 +5338,10 @@ fn the_sweep_keeps_a_directory_that_is_no_run_directory() {
     assert_eq!(removed, 0, "the sweep counts no directory it kept");
 }
 
-/// The sweep's first call on a dead run's directory removes the directory alone, and the kernel's answer to that call decides the rest: the recursive removal follows only an answer that the entry holds something or is no directory, the rule of `remove_run_dir`. Here `strace` answers the first call in the kernel's place while the directory stands with its file. `EBUSY` is the answer of a mount point at the name. `ENOENT` is the answer for a name that is gone, and the directory that still stands is then what another entry at that name would be. `EACCES` is a refusal that binds root too. A sweep that goes on to the recursive removal behind one of them deletes the file. With no answer given, the same sweep removes the directory.
+/// The sweep's first call on a dead run's directory removes the directory alone, and the kernel's answer to that call decides the rest: the recursive removal follows only an answer that the entry holds something, the rule of `remove_run_dir`. Here `strace` answers the first call in the kernel's place while the directory stands with its file. `EBUSY` is the answer of a mount point at the name. `ENOENT` is the answer for a name that is gone, and the directory that still stands is then what another entry at that name would be. `EACCES` is a refusal that binds root too. A sweep that goes on to the recursive removal behind one of them deletes the file. With no answer given, the same sweep removes the directory.
 ///
-/// The C library removes a directory with `rmdir` on x86-64 and with `unlinkat` on aarch64, where the recursive removal calls `unlinkat` too, so the answer is given to the first such call alone. A run of this case stands on aarch64, with the sweep's removal as the first `unlinkat` of the process. The test needs `strace` on the `PATH`.
+/// The sweep removes under a descriptor, so its first call is an `unlinkat` on every architecture. The recursive removal calls `unlinkat` too, so the answer is given to the first such call alone, which is the first `unlinkat` of the process. The test needs `strace` on the `PATH`.
 fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
-    let call = if cfg!(target_arch = "aarch64") {
-        "unlinkat"
-    } else {
-        "rmdir"
-    };
     let sweep_behind = |answer: Option<&str>| {
         let data = tempfile::tempdir().expect("data root");
         let state = StateRoot::resolve(Some(data.path())).expect("state root");
@@ -5017,9 +5356,9 @@ fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
                 let mut traced = std::process::Command::new("strace");
                 traced
                     .args(["-f", "-qq", "-o", "/dev/null", "-e"])
-                    .arg(format!("trace={call}"))
+                    .arg("trace=unlinkat")
                     .arg("-e")
-                    .arg(format!("inject={call}:error={errno}:when=1"))
+                    .arg(format!("inject=unlinkat:error={errno}:when=1"))
                     .arg(this);
                 traced
             }
@@ -5046,6 +5385,381 @@ fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
             "the first call answered {errno}"
         );
     }
+}
+
+const ORPHAN: &str = "model_execution-pi-ffffffffffffffff-2-1-000000000000dead";
+
+/// Sweeps one dead run's entry that `make` puts in the run root, in a process whose calls on `paths` `strace` answers as `answers` says. The paths of the kernel's own descriptors are matched whole, and a name that a call takes under a descriptor is matched as it is written. Returns the sweep's output and what the entry's file holds behind it. It needs `strace` on the `PATH`.
+fn sweep_under_strace(
+    make: impl Fn(&Path),
+    paths: impl Fn(&Path) -> Vec<PathBuf>,
+    answers: &[&str],
+) -> (std::process::Output, Option<Vec<u8>>) {
+    let file = |orphan: &Path| fs::read(orphan.join("prompt.txt")).ok();
+    sweep_under_strace_and(make, paths, answers, file)
+}
+
+/// As [`sweep_under_strace`], with what `look` reads of the entry behind the sweep.
+fn sweep_under_strace_and<T>(
+    make: impl Fn(&Path),
+    paths: impl Fn(&Path) -> Vec<PathBuf>,
+    answers: &[&str],
+    look: impl FnOnce(&Path) -> T,
+) -> (std::process::Output, T) {
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let orphan = state.run_root().expect("run root").join(ORPHAN);
+    make(&orphan);
+    let trace = data.path().join("trace");
+    let mut strace = std::process::Command::new("strace");
+    strace
+        .args(["-f", "-qq", "-e", "signal=none", "-o"])
+        .arg(&trace);
+    for answer in answers {
+        strace.arg("-e").arg(format!("inject={answer}"));
+    }
+    for path in paths(&orphan) {
+        strace.arg("-P").arg(path);
+    }
+    let output = strace
+        .arg(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, "sweep_run_dirs")
+        .env(STATE_ROOT_ENV, data.path())
+        .output()
+        .expect("the sweep's process starts under `strace`");
+    assert!(output.status.success(), "the sweep's process: {output:?}");
+    let trace = fs::read_to_string(&trace).expect("the trace");
+    for answer in answers {
+        let call = answer.split(':').next().expect("the call");
+        let given = |line: &str| line.contains(call) && line.contains("INJECTED");
+        assert!(trace.lines().any(given), "no {answer} was given: {trace}");
+    }
+    (output, look(&orphan))
+}
+
+fn make_a_run(orphan: &Path) {
+    fs::create_dir(orphan).expect("create orphan dir");
+    fs::write(orphan.join("prompt.txt"), b"KEPT").expect("seed orphan");
+}
+
+fn told(output: &std::process::Output) -> String {
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// The `statx` answer, written over the kernel's own, of a kernel before 5.8 for a directory with a device of its own: the mask of the basic fields, fields that the sweep does not read, the device's two numbers, and a mount id that the mask does not vouch for.
+fn statx_without_a_mount_id() -> String {
+    statx_answer(0x7ff, [u32::MAX; 2], u64::MAX)
+}
+
+/// A `statx` answer for `strace` to write over the kernel's own: the mask, fields that the sweep does not read, the device's two numbers and the mount id.
+fn statx_answer(mask: u32, device: [u32; 2], mount_id: u64) -> String {
+    let mut answer = mask.to_ne_bytes().to_vec();
+    answer.resize(0x88, 0);
+    answer.extend(device.iter().flat_map(|number| number.to_ne_bytes()));
+    answer.extend(mount_id.to_ne_bytes());
+    let answer: String = answer.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("statx:poke_exit=@arg5={answer}")
+}
+
+/// The sweep cannot tell whether a directory stands on a mount of its own where `statx` is refused, and where it gives no mount id and `/proc` gives none either. It leaves the directory with its file, and its answer is neither the refusal of a mount point nor a removal.
+fn the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell() {
+    let run = |orphan: &Path| vec![orphan.to_owned()];
+    let run_and_fdinfo = |orphan: &Path| {
+        let fdinfo = (3..32).map(|fd| format!("/proc/thread-self/fdinfo/{fd}").into());
+        fdinfo.chain([orphan.to_owned()]).collect()
+    };
+    let without_an_id = statx_without_a_mount_id();
+    for (output, file) in [
+        sweep_under_strace(make_a_run, run, &["statx:error=ENOSYS"]),
+        sweep_under_strace(
+            make_a_run,
+            run_and_fdinfo,
+            &[&without_an_id, "openat:error=ENOENT"],
+        ),
+    ] {
+        assert_eq!(told(&output), "Other");
+        let error = String::from_utf8_lossy(&output.stderr);
+        let cause = "the mount of a directory cannot be told";
+        assert!(error.contains(cause), "{error}");
+        assert_eq!(file.as_deref(), Some(&b"KEPT"[..]));
+    }
+}
+
+/// A btrfs subvolume has a device of its own and its parent's mount id, and nothing is mounted there. The sweep reads the id in `/proc` here, since the answer that `strace` writes over the kernel's has another device and no mount id.
+fn the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount() {
+    let run = |orphan: &Path| vec![orphan.to_owned()];
+    let (output, file) = sweep_under_strace(make_a_run, run, &[&statx_without_a_mount_id()]);
+    assert_eq!(told(&output), "removed 1");
+    assert_eq!(file, None);
+}
+
+/// An entry can go, or a mount can take its place, between two calls on its name. A link that is gone behind the first refusal is no removal and no error. A directory in the run that cannot be opened answers as a mount point where it is one. Where it is gone it is no error, and the sweep meets the kernel's answer for the run directory, which still holds it here.
+fn the_sweep_answers_as_the_kernel_does_at_a_name_that_changes() {
+    let link = |orphan: &Path| {
+        std::os::unix::fs::symlink("absent", orphan).expect("a link");
+    };
+    let (output, _) =
+        sweep_under_strace(link, |_| vec![ORPHAN.into()], &["newfstatat:error=ENOENT"]);
+    assert_eq!(told(&output), "removed 0");
+
+    let run_with_a_directory = |orphan: &Path| {
+        make_a_run(orphan);
+        fs::create_dir(orphan.join("below")).expect("a directory in it");
+    };
+    // The directory that a call finds absent stands here all the same, so a sweep that acted on it once more would remove it, and the run directory with it.
+    for absent in ["unlinkat:error=ENOENT:when=1", "openat:error=ENOENT"] {
+        let below = |_: &Path| vec!["below".into()];
+        let (output, _) = sweep_under_strace(run_with_a_directory, below, &[absent]);
+        assert_eq!(told(&output), "DirectoryNotEmpty", "{absent}");
+    }
+    // The first `unlinkat` of the name takes it for a file, and the kernel answers that one.
+    for (errno, answered) in [("EBUSY", "ResourceBusy"), ("ENOENT", "DirectoryNotEmpty")] {
+        let (output, _) = sweep_under_strace(
+            run_with_a_directory,
+            |_| vec!["below".into()],
+            &[
+                "openat:error=EACCES",
+                &format!("unlinkat:error={errno}:when=2"),
+            ],
+        );
+        assert_eq!(told(&output), answered, "{errno}");
+    }
+
+    // The first error is the answer: the listing fails behind a directory that could not be opened.
+    let run_with_a_full_directory = |orphan: &Path| {
+        fs::create_dir_all(orphan.join("below")).expect("a directory in it");
+        fs::write(orphan.join("below/file"), b"").expect("its file");
+    };
+    let (output, _) = sweep_under_strace(
+        run_with_a_full_directory,
+        |orphan| vec!["below".into(), orphan.to_owned()],
+        &["openat:error=EACCES", "getdents64:error=EIO:when=2"],
+    );
+    assert_eq!(told(&output), "PermissionDenied");
+    // A listing that fails alone is an answer too: what it gave is gone, and what it did not give is not known.
+    let run = |orphan: &Path| vec![orphan.to_owned()];
+    let (output, _) = sweep_under_strace(make_a_run, run, &["getdents64:error=EIO:when=2"]);
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("os error 5"), "{error}");
+}
+
+/// The files that stand below `dir`, by their paths under it, in order.
+fn files_below(dir: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut dirs = vec![dir.to_owned()];
+    while let Some(next) = dirs.pop() {
+        for entry in fs::read_dir(&next).into_iter().flatten() {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let below = path.strip_prefix(dir).expect("a path below it");
+                files.push(below.display().to_string());
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// No mount can be made on every host that runs this, so `strace` writes the `statx` answer of a mount point over the kernel's for two directories of a dead run: a mount id that no mount of the host has, which the mask vouches for. One row gives them a device of their own, as a `tmpfs` has, and the other the device of the run directory, as a bind mount of its file system has, which a walk that compares devices alone goes below. Each of the two stands beside a file of the run in a directory of its own, so a walk that ends at the first mount leaves one of these files in any order of the listing. The sweep removes nothing below the two, removes the run's files beside them, and answers the kernel's error for a mount point.
+fn the_sweep_removes_nothing_below_a_directory_on_another_mount() {
+    use std::os::unix::fs::MetadataExt;
+
+    let run_around_two_mounts = |orphan: &Path| {
+        for dir in ["a", "b"].map(|dir| orphan.join(dir)) {
+            fs::create_dir_all(dir.join("mounted")).expect("a directory in the run");
+            fs::write(dir.join("prompt.txt"), b"a dead run's").expect("the run's file");
+            fs::write(dir.join("mounted/kept.txt"), b"another's").expect("a file below");
+        }
+    };
+    let mounted = |orphan: &Path| vec![orphan.join("a/mounted"), orphan.join("b/mounted")];
+    let own = fs::metadata(std::env::temp_dir())
+        .expect("the directory of the data roots")
+        .dev();
+    let rows = [
+        ("a device of its own", [u32::MAX; 2]),
+        (
+            "the run directory's device",
+            [rustix::fs::major(own), rustix::fs::minor(own)],
+        ),
+    ];
+    for (row, device) in rows {
+        // The mask of the basic fields with the bit of the mount id.
+        let on_another_mount = statx_answer(0x17ff, device, u64::MAX);
+        let (output, left) = sweep_under_strace_and(
+            run_around_two_mounts,
+            mounted,
+            &[&on_another_mount],
+            files_below,
+        );
+        assert_eq!(told(&output), "ResourceBusy", "{row}");
+        assert_eq!(left, ["a/mounted/kept.txt", "b/mounted/kept.txt"], "{row}");
+    }
+
+    // The first refusal is the answer. A directory that cannot be opened stands with its file beside a mount point, and neither goes, so the listing behind the sweep is the one the walk read and says which of the two it met first.
+    let refused_beside_a_mount = |orphan: &Path| {
+        fs::create_dir_all(orphan.join("mounted")).expect("a directory in the run");
+        make_a_run(&orphan.join("refused"));
+    };
+    let first_listed = |orphan: &Path| {
+        let first = fs::read_dir(orphan).expect("the run stands").next();
+        first.expect("an entry").expect("its name").file_name()
+    };
+    let (output, first) = sweep_under_strace_and(
+        refused_beside_a_mount,
+        |orphan| vec!["refused".into(), orphan.join("mounted")],
+        &[
+            &statx_answer(0x17ff, [u32::MAX; 2], u64::MAX),
+            "openat:error=EACCES",
+        ],
+        first_listed,
+    );
+    let first_refusal = if first == "mounted" {
+        "ResourceBusy"
+    } else {
+        "PermissionDenied"
+    };
+    assert_eq!(told(&output), first_refusal, "{first:?} is listed first");
+}
+
+/// Runs this binary's fixture `mode` on the data root `data` under `strace`, which stops the process behind its `when`th `openat`, the loader's among them. `change` runs while the process is stopped, and the process then goes on to its end, whatever its end is. Returns its output, or `None` where it ended ahead of that many opens with nothing changed. It needs `strace` on the `PATH`.
+fn fixture_stopped_behind_an_open(
+    mode: &str,
+    data: &Path,
+    when: usize,
+    change: impl FnOnce(),
+) -> Option<std::process::Output> {
+    use std::os::unix::process::CommandExt;
+
+    let trace = data.join("trace");
+    let mut strace = std::process::Command::new("strace")
+        .args(["-f", "-qq", "-e", "trace=openat", "-e"])
+        .arg(format!("inject=openat:signal=SIGSTOP:when={when}"))
+        .arg("-o")
+        .arg(&trace)
+        .arg(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, mode)
+        .env(STATE_ROOT_ENV, data)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .expect("the fixture's process starts under `strace`");
+    // `strace` writes this line once the process has stopped, with the process id in front.
+    let stopped = |trace: &str| {
+        let line = trace
+            .lines()
+            .find(|line| line.ends_with("--- stopped by SIGSTOP ---"))?;
+        let pid = line.split(' ').next()?.parse().ok()?;
+        rustix::process::Pid::from_raw(pid)
+    };
+    let bound = Instant::now() + Duration::from_secs(60);
+    let stopped = loop {
+        if let Some(pid) = stopped(&fs::read_to_string(&trace).unwrap_or_default()) {
+            break Some(pid);
+        }
+        if strace.try_wait().expect("the state of `strace`").is_some() {
+            break None;
+        }
+        if Instant::now() >= bound {
+            // `strace` and the fixture are a process group of their own, and `SIGKILL` ends a stopped process too, so neither outlives the test.
+            let group = i32::try_from(strace.id()).expect("pid fits");
+            let group = rustix::process::Pid::from_raw(group).expect("a process id");
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+            let _ = strace.wait();
+            panic!("the process neither stops nor ends");
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    if let Some(pid) = stopped {
+        // A change that fails still lets the process go on, so no stopped process outlives the test.
+        let changed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(change));
+        rustix::process::kill_process(pid, rustix::process::Signal::CONT).expect("it goes on");
+        if let Err(panic) = changed {
+            std::panic::resume_unwind(panic);
+        }
+    }
+    let output = strace.wait_with_output().expect("the process ends");
+    // With nothing changed the fixture has no reason to fail, so a failure is not the end of its opens.
+    let whole = stopped.is_some() || output.status.success();
+    assert!(whole, "the fixture's process: {output:?}");
+    stopped.map(|_| output)
+}
+
+/// A start's sweep in a process of its own, `mode` of the fixture, is stopped behind each of its opens in turn. While it is stopped, the directory that `dir_of` names is moved aside, with the entry `entries[0]` that `put` made in it, and its path is taken by another private directory with the entry `entries[1]`, and in a second pass by such a directory that others can write, which the validation refuses.
+///
+/// Wherever the path changes, a sweep that lists and removes through one descriptor prints `answer` and removes the entry of exactly one of the two directories, the one it listed. A sweep that lists in one of them and removes in the other finds no entry of that name there and removes neither, whatever it prints. In the second pass a sweep that works under the descriptor its validation opened never lists the directory in place: it fails at its validation and prints no `answer`, or it has opened the directory moved aside, so the entry in place stands in every round. A sweep that opens the path once more behind its validation removes that entry in some round.
+///
+/// Both outcomes come about in each pass, the first of them where the path changes ahead of the sweep's open.
+fn sweep_as_the_path_changes(
+    mode: &str,
+    answer: &str,
+    dir_of: impl Fn(&StateRoot) -> PathBuf,
+    entries: [&str; 2],
+    put: impl Fn(&Path),
+) {
+    for refused in [false, true] {
+        let mut outcomes = BTreeSet::new();
+        for when in 1.. {
+            let data = tempfile::tempdir().expect("data root");
+            let state = StateRoot::resolve(Some(data.path())).expect("state root");
+            let dir = dir_of(&state);
+            let aside = dir.with_file_name("aside");
+            put(&dir.join(entries[0]));
+            let change = || {
+                fs::rename(&dir, &aside).expect("moved aside");
+                fs::create_dir(&dir).expect("another directory");
+                let mode = if refused { 0o777 } else { 0o700 };
+                fs::set_permissions(&dir, fs::Permissions::from_mode(mode)).expect("its mode");
+                put(&dir.join(entries[1]));
+            };
+            let Some(output) = fixture_stopped_behind_an_open(mode, data.path(), when, change)
+            else {
+                break;
+            };
+            let [aside, in_place] = [aside.join(entries[0]), dir.join(entries[1])]
+                .map(|entry| entry.symlink_metadata().is_ok());
+            let answered = told(&output) == answer;
+            let whole = if refused {
+                in_place && answered != aside
+            } else {
+                answered && aside != in_place
+            };
+            assert!(
+                whole,
+                "behind open {when}, with a directory in place that the validation refuses: {refused}: the entry moved aside stands: {aside}, the one in place: {in_place}, and the sweep's process: {output:?}"
+            );
+            outcomes.insert(aside);
+        }
+        let both = outcomes.len() == 2;
+        assert!(both, "one outcome never came about, refused: {refused}");
+    }
+}
+
+/// SW2 at the sweep itself: `runs/` is listed and emptied through the one descriptor that its validation opened, at whichever of the process's opens another directory takes its path. The names of the two dead runs differ, so a removal that goes to the directory that was not listed removes nothing.
+fn the_sweep_removes_in_the_directory_it_listed_wherever_the_path_changes() {
+    let another = ORPHAN.replace("dead", "beef");
+    sweep_as_the_path_changes(
+        "sweep_run_dirs",
+        "removed 1",
+        |state| state.run_root().expect("run root"),
+        [ORPHAN, &another],
+        make_a_run,
+    );
+}
+
+/// SW4 at the sweep itself: a record is read and retired under the descriptor that listed it, which the registry's validation opened, at whichever of the process's opens another directory takes the registry's path. Each record is a whole one of another boot, which the sweep retires and sends no signal for, and the two names differ.
+fn the_sweep_retires_in_the_registry_it_listed_wherever_the_path_changes() {
+    let body = format!("v4\nanother boot\n9 7\n9 5\n3\n{:032x}\n", 1);
+    let record = format!("{body}{:x}\n", Sha256::digest(body.as_bytes()));
+    sweep_as_the_path_changes(
+        "sweep_groups",
+        "killed 0",
+        |state| state.path().to_owned(),
+        ["9-0000000000000001", "9-0000000000000002"],
+        |path| fs::write(path, &record).expect("a record"),
+    );
 }
 
 /// An unresolvable closure node makes the harness unavailable before admission, and a run that reaches the adapter anyway fails with the same subreason without writing a private directory.
@@ -5254,9 +5968,8 @@ fn group_registry_sweep_kills_only_dead_owner_groups() {
     leader.stdout(std::process::Stdio::piped());
     let mut leader = leader.spawn().expect("spawn leaderless-group shell");
     let grandchild: i32 = {
-        use std::io::BufRead;
         let mut line = String::new();
-        std::io::BufReader::new(leader.stdout.take().expect("piped stdout"))
+        BufReader::new(leader.stdout.take().expect("piped stdout"))
             .read_line(&mut line)
             .expect("read grandchild pid");
         line.trim().parse().expect("grandchild pid")
@@ -5308,9 +6021,8 @@ fn group_registry_sweep_kills_only_dead_owner_groups() {
         .spawn()
         .expect("spawn unrelated leaderless-group shell");
     let stranger_child: i32 = {
-        use std::io::BufRead;
         let mut line = String::new();
-        std::io::BufReader::new(stranger.stdout.take().expect("piped stdout"))
+        BufReader::new(stranger.stdout.take().expect("piped stdout"))
             .read_line(&mut line)
             .expect("read stranger child pid");
         line.trim().parse().expect("stranger child pid")
@@ -5472,6 +6184,34 @@ fn sweep_spares_young_record_temps() {
         "an aged temp is a crashed write's leftover and must be removed"
     );
     fs::remove_file(&fresh).expect("clean up fresh temp");
+}
+
+/// A temp that is one nanosecond short of its ten minutes at the end of the second it is dated in is young while that second lasts, and the sweep spares it. A sweep that takes the temp's age from its whole second removes it in every round. Where the second ended over the sweep, the temp may be old, and the round shows nothing.
+fn the_sweep_spares_a_record_temp_until_its_ten_minutes_end() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_groups;
+
+    let data = tempfile::tempdir().expect("data root");
+    let registry = StateRoot::resolve(Some(data.path())).expect("state root");
+    let nearly_stale = registry.path().join(".nearly-stale-record.tmp");
+    let second = || {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        now.expect("a clock behind 1970").as_secs()
+    };
+    loop {
+        let dated = second();
+        let modified = Duration::new(dated - 10 * 60, 999_999_999);
+        let temp = fs::File::create(&nearly_stale).expect("write the temp");
+        temp.set_modified(std::time::UNIX_EPOCH + modified)
+            .expect("age the temp");
+        sweep_orphaned_groups(&registry).expect("sweep completes");
+        if second() == dated {
+            break;
+        }
+    }
+    assert!(
+        nearly_stale.exists(),
+        "a temp went ahead of its ten minutes"
+    );
 }
 
 /// A refresh that answers each call with the next scripted outcome: a row living that many
@@ -6108,6 +6848,7 @@ fn a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete() {
     let output = std::process::Command::new(std::env::current_exe().expect("current exe"))
         .env(FIXTURE_MODE_ENV, "thread_shortage")
         .env(STATE_ROOT_ENV, data.path())
+        .env("TMPDIR", data.path())
         .output()
         .expect("the child runs");
     let said = String::from_utf8_lossy(&output.stdout);

@@ -226,6 +226,29 @@ describe("KernelClient gating", () => {
         expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
         expect(transport.bodies("kernel.commit")).toHaveLength(1);
     });
+
+    test("a write that the host ended as cancelled may have been applied, and is not sent again", async () => {
+        const ended = () => new HostCallError("terminal", "request cancelled", "cancelled");
+        for (const isCallers of [true, false]) {
+            const transport = new FakeTransport();
+            const controller = new AbortController();
+            transport.queue(() => {
+                if (isCallers) controller.abort();
+                throw ended();
+            });
+            const result = await client(transport).create(spec, {
+                ...intent,
+                signal: controller.signal,
+            });
+            expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+            expect(transport.bodies("kernel.commit")).toHaveLength(1);
+        }
+        // A read leaves nothing that anybody could be in doubt of.
+        const read = await client(new FakeTransport().queue(ended())).read({
+            surface: "auto_inject",
+        });
+        expect(read.state).toEqual({ kind: "invalid", reason: "internal" });
+    });
 });
 
 describe("KernelClient transport mapping", () => {
@@ -488,6 +511,31 @@ describe("KernelClient transport mapping", () => {
         });
         expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
         expect(transport.bodies("kernel.commit")).toHaveLength(2);
+    });
+
+    test("a refused start is daemon_unconfirmed for a write, and outcome_unknown behind one that was sent", async () => {
+        const refused = () =>
+            Object.assign(new Error("refused"), { code: "incompatible_daemon", state: "running" });
+        const write = (transport: FakeTransport) => client(transport).create(spec, intent);
+        const first = await write(new FakeTransport().queue(refused()));
+        expect(first.state).toEqual({ kind: "unavailable", reason: "daemon_unconfirmed" });
+        const sent = new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        const second = await write(new FakeTransport().queue(sent, refused()));
+        expect(second.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+    });
+
+    test("an error whose members cannot be read is invalid(internal)", async () => {
+        for (const name of ["behind", "state"]) {
+            const error = Object.defineProperty(new Error("odd"), name, {
+                get: () => {
+                    throw new Error("unreadable");
+                },
+            });
+            const result = await client(new FakeTransport().queue(error)).read({
+                surface: "auto_inject",
+            });
+            expect([name, result.state]).toEqual([name, { kind: "invalid", reason: "internal" }]);
+        }
     });
 
     test("other terminal codes, foreign errors, and terminal connection-file faults are invalid(internal), not daemon_absent", async () => {

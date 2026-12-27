@@ -12,8 +12,8 @@ import { isAbsolute } from "node:path";
 import { useTerminalDimensions } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { createMemo } from "opentui:runtime-module:solid-js";
 import packageJson from "../../package.json";
-import { loadPluginConfigDetailed } from "../config";
-import { isCompactionEnabled } from "../config/agent-disable";
+import { loadSessionConfigDetailed } from "../config";
+import { compactionOffCause, isCompactionEnabled } from "../config/agent-disable";
 import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import { detectConflicts, resolveCompactionForBoot } from "../shared/conflict-detector";
@@ -27,7 +27,7 @@ import { nativeCompactionContextLabel } from "./compaction-off";
 import { startNotificationSocket, stopNotificationSocket } from "./data/notification-socket";
 import { closeRpc, hasLiveEndpoint, initRpcClient, loadStatusDetail, loadToastDurationMs } from "./data/session-rpc";
 import { ResultDialog, ScrollingDialog } from "./result-dialog";
-import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, summarizerState } from "./sidebar-values";
+import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, memoryRootRows, summarizerState } from "./sidebar-values";
 import { createSidebarContentSlot } from "./slots/sidebar-content";
 const DEFAULT_TOAST_DURATION_MS = 5000;
 let unifiedToastDurationMs = DEFAULT_TOAST_DURATION_MS;
@@ -277,6 +277,19 @@ export const StatusDialog = props => {
     };
   };
   const barSegments = () => breakdownSegments().segs.filter(seg => seg.tokens > 0);
+  const rootRows = () => memoryRootRows(s()).map(({
+    label,
+    root
+  }) => _$createComponent(R, {
+    get t() {
+      return t();
+    },
+    l: label,
+    v: root,
+    get fg() {
+      return t().textMuted;
+    }
+  }));
   const authorityLines = () => s().foldAuthorityLines?.slice(1) ?? [];
   const isWarning = line => line.startsWith("- ⚠");
   const attention = () => [...(s().lastTransformError ? [{
@@ -488,6 +501,7 @@ export const StatusDialog = props => {
                 return t().accent;
               }
             }), null);
+            _$insert(_el$36, rootRows, null);
             _$effect(_p$ => {
               var _v$9 = sectionBasis(),
                 _v$0 = t().text;
@@ -610,6 +624,7 @@ export const StatusDialog = props => {
                 return _$memo(() => s().memoryState === "available")() ? t().accent : t().warning;
               }
             }), null);
+            _$insert(_el$40, rootRows, null);
             _$effect(_p$ => {
               var _v$1 = sectionBasis(),
                 _v$10 = t().text,
@@ -952,7 +967,7 @@ async function showStatusDialog(api, targetSessionId = getSessionId(api), answer
   const detail = await loadStatusDetail(sessionId, directory, modelKey);
   if (getSessionId(api) !== sessionId) return false;
   if (answer && api.ui.dialog.open) return false;
-  if (detail) {
+  if (typeof detail === "object") {
     api.ui.dialog.replace(() => _$createComponent(StatusDialog, {
       api: api,
       s: detail
@@ -962,7 +977,7 @@ async function showStatusDialog(api, targetSessionId = getSessionId(api), answer
       title,
       message
     } = answer ?? STATUS_UNREAD;
-    showResultDialog(api, title, message);
+    showResultDialog(api, title, answer ? message : detail ?? message);
   }
   return true;
 }
@@ -1213,7 +1228,7 @@ const tui = async (api, _options, _meta) => {
   // `isCompactionEnabled` receives the loaded config to avoid deriving compaction mode from `directory` alone.
   let loaded;
   try {
-    loaded = loadPluginConfigDetailed(directory);
+    loaded = loadSessionConfigDetailed(directory);
   } catch (error) {
     if (error instanceof UnknownConfigKeyError) {
       showConfigFileDialog(api, openCodeConfigFileNotice(error));
@@ -1231,6 +1246,7 @@ const tui = async (api, _options, _meta) => {
   const resolvedCompaction = await resolveCompactionForBoot(api.client);
   const mode = {
     compactionEnabled: isCompactionEnabled(pluginConfig ?? {}),
+    offCause: compactionOffCause(pluginConfig ?? {}),
     // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
     authorityUnknown: loaded?.admission.status !== "admitted"
   };

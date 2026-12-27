@@ -1313,9 +1313,13 @@ impl MadeDir {
         Ok(())
     }
 
-    /// Removes the directory while it still stands under its path, and counts an error under the directory that holds it. Another entry found under that path is not this run's to remove, and is left. An entry swapped in between `check` and the recursive removal, or a new directory that took the removed one's inode number, is not told apart. If the filesystem reports a different device or inode for the same directory, the removal is refused, and the directory stays for a startup sweep. A Pi or OpenCode run that completed then ends as a transient failure. For an AWS helper's directory the refusal is `TransactionFailure::CleanupUnproven`: its profile source starts no further refresh until the daemon restarts, and serves a request that a cached row still covers.
+    /// Removes the directory while it still stands under its path, and counts an error under the directory that holds it. Another entry found under that path is not this run's to remove, and is left. A mount below the directory is left with everything below it, and the removal answers an error. An entry swapped in between `check` and the recursive removal, or a new directory that took the removed one's inode number, is not told apart. If the filesystem reports a different device or inode for the same directory, the removal is refused, and the directory stays for a startup sweep. A Pi or OpenCode run that completed then ends as a transient failure. For an AWS helper's directory the refusal is `TransactionFailure::CleanupUnproven`: its profile source starts no further refresh until the daemon restarts, and serves a request that a cached row still covers.
     fn remove(self) -> io::Result<()> {
-        let removed = self.check().and_then(|()| fs::remove_dir_all(&self.path));
+        let removed = self.check().and_then(|()| {
+            let holder = fs::File::open(self.path.parent().unwrap_or(&self.path))?;
+            let name = self.path.file_name().unwrap_or_default();
+            crate::store_fs::remove_dir_on_its_mount(&holder, name)
+        });
         if removed.is_err() {
             count_removal_error(&self.path);
         }
@@ -1706,7 +1710,7 @@ impl PrivateDir {
 
     /// `merge_cleanup` propagates cleanup failures to the run terminal.
     ///
-    /// `cleanup` reads the entry under its path before it deletes anything. If that is no directory, or its device or inode is not the recorded one, `cleanup` deletes nothing and returns `ErrorKind::Other`; if nothing stands there, it returns `ErrorKind::NotFound`. An error of the removal itself can leave the directory in part. [`Self::cleanup_async`] also returns `ErrorKind::Other` if its blocking task fails, so the kind alone does not prove a replacement.
+    /// `cleanup` reads the entry under its path before it deletes anything. If that is no directory, or its device or inode is not the recorded one, `cleanup` deletes nothing and returns `ErrorKind::Other`; if nothing stands there, it returns `ErrorKind::NotFound`. An error of the removal itself can leave the directory in part, and where the kernel does not tell the mount of a directory that error is `ErrorKind::Other` too. [`Self::cleanup_async`] also returns `ErrorKind::Other` if its blocking task fails, so the kind alone does not prove a replacement.
     pub fn cleanup(mut self) -> Result<(), CleanupFailure> {
         let made = self.made.take().expect("cleanup runs once");
         made.remove()
@@ -1735,7 +1739,7 @@ impl Drop for PrivateDir {
 }
 
 /// One immortal thread performs best-effort removals for dropped [`PrivateDir`] guards.
-/// The queue is bounded like the spawn queue; a directory that cannot be queued stays for the startup run-dir sweep, which is the same fallback a failed `remove_dir_all` already relies on.
+/// The queue is bounded like the spawn queue; a directory that cannot be queued stays for the startup run-dir sweep, which is the same fallback a failed removal already relies on.
 /// A removal that returns an error, a directory that cannot be queued, and one whose cleanup thread does not start are each counted as a removal error.
 fn defer_remove_dir(made: MadeDir) {
     use std::sync::atomic::Ordering;
@@ -2493,7 +2497,11 @@ fn merge_record_retained(
 /// A group matches its recorded run only if its leader's PID, start time, and boot ID match, or the leader is gone while processes remain in its group.
 /// The group can empty between the membership check and `kill(-pgid)`.
 pub mod group_registry {
+    use rustix::fs::{AtFlags, FileType, Mode, OFlags, Stat, openat, statat, unlinkat};
+
     use super::*;
+    use crate::instance::owner_uid;
+    use crate::store_fs::{is_stale_mtime, read_dir_entries, remove_dir_on_its_mount};
 
     /// The Linux `/proc/<pid>/stat` field 22 records a process start time in clock ticks since boot.
     /// For `/proc/<pid>/stat`, `Ok(None)` means the PID provably does not exist; `Err` means the answer is unknown.
@@ -2839,16 +2847,19 @@ pub mod group_registry {
             &self.dir
         }
 
-        /// Every use re-validates the tree so a directory replaced after startup cannot redirect record writes or sweeps.
-        fn registry_dir(&self) -> io::Result<PathBuf> {
-            secure_dir(&self.dir)?;
-            Ok(self.dir.clone())
+        /// Every use validates the tree again and refuses a directory that another principal could write. A sweep then works under the descriptor alone; a run's own record goes by pathname.
+        fn registry_dir(&self) -> io::Result<std::os::fd::OwnedFd> {
+            secure_dir(&self.dir)
+        }
+
+        /// The validated `runs/`, which the sweep lists and removes under.
+        fn run_root_dir(&self) -> io::Result<std::os::fd::OwnedFd> {
+            self.registry_dir()?;
+            secure_dir(&self.dir.join(RUN_ROOT_NAME))
         }
 
         pub fn run_root(&self) -> io::Result<PathBuf> {
-            let root = self.registry_dir()?.join(RUN_ROOT_NAME);
-            secure_dir(&root)?;
-            Ok(root)
+            self.run_root_dir().map(|_| self.dir.join(RUN_ROOT_NAME))
         }
 
         /// The removals of private directories under this root's run root that returned an error or were never attempted in this process.
@@ -2864,11 +2875,11 @@ pub mod group_registry {
         /// Read-only lookup of the registry directory and its run root.
         ///
         /// If either directory is missing, the lookup returns an error and leaves the filesystem unchanged.
-        fn established_dirs(&self) -> io::Result<(PathBuf, PathBuf)> {
-            let run_root = self.dir.join(RUN_ROOT_NAME);
-            established_dir(&self.dir)?;
-            established_dir(&run_root)?;
-            Ok((self.dir.clone(), run_root))
+        fn established_dirs(&self) -> io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
+            Ok((
+                established_dir(&self.dir)?,
+                established_dir(&self.dir.join(RUN_ROOT_NAME))?,
+            ))
         }
 
         /// The working directory every Pi run starts in: `cwd/`, a directory created empty beside `runs/` that persists across runs and restarts.
@@ -2877,21 +2888,20 @@ pub mod group_registry {
         /// One path for all runs keeps a caller's system prompt byte-identical from run to run within a day, so a provider prompt cache serves it on the next run.
         /// A run's hook, system prompt file, and `HOME` stay in its private run directory, and the run's zero core-file limit keeps a crash from writing here.
         pub(crate) fn work_dir(&self) -> io::Result<PathBuf> {
-            let dir = self.registry_dir()?.join("cwd");
+            let dir = self.registry_dir().map(|_| self.dir.join("cwd"))?;
             secure_dir(&dir)?;
             Ok(dir)
         }
     }
 
-    /// Callers operate by pathname after the hardened traversal; every ancestor is owned by this user or root and is not writable by others, so another principal cannot redirect the pathname.
-    fn secure_dir(dir: &Path) -> io::Result<()> {
+    /// The sweeps work under the descriptor this returns. A run's own writes go by pathname after the hardened traversal; every ancestor is owned by this user or root and is not writable by others, so another principal cannot redirect the pathname.
+    fn secure_dir(dir: &Path) -> io::Result<std::os::fd::OwnedFd> {
         crate::instance::secure_runtime_dir(dir)
-            .map(drop)
             .map_err(|err| io::Error::other(format!("group registry dir is not private: {err}")))
     }
 
     /// This check requires current-user ownership and mode `0700`, the state [`secure_dir`] leaves a directory in. A missing path component returns `NotFound`.
-    fn established_dir(dir: &Path) -> io::Result<()> {
+    fn established_dir(dir: &Path) -> io::Result<std::os::fd::OwnedFd> {
         let pinned = crate::instance::open_secure_dir_existing(dir)
             .map_err(|err| io::Error::other(format!("group registry dir is not private: {err}")))?
             .ok_or_else(|| {
@@ -2900,7 +2910,7 @@ pub mod group_registry {
         if !crate::instance::is_owner_only_dir(&rustix::fs::fstat(&pinned)?) {
             return Err(io::Error::other("group registry dir is not private"));
         }
-        Ok(())
+        Ok(pinned)
     }
 
     struct Entry {
@@ -2983,7 +2993,8 @@ pub mod group_registry {
             let owner_pid = std::process::id() as i32;
             let owner_start = proc_start_time(owner_pid).ok().flatten()?;
             let owner_sid = rustix::process::getsid(None).ok()?.as_raw_nonzero().get();
-            let dir = root.registry_dir().ok()?;
+            root.registry_dir().ok()?;
+            let dir = root.path();
             let mut nonce = [0u8; 8];
             getrandom::getrandom(&mut nonce).ok()?;
             let name = format!("{leader_pid}-{:016x}", u64::from_le_bytes(nonce));
@@ -3032,21 +3043,20 @@ pub mod group_registry {
     }
 
     /// `sweep` kills groups recorded by dead host incarnations and removes their entries.
-    /// `sweep` leaves entries owned by live hosts untouched, so concurrent hosts do not sweep each other's runs.
+    /// `sweep` leaves entries owned by live hosts untouched. The caller holds the instance locks of the state root: two sweeps at once could act on one record.
     ///
-    /// `sweep` propagates unreadable-registry, unreadable-record, uninterpretable-record, and indeterminate `/proc` lookup errors without removing the record. A record of no bytes is removed.
+    /// `sweep` propagates unreadable-registry, unreadable-record, uninterpretable-record, and indeterminate `/proc` lookup errors without removing the record. An entry that is neither a directory nor a regular file of this user, a link among them, is such an error under any name. A record of no bytes is removed.
     /// Treating an unknown `/proc` result as "no orphan" can refire a run while its descendant executes.
     pub fn sweep_orphaned_groups(root: &StateRoot) -> io::Result<usize> {
-        let dir = root.registry_dir()?;
+        let registry = root.registry_dir()?;
         let current_boot = boot_id()?;
         let mut killed = 0;
         // A record that must be retained (uninterpretable, or unattributable members) blocks
         // startup, but only after every other record has been swept: stopping at the first one
         // would leave later dead-owner groups running across repeated startups.
         let mut retained: Option<io::Error> = None;
-        for file in fs::read_dir(&dir)? {
-            let path = file?.path();
-            match sweep_record(&path, &current_boot) {
+        for name in read_dir_entries(&registry)? {
+            match sweep_record(&registry, &name, &current_boot) {
                 Ok(count) => killed += count,
                 Err(err) => {
                     retained.get_or_insert(err);
@@ -3062,24 +3072,38 @@ pub mod group_registry {
     /// The longest registry record a read accepts. A record this host writes is a few hundred bytes.
     const RECORD_READ_CAP: u64 = 64 * 1024;
 
-    /// Reads the record at `path` through one descriptor: a regular file owned by this user, opened without following a symlink. A file longer than [`RECORD_READ_CAP`] fails the read, so a record is interpreted whole. `Ok(None)` means another process removed the record after the directory was listed.
+    fn no_record() -> io::Error {
+        io::Error::other("a registry record is not a regular file owned by this user")
+    }
+
+    /// The one classifier of a registry name, for the startup sweep and for [`own_residue`]. It follows no link. `Ok(Some)` is a regular file of this user, a record or the temp of one, and `Ok(None)` is a directory, or a name another process removed after the listing. Any other kind and any other answer fails closed, because what stands there says nothing of a group it could fence.
+    fn look_at_record(registry: &std::os::fd::OwnedFd, name: &OsStr) -> io::Result<Option<Stat>> {
+        match statat(registry, name, AtFlags::SYMLINK_NOFOLLOW)
+            .map(|stat| (FileType::from_raw_mode(stat.st_mode), stat))
+        {
+            Ok((FileType::RegularFile, stat)) if stat.st_uid == owner_uid() => Ok(Some(stat)),
+            Ok((FileType::Directory, _)) | Err(Errno::NOENT) => Ok(None),
+            _ => Err(no_record()),
+        }
+    }
+
+    /// Reads the record `name` of `registry` through one descriptor: a regular file owned by this user, opened without following a symlink. A file longer than [`RECORD_READ_CAP`] fails the read, so a record is interpreted whole. `Ok(None)` means another process removed the record after the directory was listed.
     ///
     /// The open returns at once for a FIFO that took the record's place after the directory was listed, and the regular-file check then refuses it. `O_NONBLOCK` leaves a regular file's read as it is.
-    pub(super) fn read_pinned_record(path: &Path) -> io::Result<Option<String>> {
-        let file = match fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK | libc::O_NOCTTY)
-            .open(path)
-        {
-            Ok(file) => file,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(err) => return Err(err),
+    pub(super) fn read_pinned_record(
+        registry: &std::os::fd::OwnedFd,
+        name: &OsStr,
+    ) -> io::Result<Option<String>> {
+        let flags =
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY;
+        let file = match openat(registry, name, flags, Mode::empty()) {
+            Ok(file) => fs::File::from(file),
+            Err(Errno::NOENT) => return Ok(None),
+            Err(err) => return Err(err.into()),
         };
         let meta = file.metadata()?;
         if !meta.is_file() || meta.uid() != rustix::process::geteuid().as_raw() {
-            return Err(io::Error::other(
-                "a registry record is not a regular file owned by this user",
-            ));
+            return Err(no_record());
         }
         let mut text = String::new();
         text.try_reserve_exact(meta.len().min(RECORD_READ_CAP + 1) as usize)?;
@@ -3096,38 +3120,35 @@ pub mod group_registry {
     }
 
     /// A record still being written sits under a dot-prefixed name until its rename publishes it. Every other name is a published record's, including a name that is not UTF-8.
-    fn is_unpublished_temp(path: &Path) -> bool {
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with('.'))
+    fn is_unpublished_temp(name: &OsStr) -> bool {
+        name.to_str().is_some_and(|name| name.starts_with('.'))
     }
 
     /// Sweeps one registry entry; `Ok(n)` counts groups killed, `Err` means the record was retained.
-    fn sweep_record(path: &Path, current_boot: &str) -> io::Result<usize> {
+    ///
+    /// The record is read and retired by name under `registry`, the descriptor that listed it. An entry that this user swaps in between the read and the removal is not told apart.
+    fn sweep_record(
+        registry: &std::os::fd::OwnedFd,
+        name: &OsStr,
+        current_boot: &str,
+    ) -> io::Result<usize> {
         let mut killed = 0;
-        // Only regular files are registry records; `sweep_orphaned_run_dirs` sweeps `runs/`.
-        if !path.is_file() {
+        // `sweep_orphaned_run_dirs` sweeps `runs/`.
+        let Some(stat) = look_at_record(registry, name)? else {
             return Ok(0);
-        }
-        // Hosts sharing one state root sweep concurrently with each other's record writes.
-        // Deleting a dot-prefixed temp younger than `UNPUBLISHED_TEMP_GRACE` could unlink an in-flight write, causing its publishing rename to fail with `ENOENT`.
-        if is_unpublished_temp(path) {
-            let stale = fs::symlink_metadata(path)
-                .and_then(|meta| meta.modified())
-                .map(|modified| {
-                    std::time::SystemTime::now()
-                        .duration_since(modified)
-                        .is_ok_and(|age| age >= UNPUBLISHED_TEMP_GRACE)
-                })
-                .unwrap_or(false);
-            if stale {
-                remove_swept_record(path)?;
+        };
+        // The caller's instance locks keep another host out. The grace spares a write in flight all the same.
+        // Deleting a dot-prefixed temp ahead of `STALE_TEMP_AFTER` could unlink an in-flight write, causing its publishing rename to fail with `ENOENT`. The next startup sweep looks at a skipped young temp again.
+        if is_unpublished_temp(name) {
+            // The temp's time is rounded up to the second, so none goes ahead of its grace, and one dated before 1970 is old.
+            if is_stale_mtime(stat.st_mtime.max(0).saturating_add(1)) {
+                remove_swept_record(registry, name)?;
             }
             return Ok(0);
         }
         // A record names a kill target, so the sweep parses only a pinned regular file owned by this user.
         // A planted foreign-owned file or symlink fails the sweep closed instead of driving `kill_process_group`.
-        let Some(text) = read_pinned_record(path)? else {
+        let Some(text) = read_pinned_record(registry, name)? else {
             return Ok(0);
         };
         // A record from a different boot is removed without signaling because its PIDs may be reused. The boot line is trusted only when the record's checksum verifies, so a corrupted boot line cannot masquerade as a stale record.
@@ -3137,7 +3158,7 @@ pub mod group_registry {
                 .and_then(|body| body.lines().nth(1))
                 .is_some_and(|boot| boot != current_boot)
         {
-            remove_swept_record(path)?;
+            remove_swept_record(registry, name)?;
             return Ok(0);
         }
         // A same-boot record this host cannot interpret (a newer schema from a mixed-version deployment, or damaged contents) may still fence a live group; deleting it would let recovery refire beside surviving provider work, so it blocks startup instead.
@@ -3183,18 +3204,13 @@ pub mod group_registry {
                 ));
             }
         }
-        remove_swept_record(path)?;
+        remove_swept_record(registry, name)?;
         Ok(killed)
     }
 
     /// SIGKILL cannot be caught; members in uninterruptible kernel state can delay group removal.
     /// `SWEEP_MEMBER_GRACE` bounds the wait for uninterruptible members before startup fails closed.
     const SWEEP_MEMBER_GRACE: Duration = Duration::from_secs(5);
-
-    /// The sweep deletes dot-prefixed record temps only after `UNPUBLISHED_TEMP_GRACE`; newer
-    /// files may belong to a concurrent host's active write. A skipped young temp is
-    /// reconsidered by the next startup sweep.
-    const UNPUBLISHED_TEMP_GRACE: Duration = Duration::from_secs(600);
 
     /// The startup sweep runs before request work, so `wait_group_empty_blocking` may block until `budget` elapses.
     /// The startup sweep runs before request work, so blocking cannot starve requests.
@@ -3214,11 +3230,10 @@ pub mod group_registry {
 
     /// `remove_swept_record` treats `NotFound` as success because the record is already absent.
     /// Any other removal error prevents the sweep from proving that the record was removed.
-    fn remove_swept_record(path: &Path) -> io::Result<()> {
-        match fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(err) => Err(err),
+    fn remove_swept_record(registry: &std::os::fd::OwnedFd, name: &OsStr) -> io::Result<()> {
+        match unlinkat(registry, name, AtFlags::empty()) {
+            Ok(()) | Err(Errno::NOENT) => Ok(()),
+            Err(err) => Err(err.into()),
         }
     }
 
@@ -3241,24 +3256,25 @@ pub mod group_registry {
     /// The sweep considers entries for removal only when their names match the format `PrivateDir::create` writes.
     /// The sweep uses the recorded PID and start time to avoid deleting a live owner's directory.
     /// The sweep leaves unverifiable directories in place because deleting a live run's private files would break that run.
+    /// The caller holds the instance locks of the state root, as for [`sweep_orphaned_groups`].
+    /// The sweep crosses no mount: a mount below a run directory is left with everything below it, and the sweep answers an error.
     pub fn sweep_orphaned_run_dirs(state: &StateRoot) -> io::Result<usize> {
-        let root = state.run_root()?;
+        let root = state.run_root_dir()?;
         let current_boot = owner_boot_tag()?;
         let mut removed = 0;
-        for entry in fs::read_dir(&root)? {
-            let path = entry?.path();
-            let Some((boot, pid, start)) = run_dir_owner(&path) else {
+        for name in read_dir_entries(&root)? {
+            let Some((boot, pid, start)) = run_dir_owner(Path::new(&name)) else {
                 continue;
             };
             if boot != current_boot {
-                remove_run_dir(&path, &mut removed)?;
+                remove_run_dir(&root, &name, &mut removed)?;
                 continue;
             }
             // Treat zombie owners as dead because they cannot use these files.
             if proc_live_start_time(pid)? == Some(start) {
                 continue;
             }
-            remove_run_dir(&path, &mut removed)?;
+            remove_run_dir(&root, &name, &mut removed)?;
         }
         Ok(removed)
     }
@@ -3274,7 +3290,7 @@ pub mod group_registry {
     ///
     /// A run reports a cleanup or record failure when the bounded wait on its removal ends first. The removal keeps running on the blocking pool or the cleanup thread and usually completes, so the run's verdict can outlive the files it describes. The registry is the record of what such a removal left: once it has returned without an error, the host holds that run's prompt material or coordination state exactly when an entry here still names it. A removal that returned an error or was never attempted is counted apart (`StateRoot::removal_errors`), because its directory may have left its name.
     ///
-    /// The read removes nothing and signals no process. A published record this host cannot interpret fails the read, so the caller keeps the answer it had.
+    /// The read removes nothing and signals no process. A published record this host cannot interpret fails the read, as does an entry of the registry that is neither a directory nor a regular file of this user, under any name, so the caller keeps the answer it had. Below `runs/` an entry counts by its name alone, whatever it is.
     ///
     /// The read also fails when the registry directory or its run root is missing.
     pub fn own_residue(root: &StateRoot) -> io::Result<OwnResidue> {
@@ -3284,34 +3300,26 @@ pub mod group_registry {
         let record_boot = boot_id()?;
         let (registry, run_root) = root.established_dirs()?;
         let mut residue = OwnResidue::default();
-        for entry in fs::read_dir(run_root)? {
-            let path = entry?.path();
-            if run_dir_owner(&path)
+        for name in read_dir_entries(&run_root)? {
+            if run_dir_owner(Path::new(&name))
                 .is_none_or(|owner| owner != (owner_boot.as_str(), owner_pid, owner_start))
             {
                 continue;
             }
-            // A removal that finishes after the listing answers `NotFound`, and that directory has left the disk.
-            match fs::symlink_metadata(&path) {
+            // A removal that finishes after the listing answers `ENOENT`, and that directory has left the disk.
+            match statat(&run_root, &name, AtFlags::SYMLINK_NOFOLLOW) {
                 Ok(_) => residue.run_dirs += 1,
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(err),
+                Err(Errno::NOENT) => {}
+                Err(err) => return Err(err.into()),
             }
         }
-        for entry in fs::read_dir(registry)? {
-            let path = entry?.path();
-            if is_unpublished_temp(&path) {
+        for name in read_dir_entries(&registry)? {
+            // The registry holds directories beside its records. A name that is no record fails the read, as it fails the startup sweep.
+            if look_at_record(&registry, &name)?.is_none() || is_unpublished_temp(&name) {
                 continue;
             }
-            // The registry holds directories beside its records, and only an entry that resolves to a regular file is read, as in the startup sweep. A symlink to a regular file then fails the pinned read. A removal that finishes between the listing and a read answers `NotFound`.
-            match fs::metadata(&path) {
-                Ok(meta) if meta.is_file() => {}
-                Ok(_) => continue,
-                Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
-                Err(err) => return Err(err),
-            }
-            // The record is read as the startup sweep reads it: through one descriptor, as a regular file owned by this user.
-            let Some(text) = read_pinned_record(&path)? else {
+            // The record is read as the startup sweep reads it: through one descriptor, as a regular file owned by this user. A removal that finishes between the look and the read leaves no record.
+            let Some(text) = read_pinned_record(&registry, &name)? else {
                 continue;
             };
             // A record of another boot names another owner, whatever its schema version. The startup sweep removes it.
@@ -3367,14 +3375,23 @@ pub mod group_registry {
         Some((boot, pid, start.parse().ok()?))
     }
 
-    fn remove_run_dir(path: &Path, removed: &mut usize) -> io::Result<()> {
-        // A crash between `mkdir` and the mode change can leave an empty directory that a restrictive umask made unreadable. `remove_dir` deletes an empty directory without reading it. Only an answer that the entry holds something, or is no directory, leads on to the recursive removal, which unlinks a link and refuses any other kind. `NotFound`, the refusal of a mount point, and every other error stand.
-        let gone = fs::remove_dir(path).or_else(|err| match err.kind() {
-            io::ErrorKind::DirectoryNotEmpty
-            | io::ErrorKind::AlreadyExists
-            | io::ErrorKind::NotADirectory => fs::remove_dir_all(path),
-            _ => Err(err),
-        });
+    /// Removes the run directory `name` under `root`, the descriptor that listed it, and crosses no mount.
+    fn remove_run_dir(
+        root: &std::os::fd::OwnedFd,
+        name: &OsStr,
+        removed: &mut usize,
+    ) -> io::Result<()> {
+        // A crash between `mkdir` and the mode change can leave an empty directory that a restrictive umask made unreadable. The first call deletes an empty directory without reading it. Only an answer that the entry holds something leads on to the recursive removal, and only an answer that it is no directory leads on to the look for a link, which is unlinked. `ENOENT`, the refusal of a mount point, and every other error stand.
+        let gone = match unlinkat(root, name, AtFlags::REMOVEDIR) {
+            Err(Errno::NOTEMPTY | Errno::EXIST) => remove_dir_on_its_mount(root, name),
+            Err(Errno::NOTDIR) => match statat(root, name, AtFlags::SYMLINK_NOFOLLOW) {
+                Ok(stat) if FileType::from_raw_mode(stat.st_mode).is_symlink() => {
+                    unlinkat(root, name, AtFlags::empty()).map_err(io::Error::from)
+                }
+                look => Err(look.err().unwrap_or(Errno::NOTDIR).into()),
+            },
+            answer => answer.map_err(io::Error::from),
+        };
         match gone {
             Ok(()) => {
                 *removed += 1;
@@ -3389,8 +3406,9 @@ pub mod group_registry {
     mod tests {
         use super::{
             Entry, OwnResidue, StateRoot, boot_id, own_residue, remove_run_dir, run_dir_owner,
-            sha256_hex, sweep_orphaned_groups,
+            sha256_hex, sweep_orphaned_groups, sweep_record,
         };
+        use crate::store_fs::read_dir_entries;
 
         /// A whole v4 record of the boot `boot`, with its checksum.
         fn record(boot: &str, leader: i32, owner: i32, sid: i32) -> String {
@@ -3414,26 +3432,228 @@ pub mod group_registry {
             let link = holder.join("link");
             std::os::unix::fs::symlink(&dir, &link).expect("a link");
             let mut removed = 0;
+            let root = fs::File::open(&holder).expect("the holder").into();
 
             if !rustix::process::geteuid().is_root() {
                 fs::set_permissions(&holder, fs::Permissions::from_mode(0o500)).expect("read-only");
-                let refused = remove_run_dir(&dir, &mut removed).map_err(|err| err.kind());
+                let refused =
+                    remove_run_dir(&root, "dir".as_ref(), &mut removed).map_err(|err| err.kind());
                 fs::set_permissions(&holder, fs::Permissions::from_mode(0o700)).expect("writable");
                 assert_eq!(refused, Err(ErrorKind::PermissionDenied));
                 assert_eq!(fs::read(&prompt).ok().as_deref(), Some(&b"kept"[..]));
             }
 
-            let refused = remove_run_dir(&prompt, &mut removed).map_err(|err| err.kind());
+            let refused = remove_run_dir(&root, "dir/prompt".as_ref(), &mut removed)
+                .map_err(|err| err.kind());
             assert_eq!(refused, Err(ErrorKind::NotADirectory));
             assert!(prompt.exists(), "a file is not the sweep's to remove");
-            remove_run_dir(&holder.join("absent"), &mut removed).expect("nothing to remove");
+            remove_run_dir(&root, "absent".as_ref(), &mut removed).expect("nothing to remove");
             assert_eq!(removed, 0, "no one of these is a removal");
 
-            remove_run_dir(&link, &mut removed).expect("a link is unlinked");
+            remove_run_dir(&root, "link".as_ref(), &mut removed).expect("a link is unlinked");
             assert!(!link.is_symlink() && prompt.exists(), "the link alone goes");
-            remove_run_dir(&dir, &mut removed).expect("a directory goes with its file");
+            remove_run_dir(&root, "dir".as_ref(), &mut removed)
+                .expect("a directory goes with its file");
             assert!(!dir.exists());
             assert_eq!(removed, 2);
+        }
+
+        /// `runs/` is moved aside behind the listing, and another directory takes its path with an entry of the same name. The sweep's removal goes to the entry it listed.
+        #[test]
+        fn the_run_directory_sweep_removes_under_the_directory_it_listed() {
+            use std::fs;
+
+            let data = tempfile::tempdir().expect("a data root");
+            let state = StateRoot::resolve(Some(data.path())).expect("a root");
+            let runs = state.run_root().expect("a run root");
+            let aside = runs.with_file_name("aside");
+            let name = "model_execution-pi-ffffffffffffffff-2-1-000000000000dead";
+            let put_a_run = || {
+                fs::create_dir_all(runs.join(name)).expect("a run directory");
+                fs::write(runs.join(name).join("prompt"), b"a prompt").expect("its file");
+            };
+            put_a_run();
+
+            let root = state.run_root_dir().expect("the validated run root");
+            let listed = read_dir_entries(&root).expect("its listing");
+            assert_eq!(listed, [name]);
+            fs::rename(&runs, &aside).expect("moved aside");
+            put_a_run();
+            let mut removed = 0;
+            remove_run_dir(&root, &listed[0], &mut removed).expect("the listed entry goes");
+
+            assert_eq!(removed, 1);
+            assert!(!aside.join(name).exists(), "the listed entry stands");
+            assert!(
+                runs.join(name).join("prompt").exists(),
+                "the replacement's entry is gone"
+            );
+        }
+
+        /// The registry is moved aside behind the listing, and another directory takes its path with an entry of the same name. The sweep reads the record it listed, of another boot, and retires that one. The replacement's entry could not be interpreted, so a read of it is an error.
+        #[test]
+        fn a_record_is_retired_under_the_directory_it_was_read_in() {
+            use std::fs;
+
+            let data = tempfile::tempdir().expect("a data root");
+            let state = StateRoot::resolve(Some(data.path())).expect("a root");
+            let aside = state.path().with_file_name("aside");
+            let path = state.path().join("record");
+            fs::write(&path, record("another boot", 9, 9, 3)).expect("a record");
+
+            let registry = state.registry_dir().expect("the validated registry");
+            let listed = read_dir_entries(&registry).expect("its listing");
+            assert_eq!(listed, ["record"]);
+            fs::rename(state.path(), &aside).expect("moved aside");
+            fs::create_dir(state.path()).expect("another directory");
+            fs::write(&path, b"another's").expect("its entry");
+            let boot = boot_id().expect("a boot id");
+            let killed = sweep_record(&registry, &listed[0], &boot);
+
+            assert_eq!(killed.expect("the listed record is read"), 0);
+            assert!(!aside.join("record").exists(), "the record read stands");
+            assert!(path.exists(), "the replacement's entry is gone");
+            let again = sweep_record(&registry, &listed[0], &boot);
+            assert_eq!(again.expect("a record that left the registry"), 0);
+        }
+
+        /// A record that its registry does not let go is not retired: the sweep answers the refusal, and the record stands. File modes do not bind root, so the case shows nothing there.
+        #[test]
+        fn a_record_that_cannot_be_unlinked_fails_the_sweep() {
+            use std::fs;
+            use std::os::unix::fs::PermissionsExt;
+
+            if rustix::process::geteuid().is_root() {
+                return;
+            }
+            let data = tempfile::tempdir().expect("a data root");
+            let state = StateRoot::resolve(Some(data.path())).expect("a root");
+            let path = state.path().join("record");
+            fs::write(&path, record("another boot", 9, 9, 3)).expect("a record");
+            let registry = state.registry_dir().expect("the validated registry");
+            let set_mode = |mode| {
+                fs::set_permissions(state.path(), fs::Permissions::from_mode(mode))
+                    .expect("a mode");
+            };
+
+            set_mode(0o500);
+            let refused = sweep_record(&registry, "record".as_ref(), "a boot");
+            set_mode(0o700);
+            let refused = refused.map_err(|err| err.kind());
+            assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied));
+            assert!(path.exists(), "the record is gone");
+        }
+
+        /// A registry holds records and its own directories. A FIFO, a socket, a device or a link at a record's name says nothing of the group it could fence, so the sweep and the residue read both answer an error and leave it. The dot-prefixed name of a record still being written is looked at alike.
+        #[test]
+        fn a_registry_name_that_is_no_record_fails_the_sweep_closed() {
+            use std::fs;
+            use std::os::unix::fs::symlink;
+
+            let data = tempfile::tempdir().expect("a data root");
+            let root = StateRoot::resolve(Some(data.path())).expect("a root");
+            root.run_root().expect("a run root");
+            root.work_dir().expect("a work dir");
+            let swept = || sweep_orphaned_groups(&root).map_err(|err| err.to_string());
+            let residue = || own_residue(&root).map_err(|err| err.to_string());
+
+            // The controls: the registry's own directories are passed over, and a whole record of another boot is retired.
+            let retired = root.path().join("9-0000000000000001");
+            fs::write(&retired, record("another boot", 9, 9, 3)).expect("a record");
+            assert_eq!(residue(), Ok(OwnResidue::default()));
+            assert!(retired.exists(), "the residue read removed a record");
+            assert_eq!(swept(), Ok(0));
+            assert!(!retired.exists(), "a record of another boot stands");
+
+            let no_record = "a registry record is not a regular file owned by this user";
+            type Put<'a> = &'a dyn Fn(&std::path::Path) -> std::io::Result<()>;
+            let mode = rustix::fs::Mode::from_raw_mode(0o600);
+            let fifo =
+                |path: &std::path::Path| Ok(rustix::fs::mkfifoat(rustix::fs::CWD, path, mode)?);
+            let node = |kind| {
+                move |path: &std::path::Path| {
+                    Ok(rustix::fs::mknodat(rustix::fs::CWD, path, kind, mode, 0)?)
+                }
+            };
+            // The device is the one that a plain user can make, with both numbers 0.
+            let socket = node(rustix::fs::FileType::Socket);
+            let device = node(rustix::fs::FileType::CharacterDevice);
+            let kinds: [(&str, Put<'_>); 6] = [
+                ("a FIFO", &fifo),
+                ("a socket", &socket),
+                ("a device", &device),
+                ("a dangling link", &|path| symlink("absent", path)),
+                ("a link to a directory", &|path| symlink(data.path(), path)),
+                ("a link that loops", &|path| symlink(path, path)),
+            ];
+            let passed_over = |name: &str| {
+                let path = root.path().join(name);
+                kinds
+                    .map(|(kind, put)| {
+                        let made = put(&path);
+                        // Where a plain user may make no device, as on a kernel before 5.8, the row shows nothing.
+                        let refused = std::io::ErrorKind::PermissionDenied;
+                        if kind == "a device"
+                            && made.as_ref().is_err_and(|err| err.kind() == refused)
+                        {
+                            return None;
+                        }
+                        made.expect(kind);
+                        let answers = (swept(), residue());
+                        let stands = path.symlink_metadata().is_ok();
+                        let _ = fs::remove_file(&path);
+                        let whole = (swept(), residue()) == (Ok(0), Ok(OwnResidue::default()));
+                        assert!(whole, "{kind}: the registry reads once it is gone");
+                        let closed = answers.0.as_ref().is_err_and(|err| err == no_record)
+                            && answers.1.as_ref().is_err_and(|err| err == no_record);
+                        (!(closed && stands)).then_some((kind, answers, stands))
+                    })
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+            };
+            // A name longer than the file system takes stands for each look that fails.
+            let registry = root.registry_dir().expect("the validated registry");
+            let unseen = sweep_record(&registry, "9".repeat(300).as_ref(), "a boot");
+            assert_eq!(
+                unseen.expect_err("no look, no answer").to_string(),
+                no_record
+            );
+            // An old temp is unlinked, and an old link at a temp's name is not.
+            let link = root.path().join(".9-0000000000000001.tmp");
+            let temp = data.path().join("temp");
+            fs::write(&temp, b"").expect("a file");
+            symlink(&temp, &link).expect("a link");
+            let old = rustix::fs::Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            let times = rustix::fs::Timestamps {
+                last_access: old,
+                last_modification: old,
+            };
+            let itself = rustix::fs::AtFlags::SYMLINK_NOFOLLOW;
+            rustix::fs::utimensat(rustix::fs::CWD, &link, &times, itself).expect("an old link");
+            assert_eq!(swept(), Err(no_record.to_owned()));
+            assert_eq!(residue(), Err(no_record.to_owned()));
+            fs::remove_file(&link).expect("the link stands");
+            // A temp dated before 1970 is old.
+            let temp = root.path().join(".9-0000000000000002.tmp");
+            let before_1970 = std::time::UNIX_EPOCH - std::time::Duration::from_secs(60);
+            let file = fs::File::create(&temp).expect("a temp");
+            file.set_modified(before_1970).expect("an old temp");
+            assert_eq!(swept(), Ok(0));
+            assert!(!temp.exists(), "a temp dated before 1970 stands");
+
+            for name in ["9-0000000000000002", ".9-0000000000000003.tmp"] {
+                let passed = passed_over(name);
+                assert!(
+                    passed.is_empty(),
+                    "{} of {} names that are no record were passed over: {passed:?}",
+                    passed.len(),
+                    kinds.len()
+                );
+            }
         }
 
         /// A group signal to a leader of 1 or below reaches processes no run started. The floors are read at the parse alone: this test calls no sweep and sends no signal.
@@ -3629,6 +3849,24 @@ mod tests {
     #[test]
     fn cleanup_removes_the_directory_it_made() {
         a_guard_removes_only_what_it_made(Under::ItsDirectory, false);
+    }
+
+    /// The guard's removal is the sweep's walk, which crosses no mount. No mount can be made here, so two empty directories tell the walk from the removals that cross one: the standard library's refuses the directory it cannot open, and `remove_tree` the one it cannot open a second time. File modes do not bind root, so the case shows nothing there.
+    #[test]
+    fn cleanup_removes_by_the_walk_of_the_sweep() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let data = tempfile::tempdir().expect("a data root");
+        let root = super::group_registry::StateRoot::resolve(Some(data.path())).expect("a root");
+        let guard = super::PrivateDir::create(&root, "guard").expect("a private dir");
+        let path = guard.path().to_owned();
+        for (name, mode) in [("unopened", 0o000), ("unlisted", 0o600)] {
+            let dir = path.join(name);
+            std::fs::create_dir(&dir).expect("a directory");
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        }
+        assert_eq!(guard.cleanup().map_err(|err| err.kind), Ok(()));
+        assert!(!path.exists());
     }
 
     #[test]
@@ -5934,20 +6172,32 @@ mod tests {
     #[test]
     fn a_fifo_in_a_records_place_fails_the_pinned_read_without_blocking() {
         let dir = tempfile::tempdir().expect("registry dir");
-        let path = dir.path().join("record");
-        rustix::fs::mkfifoat(
-            rustix::fs::CWD,
-            path.as_path(),
-            rustix::fs::Mode::from_raw_mode(0o600),
-        )
-        .expect("fifo");
+        let registry = std::fs::File::open(dir.path())
+            .expect("its descriptor")
+            .into();
+        rustix::fs::mkfifoat(&registry, "record", rustix::fs::Mode::from_raw_mode(0o600))
+            .expect("fifo");
         let read = super::within(std::time::Duration::from_secs(2), move || {
-            super::group_registry::read_pinned_record(&path)
+            super::group_registry::read_pinned_record(&registry, "record".as_ref())
         });
         assert_eq!(
             read.expect_err("a FIFO is no record").to_string(),
             "a registry record is not a regular file owned by this user"
         );
+    }
+
+    /// A link that takes a record's place behind the look at its kind is not followed, though it leads to a file of this user.
+    #[test]
+    fn a_link_in_a_records_place_fails_the_pinned_read() {
+        let dir = tempfile::tempdir().expect("registry dir");
+        std::fs::write(dir.path().join("target"), b"").expect("a file");
+        std::os::unix::fs::symlink("target", dir.path().join("record")).expect("a link");
+        let registry = std::fs::File::open(dir.path())
+            .expect("its descriptor")
+            .into();
+        let read = super::group_registry::read_pinned_record(&registry, "record".as_ref());
+        let refused = read.expect_err("a link is no record");
+        assert_eq!(refused.raw_os_error(), Some(libc::ELOOP));
     }
 
     /// A blocking-pool job whose step is still running at the bound returns a timeout, so the runtime that waits for the job when it is dropped can stop.

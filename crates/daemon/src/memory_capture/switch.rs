@@ -26,7 +26,9 @@ use memory_store::{CaptureMark, MemoryStore};
 use serde_json::json;
 
 use super::{USER_FILE_ANSWERS, UserConsent};
-use crate::config::{CaptureConsent, CaptureModels, CaptureSetting, Changed, SessionKeys};
+use crate::config::{
+    CaptureConsent, CaptureModels, CaptureSetting, Changed, SessionKeys, SummaryWord,
+};
 use crate::dispatch::PreparedOutcome;
 use crate::{now_ms, respond};
 
@@ -256,9 +258,10 @@ impl CaptureSwitch {
     }
 }
 
-impl UserConsent<CaptureWord> {
-    /// The user's consent to capture, by the file under the base directories that `base` names.
-    pub(crate) fn of_capture(
+impl UserConsent<(CaptureWord, SummaryWord)> {
+    /// What the user's file says of capture and of new summaries, by the file under the base directories that `base`
+    /// names. One look finds both.
+    pub(crate) fn of_user_file(
         base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
         switch: &Arc<CaptureSwitch>,
     ) -> Self {
@@ -266,11 +269,24 @@ impl UserConsent<CaptureWord> {
         Self::of_user_tier(
             base,
             move |held: &mut CaptureConsent, xdg_config_home, home| {
-                switch.look(|| held.says(xdg_config_home, home))
+                let capture = switch.look(|| held.says(xdg_config_home, home));
+                (capture, held.summaries())
             },
         )
     }
 
+    pub(crate) fn of_capture(&self) -> UserConsent<CaptureWord> {
+        let both = self.clone();
+        UserConsent(Arc::new(move || both.word().0))
+    }
+
+    pub(crate) fn of_summaries(&self) -> UserConsent<SummaryWord> {
+        let both = self.clone();
+        UserConsent(Arc::new(move || both.word().1))
+    }
+}
+
+impl UserConsent<CaptureWord> {
     pub(crate) fn enabled(&self) -> bool {
         self.word().is_yes()
     }
