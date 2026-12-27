@@ -2329,7 +2329,8 @@ enum AfterWitness {
 }
 
 /// Has the daemon under `data` call `model`, a provider and a name, for a session of `harness` that holds the daemon's
-/// own `credentials`. Waits for a request that begins with `wanted` at `door`, then settles the run if requested.
+/// own `credentials`. Waits for a request that begins with `wanted` at `door`, then settles the run if requested. Gives
+/// the requests that came in ahead of it.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn await_model_call(
     data: &Path,
@@ -2339,7 +2340,7 @@ fn await_model_call(
     door: &Door,
     wanted: &str,
     after_witness: AfterWitness,
-) {
+) -> Vec<String> {
     use host_runtime::model_execution::subprocess::EnvSnapshot;
     use std::ffi::OsString;
     let publication = host_runtime::runtime_dir_path(Some(data))
@@ -2411,7 +2412,8 @@ fn await_model_call(
             );
         }
         client.close().await.expect("client closes");
-    });
+        others
+    })
 }
 
 /// A daemon that `first` starts and `second` joins, each envelope with the same credentials.
@@ -2522,9 +2524,8 @@ fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
                 &through(first, &started),
                 &through(second, &joined),
             );
-            // The request of the model call itself.
             let wanted = "CONNECT api.anthropic.com:443 ";
-            await_model_call(
+            let mut asked = await_model_call(
                 &data,
                 harness,
                 model,
@@ -2537,7 +2538,12 @@ fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
             assert_eq!(stopped.code, 0, "{starter} start, {harness} call");
             assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
             janitor.active = false;
-            let _ = drain_door(started);
+            asked.extend(drain_door(started));
+            // OpenCode asks no host for its list of models, and not the npm registry.
+            if harness == "opencode" {
+                asked.retain(|line| !line.starts_with(wanted));
+                assert!(asked.is_empty(), "{starter} start: {asked:?}");
+            }
             let other = drain_door(joined);
             assert!(
                 other.is_empty(),
