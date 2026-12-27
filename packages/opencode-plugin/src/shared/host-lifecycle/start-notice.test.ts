@@ -551,6 +551,8 @@ describe("managed start notice", () => {
             "applies to a store created under an earlier baseline and discards the Memory Store's " +
                 "stored memories for every project.",
         );
+        // The daemon does not open the store again by itself, so the notice names the act that makes it.
+        expect(seen[0]).toContain("for the cause; once that is repaired, run `eidnara daemon restart`.");
         expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
     });
 
