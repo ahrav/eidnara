@@ -217,7 +217,7 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
         return {
             status: "warn",
             reason,
-            message: `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness, run \`eidnara daemon stop\`, and open the harness again.`,
+            message: `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness; after an update of Eidnara alone run \`eidnara daemon restart\`, which keeps the harness release the daemon held, and after an update of Pi or OpenCode run \`eidnara daemon stop\`; then open the harness again.`,
         };
     const advice = remediation === null ? "" : `Remediation: ${remediation}.`;
     if (obstacle === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))

@@ -123,9 +123,10 @@ export function adviceBeside<T>(reason: string, advice: T, obstacle?: string): T
 }
 
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
-/** Says how to stop the daemon and does not name `eidnara doctor`, which reports a running daemon of another install as healthy. */
+/** Gives the restart for an update of Eidnara alone, since it keeps the harness release, and the stop for an update of a harness. Does not name `eidnara doctor`, which reports a running daemon of another install as healthy. */
 export const OTHER_INSTALL_REMEDY =
-    "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. " +
+    "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME and XDG_DATA_HOME that the harness has; " +
+    "it keeps the harness release the daemon held. If you updated Pi or OpenCode, run `eidnara daemon stop` instead. Then open the harness. " +
     "If this comes back and you use two harnesses, install the same release for both.";
 
 /** Where the daemon's log is, in a user's own words: the plugin's log has the same name and another directory. */

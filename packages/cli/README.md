@@ -220,8 +220,11 @@ is paid for again. Nothing that is stored is lost, and open sessions connect
 again by themselves.
 
 A `start` that meets a daemon which is not confirmed as this install's, as
-behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
-the `HOME` and `XDG_DATA_HOME` that the harness has.
+behind an upgrade, names two commands in its text output. After an update of
+Eidnara alone run `eidnara daemon restart`, which keeps the harness release that
+the daemon held; after an update of Pi or OpenCode run `eidnara daemon stop`
+instead. Close every harness first, run the command with the `HOME` and
+`XDG_DATA_HOME` that the harness has, and then open the harness.
 
 Where one of Eidnara's directories keeps the daemon from starting, the text
 output names the directory, how it is right and a command that shows how it is.

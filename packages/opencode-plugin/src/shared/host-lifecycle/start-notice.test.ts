@@ -201,8 +201,9 @@ describe("managed start notice", () => {
             if (said) {
                 expect(notice).toBe(
                     `Eidnara is off in this process (${reason}). The daemon that runs is not confirmed as this install's. ` +
-                        "It can be from before an upgrade. Close every harness, run `eidnara daemon stop` " +
-                        "with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back " +
+                        "It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` " +
+                        "with the HOME and XDG_DATA_HOME that the harness has; it keeps the harness release the daemon held. " +
+                        "If you updated Pi or OpenCode, run `eidnara daemon stop` instead. Then open the harness. If this comes back " +
                         "and you use two harnesses, install the same release for both. " +
                         `Suggested fix: ${remediation.replaceAll("_", " ")}.`,
                 );

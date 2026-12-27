@@ -7,6 +7,7 @@ import {
     type LifecycleCommand,
 } from "@eidnara/opencode/shared/host-lifecycle";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
+import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
@@ -353,13 +354,13 @@ describe("daemon command contract", () => {
                 message: `No daemon can start (${reason}). Remediation: ${remediation}.`,
             });
         }
-        // A daemon from before an upgrade keeps the daemon of this install from starting. Doctor says how to stop the old one, as a refused start does.
+        // A daemon from before an upgrade keeps the daemon of this install from starting. Doctor says how to replace the old one, as a refused start does.
         const older = await line("running", "incompatible_daemon");
         expect(older?.status).toBe("fail");
         expect(older?.message).toStartWith(
             "No daemon can start (incompatible_daemon). The daemon ",
         );
-        expect(older?.message).toContain("run `eidnara daemon stop`");
+        expect(older?.message).toContain(OTHER_INSTALL_REMEDY);
         // Every harness uses Eidnara's directories, so a closed directory is a failure whichever package found it. A new install would meet the same closed directory, so doctor advises no reinstall.
         for (const [reason, advice] of [
             ["data_dir_insecure", " Remediation: secure_data_directory."],
@@ -387,8 +388,15 @@ describe("daemon command contract", () => {
         const unread = await line("wedged", "native_probe_unavailable");
         expect(unread?.status).toBe("warn");
         expect(unread?.message).not.toContain("wedged");
-        // A daemon that the user starts by hand serves no harness, so doctor does not advise to start one by hand.
+        // The restart keeps the harness release the daemon held, so doctor gives it for an update of Eidnara alone and not as the one remediation.
         expect(unread?.message).not.toContain("run_daemon_restart");
+        // The notice of a plugin says the same steps, so neither text changes without the other.
+        for (const text of [unread?.message, OTHER_INSTALL_REMEDY]) {
+            expect(text).toMatch(
+                /Eidnara alone,? run `eidnara daemon restart`.*Pi or OpenCode,? run `eidnara daemon stop`/,
+            );
+            expect(text?.match(/`eidnara [^`]+`/g)).toHaveLength(2);
+        }
         expect(await line("starting", "starting")).toEqual({
             status: "info",
             reason: "starting",
@@ -533,8 +541,9 @@ describe("daemon command contract", () => {
         const text = h.stdout.pop();
         expect(text).toContain(
             "\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
-                "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, " +
-                "and open the harness again. If this comes back and you use two harnesses, " +
+                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME and XDG_DATA_HOME " +
+                "that the harness has; it keeps the harness release the daemon held. If you updated Pi or OpenCode, " +
+                "run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, " +
                 "install the same release for both.\nRemediation: reinstall_eidnara\n",
         );
         expect(text).toContain(

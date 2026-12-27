@@ -412,7 +412,12 @@ describe("Pi start notice delivery order", () => {
             await demandStart(demand);
             module.showPendingStartNotices(ctx);
             expect(notify.mock.calls.slice(1)).toEqual([
-                [expect.stringContaining("run `eidnara daemon stop`"), "warning"],
+                [
+                    expect.stringContaining(
+                        "If you updated Eidnara alone, run `eidnara daemon restart`",
+                    ),
+                    "warning",
+                ],
             ]);
 
             outcome = {
