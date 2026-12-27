@@ -184,7 +184,7 @@ export const KERNEL_NOTICES: Readonly<Record<KernelStoreRefusal, string>> = {
 
 /**
  * The advice for a start that a running daemon refused because the daemon is not confirmed as this
- * install's, as after an upgrade without `eidnara daemon stop`. Returns `undefined` for every other refusal.
+ * install's, as after an upgrade with neither `eidnara daemon restart` nor `eidnara daemon stop`. Returns `undefined` for every other refusal.
  * A damaged package and a damaged generation of the running daemon give the same state and reason, so the
  * text does not say which of the three it is. Callers put this advice ahead of the result's remediation,
  * because a reinstall alone leaves the same daemon running.

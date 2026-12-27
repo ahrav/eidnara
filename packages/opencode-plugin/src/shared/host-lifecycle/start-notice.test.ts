@@ -584,9 +584,13 @@ describe("managed start notice", () => {
         );
         expect(seen[1]).toContain("run `eidnara daemon restart`");
         expect(seen[1]).not.toContain("empty store");
+        expect(seen[0]).toContain("or where a host.connection_file daemon was started, names");
+        expect(seen[0]).toContain("it gives up the stored statements.");
+        expect(seen[1]).toContain(
+            "For a host.connection_file daemon, do this where it was started.",
+        );
         for (const notice of seen) {
             expect(notice).toContain("names the file and the kind of failure");
-            expect(notice).toContain("host.connection_file daemon");
             expect(notice).not.toContain("the cause");
             expect(notice.length).toBeLessThanOrEqual(512);
         }
