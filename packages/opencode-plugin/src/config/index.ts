@@ -534,13 +534,16 @@ export function sessionConfigRoot(directory: string): string {
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
  * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
  * where it is refused the plugin withdraws its fold authority, as the daemon does. The files are compared by the
- * physical path of their directory, since a link can lead to the root's. Two that have none compare as one.
+ * physical path of their directory, since a link can lead to the root's. A `.eidnara` that has none is the entry of its
+ * own directory, so one that leads nowhere below a root that holds none is still the session's own.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
     const loaded = loadPluginConfigDetailed(root);
     const left = findTierFile(eidnaraProjectConfigBasePath(directory));
-    const [own, roots] = [directory, root].map((dir) => physicalIdentityPath(`${dir}/.eidnara`));
+    const [own, roots] = [directory, root].map(
+        (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
+    );
     if (left !== undefined && own !== roots) {
         const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);

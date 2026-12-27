@@ -1224,6 +1224,32 @@ describe("tier readers name the refused file and key path", () => {
             place(".", '{ "no_such_key": 1 }');
             const atRoot = loadSessionAdmission(join(root, "bare"));
             expect(atRoot.status === "unresolved" && atRoot.reason).toContain('"no_such_key"');
+
+            // A session's own `.eidnara` that leads nowhere is no file of a root that holds none.
+            fs.rmSync(join(root, ".eidnara"), { recursive: true });
+            for (const [target, fault] of [
+                ["gone", "ENOENT"],
+                [".eidnara", "ELOOP"],
+            ]) {
+                fs.rmSync(join(root, "bare", ".eidnara"), { force: true });
+                fs.symlinkSync(target, join(root, "bare", ".eidnara"));
+                const ownFile = join(root, "bare", ".eidnara", "eidnara.jsonc");
+                const own = loadSessionConfigDetailed(join(root, "bare"));
+                expect(own.admission.status === "unresolved" && own.admission.reason).toStartWith(
+                    `${ownFile}: failed to read config: ${fault}`,
+                );
+                expect(own.config.compaction.enabled).toBe(false);
+                expect(own.config.configWarnings?.[0]).toContain(
+                    `${ownFile} is not the project's file`,
+                );
+            }
+            // At the root itself such a link is the project's own, and is refused as that.
+            fs.symlinkSync("gone", join(root, ".eidnara"));
+            const rootsOwn = loadSessionConfigDetailed(root);
+            expect(rootsOwn.admission.status).toBe("unresolved");
+            expect(rootsOwn.config.configWarnings?.join("\n")).not.toContain(
+                "is not the project's file",
+            );
         });
     });
 });
