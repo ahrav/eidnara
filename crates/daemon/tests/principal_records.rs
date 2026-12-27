@@ -501,3 +501,34 @@ async fn an_earlier_store_reads_back_as_it_was() {
     alice.committed("next", vec![next]).await;
     daemon.shutdown().await;
 }
+
+/// The number of sessions that a record was served in is told to a route that reads the record, and to no other.
+#[tokio::test]
+async fn the_use_count_of_a_record_is_told_to_its_readers_alone() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let bob = Reader::open(&daemon, 23, daemon.project(), "b", Some("bob")).await;
+    let none = Reader::open(&daemon, 24, daemon.project(), "n", None).await;
+    let hers = insert(alone(row("hers", 1, "hers")));
+    let ours = insert(row("ours", 1, "ours"));
+    alice.committed("rows", vec![hers, ours]).await;
+    lay_facts(&daemon, &[("hers", "hers"), ("ours", "ours")]);
+    alice.pass().await;
+    let served = async |reader: &Reader<'_>, id: &str| {
+        let answer = reader.call("review.use_outcome", json!({"object_id": id}));
+        answer.await["served_sessions"].as_u64().unwrap()
+    };
+    // The served set is recorded behind the reply.
+    for waited in 0.. {
+        if served(&alice, "fact-hers").await == 1 {
+            break;
+        }
+        assert!(waited < 500, "the served set was not recorded");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    for other in [&bob, &none] {
+        assert_eq!(served(other, "fact-hers").await, 0, "{}", other.session);
+        assert_eq!(served(other, "fact-ours").await, 1, "{}", other.session);
+    }
+    daemon.shutdown().await;
+}
