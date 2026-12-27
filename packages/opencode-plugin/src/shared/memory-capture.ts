@@ -11,6 +11,7 @@ import type { RustModeModuleClient } from "../hooks/context/transform-session-cl
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
+import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -202,14 +203,14 @@ export const WAITING_MESSAGES_EXPIRE =
     "Messages that wait can expire after seven days; memories already saved are unaffected.";
 
 /** For a footer, which has one line and cuts what is longer. */
-export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To configure one, run: eidnara setup`;
+export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To choose one, run: eidnara setup`;
 /** What becomes of messages while `history_summarizer.disable` is true and capture is on. */
 export const MESSAGES_WAIT_WHILE_OFF =
     "What you say still waits for up to seven days, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} To configure a model, run: eidnara setup`;
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
 
 /** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
 export function countsParts(count: number): string {
@@ -304,11 +305,11 @@ export function noticeUnreadText(
             : `Eidnara gets no answer from ${model} about what it should make memories of.`;
     const way = isTurnedOff
         ? "To have them, take history_summarizer.disable out of it."
-        : "To set a model, run: eidnara setup";
+        : `To have them, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
     const ways =
         model === undefined
             ? `If you want no memories, set memory.auto_capture to false in eidnara.jsonc. ${way}`
-            : "Check your key or sign-in for that model. To set another one, run: eidnara setup";
+            : `Check your key or sign-in for that model. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
     const settle = (isShown: boolean) => {
         shown[UNREAD_NOTICE_SHOWN] = isShown;
     };

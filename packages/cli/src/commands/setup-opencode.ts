@@ -25,11 +25,6 @@ import {
     removeJsoncArrayEntries,
     setJsoncValue,
 } from "@eidnara/opencode/shared/jsonc-edit";
-import {
-    isSummarizerTurnedOff,
-    memoryExtractionNotice,
-    WAITING_MESSAGES_EXPIRE,
-} from "@eidnara/opencode/shared/memory-capture";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
@@ -53,7 +48,7 @@ import {
     readJsoncConfigForUpdate,
     readJsoncLenient,
 } from "../lib/jsonc-config";
-import { pickSummarizer, type SummarizerChoice } from "../lib/model-picker";
+import { pickSummarizer, removeSummarizerChain, type SummarizerChoice } from "../lib/model-picker";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
@@ -69,6 +64,7 @@ import {
     writeUserConfig,
 } from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
+import { proposedWithoutModelWarning } from "../lib/waiting-extraction";
 
 const PLUGIN_NAME = "@eidnara/opencode";
 const DCP_PLUGIN_NAME = "@tarquinen/opencode-dcp";
@@ -342,11 +338,8 @@ export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigO
             "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
     }
 
-    if (options.summarizer.kind === "remove" && isRecord(config.history_summarizer)) {
-        removeModuleChain(config.history_summarizer, configPath, options.onModuleChainRemoved);
-        delete config.history_summarizer.model;
-        delete config.history_summarizer.fallback_models;
-    }
+    if (options.summarizer.kind === "remove")
+        removeSummarizerChain(config, configPath, options.onModuleChainRemoved);
     if (summarizerModel) {
         const history_summarizer = asPlainRecord(config.history_summarizer);
         history_summarizer.model = summarizerModel;
@@ -732,12 +725,8 @@ export async function runSetup(
         io.outro("Setup stopped — fix the Eidnara config and rerun setup.");
         return 1;
     }
-    if (enabled && memoryExtractionNotice(proposed.config) !== undefined) {
-        const why = isSummarizerTurnedOff(proposed.config)
-            ? "The proposed user configuration turns the summarizer off (history_summarizer.disable). Until it is on again, memory extraction waits."
-            : "The proposed user configuration names no summarizer model. Until it names one, memory extraction waits.";
-        log.warn(`${why} ${WAITING_MESSAGES_EXPIRE}`);
-    }
+    const withoutModel = proposedWithoutModelWarning(proposed.config);
+    if (withoutModel !== undefined) log.warn(withoutModel);
     if (omoRepairReachable && !modes.enabled) {
         try {
             assertJsoncConfigsParseable(omoConfigs);

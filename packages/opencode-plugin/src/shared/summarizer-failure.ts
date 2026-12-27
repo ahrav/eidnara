@@ -12,6 +12,7 @@ import {
     UNKNOWN_ADDRESS,
     type UnservedAddresses,
 } from "./moved-address";
+import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 
 export type SummarizerHost = "OpenCode" | "Pi";
 
@@ -398,7 +399,7 @@ export function refusedModelNotices(refused: RefusedModels): { named: string; te
         text:
             `Pi has no model \`${shownName(named)}\`. It would use \`${shownName(taken)}\` instead, which is another model, ` +
             "so Eidnara did not send your text to it. To use that one, write the whole name in " +
-            "eidnara.jsonc. `eidnara setup` shows the models Pi has and changes the summarizer's." +
+            `eidnara.jsonc. \`eidnara setup\` shows the models Pi has behind \`${CHOOSE_MODEL_ANSWER}\`.` +
             until,
     }));
 }

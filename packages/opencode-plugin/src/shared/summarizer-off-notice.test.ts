@@ -32,7 +32,7 @@ describe("the notice of a summarizer that the user's file turns off", () => {
         expect(summarizerOffNotice({ history_summarizer })).toBe(
             "history_summarizer.disable is true in your eidnara.jsonc. Earlier releases did not read that key, and " +
                 "this one does: Eidnara summarizes no session and takes no memory from new messages. OpenCode's own " +
-                "compaction stays off where `eidnara setup` turned it off: run it again and keep the settings, or type " +
+                "compaction stays off where setup turned it off: run `eidnara setup --harness opencode` and answer `Keep the existing summarizer`, or type " +
                 "/compact in a long session. " +
                 "What you say still waits for up to seven days, and is read once you take the key out. To keep none of it, set memory.auto_capture to false. " +
                 "To have the summarizer back, take the key out and restart OpenCode.",
