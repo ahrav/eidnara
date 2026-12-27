@@ -1,11 +1,11 @@
 # Decisions
 
-The maintainer's log of choices that a reader of the code or the pull requests cannot recover on their own. Each
-entry states the choice, its state, the reason, and where the evidence is. Newest entries are at the end. An entry
-is a log line and not review evidence. The State line is updated whenever the entry's state changes: a measurement
-finishes, the change lands or is dropped, or a later entry supersedes it; the choice, reason, and evidence stay as
-written. A figure cited to a report under `w2/` is held by that report alone. The reports are outside the
-repository, on the evaluation host.
+The maintainer's log of choices that a reader of the code or the pull requests cannot recover on their own. Each entry
+states the choice, its state, the reason, and where the evidence is. Newest entries are at the end. An entry is a log
+line and not review evidence. The State line is updated whenever the entry's state changes: a measurement finishes, the
+change lands or is dropped, or a later entry supersedes it; the choice, reason, and evidence stay as written. A figure
+that names one of the project's own evaluations is held by that evaluation's report alone, which is not in the
+repository.
 
 ## 2026-12-04
 
@@ -13,16 +13,15 @@ repository, on the evaluation host.
 
 - State: merged. `main` at 6c88a300a has the tree of the branch `eval/w14` (739306f6a).
 - Choice: merge both with merge commits, #1257 first.
-- Evidence, from the bodies of #1257 and #1258 except where a report is named. The held-out numbers are of the
-  build before review
-  (e3a130817 on 10b8780d7): on 54 projects and 2,659 probes, the share of standing statements, open work, and named
-  documents handled correctly rose from 76.0 to 80.1 at the default budget, a paired difference of +4.0 points (95%
-  interval +2.2 to +5.9), and from 65.0 to 76.6 at a 1,350-token budget. The merged head was measured on the four
-  smallest projects only and matched that build inside the spread. The 42 guards that apply pass in their
+- Evidence, from the bodies of #1257 and #1258 except where a report is named. The held-out numbers are of the build
+  before review (e3a130817 on 10b8780d7): on 54 projects and 2,659 probes, the share of standing statements, open work,
+  and named documents handled correctly rose from 76.0 to 80.1 at the default budget, a paired difference of +4.0
+  points (95% interval +2.2 to +5.9), and from 65.0 to 76.6 at a 1,350-token budget. The merged head was measured on
+  the four smallest projects only and matched that build inside the spread. The 42 guards that apply pass in their
   registered reading, on stores the base build fed, which hold no marks. On two feeds of the candidate's own, three
-  rule-following cells and one replaced-rule cell fall under their bounds, and the base build fails the same cells
-  on the same stores. Cached cost per turn was 1.03 to 1.06 times the base on the held-out side (`w2/lp/REPORT.md`,
-  part g).
+  rule-following cells and one replaced-rule cell fall under their bounds, and the base build fails the same cells on
+  the same stores. Cached cost per turn was 1.03 to 1.06 times the base on the held-out side (the long-project
+  evaluation of 2026-12-04).
 - Known at merge, accepted: a mark is never revised; a replaced statement keeps its mark; changed statements
   measured -4.1 points with an interval that includes zero (-9.6 to +2.0); the judging runs by default with the
   session's model.
@@ -34,23 +33,23 @@ repository, on the evaluation host.
 
 - State: in force.
 - Choice: the judging keeps running under the capture consent (`memory.auto_capture`), with no key of its own.
-- Reason: on the held-out feed it averaged 0.95 calls and about 0.002 USD per fed session (`w2/lp/REPORT.md`, part
-  g), in the background. Rows that hold no mark are ordered as before the marks. No measurement shows a case where
-  a user needs the marks off while capture stays on, and REVIEW.md asks reviewers to challenge speculative
+- Reason: on the held-out feed it averaged 0.95 calls and about 0.002 USD per fed session (the long-project evaluation
+  of 2026-12-04), in the background. Rows that hold no mark are ordered as before the marks. No measurement shows a
+  case where a user needs the marks off while capture stays on, and REVIEW.md asks reviewers to challenge speculative
   configuration. A key is added when such a case appears.
 
 ### D3. A refused judging request is asked again in halves
 
-- State: merged in #1260. Run end to end on one public project with the Pi harness and Bedrock: a refused batch of
-  two statements was asked again in two calls, and both statements were marked (`w2/mvp/NOTES.md`).
+- State: merged in #1260. Run end to end on one public project with the Pi harness and Bedrock: a refused batch of two
+  statements was asked again in two calls, and both statements were marked (the MVP's evaluation of 2026-12-04).
 - Choice: when the provider refuses a judging call and the call's session was deleted, the run asks about the
   call's rows again in halves, for at most 12 parts. A refused call is a model run the host classes, under the
   model's scope, as a context overflow, or as permanent with the text of a Pi provider stop or of an OpenCode
   provider status 400, 413, or 422. The valid marks of each reply are one commit, and the marks
   of earlier parts stay when the halving ends early. `docs/host-wire-protocol.md` lists every way the halving ends.
 - Reason: a provider content filter refuses a whole request of up to 40 statements for one of them. On the held-out
-  feed 890 of 3,293 judging calls ended that way (`w2/lp/REPORT.md`, part h). A refused call leaves its rows in the
-  daemon's asked set, and a batch's call passes over the rows that set holds.
+  feed 890 of 3,293 judging calls ended that way (the long-project evaluation of 2026-12-04). A refused call leaves its
+  rows in the daemon's asked set, and a batch's call passes over the rows that set holds.
 - Alternatives considered: one call per statement costs 40 calls for one refused statement among 40, where halving
   costs about 12. Recording a mark for a refused statement was rejected because the failure class does not prove a
   content refusal.
@@ -69,15 +68,15 @@ repository, on the evaluation host.
 
 - State: the readings are measured and decided in D11; the session review is decided in D12.
 - Choice: neither stack merges until it is measured on a build that also holds D1's changes.
-- Reason: the readings raise standing statements delivered from 44% to 70% on their loop set and from 53% to 77%
-  held out (build 3f3996ae4, which holds #1252, #1253, #1256, and #1255), and they breach five guards. The most
-  serious is rules followed in long histories: 0.65 and 0.63 against 0.69 and 0.71, two runs per arm, on build
-  d0e9ba76d without #1255 (`w2/cap/REPORT.md`, sections 1, 6, and 8). That breach appears where the block is at its budget, which is what
+- Reason: the readings raise standing statements delivered from 44% to 70% on their loop set and from 53% to 77% held
+  out (build 3f3996ae4, which holds #1252, #1253, #1256, and #1255), and they breach five guards. The most serious is
+  rules followed in long histories: 0.65 and 0.63 against 0.69 and 0.71, two runs per arm, on build d0e9ba76d without
+  #1255 (the capture evaluation of 2026-12-03). That breach appears where the block is at its budget, which is what
   D1's marks act on.
 - The long-history guard is read from three feeds per arm. Two earlier sessions measured `main` at 0.58 to 0.62 in
-  three probe samples of one feed (`w2/lp/REPORT.md`, part f) and at 0.69 and 0.71 in two separately fed runs
-  (`w2/cap/REPORT.md`, section 6), so a difference of 0.06 between two feeds decides nothing. The five breaches
-  were measured across the builds that section 8 of the capture report maps.
+  three probe samples of one feed (the long-project evaluation of 2026-12-04) and at 0.69 and 0.71 in two separately
+  fed runs (the capture evaluation of 2026-12-03), so a difference of 0.06 between two feeds decides nothing. The five
+  breaches were measured across several builds of that evaluation.
 
 ### D6. Project records live in `docs/` and are exempt from the review gate
 
@@ -128,18 +127,17 @@ repository, on the evaluation host.
   measurement below ran on its earlier head dda98651a.
 - Choice: `memory.statement_reading` is not merged for the MVP. The three pull requests stay open as the record of
   the work, and the long-horizon comparison may run the branch as an exploratory arm.
-- Rule, written before the result was read (`w2/mvp/NOTES.md` holds it whole): the readings could default to on
-  only if the mean share of rules followed in long histories with them on was no more than 0.03 under the mean
-  with them off, over three feeds per arm of the combined build. This is the condition that failed.
-- Result (`w2/mvp/NOTES.md`): with the readings off, 0.727, 0.773, and 0.714 of 154 typed instructions were
-  followed (mean 0.738); with them on, 0.669, 0.643, and 0.675 (mean 0.662). Every feed with the readings on is
-  under every feed with them off. Both arms ran with the marks of D1. The share of instructions in the block is
-  0.82, 0.82, 0.83 with the readings off and 0.81, 0.81, 0.80 with them on; the share followed among those in the
-  block is 0.81, 0.83, 0.77 against 0.75, 0.75, 0.79. A run with the readings on stores about 95 more delivered
-  rows.
-- A review round over the combined stack confirmed 12 high findings in the readings' join, link, and lead code
-  (`w2/mvp/NOTES.md` names the run). They are the entry list for the next capture loop, with the measured
-  alternative that showed the extractor the read spans as a hint (`w2/cap/REPORT.md`, section 4, n=19).
+- Rule, written before the result was read: the readings could default to on only if the mean share of rules followed
+  in long histories with them on was no more than 0.03 under the mean with them off, over three feeds per arm of the
+  combined build. This is the condition that failed.
+- Result (the MVP's evaluation of 2026-12-04): with the readings off, 0.727, 0.773, and 0.714 of 154 typed instructions
+  were followed (mean 0.738); with them on, 0.669, 0.643, and 0.675 (mean 0.662). Every feed with the readings on is
+  under every feed with them off. Both arms ran with the marks of D1. The share of instructions in the block is 0.82,
+  0.82, 0.83 with the readings off and 0.81, 0.81, 0.80 with them on; the share followed among those in the block is
+  0.81, 0.83, 0.77 against 0.75, 0.75, 0.79. A run with the readings on stores about 95 more delivered rows.
+- A review round over the combined stack confirmed 12 high findings in the readings' join, link, and lead code. They
+  are the entry list for the next capture loop, with the measured alternative that showed the extractor the read spans
+  as a hint (the capture evaluation of 2026-12-03, n=19).
 - Evaluator D was not run for this decision: its frozen-code check refuses the harness patches the combined build
   needs, and the rule had already failed.
 
@@ -148,17 +146,16 @@ repository, on the evaluation host.
 - State: closed. #1251 was merged on 2026-12-06 with the session review off by default.
 - Choice: #1251 stays open and is not merged for the MVP.
 - Reason: the reviewer is off by default, so the MVP's default configuration does not depend on it. Its gate record
-  does not cover its head, five commits follow its last review round, and its own report has statements in force
-  lost at 11 against a bound of 1 (`w2/rv5/STATUS.md`). It is a candidate for the changed-statement work in the
-  roadmap.
+  does not cover its head, five commits follow its last review round, and its own report has statements in force lost
+  at 11 against a bound of 1. It is a candidate for the changed-statement work in the roadmap.
 
 ### D13. The evaluation pins are `eval/w15` and `eval/w15r`
 
 - State: in force.
-- Choice: the long-horizon comparison runs the branch `eval/w15`, which is `main` at the MVP. The branch
-  `eval/w15r` is `main` with the capture readings stack merged in, and runs as an exploratory arm with
-  `memory.statement_reading.enabled` and `memory.statement_reading.changes` set to true. The handoff note
-  `w2/mvp/SIM-HANDOFF.md` names both heads, their configuration keys, their model calls, and their limits.
+- Choice: the long-horizon comparison runs the branch `eval/w15`, which is `main` at the MVP. The branch `eval/w15r` is
+  `main` with the capture readings stack merged in, and runs as an exploratory arm with
+  `memory.statement_reading.enabled` and `memory.statement_reading.changes` set to true. A handoff note outside the
+  repository names both heads, their configuration keys, their model calls, and their limits.
 - Reason: `main` holds every change that passed its guards. The readings raise standing statements delivered and
   failed the rule of D11, so the comparison can show their effect on real work without making them the default.
 
@@ -390,13 +387,11 @@ repository, on the evaluation host.
 
 ### D25. A capture commit checks each new statement against the project's stored statements by text
 
-- State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that
-  pull request. Owner-queue row 160, a replacement from a capture job held back past a newer statement of the
-  same fact, is out of this decision: the queue's job rows are pruned, swept, and re-created, a target's
-  rationale names no harness, and enqueue times are wall-clock milliseconds, so those rows cannot date a target.
-  Row 160 stays in the owner queue for a design note that records the statement's capture time with the memory
-  at commit.
-  Points (b) and (c) read as owner-queue row 164 changed them on 2026-12-22.
+- State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that pull
+  request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision:
+  the queue's job rows are pruned, swept, and re-created, a target's rationale names no harness, and enqueue times are
+  wall-clock milliseconds, so those rows cannot date a target. It waits for a design that records the statement's
+  capture time with the memory at commit. Points (b) and (c) read as they were changed on 2026-12-22.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
   (those of D31 (d)), with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
@@ -427,12 +422,11 @@ repository, on the evaluation host.
   decode, a live row with no served row or no decision row, a capture row whose rationale does not decode, or an
   admission the Kernel refuses to read. With no approved match found and none that was taken out,
   such a statement is written as it was before this check, and the commit logs one line naming it.
-- Reason: owner-queue rows 206 and 164. A statement record holds the text and the memory id of every
-  approved capture statement, and a user's rejection of the memory leaves the record visible, so one read
-  finds both the copies two sessions race to write and the statements the user rejected. The rejected state is
-  the state the user's rejection gave the same words, so the restatement stays out of every block and keeps
-  its row. A contest puts the contesting memory's words beside the statement it names in every block, so the
-  words the user rejected leave the statements they name as they are.
+- Reason: a statement record holds the text and the memory id of every approved capture statement, and a user's
+  rejection of the memory leaves the record visible, so one read finds both the copies two sessions race to write and
+  the statements the user rejected. The rejected state is the state the user's rejection gave the same words, so the
+  restatement stays out of every block and keeps its row. A contest puts the contesting memory's words beside the
+  statement it names in every block, so the words the user rejected leave the statements they name as they are.
 - Known limits: "taken out" is said here of a memory with the mark `rejected` or `quarantined`, as the store holds it,
   whoever had the right to set it. The check covers one that holds a visible statement record. A labeled row that is
   taken out, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
@@ -525,7 +519,7 @@ repository, on the evaluation host.
 
 ### D30. A line that OpenCode wrote in the user's place stays in the request
 
-- State: in force from the pull request that lands owner-queue row 193.
+- State: in force with the pull request that adds this entry.
 - Choice: the daemon still leaves a user message whose parts are all synthetic out of its own messages, and puts it back
   into the answer when that is encoded for OpenCode: once, as the request holds it, before the message that follows it,
   and only while the answer holds that message.
@@ -609,7 +603,7 @@ repository, on the evaluation host.
 
 ### D34. The line of an OpenCode command that runs in a subagent is offered once, at the submit
 
-- State: in force from the pull request that lands owner-queue row 180, part (3).
+- State: in force with the pull request that adds this entry.
 - Choice: where such a command has typed arguments, and no text part that another plugin added carries them, the
   plugin's `command.execute.before` hook offers `/<name> <arguments>` to memory capture at once, as the user's words,
   under an id made for that call of the hook. Two equal commands are two messages, and a request that the transport
@@ -798,7 +792,7 @@ repository, on the evaluation host.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
-- State: in force from the pull request that lands owner-queue row 229.
+- State: in force with the pull request that adds this entry.
 - Choice: for memory capture an OpenCode session is a subagent's, the user's own, or not named yet. It is named by
   OpenCode's record of it: the answer to the plugin's read, `session.created`, or `session.updated`, which OpenCode
   sends behind every prompt and command it stores. A missing parent names the user's own session only in a whole record
@@ -858,7 +852,7 @@ repository, on the evaluation host.
 
 ### D41. Eidnara's commands in OpenCode answer in the response to their request, as a failed request
 
-- State: in force from 2026-12-22 for `/eidnara-memory-mark` and, with owner-queue row 233, for every command.
+- State: in force from 2026-12-22 for `/eidnara-memory-mark` and, with a later pull request, for every command.
   OpenCode's part was read in its source at 1.19.6. The Bedrock end-to-end case holds three points of it on that
   version: the status, the media type, and that an undone turn can still be restored behind an answer.
 - Choice: the plugin ends a command by throwing a response that OpenCode sends as it is: status 400 with the answer as
@@ -894,12 +888,12 @@ repository, on the evaluation host.
 - Scope: what a command answers. The prompt that `/eidnara-aug` sends for the user is a message of the session. The
   warnings of a conflicting plugin and of the fold authority keep their session writes (D23), and a status that the
   user asks for no longer raises the second one: the sidebar's poll does.
-- Evidence: the review rounds of owner-queue rows 138 part (4), 148 part (3) and 233, and the tests of
+- Evidence: the review rounds of these changes, and the tests of
   `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.
 
 ### D44. A new scanner build finds all that the build before found, and gives capture jobs ids of its own
 
-- State: in force from 2026-12-23 with part 1 of the pull requests for owner-queue rows 130, 142, 224 and 228.
+- State: in force from 2026-12-23 with the first of two pull requests on what the scanner reads.
 - Choice: (a) A token of a vendor begins and ends at any byte that no name goes on with, and at the escapes of
   serialized text, of a URL and of a terminal (`token_start`, `token_end`). The corpus names the bytes instead. The 65
   rules that know a token by its shape and have an edge are searched for twice, by the corpus's own pattern and
@@ -957,7 +951,7 @@ repository, on the evaluation host.
 
 ### D45. A fragment of a captured message is scanned with the text beside it and alone
 
-- State: in force from 2026-12-23 with part 2 of the pull requests for owner-queue rows 130, 142, 224 and 228.
+- State: in force from 2026-12-23 with the second of two pull requests on what the scanner reads.
 - Choice: (a) A captured message over 16 KiB is stored in fragments. Each comes with up to 64 KiB of the message on
   each side, in the members `lead` and `tail` of `memory.capture`; the daemon scans the three together and stores the
   fragment alone (`redact_durable_fragment`). (b) What a scan of the fragment alone finds is withheld as well. (c) A
@@ -1000,7 +994,7 @@ repository, on the evaluation host.
 
 ### D47. The group's write bit passes on the installed package, and on a directory above in the user's private group
 
-- State: in force from the pull request that lands owner-queue row 282.
+- State: in force with the pull request that adds this entry.
 - Choice: two checks let the group's write bit pass. The plugin takes a payload package whose files the group may write.
   The host, the plugin and the lease store take a directory above their own whose group is the user's private one: the
   group's id is the primary group of the process and equals the user's id, and the user is neither root nor the id
@@ -1049,7 +1043,7 @@ repository, on the evaluation host.
 
 ### D48. The daemon's children take the proxy and the certificates that the user's harness was started with
 
-- State: in force from the pull request that lands owner-queue row 250.
+- State: in force with the pull request that adds this entry.
 - Choice: the plugin reads `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and
   `NODE_EXTRA_CA_CERTS` from the environment its process was started with, `/proc/self/environ`, and for Pi `httpProxy`
   of the user's own settings, by Pi's rule that the environment goes first. They go to the daemon beside the
@@ -1109,7 +1103,7 @@ repository, on the evaluation host.
 
 ### D51. A session with other keys than the daemon's keeps its passes and memory, and leaves no text to a call under another key
 
-- State: in force with the pull request for owner-queue row 299, by the owner's decision of 2026-12-24.
+- State: in force with the pull request that adds this entry, by the owner's decision of 2026-12-24.
 - Choice: a start that joins a running daemon is admitted whatever API keys or AWS source its session has, and the
   daemon keeps its own. The start brings the harness of its session only where the session shows each API key and the
   AWS profile that the daemon was started with. Static AWS keys are renewed, so neither a join nor a restart compares
@@ -1164,7 +1158,7 @@ repository, on the evaluation host.
 
 ### D52. The daemon serves sixteen connections, and its ceiling counts what could become resident
 
-- State: in force from the pull request that lands owner-queue row 301.
+- State: in force with the pull request that adds this entry.
 - Choice: `MAX_RING_COMMITTED_BYTES` is 3,136 MiB in place of 1 GiB, so the daemon admits 16 connections in place of 5,
   and has one more for its own runs. The blocks of a connection stay as they are, and so does what the wire promises.
 - Reason: each harness process holds one connection until it ends, so the sixth terminal ran without Eidnara. The old
@@ -1237,8 +1231,7 @@ repository, on the evaluation host.
 - Cost: an index's owner waits for the load from the first slice on instead of from the start. `idle` can be shown for
   one health interval, 30 seconds, after a load has begun. The tarball smoke installs the records of the test-only
   generator, since a stock installation no longer proves that the shipped ONNX Runtime works on the machine.
-- Evidence: owner-queue rows 304 and 308 with their two source readings, and the tests
-  `a_slice_asks_for_the_model_only_behind_both_admission_records`,
+- Evidence: two readings of the source, and the tests `a_slice_asks_for_the_model_only_behind_both_admission_records`,
   `a_configured_lane_is_idle_and_healthy_until_a_bind_asks_for_it`, and
   `a_prose_request_is_not_embedded_where_no_family_is_selected`.
 
@@ -1276,8 +1269,7 @@ repository, on the evaluation host.
   than four columns, counts as plain. It is the user's own text, and it counted before #1526 as well. A fence line closes
   a fence unless it stands four columns or more further in than the opening line. Markdown counts from the text of the
   list item instead, so a line between the two is read otherwise here. None of the 37 messages holds a fence.
-- Evidence: owner-queue row 341, and the tests
-  `a_correction_in_a_paragraph_of_its_own_replaces_the_rule_whatever_stands_beside_it`,
+- Evidence: the tests `a_correction_in_a_paragraph_of_its_own_replaces_the_rule_whatever_stands_beside_it`,
   `a_rule_typed_behind_a_task_and_an_empty_line_is_delivered_and_corrects_an_older_one`,
   `a_sentence_in_a_paragraph_of_its_own_replaces_the_statement_through_the_session_review`,
   `words_that_stand_only_in_text_the_user_did_not_type_are_served_as_relayed_text`, and
@@ -1306,7 +1298,7 @@ repository, on the evaluation host.
 
 ### D67. The daemon's Pi reaches Bedrock by the address and the HTTP version that the user's harness was started with
 
-- State: in force from the pull request that lands owner-queue row 326.
+- State: in force with the pull request that adds this entry.
 - Choice: the plugin settles one address by the order of the AWS SDK in Pi: `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, then
   `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`. It reads them from the environment
   its process was started with, `/proc/self/environ`, and `AWS_BEDROCK_FORCE_HTTP1` beside them. Both go to the daemon
@@ -1378,18 +1370,17 @@ repository, on the evaluation host.
   would then never rest. A Pi that ends without a word costs the same, and sooner than behind the 180 seconds. A claim
   also publishes what an earlier answer left unpublished, and a request that does not wait for it goes out without that,
   so such a statement can come one turn later. OpenCode asks as before.
-- Evidence: owner-queue row 367, and the tests
-  `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
+- Evidence: the tests `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
   `a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone`,
   `an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing`,
   `a_lease_stays_where_another_route_ends_and_while_its_answer_is_stored` and
-  `an_answer_is_taken_behind_the_close_of_the_route_that_claimed_its_batch` in `crates/daemon/src/lib.rs`, and "behind a
-  session's opening tries the queue at both opening deadlines under a summarizer model" and "sends the first prompt's
+  `an_answer_is_taken_behind_the_close_of_the_route_that_claimed_its_batch` in `crates/daemon/src/lib.rs`, and "behind
+  a session's opening tries the queue at both opening deadlines under a summarizer model" and "sends the first prompt's
   pass while the daemon holds the opening's claim" in `packages/pi-plugin/src/index-session-release.test.ts`.
 
 ### D72. `/eidnara-recomp` is off until the request that has to hold the session decides about it
 
-- State: in force from the pull request that lands owner-queue row 388, until the last change of owner-queue row 397.
+- State: in force with the pull request that adds this entry, until the change that the title names.
 - Choice: the command stays in the list of both harnesses. It answers that it is off, whatever the session, and asks
   the daemon nothing. The daemon keeps `session.recomp` as it is.
 - Reason: the command removes every summary of the session, which then goes out as messages. Before D78 the plugin sent
@@ -1406,8 +1397,8 @@ repository, on the evaluation host.
 
 ### D77. The store masks a passphrase, a passcode and a database's `pwd`
 
-- State: in force with the pull request for the owner-queue row that names this entry. Since version 15 of the scanner
-  (#1704) a generated value behind the colon of these names is also read ahead of more text, as the known limits say.
+- State: in force with the pull request that adds this entry. Since version 15 of the scanner (#1704) a generated value
+  behind the colon of these names is also read ahead of more text, as the known limits say.
 - Choice: six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`,
   `passcode` and `passwd` behind `=`, behind a colon at the end of a line, as an option, in quotes and as digits, and
   `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`).
@@ -1568,15 +1559,15 @@ repository, on the evaluation host.
   holds. Pi's plugin can, since it has the whole branch: an older summary ends on an entry of another one. It says so
   once for each such loss, behind an applied pass that began at the newest summary's end, and names the prompt where
   the branches part. It does not mend it, since everything behind that prompt would go out as messages at once.
-- Evidence: owner-queue rows 388, 396, 397 and 419, the tests "meets a long OpenCode session for the first time and
-  tells every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
+- Evidence: the tests "meets a long OpenCode session for the first time and tells every message of it" and those beside
+  it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
   `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` and
   `a_revert_removes_a_summary_that_was_published_behind_the_undone_segments` in
-  `crates/daemon/src/transform/window_admission.rs`,
-  `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in `crates/daemon/tests/fold_faults.rs`, and
+  `crates/daemon/src/transform/window_admission.rs`, `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in
+  `crates/daemon/tests/fold_faults.rs`, and
   `a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request` in `crates/daemon/src/transform.rs`.
-  For what an edit of the array does, the table of `crates/daemon/src/transform/fold_cells.rs`, which holds each state of
-  the stored summaries against each kind of request.
+  For what an edit of the array does, the table of `crates/daemon/src/transform/fold_cells.rs`, which holds each state
+  of the stored summaries against each kind of request.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 
@@ -1635,12 +1626,12 @@ repository, on the evaluation host.
   longer or fails leaves a request that the provider can refuse. Text of another density than 3.5 bytes a token moves
   the count, by the difference alone. The wait ends where OpenCode reports the session idle, which it does at once when
   a turn is stopped (seen with 1.19.6).
-- Evidence: owner-queue rows 397 and 429, and the tests under "a request that would pass the model's limit" in
+- Evidence: the tests under "a request that would pass the model's limit" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.
 
 ### D81. A rule that the extractor calls a repeat in other words is stored beside the one it names
 
-- State: in force with the pull request for the owner-queue row that names this entry.
+- State: in force with the pull request that adds this entry.
 - Choice: a user's whole statement repeats an approved one only word for word. Where the extractor names an approved
   statement of other words as the copy, the new one is stored and delivered beside it. Two cases write nothing, as
   before: the new statement ends with its task, or a message of the same batch that still waits replaces or retires the
@@ -1991,7 +1982,7 @@ repository, on the evaluation host.
 
 ### D95. What a turn leaves behind goes with it when the user takes it back
 
-- State: in force from the pull request that lands owner-queue row 528.
+- State: in force with the pull request that adds this entry.
 - Choice: a thing that a turn writes and that a later request can hold carries the message that it came from, and an
   undo asks each for it. The to-do list of a session keeps the id of the message that wrote it, its number, the prompt
   of its turn, the message ahead of that prompt and the prompt of the next turn. What stands around it is kept by a
@@ -2012,11 +2003,11 @@ repository, on the evaluation host.
   says; files and failed commands, which are facts of the project; a reduction that its agent made of an older
   output, since the cached beginning would break; and a note with a condition, which comes back when the condition
   holds. The last two are told to nobody.
-- Why a statement stays (owner-queue row 594): a rule that the user said in two sessions is stored once, and nothing says
-  where else it was said. Taken back with the first message it would be gone without a word, while one that stays is seen
-  in the list and can be marked. OpenCode 1.19.6 reports a removed message in two cases: where the user sends a prompt
-  behind an undo, and where a client deletes one message. The undo itself, a compaction, a fork, a retry, a stop and the
-  deletion of a session report none.
+- Why a statement stays: a rule that the user said in two sessions is stored once, and nothing says where else it was
+  said. Taken back with the first message it would be gone without a word, while one that stays is seen in the list and
+  can be marked. OpenCode 1.19.6 reports a removed message in two cases: where the user sends a prompt behind an undo,
+  and where a client deletes one message. The undo itself, a compaction, a fork, a retry, a stop and the deletion of a
+  session report none.
 - Known limits: where nobody can tell, the list stays. It stays where the user goes back to the middle of its turn, as
   Pi's tree allows, where no pass has seen its message yet, since a hook can come late and does not say of which turn it
   is, where it names no message, and in a session that says that it was switched, whose array can be another
@@ -2037,7 +2028,7 @@ repository, on the evaluation host.
 
 ### D89. The daemon makes no call for a session whose harness sends that provider's calls elsewhere
 
-- State: in force with the pull request that lands owner-queue row 584.
+- State: in force with the pull request that adds this entry.
 - Choice: for Anthropic, OpenAI, Google and Bedrock the plugin asks its harness where it sends the calls. Where that
   is not a host of the provider's own, the session claims the provider by 64 zeros in place of its credential, also
   where it has none. No HMAC gives that value, so it is no credential's, and the daemon, which calls the provider
@@ -2355,3 +2346,4 @@ exception and no precedent.
   Same-size asset damage can now be reported at first use instead of at start. `idle` and a passing generation
   check do not promise that either deferred file was read on that start. The wire rule is in
   `docs/host-wire-protocol.md`, Section 7.6.
+
