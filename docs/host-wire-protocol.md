@@ -2193,6 +2193,8 @@ target cannot be looked up, turns `memory.enabled` and `memory.auto_promote` off
 reads, with a warning, unless this daemon holds the object that an earlier load admitted from that same file; an object
 admitted from the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file
 is `eidnara.jsonc` where anything stands at that path, and `eidnara.json` otherwise.
+Where the daemon refuses a file for another of its settings and an object that it admitted earlier stands in for it, a
+`false` that the refused file holds for one of the three still holds.
 The daemon also reads as `memory.enabled` set to `false` a value that
 is `false` or no boolean under each of these keys of either tier, also beside a nested literal `true`: the
 product's switch `enabled` at the top level, `memory.enabled` written as one key at the top level, and `enabled`
@@ -2200,11 +2202,11 @@ inside a top-level `memory`. The names are compared without letter case, and `en
 letter. A `true` sets nothing under any of them but `memory.enabled` itself, and undoes no `false`. A top-level
 `memory` in other letters that holds anything but an object, `true` among them, counts as `memory.enabled` set
 to `false` too; of an object there the daemon reads the switch alone, also beside a block `memory`. A top-level
-key `memory.auto_promote` turns `memory.auto_promote` off where it is `false`, and else sets nothing. A
-project's value reaches no other project, but for a route below a checkout's root, as given behind this. The
-daemon warns of each such key that the schema does not hold, of
-a top-level `enabled` that is no boolean, and of a project's that is `false`. It warns of every other key at the
-top level or inside `memory` that the schema does not hold, and changes nothing for it, but can turn capture off
+key `memory.auto_promote` turns `memory.auto_promote` off where it is `false`, and else sets nothing, and in a
+project's file `memory.auto_capture` does so for `memory.auto_capture`. A project's value reaches no other project,
+but for a route below a checkout's root, as given behind this. The daemon warns of each such key that the schema does
+not hold, of a top-level `enabled` that is no boolean, and of a project's that is `false`. It warns of every other
+key at the top level or inside `memory` that the schema does not hold, and changes nothing for it, but can turn capture off
 for one in the user's own file. Each plugin refuses to start over a switch in another spelling or place, follows
 the user's `enabled`, reads one that is no boolean as `true` with a warning, and ignores a project's with a
 warning. The pinned build of the portable contract's release 1 follows `memory.enabled` alone.

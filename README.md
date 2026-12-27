@@ -329,7 +329,9 @@ Where you turned `memory_reviewer.enabled` on, turn it off first in either case,
 send your model what was said while capture was off. Releases up to `eidnara-2026.12.27.2` do not read
 `history_summarizer.disable`: with a model named beside it they make summaries and memories again, also of the messages
 that waited meanwhile. Take each summarizer model out of your file before you go back, and drop what waits with
-`/eidnara-memory-mark drop-waiting all`. Where `host.connection_file` names a daemon that reads another user file, set
+`/eidnara-memory-mark drop-waiting all`. Such a release reads no `memory.auto_capture` of a project and, in OpenCode, no
+file at a checkout's root for a session that starts below it: set `memory.enabled` to `false` in the file of the
+directory you start in, or in your own. Where `host.connection_file` names a daemon that reads another user file, set
 all of these in that file as well. A secret that an earlier release stored in the clear, and that only the newer one
 masks, can show again.
 
@@ -1115,8 +1117,9 @@ letter case and `enabled` also without its last letter. Your own file does so in
 project. A `true` sets nothing under such a key, unless it is `memory.enabled` as the table has it. A top-level `memory`
 in other letters, such as `Memory`, turns memory off in the same way where it holds anything but an object, `true`
 included. Where it holds an object, the daemon reads the switch alone in it, also beside a block `memory`, and an off in
-either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`. A
-`config warning` line in the daemon's log names the file, the key and the place where it belongs; your own
+either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`, and in
+a project's file `memory.auto_capture` written so turns capture off. A `config warning` line in the daemon's log names
+the file, the key and the place where it belongs; your own
 `"enabled": false` gets none, since it is written as it should be. Any other key at the top level or inside `memory`
 that the schema does not hold is named there too, and changes nothing at the daemon, but in your own file can turn
 capture off. Both plugins refuse to start over a key that the schema does not hold, and name it and the file; the
@@ -1135,26 +1138,28 @@ session that starts before it reads, since nobody can tell whether it says `"ena
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches. In
 OpenCode none does for the file at the root of a checkout where the session starts below that root. Pi, and the memory
 tools in OpenCode, go by the root's own file wherever the session starts, so there an earlier version stands in for that
-one too. Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
-`opencode attach` clients use, since the plugin reads the file when the server starts. In Pi a new session is enough.
+one too. A file that the daemon refuses for another of its settings keeps its own `false` for `memory.enabled`,
+`memory.auto_promote` and `memory.auto_capture`. Once the file is repaired, start a new session. In OpenCode start the
+server anew first, also one that `opencode attach` clients use, since the plugin reads the file when the server starts.
+In Pi a new session is enough.
 
 To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capture": false }` into the project's
 `.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
 said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
 
-To turn it off everywhere, write the same into your own file. If the file has a
-`memory` already, put `"auto_capture": false` inside of it, since of two only the last one counts. This stops the
-reading of messages in open sessions too: a batch of them that has been handed out is finished, its answer is not kept
-if capture is still off when it comes, and no other goes out. What is said while it is off is not read later either:
-once capture is on again, each session is read from the last change of your file on. That passes over an earlier message
-too, if Eidnara had not taken it in by then; what it had taken in stays queued and is read. A file that does not answer,
-as on a disk that hangs, costs nothing: what you said is offered again. If you set the clock back, what you say until it
-has caught up can be passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open,
-`"enabled": false` in your own file count the same way, and a file of your own that Eidnara cannot read, or that holds a
-key at its top, in `memory` or in `history_summarizer` which it does not know, counts as off here. OpenCode's terminal
-and Pi say so once then, also in a session that is open. A harness that you start with `"enabled": false` is another
-matter: Eidnara does not see its sessions, and once it is back it can read what was said there in the last 48 hours. So
-to keep an evening out of memory, turn capture off and not Eidnara.
+To turn it off everywhere, write the same into your own file. If the file has a `memory` already, put
+`"auto_capture": false` inside of it, since of two only the last one counts. This stops the reading of messages in open
+sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
+it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
+session is read from the last change of your file on. That passes over an earlier message too, if Eidnara had not taken
+it in by then; what it had taken in stays queued and is read. A file that does not answer, as on a disk that hangs,
+costs nothing: what you said is offered again. If you set the clock back, what you say until it has caught up can be
+passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in your own
+file count the same way, and a file of your own that Eidnara cannot read, or that holds a key at its top, in `memory` or
+in `history_summarizer` which it does not know, counts as off here. OpenCode's terminal and Pi say so once then, also in
+a session that is open. A harness that you start with `"enabled": false` is another matter: Eidnara does not see its
+sessions, and once it is back it can read what was said there in the last 48 hours. So to keep an evening out of memory,
+turn capture off in your own file. Turning Eidnara off, or capture in a project's file alone, does not do it.
 
 Two parts that you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it

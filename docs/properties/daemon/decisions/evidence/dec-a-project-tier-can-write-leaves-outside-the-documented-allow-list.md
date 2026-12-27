@@ -16,8 +16,8 @@ The [PR's decisions](https://github.com/ahrav/eidnara/pull/330) establish the
 tier policy of that snapshot, which kept `memory.enabled` and
 `memory.auto_promote` project-allowed. [#1308](https://github.com/ahrav/eidnara/pull/1308)
 replaces that decision for these two switches only: a project may only turn
-either off, as `docs/host-wire-protocol.md:1736-1737` and the schema descriptions
-(`packages/opencode-plugin/src/config/schema/eidnara.ts:792` and `:819`) state.
+either off, as Section 7.9 of `docs/host-wire-protocol.md` and the schema descriptions
+of both keys in `packages/opencode-plugin/src/config/schema/eidnara.ts` state.
 Source and tests establish implementation evidence. The absent source-catalog
 `CONFIGURATION.md` is not current evidence. A Rust reference labeled "in the
 current tree" names a definition, a reference to a `packages/`
@@ -230,7 +230,7 @@ claim; the current disposition follows them.
 - Sources examined: the PR's explicit decision to retain `smart_drops` and
   `temporal_awareness` as project-allowed; `config.rs:657-693`; the merge at
   `:710-755`; the tests listed above; for the two memory switches, #1308,
-  `docs/host-wire-protocol.md:1736-1737`, and the schema descriptions named in
+  Section 7.9 of `docs/host-wire-protocol.md`, and the schema descriptions named in
   the source snapshot section.
 - Findings: the policy explicitly permits both flags, denies project docs
   injection and schedules, and only lets a project close the user-memory gate.

@@ -4,7 +4,7 @@
 //! Every key it consumes is a [`ConfigKey`] with one [`TierClass`]: the user
 //! tier sets any key; project values apply only as their class permits.
 //! Two of them have further keys, which turn them off and never on: `memory.enabled` those that [`switch_keys`] names,
-//! and `memory.auto_promote` a top-level key of that name.
+//! and `memory.auto_promote` a top-level key of that name. In a project's file `memory.auto_capture` has one as well.
 //! Model selection, the memory injection budget, history_summarizer context, cache
 //! TTL, and source capture are user-only. No tier key sets the user-profile budget,
 //! document injection, user-memory collection, or the review-user-memories schedule,
@@ -25,13 +25,13 @@
 //! whatever they name. An unresolved configuration keeps the last admitted tier documents,
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and gives no session Eidnara's folding that does not have it already. A rejected tier
-//! that reads `memory.enabled` as off keeps memory off in either case; a value that is no boolean
-//! is off. A tier that gives no object, with no admitted one of the same file to stand in for it, turns
-//! memory off too. A route's load takes the file of a held document that turned memory off for removed only
-//! where two lookups at least [`REMOVAL_WAIT`] apart found none. Where the project's root lies below the root of a
-//! checkout ([`checkout_root_above`]), the project tier there turns memory or capture off as well, and sets nothing else.
-//! Whether a folded session gets a new summary goes by the user's file as it stands ([`SummaryWord`]), whatever document
-//! stands in for it.
+//! that reads `memory.enabled` as off keeps memory off in either case, and so for `memory.auto_promote` and
+//! `memory.auto_capture`; a `memory.enabled` that is no boolean is off. A tier that gives no object, with no admitted
+//! one of the same file to stand in for it, turns memory off too. A route's load takes the file of a held document that
+//! turned memory off for removed only where two lookups at least [`REMOVAL_WAIT`] apart found none. Where the project's
+//! root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory or capture off
+//! as well, and sets nothing else. Whether a folded session gets a new summary goes by the user's file as it stands
+//! ([`SummaryWord`]), whatever document stands in for it.
 //!
 //! A symbolic link in the place of the user's file is followed, as the plugins follow it. One in the place of a
 //! project's file is refused ([`FinalLink`]). A link without a target, there or above, is no missing file but one that
@@ -1443,13 +1443,41 @@ impl ConfigCache {
             ("user", &self.user, &user_rejections, user_held),
             ("project", &self.project, &project_rejections, project_held),
         ] {
-            // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-out.
-            if !rejections.is_empty() && tier.turns_memory_off() {
-                effective.memory_enabled = false;
-                warnings.push(format!(
-                    "{} in the rejected {name} tier reads as false and still holds; memory is off",
-                    ConfigKey::MemoryEnabled.pointer()
-                ));
+            // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-outs.
+            if !rejections.is_empty() {
+                let (user, project) = match name {
+                    "user" => (tier.value.as_ref(), None),
+                    _ => (None, tier.value.as_ref()),
+                };
+                let (own, _) = merge_tiers_with_warnings(user, project);
+                for (key, is_on, switch, follows) in [
+                    (
+                        ConfigKey::MemoryEnabled,
+                        own.memory_enabled,
+                        &mut effective.memory_enabled,
+                        "; memory is off",
+                    ),
+                    (
+                        ConfigKey::MemoryAutoPromote,
+                        own.auto_promote,
+                        &mut effective.auto_promote,
+                        "",
+                    ),
+                    (
+                        ConfigKey::MemoryAutoCapture,
+                        own.memory_auto_capture,
+                        &mut effective.memory_auto_capture,
+                        "",
+                    ),
+                ] {
+                    if !is_on {
+                        *switch = false;
+                        warnings.push(format!(
+                            "{} in the rejected {name} tier reads as false and still holds{follows}",
+                            key.pointer()
+                        ));
+                    }
+                }
             }
             let whole = tier.warning.is_none() && tier.value.as_ref().is_some_and(Value::is_object);
             let document = held.as_ref().filter(|held| held.value.is_some());
@@ -2535,6 +2563,9 @@ fn switch_keys(tier: &Value) -> impl Iterator<Item = (Option<&str>, &str, &Value
 
 /// `memory.auto_promote` written as one key at the top level of a tier. Its `false` turns promotion off.
 const AUTO_PROMOTE_AS_ONE_KEY: &str = "memory.auto_promote";
+/// `memory.auto_capture` written so. In a project's file its `false` turns capture off. In the user's own file it is a key
+/// that the schema does not hold, which the look ahead of capture takes for a no and tells the user of.
+const AUTO_CAPTURE_AS_ONE_KEY: &str = "memory.auto_capture";
 
 /// The warning on the keys of the tier that name a switch of memory in another spelling or place, and on those that the
 /// schema does not hold at the top level or inside `memory`. `shown` names the tier's file, as [`TierConfig`] holds it.
@@ -2559,6 +2590,10 @@ fn key_warning(tier: &Value, user_tier: bool, shown: &str) -> Option<String> {
             Some(off) => (off, "the switch is ", ConfigKey::MemoryEnabled.pointer()),
             None if (block, key) == (None, AUTO_PROMOTE_AS_ONE_KEY) => {
                 let pointer = ConfigKey::MemoryAutoPromote.pointer();
+                (value == false, "the switch is ", pointer)
+            }
+            None if !user_tier && (block, key) == (None, AUTO_CAPTURE_AS_ONE_KEY) => {
+                let pointer = ConfigKey::MemoryAutoCapture.pointer();
                 (value == false, "the switch is ", pointer)
             }
             None => {
@@ -2604,8 +2639,8 @@ fn turns_summarizer_off(tier: &Value) -> bool {
 }
 
 /// Read one key from `tier` into `cfg`. Absent or malformed leaves leave `cfg`
-/// unchanged, but for `memory.enabled`, which [`memory_enabled_at`] reads, and `memory.auto_promote`, which has a second
-/// key.
+/// unchanged, but for `memory.enabled`, which [`memory_enabled_at`] reads. `memory.auto_promote` has a second key, and in
+/// a project's file `memory.auto_capture` has one.
 fn apply_key(
     cfg: &mut DaemonConfig,
     tier: &Value,
@@ -2668,6 +2703,10 @@ fn apply_key(
         ConfigKey::MemoryAutoCapture => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.memory_auto_capture = enabled;
+            }
+            let one_key = tier.get(AUTO_CAPTURE_AS_ONE_KEY);
+            if tier_name == "project" && one_key.and_then(Value::as_bool) == Some(false) {
+                cfg.memory_auto_capture = false;
             }
         }
         ConfigKey::MemoryPastedTextEnabled => {
@@ -6962,7 +7001,7 @@ mod memory_switch {
         assert_eq!(*load().0, off);
     }
 
-    /// A file that the daemon refuses for another of its settings keeps its own opt-out in another spelling, over the document that stands in for it, and the warnings name the key and the file. Its promotion goes by the document that stands in, as for the nested key, so the warning says what the key counts as and not that promotion is off. A reader that takes the stand-in's switch alone, or the nested key alone, fails here.
+    /// A file that the daemon refuses for another of its settings keeps its own opt-out in another spelling, over the document that stands in for it, and the warnings name the key and the file. Its promotion stays off as well. A reader that takes the stand-in's switch alone, or the nested key alone, fails here.
     #[test]
     fn a_refused_file_keeps_an_opt_out_in_another_spelling() {
         let home = tempfile::tempdir().unwrap();
@@ -6976,7 +7015,7 @@ mod memory_switch {
         assert!(load(ON, 1_000).0.memory_enabled);
         let refused = r#"{ "memory.auto_promote": false, "memory.enabled": false, "memory": { "enabled": true }, "compaction": { "modle": 1 } }"#;
         let (config, warnings) = load(refused, 2_000);
-        assert!(!config.memory_enabled && config.auto_promote);
+        assert!(!config.memory_enabled && !config.auto_promote);
         let file = dir.join("eidnara.jsonc");
         let named = format!(
             r#"config file {}: "memory.auto_promote" counts as false (the switch is /memory/auto_promote); "memory.enabled" counts as false (the switch is /memory/enabled)"#,
@@ -6985,7 +7024,77 @@ mod memory_switch {
         assert_eq!(warnings[..2], [named.as_str(), USER_HOLDS]);
     }
 
-    /// A key that a later schema adds under such a name would turn memory off in every older build that has the rule, and a top-level `memory.auto_promote` would turn promotion off there. The schema's own three are `enabled`, `memory` and the block's `enabled`.
+    /// A file that the daemon refuses for another of its settings keeps its own no to promotion and to capture, over the document that stands in for it. With the file right again the switch is on.
+    #[test]
+    fn a_refused_file_keeps_its_no_to_promotion_and_to_capture() {
+        type Reads = fn(&DaemonConfig) -> bool;
+        let switches: [(&str, Reads); 2] = [
+            ("auto_promote", |config| config.auto_promote),
+            ("auto_capture", |config| config.memory_auto_capture),
+        ];
+        for (tier, user_tier) in [("user", true), ("project", false)] {
+            for (leaf, reads) in switches {
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let dir = tier_dir(user_tier, home.path(), project.path());
+                let mut cache = ConfigCache::default();
+                let mut load = |text: &str, mtime| {
+                    write_tier(dir.clone(), Some(text), mtime);
+                    cache.effective_for_env(home.path().to_str(), None, project.path())
+                };
+                assert!(reads(&load("{}", 1_000).0));
+
+                let refused = format!(
+                    r#"{{ "memory": {{ "{leaf}": false }}, "compaction": {{ "modle": 1 }} }}"#
+                );
+                let (config, warnings) = load(&refused, 2_000);
+
+                assert_ne!(config.admission, ConfigAdmission::Admitted);
+                assert!(config.memory_enabled && !reads(&config), "{tier}: {leaf}");
+                let told = format!(
+                    "/memory/{leaf} in the rejected {tier} tier reads as false and still holds"
+                );
+                assert!(warnings.contains(&told), "{warnings:?}");
+                assert!(reads(&load("{}", 3_000).0), "{tier}: {leaf}");
+            }
+        }
+    }
+
+    /// `memory.auto_capture` as one key at the top of a project's file, as our texts write the name, turns capture off with `false` and nothing on. In the user's file it stays a key that the schema does not hold, for the look at that file to tell the user of.
+    #[test]
+    fn a_projects_auto_capture_as_one_key_turns_capture_off() {
+        const COUNTS: &str =
+            r#""memory.auto_capture" counts as false (the switch is /memory/auto_capture)"#;
+        const NOTHING: &str =
+            r#""memory.auto_capture" sets nothing (the switch is /memory/auto_capture)"#;
+        for (text, on, told) in [
+            (r#"{ "memory.auto_capture": false }"#, false, COUNTS),
+            (
+                r#"{ "memory.auto_capture": false, "memory": { "auto_capture": true } }"#,
+                false,
+                COUNTS,
+            ),
+            (r#"{ "memory.auto_capture": true }"#, true, NOTHING),
+            (
+                r#"{ "memory.auto_capture": true, "memory": { "auto_capture": false } }"#,
+                false,
+                NOTHING,
+            ),
+            (r#"{ "memory.auto_capture": "false" }"#, true, NOTHING),
+        ] {
+            let (config, warnings) = read_alone(false, text);
+            assert_eq!(config.memory_auto_capture, on, "{text}");
+            assert_eq!(warnings, [told], "{text}");
+        }
+        let (config, warnings) = read_alone(true, r#"{ "memory.auto_capture": false }"#);
+        assert!(config.memory_auto_capture);
+        assert_eq!(
+            warnings,
+            [r#"the schema does not hold "memory.auto_capture""#]
+        );
+    }
+
+    /// A key that a later schema adds under such a name would turn memory off in every older build that has the rule, and a top-level `memory.auto_promote` or `memory.auto_capture` would turn promotion or capture off there. The schema's own three are `enabled`, `memory` and the block's `enabled`.
     #[test]
     fn the_schema_holds_no_other_key_that_the_rule_reads_as_a_memory_switch() {
         let schema: Value = serde_json::from_str(PLUGIN_CONFIG_SCHEMA).unwrap();
@@ -7001,7 +7110,9 @@ mod memory_switch {
             |key| serde_json::json!({ "memory": { key: false } }),
         );
         assert_eq!(block.iter().collect::<Vec<_>>(), ["enabled"]);
-        assert!(schema["properties"].get("memory.auto_promote").is_none());
+        for one_key in [AUTO_PROMOTE_AS_ONE_KEY, AUTO_CAPTURE_AS_ONE_KEY] {
+            assert!(schema["properties"].get(one_key).is_none(), "{one_key}");
+        }
     }
 
     /// The user's file is read under a configuration home whose name is no UTF-8, named by `XDG_CONFIG_HOME` or by `HOME`. The readers take the home from the environment, so the test starts itself as a child under such a home, and the child prints what they read. A reader that takes the name through `std::env::var` finds no home, and memory stays on.
@@ -8226,6 +8337,7 @@ mod memory_switch {
     fn a_no_at_the_root_of_a_checkout_holds_for_a_project_below_it() {
         const ON: &str = r#"{ "memory": { "enabled": true, "auto_capture": true } }"#;
         const NO_CAPTURE: &str = r#"{ "memory": { "auto_capture": false } }"#;
+        const NO_CAPTURE_AS_ONE_KEY: &str = r#"{ "memory.auto_capture": false }"#;
         const NEITHER: &str = r#"{ "memory": { "enabled": false, "auto_capture": false } }"#;
         const EVERYTHING_ELSE: &str = r#"{ "memory": { "enabled": true, "auto_capture": true, "auto_promote": false, "auto_search": { "enabled": false } }, "temporal_awareness": false, "smart_drops": true, "execute_threshold_percentage": 80 }"#;
         for (at_the_root, below, told) in [
@@ -8237,6 +8349,11 @@ mod memory_switch {
             ("[]", Some(ON), Some(ROOT_UNREAD)),
             (NO_CAPTURE, None, Some(ROOT_TURNS_CAPTURE_OFF)),
             (NO_CAPTURE, Some(ON), Some(ROOT_TURNS_CAPTURE_OFF)),
+            (
+                NO_CAPTURE_AS_ONE_KEY,
+                Some(ON),
+                Some(ROOT_TURNS_CAPTURE_OFF),
+            ),
             (NEITHER, Some(ON), Some(ROOT_TURNS_OFF)),
             (EVERYTHING_ELSE, None, None),
             (EVERYTHING_ELSE, Some(NEITHER), None),
@@ -8256,7 +8373,8 @@ mod memory_switch {
 
             let expected = DaemonConfig {
                 memory_enabled: own && !matches!(told, Some(ROOT_TURNS_OFF | ROOT_UNREAD)),
-                memory_auto_capture: own && ![NO_CAPTURE, NEITHER].contains(&at_the_root),
+                memory_auto_capture: own
+                    && ![NO_CAPTURE, NO_CAPTURE_AS_ONE_KEY, NEITHER].contains(&at_the_root),
                 ..(*without).clone()
             };
             assert_eq!(*config, expected, "{at_the_root} above {below:?}");
