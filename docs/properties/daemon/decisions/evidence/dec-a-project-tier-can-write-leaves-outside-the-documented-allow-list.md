@@ -49,7 +49,7 @@ switch to go from true to false, and a rejected value warns with "project tier
 may only turn it off" (`crates/daemon/src/config.rs#TURN_OFF_ONLY_REFUSAL`). The TypeScript
 loaders reach the same effective values before the merge through
 `constrainProjectMemorySwitches`
-(`packages/opencode-plugin/src/config/project-security.ts:644-660`), which
+(`packages/opencode-plugin/src/config/project-security.ts:649-665`), which
 removes any project leaf other than a literal `false` over a user `false`. The
 daemon and the loaders differ for a `memory.enabled` that is no boolean. Over a
 user `false` all three warn, and the effective value is `false`. Where neither
@@ -63,17 +63,17 @@ memory as if the key were not there.
 
 The loaders keep a literal `false` through schema recovery with
 `keepMemorySwitchOptOuts`
-(`packages/opencode-plugin/src/config/project-security.ts:674-693`). A parse
+(`packages/opencode-plugin/src/config/project-security.ts:680-704`). A parse
 that falls back to schema defaults restores the switches from its own input, so
 a user-tier parse keeps the user's `false` (OpenCode
-`packages/opencode-plugin/src/config/index.ts:298`, Pi
-`packages/pi-plugin/src/config/index.ts:267`). A merged parse that cannot be
+`packages/opencode-plugin/src/config/index.ts:308`, Pi
+`packages/pi-plugin/src/config/index.ts:273`). A merged parse that cannot be
 repaired returns a clone of the validated user tier and ignores the project
-config for that load (`packages/opencode-plugin/src/config/index.ts:424`,
-`packages/pi-plugin/src/config/index.ts:399`). After the merged parse, each
+config for that load (`packages/opencode-plugin/src/config/index.ts:437`,
+`packages/pi-plugin/src/config/index.ts:405`). After the merged parse, each
 loader restores a `false` from the decoded user tier or the sanitized project
-tier (`packages/opencode-plugin/src/config/index.ts:589`,
-`packages/pi-plugin/src/config/index.ts:547`); in Pi this also restores a
+tier (`packages/opencode-plugin/src/config/index.ts:648`,
+`packages/pi-plugin/src/config/index.ts:559`); in Pi this also restores a
 project `false` that the fallback to a user block dropped.
 
 The schedule is user-only (`config.rs:667`), so a project cannot
@@ -96,8 +96,8 @@ switch to `ProjectAllowed` fails to compile.
 
 The daemon reads project config itself (`:262-274`), so TypeScript filtering
 does not replace the Rust policy. TypeScript independently removes project
-`cache_ttl` (`project-security.ts:386-391`) and
-`memory.injection_budget_tokens` (`:400-412`). The guidance path is resolved
+`cache_ttl` (`project-security.ts:391-396`) and
+`memory.injection_budget_tokens` (`:405-417`). The guidance path is resolved
 after the merge from the user tier only (`config.rs:278-279`, `:408-419`);
 its `apply_key` arm intentionally does nothing (`:921-923`).
 
