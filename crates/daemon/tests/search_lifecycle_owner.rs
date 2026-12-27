@@ -7620,7 +7620,7 @@ async fn a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once(
     daemon.shutdown().await;
 }
 
-/// Behind the envelope's end the record is marked only where the consumer is gone from the kernel the record names. A record of another kernel is refused with nothing released, and a consumer registered again behind the abandonment that a retry replays is refused too; the record stays unmarked.
+/// The record is marked only where the consumer is gone from the kernel the record names. A record of another kernel is refused with nothing released, and behind the envelope's end it stays unmarked also where this kernel holds no such consumer. A consumer registered again behind the abandonment that a retry replays is refused too.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_late_abandonment_marks_no_record_whose_consumer_it_cannot_tell_released() {
     let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
@@ -7635,26 +7635,32 @@ async fn a_late_abandonment_marks_no_record_whose_consumer_it_cannot_tell_releas
     let record = home.join("search-lifecycle/intent.json");
     let written = std::fs::read_to_string(&record).unwrap();
     let kernel = &disabled.handoff.as_ref().unwrap().kernel_incarnation_id;
-    std::fs::write(&record, written.replace(kernel, &"0".repeat(32))).unwrap();
-    let foreign = operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
-    assert_eq!(foreign["terminal"], "refused", "{foreign}");
-    let reason = BuildError::from(retrieval::ProjectionError::IdentityMismatch).to_string();
-    assert_eq!(foreign["reason"], reason);
+    let foreign = written.replace(kernel, &"0".repeat(32));
+    let refused_of_another_kernel = async || {
+        std::fs::write(&record, &foreign).unwrap();
+        let answer =
+            operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
+        let reason = BuildError::from(retrieval::ProjectionError::IdentityMismatch).to_string();
+        assert_eq!(answer["reason"], reason, "{answer}");
+        assert_eq!(std::fs::read_to_string(&record).unwrap(), foreign);
+        std::fs::write(&record, &written).unwrap();
+    };
+    refused_of_another_kernel().await;
     assert_eq!(abandonments(&home, &consumer), []);
-    std::fs::write(&record, written).unwrap();
 
     let first = owner
         .abandon_disabled_consumer("operator-1", "released once", 1, &slice_budget())
         .unwrap()
         .expect("an eligible record");
     assert!(first.settled.is_none(), "it ran inside the envelope");
+    envelope_ends(&home).await;
+    refused_of_another_kernel().await;
     let register = daemon::kernel_route_fixtures::intent("register-again");
     let registered = store.commit(register, |envelope| {
         envelope.register_outbox_consumer(&consumer, now())?;
         Ok(String::new())
     });
     registered.unwrap();
-    envelope_ends(&home).await;
     let again = operator_call(&daemon, route, "search.lifecycle.abandon", abandon).await;
     assert_eq!(again["terminal"], "refused", "{again}");
     let reason = again["reason"].as_str().unwrap();
