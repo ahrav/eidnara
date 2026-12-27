@@ -354,6 +354,8 @@ pub fn read_project_docs_canonical(project_directory: &str, files: &[DocumentPat
 
 const PROJECT_DOCS_OPEN: &str = "<project-docs>\n";
 const PROJECT_DOCS_CLOSE: &str = "\n</project-docs>";
+/// What a non-empty block ends with.
+pub(crate) const LAST_FILE_CLOSE: &str = "\n</file>\n</project-docs>";
 /// Stands for the documents where the store does not keep the message that holds them. The agent reads it, and a user whose
 /// agent quotes it, so it says what is missing, why, and what brings it back. It names the cause as the likely one, since
 /// the scan can also give up on text that takes it too much work, and promises of no remedy that it is enough.

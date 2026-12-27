@@ -50,6 +50,7 @@ export function createToolRegistry(args: {
             kernelClient,
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
+            summaries: compactionOff ? undefined : rustToolBackends.summaries,
         }),
         ...createEidnaraMemoryTools({
             kernelClient,

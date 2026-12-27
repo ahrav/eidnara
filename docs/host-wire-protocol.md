@@ -2287,7 +2287,14 @@ text without its label, edge whitespace, and closing end marks, among the statem
 of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected or quarantined makes it a fact that is
 stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
 records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
-record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew. A user's statement whose `lifetime` is `request` or
+record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew.
+The bounds of that lookup are these. A statement whose stored plan names `replaces` or
+`also_replaces` is not looked up, so a correction in the words of a fact that was rejected or quarantined can be
+approved; the session review looks up the sentence that it would write in every case. A statement without a `lead`
+matches the words under any `lead`, and one with a `lead` matches that one alone. What cannot be approved, such as a
+`request`, a `status` or an assistant's report, is looked up as well and matches both delivery classes, so in the words
+of such a fact it is stored `rejected` and not for explicit search. The mark counts as the store holds it, whoever had
+the right to set it. A user's statement whose `lifetime` is `request` or
 `status` is stored as a labeled memory for explicit search under the rules
 of every labeled memory; it has no statement record, and
 `decisions_approval_refused` leaves it uncounted: the turn a request was
@@ -2393,6 +2400,12 @@ stands below its heading, with at most the line of what later summaries correct 
 `<session-history>` of m0 opens and does not close, or if m1 can hold summaries that it does not tell, as below. The
 OpenCode plugin takes the response as it is where the harness's own messages are too long for the model. Where m1 is one
 placeholder, neither plugin sends `transform.ack` or `transform.nack` for its `note_deliveries`.
+The `<session-history>` of m0 holds the summaries that the history budget leaves room for. Where it leaves out one or
+more that the response's `boundary` covers, its first line names their messages: `Messages 1-330 have no summary here.`
+Up to three ranges are named, joined by `, ` and ` and `. Of more it names the first, the last and the count of those
+between. A range goes from the first message of the first summary that is left out to the last of the last one beside it.
+An archive has no summary and is named too. The budget counts the line and never drops it. Where every stored summary is
+shown there is no such line, and m1 has none.
 The summaries that a pass serves behind the ones in m0 stand in the next message, m1, and the response's
 `boundary` covers them too. That text begins with `<session-history-since>` on a line of its own. Then come
 `<memory-updates>`, where the new summaries correct a value in m0, and `<new-history_segments>`, each closed on a
@@ -4327,6 +4340,38 @@ after `Ready reason:`; that text is not its condition. Sending the unchanged
 condition alone to the daemon's `eidnara_note` facade with `action: "update"`
 needs no evaluator and leaves the ready status, versions, and compiled check
 unchanged. Setting or changing the condition still requires a live evaluator.
+
+### 7.15 `eidnara_search` by words
+
+The daemon's `eidnara_search` facade, `{"name": "eidnara_search", "arguments": {"query": string, "limit"?: integer}}` on
+the Context route, looks for the query as one piece in the titles and texts of the history segments of the bound session
+and in its notes. The query has 1,024 bytes at most. The session is the one whose id the route was bound with, blanks
+around it and all.
+
+With `"match": "words"` beside these it searches the history segments alone, and all of them, whether a pass renders
+them or not, and the query has 4,096 bytes at most. A segment is a hit where it holds the whole query, or two of its
+words, or the one word of a query that has one. Words are letters and digits in a row, three at least, without the
+common ones that the search hint leaves out and without those of a mark in the place of a secret. Each word of the query
+counts.
+
+The whole query ranks first, by itself ahead of a part of a longer word, then the weight of the words, then the newer
+segment. A segment has the sum of the weights of the words that it holds, and a word weighs `ln((n + 1) / (h + 1)) + 1`,
+where `h` of the `n` segments of the session hold it.
+
+The title and the texts of a segment are masked ahead of the match, each by itself and with the others, so a secret is
+no hit, nor is one that only another text of its segment tells. They are masked, searched and shown in the spelling of
+the rendered history: a run of control characters in the title is one space, and a text has no blanks around it. A
+segment in which a scan fails, of one text or of them together, is no hit, and neither is an archive, whatever tiers it
+has. Both hold for the search without `match` too.
+
+The answer is that of the facade, a JSON list as the text of a tool result. Each hit has `source`
+(`history_segment_body`), `id`, `sequence`, `title`, `snippet` and `messages`, the first and the last message number.
+The snippet is the fullest text of the segment, cut to about 1,200 bytes around the whole query, or else around the
+first place of the heaviest word that it holds. It begins with the text where the title or a shorter tier alone holds
+one. The text is the stored one: what a later segment corrects or settles in it, and a rendered history marks or leaves
+out, stands in it as it was. A consumer says so beside the hits. A daemon that does not know `match` answers as without
+it, and refuses a query of more than 1,024 bytes; a consumer that wants segments alone leaves out each hit whose
+`source` does not begin with `history_segment_`.
 
 ## 8. Host and handler lifecycle
 

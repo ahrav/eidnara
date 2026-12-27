@@ -343,6 +343,7 @@ export async function openPiSession(
     settings?: Record<string, unknown>,
     toolResultAt?: number,
     count = MESSAGES,
+    tools?: string[],
 ): Promise<PiRun> {
     const modules = await pluginModules();
     const configHome = join(root, `${sessionId}-config`);
@@ -359,6 +360,7 @@ export async function openPiSession(
         sessionManager: modules.agent.openSessionFile(file, project),
         contextWindow: 1_000_000,
         settings,
+        ...(tools ? { tools } : {}),
     });
     return {
         harness,

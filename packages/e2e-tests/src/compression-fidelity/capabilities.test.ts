@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { capabilityDrift, PINNED_EIDNARA_TOOLS, surfaceOfRequest } from "./capabilities";
 
-function body(names: readonly string[], sources: unknown = ["memory"]) {
+function body(names: readonly string[], sources: unknown = ["memory", "session"]) {
     return {
         tools: names.map((name) =>
             name === "eidnara_search"
@@ -33,9 +33,12 @@ describe("compression fidelity capability pins", () => {
         ).toEqual(["exact expansion source_read"]);
         expect(
             capabilityDrift(
-                surfaceOfRequest(body(PINNED_EIDNARA_TOOLS, ["memory", "transcript"]), true),
+                surfaceOfRequest(
+                    body(PINNED_EIDNARA_TOOLS, ["memory", "session", "transcript"]),
+                    true,
+                ),
             ),
-        ).toEqual(["eidnara_search sources memory,transcript"]);
+        ).toEqual(["eidnara_search sources memory,session,transcript"]);
         expect(
             capabilityDrift(surfaceOfRequest(body(PINNED_EIDNARA_TOOLS.slice(1)), true)),
         ).toEqual(["eidnara tools eidnara_note,eidnara_reduce,eidnara_search"]);

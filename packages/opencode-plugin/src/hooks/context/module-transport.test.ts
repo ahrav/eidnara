@@ -3469,7 +3469,10 @@ describe("capture work has a lane of its own", () => {
 });
 
 describe("call policy is keyed off the body it forwards", () => {
-    test("accepts the eidnara_note facade body and normal method-discriminated bodies", async () => {
+    test.each([
+        "eidnara_note",
+        "eidnara_search",
+    ] as const)("accepts the %s facade body and normal method-discriminated bodies", async (facade) => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const bodies: unknown[] = [];
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
@@ -3486,14 +3489,14 @@ describe("call policy is keyed off the body it forwards", () => {
             routeKey: `${sessionId}\0/tmp`,
             generation: 0,
         });
-        const facadeBody = { name: "eidnara_note", arguments: { action: "read" } };
+        const facadeBody = { name: facade, arguments: { action: "read" } };
         const normalBody = { method: "session.status" };
 
         await expect(
             transport.call({
                 sessionId: "s",
                 projectRoot: "/tmp",
-                method: "eidnara_note",
+                method: facade,
                 body: facadeBody,
             }),
         ).resolves.toEqual({ ok: true });
