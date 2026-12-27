@@ -2635,6 +2635,17 @@ console.log(JSON.stringify(sent));"#
 
     let unread = "no output-token field the request's model API reads; refusing to send without generation controls";
     refused("", r#"{ foo: "bar" }"#, anthropic, &[limit], unread);
+    // A Responses payload without a bound stays refused, and the hook writes none: Pi leaves the bound out of an `openai` request where, by its source, the provider rejects the field.
+    for api in ["openai-responses", "openai-codex-responses"] {
+        refused(
+            "",
+            r#"{ input: [], model: "m", prompt_cache_key: "k", prompt_cache_options: undefined,
+  prompt_cache_retention: undefined, store: false, stream: true }"#,
+            &format!(r#"{{ model: {{ api: "{api}" }} }}"#),
+            &[limit],
+            unread,
+        );
+    }
     // The bound counts only where the request's API reads it: Anthropic reads `max_tokens`, Bedrock
     // `inferenceConfig`, and the Google GenAI SDK `config`.
     refused(

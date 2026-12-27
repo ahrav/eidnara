@@ -190,7 +190,8 @@ run.
 
 - Present: a tampering handler ahead of the hook; OpenAI-style, Gemini-style,
   Bedrock-style, and two-spelling payloads; one unrecognized shape; a bound in a
-  place that the request's API does not read; a
+  place that the request's API does not read; Pi's Responses payload without a
+  bound under both Responses APIs; a
   non-object `inferenceConfig`, `generationConfig`, and `config`; a payload that carries a `temperature` and one
   that carries none in each
   owned place; user messages and system prompts that carry a cache marker in
