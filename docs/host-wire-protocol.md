@@ -4092,7 +4092,7 @@ Errors, each an application `Error` (Section 10.2) with a stable `code` and a hu
 | `route_unbound`, `session_mismatch`, `store_unavailable` | route and store preconditions |
 | `authority_transform_page_in_progress` | an unpaged pass while a page series of its session is applying, another bound route has a live collection, or a different collection is present when the waiting pass activates |
 | `transform_failed` | the pass itself failed; the message names the failure |
-| `session_state_unsupported` | the session's stored frozen set has a shape that this build does not know, as a newer build can write it; the pass is refused and leaves the stored set as it is |
+| `session_state_unsupported` | the session's stored frozen set has a shape that this build does not know, as a newer build can write it; the pass is refused and leaves the session's stored state as it is, and so is each later pass while this build serves the session |
 | `transform_output_too_large` | the reconstructed output would exceed the wire body cap |
 
 A body that fails decoding receives `bad_request` whatever else it carries. A consumer that receives any error code above serves its raw array for that pass, or its last applied output with the messages appended since, where it holds one.
