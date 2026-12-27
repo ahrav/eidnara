@@ -168,7 +168,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ].join("\n");
     }
     if (found.length === 0) {
-        return `No memory of ${project} has "${words}". A rejected memory is not listed, nor one that a correction replaced.`;
+        return `No memory of ${project} has "${words}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`;
     }
 
     // The daemon serves the newest row first, and both halves keep that order.
