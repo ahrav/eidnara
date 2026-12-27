@@ -576,7 +576,7 @@ Open questions:
   `AssistantInference`; the deny shape is the owner's to pick. (needs
   human input)
 - `visibilityChanged` in an applied tool result is the preview's
-  `visibility_changes` (`memory-mark-command.ts:402`, `:416`); after a
+  `visibility_changes` (`memory-mark-command.ts:402`, `:458`); after a
   concurrent move it describes the previewed object, not the committed
   verdict. Rename or re-read after the commit. (needs human input)
 
@@ -772,7 +772,7 @@ Type: safety
 Reachability: default-production - every `mark_disputed` and `contradict`
 the route commits goes through `Envelope::record_dispute_admission`
 (`crates/daemon/src/kernel_routes/commit.rs:962`;
-`crates/kernel/src/admission.rs:1019`), which computes the link with
+`crates/kernel/src/admission.rs#record_dispute_admission`), which computes the link with
 `reporting_serve` (`crates/kernel/src/use_outcome.rs:299`) and writes it in
 `write_reported_admission` (`crates/kernel/src/admission.rs#write_reported_admission`) with no flag.
 Status: active

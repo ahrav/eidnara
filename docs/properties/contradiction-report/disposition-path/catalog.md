@@ -572,7 +572,7 @@ their values before it; and for a preview `P` and a commit `C` of the same
 operations against the same tip with no intervening commit, each
 `P.previews[i]` restricted to `DispositionResult` fields equals
 `C.dispositions[i]`. Preview and commit share `disposition_request` and
-`prepare_admission` (`crates/kernel/src/admission.rs#prepare_admission`; `commit.rs:954-1046`; `admission.rs:2027-2039`).
+`prepare_admission` (`crates/kernel/src/admission.rs#prepare_admission`; `commit.rs:954-1046`; `admission.rs:2047-2058`).
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
