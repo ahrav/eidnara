@@ -6048,7 +6048,7 @@ describe("eidnara hook", () => {
         );
     });
 
-    it("the status and two commands say that a configuration is refused, and give no path of it", async () => {
+    it("the line of the cause, in the status and two commands, says that a configuration is refused and gives no path of it", async () => {
         useTempDataHome("hook-compaction-refused-");
         const fake = createFakeModuleClient(() => ({ result: {} }));
         const config = { protected_tags: 3, cache_ttl: "5m", compaction: { enabled: false } };

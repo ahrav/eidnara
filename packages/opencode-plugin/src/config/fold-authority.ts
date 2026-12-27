@@ -283,7 +283,8 @@ export function foldAuthorityOf(load: {
 
 /**
  * Why Eidnara compacts nothing, as both harnesses say it, and `undefined` where it does. A refusal's reason holds the
- * file's path, and these texts reach the log and Pi's session, so it stays with the doctor and the notice at the start.
+ * file's path, and these texts reach the log and Pi's session, so the path stays with the doctor, the notice at the
+ * start and the status' section "Fold Authority".
  */
 export function compactionOffCause({ kind, reason }: FoldAuthority): string | undefined {
     if (kind === "eidnara") return undefined;
