@@ -1,6 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ownSummaryWalk } from "../src/own-summary-walk";
 import {
     awaitStore,
     BASE_MS,
@@ -1119,6 +1129,12 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
         console.log(`[whole history] pairs of a state and the next move:\n${PAIRS.table()}`);
         for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
     });
+
+    it("keeps the live revisions and proven folds over seeded session changes", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-own-summary-walk-")));
+        roots.push(root);
+        await ownSummaryWalk(binaries, root);
+    }, 600_000);
 
     it("is told while an OpenCode conversation grows to a thousand messages, over restarts", async () => {
         const { root, stack } = await start();

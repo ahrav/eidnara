@@ -736,7 +736,7 @@ pub struct HistorySummarizerAssemblerConfig {
     pub fold_is_only_reclaim: bool,
     pub failure_backoff_at_ms: i64,
     pub min_chunk_tokens: usize,
-    /// Whether a placeholder may take the place of messages that no model summarized. `false` keeps them in the request and goes on trying, since the consumer leaves out only what a segment covers.
+    /// Whether a placeholder may take the place of messages that no model summarized. `false` keeps them in the request and goes on trying, since the consumer leaves out only what a segment covers. A message that fills its window alone then stays as well where the budget would cut its end off, or where four runs over it met their time limit.
     pub placeholder_allowed: bool,
 }
 
@@ -759,6 +759,13 @@ pub enum HistorySummarizerNoFireReason {
         serialized_bytes: usize,
         budget: usize,
     },
+    /// The last message of the window, or the call that ends on it, is longer than a model is given, and the request still fits with it.
+    OverBudget {
+        token_estimate: usize,
+        budget: usize,
+    },
+    /// Four runs over such a message met their time limit, and the request still fits with it.
+    OverrunLimit,
 }
 
 #[derive(Debug, Clone)]
@@ -767,7 +774,7 @@ pub struct AssembledHistorySummarizerFiring {
     pub model_chain: Vec<String>,
     /// The configured chunk token budget this firing was assembled under, before any retry shrink.
     pub configured_token_budget: usize,
-    /// The budget the prompt was presented under: the chunk budget after the retry shrink, or twice the configured one for a chunk that holds a host summary message.
+    /// The budget the prompt was presented under: the chunk budget after the retry shrink, the configured one for a message that has to be read whole, or twice that for a chunk that holds a host summary message.
     pub token_budget: usize,
     pub chunk: HistorySummarizerBuiltChunk,
     /// The transcript the store keeps for `chunk`, built by [`stored_chunk_transcript`].
@@ -810,9 +817,11 @@ fn seed_session_key(session_id: &str, failures: u32) -> String {
     }
 }
 
+/// The halvings that a model is asked under at the most, and the runs over the time limit behind which a message that is kept whole gets no further one.
+const MODEL_HALVINGS: u32 = PLACEHOLDER_AFTER_FAILURES - SHRINK_CHUNK_AFTER_FAILURES;
+
 /// The chunk token budget after `failures` failed firings and `overruns` that ran into their time limit: halved per failure from [`SHRINK_CHUNK_AFTER_FAILURES`] on, and at once per overrun, since the same length would run as long again. Overruns alone take it no lower than the last try ahead of a placeholder. A model is asked at the size of the placeholder only where the consumer keeps the messages.
 fn retry_token_budget(token_budget: usize, failures: u32, overruns: u32) -> usize {
-    const MODEL_HALVINGS: u32 = PLACEHOLDER_AFTER_FAILURES - SHRINK_CHUNK_AFTER_FAILURES;
     let by_failures =
         (failures.min(PLACEHOLDER_AFTER_FAILURES) + 1).saturating_sub(SHRINK_CHUNK_AFTER_FAILURES);
     let halvings = by_failures.max(by_failures.saturating_add(overruns).min(MODEL_HALVINGS));
@@ -1009,6 +1018,7 @@ impl AssembledHistorySummarizerFiring {
             failure_backoff_at_ms: self.failure_backoff_at_ms,
             completion_now_ms: crate::now_ms,
             publication_fence: None,
+            retired: None,
             memory_reviewer_handoff: None,
             producer_started: None,
             credentials: None,
@@ -1151,11 +1161,38 @@ pub fn assemble_history_summarizer_firing(
             HistorySummarizerNoFireReason::EmptyChunk,
         ));
     }
+    // A run ends on the last message it is given only where that one fills its window alone and more of the session stand behind it. The segment would stand for the whole of it, and nobody would ever read what a cut leaves out. So it is presented whole, or it stays in the request while that fits.
+    let last_ordinal = messages
+        .iter()
+        .filter(|message| !message.ck.meta.synthetic)
+        .map(|message| message.ordinal)
+        .max();
+    let is_kept_whole = !config.placeholder_allowed && last_ordinal == Some(chunk.chunk.end_index);
+    // One run over the time limit can be the provider's fault. Several are the length's, and each more would be a paid run for nothing, however short the text is.
+    if is_kept_whole && chunk_overruns >= MODEL_HALVINGS {
+        return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
+            HistorySummarizerNoFireReason::OverrunLimit,
+        ));
+    }
     // The chunk covers the summary and the block behind it, so both are presented where each fits the configured budget; a retry shrink could drop neither of them.
-    let presented_budget = match chunk.chunk.lines.iter().any(is_host_summary) {
-        true => config.token_budget.saturating_mul(2),
-        false => token_budget,
+    let presented_budget = if chunk.chunk.lines.iter().any(is_host_summary) {
+        config.token_budget.saturating_mul(2)
+    } else if is_kept_whole {
+        config.token_budget
+    } else {
+        token_budget
     };
+    if is_kept_whole {
+        let token_estimate = estimate_tokens(&chunk.text);
+        if token_estimate > presented_budget {
+            return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
+                HistorySummarizerNoFireReason::OverBudget {
+                    token_estimate,
+                    budget: presented_budget,
+                },
+            ));
+        }
+    }
     let input_source = presented_input(&mut chunk, presented_budget);
     if chunk.token_estimate < config.min_chunk_tokens
         && chunk_failures < SHRINK_CHUNK_AFTER_FAILURES
@@ -3138,12 +3175,26 @@ mod tests {
         failures: u32,
         overruns: u32,
     ) -> AssembledHistorySummarizerFiring {
+        let outcome = outcome_after(messages, failures, overruns, true);
+        let AssembleHistorySummarizerFiringOutcome::Fire(firing) = outcome else {
+            panic!("expected the chunk to fire after {failures} failures, got {outcome:?}");
+        };
+        *firing
+    }
+
+    fn outcome_after(
+        messages: Vec<Arc<IngressMessage>>,
+        failures: u32,
+        overruns: u32,
+        placeholder_allowed: bool,
+    ) -> AssembleHistorySummarizerFiringOutcome {
         let (_dir, store) = store_for_tests();
         let loaded = store.load("ses-retry").unwrap();
         let mut meta = loaded.meta;
         meta.history_summarizer.chunk_retry = Some(memory_store::HistorySummarizerChunkRetry {
             chunk_start: 0,
             chunk_end: 3,
+            chunk_head: None,
             failures,
             overruns,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[
@@ -3155,7 +3206,7 @@ mod tests {
             .commit("ses-retry", loaded.row_version, &loaded.core, &meta)
             .unwrap();
         let projection = project_messages(&messages).unwrap();
-        let outcome = assemble_history_summarizer_firing(
+        assemble_history_summarizer_firing(
             &store,
             &messages,
             &projection.blocks,
@@ -3187,15 +3238,42 @@ mod tests {
                 fold_is_only_reclaim: false,
                 failure_backoff_at_ms: 0,
                 min_chunk_tokens: 2_000,
-                placeholder_allowed: true,
+                placeholder_allowed,
             },
             1,
         )
-        .unwrap();
-        let AssembleHistorySummarizerFiringOutcome::Fire(firing) = outcome else {
-            panic!("expected the chunk to fire after {failures} failures, got {outcome:?}");
-        };
-        *firing
+        .unwrap()
+    }
+
+    /// A message that is kept whole gets no fifth run behind four that met their time limit, however short its text is, and
+    /// neither where a host summary stands ahead of it. Four failures do not stop it, and at the limit of the request one
+    /// more run is worth its price.
+    #[test]
+    fn a_message_that_is_kept_whole_gets_no_fifth_run_over_the_time_limit() {
+        let short = |ordinal| msg("short", ordinal, "user", vec![text("a short one")]);
+        for messages in [vec![short(0)], vec![host_summary("before", 0), short(1)]] {
+            for (failures, overruns, placeholder_allowed, stops) in [
+                (0, 3, false, false),
+                (4, 0, false, false),
+                (0, 4, false, true),
+                (0, 40, false, true),
+                (0, 4, true, false),
+            ] {
+                let outcome =
+                    outcome_after(messages.clone(), failures, overruns, placeholder_allowed);
+                let is_as_expected = match outcome {
+                    AssembleHistorySummarizerFiringOutcome::Fire(_) => !stops,
+                    AssembleHistorySummarizerFiringOutcome::NoFire(ref reason) => {
+                        stops && *reason == HistorySummarizerNoFireReason::OverrunLimit
+                    }
+                };
+                assert!(
+                    is_as_expected,
+                    "{} messages, {failures} failures, {overruns} overruns, {placeholder_allowed}: {outcome:?}",
+                    messages.len()
+                );
+            }
+        }
     }
 
     /// The same length would run into the same time limit, so one overrun halves the chunk. However many follow, a model is asked, with no less than behind failures.
