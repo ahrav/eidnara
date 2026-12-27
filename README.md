@@ -378,6 +378,11 @@ eidnara doctor --harness pi --force
 eidnara setup --harness pi
 ```
 
+Pi has no to-do list, and Eidnara brings one: the agent keeps it with the tool `todowrite`, it stands above the editor
+while tasks are active, and `/todos` shows it. Pi does not start where two extensions bring a tool of one name. If it ends
+with `Tool "todowrite" conflicts with` and a path, whichever of the two it says failed to load, write
+`"todowrite": { "enabled": false }` into your own file, or take the other extension out.
+
 The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0, installed with
 `npm install -g @earendil-works/pi-coding-agent@1.11.0` and run by Node.js 24.24.0. A Pi session from another
 install gives the daemon no copy, and the plugin log names the reason. A daemon that it starts goes on with a copy from
