@@ -1,14 +1,14 @@
-//! Version 2's cases, `tests/cases/version-2`, on the scripted provider that serves both versions: they pass there
+//! Version 2's cases, `fixtures-version-2`, on the scripted provider that serves both versions: they pass there
 //! beside the release's own, and each fails on that provider with one planted fault, at the step that holds the rule
 //! the fault breaks. A fault keeps the word of the answer it stands behind wherever it can, so that what fails the case
 //! is what the binding then reaches.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use portable_conformance::{
     CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, StoreState,
-    Stored, fixtures_dir, load_cases, run,
+    Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Freshness,
@@ -17,15 +17,11 @@ use portable_contract::{
 };
 use serde_json::{Map, Value, json};
 
-fn version_2() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/version-2")
-}
-
 /// The first Find of `four-workspaces` ranks four workspaces at once: it names a memory of each, and the judge takes each
 /// under the alias that reaches it alone.
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
-    let mut cases = load_cases(&version_2()).expect("the cases load");
+    let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     assert_eq!(cases.len(), 10);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
@@ -182,7 +178,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::TakesADirectoryForAStatement, "existing-project", 10),
         (Fault::ResolvesAheadOfDenied, "existing-project", 15),
     ];
-    let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(version_2()).unwrap())
+    let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
         .collect();
     for (fault, file, step) in rows {
@@ -191,7 +187,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             matches!(result, CaseResult::Fail { step: Some(at), .. } if at == step),
             "{fault:?} at step {step}: {result:?}"
         );
-        files.remove(&version_2().join(file).with_extension("json"));
+        files.remove(&fixtures_version_2_dir().join(file).with_extension("json"));
     }
     assert!(files.is_empty(), "cases with no planted fault: {files:?}");
 }
@@ -243,7 +239,7 @@ fn one_result(provider: &mut Faulty, file: &str) -> CaseResult {
 }
 
 fn text_of(file: &str) -> Value {
-    let file = version_2().join(file).with_extension("json");
+    let file = fixtures_version_2_dir().join(file).with_extension("json");
     let text = std::fs::read(&file).expect("the case file reads");
     serde_json::from_slice(&text).expect("the case file parses")
 }

@@ -696,6 +696,12 @@ of your own implements `Provider`. The contract leaves
 it to a provider which records a bounded scan reads; the cases with a scan bound hold a provider to the latest write first, a
 correction counting as a write.
 
+Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
+`fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
+names these cases yet. The suite's own test runs them on its scripted provider of both versions
+(`ScriptedProvider::both_versions()`), and they are part of no run against the pinned build of release 1 or against
+the default branch's gateway, which both bind version 1 alone.
+
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
 
