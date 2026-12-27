@@ -202,8 +202,8 @@ describe("managed start notice", () => {
                 expect(notice).toBe(
                     `Eidnara is off in this process (${reason}). The daemon that runs is not confirmed as this install's. ` +
                         "It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` " +
-                        "with the HOME and XDG_DATA_HOME that the harness has; it keeps the harness release the daemon held. " +
-                        "If you updated Pi or OpenCode, run `eidnara daemon stop` instead. Then open the harness. If this comes back " +
+                        "with the HOME, XDG_DATA_HOME, API keys and AWS variables that the harness has; it keeps the harness release the daemon held. " +
+                        "If you updated Pi or OpenCode, or the restart fails, run `eidnara daemon stop` instead. Then open the harness. If this comes back " +
                         "and you use two harnesses, install the same release for both. " +
                         `Suggested fix: ${remediation.replaceAll("_", " ")}.`,
                 );
@@ -551,8 +551,11 @@ describe("managed start notice", () => {
             "The Memory Store reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/",
         );
         expect(seen[0]).toContain(
-            "is for a store of an earlier baseline; it discards session summaries and notes, not your statements.",
+            "moves one of an earlier baseline aside: messages, summaries, prompts, notes; statements stay.",
         );
+        expect(seen[0]).toContain("gives the kind of failure");
+        expect(seen[0]).not.toContain("the cause");
+        expect(seen[0]).not.toContain("host.connection_file");
         expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
     });
 
@@ -581,6 +584,12 @@ describe("managed start notice", () => {
         );
         expect(seen[1]).toContain("run `eidnara daemon restart`");
         expect(seen[1]).not.toContain("empty store");
+        for (const notice of seen) {
+            expect(notice).toContain("names the file and the kind of failure");
+            expect(notice).toContain("host.connection_file daemon");
+            expect(notice).not.toContain("the cause");
+            expect(notice.length).toBeLessThanOrEqual(512);
+        }
     });
 
     it("announces a named daemon of another build once", () => {

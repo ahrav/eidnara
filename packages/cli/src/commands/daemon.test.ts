@@ -391,14 +391,14 @@ describe("daemon command contract", () => {
             reason: "native_probe_unavailable",
             message:
                 "The daemon's state could not be read (native_probe_unavailable), as behind an upgrade. If Eidnara is off, " +
-                "close every harness; after an update of Eidnara alone run `eidnara daemon restart`, which keeps the harness " +
-                "release the daemon held, and after an update of Pi or OpenCode run `eidnara daemon stop`; then open the " +
-                "harness again.",
+                "close every harness. After an update of Eidnara alone run `eidnara daemon restart` with the API keys and AWS " +
+                "variables that the harness has; it keeps the harness release the daemon held. After an update of Pi or " +
+                "OpenCode, or where the restart fails, run `eidnara daemon stop`. Then open the harness again.",
         });
         // The notice of a plugin gives the same two commands in the same order, so neither text changes them alone.
         for (const text of [unread?.message, OTHER_INSTALL_REMEDY]) {
             expect(text).toMatch(
-                /Eidnara alone,? run `eidnara daemon restart`.*Pi or OpenCode,? run `eidnara daemon stop`/,
+                /Eidnara alone,? run `eidnara daemon restart`.*Pi or OpenCode, or (where )?the restart fails, run `eidnara daemon stop`/,
             );
             expect(text?.match(/`eidnara [^`]+`/g)).toHaveLength(2);
         }
@@ -546,9 +546,9 @@ describe("daemon command contract", () => {
         const text = h.stdout.pop();
         expect(text).toContain(
             "\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
-                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME and XDG_DATA_HOME " +
-                "that the harness has; it keeps the harness release the daemon held. If you updated Pi or OpenCode, " +
-                "run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, " +
+                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG_DATA_HOME, " +
+                "API keys and AWS variables that the harness has; it keeps the harness release the daemon held. If you updated " +
+                "Pi or OpenCode, or the restart fails, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, " +
                 "install the same release for both.\nRemediation: reinstall_eidnara\n",
         );
         expect(text).toContain(

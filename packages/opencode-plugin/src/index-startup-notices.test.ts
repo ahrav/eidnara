@@ -307,9 +307,9 @@ describe("automatic startup notices", () => {
         const stop = {
             ...refusal,
             message:
-                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME and XDG_DATA_HOME " +
-                "that the harness has; it keeps the harness release the daemon held. If you updated Pi or OpenCode, " +
-                "run `eidnara daemon stop` instead. Then open the harness. " +
+                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG_DATA_HOME, " +
+                "API keys and AWS variables that the harness has; it keeps the harness release the daemon held. If you updated " +
+                "Pi or OpenCode, or the restart fails, run `eidnara daemon stop` instead. Then open the harness. " +
                 "If this comes back and you use two harnesses, install the same release for both.\n" +
                 "Eidnara is off in this process (native_payload_invalid). " +
                 "The daemon that runs is not confirmed as this install's. " +
