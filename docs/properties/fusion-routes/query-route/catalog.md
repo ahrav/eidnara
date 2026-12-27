@@ -790,8 +790,9 @@ and `a_coverage_shortfall_and_a_row_bound_leave_the_dense_lane_incomplete`;
 `a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_undeclared`,
 `an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_disabled_after`,
 `a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget`,
+`searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane`,
 and
-`searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane`;
+`a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_busy_or_slow`;
 `crates/host-runtime/src/local_embeddings/mod.rs`
 `queries_and_batch_texts_share_one_native_call_at_a_time` (a full query queue
 is `LaneBusy`) and
@@ -804,17 +805,21 @@ asserts).
 Guarantee: An embedding lane that is busy (its query queue is full when the
 query asks to wait), starting, disabled, or failing, that refuses the input, or
 whose call has not returned at the end of the embedding's share of the request's
-budget, is reported `unavailable` with a closed reason, `slow` for that call and
-otherwise taken from the lane's typed refusal, and never as dense completion; the
-exact and lexical fusion serves that request within the original deadline where
-one of the two lanes serves; a budget that has lapsed when the wait ends, or
+budget, is never reported as dense completion; where the exact or the lexical
+lane serves, the answer is `fused` within the original deadline and reports the
+dense lane `unavailable` with a closed reason, `slow` for that call and
+otherwise taken from the lane's typed refusal; where the scan judges every
+declared lane and none holds a ranking, the request ends as `lane_unavailable`
+with reason `no_lane` and carries no lane report; a
+budget that has lapsed when the wait ends, or
 that lapses in the scan, is still `deadline`; a request without prose outside its
 selector mentions is never embedded and leaves a ready dense lane `undeclared`;
 inference whose failure the handler sees before the share ends, including an
 artifact the backend declares unusable, a stored vector that fails the layout,
 and a lane-level cancellation end the request as their own typed outcomes, never
 as a degraded success.
-Check: `always` - for each unavailability reason the answer is `fused`,
+Check: `always` - for each unavailability reason and a query that another lane
+serves, the answer is `fused`,
 `degraded`, nonempty, carries no dense contribution, and the budget is not
 exhausted; a wrong-shaped query vector degrades the lane as `query_shape` while
 the other lanes serve; a zero-norm stored vector ends the request as
@@ -826,11 +831,12 @@ level with a ready lane and through the handler with a counting embedder,
 reports the dense lane `undeclared`, carries no dense contribution, and makes
 no embedding or producer call; punctuation alone outside the mentions is not
 prose (`!!!` is refused as no probe, `id:rule,id:other` serves with the dense
-lane `undeclared`); a request over the probe bound and one
+lane `undeclared`); a request of more `id:` selectors than `probes` and one
 cancelled before its embedding step starts make no embedding call; no producer
-runs when the lane is unavailable; a prose query the lexical lane refuses is
-served by a ready dense lane alone, `degraded`, and is `no_lane` only when
-every declared lane fails; a live
+runs when the lane is unavailable; a prose query that names no object and that
+the lexical lane refuses is served by a ready dense lane alone, `degraded`, and
+through the handler ends as `no_lane` where that lane is `busy` or `slow`;
+`no_lane` is answered only when every declared lane fails; a live
 row without a vector leaves the lane `incomplete` with reason
 `coverage_shortfall` and a `max_rows` of one leaves it `row_bound`, both
 degraded; a NaN tolerance is refused at installation; a budget that has lapsed
@@ -842,7 +848,8 @@ request's budget; the other lane states are driven directly.
 Required faults and enabling state: A populated projection with vectors; the
 `DenseLane::Unavailable` input; a scripted embedder for the handler path; an
 engine scripted to fail one inference, and one that holds a call; a corrupt
-stored vector.
+stored vector; for `no_lane`, in one request, a prose query of more atoms than
+`probes` that names no object beside an embedding lane that is `busy` or `slow`.
 Confidence: high - [evidence](evidence/route-dense-unavailable-degrades-typed-within-deadline.md).
 Existing check: `crates/host-runtime` local-embeddings busy and disabled
 tests, status unaudited.
