@@ -26,7 +26,7 @@ pub(super) const TOOL_OFF: &str = "Error: memory is off for this project: a conf
 /// The configuration files of these tests: memory on, memory off, and two more that the daemon reads as off. One
 /// holds the switch as a string, and the daemon refuses the other for its key of `compaction` that no reader knows.
 pub(super) const ON: &str = r#"{"memory": {"enabled": true}}"#;
-const OFF: &str = r#"{"memory": {"enabled": false}}"#;
+pub(super) const OFF: &str = r#"{"memory": {"enabled": false}}"#;
 const OFF_AS_A_STRING: &str = r#"{"memory": {"enabled": "false"}}"#;
 const OFF_IN_A_REFUSED_FILE: &str = r#"{"memory": {"enabled": false}, "compaction": {"modle": 1}}"#;
 
