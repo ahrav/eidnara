@@ -113,6 +113,7 @@ import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
+import { markStartedProcesses, startedInsidePi } from "./pi-parent-mark";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine } from "./status-line";
 import { stripStreamedTags } from "./stream-tag-strip";
@@ -175,6 +176,14 @@ const managedDemandStart = createLazyManagedDemandStart({
         showCurrentStartNotices();
     },
 });
+
+/**
+ * Whether another Pi session's agent started this session: its process was started inside a Pi
+ * that carries Eidnara, and nobody types into it at a terminal. Its prompt is that agent's brief.
+ */
+function isSubagentSession(ctx: Pick<ExtensionContext, "mode">): boolean {
+    return startedInsidePi() && ctx.mode !== "tui";
+}
 
 /** Notices stay queued until a live UI accepts them. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
@@ -293,6 +302,7 @@ function isPiEidnaraActiveInProcess(): boolean {
 
 function markPiEidnaraActive(): void {
     (globalThis as Record<symbol, unknown>)[PI_ACTIVE_LATCH] = true;
+    markStartedProcesses();
 }
 
 function clearPiEidnaraActive(): void {
@@ -1090,6 +1100,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         workingDirectory: deps.projectIdentity
                             ? projectRelativeDirectory(deps.projectDir, ctx.cwd)
                             : undefined,
+                        isSubagent: isSubagentSession(ctx),
                     })),
             });
             const { outcome } = result;
@@ -1199,6 +1210,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
         captureContext = ctx;
+        // Nothing of a subagent's session is offered: its prompt is an agent's brief, and its
+        // answer returns to the session that started it, which offers its own messages.
+        if (isSubagentSession(ctx)) return undefined;
         const sessionId = ctx.sessionManager.getSessionId();
         if (!sessionId) return undefined;
         const deps = resolveCurrentProjectDeps(ctx);

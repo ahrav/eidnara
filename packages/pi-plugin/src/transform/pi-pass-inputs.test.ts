@@ -174,6 +174,9 @@ describe("Pi pass working directory", () => {
             "packages/app",
         );
         expect("working_directory" in piPassFields(args)).toBe(false);
+        // A pass says whose session it is: the daemon records no named file from a subagent's.
+        expect(piPassFields(args).is_subagent).toBe(false);
+        expect(piPassFields({ ...args, isSubagent: true }).is_subagent).toBe(true);
     });
 });
 

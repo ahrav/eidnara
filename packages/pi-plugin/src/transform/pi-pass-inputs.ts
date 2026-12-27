@@ -40,6 +40,8 @@ export interface PiPassFieldsArgs {
     cacheWarmedAtMs?: number;
     /** The session's working directory beneath the project root, from {@link projectRelativeDirectory}. */
     workingDirectory?: string;
+    /** Whether another Pi session's agent started this one, so that none of its rows is a message of the user. */
+    isSubagent?: boolean;
 }
 
 /**
@@ -200,7 +202,7 @@ export function piPassFields(args: PiPassFieldsArgs): Record<string, unknown> {
             terse_text_compression_enabled: config.terse_text_compression?.enabled === true,
             terse_text_compression_min_chars: config.terse_text_compression?.min_chars ?? 500,
             cache_ttl: passCacheTtl(args),
-            is_subagent: false,
+            is_subagent: args.isSubagent === true,
             working_directory: args.workingDirectory,
             tool_present: args.reduceRegistered,
             todo_tool_present: args.todowriteRegistered,
