@@ -138,6 +138,9 @@ pub(crate) struct KernelOpenCoordinator {
     /// hands: it follows the Kernel history of the store a lookup reads, and
     /// the first lookup under another history starts it empty.
     chain_memo: chain_memo::ChainMemo,
+    /// The lists of deliverable rows the passes read last. Nothing clears it when the slot changes hands: a
+    /// list answers only a request of the history, the tip and the project it was read under.
+    serving_order: read::ServingOrderMemo,
     /// Staged artifact uploads never outlive the store they were begun
     /// against, so they are dropped whenever the slot changes hands.
     uploads: Mutex<ingest::UploadCoordinator>,
@@ -160,6 +163,7 @@ impl KernelOpenCoordinator {
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
             chain_memo: chain_memo::ChainMemo::new(chain_memo::MEMO_ENTRIES),
+            serving_order: read::ServingOrderMemo::default(),
             uploads: Mutex::new(ingest::UploadCoordinator::default()),
             background_sampler: AtomicBool::new(true),
             expected: AtomicBool::new(true),
@@ -214,6 +218,10 @@ impl KernelOpenCoordinator {
 
     pub(crate) fn chain_memo(&self) -> &chain_memo::ChainMemo {
         &self.chain_memo
+    }
+
+    pub(crate) fn serving_order(&self) -> &read::ServingOrderMemo {
+        &self.serving_order
     }
 
     /// The last published health block; reads one atomic pointer.

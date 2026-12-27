@@ -2768,3 +2768,62 @@ async fn a_row_withdrawn_after_a_refused_call_is_in_no_later_prompt() {
     );
     assert_eq!(handler.block_order.failed(), ["model_failed"]);
 }
+
+/// A pass at a tip no commit has moved takes the list of the project's deliverable rows that the pass before it
+/// read, where a memo that kept no list would count no replay. A commit ends that: the next read delivers the
+/// committed row and the withdrawn one no more, where a memo that looked at no tip would deliver the rows of the
+/// list it kept. Another project reads its own rows, where a memo that looked at no project would deliver the
+/// first project's. `delivered` reads twice, for the block and for the summarizer's facts.
+#[tokio::test]
+async fn a_read_at_an_unmoved_tip_replays_the_list_and_a_commit_ends_the_replay() {
+    let (handler, _producer, dir, project) = project().await;
+    let conventions = |indexes: std::ops::Range<usize>| -> Vec<String> {
+        let mut conventions: Vec<String> = indexes.map(convention).collect();
+        conventions.sort_unstable();
+        conventions
+    };
+    let replays = || handler.kernel.serving_order().replays();
+    seed(&handler, &project, 0..3);
+    assert_eq!(
+        contents(&delivered(&handler, &project, UNBOUNDED)),
+        conventions(0..3)
+    );
+    assert_eq!(replays(), 1, "the second read of one tip replays the first");
+    assert_eq!(
+        contents(&delivered(&handler, &project, UNBOUNDED)),
+        conventions(0..3)
+    );
+    assert_eq!(
+        replays(),
+        3,
+        "both reads of a later pass at that tip replay"
+    );
+
+    seed(&handler, &project, 3..4);
+    withdraw_in(&handler.kernel, &convention_id(0));
+    assert_eq!(
+        contents(&delivered(&handler, &project, UNBOUNDED)),
+        conventions(1..4),
+        "a read behind a commit delivers what the commit left"
+    );
+    assert_eq!(
+        replays(),
+        4,
+        "the first read behind a commit replays nothing"
+    );
+
+    let other = dir.path().join("other-project");
+    std::fs::create_dir(&other).unwrap();
+    seed(&handler, &other, 10..11);
+    assert_eq!(
+        contents(&delivered(&handler, &other, UNBOUNDED)),
+        conventions(10..11),
+        "another project reads its own rows"
+    );
+    assert_eq!(
+        contents(&delivered(&handler, &project, UNBOUNDED)),
+        conventions(1..4),
+        "and leaves the first project its own"
+    );
+    assert_eq!(replays(), 6);
+}

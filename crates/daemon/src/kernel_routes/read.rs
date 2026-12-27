@@ -1217,6 +1217,144 @@ pub(crate) fn domain_decisions_in_serving_order(
     ))
 }
 
+/// The lists a [`ServingOrderMemo`] keeps, the one read last behind the others.
+const SERVING_ORDER_LISTS: usize = 4;
+
+/// The most bytes one kept list retains, as [`ServingOrder::retained_bytes`] counts them: a longer list is read
+/// again at each call.
+const SERVING_ORDER_LIST_BYTES: usize = 16 * 1024 * 1024;
+
+/// Resident bytes a [`ServingOrderMemo`] may hold with each of its lists at its bound.
+pub(crate) const SERVING_ORDER_RETAINED_BYTES_BOUND: u64 =
+    (SERVING_ORDER_LISTS * SERVING_ORDER_LIST_BYTES) as u64;
+
+/// What a list of [`domain_decisions_in_serving_order`] was read under. The list is a function of these: the
+/// serving view reads the history through `as_of` and no clock, no writer changes a row of that history without a
+/// later commit, a restore installs another incarnation, and a classification change that leaves no commit moves
+/// the generation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ServingOrderKey {
+    incarnation: kernel::CommitReadIncarnation,
+    as_of: i64,
+    classification_generation: u64,
+    project: String,
+    surface: Surface,
+    domain_id: String,
+}
+
+#[derive(Debug)]
+struct ServingOrder {
+    key: ServingOrderKey,
+    known_as_of: i64,
+    tip: i64,
+    rows: Vec<VisibleRow>,
+}
+
+impl ServingOrder {
+    /// The bytes the list's rows ask of the allocator, rounding left out.
+    fn retained_bytes(rows: &[VisibleRow]) -> usize {
+        rows.iter()
+            .map(|row| {
+                let object = &row.object;
+                std::mem::size_of::<VisibleRow>()
+                    + object.object_id.len()
+                    + object.object_kind.len()
+                    + object.domain_id.len()
+                    + object.source_kind.len()
+                    + object.source_id.len()
+                    + object.superseded_by.as_ref().map_or(0, String::len)
+                    + row.scope_id.as_ref().map_or(0, String::len)
+            })
+            .sum()
+    }
+}
+
+/// The lists of [`domain_decisions_in_serving_order`] that the passes of this daemon read last, kept in memory
+/// alone: a pass whose project's history holds no commit since the pass before it takes the list that pass read,
+/// where the kernel would judge every decision of the domain again to answer the same rows. A list is kept under
+/// its [`ServingOrderKey`], so a commit, a restore, a classification change or another project reads its own.
+#[derive(Debug, Default)]
+pub(crate) struct ServingOrderMemo {
+    lists: Mutex<std::collections::VecDeque<Arc<ServingOrder>>>,
+    /// The calls a kept list answered.
+    #[cfg(test)]
+    replays: std::sync::atomic::AtomicUsize,
+}
+
+impl ServingOrderMemo {
+    /// What [`domain_decisions_in_serving_order`] answers for a request captured under `incarnation`.
+    pub(crate) fn decisions(
+        &self,
+        store: &KernelStore,
+        project: &ProjectBinding,
+        surface: Surface,
+        as_of: i64,
+        domain_id: &str,
+        incarnation: kernel::CommitReadIncarnation,
+    ) -> Result<(i64, i64, Vec<VisibleRow>), KernelError> {
+        // A classification change that overlaps the read names no generation, and such a read is neither
+        // answered from a kept list nor kept.
+        let key =
+            store
+                .egress_snapshot()?
+                .classification_generation
+                .map(|classification_generation| ServingOrderKey {
+                    incarnation,
+                    as_of,
+                    classification_generation,
+                    project: project.digest().to_owned(),
+                    surface,
+                    domain_id: domain_id.to_owned(),
+                });
+        if let Some(key) = &key {
+            let kept = self
+                .lists
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .find(|kept| kept.key == *key)
+                .cloned();
+            if let Some(kept) = kept {
+                #[cfg(test)]
+                self.replays
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return Ok((kept.known_as_of, kept.tip, kept.rows.clone()));
+            }
+        }
+        let (known_as_of, tip, rows) =
+            domain_decisions_in_serving_order(store, project, surface, as_of, domain_id)?;
+        if let Some(key) = key
+            && ServingOrder::retained_bytes(&rows) <= SERVING_ORDER_LIST_BYTES
+            && store.egress_snapshot()?.classification_generation
+                == Some(key.classification_generation)
+        {
+            let mut lists = self.lists.lock().unwrap_or_else(PoisonError::into_inner);
+            // A list of the same project, surface and domain under an older key answers no later request.
+            lists.retain(|kept| {
+                kept.key.project != key.project
+                    || kept.key.surface != key.surface
+                    || kept.key.domain_id != key.domain_id
+            });
+            if lists.len() == SERVING_ORDER_LISTS {
+                lists.pop_front();
+            }
+            lists.push_back(Arc::new(ServingOrder {
+                key,
+                known_as_of,
+                tip,
+                rows: rows.clone(),
+            }));
+        }
+        Ok((known_as_of, tip, rows))
+    }
+
+    /// The calls a kept list answered.
+    #[cfg(test)]
+    pub(crate) fn replays(&self) -> usize {
+        self.replays.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
 /// [`read_visible`] under the given row and payload-byte caps.
 pub(crate) fn read_visible_within(
     store: &KernelStore,
