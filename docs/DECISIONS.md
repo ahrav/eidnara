@@ -1697,13 +1697,15 @@ repository, on the evaluation host.
   what it publishes. OpenCode's array stays as it is until then, so a pass that gives nothing leaves it whole, with what
   was changed in it meanwhile. The request has the parts with the same bytes and at the same place as without Eidnara:
   those ahead of the prompt are the first of all, ahead of what Eidnara puts there, and those behind it stay behind it,
-  or behind the summary that stands for it. Their bytes count for the limit of the model.
+  or behind the summary that stands for it. Their bytes count for the limit of the model, and a pass during which they
+  change gives nothing.
 - What is told for an added part: it shares its id with another part of the message, and OpenCode's database has other
   data under that id. Exactly one of the parts with that id must have the stored data. A digest of that is kept for the
-  session, for a read that fails: a request whose first prompt a summary covers would lose the text otherwise. In every
-  other case the message stays as it is, for the daemon as well: where the user has just edited the prompt, where a part
-  has no id, where an added part stands between two of OpenCode's, and where a part could be read by the host's code
-  alone. The user's own words that passed for a plugin's would be worse than what was before.
+  session, of the parts that the prompt has now, for a read that fails: a request whose first prompt a summary covers
+  would lose the text otherwise. In every other case the message stays as it is, for the daemon as well: where the user
+  has just edited the prompt, where a part has no id, where an added part stands between two of OpenCode's, and where a
+  part could be read by the host's code alone. The user's own words that passed for a plugin's would be worse than what
+  was before.
 - Reason: OpenCode hands its messages to each plugin in turn ahead of every request, and does not store what one adds.
   Superpowers puts its instructions ahead of the first part of the first prompt, as a copy of that part with another
   text. The first summary stood for the prompt with everything in it, so from then on no request had these instructions,
@@ -1717,8 +1719,8 @@ repository, on the evaluation host.
 - Known limits: a plugin that gives its part no id or one of its own is not noticed, and one that writes into another
   message is not looked for. Their text goes into the summary with the message, as before. Pi hands its messages to each
   extension in the same way, and there nothing is told apart. A summary that OpenCode makes by itself reads such a text
-  as part of the prompt. Where no read has succeeded yet since OpenCode's start, a request behind a summary goes out
-  without the text.
+  as part of the prompt. Where a read fails and no earlier one is remembered, as behind OpenCode's start, a request
+  behind a summary goes out without the text.
 - Evidence: the tests of `packages/opencode-plugin/src/hooks/context/added-parts.test.ts`, those under "a text that
   another plugin puts into the first prompt" in
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the

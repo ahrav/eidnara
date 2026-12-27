@@ -20,9 +20,9 @@ import {
 import type { WindowGeometryResult } from "../../shared/window-geometry";
 import {
     type AddedParts,
-    addedBytes,
     findAddedParts,
     handOn,
+    hasItsBytes,
     partDigest,
     slotsWithout,
 } from "./added-parts";
@@ -650,24 +650,23 @@ export function createRustModeTransform(
      * memory alone, so a refusal whose note is gone can make room once more.
      */
     const madeRoomFor = new BoundedSessionMap<string[]>(RETAINED_OUTPUT_SESSION_CAPACITY);
-    /** The digests of the stored parts of a session's first prompt, each by the last read that brought it. */
+    /** The digests of the stored parts that a session's first prompt shared an id with last, by the last read of each. */
     const storedDigests = new BoundedSessionMap<{ messageId: string; of: Map<string, string> }>(
         RETAINED_OUTPUT_SESSION_CAPACITY,
     );
     /** Behind a summary nothing but this look brings another plugin's text, so a read that fails takes the last answer. */
-    const storedDigest = (
-        sessionId: string,
-        messageId: string,
-        partId: string,
-    ): string | undefined => {
-        const data = storedPart(sessionId, messageId, partId);
+    const addedTo = (sessionId: string, target: unknown[]): AddedParts | undefined => {
         const known = storedDigests.get(sessionId);
-        const of = known?.messageId === messageId ? known.of : new Map<string, string>();
-        if (data !== null && typeof data === "object") {
-            of.set(partId, partDigest(data));
-            storedDigests.set(sessionId, { messageId, of });
-        }
-        return of.get(partId);
+        const of = new Map<string, string>();
+        return findAddedParts(target, (messageId, partId) => {
+            const data = storedPart(sessionId, messageId, partId);
+            const last = known?.messageId === messageId ? known.of.get(partId) : undefined;
+            const digest = data !== null && typeof data === "object" ? partDigest(data) : last;
+            if (digest === undefined) return undefined;
+            // The new map has the parts of this pass alone, so those that have left the prompt go.
+            storedDigests.set(sessionId, { messageId, of: of.set(partId, digest) });
+            return digest;
+        });
     };
     /** The pass of each session that is under way. */
     const running = new Map<
@@ -838,11 +837,13 @@ export function createRustModeTransform(
             liveWindow: (start, end, hostLength) =>
                 readOwnDataProperty(output, "messages") === target &&
                 rootArrayRejection(target) === undefined &&
-                target.length === hostLength
+                target.length === hostLength &&
+                // A pass is judged with the added parts, which can lie ahead of its window.
+                (!added || hasItsBytes(added))
                     ? slots(start, end)
                     : undefined,
             userBytesAt: (index) => openCodeUserBytes(slots(index, index + 1)?.[0]),
-            besideBytes: () => (added ? addedBytes(added) : 0),
+            besideBytes: () => added?.bytes ?? 0,
             requestTokensAt: (index) =>
                 openCodeRequestTokens(readOwnDataProperty(target, index), model),
             // The row of a compaction and its summary stand ahead of the messages that it keeps.
@@ -1082,9 +1083,7 @@ export function createRustModeTransform(
                 if (running.get(sessionId) !== pass) return undefined;
             }
             // Ahead of the admission, so that a failure here leaves no lease behind.
-            const added = findAddedParts(target, (messageId, partId) =>
-                storedDigest(sessionId, messageId, partId),
-            );
+            const added = addedTo(sessionId, target);
             const admission = captureAdmission.admit(sessionId);
             if ("declined" in admission) {
                 // Global count exhaustion is a saturation signal; a same-session supersession is routine.

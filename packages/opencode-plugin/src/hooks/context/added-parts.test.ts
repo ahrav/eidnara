@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { addedBytes, findAddedParts, handOn, partDigest, slotsWithout } from "./added-parts";
+import { findAddedParts, handOn, hasItsBytes, partDigest, slotsWithout } from "./added-parts";
 
 type Part = { id?: string; type: string; text?: string; url?: string };
 const row = (id: string | undefined, role: string, ...parts: Part[]) => ({
@@ -168,7 +168,7 @@ describe("what another plugin put into the first prompt", () => {
         expect(M0.parts).toHaveLength(1);
 
         const bytes = [COPY, NOTE].map((part) => JSON.stringify(part).length + 1);
-        expect(addedBytes(folded.added)).toBe(bytes[0]! + bytes[1]!);
+        expect(folded.added.bytes).toBe(bytes[0]! + bytes[1]!);
 
         const none = begin();
         none.target.splice(0, 2, row("m3", "assistant"));
@@ -204,6 +204,29 @@ describe("what another plugin put into the first prompt", () => {
         const other = row("m1", "user", PROMPT);
         target[0] = other;
         expect(slotsWithout(added, target, 0, 1)?.[0]).toBe(other);
+    });
+
+    it("has the size by which its pass is judged until the host changes it", () => {
+        let ran = 0;
+        for (const change of [
+            (part: Part) => Object.assign(part, { text: `${part.text} And ahead of a review.` }),
+            (part: Part) =>
+                Object.defineProperty(part, "text", {
+                    enumerable: true,
+                    get: () => {
+                        ran += 1;
+                        return SKILLS;
+                    },
+                }),
+        ]) {
+            const copy = { ...COPY };
+            const added = findAddedParts([row("m1", "user", copy, PROMPT)], storing(PROMPT));
+            if (!added) throw new Error("no part was found");
+            expect(hasItsBytes(added)).toBe(true);
+            change(copy);
+            expect(hasItsBytes(added)).toBe(false);
+        }
+        expect(ran).toBe(0);
     });
 
     it("is left where reading it runs code of the host's, and none of that runs", () => {
