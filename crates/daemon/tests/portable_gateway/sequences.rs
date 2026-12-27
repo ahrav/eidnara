@@ -19,8 +19,8 @@
 //! A seed names the same steps on every run, and the lane runs the seeds `0..SEQUENCES` in order each time, so a
 //! seed that fails in memory fails again on the next run, and a rerun of the lane on a real build repeats its
 //! seeds in their order. The generator draws no step that an entry of [`MASK`] names, and the runner fails a
-//! sequence that holds one before either provider sees it; no difference between two answers is filtered, and an
-//! answer that holds a provider's error fails the lane also where both providers give it. A sequence that names a
+//! sequence that holds one before either provider sees it; of two Bind answers it compares the capabilities listed for
+//! `memory`, which a sequence asks alone, no other difference between two answers is filtered, and an answer that holds a provider's error fails the lane also where both providers give it. A sequence that names a
 //! draw ([`Unmasked`]) holds the steps of that draw past the mask, and a call whose drawn deadline cut it may answer
 //! what the deadline rules allow ([`cut`]); the generator's sequences name no draw. Two rules of the runner
 //! stand beside the mask. It fails in the same way a sequence whose Find asks for no more results than its scan
@@ -776,9 +776,11 @@ impl Side<'_> {
             BindBody::Bound {
                 version,
                 handle,
-                capabilities,
+                mut capabilities,
                 scope,
             } => {
+                // A sequence asks `memory` alone, so the providers are compared in what they list for it.
+                capabilities.retain(|capability| capability.source == "memory");
                 let (fewest, most) = HANDLE_BYTES;
                 if !(fewest..=most).contains(&handle.len()) {
                     return failed(&ProviderError(format!(
