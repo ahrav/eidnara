@@ -525,7 +525,9 @@ describe("Pi doctor", () => {
             const prompts = new MockPrompts();
             await runDoctor(baseOptions(root, cwd, prompts));
             return prompts.messages.some((message) =>
-                message.includes(`WARN ${MEMORY_EXTRACTION_WAITS_NOTICE}`),
+                message.includes(
+                    `WARN By the files that doctor reads: ${MEMORY_EXTRACTION_WAITS_NOTICE}`,
+                ),
             );
         };
         expect(await warned()).toBe(true);

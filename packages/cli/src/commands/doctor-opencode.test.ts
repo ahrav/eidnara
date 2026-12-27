@@ -732,7 +732,8 @@ describe("doctor OpenCode read-only checks", () => {
                 warns.length = 0;
                 writeJsonc(userConfig, config);
                 await runDoctor({ cwd });
-                expect(warns.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(warned);
+                const warning = `By the files that doctor reads: ${MEMORY_EXTRACTION_WAITS_NOTICE}`;
+                expect(warns.includes(warning)).toBe(warned);
             }
         } finally {
             warnSpy.mockRestore();
