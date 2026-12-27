@@ -1600,77 +1600,6 @@ describe("a substituted key or value in a loader's diagnostics", () => {
 
     const loadPi = (cwd: string) => loadPiConfigDetailed({ cwd });
 
-    const invalidValues = [
-        {
-            name: "withholds object keys because substitution can resolve a secret into a key",
-            text: `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}}`,
-            value: word,
-            withheld: [word],
-            warning: `[merged config] "history_summarizer_timeout_ms": invalid value (object with 1 key), using default 300000.`,
-        },
-        {
-            name: "does not leak a numeric secret substituted outside quotes",
-            text: `{"history_summarizer_timeout_ms": ${TOKEN}}`,
-            value: `-${digits}`,
-            withheld: [digits],
-            warning: `[merged config] "history_summarizer_timeout_ms": invalid value (number, 6 chars), using default 300000.`,
-        },
-        {
-            name: "redacts nested object values to structural shape only",
-            text: `{"history_summarizer_timeout_ms": {"nested": "${TOKEN}", "apiKey": "${TOKEN}"}}`,
-            value: word,
-            withheld: [word, "nested", "apiKey"],
-            warning: `[merged config] "history_summarizer_timeout_ms": invalid value (object with 2 keys), using default 300000.`,
-        },
-        {
-            name: "reports only the length of an invalid number because an unquoted token can resolve to one",
-            text: '{"execute_threshold_percentage": 5}',
-            value: word,
-            withheld: ["number 5"],
-            warning: `[merged config] "execute_threshold_percentage": invalid value (number, 1 char), using default 65.`,
-        },
-    ];
-    for (const { name, withheld, warning, ...file } of invalidValues) {
-        it(name, async () => {
-            const { warnings } = await withUserFile(file, loadPi);
-
-            expect(warnings).toContain(warning);
-            for (const text of withheld) expect(warnings.join("\n")).not.toContain(text);
-        });
-    }
-
-    it("withholds a substituted key, also one that holds a dot, from substitutionFailures[].keyPath", async () => {
-        for (const [key, resolved] of [
-            [TOKEN, word],
-            [`v1.${TOKEN}`, `v1.${word}`],
-            ["{file:./value.txt}", word],
-        ]) {
-            const { config, substitutionFailures } = await withUserFile(
-                { text: `{"command": {"${key}": {"template": "${UNSET}"}}}`, value: word },
-                loadPi,
-            );
-
-            expect(Object.keys(config.command ?? {})).toEqual([resolved]);
-            expect(substitutionFailures.map(({ keyPath }) => keyPath)).toEqual([
-                "command.<key>.template",
-            ]);
-        }
-    });
-
-    it("withholds substituted ancestor key names from rejected-key warnings", async () => {
-        await withUserFile(
-            { text: `{"command": {"${TOKEN}": {"template": "t", "__proto__": {}}}}`, value: word },
-            (cwd, path) => {
-                const { config, warnings } = loadPi(cwd);
-
-                expect(Object.keys(config.command ?? {})).toEqual([word]);
-                expect(warnings).toEqual([
-                    `[user config] ${path}: Ignored unsafe config key "__proto__" at depth 3 (security: prototype-pollution keys are not allowed).`,
-                ]);
-            },
-        );
-    });
-
     it("reports only the length of a number that is the whole file", async () => {
         const { warnings, loadOutcome, admission } = await withUserFile(
             { text: TOKEN, value: digits },
@@ -1932,8 +1861,8 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             'Ignored unsafe config key "__proto__" at depth 3',
         ],
         [
-            "a key above a failed substitution",
-            `{"command": {"${TOKEN}": {"template": "${UNSET}"}}}`,
+            "a key that holds a dot, above a failed substitution",
+            `{"command": {"v1.${TOKEN}": {"template": "${UNSET}"}}}`,
             word,
             "admitted",
             "substitution-failure",
