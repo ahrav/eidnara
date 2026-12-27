@@ -1403,8 +1403,6 @@ mod tests {
         );
     }
 
-    /// Pi's plugin cuts this block out of what a fold writes into Pi's session, and its test reads
-    /// the same file.
     #[test]
     fn a_delivered_block_is_taken_out_and_text_that_quotes_one_stays() {
         let memory = CanonicalMemory {
@@ -1424,6 +1422,8 @@ mod tests {
         }
     }
 
+    /// Pi's plugin cuts this block out of what a fold writes into Pi's session, and its test reads
+    /// the same file.
     #[test]
     fn delivered_memory_golden_matches_the_renderer() {
         let golden: serde_json::Value =
