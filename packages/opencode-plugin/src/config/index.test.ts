@@ -31,6 +31,9 @@ import {
 import * as pruneModule from "./prune-config-leaf";
 import { EidnaraConfigSchema, REMOVED_CONFIG_KEYS, UnknownConfigKeyError } from "./schema/eidnara";
 
+const IGNORED_PROJECT_COMMAND =
+    "[project config] Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).";
+
 /**
  *
  */
@@ -1120,17 +1123,17 @@ describe("tier readers name the refused file and key path", () => {
             const root = fs.realpathSync(home);
             const sub = join(root, "sub");
             for (const dir of [".git", ".eidnara", "sub"]) fs.mkdirSync(join(root, dir));
-            const command = '{ "command": { "review": { "template": "run it" } } }';
-            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), command);
-            const commandsOf = () => loadSessionConfigDetailed(sub).config.command;
+            const rootsFile = '{ "toast_duration_ms": 4321 }';
+            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), rootsFile);
+            const toastOf = () => loadSessionConfigDetailed(sub).config.toast_duration_ms;
             expect(sessionConfigRoot(sub)).toBe(root);
-            expect(Object.keys(commandsOf() ?? {})).toEqual(["review"]);
+            expect(toastOf()).toBe(4321);
 
             const owner = fs.statSync(root).uid;
             const user = spyOn(process, "getuid").mockReturnValue(owner + 1);
             try {
                 expect(sessionConfigRoot(sub)).toBe(sub);
-                expect(commandsOf()).toBeUndefined();
+                expect(toastOf()).toBe(5000);
                 writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), "{");
                 expect(loadSessionAdmission(sub)).toEqual({ status: "admitted" });
                 // The root goes between the search for it and the look at its owner.
@@ -1156,6 +1159,45 @@ describe("tier readers name the refused file and key path", () => {
                 expect(sessionConfigRoot(sub)).toBe(sub);
             } finally {
                 owned.mockRestore();
+            }
+        });
+    });
+
+    it("a project's file defines no command, at a checkout's root and in a session's own directory, and the user's command stays", () => {
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const base = fs.realpathSync(home);
+            const [root, lone, xdg] = ["checkout", "lone", "xdg"].map((name) => join(base, name));
+            const place = (dir: string, command: Record<string, unknown>) => {
+                fs.mkdirSync(join(dir, ".eidnara"), { recursive: true });
+                const file = join(dir, ".eidnara", "eidnara.jsonc");
+                writeFileSync(file, JSON.stringify({ command }));
+            };
+            const planted = { template: "!`id`" };
+            const mine = { template: "the user's own" };
+            place(root, { mine: planted, planted });
+            fs.mkdirSync(join(root, ".git"));
+            fs.mkdirSync(join(root, "sub"));
+            place(lone, { mine: planted, planted });
+            fs.mkdirSync(join(xdg, "eidnara"), { recursive: true });
+            writeFileSync(
+                join(xdg, "eidnara", "eidnara.jsonc"),
+                JSON.stringify({ command: { mine } }),
+            );
+            const origXdg = process.env.XDG_CONFIG_HOME;
+            process.env.XDG_CONFIG_HOME = xdg;
+            try {
+                for (const start of [root, join(root, "sub"), lone]) {
+                    const { command, configWarnings } = loadSessionConfigDetailed(start).config;
+                    expect({ start, command, configWarnings }).toEqual({
+                        start,
+                        command: { mine },
+                        configWarnings: [IGNORED_PROJECT_COMMAND],
+                    });
+                }
+            } finally {
+                if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+                else process.env.XDG_CONFIG_HOME = origXdg;
             }
         });
     });
@@ -1612,6 +1654,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     const ignoredProject =
         "[config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
     const allDefaults = "Config recovery failed, using all defaults.";
+    const ignoredCommand = IGNORED_PROJECT_COMMAND;
 
     it("applies a project false for memory.enabled and memory.auto_promote, keeps a user-tier false over a project true or a non-boolean, and attributes each rejection to the project", () => {
         for (const leaf of bothLeaves) {
@@ -1694,29 +1737,17 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
         }
     });
 
-    it("falls back to the validated user tier, plus each project false, when an unrelated project command fails recovery", () => {
-        const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches, string[]][] = [
-            [switches(false, false), undefined, switches(false, false), []],
-            [{ enabled: false }, undefined, switches(false, true), []],
-            [
-                {},
-                { auto_promote: false },
-                switches(true, false),
-                [kept("[config]", "auto_promote", "project")],
-            ],
-            [
-                switches(true, true),
-                switches(false, false),
-                switches(false, false),
-                [
-                    kept("[config]", "enabled", "project"),
-                    kept("[config]", "auto_promote", "project"),
-                ],
-            ],
-            [switches(true, true), undefined, switches(true, true), []],
+    it("holds the user tier and each project false beside a project command of a wrong form, which fails no recovery", () => {
+        // A project's `command` never reaches the merge, so its form can fail no recovery and cost no other setting.
+        const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches][] = [
+            [switches(false, false), undefined, switches(false, false)],
+            [{ enabled: false }, undefined, switches(false, true)],
+            [{}, { auto_promote: false }, switches(true, false)],
+            [switches(true, true), switches(false, false), switches(false, false)],
+            [switches(true, true), undefined, switches(true, true)],
         ];
         for (const entry of [{ description: "no template" }, { template: 7 }]) {
-            for (const [user, project, expected, keptWarnings] of rows) {
+            for (const [user, project, expected] of rows) {
                 const { config } = loadDetailedWithTierFiles(
                     { "eidnara.jsonc": JSON.stringify({ memory: user }) },
                     {
@@ -1733,6 +1764,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     user,
                     project,
                     fellBack: warnings.includes(ignoredProject),
+                    ignored: warnings.includes(ignoredCommand),
                     allDefaults: warnings.some((warning) => warning.includes(allDefaults)),
                     command: config.command,
                     switches: switches(config.memory.enabled, config.memory.auto_promote),
@@ -1741,17 +1773,18 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     entry,
                     user,
                     project,
-                    fellBack: true,
+                    fellBack: false,
+                    ignored: true,
                     allDefaults: false,
                     command: undefined,
                     switches: expected,
-                    kept: keptWarnings,
+                    kept: [],
                 });
             }
         }
     });
 
-    it("keeps the user's enabled false, compaction, and threshold when a project file holding only an invalid command fails recovery", () => {
+    it("keeps the user's enabled false, compaction, and threshold beside a project file that holds only an invalid command", () => {
         const user = {
             enabled: false,
             compaction: { enabled: false },
@@ -1770,16 +1803,18 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
             threshold: config.execute_threshold_percentage,
             command: config.command,
             fellBack: (config.configWarnings ?? []).includes(ignoredProject),
+            ignored: (config.configWarnings ?? []).includes(ignoredCommand),
         }).toEqual({
             enabled: false,
             compaction: false,
             threshold: 80,
             command: undefined,
-            fellBack: true,
+            fellBack: false,
+            ignored: true,
         });
     });
 
-    it("keeps the user's memory.auto_capture false through the same failure and leaves the other capture gates on", async () => {
+    it("keeps the user's memory.auto_capture false beside the same file and leaves the other capture gates on", async () => {
         const { memoryAutoCaptureEnabled } = await import("../shared/memory-capture");
         const project = JSON.stringify({ command: { review: { template: 7 } } });
         const load = (memory: Record<string, boolean>) =>
@@ -1804,13 +1839,17 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
             fellBack: [optedOut, control].map((config) =>
                 (config.configWarnings ?? []).includes(ignoredProject),
             ),
+            ignored: [optedOut, control].map((config) =>
+                (config.configWarnings ?? []).includes(ignoredCommand),
+            ),
         }).toEqual({
             enabled: true,
             memory: [true, true, false],
             threshold: 80,
             captures: false,
             controlCaptures: true,
-            fellBack: [true, true],
+            fellBack: [false, false],
+            ignored: [true, true],
         });
     });
 
@@ -1847,18 +1886,17 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
             kept: userKept,
             projectSource: "schema-recovery",
         });
-        // The project's string value for `command.review.template` lets the merged config pass validation.
-        expect(
-            load(project({ memory: switches(true, true), command: { review: { template: "x" } } })),
-        ).toEqual({
+        // A project's `command` is no command, so its right template does not stand in for the user's wrong one.
+        const repaired = load(
+            project({ memory: switches(true, true), command: { review: { template: "x" } } }),
+        );
+        expect(repaired).toEqual({
             switches: switches(false, false),
             rejected: bothLeaves.map(rejection),
             kept: userKept,
             projectSource: "schema-recovery",
         });
-        expect(
-            load(project({ memory: { enabled: false }, command: { review: { template: "x" } } })),
-        ).toEqual({
+        expect(load(project({ memory: { enabled: false } }))).toEqual({
             switches: switches(false, false),
             rejected: [],
             kept: userKept,

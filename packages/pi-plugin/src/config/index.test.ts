@@ -921,6 +921,8 @@ describe("loadPiConfig", () => {
         const ignoredProject =
             "[merged config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
         const allDefaults = "Config recovery failed, using all defaults.";
+        const ignoredCommand =
+            "[project config] Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).";
         const load = (user: unknown, project: unknown) => {
             const cwd = makeTempRoot("eidnara-pi-cwd-");
             const home = makeTempRoot("eidnara-pi-home-");
@@ -993,25 +995,16 @@ describe("loadPiConfig", () => {
             }
         });
 
-        it("falls back to the validated USER tier, plus each PROJECT false, when a PROJECT command with a numeric template fails recovery", () => {
-            const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches, string[]][] = [
-                [switches(false, false), undefined, switches(false, false), []],
-                [{ enabled: false }, undefined, switches(false, true), []],
-                [
-                    {},
-                    { auto_promote: false },
-                    switches(true, false),
-                    [kept("auto_promote", "project")],
-                ],
-                [
-                    switches(true, true),
-                    switches(false, false),
-                    switches(false, false),
-                    [kept("enabled", "project"), kept("auto_promote", "project")],
-                ],
-                [switches(true, true), undefined, switches(true, true), []],
+        it("holds the USER tier and each PROJECT false beside a PROJECT command with a numeric template, which fails no recovery", () => {
+            // A project's `command` never reaches the merge, so its form can fail no recovery and cost no other setting.
+            const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches][] = [
+                [switches(false, false), undefined, switches(false, false)],
+                [{ enabled: false }, undefined, switches(false, true)],
+                [{}, { auto_promote: false }, switches(true, false)],
+                [switches(true, true), switches(false, false), switches(false, false)],
+                [switches(true, true), undefined, switches(true, true)],
             ];
-            for (const [user, project, expected, keptWarnings] of rows) {
+            for (const [user, project, expected] of rows) {
                 const result = load(
                     { memory: user },
                     {
@@ -1025,6 +1018,7 @@ describe("loadPiConfig", () => {
                     user,
                     project,
                     fellBack: result.warnings.includes(ignoredProject),
+                    ignored: result.warnings.includes(ignoredCommand),
                     allDefaults: result.warnings.some((warning) => warning.includes(allDefaults)),
                     command: result.config.command,
                     switches: switches(memory.enabled, memory.auto_promote),
@@ -1032,16 +1026,17 @@ describe("loadPiConfig", () => {
                 }).toEqual({
                     user,
                     project,
-                    fellBack: true,
+                    fellBack: false,
+                    ignored: true,
                     allDefaults: false,
                     command: undefined,
                     switches: expected,
-                    kept: keptWarnings,
+                    kept: [],
                 });
             }
         });
 
-        it("keeps the USER enabled false, compaction, and threshold when a PROJECT file holding only an invalid command fails recovery", () => {
+        it("keeps the USER enabled false, compaction, and threshold beside a PROJECT file that holds only an invalid command", () => {
             const result = load(
                 {
                     enabled: false,
@@ -1057,16 +1052,18 @@ describe("loadPiConfig", () => {
                 threshold: result.config.execute_threshold_percentage,
                 command: result.config.command,
                 fellBack: result.warnings.includes(ignoredProject),
+                ignored: result.warnings.includes(ignoredCommand),
             }).toEqual({
                 enabled: false,
                 compaction: false,
                 threshold: 80,
                 command: undefined,
-                fellBack: true,
+                fellBack: false,
+                ignored: true,
             });
         });
 
-        it("keeps the USER memory.auto_capture false through the same failure and leaves the other capture gates on", () => {
+        it("keeps the USER memory.auto_capture false beside the same file and leaves the other capture gates on", () => {
             const project = { command: { review: { template: 7 } } };
             const optedOut = load(
                 { memory: { auto_capture: false }, execute_threshold_percentage: 80 },
@@ -1087,13 +1084,17 @@ describe("loadPiConfig", () => {
                 fellBack: [optedOut, control].map((result) =>
                     result.warnings.includes(ignoredProject),
                 ),
+                ignored: [optedOut, control].map((result) =>
+                    result.warnings.includes(ignoredCommand),
+                ),
             }).toEqual({
                 enabled: true,
                 memory: [true, true, false],
                 threshold: 80,
                 captures: false,
                 controlCaptures: true,
-                fellBack: [true, true],
+                fellBack: [false, false],
+                ignored: [true, true],
             });
         });
 
@@ -1969,13 +1970,13 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             '"execute_threshold_tokens": invalid nested field(s) "<key>"',
         ],
         [
-            "a key of a block that the project's file makes invalid",
-            `{"command": {"${TOKEN}": {"template": "t"}}}`,
+            "a member of a list that the project's file makes invalid",
+            `{"disabled_hooks": ["${TOKEN}"]}`,
             word,
             "admitted",
             "schema-recovery",
-            '"command": invalid',
-            '{"command": {"review": {"template": 7}}}',
+            '"disabled_hooks": invalid value',
+            '{"disabled_hooks": [7]}',
         ],
         [
             "a quoted value",

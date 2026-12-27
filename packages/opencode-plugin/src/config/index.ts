@@ -517,7 +517,7 @@ export function loadPluginConfigDetailed(directory: string): LoadResultDetailed 
 /**
  * Whose file a session in `directory` takes for the project's: the checkout's root where the user who runs the session
  * owns it, else `directory` itself. The root is the nearest directory above with any `.git` entry, which another user
- * can make where both can write, and a project's file holds command templates.
+ * can make where both can write.
  */
 export function sessionConfigRoot(directory: string): string {
     const root = resolveProjectRootDirectory(directory);

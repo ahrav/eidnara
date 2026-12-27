@@ -2109,3 +2109,28 @@ exception and no precedent.
   `a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters` and, for the
   daemon's log, `the_daemons_log_names_the_key_that_turned_a_routes_memory_off` in
   `crates/daemon/tests/portable_gateway/memory_off.rs`.
+
+### D102. A project's file defines no command
+
+- State: in force from the pull request that lands this entry.
+- Choice: `command` is read from the user's own file alone, in both plugins. The sanitizer that both loaders share takes
+  the key out of a project's `.eidnara/eidnara.jsonc` with a warning, whatever its form, so a project's entry reaches
+  neither OpenCode's commands nor the merge with the user's file. Eidnara's own commands keep their templates.
+- Reason: OpenCode runs the shell lines of a command's template as the user, and an entry takes the place of a command
+  of the same name. Since a session in a subdirectory goes by the file at the checkout's root, a file that the user did
+  not write reached that session on three roads. A directory that the user owns and another user of the machine can
+  write: the other makes `.git` and `.eidnara/eidnara.jsonc` there, and the look at the root's owner passes. A host
+  with no `process.getuid`: the root is taken with no look. A directory made behind a clone, below a root that another
+  wrote: no project file was read there before.
+- Not taken: the key left in the project tier behind the look at the root's owner, which closes none of the three. The
+  key taken out for a session below the root alone: a session at the root of a clone would still take it.
+- Known limits: OpenCode itself reads the `command` entries of a checkout root's `opencode.json` and
+  `.opencode/command/`, and runs the files of its `.opencode/plugin/`, for a session started below that root (seen with
+  OpenCode 1.19.6). This record changes nothing of that. Commands that a team shared through the project's file go
+  into each user's own file.
+- Evidence: the review thread https://github.com/ahrav/eidnara/pull/1913#discussion_r5066592570;
+  `a project's file defines no command, at a checkout's root and in a session's own directory, and the user's command
+  stays` in `packages/opencode-plugin/src/config/index.test.ts` and `a command of the project config is none, so the
+  host gets ours alone` in `packages/opencode-plugin/src/index-rpc-project-gate.test.ts`, each of which fails with the
+  key left in; and the cases of `project memory switches` in the first file and in
+  `packages/pi-plugin/src/config/index.test.ts` that hold a project's `command` of a wrong form.

@@ -356,9 +356,17 @@ function stripLeafBlock(parent: Record<string, unknown>, key: string, leaf: stri
  * Only user config may set hidden-agent `disable`: the project tier replaces the trusted leaf, so a project `disable: false` would reactivate an agent the user turned off, and disabling the history_summarizer would bypass the user-only `compaction.enabled` rule.
  * A project may add `disabled_hooks` entries but may not replace the list: a non-array value would discard the user's disabled hooks in the merge.
  * A project may not replace a block that carries user-only leaves with a non-object value: the merge would substitute the whole block for the trusted one, schema recovery would drop the invalid value, and the user's settings would fall back to defaults without any leaf ever being stripped.
+ * Only user config may set `command`: OpenCode runs the shell lines of a command's template as the user, and an entry replaces a command of the same name.
  */
 export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknown>): string[] {
     const warnings: string[] = [];
+
+    if ("command" in projectRaw) {
+        delete projectRaw.command;
+        warnings.push(
+            "Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).",
+        );
+    }
 
     for (const key of USER_ONLY_LEAF_PARENTS) {
         if (key in projectRaw && !isPlainObject(projectRaw[key])) {
