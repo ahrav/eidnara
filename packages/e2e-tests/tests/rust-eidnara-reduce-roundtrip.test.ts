@@ -161,7 +161,10 @@ describe.skipIf(!rustPrereqs.ok)("rust invariant: eidnara_reduce round-trip", ()
         expect(await h.host.backendRequestCount()).toBeGreaterThan(0);
         const finalWire = h.lastMainWireSerialized();
         // The deterministic fixture summarizer publishes a segment headed by the ordinals it
-        // covers. The wire is JSON-serialized, so `\\n` matches its escaped newline.
-        expect(finalWire).toMatch(/<session-history>\\n## \d+-\d+ · /);
+        // covers. A line that names the messages without a summary can stand ahead of it. The wire is
+        // JSON-serialized, so `\\n` matches its escaped newline.
+        expect(finalWire).toMatch(
+            /<session-history>\\n(?:Messages [^\\]+ have no summary here\.\\n\\n)?## \d+-\d+ · /,
+        );
     }, 300_000);
 });
