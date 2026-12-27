@@ -1,7 +1,7 @@
 //! Find and Read against a scripted double of the gateway's seam to the daemon, with a clock of the test's own: the
 //! gaps a fault or a slow call makes, `unavailable`, `denied` with no daemon call, and what the answer holds.
 //!
-//! The double implements the seam's three methods, a route's open, a read and a chain lookup, and nothing else;
+//! The double implements the seam's methods that a binding of version 1 calls, a route's open, a read and a chain lookup;
 //! Find and Read are generic over the seam, so they cannot reach the daemon by another method. Each call must be
 //! the next one the test scripted, but for the whole page behind a ranked one that failed, which [`Script::failed`]
 //! answers; so a serving
@@ -261,7 +261,7 @@ struct Script {
 }
 
 #[derive(Clone)]
-struct Scripted {
+pub(super) struct Scripted {
     script: Arc<Mutex<Script>>,
     clock: Clock,
     reserve_on_open: Arc<Mutex<Option<std::path::PathBuf>>>,
@@ -395,14 +395,14 @@ impl Daemon for Scripted {
 
 /// A gateway on a scripted daemon, the double's handle and the clock both share, and the scratch directory the
 /// configuration's paths lie in.
-struct Fixture {
-    gateway: Gateway<Scripted>,
+pub(super) struct Fixture {
+    pub(super) gateway: Gateway<Scripted>,
     double: Scripted,
     _scratch: tempfile::TempDir,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let scratch = tempfile::tempdir().unwrap();
         let config = GatewayConfig::new(scratch.path().join("connection.json"))
             .with_home(None)
@@ -427,7 +427,7 @@ impl Fixture {
     }
 
     /// Binds with `request` and answers the handle.
-    async fn bind(&mut self, request: &BindRequest) -> String {
+    pub(super) async fn bind(&mut self, request: &BindRequest) -> String {
         handle_of(&self.gateway.bind(request).await)
     }
 
@@ -2293,6 +2293,21 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     assert_eq!(found, answer(results, partial("read_interrupted")));
     fixture.calls();
 
+    // Equal ranks take the order of the object ids, which the keys here run against: `max-key` stands first.
+    for (limit, kept) in [(2, &["max-key", "short-key"][..]), (1, &["max-key"])] {
+        let rows = ["max-key", "short-key"].map(|id| memory(9, id, "alpha"));
+        let page = page(rows.to_vec(), false);
+        fixture.script(vec![read(0, page), lookup(0, kept), heads(0, kept)]);
+        let found = fixture
+            .find(&find_request(&handle, "alpha", limit, 1000))
+            .await;
+        assert_eq!(
+            found,
+            answer(kept.iter().map(|id| result(id)).collect(), complete())
+        );
+        fixture.calls();
+    }
+
     // A first lookup that gives no entries, fewer or more entries than ids, or a state that is not available
     // leaves out every row, also where the entries it holds are right for the rows they stand beside.
     let pair = || vec![memory(3, "m-3", "alpha"), memory(1, "m-1", "alpha")];
@@ -2543,8 +2558,8 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
         fixture.calls(),
         [Call::Read(None, asks("alpha", 512), limit_ms(2))]
     );
-    // The check behind the keys is the reading after that one, the sixth. At 5 ms the row is matched in time, matches
-    // no term, and the check behind the keys finds the budget spent: `partial` with `deadline`; at 6 ms the answer is
+    // The check behind the scan is the reading after that one, the sixth. At 5 ms the row is matched in time, matches
+    // no term, and the check behind the scan finds the budget spent: `partial` with `deadline`; at 6 ms the answer is
     // `complete` with no result.
     for (deadline_ms, report) in [(5, partial("deadline")), (6, complete())] {
         fixture.script(vec![read(0, page(vec![memory(1, "m-1", "gamma")], false))]);
@@ -2556,21 +2571,21 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     }
     // A matching row whose id is longer than a key is dropped ahead of the lookup, and the gap for it comes from
     // the budget, read behind the row's match: `deadline` where it is spent, else `read_interrupted`. The gap is
-    // the sixth reading and the check behind the keys the seventh, so at 7 ms time is left at both.
-    // With a 6 ms budget, the gap check has 1 ms remaining; the check after `keys` has 0 ms remaining.
+    // the eighth reading and the check behind the keys the ninth, so at 9 ms time is left at both.
+    // With an 8 ms budget, the gap check has 1 ms remaining; the check after `keys` has 0 ms remaining.
     // Where a named row stands below the unnamed one, each row's check is one more reading ahead of the gap's, the
-    // seventh: at 6 ms the budget is spent there and the gap is `deadline`, as for the row alone; at 7 ms 1 ms is
+    // ninth: at 8 ms the budget is spent there and the gap is `deadline`, as for the row alone; at 9 ms 1 ms is
     // left there, and the named row's lookup, which the spent budget then keeps unsent, does not replace that first
     // cause.
     let unnamed = "u".repeat(513);
     let alone = vec![memory(1, &unnamed, "alpha")];
     let above_a_named_row = vec![memory(2, &unnamed, "alpha"), memory(1, "m-1", "alpha")];
     for (rows, deadline_ms, gap) in [
-        (&alone, 5, "deadline"),
-        (&alone, 6, "read_interrupted"),
-        (&alone, 7, "read_interrupted"),
-        (&above_a_named_row, 6, "deadline"),
-        (&above_a_named_row, 7, "read_interrupted"),
+        (&alone, 7, "deadline"),
+        (&alone, 8, "read_interrupted"),
+        (&alone, 9, "read_interrupted"),
+        (&above_a_named_row, 8, "deadline"),
+        (&above_a_named_row, 9, "read_interrupted"),
     ] {
         fixture.script(vec![read(0, page(rows.clone(), false))]);
         let found = fixture
@@ -4209,6 +4224,9 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     let unavailable = word("unavailable");
     let resolved = || chain(0, chain_to("h-1", "k", 1, true));
     let not_available = Some(json!({"state": {"kind": "unavailable", "reason": "store"}}));
+    let mut at_0 = head("h-1", 1);
+    at_0["object"]["created_commit_seq"] = json!(0);
+    let at_0 = edited(vec![at_0], |body| body["known_as_of"] = json!(0));
     let scripts = [
         vec![chain(0, chain_state("unresolved"))],
         vec![chain(0, chain_state("pending"))],
@@ -4218,6 +4236,13 @@ async fn a_read_that_cannot_answer_is_unavailable() {
         vec![chain(0, chains(&["a", "b"]))],
         vec![resolved(), heads_page(&[], true)],
         vec![resolved(), head_rows(vec![head("other", 1)])],
+        vec![
+            resolved(),
+            Step {
+                body: at_0,
+                ..head_rows(vec![])
+            },
+        ],
         vec![
             resolved(),
             head_rows(vec![head("h-1", 1), head("other", 1)]),
@@ -4789,8 +4814,11 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         codes.extend(literals.map(|rest| rest.split('"').next().unwrap()));
     }
     assert!(codes.contains(&"eof") && codes.contains(&"owner_close"));
-    // The three codes the client refuses one call with are its source's words too.
+    // The three codes the client refuses one call with are its source's words too, and the two it gives a call on a route
+    // that ended.
     for code in [
+        "route_not_live",
+        "route_gone",
         "writer_queue_full",
         "pending_capacity",
         "queued_byte_capacity",

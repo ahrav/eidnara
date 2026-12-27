@@ -32,10 +32,11 @@
 //! A binding reaches its own workspace under the source `memory`, where Bind's `sources` lists it, and on version 2 each
 //! workspace that its one `reach` mapped, under the alias the host chose. Each has a route of its own, and all of them
 //! share the one connection that Bind opened. The aliases live in the gateway's process and end with the binding. A Find
-//! or a Read of any other source answers `denied` from the gateway's own state, and no member of either changes the
+//! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
+//! binding whose Bind listed it and allows Find, which has no route. No member of either changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
 //! its source `unavailable`, and the gateway serves on; the end of the connection, and of Bind's own route, marks the
-//! daemon lost.
+//! daemon lost, and so does the end of the connection that a `reach` meets or causes.
 //!
 //! # What Read serves
 //!
@@ -106,8 +107,9 @@
 //! a seed start the connection's end, which the daemon completes on its own side
 //! afterwards. So does a Bind or a seed that is dropped before it returns: the internal client's connect, dropped
 //! at any of its suspensions, retires what it set up, and so does the client it returned, in its drop, so the daemon
-//! releases the connection. A `reach` that is dropped before it returns maps nothing, and a route it had opened stays on
-//! the binding's connection until that one ends. The daemon
+//! releases the connection. A `reach` that is dropped before it returns maps nothing, and the routes it had opened, at
+//! most 16, stay on the binding's connection until the next `reach` closes them, ahead of its first open, or that
+//! connection ends. The daemon
 //! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
 //! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
 //! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's
@@ -345,6 +347,8 @@ pub struct Binding<D: Daemon = Wire> {
     route: D::Route,
     /// Each alias that the binding's one `reach` mapped, with its route; `None` until a `reach` answers `reached`.
     reached: Option<Vec<(String, D::Route)>>,
+    /// The routes of a `reach` that has not answered, one that was dropped among them.
+    opening: Vec<D::Route>,
 }
 
 impl<D: Daemon> fmt::Debug for Binding<D> {
@@ -367,8 +371,9 @@ impl<D: Daemon> Binding<D> {
         &self.scope
     }
 
-    /// The root the gateway resolved and sent when the binding's route opened. The daemon's scope id for the
-    /// binding's rows is `project:` followed by the SHA-256 of the root the daemon resolves from it, which is this
+    /// The root of Bind's own workspace, the source `memory`, as the gateway resolved and sent it when the binding's route
+    /// opened; an alias's rows stand under the root of its own workspace. The daemon's scope id for the rows of `memory`
+    /// is `project:` followed by the SHA-256 of the root the daemon resolves from it, which is this
     /// path's bytes while the daemon sees the file system as the gateway does; the crate's section on the resolution
     /// window names where the two can differ.
     pub fn project_root(&self) -> &Path {
@@ -378,15 +383,12 @@ impl<D: Daemon> Binding<D> {
     /// Whether the binding serves `operation` on `source`: the binding reaches the source, the host allowed the
     /// operation, and the build serves it.
     pub fn allows(&self, source: &str, operation: Operation) -> bool {
+        // [`HOST_RECORDS_SOURCE`] has no route.
         self.source(source, operation).is_some()
             || source == HOST_RECORDS_SOURCE
                 && operation == Operation::Find
-                && self.finds_candidates()
-    }
-
-    /// Whether the binding serves Find on [`HOST_RECORDS_SOURCE`], which has no route.
-    fn finds_candidates(&self) -> bool {
-        self.served.contains(&Operation::Find) && self.lists(HOST_RECORDS_SOURCE)
+                && self.served.contains(&operation)
+                && self.lists(source)
     }
 
     /// The source of memory `name`, where the binding serves `operation` on it.
@@ -539,8 +541,8 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway with a scan bound of `rows` rows of the binding's memory whose served or answered text holds a
-    /// term a Find takes from its query: a scan counts at most `rows` of them,
+    /// The same gateway with a scan bound of `rows` rows of one source's memory whose served or answered text holds a
+    /// term a Find takes from its query: the scan of each source, by itself, counts at most `rows` of them,
     /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
     /// hold every such term, in the summary and the answered rationale together, and that next row is of an
     /// older commit than each of them. Rows of other kinds and rows whose revision, source kind, lineage or served text
@@ -628,6 +630,7 @@ impl<D: Daemon> Gateway<D> {
             project_root,
             route,
             reached: None,
+            opening: Vec::new(),
         });
         BindAnswer {
             request_id: Some(request.request_id.clone()),
@@ -650,7 +653,9 @@ impl<D: Daemon> Gateway<D> {
     /// the binding's connection. Where one does not open, or its root moved behind the open, each route this call opened
     /// is closed and the answer is Bind's word for it.
     ///
-    /// A `reach` that is denied or refused changes nothing, and a refused one leaves the binding open to another. The
+    /// A `reach` that is denied or refused changes nothing, and a refused one leaves the binding open to another, unless
+    /// an open or a close finds the connection ended: that marks the gateway lost, as a Find that finds it does. The trusted
+    /// host alone sends a `reach`: the gateway checks its handle and its aliases and not who sent it. The
     /// daemon reads the configuration that turns memory off for a workspace as its route opens, and at no later time.
     ///
     /// # Panics
@@ -658,23 +663,21 @@ impl<D: Daemon> Gateway<D> {
     /// A `reach` that goes on to a route's open panics outside a Tokio runtime with its I/O and time drivers.
     #[must_use = "only the answer tells whether the aliases are mapped"]
     pub async fn reach(&mut self, request: &ReachRequest) -> ReachAnswer {
+        if let Err(Malformed { request_id }) = identity::decodes(&Request::Reach(request.clone())) {
+            let refusal = Refusal::MalformedRequest;
+            let body = ReachBody::Refused { refusal };
+            return ReachAnswer { request_id, body };
+        }
         self.reach_with_cause(request, &mut None).await
     }
 
-    /// [`Gateway::reach`] for a caller that logs, as [`Gateway::bind_with_cause`] is for Bind.
+    /// [`Gateway::reach`] of a request that decoded, for a caller that logs, as [`Gateway::bind_with_cause`] is for Bind.
     pub(crate) async fn reach_with_cause(
         &mut self,
         request: &ReachRequest,
         cause: &mut Option<Cause>,
     ) -> ReachAnswer {
         *cause = None;
-        if let Err(Malformed { request_id }) = identity::decodes(&Request::Reach(request.clone())) {
-            let refusal = Refusal::MalformedRequest;
-            return ReachAnswer {
-                request_id,
-                body: ReachBody::Refused { refusal },
-            };
-        }
         let body = match self.map_aliases(request).await {
             Ok(outcome) => ReachBody::Answered { outcome },
             Err((refusal, why)) => {
@@ -682,10 +685,8 @@ impl<D: Daemon> Gateway<D> {
                 ReachBody::Refused { refusal }
             }
         };
-        ReachAnswer {
-            request_id: Some(request.request_id.clone()),
-            body,
-        }
+        let request_id = Some(request.request_id.clone());
+        ReachAnswer { request_id, body }
     }
 
     /// Maps the entries of a `reach` that decodes, as [`Gateway::reach`] states.
@@ -707,10 +708,11 @@ impl<D: Daemon> Gateway<D> {
             }
             entries.push((identity, root));
         }
-        let opened =
-            route::open_all_beside(&self.daemon, &self.config, &binding.route, &entries).await?;
+        let (first, opening) = (&binding.route, &mut binding.opening);
+        let (daemon, config, met) = (&self.daemon, &self.config, &self.met);
+        route::open_all_beside(daemon, config, met, first, &entries, opening).await?;
         let aliases = request.sources.iter().map(|entry| entry.source.clone());
-        binding.reached = Some(aliases.zip(opened).collect());
+        binding.reached = Some(aliases.zip(binding.opening.drain(..)).collect());
         Ok(ReachOutcome::Reached)
     }
 
@@ -728,7 +730,8 @@ impl<D: Daemon> Gateway<D> {
         *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
     }
 
-    /// A Find or Read marks the daemon lost when it detects a closed connection.
+    /// Whether a call found the connection, or Bind's own route, ended; the end of an alias's route is no loss of the
+    /// gateway.
     pub(crate) fn lost(&self) -> bool {
         self.met.lost.load(Ordering::Relaxed)
     }
@@ -744,8 +747,10 @@ impl<D: Daemon> Gateway<D> {
     /// and those of every source of memory are one list, cut once at the limit: more distinct terms first, then a memory
     /// ahead of a candidate, the newer memory first, and of two memories of one commit the one whose source stands earlier
     /// in the request's `sources`. A memory within the cut that the search leaves out leaves its place empty; a source
-    /// whose scan the deadline ends ranks no memory, and the others' results stand alone, as they do beside
-    /// `unavailable` where a first page fails or the daemon refuses the source's root in the scan. A daemon lost during
+    /// whose scan the deadline ends ranks no memory, and the memories of a source are results only where their rows were
+    /// confirmed by then, so where the deadline ends a scan the candidates within the cut stand alone. Where a first page
+    /// fails or the daemon refuses the source's root with time left, the other sources' results stand beside its
+    /// `unavailable`. A daemon lost during
     /// the search answers no result, the candidates' among them, and `unavailable` for each source that was searched.
     ///
     /// The search takes its terms from the query, without the stop words that the contract's document lists for this
@@ -791,8 +796,8 @@ impl<D: Daemon> Gateway<D> {
         let memories: Vec<_> = (request.sources.iter())
             .filter_map(|source| binding?.source(source, Operation::Find))
             .collect();
-        let has_candidates = binding.is_some_and(Binding::finds_candidates)
-            && (request.sources.iter()).any(|source| source == HOST_RECORDS_SOURCE);
+        let has_candidates = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
+            && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
         let searched = find::search(
             &self.daemon,
             &memories,
@@ -807,16 +812,14 @@ impl<D: Daemon> Gateway<D> {
             let position = memories.iter().position(|memory| memory.name == source);
             let coverage = match position {
                 Some(position) => searched.coverages[position],
-                None if has_candidates && source == HOST_RECORDS_SOURCE => searched.of_candidates,
-                None => Coverage::Denied,
+                None => (searched.of_candidates)
+                    .filter(|_| source == HOST_RECORDS_SOURCE)
+                    .unwrap_or(Coverage::Denied),
             };
-            SourceReport {
-                source: source.clone(),
-                coverage,
-            }
+            let source = source.clone();
+            SourceReport { source, coverage }
         });
-        let sources = reports.collect();
-        let results = searched.results;
+        let (results, sources) = (searched.results, reports.collect());
         FindAnswer {
             request_id,
             body: FindBody::Found { results, sources },
@@ -843,7 +846,8 @@ impl<D: Daemon> Gateway<D> {
     /// the head's content, its rationale as the section "What Read serves" gives it, and provenance from that same
     /// read, with the label the lookup that resolved the key gave
     /// the head. The Read has one budget, `deadline_ms` from
-    /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
+    /// `received`; a spent budget, a daemon lost at any call, the end of the source's own route,
+    /// a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
     /// id or more than one row, a head's row at another revision than the lookup before its read named, a head's
     /// row that the contract serves with the labeled mark where that lookup gave no caution, a chain state the

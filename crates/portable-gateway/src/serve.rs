@@ -42,8 +42,9 @@ pub const ANOTHER_BUILD: &str =
 /// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses
 /// is refused with the request id it yielded. `serve` writes answers alone to
 /// `output` and its JSON events to `log`.
-/// Once a Find or a Read finds its connection to the daemon closed, `serve` returns [`Served::Lost`] after
-/// flushing that request's answer.
+/// Once a Find, a Read or a `reach` finds the connection to the daemon ended, or a Find or a Read the end of Bind's own
+/// route, `serve` returns [`Served::Lost`] after flushing that request's answer. The end of a route that a `reach` opened
+/// is the loss of its alias alone, and `serve` goes on.
 ///
 /// For each answer, `serve` logs one JSON line with `event` set to `answered`, `request_id` as a JSON string where
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
@@ -62,7 +63,8 @@ pub const ANOTHER_BUILD: &str =
 ///   `out_of_range` and `sources`.
 /// - `cause` for the `daemon_unreachable` of a Bind or a `reach`: the word of the [`Cause`]: `discovery_failed`,
 ///   `discovery_replaced`, `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`,
-///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`, which alone a `reach` names.
+///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`; a `reach` names the last, or
+///   `connection_retired` where the binding's connection had ended.
 ///
 /// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find or Read whose
 /// request for a page the daemon does not take, `serve` logs one `another_build` event, whose `message` says what to do. It logs

@@ -1978,9 +1978,9 @@ struct Script {
     before_answer: Mutex<Option<Box<dyn Fn() + Send>>>,
     /// Whether the host refuses the opens it is asked for.
     refuse: AtomicBool,
-    /// The routes the host admitted, and how many of them have ended.
+    /// The routes the host admitted, and those of them that have ended.
     admitted: Mutex<Vec<RouteHandle>>,
-    ended: AtomicUsize,
+    ended: Mutex<Vec<RouteHandle>>,
     /// The body of each request, and the answer every request gets, as the bytes the host sends.
     requests: Mutex<Vec<Value>>,
     answer: Mutex<String>,
@@ -2062,7 +2062,7 @@ impl HostHandler for Scripted {
 
     async fn route_gone(&self, route: RouteHandle) {
         if self.0.admitted.lock().unwrap().contains(&route) {
-            self.0.ended.fetch_add(1, Ordering::SeqCst);
+            self.0.ended.lock().unwrap().push(route);
         }
     }
 
@@ -2147,11 +2147,11 @@ impl ScriptedHost {
     /// Waits until `count` admitted routes have ended.
     async fn await_ended(&self, count: usize) {
         let deadline = Instant::now() + Duration::from_secs(10);
-        while self.script.ended.load(Ordering::SeqCst) < count {
+        while self.script.ended.lock().unwrap().len() < count {
             assert!(Instant::now() < deadline, "the route never ended");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        assert_eq!(self.script.ended.load(Ordering::SeqCst), count);
+        assert_eq!(self.script.ended.lock().unwrap().len(), count);
     }
 }
 

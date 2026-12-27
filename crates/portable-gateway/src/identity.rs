@@ -1,6 +1,6 @@
 //! The workspace's root, the internal session and the handle. The session and an unmapped root derive from Bind's
-//! request alone; a mapped root also reads the file system and the home directory, and the handle comes from the
-//! operating system's random source.
+//! request alone, or from an entry of a `reach` beside Bind's principal and host session; a mapped root
+//! also reads the file system and the home directory, and the handle comes from the operating system's random source.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -9,7 +9,8 @@ use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
 
-/// The directory under which every unmapped workspace's root lies; its presence refuses an unmapped Bind. It lies
+/// The directory under which every unmapped workspace's root lies; its presence refuses an unmapped Bind, or a `reach`
+/// with an unmapped entry. It lies
 /// under the process file system, which holds only the names the kernel gives it, so on Linux no one can make it.
 pub const RESERVED_PATH: &str = "/proc/eidnara-workspace";
 
@@ -133,24 +134,12 @@ impl<'a> Identity<'a> {
     /// The root the daemon's route is opened with, or Bind's refusal for the identity: `reserved_path_present` or
     /// `directory_unresolved`.
     pub(crate) fn resolved(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
-        self.check_reserved(config)?;
-        self.project_root(config)
-    }
-
-    /// Refuses an unmapped identity while anything stands at the configured probe.
-    fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
-        match self.statement {
-            Statement::Unmapped if reserved_path_present(config.reserved_probe()) => {
-                Err(Refusal::ReservedPathPresent)
-            }
-            _ => Ok(()),
-        }
-    }
-
-    fn project_root(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
         match self.statement {
             Statement::Mapped(directory) => {
                 mapped_root(directory, config.home()).ok_or(Refusal::DirectoryUnresolved)
+            }
+            Statement::Unmapped if reserved_path_present(config.reserved_probe()) => {
+                Err(Refusal::ReservedPathPresent)
             }
             Statement::Unmapped => Ok(unmapped_root(self.workspace)),
         }
