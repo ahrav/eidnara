@@ -10,6 +10,7 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
+    statSync,
     writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
@@ -1104,6 +1105,19 @@ describe("doctor OpenCode read-only checks", () => {
             writeJsonc(left, {});
             await runDoctor({ cwd: sub, force: true });
             expect(readFileSync(opencodeConfigPath, "utf-8")).not.toBe(before);
+
+            // Under another user's root the plugin keeps the session's own directory, and so does the listing.
+            const user = spyOn(process, "getuid").mockReturnValue(statSync(checkout).uid + 1);
+            try {
+                successes.length = 0;
+                await runDoctor({ cwd: sub });
+                const listed = successes.filter((line) =>
+                    line.startsWith("Eidnara project config:"),
+                );
+                expect(listed).toEqual([`Eidnara project config: ${left}`]);
+            } finally {
+                user.mockRestore();
+            }
         } finally {
             infoSpy.mockRestore();
             warnSpy.mockRestore();

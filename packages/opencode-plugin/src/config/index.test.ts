@@ -1139,7 +1139,7 @@ describe("tier readers name the refused file and key path", () => {
             expect(config.memory.enabled).toBe(true);
             expect(config.configWarnings).toEqual([
                 expect.stringContaining(
-                    `${join(root, "sub", ".eidnara", "eidnara.jsonc")} is not the project's file`,
+                    `${join(root, "sub", ".eidnara", "eidnara.jsonc")} is not the project's file: the plugin goes by the checkout's root, ${root}.`,
                 ),
                 ofTheRoot,
             ]);

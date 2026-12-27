@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import {
     chmodSync,
     existsSync,
@@ -960,6 +960,20 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         // A dry run has the first look at the project's file alone.
         const dry = new ScriptedPrompts([false, false], ["model", MODEL]);
         expect(await runSetup(true, { io: dry })).toBe(1);
+        expect(dry.transcript()).toContain("Eidnara memory is off in this project");
+
+        if (start === "sub") {
+            // Under another user's root the plugin keeps the session's own directory, which holds no file, and so does setup.
+            const user = spyOn(process, "getuid").mockReturnValue(statSync(project).uid + 1);
+            try {
+                const own = new ScriptedPrompts([false, false], ["model", MODEL]);
+                await runSetup(true, { io: own });
+                expect(own.transcript()).not.toContain("Eidnara memory is off in this project");
+                expect(own.transcript()).not.toContain("the project Eidnara config does not load");
+            } finally {
+                user.mockRestore();
+            }
+        }
     });
 
     it("declining the OpenCode edit leaves the authority and the host settings as they are", async () => {

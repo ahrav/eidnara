@@ -6,6 +6,7 @@ import {
     mkdtempSync,
     realpathSync,
     rmSync,
+    statSync,
     symlinkSync,
     utimesSync,
     writeFileSync,
@@ -370,6 +371,18 @@ describe("collectDiagnostics Eidnara config tiers", () => {
         writeFileSync(join(cwd, "sub", ".eidnara", "eidnara.jsonc"), "{");
         const { foldAuthority } = (await collectDiagnostics(join(cwd, "sub"))).conflicts;
         expect(foldAuthority.kind).toBe("unresolved");
+
+        // Under another user's root the plugin keeps the session's own directory, and so does the report.
+        const user = spyOn(process, "getuid").mockReturnValue(statSync(cwd).uid + 1);
+        try {
+            const ofTheSession = await collectDiagnostics(join(cwd, "sub"));
+            expect(ofTheSession.projectConfig).toMatchObject({
+                path: join(cwd, "sub", ".eidnara", "eidnara.jsonc"),
+                exists: true,
+            });
+        } finally {
+            user.mockRestore();
+        }
     });
 
     it("renders an unknown project key with Markdown punctuation as literal text", async () => {
