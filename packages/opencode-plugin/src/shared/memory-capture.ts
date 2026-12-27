@@ -558,10 +558,12 @@ function* openCodeOwnMessages(
     const text = line ?? words().join("\n");
     if (text.trim()) yield { id, role, text, ...said };
     if (role !== "user") return;
-    for (const part of stored) {
+    for (const value of stored) {
+        const part = record(value);
         const comment = lineComment(part);
-        const partId = record(part)?.id;
-        if (comment === undefined || blank(comment) || typeof partId !== "string") continue;
+        if (!part || comment === undefined || blank(comment) || hasPluginMarker(part)) continue;
+        const partId = part.id;
+        if (typeof partId !== "string") continue;
         yield { id: `opencode-line-comment#${partKey(partId)}`, role, text: comment, ...said };
     }
 }

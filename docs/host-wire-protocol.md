@@ -1138,7 +1138,9 @@ no text of the message's own: its `text`, a sentence the app writes around the
 comment, is offered nowhere, and a value under `eidnara-typed` on it is no record. It
 needs none: the plugin writes `false` in an `opencode run` process alone, and in
 OpenCode 1.19 that command posts a text part of its own with every message and no
-line comment. A comment that is not blank is an entry of role `user` behind the
+line comment. A comment on a part that a plugin marked as its own, with a
+`metadata.marker` that has a `kind`, is offered nowhere, and neither is the part's
+`text`. Each other comment that is not blank is an entry of role `user` behind the
 message's own, with the comment as its `text` and `opencode-line-comment#<key>` as
 its `id`. The time of the message decides its age, and a message whose record says
 that nobody typed it, or that names an unknown command, offers no comment. An answer

@@ -587,7 +587,8 @@ describe("runMemoryMarkCommand", () => {
                 },
                 args(event, "mem_rule"),
             );
-            expect(commandsIn(reply)).toEqual([]);
+            // `commandsIn` reads whole lines alone, and a sentence can name a command as well.
+            expect(reply).not.toContain(`/${MEMORY_MARK_COMMAND}`);
         }
     });
 

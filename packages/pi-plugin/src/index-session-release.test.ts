@@ -1111,6 +1111,76 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it.each([
+        ["a model has answered", "work", "Memory capture: pending"],
+        ["nothing waits", "ready", undefined],
+        ["capture is off", "disabled", undefined],
+        ["another failure comes", "store_failed", "Memory capture: unconfirmed"],
+    ] as const)("the footer keeps a missing credential while nobody asks the model, until %s", async (_name, third, said) => {
+        const model = { provider: "openai", id: "gpt-6", api: "openai-responses" };
+        const lost = "Memory capture: Pi reports no credential for openai/gpt-6";
+        // What the daemon has for each drain. A lease ends its drain with `pending`, as where more waits for its hour.
+        const answers: string[] = ["work", "pending", third, "pending"];
+        let hasKey = false;
+        let asked = 0;
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method }) => {
+                if (method === "memory.capture") return { state: "accepted" };
+                if (method === "memory.capture.submit") return { state: "pending" };
+                const state = answers.shift() ?? "pending";
+                if (state !== "work") return { state };
+                return {
+                    state,
+                    lease: "a".repeat(32),
+                    model: "openai/gpt-6",
+                    system: "Extract facts.",
+                    prompt: "A fact.",
+                    max_output_tokens: 8192,
+                    max_output_bytes: 131072,
+                    max_duration_ms: 90000,
+                };
+            },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const setStatus = mock(() => undefined);
+            const modelRegistry = {
+                find: () => model,
+                getApiKeyAndHeaders: async () =>
+                    hasKey ? { ok: true } : { ok: false, error: 'No API key found for "openai"' },
+                streamSimple: () => {
+                    asked += 1;
+                    return {
+                        async *[Symbol.asyncIterator]() {
+                            yield { type: "text_delta", delta: "{}" };
+                        },
+                        result: async () => ({
+                            provider: model.provider,
+                            model: model.id,
+                            stopReason: "stop",
+                        }),
+                    };
+                },
+            };
+            const ctx = { ...captureContext({ setStatus }), modelRegistry };
+            const drain = async () => {
+                await agentEnd({}, ctx);
+                await __test.settleMemoryCapture();
+                return setStatus.mock.calls.at(-1);
+            };
+            expect(await drain()).toEqual(["eidnara-capture", lost]);
+            expect(await drain()).toEqual(["eidnara-capture", lost]);
+            expect(asked).toBe(0);
+
+            hasKey = true;
+            expect(await drain()).toEqual(["eidnara-capture", said]);
+            expect(asked).toBe(third === "work" ? 1 : 0);
+            expect(await drain()).toEqual(["eidnara-capture", "Memory capture: pending"]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("marks capture unconfirmed when the drain fails", async () => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => ({

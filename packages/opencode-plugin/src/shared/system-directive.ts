@@ -3,8 +3,6 @@ import { OMO_INTERNAL_INITIATOR_MARKER } from "./internal-initiator-marker";
 // Eidnara, Oh My OpenCode, and Oh My Claude directives share this prefix.
 const SYSTEM_DIRECTIVE_PREFIX = "[SYSTEM DIRECTIVE:";
 
-const SYSTEM_REMINDER_TAG = "<system-reminder>";
-
 // Notices end at the next blank line.
 const SYSTEM_NOTICE_MARKERS = [
     "[Category+Skill Reminder]",
@@ -67,7 +65,7 @@ export function removeSystemInjections(text: string): string {
  */
 export function removeInjectedBlocks(text: string): string {
     const kept = removeNotices(
-        removeBlocksStartingWith(text, SYSTEM_REMINDER_TAG, reminderEnd, opensLine),
+        removeBlocksStartingWith(text, nextReminder, reminderEnd, opensLine),
         opensLine,
     );
     return kept === text ? text : closeGaps(kept);
@@ -99,13 +97,14 @@ function closeGaps(text: string): string {
  */
 function removeBlocksStartingWith(
     text: string,
-    marker: string,
+    marker: string | ((text: string, from: number) => number),
     endOf: (text: string, start: number) => number | null,
     counts: (text: string, start: number) => boolean = () => true,
 ): string {
+    const next = typeof marker === "string" ? markerAt(marker) : marker;
     const kept: string[] = [];
     let cursor = 0;
-    let start = text.indexOf(marker);
+    let start = next(text, 0);
     while (start !== -1) {
         let from = start + 1;
         if (counts(text, start)) {
@@ -115,10 +114,19 @@ function removeBlocksStartingWith(
             cursor = end;
             from = end;
         }
-        start = text.indexOf(marker, from);
+        start = next(text, from);
     }
     kept.push(text.slice(cursor));
     return kept.join("");
+}
+
+const markerAt = (marker: string) => (text: string, from: number) => text.indexOf(marker, from);
+
+/** Where the next tag that opens a reminder stands from `from` on, in any ASCII case, or -1. */
+function nextReminder(text: string, from: number): number {
+    const tag = /<system-reminder>/gi;
+    tag.lastIndex = from;
+    return tag.exec(text)?.index ?? -1;
 }
 
 /** Whether nothing but spaces and tabs stands before `start` on its line. */
@@ -159,7 +167,7 @@ function blankLineEnd(text: string, from: number): number {
 }
 
 function findBlankLine(text: string, from: number): { start: number; end: number } | null {
-    const pattern = /\r?\n\r?\n/g;
+    const pattern = /\r?\n[ \t]*\r?\n/g;
     pattern.lastIndex = from;
     const match = pattern.exec(text);
     return match === null ? null : { start: match.index, end: match.index + match[0].length };

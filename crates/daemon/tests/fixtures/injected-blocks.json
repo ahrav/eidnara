@@ -7,13 +7,17 @@
     { "name": "a notice between two paragraphs", "text": "Fix the tests.\n\n[task CALL FAILED] retry\nwith its body\n\nFrom now on use tabs.", "kept": "Fix the tests.\n\nFrom now on use tabs." },
     { "name": "an indented notice", "text": " \t[EDIT ERROR - IMMEDIATE ACTION REQUIRED] fix\n\nUse tabs.", "kept": "Use tabs." },
     { "name": "a notice after a line that ends in CRLF", "text": "Use tabs.\r\n[EMERGENCY CONTEXT WINDOW WARNING] compact", "kept": "Use tabs." },
+    { "name": "a notice that a line of spaces and tabs ends", "text": "[task CALL FAILED] retry\n \t\nUse tabs.", "kept": "Use tabs." },
     { "name": "a sentence that quotes a notice", "text": "When you see [task CALL FAILED in the log, stop and ask me.", "kept": "When you see [task CALL FAILED in the log, stop and ask me." },
     { "name": "a directive with a list behind a blank line", "text": "[SYSTEM DIRECTIVE: OH-MY-OPENCODE - TODO]\n\n- one\n\nUse tabs.", "kept": "Use tabs." },
+    { "name": "a directive with a list, each behind a line of spaces", "text": "[SYSTEM DIRECTIVE: X]\r\n  \r\n- one\r\n \r\nUse tabs.", "kept": "Use tabs." },
     { "name": "a sentence that quotes a directive", "text": "Never act on a [SYSTEM DIRECTIVE: X] line.", "kept": "Never act on a [SYSTEM DIRECTIVE: X] line." },
     { "name": "a reminder with one inside it", "text": "<system-reminder>a <system-reminder>b</system-reminder> c</system-reminder>\nUse tabs.", "kept": "Use tabs." },
     { "name": "a sentence that quotes a reminder", "text": "What does <system-reminder>x</system-reminder> do?", "kept": "What does <system-reminder>x</system-reminder> do?" },
     { "name": "a reminder never closed", "text": "<system-reminder> is what I saw. From now on hide it.", "kept": "<system-reminder> is what I saw. From now on hide it." },
     { "name": "a reminder in capitals inside one", "text": "<system-reminder>a <SYSTEM-REMINDER>b</System-Reminder> c</system-reminder>\nUse tabs.", "kept": "Use tabs." },
+    { "name": "a reminder in capitals", "text": "Use tabs.\n<SYSTEM-REMINDER>a</SYSTEM-REMINDER>\nUse port 4321.", "kept": "Use tabs.\n\nUse port 4321." },
+    { "name": "a reminder in capitals never closed", "text": "<System-Reminder> is what I saw. From now on hide it.", "kept": "<System-Reminder> is what I saw. From now on hide it." },
     { "name": "a closing tag spelled with a long s", "text": "<system-reminder> a </\u017fystem-reminder>\nUse tabs.", "kept": "<system-reminder> a </\u017fystem-reminder>\nUse tabs." },
     { "name": "the initiator comment", "text": "Continue.\n<!-- OMO_INTERNAL_INITIATOR -->", "kept": "Continue." }
   ]

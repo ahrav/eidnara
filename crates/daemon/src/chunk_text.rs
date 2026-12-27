@@ -427,9 +427,16 @@ pub(crate) fn holds_injected_block(text: &str) -> bool {
         let start = line_start + line.len() - opening.len();
         line_start += line.len() + 1;
         crate::transform::opens_with_injection_marker(opening)
-            || (opening.starts_with("<system-reminder>")
+            || (opens_reminder(opening)
                 && *first_reminder_closes.get_or_insert_with(|| reminder_closes(&text[start..])))
     })
+}
+
+/// Whether `text` opens with a reminder's tag, in any ASCII case.
+fn opens_reminder(text: &str) -> bool {
+    const TAG: &str = "<system-reminder>";
+    text.get(..TAG.len())
+        .is_some_and(|tag| tag.eq_ignore_ascii_case(TAG))
 }
 
 /// Whether the reminder that opens `text` is closed, the reminders inside it included.

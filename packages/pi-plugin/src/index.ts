@@ -1750,19 +1750,28 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         [...captureByProject.values()].map((capture) => capture.drain);
     function createProjectCapture(first: ExtensionContext): ProjectCapture {
         const latest = { ctx: first };
+        /** What kept the latest attempt from its model. A drain that ends pending can have asked none, as while a message
+         * rests, and says nothing of it. */
+        let obstacle: string | undefined;
         const drain = createMemoryCaptureDrain(
             captureClient,
-            (work, signal) => piMemoryCaptureExecutor(latest.ctx)(work, signal),
+            async (work, signal) => {
+                const answer = await piMemoryCaptureExecutor(latest.ctx)(work, signal);
+                obstacle = undefined;
+                return answer;
+            },
             {
-                onSettled: (scope, result: MemoryCaptureFlushResult) =>
+                onSettled: (scope, result: MemoryCaptureFlushResult) => {
+                    if (result !== "pending") obstacle = undefined;
                     setCaptureStatus(
                         latest.ctx,
                         result === "pending"
-                            ? "Memory capture: pending"
+                            ? `Memory capture: ${obstacle ?? "pending"}`
                             : unconfirmedCheckpoints.has(scope.projectRoot)
                               ? "Memory capture: unconfirmed"
                               : undefined,
-                    ),
+                    );
+                },
                 onRepeats: (asked, memories) => {
                     const text = rejectedRepeatNotice(memories);
                     info(text);
@@ -1779,8 +1788,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 },
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
-                    const obstacle =
-                        error instanceof NativeCaptureError ? error.obstacle : undefined;
+                    obstacle = error instanceof NativeCaptureError ? error.obstacle : undefined;
                     setCaptureStatus(latest.ctx, `Memory capture: ${obstacle ?? "unconfirmed"}`);
                 },
                 onUnread: (_scope, unread) => {
