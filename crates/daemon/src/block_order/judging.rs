@@ -273,9 +273,11 @@ enum CallFailure {
     /// The provider refused the request ([`may_refuse`]). The run reports
     /// it as `model_failed`.
     Refused,
-    /// Pi does not have the model that the call named, so no request left the
-    /// machine. The run reports it as `model_failed`.
-    Unsent,
+    /// No model has seen the request: Pi does not have the model that the call
+    /// named, the host refused the send for its provider's credential, or the
+    /// call's wait ended before the send was let go. Holds the class that the
+    /// run reports.
+    Unsent(&'static str),
     /// [`Asked::NotPermitted`]. Where `may_be_asked`, a first send had gone out
     /// whose end nobody knows, and its repeat was not permitted.
     NotPermitted {
@@ -521,8 +523,10 @@ impl Run {
     /// daemon's token cancelled while the call waited for its connection,
     /// its start, or its reply. From the read on a batch's rows
     /// are noted as asked, whether or not the request left the daemon, and
-    /// forgotten when Pi does not have the model, since the user can name
-    /// another one, and when the user's file does not permit the request,
+    /// forgotten when Pi does not have the model or the host refused the send
+    /// for its provider's credential, since the user can put either right,
+    /// when the call's wait ended before the send was let go, and when the
+    /// user's file does not permit the request,
     /// which is asked just before it goes out, or says once the reply is in
     /// that capture is off. Where it does not permit the repeat of a request
     /// that can have arrived, that request's rows stay noted. An error holds the class of the call's
@@ -623,9 +627,9 @@ impl Run {
                 session_deleted,
             })),
             Err(CallFailure::Class(class)) => Err(Failed::class(class)),
-            Err(CallFailure::Unsent) => {
+            Err(CallFailure::Unsent(class)) => {
                 judging.forget_asked(&marks);
-                Err(Failed::class("model_failed"))
+                Err(Failed::class(class))
             }
             Err(CallFailure::NotPermitted { may_be_asked }) => {
                 // A part's rows that the read left out were noted with its batch and are asked about by nobody.
@@ -645,20 +649,34 @@ impl Run {
     /// Starts the call in `session` and waits for its reply, each for what
     /// `remaining` leaves of the call's wait. The user's file is asked ahead
     /// of each send, and of the one that the producer repeats where it does
-    /// not know whether the first arrived.
+    /// not know whether the first arrived. With nothing left of the wait
+    /// behind that look none goes out, and the call ends as `timed_out`.
     async fn call(
         &self,
         producer: &mut (dyn HistorySummarizerProducerDriver + Send),
         session: &str,
         prompt: &str,
-        remaining: impl Fn() -> Duration,
+        remaining: impl Fn() -> Duration + Sync,
     ) -> Result<String, CallFailure> {
+        let in_time = || !remaining().is_zero();
         let held_back = AtomicBool::new(false);
+        // A send that was let go can have arrived, however the start ends.
+        let let_go = AtomicBool::new(false);
         let may_send = || {
             let word = off_the_workers(|| self.consent.word());
             let is_permitted = (word.models()).is_some_and(|named| named.permits(&self.model));
             held_back.store(!is_permitted, Ordering::Relaxed);
-            is_permitted
+            // The look can use up what was left of the wait, and no timeout ends this call of the gate.
+            let goes = is_permitted && in_time();
+            let_go.fetch_or(goes, Ordering::Relaxed);
+            goes
+        };
+        let out_of_time = || {
+            if let_go.load(Ordering::Relaxed) {
+                CallFailure::Class("timed_out")
+            } else {
+                CallFailure::Unsent("timed_out")
+            }
         };
         let started = tokio::time::timeout(
             remaining(),
@@ -675,13 +693,17 @@ impl Run {
         let handle = match started {
             Ok(Ok(handle)) => handle,
             Ok(Err(HistorySummarizerProducerError::TimedOut)) | Err(_) => {
-                return Err(CallFailure::Class("timed_out"));
+                return Err(out_of_time());
+            }
+            Ok(Err(error)) if error.is_credential_refusal() => {
+                return Err(CallFailure::Unsent("model_failed"));
             }
             // The producer asks once more ahead of a repeat, and gives the end of the first send where that is refused.
             Ok(Err(error)) if held_back.load(Ordering::Relaxed) => {
                 let sent = error.send_outcome() != Some(HistorySummarizerSendOutcome::NotSent);
                 return Err(CallFailure::NotPermitted { may_be_asked: sent });
             }
+            Ok(Err(_)) if !in_time() => return Err(out_of_time()),
             Ok(Err(_)) => return Err(CallFailure::Class("model_failed")),
         };
         match producer
@@ -695,7 +717,7 @@ impl Run {
             Err(HistorySummarizerProducerError::RunFailed { detail, .. })
                 if detail.starts_with(backend::PI_NO_MODEL_MESSAGE) =>
             {
-                Err(CallFailure::Unsent)
+                Err(CallFailure::Unsent("model_failed"))
             }
             Err(_) => Err(CallFailure::Class("model_failed")),
         }

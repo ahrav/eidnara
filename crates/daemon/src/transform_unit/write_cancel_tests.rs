@@ -6,9 +6,8 @@ use crate::kernel_route_fixtures::{
 };
 use crate::kernel_routes::ingest::PageStageObserver;
 
-/// Above the second that the host targets, since a loaded host can stall a thread, so no test here shows that target. Below
-/// the five seconds at which a write gives up its wait without a Cancel.
-const CANCELLED_WITHIN: Duration = Duration::from_secs(3);
+/// How long a commit waits for the Kernel's writer where no Cancel comes.
+const COMMIT_GIVES_UP: Duration = Duration::from_secs(5);
 
 async fn send(host: &DaemonHost, body: &Value) -> ResponseStream {
     watchdog(host.client.request_stream(
@@ -41,14 +40,12 @@ async fn wait_until(mut reached: impl FnMut() -> bool) {
 }
 
 /// A stream's local cancel does not see the server terminal. Observe publication instead,
-/// with the contended lock still held by the other thread until it came.
+/// with the contended lock still held by the other thread until it came. A loaded host can
+/// stall a thread, so no test here shows the one second that the host targets.
 async fn cancel_on_wire(host: &mut DaemonHost, mut response: ResponseStream) -> PublishedError {
     let correlation = response.correlation();
     response.cancel().unwrap();
-    let published = tokio::time::timeout(CANCELLED_WITHIN, &mut host.error_published)
-        .await
-        .expect("the server publishes an Error behind Cancel while the lock is still held")
-        .unwrap();
+    let published = watchdog(&mut host.error_published).await.unwrap();
     assert_eq!(published.route, host.route.handle());
     assert_eq!(published.correlation, correlation);
     published
@@ -90,11 +87,17 @@ async fn cancelled_kernel_commit_leaves_the_writer_wait_without_a_receipt() {
         assert_eq!(store.writer_is_free_for_test(), sqlite_lock);
         let idle = Arc::strong_count(&store);
         let attempts = store.writer_wait_polls_for_test();
+        let before_the_wait = Instant::now();
         let response = send(&host, &body).await;
         // Only the named lock is held in each arm. The counter advances after a failed
         // writer mutex acquisition or a SQLite BEGIN that actually returned BUSY.
         wait_until(|| store.writer_wait_polls_for_test() > attempts).await;
         cancel_on_wire(&mut host, response).await;
+        // The commit's wait can end by itself, and an Error follows then too. This one came ahead of that.
+        assert!(
+            before_the_wait.elapsed() < COMMIT_GIVES_UP,
+            "the Cancel ends the wait, and not its own time"
+        );
         assert_eq!(
             Arc::strong_count(&store),
             idle,

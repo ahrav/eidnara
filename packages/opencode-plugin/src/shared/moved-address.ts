@@ -75,9 +75,17 @@ export function movedCause(provider: string, address: string): string {
     );
 }
 
+/** How a daemon comes to a variable that is new where the harness starts, for the middle of a sentence. */
+export const restartStep = (isNamedDaemon: boolean): string =>
+    isNamedDaemon
+        ? "and start the daemon that your host.connection_file names again where it was started, with the same variable"
+        : "close every harness, run `eidnara daemon stop`, and start again";
+
 /**
  * What helps there, for a provider at `address`, without a period at its end. A person with a gateway can have it so that
- * no text leaves beside it, so the way that sends none stands first, and the other one says who gets it. Another region
+ * no text leaves beside it, so the way that sends none stands first, and the other one says who gets it. That one takes
+ * each model of the chain: the first one behind a gateway ends the chain, and a later one keeps the session's text out of
+ * the queue of messages to learn from, so a person who has a second provider already reads what is amiss. Another region
  * of Bedrock is no such address: the daemon calls the one that `AWS_REGION` names as it starts, so it can have that one.
  * `eidnara daemon stop` ends the managed daemon and not one that `host.connection_file` names.
  */
@@ -89,11 +97,9 @@ export function movedRemedy(
 ): string {
     const other =
         address === OTHER_LIBRARY
-            ? "one of a provider whose own library OpenCode uses, which gets the text"
-            : "one of a provider that you call at its own address, which gets this session's text";
-    const restart = isNamedDaemon
-        ? "and start the daemon that your host.connection_file names again where it was started, with the same variable"
-        : "close every harness, run `eidnara daemon stop`, and start again";
+            ? "only models of providers called by their own library, which get the text"
+            : "only models of providers that you call at their own address, which get the text";
+    const restart = restartStep(isNamedDaemon);
     if (isRegion(address)) return `Set AWS_REGION to that region where OpenCode starts, ${restart}`;
     if (!isPi) return `Name no summarizer model and run \`eidnara setup\` again, or ${other}`;
     const variable =

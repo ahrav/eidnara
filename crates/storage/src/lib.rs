@@ -6984,12 +6984,15 @@ mod tests {
         let (finished, result) = std::sync::mpsc::channel();
         std::thread::scope(|scope| {
             scope.spawn(|| {
+                // Without a stop the write ends here with the same error. SQLite's busy timeout allows no later end.
+                let ends = Instant::now() + Duration::from_secs(5);
                 let write = store.with_conn_fenced_until(
-                    Instant::now() + Duration::from_secs(5),
+                    ends,
                     || stopped.load(Ordering::Acquire),
                     |tx| tx.execute("INSERT INTO kv (k, v) VALUES ('stopped', '1')", []),
                 );
-                finished.send(write).unwrap();
+                let is_ahead_of_its_end = Instant::now() < ends;
+                finished.send((write, is_ahead_of_its_end)).unwrap();
             });
             let wait_by = Instant::now() + Duration::from_secs(4);
             while store.fenced_write_wait_polls_for_test() == attempts && Instant::now() < wait_by {
@@ -6997,15 +7000,15 @@ mod tests {
             }
             let began_waiting = store.fenced_write_wait_polls_for_test() > attempts;
             stopped.store(true, Ordering::Release);
-            // A loaded host can stall the writer. Behind five seconds the write ends without a stop.
-            let outcome = result.recv_timeout(Duration::from_secs(3));
+            // The lock is still held. What the write says of its end tells the stop from it, and not the time that this takes.
+            let outcome = result.recv_timeout(Duration::from_secs(10));
             blocker.execute_batch("ROLLBACK").unwrap();
             assert!(
                 began_waiting,
                 "SQLite must refuse BEGIN before the test sends stop"
             );
             assert!(
-                matches!(outcome, Ok(Err(StoreError::Deadline))),
+                matches!(outcome, Ok((Err(StoreError::Deadline), true))),
                 "{outcome:?}"
             );
         });

@@ -79,12 +79,12 @@ proves the credential row is the only channel from snapshot to child.
 - `pi_argv_privacy_contract` (`:1651-1800`) does the same for Pi at
   `:1764-1783`.
 
-`credential_snapshot_must_match_before_backend_spawn`
-(`tests/model_execution_protocol.rs:711-776`) covers the send-time check in
+`crates/host-runtime/tests/model_execution_protocol.rs#credential_snapshot_must_match_before_backend_spawn`
+covers the send-time check in
 `CredentialVerifier::verify` (`crates/host-runtime/src/model_execution/mod.rs#verify`): a route without a fingerprint
-gets `harness_unavailable` and `backend.starts() == 0`
-(`tests/model_execution_protocol.rs:727-738`); a route bound with the correct
-fingerprint admits and starts one backend (`:740-773`).
+gets `credential_unavailable` and `backend.starts() == 0`, and so does one with
+the claim of another key; a route with the correct fingerprint refuses a provider
+the host has no row for in the same way, and then admits and starts one backend.
 
 ## Failure scenario
 

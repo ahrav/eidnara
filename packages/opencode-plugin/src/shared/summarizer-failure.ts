@@ -56,6 +56,9 @@ const KEY_VARIABLES: Readonly<Record<string, string>> = {
 const RESTART = ", close every harness, run `eidnara daemon stop`, and start again";
 const SETUP = "`eidnara setup`";
 const OTHER_MODEL = `Or choose another model with ${SETUP}.`;
+const FIRST_MODEL =
+    "Or put a model first whose provider the daemon has a key for, which then gets the session's text. A later one " +
+    "does not step in.";
 const TRIES_AGAIN = "Eidnara tries again by itself";
 const GAVE_WAY =
     "The last try to summarize this session gave way to a newer request before it asked a model, so nothing failed. " +
@@ -66,13 +69,10 @@ interface Words {
     readonly fact: (model: string, host: SummarizerHost) => string;
     /** What the user can do, without the last period. */
     readonly step: (host: SummarizerHost, variable: string) => string;
-    /**
-     * Whether the daemon has to start anew: behind the step, or only where it was started with other credentials than
-     * the session has.
-     */
-    readonly restart?: "behind the step" | "for other credentials";
-    /** Whether another model is a way out. */
-    readonly otherModel: boolean;
+    /** Whether the daemon has to start anew behind the step. */
+    readonly restart?: true;
+    /** Whether another model is a way out, and one that stands behind this one in the chain only once it is `first`. */
+    readonly otherModel: boolean | "first";
 }
 
 const UNKNOWN_CAUSE: Words = {
@@ -87,10 +87,10 @@ const WORDS: Readonly<Record<string, Words>> = {
     credential_missing: {
         short: (model) => `no credential for ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}, and the session gave it no credential for the provider. A login of ${host} does not serve for summaries.`,
+            `The daemon could not call ${model}: it has no credential for the provider, or another one than this session. A login of ${host} does not serve for summaries.`,
         step: (host, variable) => `Set ${variable} in the environment that ${host} starts from`,
-        restart: "behind the step",
-        otherModel: true,
+        restart: true,
+        otherModel: "first",
     },
     credential_refused: {
         short: (model) => `the call to ${model} was not authorized`,
@@ -98,7 +98,7 @@ const WORDS: Readonly<Record<string, Words>> = {
             `The call to ${model} was not authorized: the provider does not accept the credential, or gives it no access to this model.`,
         step: (_host, variable) =>
             `Give the credential access to the model, or put ${variable} right`,
-        restart: "behind the step",
+        restart: true,
         otherModel: true,
     },
     aws_login: {
@@ -111,7 +111,7 @@ const WORDS: Readonly<Record<string, Words>> = {
         short: (model) => `no AWS credentials for ${model}`,
         fact: (model) => `The daemon got no AWS credentials for ${model} from your profile.`,
         step: () => `${TRIES_AGAIN}. If this stays, correct the profile or the proxy setting`,
-        restart: "behind the step",
+        restart: true,
         otherModel: true,
     },
     provider_unsupported: {
@@ -139,10 +139,9 @@ const WORDS: Readonly<Record<string, Words>> = {
     harness_unavailable: {
         short: (model) => `the daemon could not call ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}. It can lack a verified copy of ${host}, or have been started with other credentials.`,
+            `The daemon could not call ${model}. It can lack a verified copy of ${host}.`,
         step: (host) =>
-            `Where the copy is missing, install the release of ${host} that Eidnara's README names, and open ${host} again`,
-        restart: "for other credentials",
+            `Install the release of ${host} that Eidnara's README names, and open ${host} again`,
         otherModel: false,
     },
     too_long: {
@@ -172,7 +171,7 @@ const CODEX_WORDS: Readonly<Record<string, Words>> = {
         ...CODEX,
         step: (host) =>
             `Write the model as \`openai/...\` in eidnara.jsonc, set \`OPENAI_API_KEY\` in the environment that ${host} starts from`,
-        restart: "behind the step",
+        restart: true,
     },
     credential_refused: {
         ...CODEX,
@@ -393,7 +392,7 @@ export function refusedModelNotices(refused: RefusedModels): { named: string; te
  * chain. After an edit it is another, and a name from it could send the user to the wrong key. It is `undefined` where
  * the configuration cannot be read, and empty where it names no model: Eidnara summarizes nothing then, and nothing is
  * said. The doctor runs beside the harness and cannot ask it for its addresses. So it names one that was moved as a
- * possible cause where the daemon made no call, and the command that knows.
+ * possible cause where the daemon refused the credential, and the command that knows.
  */
 export function summarizerDoctorText(
     failed: FailedRuns | undefined,
@@ -418,10 +417,8 @@ export function summarizerDoctorText(
         host,
         names === chain ? lead : `${lead} ${unnamed}`,
     )?.text;
-    const isUncalled = run.models.some(
-        ({ cause }) => cause === "harness_unavailable" || cause === "credential_missing",
-    );
-    return isUncalled
+    // The cause of a session with another credential, or another address, than the daemon's.
+    return run.models.some(({ cause }) => cause === "credential_missing")
         ? `${text} Or ${host} calls that provider at an address that you moved, which the daemon does not use: \`/eidnara-status\` in that session names it then.`
         : text;
 }
@@ -430,7 +427,7 @@ export function summarizerDoctorText(
 function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): string[] {
     const steps = failures.map(({ variable, words }) => ({
         text: words.step(host, variable),
-        restart: words.restart === "behind the step",
+        restart: words.restart === true,
     }));
     // One step can begin with the whole of another.
     const said = steps.filter(
@@ -441,9 +438,8 @@ function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): stri
     );
     const lastRestart = said.filter(({ restart }) => restart).at(-1);
     const sentences = said.map((step) => `${step.text}${step === lastRestart ? RESTART : ""}.`);
-    const ifOthers = failures.some(({ words }) => words.restart === "for other credentials");
-    if (ifOthers && lastRestart === undefined)
-        sentences.push(`If the daemon was started with other credentials${RESTART}.`);
+    if (failures.some(({ words }) => words.otherModel === "first"))
+        return [...sentences, FIRST_MODEL];
     const offers = failures.some(({ words }) => words.otherModel);
     return offers && !sentences.some((sentence) => sentence.includes(SETUP))
         ? [...sentences, OTHER_MODEL]

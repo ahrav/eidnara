@@ -527,7 +527,7 @@ impl CompositeComponent for ModelExecutionComponent {
                         .unwrap_or_default();
                     if let Err(reason) = verifier.verify(key.harness, &send.provider, &fingerprints)
                     {
-                        return app_error("harness_unavailable", reason);
+                        return app_error(protocol::CREDENTIAL_UNAVAILABLE_CODE, reason);
                     }
                 }
                 match self.supervisor.send(&key, send, &ctx.body) {

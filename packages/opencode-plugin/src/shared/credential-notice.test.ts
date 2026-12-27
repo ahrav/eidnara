@@ -75,7 +75,7 @@ describe("credential notices", () => {
             "our configuration sends the calls to anthropic to gateway.example:8443, and Eidnara's daemon " +
             "does not use that address, so anthropic models cannot fold history for it";
         const other =
-            "one of a provider that you call at its own address, which gets this session's text";
+            "only models of providers that you call at their own address, which get the text";
         const openCode = moved(anthropic, gateway, "differs");
         expect(openCode).toBe(
             "This session is not compacted where `eidnara setup` turned OpenCode's own compaction off: " +
@@ -99,7 +99,7 @@ describe("credential notices", () => {
             "This session is not compacted where `eidnara setup` turned OpenCode's own compaction off: OpenCode calls " +
                 "anthropic through another client library than the provider's own, and Eidnara's daemon does not use that " +
                 `library, so anthropic models cannot fold history for it, and ${UNSAVED}. ${COMPACT} Name no summarizer ` +
-                "model and run `eidnara setup` again, or one of a provider whose own library OpenCode uses, which gets the " +
+                "model and run `eidnara setup` again, or only models of providers called by their own library, which get the " +
                 "text.",
         );
         expect(library?.length).toBeLessThanOrEqual(512);

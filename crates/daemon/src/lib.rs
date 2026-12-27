@@ -3040,6 +3040,14 @@ pub type ConnectionKeyHook =
 #[cfg(test)]
 type BeforeCaptureEnqueue = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 
+/// Moves a paused clock on by `time` from code that cannot wait, as if that code took so long.
+#[cfg(test)]
+fn pass_paused_time(time: Duration) {
+    let passes = std::pin::pin!(tokio::time::advance(time));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let _ = passes.poll(&mut context);
+}
+
 /// The daemon's state and behavior. [`Handler`] owns one behind an `Arc` and derefs to it.
 /// Every field is behind a `Mutex`, an `Arc`, or an atomic and no method takes `&mut self`, so
 /// the state is shared through the `Arc` rather than borrowed; `Handler` has no `DerefMut`, so
@@ -3110,6 +3118,9 @@ pub struct HandlerCore {
     /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
     #[cfg(test)]
     capture_yeses: Arc<std::sync::atomic::AtomicUsize>,
+    /// How many milliseconds of a paused clock each look of `capture_consent` takes in such a handler.
+    #[cfg(test)]
+    capture_look_ms: Arc<std::sync::atomic::AtomicU64>,
     /// The change time of the file that `capture_consent` says yes by, in such a handler.
     #[cfg(test)]
     capture_changed_ms: Arc<std::sync::atomic::AtomicI64>,
@@ -4301,6 +4312,8 @@ impl Handler {
             #[cfg(test)]
             capture_yeses: Arc::default(),
             #[cfg(test)]
+            capture_look_ms: Arc::default(),
+            #[cfg(test)]
             named_models: Arc::default(),
             #[cfg(test)]
             capture_changed_ms: Arc::default(),
@@ -4878,6 +4891,7 @@ impl Handler {
     ) -> Self {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
         let capture_yeses = Arc::new(std::sync::atomic::AtomicUsize::new(usize::MAX));
+        let capture_look_ms = Arc::<std::sync::atomic::AtomicU64>::default();
         let named_models = Arc::new(Mutex::new(std::collections::VecDeque::from([
             config::CaptureModels::Any,
         ])));
@@ -4935,11 +4949,16 @@ impl Handler {
             capture_consent: {
                 use std::sync::atomic::Ordering::SeqCst;
                 let left = Arc::clone(&capture_yeses);
+                let takes_ms = Arc::clone(&capture_look_ms);
                 let changed = Arc::clone(&capture_changed_ms);
                 let named = Arc::clone(&named_models);
                 let switch = Arc::clone(&capture_switch);
                 memory_capture::UserConsent::of(move || {
                     switch.look(|| {
+                        match takes_ms.load(SeqCst) {
+                            0 => {}
+                            takes => pass_paused_time(Duration::from_millis(takes)),
+                        }
                         let is_yes = left
                             .try_update(SeqCst, SeqCst, |yeses| yeses.checked_sub(1))
                             .is_ok();
@@ -4966,6 +4985,7 @@ impl Handler {
             },
             capture_switch,
             capture_yeses,
+            capture_look_ms,
             named_models,
             capture_changed_ms,
             pasted_text: memory_capture::UserConsent::of_switch(Arc::clone(&pasted_text_switch)),
@@ -7319,7 +7339,6 @@ impl HandlerCore {
                 request.retired = Some(&retired);
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
-                request.credentials = Some(&credential_fingerprints);
                 request.summarizer_run = Some(&summarizer_run);
                 tokio::select! { biased;
                     () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
@@ -13023,12 +13042,13 @@ impl MemoryClassifierRuntime {
                 Ok(started) => started,
                 Err(_) => Err(HistorySummarizerProducerError::TimedOut),
             };
-            // Only a start error carries proof that the request never reached the
-            // model runtime; an error from the await path follows a run that
-            // already started.
+            // Only a start error carries proof that no model ran: the request
+            // was not sent, or the host refused it for the provider's credential.
+            // An error from the await path follows a run that already started.
             let start_not_sent = matches!(
                 &started,
                 Err(error) if error.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
+                    || error.is_credential_refusal()
             );
             // The run handle is the dispatch marker a later incarnation resolves
             // against the runtime; a dispatched run the ledger cannot follow
@@ -13179,14 +13199,14 @@ impl MemoryClassifierRuntime {
                         };
                     }
                     let purge_result = producer.purge_session(&child_session).await;
-                    let purge_failed = purge_result.is_err();
+                    let is_last = primary.is_credential_refusal() || purge_result.is_err();
                     last_error = history_summarizer_producer::attach_cleanup(
                         primary,
                         purge_result,
                         "session.delete",
                     )
                     .to_string();
-                    if purge_failed {
+                    if is_last {
                         break;
                     }
                 }
@@ -26482,6 +26502,8 @@ mod tests {
         block_connect: std::sync::atomic::AtomicBool,
         /// `start` waits on `notify` while `block_start` is set, after counting the start.
         block_start: std::sync::atomic::AtomicBool,
+        /// A gated start waits on `notify` ahead of its gate while `block_route` is set, as the real producer does until its route is open.
+        block_route: std::sync::atomic::AtomicBool,
         close_attempts: AtomicUsize,
         block_close_attempt: std::sync::atomic::AtomicBool,
         cancels: Mutex<Vec<String>>,
@@ -26581,6 +26603,9 @@ mod tests {
             max_output_tokens: u32,
             gate: &(dyn Fn() -> bool + Sync),
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            while self.state.block_route.load(Ordering::SeqCst) {
+                self.state.notify.notified().await;
+            }
             let mut ended = history_summarizer_producer::send_refused();
             for is_repeat in [false, true] {
                 if !gate() {
@@ -41980,6 +42005,41 @@ mod tests {
         );
     }
 
+    /// The host refuses the first model for its provider's credential. The memories go to no other provider that the chain
+    /// names, and since no model ran, the project's attempts are charged with none.
+    #[tokio::test(flavor = "current_thread")]
+    async fn memory_classifier_run_task_ends_its_chain_at_a_refused_credential() {
+        let ids = [test_memory_id(1)];
+        let producer = Arc::new(ProducerState::default());
+        producer.start_errors.lock().unwrap().push_back(Err(
+            history_summarizer_producer::host_terminal_for_test("credential_unavailable"),
+        ));
+        let answer = ProducerOutput {
+            text: classify_manifest(&ids),
+            length_capped: false,
+            model: None,
+        };
+        producer.await_results.lock().unwrap().push_back(Ok(answer));
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        let mut payload = classify_payload(&ids, TEST_CLASSIFY_TIMEOUT_MS);
+        payload["model_chain"] = json!(["test/first", "other/second"]);
+        let outcome = harness.classify(payload, "refused").await;
+        assert_eq!(error_code_of(&outcome), "memory_classifier_run_failed");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+        let ended: Vec<_> = harness
+            .attempts("refused")
+            .into_iter()
+            .map(|attempt| (attempt.model, attempt.terminal_kind))
+            .collect();
+        let not_sent =
+            memory_store::memory_classifier_ledger::MemoryClassifierTerminalKind::NotSent;
+        assert_eq!(ended, [("test/first".to_owned(), Some(not_sent))]);
+        let charged = harness
+            .store
+            .count_memory_classifier_attempts("git:identity", 0);
+        assert_eq!(charged.unwrap(), 0);
+    }
+
     /// A failure-path write that does not land fails the request closed and
     /// leaves the receipt in progress; a retry finds an attempt that ended
     /// under an earlier run, settles the receipt as unknown, and dispatches
@@ -54052,23 +54112,15 @@ mod tests {
         );
     }
 
-    /// The host refuses a send without its reason; the credentials that the session presented tell a missing one.
+    /// The host refuses a send for its credential without saying why. The user is told of a key, also where the session has
+    /// one, which is another than the daemon's then, and never of a harness to install.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_refused_send_is_told_by_the_credentials_that_the_session_presented() {
+    async fn a_send_refused_for_its_credential_is_told_as_one() {
         use memory_store::summarizer_timeline::ModelFailureCause;
-        for (presented, expected) in [
-            (None, ModelFailureCause::CredentialMissing),
-            (Some("fingerprint"), ModelFailureCause::HarnessUnavailable),
-        ] {
+        for presented in [None, Some("fingerprint")] {
             let producer = Arc::new(ProducerState::default());
             producer.start_errors.lock().unwrap().push_back(Err(
-                HistorySummarizerProducerError::Call(
-                    history_summarizer_producer::HistorySummarizerCallFailure::untagged(
-                        history_summarizer_producer::HistorySummarizerSendOutcome::Terminal,
-                        "host.harness_unavailable",
-                        "host returned a terminal error (message redacted)",
-                    ),
-                ),
+                history_summarizer_producer::host_terminal_for_test("credential_unavailable"),
             ));
             let config = DaemonConfig {
                 model_chain: vec!["openai/a".to_string()],
@@ -54089,7 +54141,8 @@ mod tests {
             fire_and_settle(&handler, &store, &big_messages()).await;
             let state = store.load("ses").unwrap().meta.history_summarizer;
             let failures = state.model_failures.expect("the send was refused");
-            assert_eq!(failures.models[0].cause, expected, "{presented:?}");
+            let cause = failures.models[0].cause;
+            assert_eq!(cause, ModelFailureCause::CredentialMissing, "{presented:?}");
         }
     }
 

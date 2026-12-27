@@ -180,7 +180,7 @@ describe("Pi status dialog", () => {
             "HistorySummarizer: last try failed The last try to summarize this session failed.",
         );
         expect(shown).toContain("in the environment that Pi starts from");
-        expect(shown).toContain("Or choose another model with `eidnara setup`.");
+        expect(shown).toContain("A later one does not step in.");
         // This window cannot scroll, so each other model has a phrase and no step.
         expect(shown).toContain("Also: anthropic/claude-haiku-4-5 does not answer.");
         expect(shown).not.toContain("doctor");
