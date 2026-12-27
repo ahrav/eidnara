@@ -56,7 +56,11 @@ import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
-import { namedForDaemon, userFileMark } from "@eidnara/opencode/shared/asked-models";
+import {
+    activeReviewer,
+    namedForDaemon,
+    userFileMark,
+} from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
@@ -1832,9 +1836,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const sessionId = ctx.sessionManager.getSessionId();
             const deps = resolveCurrentProjectDeps(ctx);
-            const reviewer = deps.config.memory_reviewer;
+            const reviewer = activeReviewer(deps.config);
             const perMemory = reviewer?.review === "memory" || reviewer?.apply === "propose";
-            const named = reviewer?.enabled && perMemory ? reviewer.classifier : undefined;
+            const named = perMemory ? reviewer?.classifier : undefined;
             const classifier = named?.trim();
             if (!sessionId) return;
             if (!deps.projectIdentity || !classifier || !piHasReviewClassifier(ctx, classifier)) {

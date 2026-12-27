@@ -2413,6 +2413,11 @@ pub(crate) fn merge_tiers_with_warnings(
         .execute_threshold_percentage
         .clamp(1.0, MAX_EXECUTE_THRESHOLD_PERCENTAGE);
     dedup_preserving_order(&mut cfg.model_chain);
+    // `history_summarizer.disable` ends every use of a model, also the reading and the review by one of their own.
+    if user.is_some_and(turns_summarizer_off) {
+        cfg.statement_reading.enabled = false;
+        cfg.memory_reviewer.enabled = false;
+    }
     // A review starts from the message blocks a memory cites and from later source text that overlaps it, so the switch carries the two consents that produce those rows.
     if cfg.memory_reviewer.enabled {
         cfg.source_capture_enabled = true;
@@ -8586,15 +8591,22 @@ mod memory_switch {
     }
 
     /// Each job that asks a model of the summarizer's chain has none where the user's file turns the summarizer off: the
-    /// summaries, the extraction of memories and the judging of them, the statement reading, and the review. The same file
-    /// without the word gives each of them the model.
+    /// summaries, the extraction of memories and the judging of them, the statement reading, and the review, the last
+    /// two also by a model of their own. The same file without the word gives each of them the model.
     #[test]
     fn a_summarizer_that_is_turned_off_leaves_no_job_a_model_of_its_chain() {
-        for off in [true, false] {
+        let reviewers = [
+            serde_json::json!({ "enabled": true }),
+            serde_json::json!({ "enabled": true, "model": "own/r" }),
+        ];
+        for (off, reviewer) in [true, false]
+            .into_iter()
+            .flat_map(|off| reviewers.iter().map(move |reviewer| (off, reviewer)))
+        {
             let user = serde_json::json!({
                 "history_summarizer": { "model": "one/a", "disable": off },
-                "memory": { "statement_reading": { "enabled": true } },
-                "memory_reviewer": { "enabled": true }
+                "memory": { "statement_reading": { "enabled": true, "model": "own/s" } },
+                "memory_reviewer": reviewer
             });
             let config = merge_tiers(Some(&user), None);
             let capture = CaptureModels::of(&config);
@@ -8602,10 +8614,13 @@ mod memory_switch {
                 config.eidnara_folds(),
                 capture.permits("one/a"),
                 capture.permits_reading("one/a"),
+                capture.permits_reading("own/s"),
                 config.memory_reviewer_model().is_some(),
                 config.named_models().next().is_some(),
+                // The review alone has turned the store of sources on here.
+                config.source_capture_enabled,
             ];
-            assert_eq!(asked, [!off; 5], "disable: {off}");
+            assert_eq!(asked, [!off; 7], "disable: {off}, {reviewer}");
         }
     }
 
