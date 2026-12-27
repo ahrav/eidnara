@@ -639,13 +639,19 @@ mod tests {
         let bytes = |name: &[u8]| std::ffi::OsStr::from_bytes(name).to_owned();
         let no_utf8 = config_env([
             ("XDG_CONFIG_HOME", Some(bytes(b"/etc/\xff"))),
-            ("HOME", Some(bytes(b"relative-\xff"))),
-            ("TZ", None),
+            ("HOME", Some(bytes(b"/home/\xff"))),
+            ("TZ", Some(bytes(b"zone-\xff"))),
         ]);
         assert_eq!(
             no_utf8,
-            [CString::new(b"XDG_CONFIG_HOME=/etc/\xff").unwrap()]
+            [
+                CString::new(b"XDG_CONFIG_HOME=/etc/\xff").unwrap(),
+                CString::new(b"HOME=/home/\xff").unwrap(),
+                CString::new(b"TZ=zone-\xff").unwrap()
+            ]
         );
+        let relative = ("XDG_CONFIG_HOME", Some(bytes(b"relative-\xff")));
+        assert!(config_env([relative, ("HOME", None), ("TZ", None)]).is_empty());
         let zone_only = config_env([
             ("XDG_CONFIG_HOME", None),
             ("HOME", Some("relative".into())),

@@ -3,6 +3,8 @@
 //! The reader loads user and project tiers directly without a daemon config plane.
 //! Every key it consumes is a [`ConfigKey`] with one [`TierClass`]: the user
 //! tier sets any key; project values apply only as their class permits.
+//! Two of them have further keys, which turn them off and never on: `memory.enabled` those that [`switch_keys`] names,
+//! and `memory.auto_promote` a top-level key of that name.
 //! Model selection, the memory injection budget, history_summarizer context, cache
 //! TTL, and source capture are user-only. No tier key sets the user-profile budget,
 //! document injection, user-memory collection, or the review-user-memories schedule,
@@ -1750,7 +1752,8 @@ pub enum TierClass {
 
 /// Every JSON pointer the tier merge reads. A key is read by `apply_key` and
 /// classified by `tier_class`; both matches are exhaustive, so a variant added
-/// without a read or a classification does not compile.
+/// without a read or a classification does not compile. The further keys of the two memory
+/// switches are no pointers and have no variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigKey {
     HistorySummarizerModuleModel,
@@ -2097,24 +2100,31 @@ const AUTO_PROMOTE_AS_ONE_KEY: &str = "memory.auto_promote";
 /// The warning on the keys of the tier at `path` that name a switch of memory in another spelling or place, and on those
 /// that the schema does not hold at the top level or inside `memory`. It names no value. It says what a key counts as and
 /// not what follows, since an admitted document can stand in for this one. A user's `enabled` that is a boolean, and any
-/// `enabled` that is `true`, stand as they should. One warning holds every key, the switches first, since a project's
-/// file can hold more keys than the log takes lines.
+/// `enabled` that is `true`, stand as they should; a user's `enabled` of another type stands in its place, so the hint
+/// is on its value. One warning holds every key, the switches first, since a project's file can hold more keys than the
+/// log takes lines.
 fn key_warning(tier: &Value, user_tier: bool, path: &Path) -> Option<String> {
     let (mut told, mut unknown) = (Vec::new(), Vec::new());
     for (block, key, value, off) in switch_keys(tier) {
-        let as_it_should_be = value == true || user_tier && value == false;
-        if (block, key) == (None, "enabled") && as_it_should_be {
+        let own = (block, key) == (None, "enabled");
+        if own && (value == true || user_tier && value == false) {
             continue;
         }
-        let named = block.map_or(format!("{key:?}"), |block| format!("{key:?} in {block:?}"));
-        let (off, switch) = match off {
-            Some(off) => (off, ConfigKey::MemoryEnabled),
+        let named = || match block {
+            Some(block) => format!("{key:?} in {block:?}"),
+            None => format!("{key:?}"),
+        };
+        let (off, hint, pointer) = match off {
+            Some(off) if own && user_tier => (off, "it takes a boolean", ""),
+            Some(false) if value.is_object() => (false, "the block is /memory", ""),
+            Some(off) => (off, "the switch is ", ConfigKey::MemoryEnabled.pointer()),
             None if (block, key) == (None, AUTO_PROMOTE_AS_ONE_KEY) => {
-                (value == false, ConfigKey::MemoryAutoPromote)
+                let pointer = ConfigKey::MemoryAutoPromote.pointer();
+                (value == false, "the switch is ", pointer)
             }
             None => {
                 if block.is_none_or(|block| block == "memory") && !schema_holds(block, key) {
-                    unknown.push(named);
+                    unknown.push(named());
                 }
                 continue;
             }
@@ -2124,16 +2134,16 @@ fn key_warning(tier: &Value, user_tier: bool, path: &Path) -> Option<String> {
         } else {
             "sets nothing"
         };
-        told.push(format!(
-            "{named} {effect} (the switch is {})",
-            switch.pointer()
-        ));
+        told.push(format!("{} {effect} ({hint}{pointer})", named()));
     }
     if !unknown.is_empty() {
         told.push(format!("the schema does not hold {}", unknown.join(", ")));
     }
+    if told.is_empty() {
+        return None;
+    }
     let shown = shown_file(user_tier, path);
-    (!told.is_empty()).then(|| format!("config file {shown}: {}", told.join("; ")))
+    Some(format!("config file {shown}: {}", told.join("; ")))
 }
 
 /// Read one key from `tier` into `cfg`. Absent or malformed leaves leave `cfg`
@@ -5866,6 +5876,7 @@ mod memory_switch {
     const PROJECT_HOLDS: &str = "/memory/enabled in the rejected project tier reads as false and still holds; memory is off";
 
     const OFF: &str = r#"{ "memory": { "enabled": false } }"#;
+    const OFF_ELSEWHERE: &str = r#"{ "memory.enabled": false }"#;
     const ON: &str = r#"{ "memory": { "enabled": true } }"#;
     const STRING: &str = r#"{ "memory": { "enabled": "false" } }"#;
     const NUMBER: &str = r#"{ "memory": { "enabled": 0 } }"#;
@@ -6140,6 +6151,9 @@ mod memory_switch {
                 ("false", false, "counts as false"),
                 (r#""value-of-the-file""#, false, "counts as false"),
                 ("null", false, "counts as false"),
+                ("1", false, "counts as false"),
+                ("[true]", false, "counts as false"),
+                (r#"{ "enabled": true }"#, false, "counts as false"),
                 ("true", true, "sets nothing"),
             ] {
                 let line = |key| format!("{key} {effect} (the switch is /memory/enabled)");
@@ -6152,7 +6166,7 @@ mod memory_switch {
                 for (text, key) in blocks {
                     let (config, told) = read_alone(user_tier, &text.replace('@', value));
                     let block = key.rsplit(' ').next().unwrap();
-                    let block = format!("{block} sets nothing (the switch is /memory/enabled)");
+                    let block = format!("{block} sets nothing (the block is /memory)");
                     assert_eq!(told, [format!("{block}; {}", line(key))], "{text} {value}");
                     assert_eq!(config.memory_enabled, on, "{text} {value}");
                 }
@@ -6164,7 +6178,7 @@ mod memory_switch {
     #[test]
     fn the_other_keys_that_the_schema_does_not_hold_are_named_and_change_no_more_than_the_rule_says()
      {
-        const BLOCK: &str = r#""Memory" sets nothing (the switch is /memory/enabled)"#;
+        const BLOCK: &str = r#""Memory" sets nothing (the block is /memory)"#;
         const BLOCK_OFF: &str = r#""Memory" counts as false (the switch is /memory/enabled)"#;
         const PROMOTE_OFF: &str =
             r#""memory.auto_promote" counts as false (the switch is /memory/auto_promote)"#;
@@ -6181,6 +6195,28 @@ mod memory_switch {
                 false,
                 true,
                 BLOCK_OFF.to_owned(),
+            ),
+            (
+                r#"{ "Memory": "off", "memory.enabled": true }"#,
+                false,
+                true,
+                format!(
+                    r#"{BLOCK_OFF}; "memory.enabled" sets nothing (the switch is /memory/enabled)"#
+                ),
+            ),
+            (
+                r#"{ "Memory.auto_promote": false, "compaction.enabled": false, "enabl": false, "enabled2": false, "memory.enabl": false, "memory.enabled2": false }"#,
+                true,
+                true,
+                unknown(
+                    r#""Memory.auto_promote", "compaction.enabled", "enabl", "enabled2", "memory.enabl", "memory.enabled2""#,
+                ),
+            ),
+            (
+                r#"{ "memory": { "enabl": false, "enables": false } }"#,
+                true,
+                true,
+                unknown(r#""enabl" in "memory", "enables" in "memory""#),
             ),
             (
                 r#"{ "memory": { "enabled": false }, "memory.enabled": true }"#,
@@ -6204,7 +6240,9 @@ mod memory_switch {
                 r#"{ "memory": { "enabled": false }, "Memory": { "enabled": true } }"#,
                 false,
                 true,
-                format!(r#"{BLOCK}; "enabled" in {BLOCK}"#),
+                format!(
+                    r#"{BLOCK}; "enabled" in "Memory" sets nothing (the switch is /memory/enabled)"#
+                ),
             ),
             (
                 r#"{ "MEMORY": { "auto_promote": false }, "Memory": { "auto_capture": false } }"#,
@@ -6263,12 +6301,17 @@ mod memory_switch {
             ),
         ];
         for user_tier in [true, false] {
+            let (without, _) = read_alone(user_tier, "{}");
             for (text, on, promotes, warning) in &rows {
                 let (config, told) = read_alone(user_tier, text);
                 assert_eq!(told, [warning.as_str()], "{text}");
-                let read = (config.memory_enabled, config.auto_promote);
-                assert_eq!(read, (*on, *promotes), "{text}");
-                assert!(config.memory_auto_capture, "{text}");
+                let expected = DaemonConfig {
+                    memory_enabled: *on,
+                    auto_promote: *promotes,
+                    user_config_path: config.user_config_path.clone(),
+                    ..without.clone()
+                };
+                assert_eq!(config, expected, "{text}");
             }
             // A key of another block reads as before, and so does what the schema holds.
             let (config, told) = read_alone(
@@ -6282,8 +6325,12 @@ mod memory_switch {
     /// The product's own switch at the top level, whose `false` is written as it should be in the user's file and not in a project's. It turns memory off and nothing else, for every project or for the one, and no `true` of either file brings memory back over the other's opt-out. A file with a literal `true`, or without either switch, reads as no file does, and is not warned of. A rule that also turns folding off, one that takes the user's `true` for an opt-in, and one that lets a project's value reach another project fail here.
     #[test]
     fn the_products_switch_turns_memory_off_for_the_projects_its_file_covers_and_nothing_on() {
-        const TELLS: &str = r#""enabled" counts as false (the switch is /memory/enabled)"#;
         for user_tier in [true, false] {
+            let tells = if user_tier {
+                r#""enabled" counts as false (it takes a boolean)"#
+            } else {
+                r#""enabled" counts as false (the switch is /memory/enabled)"#
+            };
             let (without, told) = read_alone(user_tier, "{}");
             assert!(without.memory_enabled && told.is_empty(), "{told:?}");
             let same = |config: DaemonConfig| DaemonConfig {
@@ -6307,7 +6354,14 @@ mod memory_switch {
                 r#"{ "enabled": true, "memory": { "enabled": false } }"#,
             );
             assert_eq!((config.memory_enabled, told), (false, Vec::new()));
-            for (value, warned) in [("false", !user_tier), (r#""no""#, true), ("null", true)] {
+            for (value, warned) in [
+                ("false", !user_tier),
+                (r#""no""#, true),
+                ("null", true),
+                ("1", true),
+                ("[true]", true),
+                (r#"{ "enabled": true }"#, true),
+            ] {
                 for text in [
                     format!(r#"{{ "enabled": {value} }}"#),
                     format!(r#"{{ "enabled": {value}, "memory": {{ "enabled": true }} }}"#),
@@ -6318,7 +6372,7 @@ mod memory_switch {
                         ..without.clone()
                     };
                     assert_eq!(same(config), off, "{text}");
-                    assert_eq!(told, vec![TELLS; usize::from(warned)], "{text}");
+                    assert_eq!(told, vec![tells; usize::from(warned)], "{text}");
                 }
             }
         }
@@ -6346,6 +6400,23 @@ mod memory_switch {
             let read = (read(project_root.path()), read(other.path()));
             assert_eq!(read, (on, elsewhere), "{user} {project}");
         }
+
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let folds = r#"{ "history_summarizer": { "model": "a/b" }, "cache_ttl": "30m" }"#;
+        write_tier(home.path().join("eidnara"), Some(folds), 1_000);
+        let load = || {
+            let mut cache = ConfigCache::default();
+            cache.effective_for_env(home.path().to_str(), None, project.path())
+        };
+        let without = load().0;
+        assert!(without.eidnara_folds() && without.memory_enabled);
+        write_tier(project.path().join(".eidnara"), Some(PRODUCT_OFF), 1_000);
+        let off = DaemonConfig {
+            memory_enabled: false,
+            ..(*without).clone()
+        };
+        assert_eq!(*load().0, off);
     }
 
     /// A file that the daemon refuses for another of its settings keeps its own opt-out in another spelling, over the document that stands in for it, and the warnings name the key and the file. Its promotion goes by the document that stands in, as for the nested key, so the warning says what the key counts as and not that promotion is off. A reader that takes the stand-in's switch alone, or the nested key alone, fails here.
@@ -6371,7 +6442,7 @@ mod memory_switch {
         assert_eq!(warnings[..2], [named.as_str(), USER_HOLDS]);
     }
 
-    /// A key that a later schema adds under such a name would turn memory off in every older build that has the rule. The schema's own three are `enabled`, `memory` and the block's `enabled`.
+    /// A key that a later schema adds under such a name would turn memory off in every older build that has the rule, and a top-level `memory.auto_promote` would turn promotion off there. The schema's own three are `enabled`, `memory` and the block's `enabled`.
     #[test]
     fn the_schema_holds_no_other_key_that_the_rule_reads_as_a_memory_switch() {
         let schema: Value = serde_json::from_str(PLUGIN_CONFIG_SCHEMA).unwrap();
@@ -6387,9 +6458,11 @@ mod memory_switch {
             |key| serde_json::json!({ "memory": { key: false } }),
         );
         assert_eq!(block.iter().collect::<Vec<_>>(), ["enabled"]);
+        assert!(schema["properties"].get("memory.auto_promote").is_none());
     }
 
     /// The user's file is read under a configuration home whose name is no UTF-8, named by `XDG_CONFIG_HOME` or by `HOME`. The readers take the home from the environment, so the test starts itself as a child under such a home, and the child prints what they read. A reader that takes the name through `std::env::var` finds no home, and memory stays on.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_configuration_home_whose_name_is_no_utf8_is_read() {
         use std::os::unix::ffi::OsStrExt;
@@ -6740,11 +6813,16 @@ mod memory_switch {
     /// The miss is young enough when the second lookup begins, and too old when it ends. A loader that measures up to the lookup's beginning takes the two gaps, which lie further apart than the upper age, for one removal.
     #[test]
     fn a_second_lookup_that_ends_behind_the_upper_age_leaves_the_opt_out_held() {
-        for user_tier in [true, false] {
+        for (user_tier, off) in [
+            (true, OFF),
+            (false, OFF),
+            (true, OFF_ELSEWHERE),
+            (false, OFF_ELSEWHERE),
+        ] {
             let home = tempfile::tempdir().unwrap();
             let project = tempfile::tempdir().unwrap();
             let dir = tier_dir(user_tier, home.path(), project.path());
-            write_tier(dir.clone(), Some(OFF), 1_000);
+            write_tier(dir.clone(), Some(off), 1_000);
             let cache = Arc::new(Mutex::new(ConfigCache::default()));
             let reader = reader_of(home.path().join("eidnara/eidnara"));
             let first = ConfigCache::effective_for_project(&cache, &reader, project.path());
@@ -7306,6 +7384,7 @@ mod memory_switch {
             (None, JSON_ON, false, false),
             (Some(("eidnara.json", "{}")), JSON_OFF, false, false),
             (Some(("eidnara.jsonc", "{}")), JSON_OFF, false, true),
+            (Some(("eidnara.jsonc", "{}")), OFF_ELSEWHERE, false, true),
             (Some(("eidnara.jsonc", "{}")), JSON_ON, true, true),
             (Some(("eidnara.jsonc", OFF)), JSON_ON, false, true),
         ] {
@@ -9969,14 +10048,20 @@ mod interleaved_loads {
     /// The load reads an opt-out. Its file is then gone, and a load beside it admits what stands below: no file, with no held document to stand in, or an `eidnara.json` that leaves memory on or turns it off as well. The load reads that again. The opt-out holds for the load and for the next one in the same save gap, and where memory was left on below it, the route's open is told to look once more, since a save may have moved the file aside. It holds for no load of another root by a project's file. Once the wait is over the file counts as removed. The test sets the time of the miss by hand in place of waiting.
     #[test]
     fn an_opt_out_that_a_load_read_ahead_of_its_reread_holds_for_the_save_gap() {
-        for (user_tier, below) in [true, false].into_iter().flat_map(|user_tier| {
-            [None, Some("{}"), Some(MEMORY_OFF)].map(|below| (user_tier, below))
+        for (user_tier, off, below) in [true, false].into_iter().flat_map(|user_tier| {
+            [
+                (MEMORY_OFF, None),
+                (MEMORY_OFF, Some("{}")),
+                (MEMORY_OFF, Some(MEMORY_OFF)),
+                (r#"{ "enabled": false }"#, None),
+            ]
+            .map(|(off, below)| (user_tier, off, below))
         }) {
-            let row = format!("user tier: {user_tier}, below: {below:?}");
+            let row = format!("user tier: {user_tier}, {off}, below: {below:?}");
             let off_below = below == Some(MEMORY_OFF);
             let fixture = Fixture::new();
             let file = fixture.tier_file(user_tier);
-            std::fs::write(&file, MEMORY_OFF).unwrap();
+            std::fs::write(&file, off).unwrap();
             if let Some(text) = below {
                 std::fs::write(file.with_extension("json"), text).unwrap();
             }
