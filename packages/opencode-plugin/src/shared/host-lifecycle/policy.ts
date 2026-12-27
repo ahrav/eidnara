@@ -19,6 +19,7 @@ import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { ShownEndpoint } from "../bedrock";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import { log } from "../logger";
 import type { NetworkReport } from "../network-report";
 import type { OpenFilesShortage } from "../open-files";
 import { hasParentPathComponent } from "../path-spelling";
@@ -36,7 +37,6 @@ import {
 } from "./bootstrap";
 import {
     COMPATIBILITY_STAGES,
-    type CompatibilityInput,
     type CompatibilityStage,
     type CompatibilityVerdict,
     compatibilityStageIndex,
@@ -100,6 +100,8 @@ export interface CompatibilitySnapshot {
     authenticatedDaemonVersion?: string;
     /** Compatibility alias retained for callers fencing from the staged snapshot. */
     authenticatedDaemonId?: Uint8Array;
+    /** The word of the daemon's `host.status`, with which `evaluateWire` judges its build. */
+    wireDigest?: string | undefined;
     catalog: CatalogEntry[];
     epochs: ObservedEpochs;
     /** Last stage reached by the ordered authenticated compatibility probe. */
@@ -123,14 +125,6 @@ export class ReadinessProbeControlError extends Error {
         super("readiness control probe failed", { cause });
         this.name = "ReadinessProbeControlError";
     }
-}
-
-function compatibilityInput(snapshot: CompatibilitySnapshot): CompatibilityInput {
-    return {
-        authenticatedPeer: snapshot.authenticatedPeer,
-        catalog: snapshot.catalog,
-        epochs: snapshot.epochs,
-    };
 }
 
 /**
@@ -332,6 +326,8 @@ const TIMEOUT_REASON: Record<LifecycleCommand, DaemonReason> = {
  * carries the warning that `eidnara-host status` adds to its own.
  */
 function withoutReport(result: DaemonResultV1): DaemonResultV1 {
+    // The refusal of another build's daemon stays the one thing that is said of it.
+    if (!result.ok) return result;
     const reason = "host_status_unobserved";
     const unobserved: DaemonCheck = {
         id: "readiness.transport",
@@ -390,8 +386,8 @@ function normalizedEnvelope(envelope: NativeStartupEnvelope | undefined): {
 
 /**
  * Only demands with the same envelope identity may share a result. Native `start` checks the managed payload digest
- * before adding a runner: `native_payload_invalid` refuses a different running payload. An admitted join reports
- * `already_running` even if it cannot add a missing runner or has other credentials, since the daemon retains its own.
+ * before adding a runner: `native_payload_invalid` refuses a different running payload of the same wire. An admitted join
+ * reports `already_running` even if it cannot add a missing runner or has other credentials, since the daemon retains its own.
  * Keys are normalized so wire-identical envelopes coalesce however their callers built the object.
  */
 function envelopeIdentity(envelope: NativeStartupEnvelope | undefined): string {
@@ -403,7 +399,14 @@ export interface DemandStartRequest {
     capability: "context" | "local_embeddings";
     signal?: AbortSignal;
     deadlineMs?: number;
+    /** When the caller came, by {@link monotonicNow}, where this process prepared the start ahead of the call. `deadlineMs` counts from then. */
+    cameAt?: number;
     startupEnvelope?: NativeStartupEnvelope;
+}
+
+/** Writes the failure of a start to the plugin's log. A caller that has gone hears of it nowhere else. */
+function logFailedStart(reason: DaemonReason): void {
+    log.warn(`[managed-start] a start of the daemon failed: ${reason}`);
 }
 
 export interface DemandStartOutcome {
@@ -676,6 +679,12 @@ export class HostLifecyclePolicy {
         // Rejecting a caller is not cancelling: the shared promise stays in the
         // map untouched, so every other waiter is unaffected, which is the
         // detach-only guarantee this design actually requires.
+        //
+        // The budget is asked as the caller brought it. One whose time then went
+        // into this process's own preparation (the launcher's copy and its hashes,
+        // the envelope, the key below) did have a live interest, and no one else
+        // may ask before the next message. So the start begins, and `raceDetached`
+        // lets that caller go at once.
         if (request.signal?.aborted) throw new WaiterDetachedError("aborted");
         if (
             request.deadlineMs !== undefined &&
@@ -684,7 +693,9 @@ export class HostLifecyclePolicy {
             throw new WaiterDetachedError("deadline");
         }
         const callerDeadlineAt =
-            request.deadlineMs === undefined ? undefined : startedAt + request.deadlineMs;
+            request.deadlineMs === undefined
+                ? undefined
+                : (request.cameAt ?? startedAt) + request.deadlineMs;
         const rootResolution = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         // The data root alone identifies the host: `start()` takes no
         // capability and one daemon serves them all, so keying on capability
@@ -696,11 +707,8 @@ export class HostLifecyclePolicy {
             request.startupEnvelope ?? this.defaultStartupEnvelope,
         );
         const key = `${rootKey}\u0000${envelopeIdentity(startupEnvelope)}`;
-        // Serialization ran caller-supplied code that can exhaust the caller deadline or aggregate budget, or abort the signal; none may then spawn.
+        // Serialization ran caller-supplied code that can exhaust the aggregate budget or abort the signal; neither may then spawn.
         if (request.signal?.aborted) throw new WaiterDetachedError("aborted");
-        if (callerDeadlineAt !== undefined && monotonicNow() >= callerDeadlineAt) {
-            throw new WaiterDetachedError("deadline");
-        }
         const aggregateMs = this.compatibilityAggregateMs();
         const aggregateDeadlineAt = startedAt + aggregateMs;
         if (rootResolution.ok && monotonicNow() >= aggregateDeadlineAt) {
@@ -710,6 +718,12 @@ export class HostLifecyclePolicy {
         let shared = serializable ? this.inflightStarts.get(key) : undefined;
         if (!shared) {
             shared = this.start(startupEnvelope);
+            void shared.then(
+                (settled) => {
+                    if (!settled.ok) logFailedStart(settled.reason);
+                },
+                () => logFailedStart("internal_error"),
+            );
             if (serializable) {
                 this.inflightStarts.set(key, shared);
                 void shared
@@ -1157,7 +1171,7 @@ export class HostLifecyclePolicy {
             });
             const relabeled = this.relabel(native, "status", command);
             if (
-                !relabeled.ok ||
+                !(relabeled.ok || relabeled.reason === "incompatible_daemon") ||
                 relabeled.state !== "running" ||
                 this.readinessProbe === undefined
             ) {
@@ -1274,8 +1288,7 @@ export class HostLifecyclePolicy {
         result: DaemonResultV1,
         snapshot: CompatibilitySnapshot,
     ): { result: DaemonResultV1; verdict: CompatibilityVerdict } {
-        const input = compatibilityInput(snapshot);
-        const verdict = evaluateCompatibility(input);
+        const verdict = evaluateCompatibility(snapshot);
         const evaluatedThroughIndex = compatibilityStageIndex(
             snapshot.evaluatedThrough ?? "epochs",
         );
@@ -1284,7 +1297,7 @@ export class HostLifecyclePolicy {
             // Only stages the probe actually reached are reported; a check for
             // an unevaluated stage would assert an observation never made.
             if (index > evaluatedThroughIndex) continue;
-            const stageVerdict = stage.evaluate(input);
+            const stageVerdict = stage.evaluate(snapshot);
             const reason = stageVerdict.ok ? "healthy" : stageVerdict.reason;
             checksById.set(stage.checkId, {
                 id: stage.checkId,
@@ -1318,6 +1331,7 @@ export class HostLifecyclePolicy {
                     ...result.versions,
                     proof,
                     daemon: snapshot.authenticatedPeer.daemonVer,
+                    ...("wireDigest" in snapshot ? { wire: snapshot.wireDigest ?? null } : {}),
                     context: moduleVersion("context"),
                     local_embeddings: moduleVersion("local_embeddings"),
                     model_execution: moduleVersion("model_execution"),

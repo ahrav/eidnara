@@ -1,6 +1,7 @@
 # cc-flag-off-no-pass-no-write-no-table-read
 
-Verified at the #1168 branch tip (base `cda655423`).
+Verified at the #1168 branch tip (base `cda655423`). The lines cited in
+`contradiction_candidates/read.rs` were read again for #1810.
 
 ## Discovery trigger
 
@@ -21,7 +22,7 @@ creates the table whatever the flag.
   the sweep (`:493-496`).
 - The pass is offered only when the route's frozen value consents; the
   capture job's offer carries it.
-- `crates/daemon/src/contradiction_candidates/read.rs:225` the read answers
+- `crates/daemon/src/contradiction_candidates/read.rs:227` the read answers
   `disabled` before reaching the store.
 
 ## Failure scenario

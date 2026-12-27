@@ -76,7 +76,8 @@ visibility belongs to the harness adapter that assembles the invocation
 
 Every daemon-route record here is `test-only`: the routes answer `disabled` until
 `Handler::set_edit_receipt_limits` installs an approved set, and no production
-caller installs one yet. The one plugin-side record,
+caller installs one yet; on a route whose memory is off they answer it behind
+that too (#1810), so each record supposes memory on. The one plugin-side record,
 `apply-adapter-validates-entire-assembled-invocation`, is `default-production`:
 the OpenCode transform runs its gate on every publication whether or not the
 daemon routes are enabled. Observation points: `ReceiptStore::{prepare, apply,
@@ -286,7 +287,7 @@ Exercised: yes - `crates/daemon/tests/edit_receipts.rs` `same_key_and_digest_rep
 Guarantee: A prepare, apply, and confirm under one unchanged context and one acknowledgment ends in a `complete` receipt whose outcome every later apply and confirm returns.
 Check: `always` - the healthy sequence answers `prepared`, `forwarded`, `complete`; replays of apply and confirm answer the same `complete` outcome. `always` because every healthy request must terminate.
 Fault/timing angle: None.
-Required faults and enabling state: A live daemon with limits installed.
+Required faults and enabling state: A live daemon with limits installed and a route whose memory is on.
 Confidence: high - [evidence](evidence/apply-healthy-prepared-application-terminates-with-known-outcome.md).
 An always-refusing store would pass every safety record and fail this one.
 Existing check: `crates/daemon/tests/kernel_routes.rs` idempotent `kernel.commit` replay tests, status unaudited.

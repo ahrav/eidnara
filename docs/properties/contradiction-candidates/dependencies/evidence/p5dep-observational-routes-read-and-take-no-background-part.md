@@ -7,7 +7,7 @@ citations by name are of #1696 and were read at its tree.
 
 Plan R6: "An owner observational read lists candidates per decision." P3
 #1145 U4 uses the observational route family. The doc's
-search-lifecycle paragraph (`host-wire-protocol.md:949`, "sends them
+search-lifecycle paragraph (`host-wire-protocol.md:958`, "sends them
 over a route bound with harness `cli`") and the `review.*` tests describe
 routes bound with harness `cli`. Lens: security
 boundaries; lifecycle.
@@ -30,11 +30,12 @@ boundaries; lifecycle.
   already selected. This is the only view background work reads: the
   MemoryReviewer worker's projects, the scheduler's roots and schedules, and
   the search maintenance roster."
-- `crates/daemon/src/kernel_routes/mod.rs:496-546`: `kernel_route_scope`
-  carries `harness: binding.harness` but makes no decision on it; the project
-  check and store lookup are harness-independent.
+- `crates/daemon/src/kernel_routes/mod.rs#checked_binding` checks the project and
+  `crates/daemon/src/kernel_routes/mod.rs#scope_of` looks the store up and carries
+  `harness: binding.harness`; neither makes a decision on the harness.
 - `crates/daemon/src/memory_reviewer/wire.rs`: no reference to harness; list
-  and read depend on `ReviewScope { kernel, ledger, project }` only.
+  and read depend on the route's memory switch (#1810) and on
+  `ReviewScope { kernel, ledger, project }` only.
 - Tests: `crates/daemon/tests/memory_reviewer_wire.rs:260`
   `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
   `crates/daemon/src/lib.rs#an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`
@@ -58,7 +59,8 @@ observers are filtered before that selection.
 
 ## What a test must construct
 
-- One participating route and one `cli` route on the same root; call the
+- One participating route and one `cli` route on the same root under one memory
+  switch; call the
   read family on both; assert equal answers.
 - Open and close the `cli` route around a participating one; assert
   `participating()` unchanged at each step.

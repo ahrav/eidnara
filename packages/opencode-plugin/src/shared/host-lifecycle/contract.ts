@@ -191,6 +191,8 @@ export interface DaemonVersions {
     /** The binary emits `"current"` only on a successful `start` or `restart`. */
     proof: "current" | null;
     daemon: string | null;
+    /** The running daemon's wire word, `null` where it names none; absent in an answer that this package makes itself. */
+    wire?: string | null;
     context: string | null;
     local_embeddings: string | null;
     model_execution: string | null;
@@ -277,6 +279,14 @@ function serverProofMessageBytes(daemonVer: string): number {
             server_proof: new Array(PROOF_LEN).fill(255),
         }),
     );
+}
+
+function nullableWireDigest(value: unknown): string | null {
+    if (value === null) return null;
+    if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {
+        fail("versions.wire is not a SHA-256 digest");
+    }
+    return value;
 }
 
 function nullableDaemonVersion(value: unknown): string | null {
@@ -572,8 +582,9 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         fail("successful result contains a failed check");
     }
     const rawVersions = requireObject(record.versions, "versions");
+    const { wire, ...otherVersions } = rawVersions;
     requireExactKeys(
-        rawVersions,
+        otherVersions,
         ["release", "proof", "daemon", "context", "local_embeddings", "model_execution"],
         "versions",
     );
@@ -590,6 +601,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         release: nullableString(rawVersions.release, "versions.release"),
         proof,
         daemon: nullableDaemonVersion(rawVersions.daemon),
+        ...(wire === undefined ? {} : { wire: nullableWireDigest(wire) }),
         context: nullableString(rawVersions.context, "versions.context"),
         local_embeddings: nullableString(rawVersions.local_embeddings, "versions.local_embeddings"),
         model_execution: nullableString(rawVersions.model_execution, "versions.model_execution"),

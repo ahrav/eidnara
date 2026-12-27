@@ -99,6 +99,7 @@ const ERROR_CODES = [
     ...["store_conflict", "store_failed", "note_store_failed", "encode_failed"],
     ...["transform_failed", "transform_output_too_large", "transform_recipe_omitted"],
     ...["transform_base_revision_missing", "transform_output_revision_exhausted"],
+    "session_state_unsupported",
     ...["authority_draining", "authority_not_module", "authority_generation_mismatch"],
     ...["authority_project_mismatch", "authority_transform_page_in_progress"],
     ...["attempt_mismatch", "authority_transform_page_attempt_mismatch", "kernel_unavailable"],

@@ -1,6 +1,7 @@
 # cc-read-serves-only-live-decision-rows-ids-and-scores-only
 
-Verified at the #1168 branch tip (base `cda655423`).
+Verified at the #1168 branch tip (base `cda655423`). The lines cited in
+`contradiction_candidates/read.rs` were read again for #1810.
 
 ## Discovery trigger
 
@@ -10,7 +11,7 @@ carry no descriptor or summary text.
 
 ## Evidence trail
 
-- `crates/daemon/src/contradiction_candidates/read.rs:209-221` binds the
+- `crates/daemon/src/contradiction_candidates/read.rs:209-219` binds the
   route through `management_binding` (the frozen flag) and `kernel_request`
   (scope first, then the strict body with `deny_unknown_fields`, `:30`).
 - `crates/daemon/src/contradiction_candidates/read.rs:132` `decision_is_live`
@@ -22,20 +23,20 @@ carry no descriptor or summary text.
   under the reader guard and runs under the same read budget, and the shared
   predicate (`crates/daemon/src/contradiction_candidates/eligibility.rs:7`
   `eligible`); a failure answers `not_live`
-  (`crates/daemon/src/contradiction_candidates/read.rs:265`) before the
+  (`crates/daemon/src/contradiction_candidates/read.rs:267`) before the
   candidate page is read, after the route's authority is judged again
-  (`:264`).
-- `crates/daemon/src/contradiction_candidates/read.rs:274`
+  (`:266`).
+- `crates/daemon/src/contradiction_candidates/read.rs:276`
   `candidates_for_decision_under_route_within` pages at most 64 rows in reader
   order with a keyset cursor, in the connection that reads the route's MODULE
   authority row (`crates/memory-store/src/contradiction_candidates.rs:679`;
   the public read at `:631`, `candidates_for_decision`, and the keyset
   statements with the `limit + 1` bound in `PageQuery::read`, `:872`).
-- `crates/daemon/src/contradiction_candidates/read.rs:299` reads evidence
+- `crates/daemon/src/contradiction_candidates/read.rs:301` reads evidence
   liveness for the page's ids at the same target; `is_current` (`:192`) keeps
   a row only when its evidence is live, its incarnation and matcher digest
   equal the reader's, and its `publish_tip` is at or below the target, and
-  `:311` counts the rest `read_filtered_stale`.
+  `:313` counts the rest `read_filtered_stale`.
 - `crates/daemon/src/contradiction_candidates/read.rs:102-110` `ItemOut` holds
   the eight wire keys, encoded once into the page bytes; `packages/opencode-plugin/src/shared/kernel-client/wire.ts:673`
   refuses any other key set.
@@ -74,7 +75,7 @@ future tip; a superseded decision with rows; a second root. All in
 
 ### Q: Does the read judge rows at the same tip it reports?
 
-- Sources examined: `crates/daemon/src/contradiction_candidates/read.rs:234-320`.
+- Sources examined: `crates/daemon/src/contradiction_candidates/read.rs:236-322`.
 - Findings: the target is captured once; claim standing, evidence liveness, and
   `as_of` all use it.
 - Missing evidence: none.
@@ -82,7 +83,7 @@ future tip; a superseded decision with rows; a second root. All in
 
 ### Q: Can a foreign root reach the body parser?
 
-- Sources examined: `crates/daemon/src/contradiction_candidates/read.rs:209-221`,
+- Sources examined: `crates/daemon/src/contradiction_candidates/read.rs:209-219`,
   `crates/daemon/src/candidate_pass_tests.rs:2159`.
 - Findings: `kernel_request` answers `project_mismatch` before parsing; a
   foreign root with an unknown field answers the scope refusal.

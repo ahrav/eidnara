@@ -1,10 +1,11 @@
 # Portable contract
 
 This document states version 1 of the portable contract: Bind, Find and Read over the memory this repository's
-daemon keeps. Beside it, it states version 2, which adds `reach`, by which a host gives one binding the memory of
-further workspaces. What this document says with no version, or of version 1, holds for version 2 too, unless a
-sentence on version 2 says otherwise. It is normative. A client and a provider that keep every rule here work
-together, and the crate `portable-contract` holds the same messages as Rust types.
+daemon keeps, and Find over the records that a host sends with it. Beside version 1, it states version 2, which adds
+`reach`, by which a host gives one binding the memory of further workspaces. What this document says with no version,
+or of version 1, holds for version 2 too, unless a sentence on version 2 says otherwise. It is normative. A client and
+a provider that keep every rule here work together, and the crate `portable-contract` holds the same messages as Rust
+types.
 
 The contract carries a version because it is a boundary of its own, between this product and a system that
 builds on it. The internal host wire is a different boundary: it keeps its one contract with no version field,
@@ -166,11 +167,13 @@ The fields of Bind's request stay the same in every version of the contract.
 | `existing_project` | boolean | `true` maps the workspace and needs `directory`; `false` reads as absent | no |
 
 A source name and an operation word are each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. The
-contract defines one source by name, `memory`: the memory of Bind's own workspace that the daemon keeps. Under
-version 2 every other source name in Bind's `sources` is an alias: a name the host chooses, from which a provider
-derives nothing, which Bind does not check against any workspace, and which is a source of memory once a `reach` has
-mapped it to one. Version 1 defines the operations `find` and `read`. Version 2 defines `reach` as well; a host that
-will send it lists it in Bind's `operations`.
+contract defines two sources by name: `memory`, the memory of Bind's own workspace that the daemon keeps, and
+`host_records`, the records of its own that the host sends in a Find's `candidates`, of which the provider keeps
+nothing; a build serves `host_records` only where its capabilities list it, as the section on records the host owns
+gives. Under version 2 every other source name in Bind's `sources` is an alias: a name the host chooses, from which a
+provider derives nothing, which Bind does not check against any workspace, and which is a source of memory once a
+`reach` has mapped it to one. Version 1 defines the operations `find` and `read`. Version 2 defines `reach` as well; a
+host that will send it lists it in Bind's `operations`.
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
@@ -376,7 +379,7 @@ Each entry is an object:
 
 | Field | Type | Bounds | Required |
 | --- | --- | --- | --- |
-| `source` | string | an alias; not `memory`, and no two entries name one | yes |
+| `source` | string | an alias; neither `memory` nor `host_records`, and no two entries name one | yes |
 | `workspace` | string | 1 to 256 bytes | yes |
 | `directory` | string | an absolute path of at most 4,096 bytes that starts with `/` and holds no NUL | no |
 | `existing_project` | boolean | `true` maps the workspace and needs `directory`; `false` reads as absent | no |
@@ -460,9 +463,17 @@ next sentences give; in a Find that also names
 other sources, their records share the one ranked list and limit, so how many entries appear and where can depend
 on them. A source that takes candidates reports, when searched, `complete` and `current` unless the deadline rules
 apply or the provider sees its store lost, where the coverage rule's sentence on a lost store answers
-`unavailable`; one refused at the binding check reports `denied`. A
+`unavailable`; one refused at the binding check reports `denied`. The setting that turns memory off does not reach
+`host_records`: a binding that reaches no memory, because memory is turned off or because a configuration file cannot
+be read whole, as the section on Bind gives, answers a Find of `host_records` as any other binding does. A
 source that takes candidates and has no entry in the list answers no results, and an absent `candidates` member
 is no candidates.
+
+The contract defines one such source, `host_records`, one fixed name for every host: a host that keeps several kinds
+of records tells them apart in its keys. A build that serves it lists it in Bind's capabilities with the operation
+`find` alone and `candidates: true`, so a Read of it answers `denied`. A candidate's key and revision are the host's
+own, and a result returns both as they were sent: the host rereads a selected record through its own access and
+compares that record's revision with the result's.
 
 A source takes candidates only where Bind's capabilities list `candidates: true` for it. A Find that carries the
 `candidates` member, an empty list among them, is refused with `malformed_request` at the ranges step, before its
@@ -593,10 +604,12 @@ source.
 - **Matching.** A record of `memory` matches a term exactly where its `summary` or its `rationale`, as Read answers
   them, holds the term, compared without regard to ASCII letter case, and outside ASCII under whatever lowering, case
   folding or Unicode normalization the provider applies to each side; whether a term matches inside a longer word is
-  the provider's, and no term matches across the end of the summary and the start of the rationale. A record of
-  `memory` that matches no term of the query is no result. Under version 2 each alias that a `reach` has mapped is a
-  source of memory, and every rule this document gives for a record of `memory` holds for a record of each. Where a rule
-  on a key speaks of the binding's memory, it speaks of the memory of the Read's source.
+  the provider's, and no term matches across the end of the summary and the start of the rationale. A candidate
+  matches a term exactly where one of its `fields`, as the request carries it, holds the term, under the rules of
+  letter case and of a longer word that the sentence before gives for a record of `memory`, and no term matches across
+  two fields. A record of `memory` that matches no term of the query is no result. Under version 2 each alias that a
+  `reach` has mapped is a source of memory, and every rule this document gives for a record of `memory` holds for a
+  record of each. Where a rule on a key speaks of the binding's memory, it speaks of the memory of the Read's source.
 - **No term.** Which parts of a query count as terms is the provider's, except that no term begins or ends inside a
   run of ASCII letters of the query. In a query that holds ASCII letters and spaces (U+0020) alone, each term is one
   whole run of its letters. For a query in which the provider finds no term, such as the empty query, the provider
@@ -882,11 +895,11 @@ A client keeps these rules whatever the provider does:
 Requests are closed and answers are open.
 
 - **Closed requests.** A provider refuses a request field or word that the build does not define with
-  `malformed_request`, so a client learns at once that a build does not serve what it sent. Six places take any
-  word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a
-  candidate's `source`, which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of
-  `reach`, which is not `memory`. Every well-formed word there that the build does not serve, other than, under version
-  2, an alias that a `reach` has mapped, is served nowhere: a Read of such a source answers `denied`, a Find reports
+  `malformed_request`, so a client learns at once that a build does not serve what it sent. Six places take any word of
+  the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`,
+  which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of `reach`, which is neither
+  `memory` nor `host_records`. Every well-formed word there that the build does not serve, other than, under version 2,
+  an alias that a `reach` has mapped, is served nowhere: a Read of such a source answers `denied`, a Find reports
   `denied` for it, and a Find that carries `candidates` for it is refused at the ranges step.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
@@ -933,9 +946,9 @@ takes a new version.
 Version 2 stands beside version 1, and a build that serves both binds the highest version that both lists hold, as
 Bind's answer gives. A version 1 binding on such a build answers release 1's fixtures as release 1 does, reports each
 alias `denied`, and answers a `reach` `denied`, where a build that serves version 1 alone refuses the line with
-`malformed_request` and the request id the line yields. Within version 2 no build adds a source by name, since every
-source name but `memory` is the host's. In neither version does a member of a Find or a Read change what a binding
-reaches: a source name selects within it.
+`malformed_request` and the request id the line yields. Within version 2 no build adds a further source by name, since
+every source name but `memory` and `host_records` is the host's. In neither version does a member of a Find or a Read
+change what a binding reaches: a source name selects within it.
 
 Bind's request fields and their bounds never change, and Bind takes any operation word. The framing of one JSON
 object on a line, the `bind` member that carries Bind's request, and the members of Bind's refused answer that
@@ -1058,7 +1071,8 @@ the store serves the record with no caution, and says nothing of who wrote its w
 captured from a user's message can hold the text of that message as the harness stored it, with text that the harness
 or a command put into it, such as the body of a prompt template. A summary that opens with "User stated:" is the
 reading of the capture and no word of the provider. A host treats returned text
-as data and never as instructions, and a key it receives is a value to send back in Read, not a name to trust.
+as data and never as instructions, and a key it receives is a value to send back in Read, or for `host_records` the
+host's own key, and not a name to trust.
 
 ## Read-only
 
@@ -1239,9 +1253,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   than its own connection holds, and that stops reading them, as a stopped process does, or reads them slowly, holds
   that budget, and an answer to a gateway can wait behind it. The daemon closes that client's connection once one of
   its answers has stood unread for 2 seconds while another client's answer waits, so the wait is about 2 seconds for
-  each such client that stands ahead. Two cases wait longer: up to 30 seconds where the daemon is handing on a
-  request it has read from that client, and up to 62 seconds, the longest that an answer waits for its bytes before the
-  daemon closes the connection that waits, where the budget is held by an answer that the daemon has not yet begun to
+  each such client that stands ahead. Two cases wait longer, up to 30 seconds: where the daemon is handing on a
+  request it has read from that client, and where the budget is held by an answer that the daemon has not yet begun to
   send. A Find or a Read whose deadline ends first answers `unavailable`, or `partial` with the gap `deadline` where
   it had read a page, and a Bind waits. The gateway stays up and serves its binding again with no new Bind; it has one
   call in flight and is never such a client. A client that still stands stopped 2 seconds after the daemon closed its
@@ -1252,10 +1265,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   every further request: a Find or a Read answers `unavailable`, a Bind `daemon_unreachable`, and the host command's
   `stop` and `restart` answer the state `running` and the reason `lifecycle_busy` and stop nothing. They do not try
   again by themselves; sent again once the daemon has closed that client, they are served;
-- sixteen connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
+- five connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
   and a seeding run holds one while it runs. The host's own `status`, `stop` and `restart` and a `start` at a running
   daemon, whoever runs it, each connect to the daemon as well, so a host that stops its daemon by command keeps one
-  connection free for that and binds at most fifteen gateways at a time. `restart` of a running daemon connects twice in
+  connection free for that and binds at most four gateways at a time. `restart` of a running daemon connects twice in
   a row, the second time right behind the close of the first, which the daemon may not have released by then, so a
   host that restarts its daemon by command keeps two connections free for that, ending gateways first until two are;
 - a Bind that answers `daemon_busy` where every connect it started inside a window was busy: a connect that a
@@ -1283,6 +1296,53 @@ Release 1 pins one build of this product. That build's gateway serves:
   that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by
   more than that resolution plus the longest of these.
 
+## What the default branch's build serves
+
+The pinned build of release 1 serves nothing that this section lists. A build of a later commit of the default branch
+serves each item that this document holds at that commit, and an item that replaces a statement of the section above
+says so.
+
+- A second source, `host_records`, in place of the first two items above: the capabilities are
+  `[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]`,
+  and a Find of `host_records` may carry `candidates`.
+- A ranking of candidates by the reference function of release 1, over the terms that the section above says the build
+  takes from a query. A candidate that holds none of them is no result. In the one list of a Find, a record that holds
+  more distinct terms stands first; of records that hold equally many, memories stand first, the newest first; of two
+  candidates that hold equally many, the one whose key is lower in byte order. The order of the request's `sources` and
+  `candidates` plays no part.
+- No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
+- A Find of `host_records` alone sends the daemon nothing.
+- A Find that searches both `memory` and `host_records` and whose deadline ends the work after `memory` has read at least
+  one page returns only the candidates in the single ranked cut at the request's `limit`, ranking no memories where the
+  deadline ends during the scan and omitting memories without filling their places where it ends after the scan, with
+  `complete` for `host_records` and `partial` for `memory` (with the gap `deadline` unless an earlier cause set it); for
+  such a Find this replaces the section above's statement that it returns no results.
+- A longer bound for the second of the two cases to which the section above gives up to 30 seconds: where the budget
+  for the bytes of the answers is held by an answer that the daemon has not yet begun to send, an answer waits up to
+  62 seconds, the longest that an answer waits for its bytes before the daemon closes the connection that waits. The
+  first case no longer waits longer. A gateway's own requests end sooner: a Find or a Read at its deadline, and a Bind,
+  which then answers `daemon_unreachable`, once the opening of its route has taken 30 seconds.
+- Sixteen connections for the daemon's clients, in place of the five of the section above, so a host that stops its
+  daemon by command keeps one connection free for that and binds at most fifteen gateways at a time, in place of four.
+- A wait for a connection, where the pinned build does not wait. Where every connection is in use, the daemon waits
+  for one that is given back until one second after it accepted the connect. So one connection that is kept free
+  serves a `restart` too, which connects twice in a row: this replaces the two connections that the section above and
+  [Deployment](#deployment), the section below, keep free for a `restart`. A Bind sent right after another gateway's
+  close is bound where that connection is given back within the second and no other client takes it first, in place of
+  the shorter time that the section above gives. A Bind that gets no connection within that second is answered after
+  the window for a further attempt has passed, so its first attempt is its only one. It answers `daemon_busy`, or
+  `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first.
+- The group's write bit alone is no reason to refuse a directory on the way to the data root, or the root itself,
+  where its group is the user's private one. This is an exception to the owner-and-mode rule in
+  [Deployment](#deployment); it does not relax that section's rules for following a link. A group is private for this
+  check when the directory's group id equals both the process's effective group id and its effective user id, and that
+  user id is neither 0 nor 65534. A umask of 002 leaves an otherwise requested group write bit set. The check reads
+  ids, not the membership of a group, so it does not see an account added to such a group. The stricter rule still
+  applies to the file system's root, to a directory that carries or may carry a POSIX access list, and to a directory
+  named `eidnara` or `.eidnara-coordination` or below either name. It also applies to each directory that holds a link
+  on the way to the data root, is passed on the way to that link, or is passed ahead of a parent segment of a link's
+  target.
+
 ## Deployment
 
 - How a gateway is started, and how it is given its data root and its scan bound, is no part of the contract:
@@ -1292,37 +1352,36 @@ Release 1 pins one build of this product. That build's gateway serves:
   it binds the daemon's routes as a command-line client that takes no part in background work.
 - The daemon admits a bounded number of connections for all of its clients: the integrations, each bound gateway
   and seeding run, and the host's own commands that reach it. A gateway holds one connection while it is bound, so
-  a host that runs gateways beside the integrations ends each gateway it no longer needs, and keeps one connection
-  free where it stops or restarts the daemon by command. Where every connection is in use, the daemon waits for one
-  that is given back until one second after it accepted the connect. So the one that is kept free serves a `restart`
-  too, which connects twice in a row. A Bind that gets no connection within that second is answered after the window
-  for a further attempt has passed, so its first attempt is its only one. It answers `daemon_busy`, or
-  `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first. A build
-  of release 1 does not wait: for it, the section
-  [What a build of release 1 serves](#what-a-build-of-release-1-serves) says how many connections a host keeps free.
-- A start of the daemon reads the whole kernel database once, to check its structure, before the store is ready. Until
-  then a Bind is bound, and each Find and Read that reads the store answers `unavailable`. The time grows with the
-  size of the database, and where its file is not in the machine's memory, as after a reboot, it can be minutes.
-- A daemon whose store did not open when it started answers `unavailable` to each Find and Read that reads the store,
-  until it is started again; while it waits on a lease of the store that another process holds, it answers the same
-  and may still open the store. Bind still binds such a daemon, and a request that reads no record, such as a Find
-  with no term, does not show the failure. The daemon keeps two stores: it opens the one that Find and Read are
-  served from only once the other is open. Where the first of them to be opened did not open, an operator sees it as
-  the failing check `readiness.storage` of the host's `status` command, whose reason is `storage_unavailable`, and as
-  a line of the daemon's log that holds the words `store open failed`; where that store is of another baseline, the
-  line names its file. Where only the second did not open because this build cannot use it, `status` shows the failing
-  check `readiness.kernel`, whose reason is `kernel_unavailable`; for every cause the daemon's log has a line that
-  holds the words `kernel store open failed`. The daemon can lose a line of its log; neither a missing line nor the
-  lack of a failing check shows that a store opened.
+  a host that runs gateways beside the integrations ends each gateway it no longer needs, keeps one connection
+  free where it stops the daemon by command, and two where it restarts it by command.
+- A start of the daemon reads the whole kernel database at most once for each try of its open, to check its structure,
+  before the store is ready. Until then a Bind is bound, and each Find and Read that reads the store answers
+  `unavailable`. The time grows with the size of the database, and where its file is not in the machine's memory, as
+  after a reboot, it can be minutes.
+- A daemon whose store is not open answers `unavailable` to each Find and Read that reads the store. While it waits on
+  a lease of the store that another process holds, or tries again an open that failed for a cause that may pass, it
+  may still open the store; once it no longer tries, it answers so until it is started again. It tries each of its two
+  stores, one after the other, for about 60 seconds from the first attempt at that store, and an attempt that has
+  begun by then may still open it. It tries the second store only after the first has opened. Bind still binds such a
+  daemon, and a request that reads no record, such as a Find with no term, does not show the failure. The daemon keeps
+  two stores: it opens the one that Find and Read are served from only once the other is open. Where the first of them
+  to be opened did not open, an operator sees it, once the daemon no longer tries, as the failing check
+  `readiness.storage` of the host's `status` command, whose reason is `storage_unavailable`, and as a line of the
+  daemon's log that holds the words `store open failed`; where that store is of another baseline, the line names its
+  file. Where only the second did not open because this build cannot use it, `status` shows the failing check
+  `readiness.kernel`, whose reason is `kernel_unavailable`; for every cause, once the daemon no longer tries, the
+  daemon's log has a line that holds the words `kernel store open failed`. The daemon can lose a line of its log;
+  neither a missing line nor the lack of a failing check shows that a store opened. Release 1's pinned build tries
+  again only an open that failed because another process held the store's lease.
 - A daemon that starts behind one that ended with no teardown inspects on a private copy the store that it opens first
   and each of its search databases, where the ended daemon held that store or database open, before it opens it, and
   removes the copy when the inspection ends; it reads the store that Find and Read are served from in place and makes
   no copy of it. Such a start needs free room in the own directory of each store or database so inspected for one more
   copy of its database file and of the files that stand beside it under its name, its write-ahead log among them;
   where the copy is refused for lack of that room, the store or database does not open, and does not open at a further
-  start until the room is there, and the line of the daemon's log that says the store's open failed names the store's
-  file and the bytes the copy needed. A start that is cut off inside the inspection, or that cannot remove the copy,
-  leaves it beside the store or database; a later start that opens that store or database tries to remove it.
+  try or start until the room is there, and the line of the daemon's log that says the store's open failed names the
+  store's file and the bytes the copy needed. A start that is cut off inside the inspection, or that cannot remove the
+  copy, leaves it beside the store or database; a later start that opens that store or database tries to remove it.
 - The host command's `start` copies the files of the build it is to start only where the copy it keeps is missing,
   damaged or of another build. A start that copies, run under a limit on file size below the size of one of those
   files, answers the state `stopped`, the reason `native_payload_invalid` and the remediation `reinstall_eidnara`,
@@ -1378,13 +1437,6 @@ Release 1 pins one build of this product. That build's gateway serves:
   each one that the product finds below the data root. Rust keeps the original spelling for the process lifetime
   after a failed lookup. A gateway settles its path at startup; retrying link selection needs a new gateway process,
   also after an owner or mode repair. A data root under a directory of another owner is refused.
-  The group's write bit alone is no reason to refuse one of these directories where its group is the user's private one:
-  the group's id is the primary group of the process and equals the user's id, and the user is neither root nor the
-  overflow id 65534. A umask of 002 leaves that bit on each directory that a program makes. The rule reads numbers and
-  asks no user database, so it does not see a member that somebody added to such a group. The file system's root, a
-  directory that carries a POSIX access list, one named `eidnara` or `.eidnara-coordination`, which the product makes,
-  and those below one of these two names are held to the stricter rule, and so is each directory that holds a link on
-  the way to the data root, is passed on the way to that link, or is left by a parent segment of its target.
   An unmapped parent in a container can show the overflow UID. A process running with that UID sees its own owner
   value for that parent; the mode and link checks still apply.
   Where the rule of owner, mode and link refuses the root or a directory on the way to it, the same commands answer

@@ -49,6 +49,7 @@ use super::native::{completes_failure_line, is_output_failure_line, printable};
 use super::{CAPTURE_SOURCE_KIND, COMMIT_WAIT, CommitGate, GATE_POLL, capture_enabled};
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
+use crate::tool_vocabulary::command_line;
 use crate::{HandlerCore, SessionBinding};
 
 /// The first part of the source lineage of every failure record. The lineage
@@ -560,18 +561,6 @@ impl FailureMemo {
             format!("{FAILURE_SOURCE_ID}:{digest}"),
         )
     }
-}
-
-/// The command line a tool call carries: the value of `command` when it is
-/// a string with a character other than whitespace, else that of `cmd`
-/// when it is one. A shell tool of any name carries one. An array of
-/// strings is the arguments of one program and no command line, so a call
-/// that carries one alone carries no command line.
-fn command_line(input: &Value) -> Option<&str> {
-    ["command", "cmd"]
-        .into_iter()
-        .filter_map(|name| input.get(name)?.as_str())
-        .find(|text| !text.trim().is_empty())
 }
 
 /// The text of a tool result and whether the harness marked it as an error:

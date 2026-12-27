@@ -18,7 +18,10 @@ import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { caughtField } from "../../shared/guarded-read";
 import { isHostCallError } from "../../shared/host-client/errors";
-import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
+import {
+    type KernelStoreRefusal,
+    SESSION_STATE_UNSUPPORTED_NOTICE,
+} from "../../shared/host-lifecycle/start-notice";
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
 import {
@@ -813,6 +816,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const stateNoticed = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     /** The end of the history at the latest request without it. */
@@ -964,6 +968,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (outcome?.kind !== "declined") return;
         if (outcome.overLimit) noticeOnce(overLimitNoticed, sessionId, OVER_LIMIT_NOTICE);
         if (outcome.isBareAgain) noticeOnce(bareNoticed, sessionId, BARE_NOTICE);
+        if (outcome.sessionStateUnsupported)
+            noticeOnce(stateNoticed, sessionId, SESSION_STATE_UNSUPPORTED_NOTICE, 20_000);
     };
 
     const eventHandler = createEventHandler({
@@ -998,6 +1004,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
+            stateNoticed.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);
             noHistoryEnds.delete(sessionId);

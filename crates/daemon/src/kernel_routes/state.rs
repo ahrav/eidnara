@@ -76,8 +76,8 @@ pub enum InvalidReason {
     ClassOverDeclared,
     /// Kernel input validation rejected the request.
     InvalidInput,
-    /// The Kernel's admission policy or a check of the daemon's own refused the content, or `kernel.commit` came, as a
-    /// commit or a preview, on a route of another harness than `cli` whose memory is off. The answer does not tell which.
+    /// The Kernel's admission policy or a check of the daemon's own refused the content, or, on a route whose
+    /// memory is off, an artifact's upload came, or `kernel.commit` from another harness than `cli`. It does not tell which.
     AdmissionPolicy,
     /// The named object does not exist, is not live, or is not scoped to the
     /// bound project.

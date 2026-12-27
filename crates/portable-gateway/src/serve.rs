@@ -11,12 +11,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome,
-    Refusal, Request, decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, Coverage, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody,
+    ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
 };
 use serde::Serialize;
 
-use crate::{Cause, Daemon, Gateway, MEMORY_SOURCE, Received, word};
+use crate::{Cause, Daemon, Gateway, Received, word};
 
 /// How [`serve`] ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +28,10 @@ pub enum Served {
     /// detected the loss.
     Lost,
 }
+
+/// What a party of this build says of a daemon of another one, as the log does once. It names no path and holds nothing of a request.
+pub const ANOTHER_BUILD: &str =
+    "the daemon under this data root is of another build: stop it and start this build's";
 
 /// Serves `gateway` on `input` and `output` until the input ends or the daemon is lost.
 ///
@@ -45,19 +49,23 @@ pub enum Served {
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; the
-/// refusal word, or the coverage word of the report for the source `memory`, for a Find, `denied` where the Find
-/// names no `memory`; the refusal word, `content` or the outcome word for a Read; and `malformed_request` for a `reach`
-/// and for a line that decodes as no request. Where `serve` returns `Ok`,
+/// refusal word, or the least coverage word among the reports of the sources it searched (`unavailable`, `partial`,
+/// `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a
+/// Read; and `malformed_request` for a `reach` and for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
 /// request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
-///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find with `candidates`, which
-///   this build does not take, `not_served` and that member; for a well-formed `reach`, which this build does not serve,
+///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates` this
+///   build does not take, `not_served` and that member; for a well-formed `reach`, which this build does not serve,
 ///   `not_served` alone.
 /// - `cause` for a Bind's `daemon_unreachable`: the word of the [`Cause`]: `discovery_failed`, `discovery_replaced`,
 ///   `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`, `connection_retired`,
-///   `connect_failed` or `route_not_opened`.
+///   `connect_failed`, `route_not_opened` or `another_build`.
+///
+/// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find or Read whose
+/// request for a page the daemon does not take, `serve` logs one `another_build` event, whose `message` says what to do. It logs
+/// that event once.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
 /// ends `serve` with its error, with no `answered` line for that answer and no final event.
@@ -153,6 +161,7 @@ async fn respond<D: Daemon>(
         log,
         &Note {
             event: "answered",
+            message: None,
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
             fault: answered.fault,
@@ -161,6 +170,16 @@ async fn respond<D: Daemon>(
             wait_us: Some(micros(waited)),
         },
     );
+    if gateway.take_another_build() {
+        let message = Some(ANOTHER_BUILD);
+        note(
+            log,
+            &Note {
+                message,
+                ..Note::event("another_build")
+            },
+        );
+    }
     Ok(())
 }
 
@@ -417,6 +436,19 @@ fn refused(request_id: Option<String>, fault: Fault) -> io::Result<Answered> {
     })
 }
 
+/// The least coverage among the sources a Find searched, `denied` where it searched none.
+fn least(sources: &[SourceReport]) -> Coverage {
+    let rank = |coverage: &Coverage| match coverage {
+        Coverage::Partial { .. } => 1,
+        Coverage::Complete { .. } => 2,
+        Coverage::Denied => 3,
+        _ => 0,
+    };
+    (sources.iter().map(|report| report.coverage))
+        .min_by_key(rank)
+        .unwrap_or(Coverage::Denied)
+}
+
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
 async fn answer<D: Daemon>(
     gateway: &mut Gateway<D>,
@@ -461,11 +493,7 @@ async fn answer<D: Daemon>(
                 FindBody::Refused { refusal } => {
                     (word(refusal), Some(Fault::CANDIDATES_NOT_SERVED))
                 }
-                FindBody::Found { sources, .. } => {
-                    let report = sources.iter().find(|report| report.source == MEMORY_SOURCE);
-                    let coverage = report.map(|report| word(&report.coverage));
-                    (coverage.unwrap_or_else(|| "denied".to_owned()), None)
-                }
+                FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
             Ok(Answered { fault, ..answered })
@@ -487,6 +515,8 @@ async fn answer<D: Daemon>(
 struct Note<'a> {
     event: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
@@ -504,6 +534,7 @@ impl<'a> Note<'a> {
     fn event(event: &'a str) -> Self {
         Self {
             event,
+            message: None,
             request_id: None,
             outcome: None,
             fault: None,

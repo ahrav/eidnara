@@ -221,6 +221,7 @@ fn a_reach_is_closed_and_each_of_its_entries_is_bounded() {
     }
     for line in [
         with(r#""team""#, r#""memory""#),
+        with(r#""team""#, r#""host_records""#),
         with(r#""ws-9""#, r#""""#),
         with(r#""ws-9""#, &format!(r#""{}""#, "w".repeat(257))),
         with(r#""/w""#, r#""w""#),

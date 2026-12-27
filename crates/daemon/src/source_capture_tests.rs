@@ -912,6 +912,7 @@ async fn the_capture_report_reaches_host_status_field_for_field() {
     let status: Value = serde_json::from_slice(&host_runtime::host_status_response_json(
         &composite,
         json!({ "state": "healthy" }),
+        None,
     ))
     .unwrap();
     let forwarded = &status["metrics"]["components"]["context"]["metrics"]["source_capture"];
