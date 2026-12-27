@@ -410,7 +410,9 @@ describe("stripUnsafeProjectConfigFields", () => {
 
             expect(raw).toEqual({ context_researcher: { model: "x" } });
             expect(warnings).toEqual([
-                expect.stringContaining("Ignoring enabled from project config"),
+                expect.stringMatching(
+                    /^Ignoring enabled from project config .*The daemon turns this project's memory off where the value is not true\.$/,
+                ),
                 expect.stringContaining("history_summarizer_timeout_ms"),
             ]);
         }

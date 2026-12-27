@@ -374,7 +374,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     if ("enabled" in projectRaw) {
         delete projectRaw.enabled;
         warnings.push(
-            "Ignoring enabled from project config (security: only user-level config may turn Eidnara on or off; a repository cannot reactivate a plugin the user disabled or switch off the user's context-window management).",
+            "Ignoring enabled from project config (security: only user-level config may turn Eidnara on or off; a repository cannot reactivate a plugin the user disabled or switch off the user's context-window management). The daemon turns this project's memory off where the value is not true.",
         );
     }
 
