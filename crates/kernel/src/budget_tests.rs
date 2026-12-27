@@ -117,6 +117,193 @@ fn cancellation_after_mutex_acquisition_refuses_sql_and_releases_the_guard() {
     );
 }
 
+fn write_wait_intent(key: &str) -> crate::CommitIntent {
+    crate::CommitIntent {
+        producer: "budget-test".to_owned(),
+        operation_key: key.to_owned(),
+        request_digest: "a".repeat(64),
+        actor: "test".to_owned(),
+        cause: "test writer admission".to_owned(),
+    }
+}
+
+fn busy_timeout(connection: &Connection) -> i64 {
+    connection
+        .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+        .unwrap()
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn a_direct_stop_ends_the_writer_mutex_wait_without_cancelling_the_budget() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let tip = store.tip().unwrap();
+    let budget = EvalBudget::unbounded();
+    let stop = AtomicBool::new(false);
+    let holder = store.writer.lock().unwrap();
+    let previous = store.writer_wait_polls_for_test();
+    let (send, done) = mpsc::channel();
+    let (waited, result) = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let result = store.commit_with_cancellable_wait(
+                &budget,
+                || stop.load(Ordering::Acquire),
+                write_wait_intent("mutex-stop"),
+                |_| panic!("the stopped write must not run"),
+            );
+            send.send(result).unwrap();
+        });
+        // Nothing but the stop ends this wait, so a loaded host gets time for it.
+        let within = Duration::from_secs(10);
+        let until = Instant::now() + within;
+        while store.writer_wait_polls_for_test() == previous && Instant::now() < until {
+            std::thread::sleep(WRITER_ACQUIRE_POLL);
+        }
+        let waited = store.writer_wait_polls_for_test() > previous;
+        stop.store(true, Ordering::Release);
+        let result = done.recv_timeout(within);
+        // Even a broken waiter gets released before the scope has to join it.
+        drop(holder);
+        (waited, result)
+    });
+    assert!(waited, "the contender reached the held mutex");
+    assert_eq!(
+        result.expect("the mutex is still held").unwrap_err(),
+        KernelError::Deadline
+    );
+    assert!(
+        !budget.is_exhausted(),
+        "only the independent stop was raised"
+    );
+    assert_eq!(store.tip().unwrap(), tip);
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn a_stopped_sqlite_wait_restores_the_writer_timeout() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let tip = store.tip().unwrap();
+    let timeout = busy_timeout(&store.writer.lock().unwrap());
+    assert!(timeout > 0);
+    let conflicting = Connection::open(&store.db_path).unwrap();
+    conflicting.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let previous = store.writer_wait_polls_for_test();
+    let budget = EvalBudget::unbounded();
+    let result = store.commit_with_cancellable_wait(
+        &budget,
+        || store.writer_wait_polls_for_test() > previous,
+        write_wait_intent("sqlite-wait-stop"),
+        |_| panic!("the stopped write must not run"),
+    );
+    assert_eq!(result.unwrap_err(), KernelError::Deadline);
+    assert!(
+        store.writer_wait_polls_for_test() > previous,
+        "SQLite refused BEGIN"
+    );
+    assert!(!budget.is_exhausted());
+    let writer = store.writer.lock().unwrap();
+    assert!(writer.is_autocommit());
+    assert_eq!(busy_timeout(&writer), timeout);
+    drop(writer);
+    assert!(
+        !conflicting.is_autocommit(),
+        "the competing SQLite writer is still held"
+    );
+    conflicting.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(store.tip().unwrap(), tip);
+}
+
+#[test]
+fn a_stop_after_begin_rolls_back_and_restores_the_admitted_writer_timeout() {
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization, TransactionOperation};
+
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let tip = store.tip().unwrap();
+    let began = Arc::new(AtomicBool::new(false));
+    let timeout = {
+        let writer = store.writer.lock().unwrap();
+        let observed = Arc::clone(&began);
+        writer
+            .authorizer(Some(move |context: AuthContext<'_>| {
+                if matches!(
+                    context.action,
+                    AuthAction::Transaction {
+                        operation: TransactionOperation::Begin
+                    }
+                ) {
+                    observed.store(true, Ordering::Release);
+                }
+                Authorization::Allow
+            }))
+            .unwrap();
+        busy_timeout(&writer)
+    };
+    assert!(timeout > 0);
+    let result = store.commit_with_cancellable_wait(
+        &EvalBudget::unbounded(),
+        || began.load(Ordering::Acquire),
+        write_wait_intent("after-begin-stop"),
+        |_| panic!("the stop behind BEGIN must refuse admission"),
+    );
+    assert_eq!(result.unwrap_err(), KernelError::Deadline);
+    assert!(began.load(Ordering::Acquire));
+    {
+        let writer = store.writer.lock().unwrap();
+        writer
+            .authorizer(None::<fn(AuthContext<'_>) -> Authorization>)
+            .unwrap();
+        assert!(writer.is_autocommit());
+        assert_eq!(busy_timeout(&writer), timeout);
+        let admitted = store.begin_immediate_until(&writer, &|| false).unwrap();
+        assert_eq!(
+            busy_timeout(&admitted),
+            timeout,
+            "work runs at the original timeout"
+        );
+        admitted.rollback().unwrap();
+    }
+    assert_eq!(store.tip().unwrap(), tip);
+}
+
+#[test]
+fn a_replacement_retry_checks_the_direct_stop_after_a_busy_sqlite_lock() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let conflicting = Connection::open(&store.db_path).unwrap();
+    conflicting.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let replacement = Connection::open(&store.db_path).unwrap();
+    replacement.busy_timeout(std::time::Duration::ZERO).unwrap();
+    let stop = std::cell::Cell::new(false);
+    let budget = EvalBudget::unbounded();
+    let result = replacement_step(
+        Some(&budget.acquire_limit()),
+        Some(&|| stop.get()),
+        Instant::now(),
+        || {
+            let result = replacement.execute_batch("BEGIN IMMEDIATE");
+            if result
+                .as_ref()
+                .err()
+                .and_then(rusqlite::Error::sqlite_error_code)
+                == Some(rusqlite::ErrorCode::DatabaseBusy)
+            {
+                stop.set(true);
+            }
+            result
+        },
+    );
+    assert_eq!(result, Err(KernelError::Deadline));
+    assert!(stop.get() && !budget.is_exhausted());
+    assert!(!conflicting.is_autocommit());
+    assert!(replacement.is_autocommit());
+}
+
 #[test]
 fn sql_progress_cancels_scan_and_cleans_pooled_connection_on_error_and_unwind() {
     let root = tempfile::tempdir().unwrap();

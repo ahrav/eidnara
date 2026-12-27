@@ -1,10 +1,13 @@
 import { readCredentialDifferences } from "./credential-differences";
-import type { CredentialDifferences } from "./types";
+import { MODEL_EXECUTION_PROVIDERS } from "./credential-fingerprint";
+import type { CredentialDifferences, ModelExecutionProvider } from "./types";
 
 /** What the host answers about a route beside its handle. The route is bound whatever it says. */
 export interface RouteAnswer {
     /** How the route's credentials stand to the host's; absent where it compared none. */
     readonly credentialDifferences?: CredentialDifferences;
+    /** The providers that neither the route nor the host has a credential for; absent where the host compared none. */
+    readonly keyless?: readonly ModelExecutionProvider[];
     /** Why the host refuses every model call of the route's harness: it has no runner. Absent where it has one, or says nothing. */
     readonly harnessUnavailable?: string;
 }
@@ -12,11 +15,26 @@ export interface RouteAnswer {
 /** The form of the contract's `harness_unavailable` subreasons, so that one of a later host is read as well. */
 const SUBREASON = /^[a-z][a-z_]{0,63}$/;
 
-export function readRouteAnswer(answer: Readonly<Record<string, unknown>>): RouteAnswer {
-    const credentialDifferences = readCredentialDifferences(answer.credential_differences);
+/**
+ * What `answer` says to a route that claimed a credential for each provider in `claims`. The host names no provider that
+ * both sides have none for, but it would name one that it has a credential for and the route claims none.
+ */
+export function readRouteAnswer(
+    answer: Readonly<Record<string, unknown>>,
+    claims: Readonly<Record<string, unknown>> = {},
+): RouteAnswer {
+    const differences = answer.credential_differences;
+    const credentialDifferences = readCredentialDifferences(differences);
     const reason = answer.harness_unavailable;
+    const isKeyless = (provider: string) =>
+        !Object.hasOwn(claims, provider) && !Object.hasOwn(Object(differences), provider);
     return {
-        ...(credentialDifferences === undefined ? {} : { credentialDifferences }),
+        ...(credentialDifferences === undefined
+            ? {}
+            : {
+                  credentialDifferences,
+                  keyless: Object.freeze(MODEL_EXECUTION_PROVIDERS.filter(isKeyless)),
+              }),
         ...(typeof reason === "string" && SUBREASON.test(reason)
             ? { harnessUnavailable: reason }
             : {}),

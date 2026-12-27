@@ -110,6 +110,27 @@ describe("parseDaemonFoldAuthority", () => {
         ).toBe(true);
     });
 
+    it("says what the user's file has to do with a stall", () => {
+        for (const [why, words] of [
+            ["no models", "its last pass found no summarizer model"],
+            [
+                "compaction off",
+                "compaction.enabled is off in the user's file, so it makes no new summary",
+            ],
+            [
+                "configuration unread",
+                "the user's file cannot be read or holds an unknown key, so no new summary is made until it is right",
+            ],
+        ]) {
+            const said = summary(`eidnara, summarizer stalled (${why} at the last pass)`);
+            const status = foldAuthorityStatus(plugin({}), said);
+            expect(status.stalled).toBe(true);
+            expect(formatFoldAuthorityLines(status)).toContain(
+                `- Summarizer stalled: the session folds with Eidnara, and ${words}`,
+            );
+        }
+    });
+
     it("keeps the prefix when the daemon truncates the summary inside the tail", () => {
         const long = `/home/u/${"deep/".repeat(90)}eidnara.jsonc`;
         const truncated = summary(

@@ -259,7 +259,6 @@ export class PiSubagentRunner implements SubagentRunner {
      */
     private readonly invocation: PiInvocation;
     private readonly spawnImpl: typeof childProcess.spawn;
-    private readonly platform: NodeJS.Platform;
     private readonly extraArgs: readonly string[];
     /** `undefined` means preserve Pi's normal extension discovery behavior. */
     private readonly subagentExtensions: readonly string[] | undefined;
@@ -267,7 +266,6 @@ export class PiSubagentRunner implements SubagentRunner {
     constructor(
         options: {
             piBinary?: string;
-            platform?: NodeJS.Platform;
             extraArgs?: readonly string[];
             /** User-tier explicit extension allowlist; an empty list disables all discovered extensions. */
             subagentExtensions?: readonly string[];
@@ -279,7 +277,6 @@ export class PiSubagentRunner implements SubagentRunner {
             ? { command: options.piBinary, prefixArgs: [] }
             : resolvePiInvocation();
         this.spawnImpl = options.spawnImpl ?? childProcess.spawn;
-        this.platform = options.platform ?? process.platform;
         this.extraArgs = options.extraArgs ?? [];
         this.subagentExtensions = options.subagentExtensions ?? configuredSubagentExtensions;
     }
@@ -441,12 +438,6 @@ export class PiSubagentRunner implements SubagentRunner {
             );
         }
 
-        // On Linux, the runner pipes prompts larger than 128 KiB because `MAX_ARG_STRLEN` limits each argv entry.
-        // Windows `CreateProcess` caps the entire command line at 32,767 characters.
-        // On Windows, the runner pipes prompts instead of placing them in argv to reserve command-line space for flags and the generated-file system prompt.
-        // Pi print mode appends stdin to its initial message; the runner omits the positional argv prompt when piping stdin to prevent duplication.
-        const promptBytes = Buffer.byteLength(options.userMessage, "utf8");
-        const deliverViaStdin = promptBytes > PROMPT_ARGV_MAX_BYTES || this.platform === "win32";
         let systemPromptTempDir: string | undefined;
         let systemPromptPath: string | undefined;
         const cleanupSystemPromptFile = () => {
@@ -476,7 +467,6 @@ export class PiSubagentRunner implements SubagentRunner {
         const args = buildArgs(options, {
             disableDiscoveredExtensions: runMode.disableDiscoveredExtensions,
             subagentExtensions: this.subagentExtensions,
-            omitPositionalMessage: deliverViaStdin,
             systemPromptPath,
             modelRef: modelRefOverride,
         });
@@ -517,9 +507,10 @@ export class PiSubagentRunner implements SubagentRunner {
                             // The subagent can be what starts the daemon, which serves every project.
                             [STARTED_SETTINGS_ENV]: settingsForSubagent(),
                         },
-                        // Pi writes JSON events to stdout and diagnostics to stderr; `deliverViaStdin` controls whether stdin is piped.
-                        // When the message rides in argv, stdin stays closed because Pi print-mode blocks on open idle stdin.
-                        stdio: [deliverViaStdin ? "pipe" : "ignore", "pipe", "pipe"],
+                        // The user's message goes by stdin, which Pi's print mode takes as the prompt. Every account of the
+                        // machine can read a command line, and an exec log keeps it. Pi also takes an argument that begins
+                        // with `@` for a file and one with `-` for an option.
+                        stdio: ["pipe", "pipe", "pipe"],
                     },
                 );
             } catch (error) {
@@ -553,7 +544,7 @@ export class PiSubagentRunner implements SubagentRunner {
             emitProgress({ type: "spawned", argv: args, pid: child.pid });
 
             // The runner closes stdin after writing so Pi's print-mode read receives EOF.
-            if (deliverViaStdin && child.stdin) {
+            if (child.stdin) {
                 // Stream write failures emit asynchronous `error` events rather than throwing from `.end()`.
                 // An `error` listener prevents EPIPE from becoming an unhandled stream error.
                 // The runner attaches the `error` listener before `.end()` because write failures are asynchronous.
@@ -1046,25 +1037,12 @@ function isProviderCredentialFailure(
     );
 }
 
-/**
- * Limit the positional message to 96 KiB because Linux permits at most 128 KiB per argv entry.
- * Linux limits one argv entry to MAX_ARG_STRLEN (128 KiB).
- * A ~50K-token (~200 KB) prompt exceeds that limit and causes `spawn()` to fail with `E2BIG` on Linux.
- * Pipe prompts larger than 96 KiB through stdin to avoid Linux E2BIG errors.
- * Pi's print mode concatenates stdin into the initial message.
- * The 96 KiB limit leaves multibyte and encoding headroom below Linux's 128 KiB argv-entry limit.
- */
-export const PROMPT_ARGV_MAX_BYTES = 96 * 1024;
-
-/**
- * `omitPositionalMessage` drops the positional prompt when the caller pipes it through stdin, preventing duplication.
- */
+/** The child's flags. The user's message is none of them: `runOnce` writes it to the child's stdin. */
 export function buildArgs(
     options: SubagentRunOptions,
     opts?: {
         disableDiscoveredExtensions?: boolean;
         subagentExtensions?: readonly string[];
-        omitPositionalMessage?: boolean;
         subagentEntryPath?: string;
         systemPromptPath?: string;
         modelRef?: string;
@@ -1158,16 +1136,6 @@ export function buildArgs(
     // `github-copilot/gpt-5.4` rejects Pi's default `minimal` level.
     if (options.thinkingLevel) {
         args.push("--thinking", options.thinkingLevel);
-    }
-
-    // Positional message argument MUST come last in print-mode argv.
-    // Pi 0.7x parses print-mode prompts after all known flags.
-    // Newer Pi builds reject a `--` sentinel as an unknown option.
-    //
-    // The runner omits the positional message when it pipes the message through stdin for oversized prompts or on win32.
-    // Passing the prompt through stdin and as a positional argument would duplicate it.
-    if (!opts?.omitPositionalMessage) {
-        args.push(options.userMessage);
     }
 
     return args;

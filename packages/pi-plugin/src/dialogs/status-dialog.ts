@@ -86,6 +86,8 @@ export interface StatusDialogDeps {
         [modelKey: string]: number | undefined;
     };
     memoryNotice?: string;
+    /** Names a project settings file in the session's directory that Pi does not read. */
+    unreadFileNotice?: string | undefined;
     /** Whether this process hands in what is said in the session. */
     offersCapture?: boolean;
     /** See `DaemonSessionDeps`. */
@@ -137,6 +139,7 @@ interface StatusDialogDetail {
     toolDefinitionTokens: number | null;
     tailHygiene?: TailHygieneStatus;
     memoryNotice?: string;
+    unreadFileNotice?: string | undefined;
     captureStatus?: string;
     newWorkTokens: number;
     totalInputTokens: number;
@@ -381,9 +384,11 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
                 ? theme.fg("muted", "unknown")
                 : s.history_summarizerRunning
                   ? theme.fg("warning", "running")
-                  : s.summarizerNotice?.short || s.refusedModels?.summarizerStopped
-                    ? theme.fg("warning", "last try failed")
-                    : theme.fg("accent", "idle")
+                  : s.summarizerNotice?.unasked
+                    ? theme.fg("warning", "no summaries")
+                    : s.summarizerNotice?.short || s.refusedModels?.summarizerStopped
+                      ? theme.fg("warning", "last try failed")
+                      : theme.fg("accent", "idle")
         }`,
     );
     if (s.summarizerNotice) {
@@ -403,6 +408,8 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
             lines.push(theme.fg("warning", line));
     }
+    for (const line of s.unreadFileNotice ? wrapTextWithAnsi(s.unreadFileNotice, innerWidth) : [])
+        lines.push(theme.fg("warning", line));
     lines.push("");
 
     lines.push(theme.fg("muted", "Context"));
@@ -604,6 +611,7 @@ export function buildPiStatusDetail(
             toolDefinitionTokens === null ? null : calibrated.toolDefinitionTokens,
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
+        unreadFileNotice: deps.unreadFileNotice,
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
         newWorkTokens: 0,
         totalInputTokens: 0,

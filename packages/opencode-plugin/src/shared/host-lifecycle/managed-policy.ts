@@ -29,7 +29,7 @@ import {
 import type { DaemonReason } from "./contract";
 import { type NativeStartupEnvelope, withNetworkSettings } from "./native-launcher";
 import { networkSettings } from "./network-settings";
-import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
+import { prepareManagedLaunchTarget, resolveVerifiedPayload } from "./owner";
 import {
     admitLifecycleFilesystem,
     connectionFilePath,
@@ -697,13 +697,33 @@ export function payloadRefusal(pluginRoot: string): DaemonReason | undefined {
     try {
         const root = realpathSync(pluginRoot);
         version = parseJsonRecordOrNull(readFileSync(join(root, "package.json"), "utf8"))?.version;
-        resolveManagedPayloadDir({ target: platform.target, declaringParentRoot: root });
+        resolveVerifiedPayload({ target: platform.target, declaringParentRoot: root });
         return undefined;
     } catch (error) {
         if (!(error instanceof BootstrapError)) return undefined;
         const { reason } = error;
         const judged = version === hostRelease.release.version;
         return judged || reason === "native_payload_missing" ? reason : undefined;
+    }
+}
+
+/**
+ * The SHA-256 that the manifest of the installed payload states for its launcher. The launcher's bytes are not hashed
+ * here. `moduleUrl` is a module of the package `packageName`, beside which the payload lies. `undefined` where no payload
+ * can be used.
+ */
+export function installedLauncherDigest(
+    moduleUrl: string,
+    packageName: string,
+): string | undefined {
+    const platform = checkPlatform();
+    if (!platform.ok) return undefined;
+    try {
+        const declaringParentRoot = findDeclaringParentRoot(moduleUrl, packageName);
+        return resolveVerifiedPayload({ target: platform.target, declaringParentRoot })
+            .launcherDigest;
+    } catch {
+        return undefined;
     }
 }
 
@@ -779,10 +799,10 @@ export function createManagedLifecyclePolicy(
             ...(options.mode === "mutating" && prepared?.payloadDir === undefined
                 ? {
                       payloadDirFallback: () =>
-                          resolveManagedPayloadDir({
+                          resolveVerifiedPayload({
                               target: platform.target,
                               ...payloadLocator,
-                          }),
+                          }).payloadDir,
                   }
                 : {}),
         });

@@ -7,6 +7,7 @@ import {
     renderAntiMemoryContent,
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
@@ -46,6 +47,7 @@ function reservedWindowContext(sessionId: string) {
 /** A Pi UI whose `custom` renders the dialog once at `width` and records the lines. */
 function renderingContext(sessionId: string, width: number, keepOpen = false) {
     const rendered: string[][] = [];
+    const warnings: string[] = [];
     let component: { render: (width: number) => string[]; dispose?: () => void } | undefined;
     const ctx = {
         ...fakeContext(sessionId),
@@ -62,7 +64,13 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
                 ) => { render: (width: number) => string[]; dispose?: () => void };
                 component = makeComponent(
                     { requestRender: () => undefined },
-                    { fg: (_name, text) => text, bold: (text) => text },
+                    {
+                        fg: (name, text) => {
+                            if (name === "warning") warnings.push(text);
+                            return text;
+                        },
+                        bold: (text) => text,
+                    },
                     undefined,
                     () => undefined,
                 );
@@ -83,6 +91,7 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
         ctx,
         text: () => rendered.flat().join("\n"),
         rows: () => rendered.flat(),
+        warnings: () => warnings.join(" "),
         reset: () => (rendered.length = 0),
         refresh,
         dispose: () => component?.dispose?.(),
@@ -180,7 +189,7 @@ describe("Pi status dialog", () => {
             "HistorySummarizer: last try failed The last try to summarize this session failed.",
         );
         expect(shown).toContain("in the environment that Pi starts from");
-        expect(shown).toContain("Or choose another model with `eidnara setup`.");
+        expect(shown).toContain("A later one does not step in.");
         // This window cannot scroll, so each other model has a phrase and no step.
         expect(shown).toContain("Also: anthropic/claude-haiku-4-5 does not answer.");
         expect(shown).not.toContain("doctor");
@@ -214,6 +223,19 @@ describe("Pi status dialog", () => {
             );
             expect(text()).toContain(line);
             expect(text()).not.toContain("canary");
+        }
+    });
+
+    it("says ahead of the first try that neither side has a key for the first model's provider", async () => {
+        const status = { ...DAEMON_STATUS, wrapup_active: false, history_summarizer: {} };
+        for (const [unserved, words] of [
+            [{ anthropic: NO_KEY }, "HistorySummarizer: no summaries Eidnara's daemon has no"],
+            [{}, "HistorySummarizer: idle Pending drops"],
+        ] as const) {
+            const { ctx, text } = renderingContext(`ses-status-untried-${words.length}`, 78);
+            const keyless = { ...deps(), unservedAddresses: () => unserved };
+            await showStatusDialog(fakePi, ctx as never, keyless, daemonSource(status));
+            expect(text().replace(/[\s│]+/g, " ")).toContain(words);
         }
     });
 
@@ -375,6 +397,26 @@ describe("Pi status dialog", () => {
                 expect(text.includes(notice)).toBe(memoryNotice !== undefined);
                 expect(text).toContain("AWS credentials:");
             }
+        }
+    });
+
+    it("renders which settings file is not read as rows under the memory notice, and without one", async () => {
+        const file = "/r/api/.eidnara/eidnara.jsonc";
+        const unreadFileNotice = `${file} is not read: a Pi session takes a project's settings from /r/.eidnara/eidnara.jsonc. Put the setting there.`;
+        for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
+            const { ctx, rows, warnings } = renderingContext("ses-status-unread-file", 60);
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), memoryNotice, unreadFileNotice },
+                daemonSource(DAEMON_STATUS),
+            );
+            const lines = rows().map((row) => row.replace(/^│ | *│$/g, ""));
+            expect(lines.some((line) => line.startsWith(`${file} is not read`))).toBe(true);
+            expect(lines.join(" ")).toContain(
+                memoryNotice ? `${memoryNotice} ${unreadFileNotice}` : unreadFileNotice,
+            );
+            expect(warnings()).toEndWith(unreadFileNotice);
         }
     });
 

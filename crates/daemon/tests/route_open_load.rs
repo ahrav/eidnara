@@ -831,7 +831,7 @@ async fn the_hosts_client_gets_one_bind_rejected_and_the_host_goes_on() {
     let (daemon, mut gate) = Gate::close(is_held_project, None).await;
     let refusals = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&refusals);
-    let hook: PublishHook = Arc::new(move |kind, channel| {
+    let hook: PublishHook = Arc::new(move |kind, channel, _, _| {
         if kind == FrameType::Error && channel == 0 {
             counted.fetch_add(1, Ordering::SeqCst);
         }

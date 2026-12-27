@@ -2329,7 +2329,8 @@ enum AfterWitness {
 }
 
 /// Has the daemon under `data` call `model`, a provider and a name, for a session of `harness` that holds the daemon's
-/// own `credentials`. Waits for a request that begins with `wanted` at `door`, then settles the run if requested.
+/// own `credentials`. Waits for a request that begins with `wanted` at `door`, then settles the run if requested. Gives
+/// the requests that came in ahead of it.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn await_model_call(
     data: &Path,
@@ -2339,7 +2340,7 @@ fn await_model_call(
     door: &Door,
     wanted: &str,
     after_witness: AfterWitness,
-) {
+) -> Vec<String> {
     use host_runtime::model_execution::subprocess::EnvSnapshot;
     use std::ffi::OsString;
     let publication = host_runtime::runtime_dir_path(Some(data))
@@ -2411,7 +2412,8 @@ fn await_model_call(
             );
         }
         client.close().await.expect("client closes");
-    });
+        others
+    })
 }
 
 /// A daemon that `first` starts and `second` joins, each envelope with the same credentials.
@@ -2492,6 +2494,7 @@ fn a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start() {
 
 /// Each harness's provider CONNECT reaches the proxy of the daemon's starter in both start orders.
 /// After the run settles, neither retry nor a queued observation can hide a request to the join proxy.
+/// Up to its cancel behind the first provider CONNECT, OpenCode sends the starter's proxy no other request.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
@@ -2522,9 +2525,8 @@ fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
                 &through(first, &started),
                 &through(second, &joined),
             );
-            // OpenCode can ask for its list of models first.
             let wanted = "CONNECT api.anthropic.com:443 ";
-            await_model_call(
+            let mut asked = await_model_call(
                 &data,
                 harness,
                 model,
@@ -2537,7 +2539,17 @@ fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
             assert_eq!(stopped.code, 0, "{starter} start, {harness} call");
             assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
             janitor.active = false;
-            let _ = drain_door(started);
+            asked.extend(drain_door(started));
+            // No fetch of the list of models and no question to the npm registry comes ahead of the cancel. What a
+            // run asks behind an answer, or past the proxy, is not seen here. The host's `/etc/opencode` is read, and an
+            // address among its `instructions` fails this.
+            if harness == "opencode" {
+                asked.retain(|line| !line.starts_with(wanted));
+                assert!(
+                    asked.is_empty(),
+                    "{starter} start, {harness} call asked a host beside the provider: {asked:?}"
+                );
+            }
             let other = drain_door(joined);
             assert!(
                 other.is_empty(),
@@ -3708,6 +3720,65 @@ fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory
     assert_result(&stopped, "stop", true, "stopped", "stopped");
     janitor.active = false;
     assert!(home.is_symlink(), "the link was replaced");
+}
+
+/// The launcher hands the daemon a configuration home whose name is no UTF-8 as its bytes. A gateway bound there finds
+/// nothing while the user's file turns memory off, and the memory once the file says `true`, which is the control. A
+/// launcher that takes the name through `std::env::var` leaves the variable out, and the daemon finds no user file.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of, put};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let config_home = root
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"config-\xff"));
+    let file = config_home.join("eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).expect("the user's directory");
+    std::fs::write(&file, r#"{ "memory": { "enabled": false } }"#).expect("the user's file");
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let start = [
+        "start",
+        "--payload-dir",
+        payload.to_str().expect("payload path"),
+    ];
+    let started = host_command(&data, &start)
+        .env("XDG_CONFIG_HOME", &config_home)
+        .stdin(Stdio::null())
+        .output()
+        .expect("eidnara-host runs");
+    assert!(started.status.success(), "{started:?}");
+    wait_for_storage(&data, root.path()).await;
+    std::fs::write(data.join("eidnara/portable-seeding.marker"), b"").expect("marker");
+    let seed = put(
+        "ws-home",
+        "ledger",
+        "the ledger sits under the north window",
+    );
+    let seeded = run(&data, &["gateway", "--seed", &seed]);
+    assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+
+    let found = || {
+        let mut session = GatewayProcess::start(&data, &[]);
+        let handle = handle_of(&session.exchange(&bind("b-1", "ws-home")), "b-1");
+        let found = session.exchange(&find("f-1", &handle, "ledger window"));
+        let (status, _, log) = session.finish();
+        assert_eq!(status, 0, "{log}");
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+        found["results"].as_array().expect("results").len()
+    };
+    assert_eq!(found(), 0, "a memory behind the user's `false`");
+    std::fs::write(&file, r#"{ "memory": { "enabled": true } }"#).expect("the user's file");
+    assert_eq!(found(), 1, "the control: the memory is there");
 }
 
 /// The closed words cannot say which directory a root was refused for, so standard error must.

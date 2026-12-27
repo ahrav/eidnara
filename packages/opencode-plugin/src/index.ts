@@ -6,8 +6,8 @@ import {
     buildHiddenAgentRegistrations,
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
-import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
-import { isCompactionEnabled } from "./config/agent-disable";
+import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
+import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
@@ -51,7 +51,7 @@ import { createToolRegistry } from "./plugin/tool-registry";
 import { namedForDaemon, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
-import { createRouteNotices } from "./shared/credential-notice";
+import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
@@ -64,12 +64,12 @@ import {
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
-import { unservedAddresses } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
 /** A successful managed start makes any held refusal stale. */
@@ -178,7 +178,7 @@ const server: Plugin = async (ctx) => {
     const userFile = userFileMark();
     let loadedPluginConfig: LoadResultDetailed;
     try {
-        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+        loadedPluginConfig = loadSessionConfigDetailed(ctx.directory);
     } catch (error) {
         if (!(error instanceof UnknownConfigKeyError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
@@ -236,6 +236,7 @@ const server: Plugin = async (ctx) => {
     if (pluginConfig.enabled) {
         conflictResult = detectConflicts(ctx.directory, {
             compactionEnabled: isCompactionEnabled(pluginConfig),
+            offCause: compactionOffCause(pluginConfig),
             authorityUnknown: admission.status === "unresolved",
         });
         // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
@@ -260,7 +261,9 @@ const server: Plugin = async (ctx) => {
     }
 
     const liveSessionState = createLiveSessionState(ctx.directory);
+    liveSessionState.isNamedDaemon = pluginConfig.host?.connection_file !== undefined;
     const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
+    const named = namedForDaemon(pluginConfig, userFile);
     const addresses = openCodeAddressSource(
         () =>
             refreshModelLimitsFromApi(liveSessionState.modelLimits, ctx.client, {
@@ -268,17 +271,22 @@ const server: Plugin = async (ctx) => {
                 retryDelayMs: 1000,
             }),
         process.env,
-        namedForDaemon(pluginConfig, userFile),
+        named,
     );
     liveSessionState.modelLimits.onProviders = addresses.found;
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
         (answer, daemonId, moved) => {
-            liveSessionState.unservedAddresses = unservedAddresses(
+            liveSessionState.unservedAddresses = unservedByAnswer(
+                pluginConfig,
+                answer,
                 moved,
-                answer.credentialDifferences,
+                named,
             );
+            // Without the addresses the route claims no credential that the daemon has.
+            liveSessionState.foldsNothing =
+                moved === undefined || foldsNothing(pluginConfig, answer);
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             routeNotices.deliver((text) => showTuiToast(routeToast(text)));
@@ -393,6 +401,20 @@ const server: Plugin = async (ctx) => {
         });
     };
 
+    // As that one, and only a TUI counts as told: a run without one leaves the notice for the next start.
+    const offNotice =
+        pluginConfig.enabled && eidnara ? summarizerOffNotice(pluginConfig) : undefined;
+    if (offNotice !== undefined) log.warn(`[eidnara] ${offNotice}`);
+    const notifySummarizerOff = (): void =>
+        tellSummarizerOff(offNotice, (message) =>
+            showTuiToast({
+                title: "Eidnara: the summarizer is off",
+                message,
+                variant: "warning",
+                duration: LONG_NOTICE_DURATION_MS,
+            }),
+        );
+
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
     let disposal: Promise<void> | undefined;
@@ -498,6 +520,7 @@ const server: Plugin = async (ctx) => {
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
+            notifySummarizerOff();
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {

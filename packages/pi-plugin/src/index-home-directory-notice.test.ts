@@ -90,6 +90,24 @@ afterEach(() => {
     for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
+describe("Pi's notice of a summarizer that is turned off", () => {
+    it("is shown once for a user, in a session with a UI, also behind a reload", async () => {
+        isolateUserConfig({ history_summarizer: { model: "openai/gpt-6", disable: true } });
+        const cwd = tempDir("eidnara-pi-summarizer-off-");
+        const off = (notices: Array<[string, string]>) =>
+            notices.filter(([text]) => text.startsWith("history_summarizer.disable is true"));
+        const handlers = await sessionStartHandlers();
+
+        expect(off(await startSession(handlers, cwd, { hasUI: false, mode: "print" }))).toEqual([]);
+        expect(off(await startSession(handlers, cwd, { failNotify: true }))).toHaveLength(1);
+        expect(off(await startSession(handlers, cwd))).toEqual([
+            [expect.stringContaining("Pi compacts by itself unless"), "warning"],
+        ]);
+        expect(off(await startSession(handlers, cwd))).toEqual([]);
+        expect(off(await startSession(await sessionStartHandlers(), cwd))).toEqual([]);
+    });
+});
+
 describe("Pi home-directory notice", () => {
     it("warns once per process in a home-directory session with a UI and names the setting", async () => {
         const configPath = isolateUserConfig();
