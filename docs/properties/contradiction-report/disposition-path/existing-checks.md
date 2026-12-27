@@ -71,18 +71,18 @@ receipt without `dispositions`.
 
 | Line | Test | What it asserts | Records | Status |
 |---|---|---|---|---|
-| 95, 106 | `parseMemoryMarkArgs` | event spelling, flag position, refusals of a target disposition, missing id, flag-shaped id | command | unaudited |
-| 358 | tightening on a labeled object applies without confirmation | no `confirm` call; `applied` | command | unaudited |
-| 381 | the same command on a verified object asks first; no dialog writes nothing | `needs_confirmation` | command | unaudited |
-| 403 | declining writes nothing; accepting applies | `declined`, `applied` | command | unaudited |
-| 579 | a relaxation without an approval is denied before anything is written | `denied` from preview, no commit | command, restrictiveness | unaudited |
-| 596 | repeating a command with the same identity replays the receipt | `replayed: true` | replay | unaudited |
-| 607 | a repeat after the object moved on still replays | replay with stale verdict | replay | unaudited |
-| 857 | a denial recorded by the commit itself is reported as denied | `denied` from commit | command | unaudited |
-| 875 | a session that ends after the preview commits nothing | `isCancelled` honored | command | unaudited |
-| 906 | an actor carrying the key separator is refused before any call | `RangeError` path | command | unaudited |
-| 922 | a refused preview names the state and writes nothing | `refused/preview` | command | unaudited |
-| 936 | a verdict for another object or event never decides the one the user named | `verdictFor` null paths | command | unaudited |
+| 114, 125 | `parseMemoryMarkArgs` | event spelling, flag position, refusals of a target disposition, missing id, flag-shaped id | command | unaudited |
+| 472 | tightening on a labeled object applies without confirmation | no `confirm` call; `applied` | command | unaudited |
+| 495 | the same command on a verified object asks first; no dialog writes nothing | `needs_confirmation` | command | unaudited |
+| 517 | declining writes nothing; accepting applies | `declined`, `applied` | command | unaudited |
+| 885 | a relaxation without an approval is denied before anything is written | `denied` from preview, no commit | command, restrictiveness | unaudited |
+| 918 | repeating a command with the same identity replays the receipt | `replayed: true` | replay | unaudited |
+| 929 | a repeat after the object moved on still replays | replay with stale verdict | replay | unaudited |
+| 1183 | a denial recorded by the commit itself is reported as denied | `denied` from commit | command | unaudited |
+| 1201 | a session that ends after the preview commits nothing | `isCancelled` honored | command | unaudited |
+| 1232 | an actor carrying the key separator is refused before any call | `RangeError` path | command | unaudited |
+| 1248 | a refused preview names the state and writes nothing | `refused/preview` | command | unaudited |
+| 1262 | a verdict for another object or event never decides the one the user named | `verdictFor` null paths | command | unaudited |
 
 ## Production guards
 
