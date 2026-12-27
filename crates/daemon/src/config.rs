@@ -7437,6 +7437,54 @@ mod memory_switch {
         assert!(!warnings.concat().contains("48151623"), "{warnings:?}");
     }
 
+    /// Each key the loader reads, and a misspelled one in each block it guards, holds a word of the file's own in a file of its own, the user's and a project's alike: as a string, as a reference, and in a list. The loader warns of what it ignores and refuses, and no warning holds the word. A warning that quotes the value it ignores fails here.
+    #[test]
+    fn no_warning_holds_a_value_of_a_key() {
+        const WORD: &str = "quincezq";
+        let reference = format!("{{env:{WORD}}}");
+        let values = [
+            Value::from(WORD),
+            Value::from(&*reference),
+            Value::from(vec![&*reference, WORD]),
+        ];
+        let read = ConfigKey::ALL.iter().map(|key| key.pointer().to_owned());
+        let misspelled = AUTHORITY_BLOCKS.map(|block| format!("/{block}/modle"));
+        let mut warned = Vec::new();
+        for pointer in read.chain(misspelled) {
+            for value in &values {
+                let mut document = Value::Null;
+                let mut at = &mut document;
+                for name in pointer[1..].split('/') {
+                    at = &mut at[name];
+                }
+                *at = value.clone();
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let text = document.to_string();
+                write_tier(home.path().join("eidnara"), Some(&text), 1_000);
+                write_tier(project.path().join(".eidnara"), Some(&text), 1_000);
+                let (_, warnings) = ConfigCache::default().effective_for_env(
+                    home.path().to_str(),
+                    None,
+                    project.path(),
+                );
+                let held = warnings.concat().contains(WORD);
+                assert!(!held, "{pointer} {value}: {warnings:#?}");
+                warned.extend(warnings);
+            }
+        }
+        // The loader told of the switch, of a misspelled key, of the guidance file and of a model, so the values reached it.
+        for told in [
+            "/memory/enabled in the user tier is not a literal boolean",
+            "unknown key compaction.modle in the project tier",
+            "prompt_surface.guidance_override_path could not be read",
+            "ignoring a /history_summarizer/fallback_models value",
+        ] {
+            let tells = |warning: &String| warning.contains(told);
+            assert!(warned.iter().any(tells), "{told}: {warned:#?}");
+        }
+    }
+
     /// A project's file that is a link is not followed, so its opt-out is not read either.
     #[test]
     fn a_project_file_that_is_a_link_turns_memory_off() {

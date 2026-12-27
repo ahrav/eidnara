@@ -3639,14 +3639,29 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
     );
 }
 
+/// A pipe that holds as much as it takes, whose writer waits for room again.
+#[cfg(target_os = "linux")]
+fn full_pipe() -> (std::io::PipeReader, std::io::PipeWriter) {
+    use rustix::fs::{OFlags, fcntl_setfl};
+
+    let (reader, mut writer) = std::io::pipe().expect("a pipe");
+    fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
+    let refused = loop {
+        if let Err(error) = writer.write(&[b'.'; 4096]) {
+            break error;
+        }
+    };
+    assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
+    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
+    (reader, writer)
+}
+
 /// A standard error that is full and that nobody reads costs a command that answers an instance error neither its
 /// result nor its exit. `stop` maps this error with the lifecycle lock held, so a command that waited for the reader
 /// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
-    use rustix::fs::{OFlags, fcntl_setfl};
-
     let root = tempfile::tempdir().expect("root");
     let data = root.path().join("data");
     std::fs::create_dir(&data).expect("data root");
@@ -3656,15 +3671,7 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     assert!(read.stderr.starts_with("eidnara-host: "), "{}", read.stderr);
     assert!(coordination_dir(&data).join("transaction.lock").exists());
 
-    let (_unread, mut writer) = std::io::pipe().expect("a pipe");
-    fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
-    let refused = loop {
-        if let Err(error) = writer.write(&[b'.'; 4096]) {
-            break error;
-        }
-    };
-    assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
-    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
+    let (_unread, writer) = full_pipe();
     let stop = || {
         let began = Instant::now();
         let mut child = host_command(&data, &["stop"])
@@ -3712,6 +3719,52 @@ fn serve(root: &Path, digest: &str) -> CliOutput {
     let envelope =
         serde_json::json!({"schema": 3, "data_dir": root, "payload_manifest_digest": digest});
     run_with_envelope(root, &["serve"], Some(&envelope))
+}
+
+/// `serve` writes its own lines itself, on the thread that ends the process: while nobody reads a full standard error
+/// it waits there, and both lines arrive once the pipe is read. A line that is handed to the log's writer thread is
+/// lost here, since the process ends while that thread waits for room.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn serve_writes_its_lines_itself_and_waits_for_a_reader_of_a_full_standard_error() {
+    use std::io::Read as _;
+
+    let root = tempfile::tempdir().expect("root");
+    let too_long = data_root_of(root.path(), 85);
+    let (mut reader, writer) = full_pipe();
+    let envelope = serde_json::json!({
+        "schema": 3,
+        "data_dir": too_long,
+        "payload_manifest_digest": "a".repeat(64),
+    });
+    let mut child = host_command(&too_long, &["serve"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(writer)
+        .spawn()
+        .expect("eidnara-host spawns");
+    let envelope = serde_json::to_vec(&envelope).expect("launcher envelope serializes");
+    let mut input = child.stdin.take().expect("launcher stdin");
+    input
+        .write_all(&envelope)
+        .expect("launcher envelope writes");
+    drop(input);
+    // A `serve` that hands its lines over ends within this time; one that writes them itself waits past any time.
+    std::thread::sleep(Duration::from_secs(2));
+    let mut written = String::new();
+    reader
+        .read_to_string(&mut written)
+        .expect("standard error reads to its end");
+    let written = written.trim_start_matches('.');
+    let status = child.wait().expect("serve ends");
+    assert_eq!(status.code(), Some(1), "{written}");
+    let cause = format!(
+        "data directory {too_long:?} is 85 bytes long; the daemon's setup socket allows at most 84 bytes\n"
+    );
+    assert_eq!(
+        support::log_time::texts_of(written),
+        format!("eidnara-host serve: {cause}eidnara-host serve: generation store probe failed\n")
+    );
 }
 
 /// The daemon binds its setup socket at `<data root>/eidnara/run/setup.sock`, 23 bytes past the data root, and a Unix
@@ -5513,14 +5566,16 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
 }
 
 /// `serve` ends at a temporary directory of SQLite's that it cannot secure. Its envelope names a harness that `serve`
-/// refuses further on, so a `serve` that passed over the directory would end with that refusal's words.
+/// refuses further on, so a `serve` that passed over the directory would end with that refusal's words. The data root's
+/// name holds a line feed and an escape character, which stand escaped in the line that names the directory, so the
+/// line stays one.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
     use host_runtime::generation::{CurrentProfile, GenerationStore};
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
-    let data = root.path().join("data");
+    let data = root.path().join("da\n\u{1b}ta");
     let payload = root.path().join("payload");
     write_payload(&payload);
     let mut janitor = DaemonJanitor {
@@ -5556,7 +5611,9 @@ fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
             "eidnara-host serve: SQLite temporary directory could not be secured: refusing insecure \
              runtime directory was writable by other principals at {}: wrong type, owner, mode, or link count\n\
              eidnara-host serve: SQLite temporary directory is unavailable\n",
-            directory.display()
+            (directory.display().to_string())
+                .replace('\n', "\\n")
+                .replace('\u{1b}', "\\u{1b}")
         )
     );
     let mode = std::fs::symlink_metadata(&directory)

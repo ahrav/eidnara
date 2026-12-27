@@ -62,6 +62,8 @@ fn a_time_is_written_in_utc() {
 /// would deliver another count. Each report names its place among the 4,096, and the 64 are the first 64 in the
 /// order the child made them, where a queue that gives its newest line first delivers them from the last. The parent
 /// reads on in a later second than the one the reports were handed over in, so a time taken at the write is too late.
+/// The reports behind them are made once the parent reads on, so each carries a later time than theirs, where a time
+/// that is taken once for a process stands still.
 #[test]
 fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
     let began = host_runtime::utc_time(SystemTime::now());
@@ -90,11 +92,9 @@ fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
         let mut lines = reports.lines().map_while(Result::ok);
         let _ = first_sender.send(lines.next());
         if reading.recv().is_ok() {
-            let _ = rest_sender.send(
-                lines
-                    .take_while(|line| !line.ends_with(END))
-                    .collect::<Vec<_>>(),
-            );
+            let ended = |line: &String| line.ends_with(END);
+            let waited: Vec<_> = lines.by_ref().take_while(|line| !ended(line)).collect();
+            let _ = rest_sender.send((waited, lines.next()));
         }
     });
     let (handed_sender, handed_over) = mpsc::channel();
@@ -128,13 +128,18 @@ fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
     assert_eq!(timed(&first).1, "the first report");
     assert!(held, "the writer wrote nothing of the long report");
     handed_over.expect("the child still waits for a reader of its reports");
-    let rest = rest.expect("the reports that waited did not arrive");
+    let (rest, later) = rest.expect("the reports that waited did not arrive");
     let (times, rest): (Vec<_>, Vec<_>) = rest.iter().map(|line| timed(line)).unzip();
     let made = &*began..=&*handed_at;
     assert!(
         times.iter().all(|time| made.contains(time)),
         "{made:?} {times:?}"
     );
+    // The queue was full of the 64 until the parent read on, so on Linux no later report entered it ahead of that.
+    if cfg!(target_os = "linux") {
+        let later = later.expect("a report behind the ones that waited");
+        assert!(timed(&later).0 > &*handed_at, "{handed_at} {later}");
+    }
     // One byte and 32,767 letters of two bytes are 65,535 bytes, and one letter more would pass 65,536.
     let cut = format!("a{} [cut at 64 KiB]", "é".repeat(32_767));
     assert!(rest[0] == cut, "{} bytes", rest[0].len());

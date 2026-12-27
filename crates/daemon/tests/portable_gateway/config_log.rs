@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::memory_off::{OFF, ON, checkout, user_tier};
+use super::memory_off::{OFF, ON, checkout, project_tier, switch_memory, user_tier};
 use super::support::direct_host::Launch;
 use super::support::log_time::text_of;
 use super::{Daemon, handle_of, mapped};
@@ -16,10 +16,10 @@ fn clock() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-/// Binds one gateway, which loads the configuration once, and ends it.
-async fn bind(daemon: &Daemon) {
+/// Binds one gateway to the project `name`, which loads the configuration once, and ends it.
+async fn bind(daemon: &Daemon, name: &str) {
     let mut gateway = daemon.gateway();
-    let request = mapped("b-1", "ws-log", &checkout(daemon, "checkout"));
+    let request = mapped("b-1", &format!("ws-{name}"), &checkout(daemon, name));
     handle_of(&gateway.bind(&request).await);
     gateway.close().await;
 }
@@ -68,8 +68,8 @@ async fn the_log_names_the_users_file_and_says_what_follows_for_memory() {
         let began = clock();
         let daemon = Daemon::start_beside(content).await;
         let file = user_tier(&daemon, daemon.scratch.path());
-        bind(&daemon).await;
-        bind(&daemon).await;
+        bind(&daemon, "checkout").await;
+        bind(&daemon, "checkout").await;
         let (warned, others): (Vec<_>, Vec<_>) = texts(daemon, state, &began)
             .await
             .into_iter()
@@ -87,30 +87,46 @@ async fn the_log_names_the_users_file_and_says_what_follows_for_memory() {
     }
 }
 
-/// The user's file appears, changes and moves to the tier's other filename while the daemon runs: each change has a line
-/// at the first Bind behind it, and none at a second. A line at the start alone fails here, one that waits for a second
-/// Bind, and one that leaves out a change of the file's name.
+/// The user's file appears, changes, moves to the tier's other filename and goes while the daemon runs: each change has
+/// a line at the first Bind behind it, and none at a second. A line at the start alone fails here, one that waits for a
+/// second Bind, and one that leaves out a change of the file's name. So does one that leaves out a change of the file's
+/// state under which memory stays on, and one that is written once for all, since the third change brings the second
+/// line back. A project whose own file turns memory off is bound while the user's leaves it on, and the log gains no
+/// line: neither one on the project's file nor the project's verdict as the user's. The memory tool's answer there is
+/// the control that the daemon reads that file.
 #[tokio::test]
 async fn the_log_holds_one_line_at_each_change_of_the_users_file() {
     let began = clock();
     let daemon = Daemon::start().await;
     let file = user_tier(&daemon, daemon.scratch.path());
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    bind(&daemon).await;
-    std::fs::write(&file, OFF).unwrap();
-    bind(&daemon).await;
-    bind(&daemon).await;
+    bind(&daemon, "checkout").await;
     std::fs::write(&file, ON).unwrap();
-    bind(&daemon).await;
-    bind(&daemon).await;
+    bind(&daemon, "checkout").await;
+    std::fs::write(&file, OFF).unwrap();
+    bind(&daemon, "checkout").await;
+    bind(&daemon, "checkout").await;
+    std::fs::write(&file, ON).unwrap();
+    bind(&daemon, "checkout").await;
+    let muted = checkout(&daemon, "muted");
+    switch_memory(&daemon, &muted, &project_tier(&daemon, &muted), OFF).await;
+    bind(&daemon, "muted").await;
+    bind(&daemon, "checkout").await;
     let other = file.with_extension("json");
     std::fs::rename(&file, &other).unwrap();
-    bind(&daemon).await;
+    bind(&daemon, "checkout").await;
+    std::fs::remove_file(&other).unwrap();
+    bind(&daemon, "checkout").await;
+    std::fs::write(&file, OFF).unwrap();
+    bind(&daemon, "checkout").await;
     let expected = [
         (&file, "is absent and leaves memory on"),
+        (&file, "was read whole and leaves memory on"),
         (&file, "was read whole and turns memory off"),
         (&file, "was read whole and leaves memory on"),
         (&other, "was read whole and leaves memory on"),
+        (&file, "is absent and leaves memory on"),
+        (&file, "was read whole and turns memory off"),
     ]
     .map(|(file, said)| {
         format!(
@@ -120,7 +136,7 @@ async fn the_log_holds_one_line_at_each_change_of_the_users_file() {
     });
     let texts = texts(
         daemon,
-        "absent, false, true, and true by another name",
+        "absent, true, false, true, true by another name, absent, and false",
         &began,
     )
     .await;
