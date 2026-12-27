@@ -223,15 +223,15 @@ Exercised: partial - the campaign harness, its gates, the outage judge, and
 the lineage oracle run, and their failing controls fire; no run on the
 required 4 CPU, 16 GiB, local-SSD runner has passed every gate
 Guarantee: under the fixed fixture and load, every case keeps each operation's
-publication unique and the raw history of an earlier release as it was, passes the RSS, latency, read, and
+publication unique, stores no raw history, passes the RSS, latency, read, and
 allocation gates, and returns the backlog to its pre-outage band within 360
 seconds after a 120-second outage.
 Check: `sometimes` - a complete five-repetition campaign on the required
 runner must pass every gate at least once; `audit_lineage` is evaluated with
 `always` once per repetition and once per outage run, against the store as
 observed after the last operation and the segments published since the seed,
-and fails the run on any duplicate, overlap, lost or added raw transcript, or
-coverage gap that persists to that observation.
+and fails the run on any duplicate, overlap, added raw transcript, or coverage
+gap that persists to that observation.
 Fault/timing angle: the 120-second source outage, its cooldown, and restored
 demand at the frozen 50% arrival rate.
 Required faults and enabling state: the outage schedule, the retained-history

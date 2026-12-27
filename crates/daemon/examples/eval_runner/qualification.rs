@@ -1328,7 +1328,8 @@ mod tests {
                 store,
                 "DELETE FROM chunk_transcripts WHERE session_id = 's' AND history_segment_seq = 3"
             )),
-            vec![LineageViolation::RawHistoryLost { start: 5, end: 6 }]
+            Vec::new(),
+            "the daemon deletes the old transcripts in the background"
         );
         assert_eq!(
             audit_after(|store| sql(

@@ -822,25 +822,15 @@ pub enum LineageViolation {
         start: u64,
         end: u64,
     },
-    RawHistoryLost {
-        start: u64,
-        end: u64,
-    },
     /// The store took a second copy of the conversation.
-    RawHistoryStored {
-        start: u64,
-        end: u64,
-    },
+    RawHistoryStored { start: u64, end: u64 },
     /// Coverage advanced past every published range.
-    FalseProgress {
-        covered: u64,
-        published: u64,
-    },
+    FalseProgress { covered: u64, published: u64 },
 }
 
 /// Audits per-publication accounting: each lineage publishes once, ranges never overlap, coverage is contiguous from the
-/// prior coverage through the publications, and the raw transcripts of `before` stand as they were, with none lost and
-/// none added.
+/// prior coverage through the publications, and the store holds no raw transcript that `before` did not. The
+/// daemon deletes those of `before` in the background.
 pub fn audit_lineage(
     before: &StoreObservation,
     after: &StoreObservation,
@@ -867,14 +857,9 @@ pub fn audit_lineage(
         reach = reach.max(publication.end);
     }
     let held: BTreeSet<RawRange> = before.raw.iter().copied().collect();
-    let kept: BTreeSet<RawRange> = after.raw.iter().copied().collect();
+    let added = after.raw.iter().filter(|range| !held.contains(range));
     violations.extend(
-        held.difference(&kept)
-            .map(|&RawRange { start, end, .. }| LineageViolation::RawHistoryLost { start, end }),
-    );
-    violations.extend(
-        kept.difference(&held)
-            .map(|&RawRange { start, end, .. }| LineageViolation::RawHistoryStored { start, end }),
+        added.map(|&RawRange { start, end, .. }| LineageViolation::RawHistoryStored { start, end }),
     );
     if after.covered > contiguous {
         violations.insert(LineageViolation::FalseProgress {
@@ -1143,7 +1128,7 @@ mod tests {
         let mut audited = result("retained_1m", 10_000, 4_096);
         audited.repetitions[1]
             .lineage_violations
-            .push(LineageViolation::RawHistoryLost { start: 1, end: 2 });
+            .push(LineageViolation::RawHistoryStored { start: 1, end: 2 });
         assert_eq!(only(&audited), vec![GateFailure::Lineage { violations: 1 }]);
 
         let mut heavy = result("retained_1m", 10_000, 4_096);
@@ -1299,7 +1284,7 @@ mod tests {
             200,
             passing_samples(),
             0,
-            vec![LineageViolation::RawHistoryLost { start: 1, end: 1 }],
+            vec![LineageViolation::RawHistoryStored { start: 1, end: 1 }],
         );
         assert_eq!(
             lossy.judge(),
@@ -1319,7 +1304,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lineage_audit_fires_on_duplicates_overlaps_loss_and_gaps() {
+    fn the_lineage_audit_fires_on_duplicates_overlaps_added_texts_and_gaps() {
         let before = StoreObservation {
             raw: raw(&[(1, 6), (7, 12)]),
             covered: 0,
@@ -1356,10 +1341,7 @@ mod tests {
         };
         assert_eq!(
             audit_lineage(&before, &changed, &honest),
-            vec![
-                LineageViolation::RawHistoryLost { start: 1, end: 6 },
-                LineageViolation::RawHistoryStored { start: 13, end: 14 },
-            ]
+            vec![LineageViolation::RawHistoryStored { start: 13, end: 14 }]
         );
         assert_eq!(
             audit_lineage(&before, &after(9), &honest),

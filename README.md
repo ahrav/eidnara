@@ -150,8 +150,7 @@ sessions, and a long session keeps working inside its context window.
   block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. All of
   it at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. The harness's own
   transcripts and any backup of yours are outside the store. An earlier version kept a second, redacted copy of what was
-  said beside each summary. This one keeps none. The old copy of a session goes when you delete the session in OpenCode.
-  Pi tells Eidnara of no deleted session, so there it goes only with all the rest.
+  said beside each summary. This one keeps none, and deletes the old copies by itself in the background.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows

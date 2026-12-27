@@ -471,6 +471,8 @@ fn parse_compile_option_int(text: &str) -> Option<i64> {
 const NO_ROW: i64 = -1;
 /// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`.
 pub const MAX_DURABLE_TEXT_BYTES: usize = 512 * 1024;
+/// How many of the texts that an earlier release stored beside its summaries [`MemoryStore::delete_some_old_texts`] deletes at a time. SQLite zeroes each page that it frees, and such a text has up to 256 KiB, so this bounds what is written while the store's one connection is held.
+const OLD_TEXTS_AT_A_TIME: i64 = 8;
 const PASS_SCHEDULER_HISTORY_CAP: usize = 256;
 const PASS_SCHEDULER_INTERESTING_HISTORY_CAP: usize = 256;
 /// The recency entry is at most 352 bytes: the longest decision, action, and reason, and every
@@ -16289,6 +16291,19 @@ impl MemoryStore {
         })?)
     }
 
+    /// Deletes some of the texts that an earlier release stored beside its summaries, of whatever session, and returns their number, zero once none is left. Nothing reads them.
+    pub fn delete_some_old_texts(&self) -> Result<usize, MemoryStoreError> {
+        self.inner
+            .with_conn_fenced(|tx| {
+                tx.execute(
+                    "DELETE FROM chunk_transcripts
+                      WHERE rowid IN (SELECT rowid FROM chunk_transcripts LIMIT ?1)",
+                    params![OLD_TEXTS_AT_A_TIME],
+                )
+            })
+            .map_err(Into::into)
+    }
+
     fn note_by_id(&self, note_id: i64) -> Result<Option<StoredNote>, MemoryStoreError> {
         self.inner
             .with_conn(|conn| {
@@ -30456,6 +30471,74 @@ mod tests {
             0,
             "a rejected CAS must not leave side-channel work behind"
         );
+    }
+
+    #[test]
+    fn the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        store
+            .commit_with_block_identities_for_test(
+                "ses",
+                None,
+                &CoreState::empty(),
+                &publishing_meta(),
+                &selected_identity_delta(),
+            )
+            .unwrap();
+        store
+            .inner
+            .with_conn_fenced(|tx| {
+                tx.execute(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 19)
+                     INSERT INTO chunk_transcripts(
+                         session_id, history_segment_seq, start_ordinal, end_ordinal,
+                         transcript_deflate, created_at_ms
+                     )
+                     SELECT CASE i % 2 WHEN 0 THEN 'a' ELSE 'b' END, i, i, i, x'0102', 1 FROM n",
+                    [],
+                )
+            })
+            .unwrap();
+        let left = || -> (i64, i64) {
+            store
+                .inner
+                .with_conn(|conn| {
+                    conn.query_row(
+                        "SELECT (SELECT COUNT(*) FROM chunk_transcripts),
+                                (SELECT SUM(compressed_bytes) FROM chunk_transcript_totals)",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                })
+                .unwrap()
+        };
+        let publish = |expected_row_version| {
+            store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version,
+                expected_revert_epoch: 0,
+                predicate: &publish_predicate(),
+                project_path: "git:proj",
+                history_segments: &[publish_history_segment()],
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: 21,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            })
+        };
+        assert!(publish(Some(99)).is_err());
+        publish(store.load("ses").unwrap().row_version).unwrap();
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        assert_eq!(left(), (19, 38));
+        for (deleted, rows) in [(8, 11), (8, 3), (3, 0), (0, 0)] {
+            assert_eq!(store.delete_some_old_texts().unwrap(), deleted);
+            assert_eq!(left(), (rows, 2 * rows));
+        }
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
     }
 
     #[test]

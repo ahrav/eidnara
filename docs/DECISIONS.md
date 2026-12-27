@@ -1830,10 +1830,18 @@ repository, on the evaluation host.
 - What stays in the schema: the table `chunk_transcripts` with its triggers and its sums. Without it the baseline
   would be another one, and an earlier release would refuse the store. The row of a publication that waits keeps the
   member for the text, always empty, since an earlier release cannot read the row without it.
-- What an earlier release stored stays until its session is deleted in OpenCode, or with everything, as README says. Pi
-  tells Eidnara of no deleted session. A session that goes on under another key takes no copy with it.
-- Rejected: to keep the text for a search in all that was said. Such a search needs an index and bounds of its own, and
-  the copy had neither: over its 8 MiB it lost the oldest.
+- What an earlier release stored goes without being asked, also where no new summary is made: the daemon's own pass
+  over its stores, which runs every 30 seconds, and after 5 while it has work, deletes eight of those texts, of whatever
+  session. Nobody was asked either when they were stored, no one can reach them, and Pi tells Eidnara of no deleted
+  session, so its users could not be rid of them but with everything. By rows and not by sessions, since the store zeroes
+  what it frees and a session can have 8 MiB. A session that goes on under another key takes none along. Where a
+  publication from before the update still waits, its text goes when that publication ends.
+- Rejected: to delete with each publication. The store has one connection, and a request can wait for the summary that
+  is just being published. To keep the text for a search in all that was said: such a search needs an index and bounds
+  of its own, and the copy had neither: over its 8 MiB it lost the oldest.
 - Evidence: `handler_reattach_stores_the_summary_and_no_text_of_its_messages` in `crates/daemon/src/lib.rs`,
+  `a_pass_deletes_some_of_the_texts_that_an_earlier_release_stored` in
+  `crates/daemon/src/memory_reviewer/lifecycle.rs`,
+  `the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication` and
   `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
   and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.
