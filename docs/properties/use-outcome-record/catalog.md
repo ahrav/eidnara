@@ -1,5 +1,7 @@
 # Use-outcome record
 
+<!-- line anchors: pinned -->
+
 This part catalogs the use-outcome record of the adaptive-discovery plan P3,
 specified by [#1145](https://github.com/ahrav/eidnara/issues/1145) and landed
 by tickets [#1154](https://github.com/ahrav/eidnara/issues/1154) (U1, the
@@ -24,7 +26,10 @@ gate run, and the passages on a route whose memory is off are of #1810. The `can
 `uo-composition-revision-digests-exactly-the-rendered-rows`,
 `uo-p-served-ids-equal-frozen-composition`, and
 `uo-known-as-of-is-the-tip-bound-read-sequence`, are the exception: they
-are the lines of `70f28772b`. The five tests of that file that
+are the lines of `70f28772b`. The line numbers into
+`crates/daemon/src/transform.rs`, `crates/daemon/src/lib.rs`, and
+`crates/kernel/src/open.rs` are those of `1a18b44f8`. The five tests of
+`canonical_memory.rs` that
 `existing-checks.md` names as added by later changes are outside the #1157
 gate run, and that run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
@@ -116,13 +121,19 @@ Reachability: default-production
 Status: active
 Exercised: partial - the canonical-memory integration test runs a third,
 non-HARD pass and observes the same `project_memory`; no test asserts m0 byte
-equality across a disposition commit between folds
+equality across a disposition commit between folds; the memory-off deferral is
+driven at the transform
 Guarantee: Between two HARD folds of a session, the served `<project-memory>`
 rows are the composition frozen into session meta at the last HARD fold (m0),
-not the result of a later Kernel read.
+not the result of a later Kernel read. A folding pass of a route whose memory is
+off that defers while the m0 rebuild is owed serves no such row.
 Check: `always` - on every pass whose plan is not `Hard` or `MigrateHard`, the
-served m0 bytes and `meta.project_memory` equal those of the last HARD fold; the
-semantics are `always` because the rule holds on every pass.
+stored m0 unit and `meta.project_memory` equal those of the last HARD fold, and
+an answer that serves m0 serves that unit, except where
+`crates/daemon/src/transform.rs#memory_disable_due` holds on the folding path:
+that answer serves an m0 composed without memory and carries no
+`project_memory`. The semantics are `always` because the rule holds on every
+pass.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the
 next pass.
 Required faults and enabling state: A session with a HARD fold over a Canonical
@@ -139,7 +150,10 @@ Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs#transform_composes_project_memory_from_canonical_rows_and_observes_absence`) (third pass keeps
 `project_memory`); `project_memory_revision_change_requests_a_hard_fold`
-(`crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`). Status: unaudited.
+(`crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`);
+`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`
+(the answer holds no memory while the stored unit and composition stay).
+Status: unaudited.
 Impact: A record keyed by a later read would name findings the session never
 received.
 Open questions: None.
