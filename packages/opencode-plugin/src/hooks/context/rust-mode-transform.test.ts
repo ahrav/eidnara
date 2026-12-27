@@ -310,6 +310,7 @@ describe("Rust mode transform request", () => {
             emergency_recovery_armed: false,
             emergency_recovery_no_head_escape: false,
             prompt_surface_preset: "full",
+            memory_enabled: true,
             history_budget_tokens: 42_000,
             terse_text_compression_enabled: true,
             terse_text_compression_min_chars: 240,
@@ -528,7 +529,8 @@ describe("Rust mode transform request", () => {
         const { client, bodies, calls } = recordingClient((request) =>
             recipeResponse(request, native),
         );
-        const transform = createRustModeTransform(makeDeps(), {
+        const deps = { ...makeDeps(), memoryEnabled: false };
+        const transform = createRustModeTransform(deps, {
             moduleClient: client,
         });
         const messages = makeMessages(sessionId);
@@ -541,6 +543,7 @@ describe("Rust mode transform request", () => {
             tool_present: true,
             todo_tool_present: true,
             cache_ttl: "5m",
+            memory_enabled: false,
             auto_search_enabled: true,
             auto_search_score_threshold: 0.6,
             auto_search_min_prompt_chars: 20,
