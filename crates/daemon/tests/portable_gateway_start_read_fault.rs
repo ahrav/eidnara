@@ -14,8 +14,9 @@
 //!
 //! The fault is made by `strace`, which must be installed and allowed to trace, as in
 //! `portable_gateway_full_volume_log.rs`: `start` runs under `strace -f -P <file>`, which follows the daemon that
-//! `start` spawns and fails the first `pread64` of that file in each thread, or the first `read`, by which the daemon
-//! looks at the cache store's header ahead of the engine. Ending `strace` lifts the fault.
+//! `start` spawns and fails the first `pread64` of that file in each thread (for the kernel store's file the second,
+//! which is the engine's first), or the first `read`, by which the daemon looks at the cache store's header ahead of
+//! the engine. Ending `strace` lifts the fault.
 //!
 //! What a host meets where an open ends at its first failed read: `start` answers `running`, `status` answers
 //! `running` and `healthy`, Bind binds, and every Find answers `unavailable` until a person runs `stop` and `start`.
@@ -301,8 +302,9 @@ struct Started {
 
 /// Seeds a host with one memory through a clean daemon, stops it, and starts it again under `strace`, which
 /// watches the calls `call` on `file` under the data root and, where `fail` says so, fails the first one in each
-/// thread with `EIO`. `strace` ends once the daemon runs and a call has failed, or, where none is to fail, once the
-/// kernel store has left `store_starting`; a Find is then tried until it answers `complete` or [`RECOVERY`] has passed.
+/// thread, or for [`KERNEL_FILE`] the second, with `EIO`. `strace` ends once the daemon runs and a call has failed, or,
+/// where none is to fail, once the kernel store has left `store_starting`; a Find is then tried until it answers
+/// `complete` or [`RECOVERY`] has passed.
 fn started(file: &str, call: &str, fail: bool) -> Started {
     let mut host = Host::new();
     host.start();
@@ -317,9 +319,12 @@ fn started(file: &str, call: &str, fail: bool) -> Started {
     command.args(["-I", "2", "-f", "-qq", "-o"]).arg(&trace);
     command.arg("-e").arg(format!("trace={call}"));
     if fail {
+        // The open reads the kernel file's header by one `pread64` of its own ahead of the engine's and passes a
+        // failure there over, so the engine's first is the thread's second.
+        let which = if file == KERNEL_FILE { 2 } else { 1 };
         command.args([
             "-e",
-            &format!("inject={call}:error=EIO:delay_enter={HELD_UP}:when=1"),
+            &format!("inject={call}:error=EIO:delay_enter={HELD_UP}:when={which}"),
         ]);
     }
     command.arg("-P").arg(host.data.join(file));
