@@ -1515,6 +1515,73 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(await give({ ...reject, confirmed: false })).not.toHaveProperty("open");
     });
 
+    test("a send is under way until its own answer comes, and a mark that is done is open no more", async () => {
+        const h = harness();
+        const give = (input: MemoryMarkArgs) =>
+            runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(`${SESSION}-two-sends`, input),
+                repeats: true,
+                actor: "user:test",
+                args: input,
+            });
+        const call = h.transport.call.bind(h.transport);
+        /** Each commit that is sent waits for its own answer, which the daemon gives ahead of the wait once `recorded` is set. */
+        let waits = Promise.withResolvers<() => void>();
+        let recorded = false;
+        h.transport.call = async (request) => {
+            if ((request.body as { preview?: boolean }).preview) return call(request);
+            const early = recorded ? await call(request) : undefined;
+            await new Promise<void>((answer) => waits.resolve(answer));
+            return early ?? call(request);
+        };
+        /** Sends the confirmed line, and comes back once its commit waits, with what lets its answer come. The outcome stands in an object, since one returned bare would be awaited here. */
+        const send = async (input: MemoryMarkArgs) => {
+            waits = Promise.withResolvers<() => void>();
+            const outcome = give({ ...input, confirmed: true });
+            const answer = await Promise.race([waits.promise, outcome.then(() => undefined)]);
+            if (answer === undefined) throw new Error("the line sent no commit");
+            return { outcome, answer };
+        };
+        const line = args("mark_stale", "mem_verified");
+        const first = await send(line);
+        const second = await send(line);
+        const third = await send(line);
+        const other = await send(args("quarantine", "mem_labeled"));
+
+        // The answer to another mark of the session ends no send of this line.
+        other.answer();
+        expect(await other.outcome).toMatchObject({ kind: "applied", replayed: false });
+        expect(await give(line)).toMatchObject({ kind: "needs_confirmation", open: "sent" });
+
+        // A send of the line that is refused for certain ends itself alone: two more wait.
+        h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        first.answer();
+        expect(await first.outcome).toMatchObject({ kind: "refused", step: "commit" });
+        expect(await give(line)).toMatchObject({ kind: "needs_confirmation", open: "sent" });
+
+        // The second send has its verdict while the third has none yet.
+        second.answer();
+        const applied = await second.outcome;
+        expect(applied).toMatchObject({ kind: "applied", replayed: false });
+        expect(applied).not.toHaveProperty("open");
+        third.answer();
+        const replayed = await third.outcome;
+        expect(replayed).toMatchObject({ kind: "applied", replayed: true });
+        expect(replayed).not.toHaveProperty("open");
+        expect(h.kernel.receipts.size).toBe(2);
+
+        // The daemon has recorded a mark whose answer is on its way, so the same line changes nothing and is not open.
+        recorded = true;
+        const reject = args("explicit_reject", "mem_verified");
+        const late = await send(reject);
+        const unchanged = await give(reject);
+        expect(unchanged).toMatchObject({ kind: "unchanged" });
+        expect(unchanged).not.toHaveProperty("open");
+        late.answer();
+        expect(await late.outcome).toMatchObject({ kind: "applied", replayed: false });
+    });
+
     test("a refusal that is certain keeps the lost send of the same line open", async () => {
         const h = harness();
         const line = args("mark_stale", "mem_verified");
