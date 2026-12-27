@@ -94,6 +94,7 @@ function harness(
         memoryNotice: () => options.memoryNotice,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
+        drawn = undefined;
         const command = fake.commands.get("eidnara-memory-mark") as {
             handler: (args: string, ctx: unknown) => Promise<void>;
         };

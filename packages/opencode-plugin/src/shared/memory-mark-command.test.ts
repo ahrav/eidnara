@@ -140,7 +140,16 @@ describe("parseMemoryMarkArgs", () => {
         if (!list) throw new Error("ID_PREFIXES not found in named_files.rs");
         const prefixes = [...(list[2] ?? "").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
         expect(prefixes).toHaveLength(Number(list[1]));
-        for (const prefix of prefixes) expect(namedFileAnswer([`${prefix}1`])).toBeDefined();
+        for (const prefix of prefixes)
+            expect(namedFileAnswer([`${prefix}1`])).toStartWith(
+                `An id that begins with ${prefixes.join(" or ")} is a named file's. `,
+            );
+    });
+
+    test("answers a named file's id with the README's sentence, whole", () => {
+        const readme = readFileSync(join(import.meta.dir, "../../../../README.md"), "utf8");
+        expect(readme.replace(/\s+/g, " ")).toContain(` ${NAMED_FILE_STAYS} `);
+        expect(namedFileAnswer(["nfu_1"])).toEndWith(` ${NAMED_FILE_STAYS}`);
     });
 
     test("answers a named file's id by its prefix, and takes an encoded one and a memory's as before", () => {
@@ -156,7 +165,9 @@ describe("parseMemoryMarkArgs", () => {
         }
         for (const [word, objectId] of [
             ["--id=nfu_1", "nfu_1"],
+            ["--id=dnf_1", "dnf_1"],
             ["mem_nfu_1", "mem_nfu_1"],
+            ["mem_dnf_1", "mem_dnf_1"],
             ["nfu", "nfu"],
             ["nfd_0", "nfd_0"],
         ] as const) {
