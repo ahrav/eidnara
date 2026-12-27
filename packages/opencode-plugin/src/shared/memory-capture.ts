@@ -213,7 +213,8 @@ const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
  * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
  * `session.status`, how many of them this session does not get, and then `notice`, whose command stands last.
  * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
- * has no other place to see it. This session gives nothing to a model then, so a model that is missing does not matter.
+ * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
+ * matter. What the store of sources and the reviews do goes by switches of their own, of which this says nothing.
  */
 export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
     const {
@@ -222,13 +223,9 @@ export function memoryStatusText(status: unknown, notice: string | undefined): s
         in_other_sessions: others,
     } = record(record(status)?.waiting_messages) ?? {};
     const isOff = record(status)?.capture === "off";
-    const off = "Memory takes nothing from what you say in this session now";
+    const off = "Automatic capture is off: it takes nothing from what you say in this session now.";
     if (typeof count !== "number" || count < 1 || typeof oldest !== "number") {
-        return isOff ? `${off}.` : notice;
-    }
-    if (isOff) {
-        const [messages, them] = count === 1 ? ["message is", "it"] : ["messages are", "them"];
-        return `${off}, and ${count} earlier ${messages} still stored for it.${countsParts(count)} This session gives ${them} to no model until you turn that on again. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
+        return isOff ? off : notice;
     }
     const since = new Date(oldest).toLocaleString(undefined, {
         dateStyle: "medium",
@@ -238,6 +235,10 @@ export function memoryStatusText(status: unknown, notice: string | undefined): s
         typeof others === "number" && others > 0
             ? ` ${others} of ${count} ${others === 1 ? "waits for its" : "wait for their"} own session, since this one ${OTHER_KEY}.`
             : "";
+    if (isOff) {
+        const [messages, them] = count === 1 ? ["message is", "it"] : ["messages are", "them"];
+        return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
+    }
     const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
     return notice === undefined ? waiting : `${waiting} ${notice}`;
 }
@@ -783,7 +784,7 @@ export function givenUpNotice(count: number, unopened = 0): string {
         `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
         "saving memories from them failed nine times, or they waited for more than seven days. " +
         waited +
-        "No memory was saved from them. Run `eidnara setup` to choose the model that reads them."
+        "Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them."
     );
 }
 

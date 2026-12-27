@@ -215,7 +215,7 @@ describe("Pi /eidnara-status", () => {
 
     it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
         const on = "Capture is on";
-        const off = "Memory takes nothing";
+        const off = "Automatic capture is off";
         for (const [first, later, behind] of [
             ["on", undefined, on],
             ["on", "off", off],

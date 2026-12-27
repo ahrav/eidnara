@@ -280,19 +280,27 @@ describe("what a status says of memory", () => {
     });
 
     it("names the way to drop what waits while capture is off, and no missing model", () => {
-        const status = (count: number, capture: unknown) => ({
-            waiting_messages: { count, oldest_at_ms: 1 },
+        const oldest = Date.UTC(2026, 11, 24, 9);
+        const status = (count: number, capture: unknown, others = {}) => ({
+            waiting_messages: { count, oldest_at_ms: oldest, ...others },
             capture,
         });
+        const since = new Date(oldest).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
         // The usual case: nothing waits, and nothing else tells the user that their no was heard.
-        expect(memoryStatusText({ capture: "off" }, "A notice, run: this")).toBe(
-            "Memory takes nothing from what you say in this session now.",
-        );
+        expect(memoryStatusText({ capture: "off" }, "A notice, run: this")).toBe(off);
         expect(memoryStatusText(status(2, "off"), "A notice, run: this")).toBe(
-            "Memory takes nothing from what you say in this session now, and 2 earlier messages are still stored for it. A long one counts as several. This session gives them to no model until you turn that on again. To drop them, run: /eidnara-memory-mark drop-waiting",
+            `${off} 2 earlier messages are still stored for it, the oldest since ${since}. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting`,
+        );
+        expect(memoryStatusText(status(3, "off", { in_other_sessions: 2 }), undefined)).toContain(
+            `the oldest since ${since}. A long one counts as several. 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without. This session gives them to no model for it`,
         );
         expect(memoryStatusText(status(1, "off"), undefined)).toContain(
-            "1 earlier message is still stored for it. It can be a part of a longer one. This session gives it to no model",
+            `1 earlier message is still stored for it, the oldest since ${since}. It can be a part of a longer one. This session gives it to no model`,
         );
         expect(memoryStatusText(status(2, "on"), undefined)).toContain("2 messages wait");
     });
