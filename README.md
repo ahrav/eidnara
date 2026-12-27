@@ -112,6 +112,9 @@ sessions, and a long session keeps working inside its context window.
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
   Eidnara could not fold.
+  In OpenCode, `/compact` makes OpenCode's own summary, from OpenCode's own messages. A session that Eidnara folds needs
+  none. Where such a session is long, its messages can be too many for the model, which refuses the summary then, and
+  nothing is lost.
   You can go back ahead of a compaction that OpenCode or Pi made itself, with `/undo` or in Pi's tree. Where Eidnara had
   summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:

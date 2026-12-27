@@ -47,6 +47,7 @@ use host_runtime::model_execution::backend::{
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 use host_runtime::model_execution::subprocess::canonical_provider;
+use tokio_util::sync::CancellationToken;
 
 /// `HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS` sets a 60-second cooldown after an abandoned history_summarizer firing.
 pub const HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS: i64 = 60_000;
@@ -433,10 +434,11 @@ pub fn abandon_with_detail(
     next
 }
 
-/// The count behind one more `fault` of the chunk `range` under `key`; a count kept for a chunk starting elsewhere, or under another chain or budget, starts over. The end is the failed firing's own, so a later re-adoption knows which messages the count describes.
+/// The count behind one more `fault` of the chunk `range` under `key`; a count kept for a chunk starting elsewhere, or under another chain or budget, starts over. The end is the failed firing's own, so a later re-adoption knows which messages the count describes. `head` is the message it began with, by which a pass knows that another one has come to its place.
 fn count_on_chunk(
     kept: Option<&HistorySummarizerChunkRetry>,
     range: &HistorySummarizerChunkRange,
+    head: Option<&str>,
     key: &HistorySummarizerRetryKey,
     fault: ChunkFault,
 ) -> HistorySummarizerChunkRetry {
@@ -446,6 +448,7 @@ fn count_on_chunk(
     HistorySummarizerChunkRetry {
         chunk_start: range.from_ordinal,
         chunk_end: range.to_ordinal,
+        chunk_head: head.map(str::to_owned),
         failures: failures.saturating_add(u32::from(fault == ChunkFault::Failed)),
         overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran)),
         model_chain_digest: key.model_chain_digest.clone(),
@@ -687,7 +690,10 @@ fn counted_fault(
     selected
         .iter()
         .all(|message| stored.get(&message.mid) == Some(&message.block_identities))
-        .then(|| count_on_chunk(durable.chunk_retry.as_ref(), range, key, fault))
+        .then(|| {
+            let kept = durable.chunk_retry.as_ref();
+            count_on_chunk(kept, range, mids.first().copied(), key, fault)
+        })
 }
 
 #[cfg(test)]
@@ -1818,6 +1824,8 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub failure_backoff_at_ms: i64,
     pub completion_now_ms: fn() -> i64,
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
+    /// Cancelled once `publication_fence` refuses for good, so that the run ends there and not with its model call.
+    pub retired: Option<&'a CancellationToken>,
     /// The MemoryReviewer handoff an accepted fact set is reserved and staged through; `None` records the candidates as not admitted for an unavailable MemoryReviewer.
     pub memory_reviewer_handoff: Option<&'a HandoffTarget>,
     /// Set to true once a producer run starts.
@@ -2385,6 +2393,50 @@ where
     error.into()
 }
 
+/// What the fence of a wrapup's run answers once a later pass has begun.
+pub(crate) fn retired_snapshot() -> HistorySummarizerPublishError {
+    HistorySummarizerPublishError::CallerFenceRejected {
+        reason: "transform snapshot generation changed before publication".to_string(),
+    }
+}
+
+/// Resolves once `retired` is cancelled, and never without one.
+async fn retirement(retired: Option<&CancellationToken>) {
+    match retired {
+        Some(retired) => retired.cancelled().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Ends the run that `awaiting` waits for, since its summary can be stored nowhere. The row goes to idle without a
+/// cooldown, so the next pass can begin a run, and only while it holds this run. A cancel that failed can leave the
+/// model at work with nothing else that names the run, so the log does.
+async fn end_retired_run<P>(
+    producer: &mut P,
+    store: &MemoryStore,
+    session_id: &str,
+    run_id: &str,
+    awaiting: &HistorySummarizerDurableState,
+) -> HistorySummarizerDriveError
+where
+    P: HistorySummarizerProducerDriver + ?Sized,
+{
+    let cancelled = producer.cancel(run_id).await;
+    log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
+    let refusal = HistorySummarizerStateError::from(retired_snapshot());
+    let written = publish_predicate(awaiting).and_then(|predicate| {
+        Ok(store.abandon_history_summarizer_run_if_matching(
+            session_id,
+            &predicate,
+            None,
+            Some(&refusal.to_string()),
+            AbandonClass::CallerFenceRejected,
+        )?)
+    });
+    close_and_log(producer, session_id).await;
+    written.err().unwrap_or(refusal).into()
+}
+
 /// Returns true only when cancellation proves the provider run stopped.
 ///
 /// Fallback requires proof that cancellation stopped the provider run because a second run may be billable.
@@ -2629,7 +2681,16 @@ where
             run.started();
         }
 
-        let output = match producer.await_output(&handle.run_id).await {
+        let awaited = tokio::select! { biased;
+            () = retirement(request.retired) => {
+                let (store, session_id) = (request.store, request.session_id);
+                return Err(
+                    end_retired_run(producer, store, session_id, &handle.run_id, &awaiting).await,
+                );
+            }
+            awaited = producer.await_output(&handle.run_id) => awaited,
+        };
+        let output = match awaited {
             Ok(output) => output,
             Err(HistorySummarizerProducerError::TimedOut) => {
                 match producer.redrain_output(&handle.run_id).await {
@@ -3537,7 +3598,7 @@ mod tests {
             to_ordinal,
         };
         let key = retry_key(model_chain, token_budget);
-        let counted = count_on_chunk(current.chunk_retry.as_ref(), &range, &key, fault);
+        let counted = count_on_chunk(current.chunk_retry.as_ref(), &range, None, &key, fault);
         HistorySummarizerDurableState {
             chunk_retry: Some(counted),
             ..current.clone()
@@ -3613,6 +3674,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 5,
                 chunk_end: 7,
+                chunk_head: None,
                 failures: 2,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&chain),
@@ -3624,6 +3686,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 9,
                 chunk_end: 11,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&chain),
@@ -3637,6 +3700,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 5,
                 chunk_end: 7,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&other_chain),
@@ -3649,6 +3713,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 5,
                 chunk_end: 7,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&chain),
@@ -4375,6 +4440,7 @@ mod tests {
             failure_backoff_at_ms: 999,
             completion_now_ms: || 123,
             publication_fence: None,
+            retired: None,
             memory_reviewer_handoff: None,
             producer_started: None,
             credentials: None,
@@ -4793,6 +4859,7 @@ mod tests {
             chunk_retry: Some(HistorySummarizerChunkRetry {
                 chunk_start: 2,
                 chunk_end: 4,
+                chunk_head: None,
                 failures: 7,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -4847,6 +4914,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 2,
                 chunk_end: 4,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -5402,6 +5470,7 @@ mod tests {
                 assert_eq!(state.retry_key, None, "no firing is in flight");
                 let counted = state.chunk_retry.unwrap();
                 let key = retry_key(&["prov/model-a".to_string()], 8_000);
+                assert_eq!(counted.chunk_head.as_deref(), Some("m2"));
                 assert_eq!(counted.model_chain_digest, key.model_chain_digest);
                 assert_eq!(
                     (counted.chunk_start, counted.chunk_end, counted.token_budget),
@@ -10243,6 +10312,7 @@ mod tests {
         awaiting.chunk_retry = Some(HistorySummarizerChunkRetry {
             chunk_start: 1,
             chunk_end: 3,
+            chunk_head: None,
             failures: 8,
             overruns: 0,
             model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -10270,6 +10340,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 1,
                 chunk_end: 3,
+                chunk_head: None,
                 failures: 8,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),

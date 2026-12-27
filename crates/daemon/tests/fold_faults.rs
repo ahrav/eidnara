@@ -1247,10 +1247,6 @@ struct Walk {
     next_turn: usize,
     /// The boundary that the daemon's last answer named, as a plugin keeps it: `None` while it is not known.
     boundary: Option<Value>,
-    /// Whether no pass has been answered behind the last cut: that pass may serve the summaries as they stood.
-    behind_a_cut: bool,
-    /// Behind an answer that did: the summary that it declared, which is the newest one to stay.
-    reverts_to: Option<Value>,
     /// Whether the window ends at the cap of 800 blocks, as a plugin's does, with the rest behind it.
     capped: bool,
     /// A row that Pi's tree view wrote behind the turn of this place: the summary of the branch that was left.
@@ -1401,36 +1397,20 @@ impl Walk {
             self.root.calls().len(),
             summarizer(&status),
         ));
-        // The pass that answers a cut as a revert defers: section 7.10.4 lets it serve the summaries once more. The next
-        // one removes each summary behind the declared one.
-        let is_pending = response["reconcile_pending"] == true;
-        let defers = std::mem::take(&mut self.behind_a_cut) && is_pending;
-        let kept = self.reverts_to.take();
         if !lost.is_empty() {
             self.violation(format!(
                 "lost: the answer neither keeps nor summarizes the prompts of the turns {lost:?}"
             ));
         }
-        if !gone.is_empty() && !defers {
+        if !gone.is_empty() {
             self.violation(format!(
                 "gone: summaries of the answer stand for the turns {gone:?}, which the session does not hold"
             ));
         }
-        if is_pending && !defers {
+        // The pass that sees a cut removes the summaries that do not stand itself (section 7.10.4).
+        if response["reconcile_pending"] == true {
             self.violation("pending: the answer leaves the removal to a later one".to_owned());
         }
-        // A request at 95 percent waits for a run, whose summary it can name already.
-        if let Some(kept) = kept
-            && !is_pending
-            && percent < 95
-            && response["boundary"] != kept
-        {
-            self.violation(format!(
-                "kept: the answer names {} as the newest summary, and not {kept}",
-                response["boundary"]
-            ));
-        }
-        self.reverts_to = (is_pending && !declared.0.is_null()).then_some(declared.0);
         Some(response)
     }
 
@@ -1474,8 +1454,6 @@ async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
         branch: 0,
         next_turn: 0,
         boundary: None,
-        behind_a_cut: false,
-        reverts_to: None,
         capped: false,
         branch_summary: None,
         violations: Vec::new(),
@@ -1826,8 +1804,6 @@ async fn begun_walk(test: &str, turns: u64) -> Walk {
         branch: 0,
         next_turn: 0,
         boundary: None,
-        behind_a_cut: false,
-        reverts_to: None,
         capped: false,
         branch_summary: None,
         violations: Vec::new(),
@@ -1883,14 +1859,11 @@ impl Walk {
         }
     }
 
-    /// Puts the session on another branch, which holds `turns`; what the user writes from here on is of `branch`. The next
-    /// answer may defer.
+    /// Puts the session on another branch, which holds `turns`; what the user writes from here on is of `branch`.
     fn switch(&mut self, turns: Vec<usize>, branch: usize) {
         self.turns = turns;
         self.branch = branch;
         self.next_turn = 0;
-        self.behind_a_cut = true;
-        self.reverts_to = None;
     }
 
     /// The cut: the first `kept` turns stay, and `turns` turns of the branch `branch` follow them.
@@ -1987,12 +1960,12 @@ async fn an_edit_of_an_early_prompt_and_a_return_lose_no_prompt() {
     );
 }
 
-/// Between the pass that answers a cut as a revert and the pass that removes the summaries of what
-/// is gone, the daemon is ended and started again, the store refuses a pass, or the user cuts once
+/// The pass that sees a cut removes the summaries of what is gone and folds from what is left. The
+/// store refuses that pass, or behind it the daemon is ended and started again, or the user cuts once
 /// more. Each pass is below the summarizer's threshold, so no run begins behind the cut.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_fault_between_the_two_passes_behind_a_cut_loses_no_prompt() {
-    // The daemon is ended behind the deferring pass.
+async fn a_fault_in_the_pass_that_sees_a_cut_or_behind_it_loses_no_prompt() {
+    // The daemon is ended behind the pass that removes the summaries.
     let mut walk = begun_walk("cut-then-daemon-ended", 40).await;
     walk.fold_to_the_end(70).await;
     walk.cut_to_branch(30, 1, 20);
@@ -2005,7 +1978,7 @@ async fn a_fault_between_the_two_passes_behind_a_cut_loses_no_prompt() {
     let broken = walk.end().await;
     assert!(
         broken.is_empty(),
-        "the daemon ended between the two passes: {broken:#?}"
+        "the daemon ended behind the pass that saw the cut: {broken:#?}"
     );
 
     // The store refuses the pass that is to remove the summaries.
@@ -2013,7 +1986,6 @@ async fn a_fault_between_the_two_passes_behind_a_cut_loses_no_prompt() {
     walk.fold_to_the_end(70).await;
     walk.cut_to_branch(30, 1, 20);
     walk.assert_left_a_summary(true).await;
-    walk.pass(50).await.expect("an answer");
     let lock = rusqlite::Connection::open(walk.root.store_path()).expect("store opens");
     lock.execute_batch("BEGIN IMMEDIATE")
         .expect("the write lock");
@@ -2028,10 +2000,10 @@ async fn a_fault_between_the_two_passes_behind_a_cut_loses_no_prompt() {
     let broken = walk.end().await;
     assert!(
         broken.is_empty(),
-        "the store refused the pass between the two: {broken:#?}"
+        "the store refused the pass that saw the cut: {broken:#?}"
     );
 
-    // The user cuts once more, further back, behind the deferring pass.
+    // The user cuts once more, further back, behind the pass that removes the summaries.
     let mut walk = begun_walk("cut-then-cut", 40).await;
     walk.fold_to_the_end(70).await;
     walk.cut_to_branch(30, 1, 20);
@@ -2044,7 +2016,7 @@ async fn a_fault_between_the_two_passes_behind_a_cut_loses_no_prompt() {
     let broken = walk.end().await;
     assert!(
         broken.is_empty(),
-        "a second cut between the two passes: {broken:#?}"
+        "a second cut behind the first: {broken:#?}"
     );
 }
 

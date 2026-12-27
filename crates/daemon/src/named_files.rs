@@ -834,14 +834,17 @@ impl HandlerCore {
     /// the project root shows: the project paths that the last message of
     /// the user names and that a call after it used, except the paths the
     /// session has recorded. The rows before that message can be another
-    /// session's, which a fork copies, so they show nothing. Reads the
-    /// window and the memo and changes nothing.
+    /// session's, which a fork copies, so they show nothing. Neither does a
+    /// window that a suffix follows: its last message of the user is not the
+    /// session's, and can be one of those. Reads the window and the memo and
+    /// changes nothing.
     pub(crate) fn observe_named_files(
         &self,
         binding: &SessionBinding,
         request: &crate::transform::TransformRequest,
     ) -> Option<Observed> {
         if request.is_subagent
+            || request.suffix_follows
             || binding.harness != "pi"
             || !crate::memory_capture::capture_enabled(binding)
             || request.working_directory.as_deref() != Some("")
