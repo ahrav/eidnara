@@ -2219,10 +2219,13 @@ fn reopen_staged(
             && stat.st_nlink == 1
             && stat.st_uid == owner_uid()
             && size <= source_size;
+        if !resumable {
+            return None;
+        }
         let mut hasher = sha2::Sha256::new();
         let mut buffer = vec![0u8; crate::store_fs::HASH_BUFFER_BYTES];
         let mut total = 0u64;
-        while resumable {
+        loop {
             match rustix::io::read(&fd, &mut buffer) {
                 Err(rustix::io::Errno::INTR) => {}
                 Ok(0) => return (total == size).then_some((fd, hasher, total)),
@@ -2230,10 +2233,9 @@ fn reopen_staged(
                     hasher.update(&buffer[..count]);
                     total += count as u64;
                 }
-                Err(_) => break,
+                Err(_) => return None,
             }
         }
-        None
     });
     if kept.is_none() {
         let _ = unlinkat(parent, basename, AtFlags::empty());

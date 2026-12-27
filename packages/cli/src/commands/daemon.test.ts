@@ -327,6 +327,60 @@ describe("daemon command contract", () => {
         expect(renderDaemonHuman(result("stop"))).not.toContain("Readiness");
     });
 
+    test("says how far a payload copy in the data root is, and whether a start makes it or left it", () => {
+        const staging = { staged_bytes: 316_513_933, total_bytes: 698_839_071 };
+        const stopped = (command: LifecycleCommand, reason: DaemonResultV1["reason"]) =>
+            renderDaemonHuman(result(command, { ok: false, state: "stopped", reason, staging }));
+        expect(stopped("status", "lifecycle_busy")).toContain(
+            "A start is under way: it has copied 316 MB of 698 MB into the data root.",
+        );
+        expect(stopped("status", "not_running")).toContain(
+            "A start that was cut left 316 MB of 698 MB of the payload in the data root.",
+        );
+        expect(stopped("start", "startup_timeout")).toContain(
+            "This start was cut at its time bound while it copied the payload: 316 MB of 698 MB are in the data root.",
+        );
+        // A daemon that runs has no copy to tell of.
+        expect(renderDaemonHuman(result("status", { staging }))).not.toContain("316 MB");
+    });
+
+    test("a start that its bound cut in the copy is told as stopped, with the remedy of the look behind it", async () => {
+        const staging = { staged_bytes: 316_513_933, total_bytes: 698_839_071 };
+        const cut = { ok: false, state: "wedged", reason: "startup_timeout" } as const;
+        const looks = {
+            not_running: "run_daemon_start",
+            lifecycle_busy: "wait_and_retry",
+        } as const;
+        for (const [reason, remediation] of Object.entries(looks)) {
+            const h = harness((command) =>
+                command === "start"
+                    ? result(command, { ...cut, remediation: "inspect_daemon_process" })
+                    : result(command, {
+                          ok: false,
+                          state: "stopped",
+                          reason: reason as keyof typeof looks,
+                          remediation,
+                          staging,
+                      }),
+            );
+            expect(await runDaemonCommand(["start"], h.dependencies)).toBe(1);
+            expect(h.calls).toEqual(["start", "status"]);
+            const rendered = h.stdout.join("\n");
+            expect(rendered).toContain("Daemon start: stopped (startup_timeout)");
+            expect(rendered).toContain("316 MB of 698 MB are in the data root");
+            expect(rendered).toContain(`Remediation: ${remediation}`);
+            expect(rendered).not.toContain("inspect_daemon_process");
+        }
+        // With no copy in the data root the words of the start stand as they were.
+        const plain = harness((command) =>
+            command === "start"
+                ? result(command, { ...cut, remediation: "inspect_daemon_process" })
+                : result(command, { ok: false, state: "stopped", reason: "not_running" }),
+        );
+        expect(await runDaemonCommand(["start"], plain.dependencies)).toBe(1);
+        expect(plain.stdout.join("\n")).toContain("Daemon start: wedged (startup_timeout)");
+    });
+
     test("a daemon doctor that throws adds no harness storage line", async () => {
         const thrown = await daemonStorageCheck(async () => {
             throw new Error("no lifecycle result");

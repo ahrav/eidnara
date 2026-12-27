@@ -138,6 +138,24 @@ describe("parseDaemonResult", () => {
             expect(() => parsed(bad)).toThrow(ContractViolation);
     });
 
+    test("accepts the bytes of a payload copy in the data root and refuses any other shape", () => {
+        const staging = { staged_bytes: 316_513_933, total_bytes: 698_839_071 };
+        const parsed = (value: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ staging: value }))).staging;
+        expect(parsed(staging)).toEqual(staging);
+        expect(parseDaemonResult(JSON.stringify(validResult())).staging).toBeUndefined();
+        for (const bad of [
+            null,
+            {},
+            { staged_bytes: 1 },
+            { staged_bytes: -1, total_bytes: 2 },
+            { staged_bytes: "1", total_bytes: 2 },
+            { staged_bytes: 1.5, total_bytes: 2 },
+            { ...staging, pid: 1 },
+        ])
+            expect(() => parsed(bad)).toThrow(ContractViolation);
+    });
+
     test("accepts the shown form of the Bedrock address and refuses one that can hold a key", () => {
         const parse = (value: unknown) =>
             parseDaemonResult(JSON.stringify(validResult({ bedrock_endpoint: value })));

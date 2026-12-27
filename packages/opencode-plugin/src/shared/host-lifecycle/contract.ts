@@ -218,13 +218,13 @@ export interface DaemonResultV1 {
     network?: NetworkReport;
     /** Where the daemon may open fewer files than it needs, as `host.status` says it. */
     open_files?: OpenFilesShortage;
-    /** Where a start of another process is copying the payload into the data root: how far that copy is. */
+    /** Where no daemon runs and a staging temp stands: how far the payload's copy into the data root is. A start makes it (`lifecycle_busy`) or left it. */
     staging?: StagingProgress;
     checks: DaemonCheck[];
     versions: DaemonVersions;
 }
 
-/** The bytes that the staging temp of a start under way holds, and the bytes that this start copies in all. */
+/** The bytes that the newest staging temp holds, and the bytes that its start copies in all. */
 export interface StagingProgress {
     staged_bytes: number;
     total_bytes: number;

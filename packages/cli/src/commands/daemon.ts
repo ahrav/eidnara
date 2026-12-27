@@ -200,12 +200,26 @@ function obstacleOf(policy: DaemonPolicy, result: DaemonResultV1): string | unde
 
 type DoctorReport = DaemonResultV1 & { obstacle?: string | undefined };
 
-/** What a result tells of the copy that a start of another process is making: how far it is, and that the act is to wait. */
-function startUnderWay(result: DaemonResultV1): string | undefined {
-    if (result.reason !== "lifecycle_busy" || result.staging === undefined) return undefined;
+/**
+ * What a result tells of the payload's copy into the data root: under `lifecycle_busy` a start of another process is
+ * making it, and the act is to wait; under `not_running` a start that was cut left it; under `startup_timeout` this
+ * start itself was cut in it. A next start goes on with what is there.
+ */
+function stagingWords(result: DaemonResultV1): string | undefined {
+    if (result.staging === undefined) return undefined;
     const megabytes = (bytes: number) => Math.floor(bytes / 1_000_000);
     const { staged_bytes, total_bytes } = result.staging;
-    return `A start is under way: it has copied ${megabytes(staged_bytes)} MB of ${megabytes(total_bytes)} MB into the data root. Wait for it: a start made now waits behind it.`;
+    const figure = `${megabytes(staged_bytes)} MB of ${megabytes(total_bytes)} MB`;
+    switch (result.reason) {
+        case "lifecycle_busy":
+            return `A start is under way: it has copied ${figure} into the data root. Wait for it: a start made now waits behind it.`;
+        case "not_running":
+            return `A start that was cut left ${figure} of the payload in the data root. The next start of the same payload goes on from there.`;
+        case "startup_timeout":
+            return `This start was cut at its time bound while it copied the payload: ${figure} are in the data root. The next start goes on from there.`;
+        default:
+            return undefined;
+    }
 }
 
 /** `runDaemonDoctor` checks the managed daemon selected by the process environment. */
@@ -224,13 +238,18 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
         return {
             status: "info",
             reason,
-            message: `${found} A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.`,
+            message: [
+                `${found} A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.`,
+                stagingWords(result),
+            ]
+                .filter(Boolean)
+                .join(" "),
         };
     if (remediation === "wait_and_retry")
         return {
             status: "info",
             reason,
-            message: [found, startUnderWay(result)].filter(Boolean).join(" "),
+            message: [found, stagingWords(result)].filter(Boolean).join(" "),
         };
     // Neither warning names the daemon's state, because without an answer of the daemon the state is a guess from the directories that exist.
     if (reason === "native_probe_unavailable")
@@ -355,7 +374,7 @@ export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): st
             : undefined;
     const known = unconfirmed ?? obstacle;
     if (known !== undefined) lines.push(known);
-    const underWay = startUnderWay(result);
+    const underWay = stagingWords(result);
     if (underWay !== undefined) lines.push(underWay);
     const remediation = adviceBeside(result.reason, result.remediation, obstacle);
     if (remediation !== null) {
@@ -424,6 +443,15 @@ export async function runDaemonCommand(
             kept = lostBedrock(replaced, dependencies.env);
         }
         result = kept ?? (await invoke(policy, parsed.action));
+        if (parsed.action === "start" && result.reason === "startup_timeout" && !parsed.json) {
+            // The bound cut this start. Where no daemon runs behind it and its copy stands, nothing is wedged: the
+            // words are those of a stopped daemon whose next start goes on with the copy.
+            const behind = await policy.status().catch(() => undefined);
+            if (behind?.state === "stopped" && behind.staging !== undefined) {
+                const { state, staging } = behind;
+                result = { ...result, state, remediation: behind.remediation, staging };
+            }
+        }
         if (!parsed.json) {
             // Only the policy's own refusal has this state. The launcher gives the reason for other causes too and does not
             // say which, and a restart that is not made was refused by none of them.

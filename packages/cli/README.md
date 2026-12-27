@@ -274,6 +274,14 @@ operation. Filesystem and ownership validation failures are not retried.
 `stop`, `restart`, and read-only probes retain their shorter lock-contention
 policy.
 
+While a start copies the payload into the data root, `status`, `start` and
+`doctor` say how far that copy is: a `status` made meanwhile answers
+`lifecycle_busy` with remediation `wait_and_retry`, and the result's optional
+member `staging` holds `staged_bytes` and `total_bytes`. A start that is cut
+in its copy, by the 60-second budget or by a signal, leaves the copy in the
+data root; `status` then names what is there under `not_running`, and the next
+start of the same payload verifies it and copies the rest.
+
 Exit code `0` means the v1 result has `ok: true`. Exit code `1` means an
 operational lifecycle failure. Exit code `2` means invalid CLI arguments and
 does not invoke lifecycle policy.

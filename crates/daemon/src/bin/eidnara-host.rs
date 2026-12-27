@@ -274,7 +274,8 @@ struct DaemonResult {
     effects: Option<Effects>,
     checks: Vec<Check>,
     versions: Versions,
-    /// Where a start of another process is copying the payload into the data root: how far that copy is.
+    /// Where no daemon runs and a staging temp stands: how far the copy of the payload into the data root is. Under
+    /// the reason `lifecycle_busy` a start of another process is making it; under any other, a start that was cut left it.
     #[serde(skip_serializing_if = "Option::is_none")]
     staging: Option<Staging>,
     /// A running daemon gave the handshake no answer inside its bound; `finish` fails the publication check on it.
@@ -282,19 +283,16 @@ struct DaemonResult {
     unanswered: bool,
 }
 
-/// The copy of the payload that a start under way makes: the bytes in its staging temp, and the bytes it copies in all.
+/// The copy of the payload that a start makes or has left: the bytes in its staging temp, and the bytes it copies in all.
 #[derive(serde::Serialize)]
 struct Staging {
     staged_bytes: u64,
     total_bytes: u64,
 }
 
-/// How far the copy of a start under way is, where another process holds the lifecycle transaction and a staging
-/// temp stands. A start that has died holds no transaction, so its temp is not read as a copy under way.
-fn staging_under_way() -> Option<Staging> {
-    if !LifecycleTransactionLock::is_held_elsewhere(None).unwrap_or(false) {
-        return None;
-    }
+/// How far the copy in the newest staging temp is. Whether a start still works on it is the transaction's to say:
+/// a start that has died holds none.
+fn staging_progress() -> Option<Staging> {
     let (staged_bytes, total_bytes) = GenerationStore::open_probe(None)
         .ok()
         .flatten()?
@@ -1791,13 +1789,14 @@ fn probed() -> (DaemonResult, Option<String>) {
     }
     let (ok, reason) = probe_verdict(&observed);
     // No daemon runs, and a start, a stop or a restart of another process holds the transaction: a start made now
-    // waits behind it, so the answer names the wait and no start.
-    let busy = observed.state == LifecycleState::Stopped
-        && LifecycleTransactionLock::is_held_elsewhere(None).unwrap_or(false);
+    // waits behind it, so the answer names the wait and no start. A start that has died holds no transaction, so
+    // what it left is told under `not_running`.
+    let stopped = observed.state == LifecycleState::Stopped;
+    let busy = stopped && LifecycleTransactionLock::is_held_elsewhere(None).unwrap_or(false);
     let reason = if busy { "lifecycle_busy" } else { reason };
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
-    if busy {
-        result.staging = staging_under_way();
+    if stopped {
+        result.staging = staging_progress();
     }
     result
         .versions
@@ -2948,7 +2947,7 @@ fn cmd_start(
             let (state, reason) = instance_failure(&error);
             let mut result = DaemonResult::new(command, false, state, reason);
             if reason == "lifecycle_busy" {
-                result.staging = staging_under_way();
+                result.staging = staging_progress();
             }
             return result;
         }
