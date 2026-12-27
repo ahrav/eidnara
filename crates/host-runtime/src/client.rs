@@ -289,6 +289,7 @@ pub struct Response {
 pub struct HostStatusSnapshot {
     pub health: HealthStatus,
     /// The host's wire word, for [`is_own_wire`](crate::is_own_wire); `None` where the answer names none that is well formed.
+    /// If `is_own_wire` returns `false` and either `WireStatus` decoding or `HealthStatus::parse` fails, the snapshot reports `HealthStatus::Failing` with an empty `metrics.components` object.
     pub wire_digest: Option<String>,
     pub metrics: serde_json::Value,
     pub shared_memory: serde_json::Value,
@@ -826,25 +827,6 @@ impl Client {
 
     /// Reads the host-owned readiness snapshot without opening a route or sending an application body.
     pub async fn host_status(&self) -> Result<HostStatusSnapshot, CallError> {
-        // Unknown members are tolerated so a host that adds a field does not turn
-        // every status read into a terminal error on older clients.
-        #[derive(serde::Deserialize)]
-        struct WireStatus {
-            op: String,
-            health: String,
-            #[serde(default, deserialize_with = "crate::wire_digest::published")]
-            wire_digest: Option<String>,
-            metrics: WireMetrics,
-            shared_memory: serde_json::Value,
-        }
-        /// §7.6: `metrics.components` is a required object; other members are passed through.
-        #[derive(serde::Deserialize)]
-        struct WireMetrics {
-            components: serde_json::Map<String, serde_json::Value>,
-            #[serde(flatten)]
-            rest: serde_json::Map<String, serde_json::Value>,
-        }
-
         if self.inner.closed.load(Ordering::Acquire) {
             return Err(CallError::local(
                 SendOutcome::NotSent,
@@ -868,49 +850,79 @@ impl Client {
             )
             .await?;
         // A channel-0 response that is not the tagged JSON object §7.1 requires is framing corruption, not an application result.
-        let malformed = || {
+        Self::host_status_snapshot(&response.body).ok_or_else(|| {
             self.inner.retire("invalid_host_status_response");
             CallError::local(
                 SendOutcome::Terminal,
                 "invalid_host_status_response",
                 "host.status response is malformed",
             )
-        };
+        })
+    }
+
+    fn host_status_snapshot(body: &[u8]) -> Option<HostStatusSnapshot> {
+        // Unknown members are tolerated so a host that adds a field does not turn
+        // every status read into a terminal error on older clients.
+        #[derive(serde::Deserialize)]
+        struct WireNames {
+            op: String,
+            #[serde(default, deserialize_with = "crate::wire_digest::published")]
+            wire_digest: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct WireStatus {
+            health: String,
+            metrics: WireMetrics,
+            shared_memory: serde_json::Value,
+        }
+        /// §7.6: `metrics.components` is a required object; other members are passed through.
+        #[derive(serde::Deserialize)]
+        struct WireMetrics {
+            components: serde_json::Map<String, serde_json::Value>,
+            #[serde(flatten)]
+            rest: serde_json::Map<String, serde_json::Value>,
+        }
+
         // §7.1: recognized members appear once, and unknown members count toward the nesting bound.
-        if !recognized_keys_are_unique(
-            &response.body,
-            &["op", "health", "wire_digest", "metrics", "shared_memory"],
-        ) {
-            return Err(malformed());
+        if !recognized_keys_are_unique(body, HOST_STATUS_MEMBERS) {
+            return None;
         }
-        let value = serde_json::from_slice::<Value>(&response.body).map_err(|_| malformed())?;
+        let value = serde_json::from_slice::<Value>(body).ok()?;
         if exceeds_control_depth(&value) {
-            return Err(malformed());
+            return None;
         }
-        if !nested_recognized_keys_are_unique(&response.body, "metrics", &["components"]) {
-            return Err(malformed());
+        if !nested_recognized_keys_are_unique(body, "metrics", &["components"]) {
+            return None;
         }
-        let decoded: WireStatus = serde_json::from_value(value).map_err(|_| malformed())?;
-        let invalid_identity = || {
-            self.inner.retire("invalid_host_status_response");
-            CallError::local(
-                SendOutcome::Terminal,
-                "invalid_host_status_response",
-                "host.status response has an invalid identity",
-            )
+        // Decoding `WireNames` from `body` gives `crate::wire_digest::published` the original JSON text of `wire_digest`.
+        let names: WireNames = serde_json::from_slice(body).ok()?;
+        if names.op != OP_HOST_STATUS {
+            return None;
+        }
+        let decoded = serde_json::from_value::<WireStatus>(value).ok();
+        let health = decoded
+            .as_ref()
+            .and_then(|status| HealthStatus::parse(&status.health));
+        let (decoded, health) = match (decoded, health) {
+            (Some(decoded), Some(health)) => (decoded, health),
+            _ if !crate::is_own_wire(names.wire_digest.as_deref()) => {
+                return Some(HostStatusSnapshot {
+                    health: HealthStatus::Failing,
+                    wire_digest: names.wire_digest,
+                    metrics: serde_json::json!({"components": {}}),
+                    shared_memory: Value::Null,
+                });
+            }
+            _ => return None,
         };
-        if decoded.op != OP_HOST_STATUS {
-            return Err(invalid_identity());
-        }
-        let health = HealthStatus::parse(&decoded.health).ok_or_else(invalid_identity)?;
         let mut metrics = decoded.metrics.rest;
         metrics.insert(
             "components".to_owned(),
             serde_json::Value::Object(decoded.metrics.components),
         );
-        Ok(HostStatusSnapshot {
+        Some(HostStatusSnapshot {
             health,
-            wire_digest: decoded.wire_digest,
+            wire_digest: names.wire_digest,
             metrics: serde_json::Value::Object(metrics),
             shared_memory: decoded.shared_memory,
         })
@@ -3909,12 +3921,14 @@ fn drop_json_iteratively(value: Value) {
     }
 }
 
+const HOST_STATUS_MEMBERS: &[&str] = &["op", "health", "wire_digest", "metrics", "shared_memory"];
+
 /// Whether a channel-0 response body repeats none of the recognized members of its
 /// operation. A body naming an unknown operation has no recognized members beyond `op`.
 fn control_recognized_keys_are_unique(body: &[u8]) -> bool {
     let recognized: &[&str] = match control_op(body).as_deref() {
         Some(OP_ROUTE_OPEN) => &["op", "route_channel", "route_epoch"],
-        Some(OP_HOST_STATUS) => &["op", "health", "wire_digest", "metrics", "shared_memory"],
+        Some(OP_HOST_STATUS) => HOST_STATUS_MEMBERS,
         _ => &["op"],
     };
     recognized_keys_are_unique(body, recognized)
@@ -4136,6 +4150,30 @@ mod tests {
     /// Simulates the writer handing a frame to the bridge and the bridge starting its write.
     fn bridge_claims(state: &AtomicU8) -> bool {
         claim_for_write(state) && claim_for_publish(state)
+    }
+
+    #[test]
+    fn a_status_answer_names_its_word_whatever_the_rest_of_it_holds() {
+        let own = crate::wire_digest();
+        let foreign = "0".repeat(64);
+        let word = |word: &str| format!(r#""wire_digest":"{word}","#);
+        let raw = format!(r#""wire_digest":{{"$serde_json::private::RawValue":"\"{own}\""}},"#);
+        for (members, health, named) in [
+            (word(own), "ok", Some(Some(own))),
+            (word(own), "fine", None),
+            (word(&foreign), "ok", Some(Some(foreign.as_str()))),
+            (word(&foreign), "fine", Some(Some(foreign.as_str()))),
+            (String::new(), "fine", Some(None)),
+            (raw, "ok", Some(None)),
+            (word(own).repeat(2), "ok", None),
+        ] {
+            let body = format!(
+                r#"{{"op":"host.status","health":"{health}",{members}"metrics":{{"components":{{}}}},"shared_memory":{{}}}}"#
+            );
+            let read = Client::host_status_snapshot(body.as_bytes());
+            let word = read.as_ref().map(|read| read.wire_digest.as_deref());
+            assert_eq!(word, named, "{body}");
+        }
     }
 
     fn unary_sender() -> (PendingKind, oneshot::Receiver<UnaryTerminal>) {

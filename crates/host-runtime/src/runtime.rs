@@ -860,7 +860,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
             .guard_mut()
             .register_setup_socket(&setup_socket)
             .map_err(HostError::Instance)?;
-        cleanup.guard_mut().wire_digest = config.wire_digest.clone();
+        cleanup.guard_mut().wire_digest = config.published_wire_digest();
         cleanup
             .guard_mut()
             .publish(&setup_socket, &config.daemon_ver)
@@ -969,7 +969,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         auth_key,
         daemon_id,
         daemon_ver: config.daemon_ver.clone(),
-        wire_digest: config.wire_digest.clone(),
+        wire_digest: config.published_wire_digest(),
     });
 
     let mut abandon_guard = AbandonGuard {
