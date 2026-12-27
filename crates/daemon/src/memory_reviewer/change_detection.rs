@@ -1835,7 +1835,7 @@ pub async fn pass(
     };
     // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
     let consents = || match settings.consent.word() {
-        CaptureWord::Yes(read_from) => Ok(Some(read_from)),
+        CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
         CaptureWord::No { .. } => Ok(None),
         CaptureWord::Unanswered => Err("the user's configuration did not answer"),
         CaptureWord::Failed => Err("the store does not say since when"),

@@ -1468,8 +1468,12 @@ impl Changed {
 /// counts only where the other does not stand.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureSetting {
-    /// `changed` is the last change of what says so ([`last_change`]).
-    Yes { in_jsonc: bool, changed: Changed },
+    /// `changed` is the last change of what says so ([`last_change`]), and `models` are those that the same reading names.
+    Yes {
+        in_jsonc: bool,
+        changed: Changed,
+        models: CaptureModels,
+    },
     /// `unread` says that the file gives no object, or holds a key that nobody knows where a no would stand, so that nobody
     /// can know what the user wants.
     No { in_jsonc: bool, unread: bool },
@@ -1490,8 +1494,9 @@ fn last_change(path: &Path, stamp: Option<&FileStamp>) -> Changed {
 }
 
 /// The user's consent to capture as the user's own file says it at the moment, for a session that is open: a route
-/// keeps the configuration of its bind. It reads that file alone. No document that was admitted earlier stands in for
-/// it, no project's file is looked for, and what the route's project restricts holds by its bind.
+/// keeps the configuration of its bind, and the user can have turned capture off or taken a provider out since. It reads
+/// that file alone. No document that was admitted earlier stands in for it, no project's file is looked for, and what the
+/// route's project restricts holds by its bind.
 #[derive(Default)]
 pub struct CaptureConsent {
     held: Arc<TierConfig>,
@@ -1502,7 +1507,8 @@ impl CaptureConsent {
     /// `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` as anything but a literal true, whatever else is
     /// wrong with it. A file whose top or whose `memory` holds a key that Eidnara does not know can be a misspelled no, so it
     /// says no more than one that gives no object. A plugin reads `enabled` as it starts, so one that runs asks on behind
-    /// it. An unchanged file costs status calls and no read.
+    /// it. A yes holds the models that the same reading of the file names, whatever else is wrong with it, and no file names
+    /// none. An unchanged file costs status calls and no read.
     pub fn says(&mut self, xdg_config_home: Option<&str>, home: Option<&str>) -> CaptureSetting {
         const KEYS: [ConfigKey; 3] = [
             ConfigKey::MemoryEnabled,
@@ -1514,6 +1520,7 @@ impl CaptureConsent {
             return CaptureSetting::Yes {
                 in_jsonc: true,
                 changed: Changed::NEVER,
+                models: CaptureModels::of(&DaemonConfig::default()),
             };
         };
         let read;
@@ -1537,7 +1544,51 @@ impl CaptureConsent {
         }
         // The stamp of the bytes that say yes, and not one that the path shows by now. A file that is gone has none.
         let changed = last_change(&read.path, self.held.stamp.as_ref());
-        CaptureSetting::Yes { in_jsonc, changed }
+        let models = CaptureModels::of(&merge_tiers_with_warnings(tier, None).0);
+        CaptureSetting::Yes {
+            in_jsonc,
+            changed,
+            models,
+        }
+    }
+}
+
+/// The models that the user's own file names at the moment, by what capture may give them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CaptureModels {
+    /// The summarizer chain, and the model of the statement reading where that is on.
+    Named {
+        chain: Arc<[String]>,
+        reader: Option<String>,
+    },
+    /// Each one, for a handler whose configuration a test fixes.
+    #[cfg(test)]
+    Any,
+}
+
+impl CaptureModels {
+    fn of(config: &DaemonConfig) -> Self {
+        let reading = &config.statement_reading;
+        Self::Named {
+            chain: config.model_chain.clone().into(),
+            reader: reading.model.clone().filter(|_| reading.enabled),
+        }
+    }
+
+    /// Whether `model` may take the memories out of messages and judge the stored ones.
+    pub(crate) fn permits(&self, model: &str) -> bool {
+        match self {
+            Self::Named { chain, .. } => chain.iter().any(|named| named == model),
+            #[cfg(test)]
+            Self::Any => true,
+        }
+    }
+
+    /// Whether `model` may be asked what a message states and what that changes. The user can have named one for this alone.
+    pub(crate) fn permits_reading(&self, model: &str) -> bool {
+        let is_reader =
+            matches!(self, Self::Named { reader, .. } if reader.as_deref() == Some(model));
+        is_reader || self.permits(model)
     }
 }
 
@@ -2554,13 +2605,19 @@ fn known_block_key(block: &str, key: &str) -> bool {
         .is_some_and(|properties| properties.get(key).is_some())
 }
 
-/// Whether the plugins know each key at the top of `tier` and in its `memory`. They refuse a file with another one.
+/// Keys that the plugins knew once. They drop one with a warning and admit the file. `removed-keys.json` in
+/// `packages/opencode-plugin/src/config/__fixtures__` holds this list to their `REMOVED_CONFIG_KEYS`.
+const REMOVED_KEYS: [&str; 1] = ["transform_mode"];
+
+/// Whether the plugins know each key at the top of `tier` and in its `memory`, or knew it once. They refuse a file with
+/// another one.
 fn holds_known_keys(tier: &Value) -> bool {
     fn keys(block: Option<&Value>) -> impl Iterator<Item = &String> {
         let block = block.and_then(Value::as_object);
         block.into_iter().flat_map(serde_json::Map::keys)
     }
-    keys(Some(tier)).all(|key| known_keys().contains_key(key))
+    keys(Some(tier))
+        .all(|key| known_keys().contains_key(key) || REMOVED_KEYS.contains(&key.as_str()))
         && keys(tier.get("memory")).all(|key| known_block_key("memory", key))
 }
 
@@ -7446,6 +7503,7 @@ mod memory_switch {
                 Some(r#"{ "autoCapture": 1, "memory": { "auto_capture": false } }"#),
                 false,
             ),
+            (Some(r#"{ "transform_mode": "rust" }"#), true),
             (Some(AT_THE_TOP), false),
             (Some(IN_MEMORY), false),
             (Some("[]"), false),
@@ -7477,6 +7535,63 @@ mod memory_switch {
                     !holds,
                     "{document:?}: {word:?}"
                 );
+            }
+        }
+    }
+
+    /// The plugins admit a file with a key that they have removed, so capture goes on for it.
+    #[test]
+    fn the_removed_keys_are_those_that_the_plugins_drop() {
+        let keys: Vec<String> = serde_json::from_str(include_str!(
+            "../../../packages/opencode-plugin/src/config/__fixtures__/removed-keys.json"
+        ))
+        .unwrap();
+        assert_eq!(keys, REMOVED_KEYS);
+    }
+
+    /// A look finds the models that the user's file names now, whatever it named when the session was opened. A file that
+    /// is wrong over another key still names them. The one that is named to read statements alone may do nothing else.
+    #[test]
+    fn the_models_of_capture_are_those_the_users_file_names_now() {
+        let chain = r#""history_summarizer": { "model": "one/a", "fallback_models": ["two/b"] }"#;
+        let reading = |on| {
+            format!(
+                r#"{{ {chain}, "memory": {{ "statement_reading": {{ "enabled": {on}, "model": "three/c" }} }} }}"#
+            )
+        };
+        for (document, chained, reads) in [
+            (None, false, false),
+            (Some("{}".to_owned()), false, false),
+            (Some(format!("{{ {chain} }}")), true, false),
+            (
+                Some(format!(r#"{{ {chain}, "compaction": {{ "nope": 1 }} }}"#)),
+                true,
+                false,
+            ),
+            (Some(reading(true)), true, true),
+            (Some(reading(false)), true, false),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let user_dir = home.path().join("eidnara");
+            let named =
+                |consent: &mut CaptureConsent| match consent.says(home.path().to_str(), None) {
+                    CaptureSetting::Yes { models, .. } => models,
+                    setting => panic!("{document:?}: {setting:?}"),
+                };
+            let mut open = CaptureConsent::default();
+            let ahead = r#"{ "history_summarizer": { "model": "gone/z" } }"#;
+            write_tier(user_dir.clone(), Some(ahead), 1_000);
+            assert!(named(&mut open).permits("gone/z"));
+
+            std::fs::remove_dir_all(&user_dir).unwrap();
+            write_tier(user_dir, document.as_deref(), 2_000);
+            for consent in [&mut open, &mut CaptureConsent::default()] {
+                let now = named(consent);
+                let may = |model: &str| (now.permits(model), now.permits_reading(model));
+                let models = ["one/a", "two/b", "three/c", "gone/z"].map(may);
+                let of_chain = (chained, chained);
+                let expected = [of_chain, of_chain, (false, reads), (false, false)];
+                assert_eq!(models, expected, "{document:?}: {now:?}");
             }
         }
     }
@@ -7556,7 +7671,7 @@ mod memory_switch {
             }
             let mut consent = CaptureConsent::default();
             let mut changed = || match consent.says(home.path().to_str(), None) {
-                CaptureSetting::Yes { changed } => changed.stamped_ms,
+                CaptureSetting::Yes { changed, .. } => changed.stamped_ms,
                 setting => panic!("{name}: {setting:?}"),
             };
             // The kernel stamps from a clock that can stand some milliseconds behind.
@@ -7600,9 +7715,11 @@ mod memory_switch {
     /// With no place for a file there was never another answer than the yes of the defaults.
     #[test]
     fn consent_to_capture_without_a_home_never_changed() {
-        let changed = Changed::NEVER;
         let says = CaptureConsent::default().says(None, None);
-        assert_eq!(says, CaptureSetting::Yes { changed });
+        assert!(
+            matches!(&says, CaptureSetting::Yes { changed, .. } if *changed == Changed::NEVER),
+            "{says:?}"
+        );
     }
 
     /// A project's file that is a link is not followed, so its opt-out is not read either.

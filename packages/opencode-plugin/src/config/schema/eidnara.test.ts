@@ -1,6 +1,7 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import removedKeys from "../__fixtures__/removed-keys.json";
 import {
     assertKnownConfigKeys,
     DEFAULT_HISTORY_BUDGET_PERCENTAGE,
@@ -342,6 +343,10 @@ describe("EidnaraConfigSchema", () => {
             expect(dropRemovedConfigKeys(raw)).toEqual([REMOVED_CONFIG_KEYS.transform_mode]);
             expect(raw).toEqual({ enabled: true });
             expect(dropRemovedConfigKeys(raw)).toEqual([]);
+        });
+
+        it("drops the keys that the daemon passes over", () => {
+            expect(Object.keys(REMOVED_CONFIG_KEYS)).toEqual(removedKeys);
         });
 
         it("names the file and every unknown key path the written file spells", () => {

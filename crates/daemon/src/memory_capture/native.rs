@@ -2,6 +2,7 @@
 //! validation, frozen plans, and publication; no credentials cross this API.
 
 use super::*;
+use crate::config::CaptureModels;
 use memory_store::MemoryStoreError;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -180,6 +181,16 @@ enum PlanKind {
     /// The change reading of one user message; the plan's `existing`
     /// holds the delivered statements the request shows.
     Changes,
+}
+
+impl PlanKind {
+    /// Whether the user's file gives `model` this work.
+    fn permits(self, named: &CaptureModels, model: &str) -> bool {
+        match self {
+            Self::Extraction => named.permits(model),
+            Self::Reading | Self::Changes => named.permits_reading(model),
+        }
+    }
 }
 
 // Removing a completed/abandoned reservation must never remove its successor.
@@ -407,7 +418,7 @@ impl HandlerCore {
             retained: false,
             decided: Some(decided),
         };
-        let work = self.native_capture_work(store, binding);
+        let mut work = self.native_capture_work(store, binding);
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
@@ -431,9 +442,10 @@ impl HandlerCore {
                 }
             }
             let word = consent.word();
-            if !word.is_yes() {
+            let Some(named) = word.models() else {
                 return word.refusal();
-            }
+            };
+            work.keep_named_models(named);
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (plan, prompt),
                 NextStep::Done(outcome) => return outcome,
@@ -486,9 +498,12 @@ impl HandlerCore {
             }
             // The claim and the record of the dispatch can each wait for another writer. This look is the last thing that
             // waits ahead of the text's way to a model, and it can last until nobody waits for the batch any more. A batch
-            // that goes to nobody takes its record back: behind a no, and where the request was cancelled.
+            // that goes to nobody takes its record back: behind a no, for a model that the user has taken out meanwhile,
+            // and where the request was cancelled.
             let word = consent.word();
-            if !word.is_yes() || !wanted.load(Ordering::Acquire) {
+            let is_permitted =
+                (word.models()).is_some_and(|named| plan.kind.permits(named, &plan.model));
+            if !is_permitted || !wanted.load(Ordering::Acquire) {
                 if plan.kind == PlanKind::Extraction {
                     for job in &plan.jobs {
                         if let Err(error) = work.store.withdraw_memory_capture_attempt(job.row()) {
@@ -1041,6 +1056,14 @@ fn widen_cut_quotations(
 impl CaptureWork {
     fn project(&self) -> String {
         capture_project(&self.binding)
+    }
+
+    /// Leaves of the models that the route was opened with those that the user's file still names, in their order. A
+    /// statement reading whose own model is gone is asked of the chain, and with no model left the queue waits for a
+    /// session that was opened behind the change.
+    fn keep_named_models(&mut self, named: &CaptureModels) {
+        self.models.retain(|model| named.permits(model));
+        (self.reading.model).take_if(|model| !named.permits_reading(model));
     }
 
     fn claim(&self, compact_references: bool) -> NextStep {

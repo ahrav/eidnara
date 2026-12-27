@@ -1520,7 +1520,15 @@ can be asked about again by a later call whose read still reaches it. The
 run's outcome changes no reply of these methods. `ready` is an answer of a
 route whose `memory.enabled`, `memory.auto_promote`, and
 `memory.auto_capture` all hold, so those keys gate the judging calls, and
-`memory.auto_capture` is the user's consent to them.
+`memory.auto_capture` is the user's consent to them. One look of the run
+at the user's own file finds both, that consent and its model, which has
+to stand in the summarizer chain (below): just before each request leaves
+the daemon, a part's and a repeated one too. It asks for the consent once
+more before it records the judgements of a reply. A no sends or records
+nothing and ends the run, which has not failed then, and the memories of
+that call, and of the parts of a refused one that were not asked about
+yet, leave the set of asked memories. Where the no comes ahead of a repeat,
+the first request can have arrived, so the memories that it named stay.
 
 The harness executes without tools using its native model/auth manager.
 OAuth refresh tokens and provider credentials are never capture API fields.
@@ -2013,8 +2021,8 @@ permit capture. A project tier may only turn `memory.enabled` or `memory.auto_pr
 A route takes the three as they stood when it was bound, and capture asks the user's own file once more for them and
 for `enabled`, the switch of the plugins, which a running one no longer reads: ahead of a request's messages that it
 queues, of the text, the failed commands and the named files of a transform, of a batch that `next` makes ready, of
-that batch's answer, behind the record of its dispatch, of the judging that a drained `next` starts, and of an
-answer that `submit` keeps. That file alone is asked, and no version that the
+that batch's answer, behind the record of its dispatch, of the judging that a drained `next` starts and of each
+request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no version that the
 daemon admitted earlier. No file is a yes; one that gives no JSON object is a no, and so is one that holds one of the
 four as anything but a literal `true`, also where the daemon rejects it for another key, and one that holds a key at
 its top or in its `memory` that the plugins' schema does not name, which can be a misspelled no, and one that does not
@@ -2026,6 +2034,13 @@ without the member does not. One that does not know the member takes the answer 
 look of `next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the
 store refuses that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is
 finished, what is queued stays queued, and a call that a harness has begun is not cancelled.
+The looks of `next` at that file, ahead of a batch and behind the record of its dispatch, find its models as well. An
+extraction goes to no model of the route's bind that the file no longer names in its summarizer chain, and a statement
+reading or the reading of what a statement changes to none that it names neither there nor, where that is on, for the
+statement reading. The next one of the chain takes the place of such a model, and the chain that of the reading's own
+model. With none left, and for a model that is taken out while the batch is made ready, the answer is `pending`, no
+dispatch is recorded, and the queue waits for a session that is opened behind the change. A batch whose request is
+cancelled during the last look goes to nobody either, and its record and its lease are given back.
 What is said meanwhile is not taken later either, in whichever session. The daemon keeps one time for the user's file,
 in its store, and each look at the file that has its answer changes it: those above, one of a session review, and one
 of a transform whose primary session was bound with capture off, but for the minute behind a look that found a no and

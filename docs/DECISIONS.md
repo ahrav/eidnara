@@ -629,6 +629,13 @@ repository, on the evaluation host.
   plugins refuse such a file for each session that starts then, and an open one is not told. A file that does not answer within two seconds is a no. Workers ask, and no transform waits for it; an offer of
   the harness and its call for a batch do. The answer to these two says where its no comes from a file that gives no
   object, and the harness tells the user: a typing error is nobody's wish, and what is said meanwhile is lost to memory.
+  The same look says which models may read, so no version of the file that names a model lends it to another one that
+  says yes. The queue is one for the sessions of a project, so a session that was opened with a provider that the user
+  has taken out since would send it what the others leave there. Ahead of each batch the daemon leaves such a model out
+  of the chain, and out of the statement reading, and it asks once more behind the record of the dispatch. A name holds
+  for what the user wrote it for: a model that stands for the statement reading alone gets no extraction and no judging.
+  The judging of stored statements (D2) runs in the daemon for some minutes behind an empty queue. It asks for the
+  consent and for its model ahead of each request, and for the consent ahead of the marks it keeps.
   What is said while capture is off by the user's file is not read later either. The file is one, so there is one answer
   and one time for every session, each fork and each session that begins later. The daemon's store holds it as one mark,
   in a row of its own, so a restart knows it and an earlier release reads the store as before. A no is seen at a time of
@@ -678,17 +685,19 @@ repository, on the evaluation host.
   what is said until it has caught up is passed over, and a message from the time that capture was off can be read where
   it bears a later time than the last look. A directory or a disk that is put in the place of another tells of no
   change, nor does a link that another link leads through, so a file in it that is newer than the last no counts from
-  its own time. What is asked anew is the switch and not the models. A session keeps the summarizer chain that it was
-  opened with, so it can still hand what waits in the queue to a provider that the user has taken out of the chain
-  since, for as long as it is open. What is typed in OpenCode for `/eidnara-aug`, or as a command that runs in a
-  subagent, counts from when OpenCode hands the command over, once its own preparation and the hooks of earlier plugins
-  are over, and any other command from its message, which OpenCode makes behind that. A line that was typed just ahead
-  of capture coming on can so be read.
+  its own time. A session asks none of the models that the file names anew, so one whose own models are all taken out
+  leaves the queue to the next session. The folds and the reviews ask the configuration anew for each run. A run that is
+  under way ends with the models that it began with, and where the file is refused the document that was accepted last
+  stands for them, with its providers, until the file is put right. What is typed in OpenCode for `/eidnara-aug`, or as
+  a command that runs in a subagent, counts from when OpenCode hands the command over, once its own preparation and the
+  hooks of earlier plugins are over, and any other command from its message, which OpenCode makes behind that. A line
+  that was typed just ahead of capture coming on can so be read.
 - Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in`,
   `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
-  `crates/daemon/tests/transform_canonical_memory.rs`; for capture `consent_to_capture_is_what_the_users_file_says_now`
+  `crates/daemon/tests/transform_canonical_memory.rs`; for capture `consent_to_capture_is_what_the_users_file_says_now`,
+  `the_models_of_capture_are_those_the_users_file_names_now`
   and `consent_to_capture_dates_from_the_last_change_on_the_way_to_the_users_file` in `crates/daemon/src/config.rs`,
   `crates/daemon/src/capture_consent_tests.rs`, `a_command_that_failed_while_capture_was_off_leaves_no_record` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, `a_file_that_was_named_while_capture_was_off_is_not_recorded` in

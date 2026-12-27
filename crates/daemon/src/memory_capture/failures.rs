@@ -1833,7 +1833,7 @@ impl FailureCheckpoint {
             left(&"the redactor changes the session's id, or it holds a control character");
         }
         let stopped = || cancel.is_cancelled() || interrupt.load(Ordering::Acquire);
-        let CaptureWord::Yes(read_from) = consent.word() else {
+        let CaptureWord::Yes { read_from, .. } = consent.word() else {
             return 0;
         };
         let mut written = 0;

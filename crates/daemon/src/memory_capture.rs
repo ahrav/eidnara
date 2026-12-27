@@ -2245,7 +2245,7 @@ impl CaptureCheckpoint {
         } = self;
         kernel_routes::blocking(move || {
             // A look can last, so it stands ahead of the gate that a deletion waits for.
-            let CaptureWord::Yes(read_from) = consent.word() else {
+            let CaptureWord::Yes { read_from, .. } = consent.word() else {
                 return 0;
             };
             let MemoPin {
@@ -2552,7 +2552,7 @@ impl HandlerCore {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
             let read_from = match word {
-                CaptureWord::Yes(read_from) => read_from,
+                CaptureWord::Yes { read_from, .. } => read_from,
                 CaptureWord::Failed => {
                     return respond(json!({"state":"store_failed","accepted":[]}));
                 }
@@ -2856,6 +2856,7 @@ impl CaptureWork {
             harness: self.binding.harness.clone(),
             credential_fingerprints: self.binding.credential_fingerprints.clone(),
             model: model.to_owned(),
+            consent: self.capture_consent.clone(),
         });
     }
 }

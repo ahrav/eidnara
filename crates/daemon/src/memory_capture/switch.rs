@@ -26,7 +26,7 @@ use memory_store::{CaptureMark, MemoryStore};
 use serde_json::json;
 
 use super::{USER_FILE_ANSWERS, UserConsent};
-use crate::config::{CaptureConsent, CaptureSetting, Changed};
+use crate::config::{CaptureConsent, CaptureModels, CaptureSetting, Changed};
 use crate::dispatch::PreparedOutcome;
 use crate::{now_ms, respond};
 
@@ -40,10 +40,13 @@ pub enum CaptureWord {
     #[default]
     Unanswered,
     /// `unread` says that the file gives no object, so that nobody can know what the user wants.
-    No {
-        unread: bool,
+    No { unread: bool },
+    /// The messages that may be read, and the models that may read them. One look has found both, so no version of the file
+    /// that said yes to the one lends it to the other.
+    Yes {
+        read_from: ReadFrom,
+        models: CaptureModels,
     },
-    Yes(ReadFrom),
     /// The file says yes, and the store did not say from when on.
     Failed,
 }
@@ -62,7 +65,15 @@ impl ReadFrom {
 
 impl CaptureWord {
     pub(crate) fn is_yes(&self) -> bool {
-        matches!(self, Self::Yes(_))
+        self.models().is_some()
+    }
+
+    /// The models that the file names, where it says yes.
+    pub(crate) fn models(&self) -> Option<&CaptureModels> {
+        match self {
+            Self::Yes { models, .. } => Some(models),
+            _ => None,
+        }
     }
 
     /// What a call of capture answers where this is no yes. A file that gives no object has said nothing of what the user
@@ -169,9 +180,14 @@ impl CaptureSwitch {
                 };
                 Ok((mark, CaptureWord::No { unread }))
             }
-            CaptureSetting::Yes { in_jsonc, changed } => {
+            CaptureSetting::Yes {
+                in_jsonc,
+                changed,
+                models,
+            } => {
                 let mark = behind_a_yes(mark?, in_jsonc, changed, now_ms);
-                Ok((mark, CaptureWord::Yes(ReadFrom(mark.on_since_ms))))
+                let read_from = ReadFrom(mark.on_since_ms);
+                Ok((mark, CaptureWord::Yes { read_from, models }))
             }
         })
     }
@@ -415,6 +431,7 @@ mod tests {
                     true => CaptureSetting::Yes {
                         in_jsonc: true,
                         changed: reads,
+                        models: CaptureModels::Any,
                     },
                     false => CaptureSetting::No {
                         in_jsonc: true,
@@ -423,7 +440,7 @@ mod tests {
                 };
                 let word = switch.found_at(setting, began, clock);
                 assert_eq!(word.is_yes(), says_yes);
-                if let CaptureWord::Yes(read_from) = word {
+                if let CaptureWord::Yes { read_from, .. } = word {
                     if last_no.take().is_some_and(|no| reads.stamped_ms <= no) {
                         undated_to = undated_to.max(clock);
                     }

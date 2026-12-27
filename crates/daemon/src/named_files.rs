@@ -914,7 +914,7 @@ impl HandlerCore {
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
-                CaptureWord::Yes(read_from) if read_from.takes(said_at_ms) => {
+                CaptureWord::Yes { read_from, .. } if read_from.takes(said_at_ms) => {
                     record.write(&kernel, &gate, &files)
                 }
                 _ => 0,

@@ -131,7 +131,7 @@ fn nobody_takes_the_answer_of_a_look_that_began_ahead_of_the_question() {
 /// a typing error that is put right since, and not a yes. The same answers in time do.
 #[test]
 fn a_look_that_ends_late_changes_nothing() {
-    use crate::config::{CaptureSetting, Changed};
+    use crate::config::{CaptureModels, CaptureSetting, Changed};
     use crate::memory_capture::switch::{CaptureSwitch, CaptureWord};
     let no = CaptureSetting::No {
         in_jsonc: true,
@@ -140,6 +140,7 @@ fn a_look_that_ends_late_changes_nothing() {
     let yes = CaptureSetting::Yes {
         in_jsonc: true,
         changed: Changed::at((1, 1)),
+        models: CaptureModels::Any,
     };
     for (in_time, late) in [(yes.clone(), no.clone()), (no.clone(), yes.clone())] {
         let dir = tempfile::tempdir().unwrap();
@@ -356,6 +357,8 @@ async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
         let file = home.path().join("eidnara/eidnara.jsonc");
         std::fs::create_dir(file.parent().unwrap()).unwrap();
         asks_the_file_under(&mut handler, home.path());
+        let named = r#"{"history_summarizer":{"model":"test/model"}}"#;
+        std::fs::write(&file, named).unwrap();
         answer(&handler, "memory.capture", rule()).await;
         let work = answer(&handler, "memory.capture.next", json!({})).await;
         assert_eq!(work["state"], "work", "{work}");
@@ -645,4 +648,70 @@ async fn a_store_that_does_not_keep_the_mark_is_no_wish_of_the_users() {
     tokio::time::sleep(Duration::from_millis(5)).await;
     let first = said("first", Some(now_ms()));
     assert_eq!(offer(&handler, &[first]).await, ("accepted".to_owned(), 1));
+}
+
+/// The route was opened with three models of three providers, and the user has taken two of them out since. What waits in
+/// the queue goes to the one that the file still names, also where a session of the new file has queued it. The first
+/// model is gone in the first case, and in the second the whole chain is: nothing is handed out then, no attempt is
+/// counted, and the message stays in the queue. So it is where the file names the first model to read statements alone. A
+/// look at the models of the route alone sends the text to the first one.
+///
+/// In the fourth case the user takes the model out while the batch is made ready. It goes to nobody, and the record of the
+/// dispatch is taken back.
+#[tokio::test]
+async fn an_open_session_gives_no_message_to_a_model_that_the_user_has_taken_out() {
+    let named = |models: &[&str]| config::CaptureModels::Named {
+        chain: models.iter().map(|model| (*model).into()).collect(),
+        reader: None,
+    };
+    let to_read = config::CaptureModels::Named {
+        chain: ["new/d".to_owned()].into(),
+        reader: Some("gone/a".into()),
+    };
+    for (looks, model) in [
+        (vec![named(&["kept/b", "new/d"])], Some("kept/b")),
+        (vec![named(&["new/d"])], None),
+        (vec![to_read], None),
+        (vec![named(&["gone/a"]), named(&["new/d"])], None),
+        (vec![named(&["gone/a", "kept/b"])], Some("gone/a")),
+    ] {
+        let case = format!("{looks:?}");
+        let (handler, store, _dir, project) = capturing().await;
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.model_chain = ["gone/a", "kept/b", "gone/c"].map(String::from).to_vec();
+        handler.bind_route(test_route(7), binding);
+        answer(&handler, "memory.capture", rule()).await;
+        *handler.named_models.lock().unwrap() = looks.into();
+        let next = answer(&handler, "memory.capture.next", json!({})).await;
+        assert_eq!(next["model"].as_str(), model, "{case}: {next}");
+        let state = if model.is_some() { "work" } else { "pending" };
+        assert_eq!(next["state"], state, "{case}: {next}");
+        let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
+        let attempts: Vec<_> = queued.unwrap().iter().map(|job| job.attempts).collect();
+        assert_eq!(attempts, [u32::from(model.is_some())], "{case}");
+    }
+}
+
+/// The statement reading has a model of its own, which the user has taken out. The chain reads the message in its place.
+#[tokio::test]
+async fn a_statement_reading_whose_model_is_taken_out_is_asked_of_the_chain() {
+    for (reader, model) in [("test/reader", "test/reader"), ("new/reader", "test/model")] {
+        let (handler, _store, _dir, project) = capturing().await;
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.statement_reading = config::StatementReadingConfig {
+            enabled: true,
+            model: Some("test/reader".into()),
+            ..Default::default()
+        };
+        handler.bind_route(test_route(7), binding);
+        answer(&handler, "memory.capture", rule()).await;
+        let named = config::CaptureModels::Named {
+            chain: ["test/model".to_owned()].into(),
+            reader: Some(reader.into()),
+        };
+        *handler.named_models.lock().unwrap() = [named].into();
+        let next = answer(&handler, "memory.capture.next", json!({})).await;
+        assert_eq!(next["state"], "work", "{next}");
+        assert_eq!(next["model"], model, "{next}");
+    }
 }
