@@ -199,7 +199,7 @@ refusal comes from the citer walk that shares the read; it shows that
 rather than trusting the preview. The Kernel read's liveness answer is
 covered by
 `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted`
-(`crates/kernel/tests/kernel_slice.rs:2337`): a retired row and an
+(`crates/kernel/tests/kernel_slice.rs#evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted`): a retired row and an
 unknown id are cited nowhere.
 Guarantee: A dispute row's `evidence_id`, when present, names an
 `evidence_meta` row whose `invalidated_commit_seq` is NULL in the same
@@ -259,7 +259,7 @@ scope: live decisions, live observations, and decision events through a
 live decision; unscoped and retired citers offer none, each scope is
 offered once, and the walk stops at the first accepted scope.
 `evidence_cited_in_matches_the_citation_model_under_seeded_citers`
-(`kernel_slice.rs:2492`) checks the answer and the offered scopes against
+(`crates/kernel/tests/kernel_slice.rs#evidence_cited_in_matches_the_citation_model_under_seeded_citers`) checks the answer and the offered scopes against
 a citation model over seeded interleavings of all three citer kinds, live
 and retired, for every accepted scope set.
 `a_dispute_judges_every_citer_and_both_evidence_fields_together`
@@ -652,9 +652,9 @@ asserts the same refusal name from both and unchanged `commit_log`,
 `admission_decisions`, `operation_receipts`, and
 `durable_text_redactions` counts; it runs for every unusable evidence id
 (`crates/daemon/tests/kernel_routes.rs:6135-6151`), every malformed reference (`:6219-6243`), and every missing or
-misplaced field (`:6262-6283`). `kernel_routes.rs:5882` previews each valid
+misplaced field (`:6262-6283`). `kernel_routes.rs:6192-6199` previews each valid
 reference with counts unchanged and then commits it.
-`kernel_routes.rs:6424` previews a dispute that answers `available`,
+`kernel_routes.rs:6712` previews a dispute that answers `available`,
 retires the evidence's only project citer, and commits: the commit
 answers `not_found` and writes nothing, so the commit's verdict is the
 one that holds when the tip moves.

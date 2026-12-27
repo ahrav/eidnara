@@ -147,7 +147,7 @@ control channel and the test would still pass.
 - Findings: none. Every `capture_from` and `new_with_credentials` call is in
   a test. `ModelExecutionComponent::new` at `crates/host-runtime/src/model_execution/mod.rs#new` sets `credential_verifier`
   to `None`, so a component built that way skips the fingerprint check at
-  `mod.rs:424-436`.
+  `mod.rs:487-499`.
 - Missing evidence: the daemon wiring that constructs the snapshot from the
   process environment and chooses between `new` and `new_with_credentials`.
 - Conclusion: resolved with answer: the record is `test-only`. In this checkout

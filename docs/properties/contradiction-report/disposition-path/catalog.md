@@ -223,8 +223,8 @@ Check: `always` - for each disposition row written at `commit_seq = c`
 with prior row `p`: `maturity == p.maturity`, `rank(effective_maturity) <=
 rank(p.effective_maturity)`, and `disposition != 'active' implies
 effective_maturity == 'candidate'`. Derived from `event_effect` returning
-`current` for all five events (`admission.rs:5609-5630`), `historical =
-current.max(target)` (`:465`), and the Candidate forcing (`:454-458`).
+`current` for all five events (`crates/kernel/src/admission.rs#event_effect`), `historical =
+current.max(target)` (`:465`), and the Candidate forcing (`:474-478`).
 Holds on every write, so `always`.
 Fault/timing angle: a subject at `Verified`, `Approved`, or `Enforced`
 effective maturity with a valid supporting approval; a subject whose
