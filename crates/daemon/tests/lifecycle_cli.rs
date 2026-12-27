@@ -4286,7 +4286,8 @@ fn a_look_without_a_daemon_judges_the_directories_as_a_start_does() {
 /// A caller that keeps its end of standard input open is refused an insecure data root as a caller that hands the
 /// command no input is: `start` and `restart` wait for no launcher envelope and answer the root's reason and
 /// remediation, with the directory in the one line of standard error. A command that looks at the root only behind
-/// the envelope answers `internal_error` after the five seconds it waits for one.
+/// the envelope answers `internal_error` after the five seconds it waits for one. A directory above the root that does
+/// not open is refused by the same look, so a look that takes the rule's refusals alone waits there for an envelope.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once() {
@@ -4296,12 +4297,12 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     std::fs::create_dir(&shared).expect("directory");
     std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).expect("its mode");
 
-    for command in ["start", "restart"] {
+    let ask = |command: &str, data: &Path| {
         let asked = Instant::now();
         let mut child = Command::new(BIN)
             .arg(command)
             .env_clear()
-            .env("XDG_DATA_HOME", &shared)
+            .env("XDG_DATA_HOME", data)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -4311,27 +4312,49 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
         let output = child.wait_with_output().expect("eidnara-host exits");
         let took = asked.elapsed();
         drop(held);
-        let refused = CliOutput {
-            code: output.status.code().expect("an exit code"),
-            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
-            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
-        };
-        assert_insecure_root(&refused, command, &shared);
-        assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
         // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
         assert!(
             took < Duration::from_millis(4500),
             "{command} took {took:?}"
         );
+        CliOutput {
+            code: output.status.code().expect("an exit code"),
+            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+        }
+    };
+    for command in ["start", "restart"] {
+        let refused = ask(command, &shared);
+        assert_insecure_root(&refused, command, &shared);
+        assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
     }
     let left = std::fs::read_dir(&shared).expect("data root").count();
     assert_eq!(left, 0, "a refused data root was written to");
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let closed = root.path().join("closed");
+    let below = closed.join("data");
+    std::fs::create_dir_all(&below).expect("directories");
+    for command in ["start", "restart"] {
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
+        let refused = ask(command, &below);
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
+        assert_eq!(refused.code, 1, "{command}: {}", refused.stdout);
+        let answer = refused.json();
+        assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
+        assert_cause_line(&refused, "data_dir_insecure", &closed);
+    }
 }
 
 /// The seeding mode refuses a data root that the rule of owner, mode and link refuses, and names the directory: a
 /// root that everybody may write, with and without the seeding marker in its managed directory, and a link to a
 /// marked root in such a directory. A seeding mode that takes no look at the root says of the first that the marker is
-/// absent and of the other two that the publication is foreign. Nothing is written under any of them.
+/// absent and of the other two that the publication is foreign. Nothing is written under any of them. It names a
+/// directory above the root that does not open as well, where one that takes the rule's refusals alone says in two
+/// lines that the marker is absent.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
@@ -4385,6 +4408,28 @@ fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
         .map(|path| entries(path)),
         [0, 1, 1, 1]
     );
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let closed = root.path().join("closed");
+    let below = closed.join("data");
+    std::fs::create_dir_all(&below).expect("directories");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
+    let refused = run(&below, &["gateway", "--seed", &statement]);
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
+    assert_eq!((refused.code, &*refused.stdout), (1, ""));
+    // The error's words end in the directory, where the marker's path goes on behind it.
+    let named = format!(" {}: ", closed.display());
+    assert!(
+        refused.stderr.starts_with("eidnara-host gateway: ")
+            && refused.stderr.contains(&named)
+            && refused.stderr.lines().count() == 1,
+        "{:?}",
+        refused.stderr
+    );
+    assert_eq!(entries(&below), 0);
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
