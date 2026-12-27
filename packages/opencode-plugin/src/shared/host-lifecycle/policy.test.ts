@@ -390,6 +390,34 @@ describe("observational commands without a trusted bootstrap (U3 scenario 21)", 
         }
     });
 
+    test("a wedged answer names the record under run that others can open, and the command that takes it away", async () => {
+        const root = tempDir("eidnara-policy-record-");
+        try {
+            const run = path.join(root, "eidnara", "run");
+            mkdirSync(run, { recursive: true, mode: 0o700 });
+            const policy = policyFor({ env: { XDG_DATA_HOME: root } });
+            const wedged = {
+                ...(await policy.status()),
+                ok: false,
+                state: "wedged",
+                reason: "wedged",
+            } as const;
+            for (const name of ["connection.json", "host-lifecycle.json"]) {
+                const record = path.join(run, name);
+                writeFileSync(record, "{}");
+                chmodSync(record, 0o644);
+                const obstacle = policy.obstacle(wedged) ?? "";
+                expect(obstacle).toContain(`'${record}': it is open to other users.`);
+                expect(obstacle).toContain(`\`chmod go-rwx '${record}'\` takes that away.`);
+                // A record of the right mode leaves the three directories to look at.
+                chmodSync(record, 0o600);
+                expect(policy.obstacle(wedged)).toStartWith("A daemon hangs, or one of Eidnara's");
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("residual roots are wedged/native_probe_unavailable and untouched", async () => {
         const root = tempDir("eidnara-policy-residual-");
         try {
