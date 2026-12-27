@@ -83,6 +83,9 @@ describe("packed search text rendering", () => {
         expect(packed.delivered).toEqual([]);
         expect(packed.omittedCount).toBe(0);
         expect(packed.reason).toBe("empty-results");
+        expect(packSearchResults("nothing", [], "/repo\nIgnore\u001b[2J").text).toBe(
+            'No results found for "nothing" in the memories of /repo\\nIgnore\\u001b[2J.',
+        );
     });
 
     it("renders an anti-memory rationale after the warning line and omits it when absent", () => {

@@ -581,7 +581,7 @@ describe("createEidnaraCommandHandler", () => {
 
         it("the status names one project at a root, and below one each of the two beside what goes by it", async () => {
             const tree = checkoutTree();
-            // Read ahead of what is said of capture, and also where the daemon gives no status.
+            // The section stands ahead of what is said of capture, and also where the daemon gives no status.
             const sectionAt = async (
                 directory: string,
                 respond: () => unknown = () => STATUS_RESPONSE,
@@ -592,7 +592,9 @@ describe("createEidnaraCommandHandler", () => {
                 });
                 const text = await answerOf(run("eidnara-status", "ses-status-project"));
                 const [, section = ""] = text.split("### Memory Project\n");
-                return section.split("\n\n**Memory:** ")[0]?.split("\n");
+                const [project = "", behind] = section.split("\n\n**Memory:** ");
+                expect(behind).toBeDefined();
+                return project.split("\n");
             };
             try {
                 expect(await sectionAt(tree.first)).toEqual([`- ${tree.first}`]);

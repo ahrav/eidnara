@@ -216,8 +216,9 @@ const status = {
     memoryTokens: 900,
     memoryCount: 12,
     memoryState: "available",
-    memoryRoot: "…orktrees/the-first-repo",
-    blockRoot: "…he-first-repo/services",
+    // As long as the server cuts them.
+    memoryRoot: "…/worktrees/the-first-repo",
+    blockRoot: "…the-first-repo/services/a",
     conversationTokens: 5_200,
     toolCallTokens: 3_900,
     toolDefinitionTokens: 5_200,
@@ -246,8 +247,9 @@ const status = {
 };
 
 /** What each press of the down arrow shows of the status on a terminal of `columns`, past its end. */
-async function scrollStatus(columns: number): Promise<string[][]> {
-    const dialog = await draw(StatusDialog, "Eidnara Status", { s: status }, columns);
+async function scrollStatus(columns: number, own = {}): Promise<string[][]> {
+    const s = { ...status, ...own };
+    const dialog = await draw(StatusDialog, "Eidnara Status", { s }, columns);
     const screens: string[][] = [];
     for (let presses = 0; presses < 80; presses++) {
         screens.push((await dialog.text()).map((row) => row.trim()));
@@ -287,10 +289,22 @@ const narrow = await scrollStatus(40);
 for (const [label, row] of [
     ["Protected tags", /^Protected tags +20$/],
     ["HistorySegments", /^HistorySegments +4$/],
-    ["Count of", /^Count of +\W?orktrees\/the-first-repo$/],
-    ["Block of", /^Block of +\W?he-first-repo\/services$/],
 ] as const) {
     check(`40 columns show "${label}" with its value`, shows(narrow, row), printed(narrow));
+}
+
+// Beside another section a long path goes on in a second row, so the rows are read as one text.
+const unfolded = await scrollStatus(WIDTH, { compaction_enabled: false });
+const roots = /12Countof\/worktrees\/the-first-repoBlockofthe-first-repo\/services\/a/;
+for (const [name, screens] of [
+    ["40 columns", narrow],
+    ["compaction off", unfolded],
+] as const) {
+    const drawn = screens.some((rows) => roots.test(squeezed(rows.join(""))));
+    check(`${name}: both roots stand whole under the count`, drawn, printed(screens));
+}
+for (const row of [/^Count of +\/worktrees\//, /^Block of +the-first-/]) {
+    check(`80 columns: a row begins as ${row}`, shows(usual, row), printed(usual));
 }
 
 finish("smoke-result-dialog");

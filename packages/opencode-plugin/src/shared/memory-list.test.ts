@@ -112,6 +112,9 @@ describe("renderMemoryList", () => {
             expect(page[0]).toBe(`1 memory of ${tree.linked}, page 1 of 1.`);
             const row = page.indexOf("  block: User stated: Always run clippy.");
             expect(page.slice(row + 1, row + 3)).toEqual(["", OWN_PROJECT_SENTENCE]);
+            expect(await at(tree.linked, "list clippy")).toContain(
+                `  block: User stated: Always run clippy.\n\n${OWN_PROJECT_SENTENCE}\n`,
+            );
             expect(await at(tree.linked, "list tabs")).toBe(
                 `No memory of ${tree.linked} has "tabs". A rejected memory is not listed.`,
             );

@@ -3,7 +3,7 @@
 // `solid-js` that renders, as OpenCode does.
 
 import "@opentui/solid/preload";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RGBA } from "@opentui/core";
@@ -42,21 +42,25 @@ const api = {
     },
 };
 const slot = createSidebarContentSlot(api);
-const screen = await solid.testRender(
-    () => {
-        const frame = solid.createElement("box");
-        solid.setProp(frame, "width", 42);
-        solid.insert(frame, () => slot.slots.sidebar_content({ theme }, { session_id: SESSION }));
-        return frame;
-    },
-    { width: 42, height: 30 },
-);
+const draw = (sidebar: typeof slot) =>
+    solid.testRender(
+        () => {
+            const frame = solid.createElement("box");
+            solid.setProp(frame, "width", 42);
+            solid.insert(frame, () =>
+                sidebar.slots.sidebar_content({ theme }, { session_id: SESSION }),
+            );
+            return frame;
+        },
+        { width: 42, height: 30 },
+    );
+const screen = await draw(slot);
 
 let shown = "";
-async function shows(row: RegExp, withinMs: number): Promise<boolean> {
+async function shows(row: RegExp, withinMs: number, on = screen): Promise<boolean> {
     for (const end = Date.now() + withinMs; Date.now() < end; await Bun.sleep(50)) {
-        await screen.renderOnce();
-        shown = screen.captureCharFrame();
+        await on.renderOnce();
+        shown = on.captureCharFrame();
         if (row.test(shown)) return true;
     }
     return false;
@@ -66,6 +70,7 @@ const NOTICE = { short: "Last summary failed: a reason", text: "not here", first
 /** As long as the server cuts one. */
 const ROOT = `…${"/worktrees/the-first-repo".slice(-24)}`;
 const BLOCK_ROOT = `…${"/the-first-repo/services/api".slice(-24)}`;
+const ROOT_ROWS = new RegExp(`Memories +12\\W+Count of +${ROOT}\\W+Block of +${BLOCK_ROOT}`);
 /** Longer than the sidebar waits between two looks. */
 const ONE_MORE_LOOK_MS = 6_000;
 
@@ -83,6 +88,7 @@ let failing = false;
 let reads = 0;
 let noSummary = false;
 let undrawable = false;
+let compacts = true;
 const server = new EidnaraRpcServer(getEidnaraStorageDir(), directory);
 server.handle("sidebar-snapshot", async () => {
     reads += 1;
@@ -99,6 +105,7 @@ server.handle("sidebar-snapshot", async () => {
               memoryState: "available",
               memoryRoot: ROOT,
               blockRoot: BLOCK_ROOT,
+              compaction_enabled: compacts,
               ...(noSummary ? { summarizerNotice: NOTICE } : {}),
               // A limit without its percentage: the row that shows both throws.
               ...(undrawable ? { contextLimit: 2_000 } : {}),
@@ -111,7 +118,7 @@ check("the sidebar finds a server that came later", await shows(/comparting/, 10
 check("the sidebar counts what the server counted", /Memories +12/.test(shown), shown);
 check(
     "under the count stand its root and the block's, each whole on a row of its own",
-    new RegExp(`Memories +12\\W+Count of +${ROOT}\\W+Block of +${BLOCK_ROOT}`).test(shown),
+    ROOT_ROWS.test(shown),
     shown,
 );
 const notes = shown.replace(/[^\x20-\x7e]|\s/g, "").match(/hygieneexcludes/gi) ?? [];
@@ -142,6 +149,21 @@ noSummary = true;
 check("it says that the last try failed", await shows(/izer +last try failed/, 10_000), shown);
 noSummary = false;
 check("and one look later that it is over", await shows(/izer +idle/, 10_000), shown);
+
+// A collapsed sidebar has places of its own for the count, one of them for a session that Eidnara does not fold.
+const preferences = { eidnara: { startCollapsed: true } };
+writeFileSync(process.env.OPENCODE_TUI_PREFERENCES_FILE, JSON.stringify(preferences));
+for (const folds of [true, false]) {
+    compacts = folds;
+    const collapsed = createSidebarContentSlot(api);
+    const view = await draw(collapsed);
+    const name = `collapsed, with compaction ${folds ? "on" : "off"}, it has both roots too`;
+    check(name, await shows(ROOT_ROWS, 5_000, view), shown);
+    check("and is collapsed", !shown.includes("HistorySegments"), shown);
+    collapsed.dispose();
+    view.renderer.destroy();
+}
+compacts = true;
 
 // Last, since Solid does not promise a whole screen behind a drawing that threw.
 running = true;

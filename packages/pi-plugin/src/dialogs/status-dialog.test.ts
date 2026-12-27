@@ -681,10 +681,23 @@ describe("Pi status dialog", () => {
         });
         afterEach(() => tree.remove());
 
-        /** The rows of a dialog of `width`, without its border, for a session in `cwd`; each fits the dialog. */
-        async function rowsAt(cwd: string, width: number, projectIdentity = "git:one") {
+        /**
+         * The rows of a dialog of `width`, without its border, for a session in `cwd`; each fits the dialog. `reads` takes
+         * the root of each read of the memories.
+         */
+        async function rowsAt(
+            cwd: string,
+            width: number,
+            projectIdentity = "git:one",
+            reads: string[] = [],
+        ) {
             const { ctx, rows } = renderingContext("ses-status-project", width);
-            const read = { ...deps(), projectIdentity };
+            const { kernelClient } = fakeKernelResolver();
+            const recording = deps((scope) => {
+                reads.push(scope.projectRoot);
+                return kernelClient(scope);
+            });
+            const read = { ...recording, projectIdentity };
             await showStatusDialog(fakePi, { ...ctx, cwd } as never, read);
             for (const row of rows()) expect(visibleWidth(row)).toBe(width);
             return rows().map((row) => row.replace(/^│ |\s*│$/g, ""));
@@ -692,7 +705,9 @@ describe("Pi status dialog", () => {
 
         it("the status names the root the count is read under", async () => {
             for (const cwd of [tree.first, tree.below]) {
-                const rows = await rowsAt(cwd, 200);
+                const reads: string[] = [];
+                const rows = await rowsAt(cwd, 200, undefined, reads);
+                expect(reads).toEqual([tree.first]);
                 const count = rows.findIndex((row) => row.startsWith("Counts: "));
                 expect(rows[count + 1]).toBe(`Memory of ${tree.first}`);
                 expect(rows.join("\n")).not.toContain("a project of its own");
@@ -714,6 +729,14 @@ describe("Pi status dialog", () => {
                 // One column of a wide letter can stay free, and no more.
                 expect(visibleWidth(row ?? "")).toBeGreaterThanOrEqual(55);
             }
+        });
+
+        it("a path cannot draw on the terminal", async () => {
+            const root = join(tree.base, "a\u001b[2Jb");
+            mkdirSync(join(root, ".git"), { recursive: true });
+            const text = (await rowsAt(root, 200)).join("\n");
+            expect(text).toContain(`Memory of ${tree.base}/a\\u001b[2Jb`);
+            expect(text).not.toContain("\u001b[2J");
         });
 
         it("a session without a project has no row", async () => {

@@ -575,7 +575,7 @@ export function resolveProjectRootDirectory(directory: string): string {
     return nearestGitAncestor(canonical) ?? canonical;
 }
 
-/** What `root` holds as `.git`: a file in a linked worktree and in a submodule, a directory in a first checkout and in a clone. `undefined` where it holds none, or none that can be read. */
+/** What `root` holds as `.git`. A linked worktree has a file, and so has a submodule that git cloned into its place. A first checkout and a clone have a directory, unless git was told to keep it elsewhere. `undefined` where there is none, or none that can be read. */
 export function readGitEntry(root: string): { isFile: boolean } | undefined {
     try {
         return { isFile: statSync(path.join(root, ".git")).isFile() };

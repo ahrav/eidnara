@@ -107,8 +107,8 @@ interface StatusDialogDetail {
     memoryTruncated?: boolean;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
-    /** The root that the read behind `memoryCount` goes by; absent for a session without a project. */
-    memoryRoot?: string;
+    /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
+    memoryProject?: { root: string; notes: string[] };
     pendingOpsCount: number;
     /** Absent where the last read failed. The counts are then those of the read before it. */
     history_summarizerRunning?: boolean;
@@ -327,7 +327,10 @@ class StatusDialogComponent implements Component {
     }
 }
 
-/** A path too long for the row keeps its end, by which two checkouts of one repository differ. */
+/**
+ * A path too long for the row keeps its end, by which two checkouts of one repository differ. `shownFilePath` counts
+ * UTF-16 units and the row counts columns, so the limit falls until the end fits.
+ */
 function memoryRootRow(root: string, innerWidth: number): string {
     const label = "Memory of ";
     const room = Math.max(1, innerWidth - label.length);
@@ -390,11 +393,9 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     lines.push(
         `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
     );
-    if (s.memoryRoot !== undefined) {
-        lines.push(memoryRootRow(s.memoryRoot, innerWidth));
-        for (const line of ownProjectLines(s.memoryRoot)) {
-            lines.push(...wrapTextWithAnsi(line, innerWidth));
-        }
+    if (s.memoryProject) {
+        lines.push(memoryRootRow(s.memoryProject.root, innerWidth));
+        for (const note of s.memoryProject.notes) lines.push(...wrapTextWithAnsi(note, innerWidth));
     }
     lines.push(
         `HistorySummarizer: ${
@@ -583,6 +584,7 @@ export function buildPiStatusDetail(
             : null;
     const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
+    const root = resolveProjectRootDirectory(ctx.cwd);
 
     return {
         sessionId,
@@ -594,7 +596,7 @@ export function buildPiStatusDetail(
         memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now())).length,
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
-        ...(deps.projectIdentity ? { memoryRoot: resolveProjectRootDirectory(ctx.cwd) } : {}),
+        ...(deps.projectIdentity ? { memoryProject: { root, notes: ownProjectLines(root) } } : {}),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),

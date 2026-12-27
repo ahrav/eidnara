@@ -10,6 +10,7 @@ import { shownFilePath } from "../config/schema/eidnara";
 import {
     physicalIdentityPath,
     readGitEntry,
+    resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
 } from "../features/context/project-identity";
 
@@ -56,7 +57,9 @@ export function searchProjectLines(directory: string): string[] {
     ];
 }
 
-export function doctorProjectLines(directory: string): string[] {
+/** Nothing for a directory whose sessions have no project, as the home directory is until `allowsHome`. */
+export function doctorProjectLines(directory: string, allowsHome?: boolean): string[] {
+    if (resolveProjectIdentityForSession(directory, allowsHome) === undefined) return [];
     const { own, checkout } = memoryRoots(directory);
     return [
         `Project: ${shownFilePath(own)}. Memory is kept under this path; another worktree or clone has its own.`,

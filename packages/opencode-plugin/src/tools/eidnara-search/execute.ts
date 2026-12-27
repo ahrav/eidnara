@@ -206,13 +206,10 @@ export async function executeEidnaraSearch(
             : Promise.resolve([]);
     const completeFrom = async (
         results: KernelMemorySearchResult[],
-        memoryNote?: string,
+        memoryNotes: string[],
     ): Promise<EidnaraSearchExecution> => {
         const found = await summaries;
-        const notes = [
-            ...searchProjectLines(directory),
-            ...(memoryNote === undefined ? [] : [memoryNote]),
-        ].join("\n");
+        const notes = [...searchProjectLines(directory), ...memoryNotes].join("\n");
         let packed: PackedSearchResults;
         try {
             const kept = leastTokens(found);
@@ -308,7 +305,7 @@ interface SearchPass {
     toolContext: EidnaraSearchCallContext;
     completeFrom: (
         results: KernelMemorySearchResult[],
-        memoryNote?: string,
+        memoryNotes: string[],
     ) => Promise<EidnaraSearchExecution>;
     routeDeadline: Deadline;
 }
@@ -333,10 +330,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
           });
     if (routed?.kind === "refused") return { status: "invalid", text: routed.text };
     if (routed?.kind === "ranked") {
-        return completeFrom(
-            routed.results,
-            routed.notes.length > 0 ? routed.notes.join("\n") : undefined,
-        );
+        return completeFrom(routed.results, routed.notes);
     }
 
     // The scan cannot cross a connection turnover, including one during an earlier route call.
@@ -429,7 +423,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     });
     if (client.connectionIdentity() !== connection) return diverged;
     if (contestNote) notes.push(contestNote);
-    return completeFrom(hits, notes.length > 0 ? notes.join("\n") : undefined);
+    return completeFrom(hits, notes);
 }
 
 /** The note for a gated read's state that leaves the canonical rows complete, so the scan may read them ungated: a consumer a search serves from lags, or none of them is registered. `undefined` for every other state, which the search reports as an error. */

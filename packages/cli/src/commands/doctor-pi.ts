@@ -12,10 +12,7 @@ import {
     normalizeSummarizerChain,
     readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
-import {
-    resolveProjectIdentityForSession,
-    resolveProjectRootDirectory,
-} from "@eidnara/opencode/features/context/project-identity";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
@@ -420,10 +417,9 @@ async function runHealthChecks(options: {
         add(results, "pass", "Pi Eidnara config loads successfully");
     }
 
+    // The root of the checkout, which every memory surface of Pi goes by.
     const allowsHome = loadedConfig?.config.allow_home_project;
-    if (resolveProjectIdentityForSession(options.cwd, allowsHome) !== undefined) {
-        for (const line of doctorProjectLines(options.cwd)) add(results, "info", line);
-    }
+    for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
 
     const history_summarizerModel = loadedConfig?.config.history_summarizer?.model?.trim() ?? "";
     const history_summarizerThinkingLevel = loadedConfig?.config.history_summarizer?.thinking_level;

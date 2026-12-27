@@ -99,6 +99,11 @@ describe("the root that a search of the memories goes by", () => {
             expect(await search(tree.below, "unrelated")).toBe(`${two}${miss}`);
             expect(await search(tree.below, "staging import")).toStartWith(`${two}${hit}`);
             expect(roots).toEqual(Array(4).fill(tree.first));
+            // The directory is the one that the session is held to, and not that of the tool's call.
+            const pinned = { ...deps, resolveSessionDirectory: async () => tree.below };
+            const context = { sessionID: "ses-search", directory: tree.plain };
+            const held = await executeEidnaraSearch(pinned, { query: "unrelated" }, context);
+            expect(held.text).toBe(`${two}${miss}`);
         } finally {
             tree.remove();
         }

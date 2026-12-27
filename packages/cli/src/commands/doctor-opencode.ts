@@ -574,8 +574,6 @@ export async function runDoctor(
         }
     }
 
-    for (const line of doctorProjectLines(cwd)) log.info(line);
-
     // OpenCode merges the project's `opencode.json(c)` over the user config, so a plugin
     // registered only there is loaded as well; setup honors the same layout.
     const projectOpencode = readProjectOpenCodeConfigs(cwd);
@@ -606,6 +604,8 @@ export async function runDoctor(
     }
 
     const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
+    const allowsHome = loaded?.config.allow_home_project;
+    for (const line of doctorProjectLines(cwd, allowsHome)) log.info(line);
     const compactionEnabled = authority.kind === "eidnara";
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
     log.info(

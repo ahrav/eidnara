@@ -8,12 +8,17 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+} from "@eidnara/opencode/features/context/project-identity";
 import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
@@ -598,7 +603,7 @@ describe("doctor OpenCode conflict repair", () => {
             infos.length = 0;
             await runDoctor({ cwd });
             const at = infos.findIndex((message) => message.startsWith("Project: "));
-            return infos.slice(at, at + 2);
+            return at < 0 ? [] : infos.slice(at, at + 2);
         };
         const line = (project: string) =>
             `Project: ${project}. Memory is kept under this path; another worktree or clone has its own.`;
@@ -611,7 +616,15 @@ describe("doctor OpenCode conflict repair", () => {
                 `A session's memory search, memory tool and count go by ${tree.first}.`,
             ]);
             expect(await named(tree.linked)).toEqual([line(tree.linked), OWN_PROJECT_SENTENCE]);
+            // A session in the home directory has no project until the user's file allows one.
+            const home = String(process.env.HOME);
+            __setProjectIdentityTestHooks({ homeDirectory: () => home });
+            expect(await named(home)).toEqual([]);
+            const file = join(home, ".config", "eidnara", "eidnara.jsonc");
+            writeJsonc(file, { allow_home_project: true });
+            expect((await named(home))[0]).toBe(line(realpathSync(home)));
         } finally {
+            __resetProjectIdentityForTests();
             infoSpy.mockRestore();
             restore();
         }

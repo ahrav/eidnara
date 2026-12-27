@@ -21,6 +21,8 @@ describe("the project that a surface names", () => {
                 expect(lines(root).join("\n")).not.toContain("a project of its own");
             }
         }
+        // One root, so the search says nothing ahead of its answer.
+        expect(searchProjectLines(tree.linked)).toEqual([]);
     });
 
     it("one root is named once, and by its physical path", () => {

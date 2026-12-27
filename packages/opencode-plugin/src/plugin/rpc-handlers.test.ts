@@ -1456,6 +1456,16 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         }
     });
 
+    test("escapes what a root would draw on the terminal", () => {
+        const { memoryRoot } = buildSidebarSnapshot(
+            "ses-memory-escaped",
+            "/repo/a\u001b[2Jb",
+            undefined,
+            new FakeKernel().snapshot("explicit_search"),
+        );
+        expect(memoryRoot).toBe("/repo/a\\u001b[2Jb");
+    });
+
     test("an expired anti-memory stays out of the memory count", () => {
         const kernel = new FakeKernel();
         seedMemories(kernel);

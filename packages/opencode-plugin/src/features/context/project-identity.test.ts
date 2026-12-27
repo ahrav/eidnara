@@ -98,10 +98,16 @@ describe("resolveProjectRootDirectory", () => {
 describe("readGitEntry", () => {
     test("git itself leaves a file in a linked worktree and a submodule, and a directory in a first checkout and a clone", () => {
         const base = realpathSync(tempDir());
+        const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
+        const env = {
+            ...Object.fromEntries(inherited),
+            GIT_CONFIG_NOSYSTEM: "1",
+            GIT_CONFIG_GLOBAL: "/dev/null",
+        };
         const git = (...args: string[]) => {
             const identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
             const options = [...identity, "-c", "protocol.file.allow=always"];
-            const { status, stderr } = spawnSync("git", [...options, ...args], { cwd: base });
+            const { status, stderr } = spawnSync("git", [...options, ...args], { cwd: base, env });
             expect(status, String(stderr)).toBe(0);
         };
         try {
