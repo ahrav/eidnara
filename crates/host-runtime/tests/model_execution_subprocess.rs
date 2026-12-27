@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead as _, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -45,7 +45,7 @@ use host_runtime::model_execution::pi::{
     EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, MODEL_EXECUTION_MODEL_ENV,
     MODEL_EXECUTION_PLAIN_SYSTEM_ENV, PI_ANOTHER_MODEL_STATUS, PI_CHILD_RUNTIME_ENV,
     PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE, PiBackend,
-    PiRuntimeDescriptor, RefusedModels, pi_model_ref,
+    PiRuntimeDescriptor, RefusedModels, hook_refusal, pi_model_ref,
 };
 use host_runtime::model_execution::protocol::SendRequest;
 use host_runtime::model_execution::source_health::{
@@ -188,6 +188,10 @@ fn main() {
         (
             "pi_run_for_a_model_pi_does_not_have_names_both_models",
             pi_run_for_a_model_pi_does_not_have_names_both_models,
+        ),
+        (
+            "pi_run_that_the_hook_refused_leaves_the_reason_in_the_log",
+            pi_run_that_the_hook_refused_leaves_the_reason_in_the_log,
         ),
         (
             "pi_refusal_without_a_readable_id_stays_a_plain_failure",
@@ -549,13 +553,13 @@ mod fixture {
             "sweep_run_dirs" => sweep_run_dirs(),
             "sweep_groups" => sweep_groups(),
             "thread_shortage" => {
-                // The child's own bound, past its three runs' time limits: its parent waits for its end.
-                std::thread::spawn(|| {
-                    std::thread::sleep(Duration::from_secs(120));
-                    eprintln!("the child outlasted its bound");
-                    std::process::exit(1);
-                });
+                end_behind_the_bound();
                 runs_in_and_behind_a_moment_with_no_new_thread();
+                remove_process_fixtures();
+            }
+            "hook_refusals" => {
+                end_behind_the_bound();
+                runs_that_the_hook_refused();
                 remove_process_fixtures();
             }
             other => {
@@ -563,6 +567,15 @@ mod fixture {
                 std::process::exit(70);
             }
         }
+    }
+
+    /// The child's own bound, past its runs' time limits: its parent waits for its end.
+    fn end_behind_the_bound() {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(120));
+            eprintln!("the child outlasted its bound");
+            std::process::exit(1);
+        });
     }
 
     /// The fixture simulates a host crash after spawning.
@@ -2585,10 +2598,11 @@ console.log(JSON.stringify(sent));"#
     let refused = |setup: &str, payload: &str, ctx: &str, envs: &[(&str, &str)], reason: &str| {
         let output = hook_driver_output(&driver(setup, payload, ctx), envs);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let status = if reason.starts_with("another model: ") {
-            PI_ANOTHER_MODEL_STATUS
+        // The daemon's log names the reason of each refusal, and of another model no more than that.
+        let (status, logged) = if reason.starts_with("another model: ") {
+            (PI_ANOTHER_MODEL_STATUS, "another model")
         } else {
-            1
+            (1, reason)
         };
         assert_eq!(
             output.status.code(),
@@ -2605,6 +2619,7 @@ console.log(JSON.stringify(sent));"#
             format!("model_execution payload hook: {reason}\n"),
             "{payload} {ctx}"
         );
+        assert_eq!(hook_refusal(&output.stderr), Some(logged));
     };
     let anthropic = r#"{ model: { api: "anthropic-messages" } }"#;
     let bedrock = r#"{ model: { api: "bedrock-converse-stream" } }"#;
@@ -2669,6 +2684,21 @@ console.log(JSON.stringify(sent));"#
         google,
         &[limit],
         "unsupported config shape",
+    );
+    refused(
+        "",
+        r#"{ model: "m", max_tokens: 9, messages: [], generationConfig: 7 }"#,
+        anthropic,
+        &[limit],
+        "unsupported generationConfig shape",
+    );
+    // No agent start gave this run the caller's own system text.
+    refused(
+        "",
+        valid,
+        anthropic,
+        &[limit, (MODEL_EXECUTION_PLAIN_SYSTEM_ENV, "1")],
+        "the system text could not be sent as written",
     );
     refused(
         "",
@@ -2844,6 +2874,74 @@ for (const line of readFileSync(process.env.NAMES, "utf8").trimEnd().split("\n")
         assert_eq!(with_thinking_level, expected, "{row:?} with a level");
         assert_eq!(whole_id, "take", "{row:?} by its whole id");
     }
+}
+
+/// The runs of [`runs_that_the_hook_refused`] leave these lines on the standard error of the process that made them, and nothing else: the reason of a refusal in the host's own words, and no byte of an id or of a text that the host does not know. That standard error is the subject, so this binary runs again as a child, which waits for the end of its input: a line that still waits when a process ends is dropped.
+fn pi_run_that_the_hook_refused_leaves_the_reason_in_the_log() {
+    let data = tempfile::tempdir().expect("the child's data root");
+    let mut child = std::process::Command::new(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, "hook_refusals")
+        .env(STATE_ROOT_ENV, data.path())
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the child runs");
+    let mut said = Vec::new();
+    for line in BufReader::new(child.stderr.take().expect("stderr")).lines() {
+        let line = line.expect("a line of text");
+        let text = line.split_once("Z ").map_or(&*line, |(_time, text)| text);
+        said.push(text.to_owned());
+        if text == "every run ended" {
+            break;
+        }
+    }
+    // The wait closes the child's input first.
+    assert!(child.wait().expect("the child ends").success(), "{said:?}");
+    assert_eq!(
+        said,
+        [
+            "eidnara-host: run no-bound: the Pi payload hook refused the request: no output-token field the request's model API reads; refusing to send without generation controls",
+            "eidnara-host: run other-model: the Pi payload hook refused the request: another model",
+            "every run ended",
+        ]
+    );
+}
+
+/// The child of the test above.
+fn runs_that_the_hook_refused() {
+    const NO_BOUND: &str = "model_execution payload hook: no output-token field the request's model API reads; refusing to send without generation controls\n";
+    // The last line of the hook holds the reason, wherever it stands among other lines.
+    let among_others = format!(
+        "Warning: a line of Pi\nmodel_execution payload hook: unsupported config shape\n{NO_BOUND}one more line of Pi\n"
+    );
+    let another = PI_ANOTHER_MODEL_STATUS.to_string();
+    let secret = format!("sk-{}\n", "q7".repeat(20));
+    let behind_the_prefix = format!("model_execution payload hook: {secret}");
+    let setup = RunSetup::new();
+    for (run_id, status, stderr) in [
+        ("no-bound", "1", &*among_others),
+        (
+            "other-model",
+            &*another,
+            "model_execution payload hook: another model: anthropic/a-private-id\n",
+        ),
+        ("secret", "1", &*secret),
+        ("secret-behind-the-prefix", "1", &*behind_the_prefix),
+        // The hook ends a run that it refuses with a failing status.
+        ("clean-exit", "0", NO_BOUND),
+    ] {
+        let backend = pi_backend(
+            &setup,
+            &[(EXIT_ENV, status), (STDERR_ENV, stderr)],
+            Vec::new(),
+            None,
+        );
+        let mut asked = request(setup.project.path(), Harness::Pi, "anthropic/m", None);
+        asked.run_id = run_id.to_owned();
+        failed(&execute(&backend, asked).0);
+    }
+    host_runtime::reportln!("every run ended");
+    let _ = std::io::stdin().read_to_end(&mut Vec::new());
 }
 
 /// A run whose model Pi does not have fails for good with the name and the model Pi would have used, both under the provider the user wrote. Pi is not started for that name again, and another name is run as before.

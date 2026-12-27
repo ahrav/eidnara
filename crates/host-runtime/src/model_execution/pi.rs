@@ -635,6 +635,14 @@ async fn run_pi(
     let parsed = subprocess::parse_clean_transcript(&result, &events, parse_pi_transcript);
     let cleanup = subprocess::bounded_cleanup(dir, limits.termination_grace).await;
     let mut terminal = subprocess::finalize(Harness::Pi, &result, parsed, &limits, cleanup);
+    if matches!(result.end, subprocess::SubprocessEnd::Exited(status) if status != 0)
+        && let Some(reason) = hook_refusal(&result.stderr)
+    {
+        crate::reportln!(
+            "eidnara-host: run {}: the Pi payload hook refused the request: {reason}",
+            request.run_id
+        );
+    }
     if result.end == subprocess::SubprocessEnd::Exited(PI_ANOTHER_MODEL_STATUS)
         && let BackendTerminal::Failed(error) = &mut terminal
         && let Some(cleanup) = error.message.strip_prefix(&format!(
@@ -652,6 +660,38 @@ async fn run_pi(
         };
     }
     terminal
+}
+
+/// The payload hook's reasons for a refusal, each as the hook writes it whole. Its reason `another model: <id>` ends in an id and stands apart, in [`hook_refusal`].
+const HOOK_REFUSALS: [&str; 15] = [
+    "the request's model could not be read",
+    "the system text could not be sent as written",
+    "missing or invalid EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS",
+    "unsupported provider payload shape",
+    "unsupported generationConfig shape",
+    "unsupported inferenceConfig shape",
+    "unsupported config shape",
+    "unsupported Google GenAI payload shape",
+    "no output-token field the request's model API reads; refusing to send without generation controls",
+    "unsupported config.httpOptions shape",
+    "unsupported config.httpOptions.extraBody shape",
+    "unsupported config.httpOptions.extraBody.generation_config",
+    "unsupported config.httpOptions.extraBody.generationConfig shape",
+    "unsupported config.httpOptions.extraBody.generationConfig.max_output_tokens",
+    "the provider payload could not be checked or rewritten",
+];
+
+/// The host's own words for the reason in the payload hook's last line in `stderr`, or `None` where that line holds none the host knows. A caller can log the answer: no byte of it comes from the child.
+pub fn hook_refusal(stderr: &[u8]) -> Option<&'static str> {
+    let reason = stderr
+        .rsplit(|byte| *byte == b'\n')
+        .find_map(|line| line.strip_prefix(b"model_execution payload hook: "))?;
+    if reason.starts_with(b"another model: ") {
+        return Some("another model");
+    }
+    HOOK_REFUSALS
+        .into_iter()
+        .find(|known| known.as_bytes() == reason)
 }
 
 /// The id in the line with which the payload hook refuses a model of `pi_provider` that the run did not name, when a user can read and copy it.

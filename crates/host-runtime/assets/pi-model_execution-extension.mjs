@@ -66,12 +66,13 @@ const GENERATION_PLACES = [
 ];
 
 // The exit status of a refused model. Pi ends with 1 for whatever fails in it
-// and writes that to standard error as well, so the adapter reads the line of
-// this refusal behind this status alone.
+// and writes that to standard error as well, so the adapter takes the id from
+// the line of this refusal behind this status alone.
 const ANOTHER_MODEL_STATUS = 86;
 
 // Writes the reason and ends the process; the exit runs even when standard
-// error cannot be written.
+// error cannot be written. The daemon's log leaves out a fixed reason that the
+// host's `HOOK_REFUSALS` in `pi.rs` lacks, so a new one joins that list.
 function refuse(reason, status = 1) {
 	try {
 		process.stderr.write(`model_execution payload hook: ${reason}\n`);
