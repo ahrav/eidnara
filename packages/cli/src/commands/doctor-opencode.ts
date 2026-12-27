@@ -428,6 +428,7 @@ export async function runDoctor(
                     : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
             );
             // Setup writes to one directory alone, so it is no remedy for the other where the plugin loads already.
+            // The sidebar's call knows of no other layer, so its advice always stands.
             if (!registeredInAnotherLayer || configPath === paths.opencodeConfig)
                 log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
             return localEntry !== undefined || registeredInAnotherLayer;

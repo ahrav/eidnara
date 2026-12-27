@@ -659,14 +659,20 @@ describe("TUI entry's repair of a conflict", () => {
     async function confirmBehind(
         compaction: unknown,
         change: (file: string) => void,
-        { user = CHAIN, plugin }: { user?: string; plugin?: string[] } = {},
+        {
+            user = CHAIN,
+            plugin,
+            nativeAuto = true,
+        }: { user?: string; plugin?: string[]; nativeAuto?: boolean } = {},
     ) {
         writeUserConfig(user);
         const file = join(directory, "opencode.json");
         writeFileSync(file, JSON.stringify({ compaction, plugin }));
-        const fake = await startEntry({ nativeAuto: true });
+        const fake = await startEntry({ nativeAuto });
         try {
-            expect(fake.confirms).toEqual(["⚠️ Eidnara Disabled"]);
+            expect(fake.confirms).toEqual([
+                nativeAuto ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning",
+            ]);
             change(file);
             const before = fake.alerts.length;
             fake.questions[0]?.onConfirm?.();
@@ -731,6 +737,15 @@ describe("TUI entry's repair of a conflict", () => {
         expect(native.text).toBe('{"compaction":{"auto":true}}');
         expect(native.alert.title).toBe("✅ Configuration Fixed");
         expect(native.alert.message).not.toContain(source);
+
+        // The other direction: Eidnara folds nothing, and a source outside the files holds OpenCode's setting off.
+        const warned = await confirmBehind({ auto: true }, () => {}, {
+            user: "{}",
+            nativeAuto: false,
+        });
+        expect(warned.text).toBe('{"compaction":{"auto":true}}');
+        expect(warned.alert.title).toBe("⚠️ Eidnara Still Warning");
+        expect(warned.alert.message).toContain(source);
     });
 
     // Rejects a repair of OpenCode's compaction by a configuration that Eidnara refuses, whose look would turn it on.

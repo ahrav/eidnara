@@ -1920,7 +1920,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             writeJsonc(file, { plugin: ["@eidnara/opencode"], compaction: { auto: false } });
             writeJsonc(other, { compaction: { auto: false } });
             const bare = await toldBy(cwd);
-            expect(bare.errors.filter((line) => line.startsWith("Plugin"))).toEqual([
+            expect(bare.errors).toEqual([
                 expect.stringContaining(`Plugin is registered in ${file} by the package name`),
             ]);
             expect(bare.told.filter((line) => line === advice)).toEqual([...told]);
