@@ -229,8 +229,10 @@ async fn aborted_waiter_preserves_commit_bookkeeping_and_worker_charges() {
     assert_eq!(handler.transform_units.available_permits(), 4);
     assert_pool_released(&pool);
 
-    // The pass's after-pass job holds the store until it writes the breadcrumbs.
+    // The pass's after-pass job holds the store until it writes the breadcrumbs. Its look at the user's file, which runs
+    // behind it for a session with capture off, holds the store while it asks for the mark.
     handler.after_pass_jobs.settled().await;
+    super::capture_consent_tests::settled(&handler).await;
     *handler.store.lock().unwrap() = None;
     drop(store);
     let store = Arc::new(
