@@ -375,6 +375,47 @@ async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
     }
 }
 
+/// The user turns the summarizer off while a session is open that has a model of its own for the statement reading, and
+/// another for the review. The reading that was handed out is not kept, and nobody is asked from then on. With the key at
+/// `false` the reading's own model is asked.
+#[tokio::test]
+async fn nobody_reads_a_message_once_the_users_file_turns_the_summarizer_off() {
+    for off in [false, true] {
+        let (mut handler, _store, _dir, project) = capturing().await;
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        asks_the_file_under(&mut handler, home.path());
+        let write = |off: bool| {
+            let document = json!({
+                "history_summarizer": { "model": "test/model", "disable": off },
+                "memory": { "statement_reading": { "enabled": true, "model": "own/reader" } },
+                "memory_reviewer": { "enabled": true, "model": "own/reviewer" }
+            });
+            std::fs::write(&file, document.to_string()).unwrap();
+        };
+        write(false);
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.statement_reading.enabled = true;
+        binding.config.statement_reading.model = Some("own/reader".into());
+        handler.bind_route(test_route(7), binding);
+        answer(&handler, "memory.capture", rule()).await;
+        let first = answer(&handler, "memory.capture.next", json!({})).await;
+        assert_eq!(first["model"], "own/reader", "{first}");
+
+        write(off);
+        let submission = json!({"lease": first["lease"], "model": first["model"], "output": "{}"});
+        answer(&handler, "memory.capture.submit", submission).await;
+        let next = answer(&handler, "memory.capture.next", json!({})).await;
+        assert_eq!(
+            next["state"],
+            if off { "pending" } else { "work" },
+            "{next}"
+        );
+        assert_eq!(next["model"].is_null(), off, "{next}");
+    }
+}
+
 /// An offered message of the user, said at `at`.
 fn said(id: &str, at: Option<i64>) -> Value {
     let mut message =

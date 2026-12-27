@@ -14,10 +14,13 @@ import {
 import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "./setup-answers";
 
 type NoticeConfig = Parameters<typeof memoryAutoCaptureEnabled>[0] &
-    Parameters<typeof isCompactionEnabled>[0] & { enabled?: boolean };
+    Parameters<typeof isCompactionEnabled>[0] & {
+        enabled?: boolean;
+        memory_reviewer?: { enabled?: boolean; model?: string };
+    };
 
 /**
- * What `history_summarizer.disable: true` ends for a user whose file names a model as well. Releases up to
+ * What `history_summarizer.disable: true` ends for a user whose file names a model as well, or one for the review alone. Releases up to
  * `eidnara-2026.12.27.2` did not read the key, so an old one ends the summaries with the update. `undefined` where it
  * ends nothing.
  */
@@ -25,23 +28,32 @@ export function summarizerOffNotice(config: NoticeConfig): string | undefined {
     if (config.enabled === false || !isSummarizerTurnedOff(config)) return undefined;
     const block = config.history_summarizer as Record<string, unknown>;
     const history_summarizer = { ...block, disable: false };
-    if (normalizeSummarizerChain(history_summarizer).length === 0) return undefined;
+    const hasChain = normalizeSummarizerChain(history_summarizer).length > 0;
+    const { memory, memory_reviewer: reviewer } = config;
+    const reviewed = reviewer?.enabled && memory?.enabled !== false;
     const off = [
         ...(isCompactionEnabled({ ...config, history_summarizer })
             ? ["summarizes no session"]
             : []),
-        ...(memoryAutoCaptureEnabled(config) ? ["takes no memory from new messages"] : []),
+        ...(hasChain && memoryAutoCaptureEnabled(config)
+            ? ["takes no memory from new messages"]
+            : []),
+        ...(reviewed && (hasChain || reviewer.model) ? ["reviews no memory"] : []),
     ];
     if (off.length === 0) return undefined;
+    const all = [off.slice(0, -1).join(", "), off.at(-1)].filter(Boolean).join(" and ");
     const isPi = getHarness() === "pi";
     const compacts = isPi
         ? "Pi compacts by itself unless you turned that off in its own settings."
         : `OpenCode's own compaction stays off where setup turned it off: run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session.`;
     return (
         `${SUMMARIZER_DISABLED} in your eidnara.jsonc. Earlier releases did not read that key, and this one does: ` +
-        `Eidnara ${off.join(" and ")}. ${compacts} ` +
+        `Eidnara ${all}. ${compacts} ` +
         (memoryAutoCaptureEnabled(config) ? `${MESSAGES_WAIT_WHILE_OFF} ` : "") +
-        `To have the summarizer back, take the key out and restart ${isPi ? "Pi" : "OpenCode"}.`
+        `To have the summarizer back, take the key out and restart ${isPi ? "Pi" : "OpenCode"}.` +
+        (reviewed && reviewer.model
+            ? " To have the review alone, take the summarizer's models out in place of the key."
+            : "")
     );
 }
 

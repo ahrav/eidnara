@@ -704,7 +704,7 @@ describe("Pi doctor", () => {
         expect(await run({ model })).toEqual([]);
         expect(await run({ model, disable: true })).toEqual([
             expect.stringContaining(
-                "history_summarizer.disable is true: no history is folded, and no memory is taken from new messages.",
+                "history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed.",
             ),
             expect.stringContaining("would give none: history_summarizer.disable is true."),
         ]);

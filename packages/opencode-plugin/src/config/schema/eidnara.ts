@@ -146,7 +146,7 @@ export const HistorySummarizerConfigSchema = AgentOverrideConfigSchema.extend({
         "Accepted without effect: the Eidnara daemon asks the summarizer's model for no temperature.",
     ),
     disable: AgentOverrideConfigSchema.shape.disable.describe(
-        "USER-LEVEL ONLY. true turns the history summarizer off, whatever models the other keys name: no history is folded, and no memory is taken from new messages. The harness's own compaction may be off as well. Takes a literal true or false.",
+        "USER-LEVEL ONLY. true turns the history summarizer off, whatever models the other keys name: no history is folded, no memory is taken from new messages, and no memory is reviewed, also not by a model that memory.statement_reading or memory_reviewer names. To have the review alone, take the summarizer's models out in place of this key. The harness's own compaction may be off as well. Takes a literal true or false.",
     ),
     module_model: z
         .string()

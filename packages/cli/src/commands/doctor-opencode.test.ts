@@ -448,7 +448,7 @@ describe("doctor OpenCode conflict repair", () => {
         try {
             await runDoctor({ cwd: makeTempDir("eidnara-doctor-project-") });
             expect(infos).toContain(
-                "Fold authority: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages either, and OpenCode's own compaction may be off as well)",
+                "Fold authority: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
             );
         } finally {
             infoSpy.mockRestore();
