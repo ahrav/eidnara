@@ -1,0 +1,792 @@
+//! Version 2's cases, `tests/cases/version-2`, on the scripted provider that serves both versions: they pass there
+//! beside the release's own, and each fails on that provider with one planted fault, at the step that holds the rule
+//! the fault breaks. A fault keeps the word of the answer it stands behind wherever it can, so that what fails the case
+//! is what the binding then reaches.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use portable_conformance::{
+    CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, StoreState,
+    Stored, fixtures_dir, load_cases, run,
+};
+use portable_contract::{
+    BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Operation,
+    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal,
+};
+use serde_json::{Map, Value, json};
+
+fn version_2() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/version-2")
+}
+
+/// The first Find of `four-workspaces` ranks four workspaces at once: it names a memory of each, and the judge takes each
+/// under the alias that reaches it alone.
+#[test]
+fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
+    let mut cases = load_cases(&version_2()).expect("the cases load");
+    assert_eq!(cases.len(), 9);
+    cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
+    let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
+    for case in &both.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    }
+    assert!(both.passed, "{both:?}");
+    let release = run(&mut ScriptedProvider::new(), &cases[9..], "one");
+    assert_eq!(both.cases[9..], release.cases);
+}
+
+/// One planted fault of the provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fault {
+    /// A Find or a Read is answered as if the members the contract does not define were left out.
+    PassesOverMembersOfAFind,
+    PassesOverMembersOfARead,
+    /// The entries ahead of the one at fault are mapped by the refused `reach` of this number.
+    MapsAheadOfRefusal(usize),
+    /// A refused `reach` spends the binding's one.
+    SpendsItsReachOnARefusal,
+    /// Each maps its entries though it answers `denied`: a second `reach`, one under another gateway's handle, one
+    /// ahead of Bind, one on a binding whose Bind listed no `reach`, and one that names an alias Bind did not list.
+    MapsASecondReach,
+    MapsUnderAnotherHandle,
+    MapsAheadOfBind,
+    MapsWithoutTheWord,
+    MapsListedEntriesAlone,
+    MapsOnVersion1,
+    /// A Read of a source the binding does not reach answers `missing` for a key no record stands under.
+    TellsAnUnwrittenKey,
+    /// A Read finds its key in the memory of each source the binding reaches.
+    ReadsAcrossSources,
+    /// The limit is filled source by source, in the order of the Find's sources, before the results are ranked.
+    FillsTheLimitBySource,
+    KeepsOneResultOfEachSource,
+    /// Bind's `operations` close nothing, or no Find.
+    AllowsEveryOperation,
+    AllowsEveryFind,
+    /// A Find under another gateway's handle is answered as one under its own.
+    FindsUnderAnyHandle,
+    /// A Bind answer of version 2 lists `north` beside `memory`.
+    ListsAnAlias,
+    /// A Find or a Read with a member that names a workspace of the case by its id is answered as if it had none.
+    ServesAMemberThatNamesAWorkspace,
+    /// A Read answers `missing` for what it finds.
+    LosesContent,
+    PassesOverTheScanBound,
+    /// A refusal for the version lists version 1 alone, or version 2 alone, or each time one version fewer.
+    HidesVersion2,
+    HidesVersion1,
+    ChangesItsList,
+    ListsNoReadOnVersion2,
+    ServesVersion1Alone,
+    /// A Bind answer of version 1 lists candidates for `memory`, which the provider takes on no version.
+    ListsCandidatesOnVersion1,
+    NamesTheFirstSource,
+    /// Each source searched reports what the first of them does.
+    ReportsOneCoverage,
+    /// An entry's directory maps it with no statement, or never maps it.
+    TakesADirectoryForAStatement,
+    PassesOverTheStatement,
+    NamesAnotherRevision,
+    /// The store answers on behind its loss.
+    PassesOverTheLoss,
+}
+
+#[test]
+fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
+    let rows = [
+        (
+            Fault::PassesOverMembersOfAFind,
+            "members-name-no-workspace",
+            7,
+        ),
+        (
+            Fault::PassesOverMembersOfARead,
+            "members-name-no-workspace",
+            9,
+        ),
+        (
+            Fault::MapsAheadOfRefusal(1),
+            "reach-refused-sets-nothing",
+            13,
+        ),
+        (
+            Fault::MapsAheadOfRefusal(2),
+            "reach-refused-sets-nothing",
+            15,
+        ),
+        (
+            Fault::MapsAheadOfRefusal(3),
+            "reach-refused-sets-nothing",
+            17,
+        ),
+        (
+            Fault::SpendsItsReachOnARefusal,
+            "reach-refused-sets-nothing",
+            14,
+        ),
+        (Fault::MapsASecondReach, "reach-once", 8),
+        (Fault::MapsAheadOfBind, "reach-denied", 6),
+        (Fault::MapsUnderAnotherHandle, "reach-denied", 9),
+        (Fault::MapsWithoutTheWord, "reach-denied", 13),
+        (Fault::MapsListedEntriesAlone, "reach-denied", 15),
+        (Fault::TellsAnUnwrittenKey, "sources-not-reached", 15),
+        (Fault::ReadsAcrossSources, "sources-not-reached", 23),
+        (Fault::FindsUnderAnyHandle, "sources-not-reached", 29),
+        (Fault::NamesTheFirstSource, "four-workspaces", 13),
+        (Fault::KeepsOneResultOfEachSource, "four-workspaces", 13),
+        (Fault::FillsTheLimitBySource, "four-workspaces", 14),
+        (Fault::AllowsEveryOperation, "four-workspaces", 16),
+        (Fault::AllowsEveryFind, "four-workspaces", 20),
+        (Fault::ListsAnAlias, "reach-once", 5),
+        (
+            Fault::ServesAMemberThatNamesAWorkspace,
+            "members-name-no-workspace",
+            7,
+        ),
+        (Fault::ReportsOneCoverage, "coverage-of-each-source", 8),
+        (Fault::MapsOnVersion1, "version-1-binding", 6),
+        (Fault::PassesOverTheStatement, "existing-project", 7),
+        (Fault::MapsAheadOfRefusal(1), "existing-project", 8),
+        (Fault::TakesADirectoryForAStatement, "existing-project", 10),
+    ];
+    let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(version_2()).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    for (fault, file, step) in rows {
+        let result = one_result(&mut Faulty::new(Some(fault)), file);
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(at), .. } if at == step),
+            "{fault:?} at step {step}: {result:?}"
+        );
+        files.remove(&version_2().join(file).with_extension("json"));
+    }
+    assert!(files.is_empty(), "cases with no planted fault: {files:?}");
+}
+
+/// The first `reach` of a case is answered wrong by one thing each time: its word, its kind, or the id it echoes.
+#[test]
+fn a_wrong_answer_to_a_reach_fails_its_case_at_that_step() {
+    let refused = |refusal| ReachBody::Refused { refusal };
+    let malformed = refused(Refusal::MalformedRequest);
+    let reached = || answered(ReachOutcome::Reached);
+    let denied = || answered(ReachOutcome::Denied);
+    let word = "expected the `reach`";
+    let rows = [
+        ("reach-once", 6, denied(), word),
+        ("reach-once", 6, malformed.clone(), word),
+        (
+            "reach-once",
+            6,
+            answered(ReachOutcome::Unrecognized),
+            "never sends",
+        ),
+        ("reach-once", 6, reached(), "request id"),
+        ("reach-refused-sets-nothing", 12, reached(), word),
+        ("reach-refused-sets-nothing", 12, denied(), word),
+        (
+            "reach-refused-sets-nothing",
+            12,
+            refused(Refusal::DaemonBusy),
+            word,
+        ),
+        ("reach-denied", 4, reached(), word),
+        ("reach-denied", 4, malformed, word),
+    ];
+    for (file, step, body, words) in rows {
+        let mut provider = Faulty::new(None);
+        // The id is the first request's where the row plants a wrong one: `reach-once` sends its Bind ahead.
+        provider.planted = Some((words != "request id", body));
+        let result = one_result(&mut provider, file);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
+            "{file}, {words}: {result:?}"
+        );
+    }
+}
+
+fn one_result(provider: &mut Faulty, file: &str) -> CaseResult {
+    let case = serde_json::from_value(text_of(file)).expect("the case file decodes");
+    run(provider, &[case], "faulty").cases.remove(0).result
+}
+
+fn text_of(file: &str) -> Value {
+    let file = version_2().join(file).with_extension("json");
+    let text = std::fs::read(&file).expect("the case file reads");
+    serde_json::from_slice(&text).expect("the case file parses")
+}
+
+/// The judge holds the answers of an alias to its records also where the case states no memory and no outcome: each row
+/// puts calls that state less in the place of a case's own, from the step on that fails.
+#[test]
+fn an_answer_of_an_alias_is_held_to_its_records_where_the_case_states_less() {
+    let find = |sources: [&str; 2], expect: Value| {
+        let sources: Vec<&str> = sources
+            .into_iter()
+            .filter(|source| !source.is_empty())
+            .collect();
+        vec![
+            json!({"find": {"gateway": "g", "query": "delta", "sources": sources, "limit": 5, "deadline_ms": 1000, "expect": expect}}),
+        ]
+    };
+    let reads = |memory: &str| {
+        [("r", json!({})), ("s", json!({"equal_to": "r"}))].map(|(name, expect)| {
+            json!({"read": {"gateway": "g", "source": "south", "key": {"latest": memory}, "deadline_ms": 1000, "name": name, "expect": expect}})
+        }).to_vec()
+    };
+    let lost = Fault::PassesOverTheLoss;
+    let one = json!({"count": 1});
+    let without_older = || json!({"excludes": ["older"]});
+    let rows = [
+        (
+            Fault::NamesAnotherRevision,
+            8,
+            find(["south", ""], one),
+            "revision its memory never held",
+        ),
+        (
+            Fault::NamesTheFirstSource,
+            8,
+            find(["north", "south"], json!({"count": 2})),
+            "by the result's source",
+        ),
+        (
+            Fault::PassesOverTheScanBound,
+            8,
+            find(["north", ""], without_older()),
+            "\"older\" is found",
+        ),
+        (
+            Fault::ReadsAcrossSources,
+            8,
+            reads("newer"),
+            "neither content nor changed",
+        ),
+        (Fault::LosesContent, 8, reads("alone"), "is not missing"),
+        (
+            lost,
+            10,
+            find(["south", ""], without_older()),
+            "unavailable store finds no memory",
+        ),
+        (
+            lost,
+            10,
+            reads("alone"),
+            "behind the loss of the store answers unavailable",
+        ),
+    ];
+    for (fault, step, calls, words) in rows {
+        let mut case = text_of("coverage-of-each-source");
+        let steps = case["steps"].as_array_mut().expect("the steps");
+        steps.truncate(step);
+        steps.extend(calls);
+        let case = serde_json::from_value(case).expect("the case decodes");
+        let report = run(&mut Faulty::new(Some(fault)), &[case], "faulty");
+        let result = &report.cases[0].result;
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
+            "{fault:?}: {result:?}"
+        );
+    }
+}
+
+/// The answers ahead of a `reach` show whether the build serves version 2, by what a refusal lists or by the version bound
+/// of those offered, and the answer to a `reach` on a gateway with no binding agrees with them.
+#[test]
+fn a_reach_answers_as_the_versions_that_the_answers_ahead_of_it_show() {
+    let case = |version: Value, bind: Value, expect: Value| {
+        let on = if expect["refused"] == "daemon_busy" {
+            "g"
+        } else {
+            "z"
+        };
+        let steps = json!([{"workspace": {"name": "a"}}, {"workspace": {"name": "b"}},
+            {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": version,
+                "sources": ["north"], "operations": ["reach"], "expect": bind}},
+            {"reach": {"gateway": on, "sources": [{"source": "north", "workspace": "b"}], "expect": expect}}]);
+        serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes")
+    };
+    let (denied, refused) = (json!("denied"), json!({"refused": "malformed_request"}));
+    let unsupported = (json!([9]), json!({"refused": "unsupported_version"}));
+    let open = (json!([1, 2]), json!({"bound": {}}));
+    let planted = |fault, body| {
+        let mut provider = Faulty::new(fault);
+        provider.planted = Some((true, body));
+        provider
+    };
+    let refusal = Refusal::MalformedRequest;
+    let refuses = planted(None, ReachBody::Refused { refusal });
+    let hides = Faulty::new(Some(Fault::HidesVersion2));
+    let denies = planted(
+        Some(Fault::ServesVersion1Alone),
+        answered(ReachOutcome::Denied),
+    );
+    let refusal = Refusal::DaemonBusy;
+    let busy = planted(
+        Some(Fault::ServesVersion1Alone),
+        ReachBody::Refused { refusal },
+    );
+    let is_busy = json!({"refused": "daemon_busy"});
+    let rows: [(Box<dyn Provider>, _, _, _); 7] = [
+        (Box::new(busy), &open, &is_busy, false),
+        (
+            Box::new(ScriptedProvider::both_versions()),
+            &unsupported,
+            &denied,
+            true,
+        ),
+        (Box::new(hides), &unsupported, &denied, false),
+        (
+            Box::new(ScriptedProvider::new()),
+            &unsupported,
+            &refused,
+            true,
+        ),
+        (Box::new(refuses), &unsupported, &refused, false),
+        (
+            Box::new(ScriptedProvider::both_versions()),
+            &open,
+            &denied,
+            true,
+        ),
+        (Box::new(denies), &open, &denied, false),
+    ];
+    for (number, (mut provider, (versions, bind), expect, passes)) in rows.into_iter().enumerate() {
+        let case = case(versions.clone(), bind.clone(), expect.clone());
+        let report = run(&mut *provider, &[case], "t");
+        let result = &report.cases[0].result;
+        let shown = |reason: &str| reason.contains("both served and not served");
+        let failed = matches!(result, CaseResult::Fail { step: Some(3), reason } if shown(reason));
+        assert!(
+            report.passed == passes && failed != passes,
+            "row {number}: {result:?}"
+        );
+    }
+}
+
+/// The list of a refusal agrees with each version that the case saw bound or a `reach` showed, and with the list of each
+/// other refusal; and a capability that a build lists for one version alone fails no run.
+#[test]
+fn the_versions_that_refusals_list_agree_with_every_answer_of_the_case() {
+    let bind = |gateway: &str, version: u32, expect: Value| {
+        json!({"bind": {"gateway": gateway, "workspace": "a", "principal": "p", "host_session": "s", "versions": [version],
+            "sources": ["memory"], "operations": ["find"], "expect": expect}})
+    };
+    let unsupported = || json!({"refused": "unsupported_version"});
+    let reach = json!({"reach": {"gateway": "z", "sources": [{"source": "north", "workspace": "a"}], "expect": "denied"}});
+    let bound = || json!({"bound": {}});
+    let steps = json!([{"workspace": {"name": "a"}}, reach, bind("g", 1, bound()), bind("h", 9, unsupported()),
+        bind("h", 8, unsupported())]);
+    let rows = [
+        (None, None),
+        (
+            Some(Fault::HidesVersion1),
+            Some((3, "version 1 both served and not served")),
+        ),
+        (
+            Some(Fault::HidesVersion2),
+            Some((3, "version 2 both served and not served")),
+        ),
+        (
+            Some(Fault::ChangesItsList),
+            Some((4, "other served versions")),
+        ),
+    ];
+    for (fault, failure) in rows {
+        let case =
+            serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes");
+        let result = run(&mut Faulty::new(fault), &[case], "t")
+            .cases
+            .remove(0)
+            .result;
+        let held = match (&result, failure) {
+            (CaseResult::Fail { step, reason }, Some((at, words))) => {
+                *step == Some(at) && reason.contains(words)
+            }
+            (result, failure) => *result == CaseResult::Pass && failure.is_none(),
+        };
+        assert!(held, "{fault:?}: {result:?}");
+    }
+    let of = |version: u32| {
+        let mut bind = bind("g", version, bound());
+        bind["bind"]["operations"] = json!(["read"]);
+        let read = json!({"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}});
+        let steps = [json!({"workspace": {"name": "a"}}), bind, read];
+        serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes")
+    };
+    let mut provider = Faulty::new(Some(Fault::ListsNoReadOnVersion2));
+    let report = run(&mut provider, &[of(1), of(2)], "t");
+    assert!(report.passed && report.not_served.len() == 1, "{report:?}");
+}
+
+/// A Find with candidates on a gateway that holds no binding is held to what every version bound so far lists, and to
+/// nothing where they differ.
+#[test]
+fn an_unbound_find_with_candidates_is_held_to_no_list_that_its_version_may_not_share() {
+    let bind = |gateway: &str, version: u32| {
+        json!({"bind": {"gateway": gateway, "workspace": "a", "principal": "p", "host_session": "s", "versions": [version],
+            "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}})
+    };
+    let candidate = json!({"source": "memory", "key": "k", "revision": 1, "fields": ["delta"]});
+    let find = json!({"find": {"gateway": "z", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+        "candidates": [candidate], "expect": {"refused": "malformed_request"}}});
+    let result = |binds: Vec<Value>| {
+        let steps = [
+            vec![json!({"workspace": {"name": "a"}})],
+            binds,
+            vec![find.clone()],
+        ]
+        .concat();
+        let case =
+            serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes");
+        let mut provider = Faulty::new(Some(Fault::ListsCandidatesOnVersion1));
+        run(&mut provider, &[case], "t").cases.remove(0).result
+    };
+    assert!(matches!(
+        result(vec![bind("g", 1)]),
+        CaseResult::Fail { step: Some(2), .. }
+    ));
+    assert_eq!(result(vec![bind("g", 1), bind("h", 2)]), CaseResult::Pass);
+}
+
+struct Faulty {
+    inner: ScriptedProvider,
+    fault: Option<Fault>,
+    /// The Bind of each bound gateway, as the suite sent it, and its handle.
+    binds: HashMap<String, (Sent<BindRequest>, String)>,
+    /// The gateway and the handle that answer in a gateway's place once a second `reach` mapped it.
+    moved: HashMap<String, (String, String)>,
+    /// The `reach` that came ahead of Bind.
+    waiting: Option<Sent<ReachRequest>>,
+    refusals: usize,
+    /// The answer to the case's first `reach`, and whether it echoes the request's id.
+    planted: Option<(bool, ReachBody)>,
+    /// The keys of the live memories.
+    stored: HashSet<String>,
+    /// The ids of the case's workspaces.
+    workspaces: Vec<String>,
+}
+
+impl Faulty {
+    fn new(fault: Option<Fault>) -> Self {
+        Self {
+            inner: match fault {
+                Some(Fault::ServesVersion1Alone) => ScriptedProvider::new(),
+                _ => ScriptedProvider::both_versions(),
+            },
+            fault,
+            binds: HashMap::new(),
+            moved: HashMap::new(),
+            waiting: None,
+            refusals: 0,
+            planted: None,
+            stored: HashSet::new(),
+            workspaces: Vec::new(),
+        }
+    }
+
+    /// Whether the fault passes over the members of a call.
+    fn drops(&self, fault: Fault, extra: &Map<String, Value>) -> bool {
+        let text = Value::from(extra.clone()).to_string();
+        let named = || self.workspaces.iter().any(|id| text.contains(id.as_str()));
+        self.has(fault) || self.has(Fault::ServesAMemberThatNamesAWorkspace) && named()
+    }
+
+    fn has(&self, fault: Fault) -> bool {
+        self.fault == Some(fault)
+    }
+
+    fn map(&mut self, gateway: &str, sent: &Sent<ReachRequest>, sources: &[ReachSource]) {
+        let mut sent = sent.clone();
+        sent.request.handle.clone_from(&self.binds[gateway].1);
+        sent.request.sources = sources.to_vec();
+        let answer = self
+            .inner
+            .reach(gateway, &sent)
+            .expect("the call completes");
+        assert_eq!(
+            answer.body,
+            answered(ReachOutcome::Reached),
+            "the fault maps"
+        );
+    }
+
+    /// The gateway that answers a call, whose handle the call then carries.
+    fn route(&self, gateway: &str, handle: &mut String) -> String {
+        let Some((other, theirs)) = self.moved.get(gateway) else {
+            return gateway.to_owned();
+        };
+        handle.clone_from(theirs);
+        other.clone()
+    }
+}
+
+fn answered(outcome: ReachOutcome) -> ReachBody {
+    ReachBody::Answered { outcome }
+}
+
+impl Provider for Faulty {
+    fn build_identity(&self) -> String {
+        self.inner.build_identity()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        *self = Self {
+            planted: self.planted.take(),
+            ..Self::new(self.fault)
+        };
+        self.inner
+            .open(scan_bound.filter(|_| !self.has(Fault::PassesOverTheScanBound)))
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        let stored = self.inner.seed(statement)?;
+        self.stored
+            .extend(stored.iter().map(|pair| pair.key.clone()));
+        if let Statement::Workspace { workspace, .. } = statement {
+            self.workspaces.push(workspace.clone());
+        }
+        if let Statement::Retire { key, .. } = statement {
+            self.stored.remove(key);
+        }
+        Ok(stored)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        if self.has(Fault::PassesOverTheLoss) && *state == StoreState::Unavailable {
+            return Ok(());
+        }
+        self.inner.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        let mut altered = sent.clone();
+        if self.has(Fault::MapsOnVersion1) && sent.request.versions == [1] {
+            altered.request.versions = vec![2];
+        }
+        let operations = &mut altered.request.operations;
+        if self.fault == Some(Fault::MapsWithoutTheWord) && !operations.contains(&"reach".into()) {
+            operations.push("reach".into());
+        }
+        if self.fault == Some(Fault::AllowsEveryFind) {
+            operations.push("find".into());
+            operations.sort();
+            operations.dedup();
+        }
+        if self.fault == Some(Fault::AllowsEveryOperation) {
+            *operations = vec!["find".into(), "read".into(), "reach".into()];
+        }
+        let mut answer = self.inner.bind(gateway, &altered)?;
+        if let BindBody::Bound {
+            version,
+            handle,
+            capabilities,
+            ..
+        } = &mut answer.body
+        {
+            if self.fault == Some(Fault::ListsNoReadOnVersion2) && *version == 2 {
+                capabilities[0].operations = vec![Operation::Find];
+            }
+            if self.fault == Some(Fault::ListsCandidatesOnVersion1) {
+                capabilities[0].candidates = *version == 1;
+            }
+            if self.fault == Some(Fault::ListsAnAlias) && *version == 2 {
+                let mut alias = capabilities[0].clone();
+                alias.source = "north".into();
+                capabilities.push(alias);
+            }
+            if altered.request.versions != sent.request.versions {
+                *version = 1;
+            }
+            (self.binds).insert(gateway.to_owned(), (sent.clone(), handle.clone()));
+            if let Some(reach) = self.waiting.take() {
+                self.map(gateway, &reach, &reach.request.sources);
+            }
+        }
+        if let BindBody::Refused {
+            versions: Some(served),
+            ..
+        } = &mut answer.body
+        {
+            self.refusals += 1;
+            match self.fault {
+                Some(Fault::HidesVersion2) => served.retain(|version| *version == 1),
+                Some(Fault::HidesVersion1) => served.retain(|version| *version == 2),
+                Some(Fault::ChangesItsList) => served.truncate(3 - self.refusals),
+                _ => {}
+            }
+        }
+        Ok(answer)
+    }
+
+    fn reach(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        if let Some((echoes, body)) = self.planted.take() {
+            let request_id = Some("conformance-1".to_owned());
+            let request_id = request_id
+                .filter(|_| !echoes)
+                .or(Some(sent.request.request_id.clone()));
+            return Ok(ReachAnswer { request_id, body });
+        }
+        let mut altered = sent.clone();
+        for entry in &mut altered.request.sources {
+            entry.existing_project = match self.fault {
+                Some(Fault::PassesOverTheStatement) => false,
+                Some(Fault::TakesADirectoryForAStatement) => entry.directory.is_some(),
+                _ => entry.existing_project,
+            };
+        }
+        let mut answer = self.inner.reach(gateway, &altered)?;
+        let request = &sent.request;
+        let bound = self.binds.get(gateway).cloned();
+        let entries = request.sources.clone();
+        if self.has(Fault::SpendsItsReachOnARefusal) && self.refusals > 0 {
+            answer.body = answered(ReachOutcome::Denied);
+        } else if matches!(answer.body, ReachBody::Refused { .. }) {
+            self.refusals += 1;
+            if self.has(Fault::MapsAheadOfRefusal(self.refusals)) {
+                self.map(gateway, sent, &entries[..entries.len() - 1]);
+            }
+        }
+        let denied = answer.body == answered(ReachOutcome::Denied);
+        let Some((bind, handle)) = bound else {
+            if self.has(Fault::MapsAheadOfBind) {
+                self.waiting = Some(sent.clone());
+            }
+            return Ok(answer);
+        };
+        let listed = |entry: &ReachSource| bind.request.sources.contains(&entry.source);
+        match self.fault {
+            Some(Fault::MapsUnderAnotherHandle) if denied && request.handle != handle => {
+                self.map(gateway, sent, &entries);
+            }
+            Some(Fault::MapsListedEntriesAlone) if denied && !entries.iter().all(listed) => {
+                let entries: Vec<_> = entries.into_iter().filter(listed).collect();
+                self.map(gateway, sent, &entries);
+            }
+            Some(Fault::MapsASecondReach) if denied => {
+                let other = format!("{gateway}, again");
+                self.bind(&other, &bind)?;
+                self.map(&other, sent, &entries);
+                let handle = self.binds[&other].1.clone();
+                self.moved.insert(gateway.to_owned(), (other, handle));
+            }
+            Some(Fault::MapsOnVersion1) if bind.request.versions == [1] => {
+                answer.body = answered(ReachOutcome::Denied);
+            }
+            Some(Fault::MapsWithoutTheWord)
+                if !bind.request.operations.contains(&"reach".into()) =>
+            {
+                answer.body = answered(ReachOutcome::Denied);
+            }
+            _ => {}
+        }
+        Ok(answer)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        let mut sent = sent.clone();
+        let gateway = self.route(gateway, &mut sent.request.handle);
+        if self.drops(Fault::PassesOverMembersOfAFind, &sent.extra) {
+            sent.extra.clear();
+        }
+        if self.has(Fault::FindsUnderAnyHandle) {
+            sent.request.handle.clone_from(&self.binds[&gateway].1);
+        }
+        let limit = sent.request.limit as usize;
+        let mut places = Vec::new();
+        if self.has(Fault::FillsTheLimitBySource) {
+            for source in &sent.request.sources {
+                let mut one = sent.clone();
+                one.request.sources = vec![source.clone()];
+                if let FindBody::Found { results, .. } = self.inner.find(&gateway, &one)?.body {
+                    places.extend(
+                        results
+                            .into_iter()
+                            .map(|result| (result.source, result.key)),
+                    );
+                }
+            }
+            places.truncate(limit);
+            sent.request.limit = 32;
+        }
+        let mut answer = self.inner.find(&gateway, &sent)?;
+        if let FindBody::Found { results, sources } = &mut answer.body {
+            if self.has(Fault::FillsTheLimitBySource) {
+                results.retain(|r| places.contains(&(r.source.clone(), r.key.clone())));
+            }
+            if self.has(Fault::KeepsOneResultOfEachSource) {
+                let mut kept = HashSet::new();
+                results.retain(|result| kept.insert(result.source.clone()));
+            }
+            if self.has(Fault::NamesAnotherRevision) {
+                results.iter_mut().for_each(|result| result.revision += 1);
+            }
+            if self.has(Fault::NamesTheFirstSource) {
+                let first = &sent.request.sources[0];
+                results
+                    .iter_mut()
+                    .for_each(|result| result.source.clone_from(first));
+            }
+            if self.has(Fault::ReportsOneCoverage) {
+                let first = sources[0].coverage;
+                let searched = sources
+                    .iter_mut()
+                    .filter(|r| r.coverage != Coverage::Denied);
+                searched.for_each(|report| report.coverage = first);
+            }
+        }
+        Ok(answer)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        let mut sent = sent.clone();
+        let gateway = self.route(gateway, &mut sent.request.handle);
+        if self.drops(Fault::PassesOverMembersOfARead, &sent.extra) {
+            sent.extra.clear();
+        }
+        let mut answer = self.inner.read(&gateway, &sent)?;
+        let ReadBody::Answered(outcome) = &mut answer.body else {
+            return Ok(answer);
+        };
+        let unwritten = !self.stored.contains(&sent.request.key);
+        if self.has(Fault::TellsAnUnwrittenKey) && *outcome == ReadOutcome::Denied && unwritten {
+            *outcome = ReadOutcome::Missing;
+        }
+        if self.has(Fault::LosesContent) && matches!(outcome, ReadOutcome::Content { .. }) {
+            *outcome = ReadOutcome::Missing;
+        }
+        if self.has(Fault::ReadsAcrossSources) && *outcome == ReadOutcome::Missing {
+            for source in self.binds[&gateway].0.request.sources.clone() {
+                let mut other = sent.clone();
+                other.request.source = source;
+                let theirs = self.inner.read(&gateway, &other)?;
+                if matches!(theirs.body, ReadBody::Answered(ReadOutcome::Content { .. })) {
+                    return Ok(theirs);
+                }
+            }
+        }
+        Ok(answer)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.inner.close(gateway)
+    }
+}
