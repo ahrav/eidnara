@@ -1028,6 +1028,7 @@ export class UnknownConfigKeyError extends Error {
                 shown.keys,
                 shown.total - shown.keys.length,
                 shown.namesWithheld,
+                shown.keys.length > 0 && groups.some(namesWithADot),
             ),
         );
         this.name = "UnknownConfigKeyError";
@@ -1060,11 +1061,24 @@ function shownUnknownKeys(
     return { keys, total, namesWithheld: written === undefined };
 }
 
+/** Whether `group` stands at the top and holds a key such as `"memory.auto_capture"`, as texts write the name of a setting. */
+function namesWithADot({ parentPath, keys }: UnknownConfigKeyGroup): boolean {
+    return (
+        parentPath.length === 0 &&
+        keys.some(
+            (key) =>
+                key.includes(".") &&
+                Object.hasOwn(EidnaraConfigSchema.in.shape, key.split(".", 1)[0] ?? ""),
+        )
+    );
+}
+
 function unknownConfigKeyMessage(
     configPath: string | undefined,
     keys: readonly string[],
     unnamedCount: number,
     namesWithheld: boolean,
+    hasDot: boolean,
 ): string {
     const plural = keys.length + unnamedCount > 1;
     const noun = plural ? "keys" : "key";
@@ -1076,6 +1090,9 @@ function unknownConfigKeyMessage(
         : "";
     return (
         `Unknown Eidnara configuration ${noun}${named}${where}.${withheld} ` +
+        (hasDot
+            ? 'A name with a dot is no key: write "block": { "key": … } for "block.key". '
+            : "") +
         `Remove or rename the ${noun}, or update Eidnara to a version that recognizes ${plural ? "them" : "it"}.`
     );
 }

@@ -624,26 +624,29 @@ repository, on the evaluation host.
   harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`,
   `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a
   file that gives no object says no, and so does one that holds one of the four as anything but `true`, rejected or not.
-  A file with a key at its top or in its `memory` that the plugins do not know says no more than one that gives no
-  object: `"memory.auto_capture": false`, as our own texts write the name, is a no that nobody would hear otherwise. The
-  plugins refuse such a file for each session that starts then, and an open one is not told. A file that does not answer
-  within two seconds is a no. Workers ask, and so does a pass that would begin a summary; no other transform waits for
-  it. An offer of the harness and its call for a batch do. The answer to these two says where its no comes from a file
-  that gives no object, and the harness tells the user: a typing error is nobody's wish, and what is said meanwhile is
-  lost to memory. The same look says which models may read, so no version of the file that names a model lends it to
-  another one that says yes. The queue is one for the sessions of a project, so a session that was opened with a
-  provider that the user has taken out since would send it what the others leave there. Ahead of each batch the daemon
-  leaves such a model out of the chain, and out of the statement reading, and it asks once more behind the record of the
-  dispatch. A name holds for what the user wrote it for: a model that stands for the statement reading alone gets no
-  extraction and no judging. The judging of stored statements (D2) runs in the daemon for some minutes behind an empty
-  queue. It asks for the consent and for its model ahead of each request, and for the consent ahead of the marks it
-  keeps.
+  A file with a key at its top, in its `memory` or in its `history_summarizer` that the plugins do not know says no more
+  than one that gives no object: `"memory.auto_capture": false`, as our own texts write the name, is a no that nobody
+  would hear otherwise. The plugins refuse such a file for each session that starts then, and an open one is not told. A
+  file that does not answer within two seconds is a no. Workers ask, and so does a pass that would begin a summary; no
+  other transform waits for it. An offer of the harness and its call for a batch do. The answer to these two says where
+  its no comes from a file that gives no object, and the harness tells the user: a typing error is nobody's wish, and
+  what is said meanwhile is lost to memory. The same look says which models may read, so no version of the file that
+  names a model lends it to another one that says yes. The queue is one for the sessions of a project, so a session that
+  was opened with a provider that the user has taken out since would send it what the others leave there. Ahead of each
+  batch the daemon leaves such a model out of the chain, and out of the statement reading, and it asks once more behind
+  the record of the dispatch. A name holds for what the user wrote it for: a model that stands for the statement reading
+  alone gets no extraction and no judging. The judging of stored statements (D2) runs in the daemon for some minutes
+  behind an empty queue. It asks for the consent and for its model ahead of each request, and for the consent ahead of
+  the marks it keeps.
   A new summary of a session that Eidnara folds goes by the same look, and none is made while that file gives no object,
-  does not answer in time, or holds `history_summarizer.disable` as anything but `false` or `compaction.enabled` as
-  anything but `true`, rejected or not. An earlier version stood in for a rejected file there, so whoever wrote
-  `disable` beside a mistake went on to have the session sent and to pay for it. A request that does not fit its window
-  waits for no such summary, and a later one that finds the file right begins it. The session keeps the summaries that
-  it has: with them gone for a misspelled key, a long one would stand over the model's limit at once.
+  does not answer in time, holds such an unknown key or one in its `compaction`, or holds `history_summarizer.disable`
+  as anything but `false` or `compaction.enabled` as anything but `true`, rejected or not.
+  `"history_summarizer.disable": true` at the top and `enabled: false` in the block are what somebody writes who means
+  it. The price is that another slip, such as `modle`, lets summaries and memory rest until it is mended; the status and
+  a notice say so. An earlier version stood in for a rejected file there, so whoever wrote `disable` beside a mistake
+  went on to have the session sent and to pay for it. A request that does not fit its window waits for no such summary,
+  and a later one that finds the file right begins it. The session keeps the summaries that it has: with them gone for a
+  misspelled key, a long one would stand over the model's limit at once.
   What is said while capture is off by the user's file is not read later either. The file is one, so there is one answer
   and one time for every session, each fork and each session that begins later. The daemon's store holds it as one mark,
   in a row of its own, so a restart knows it and an earlier release reads the store as before. A no is seen at a time of

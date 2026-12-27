@@ -1082,11 +1082,12 @@ either file where it cannot be read, is not UTF-8, is over 1 MiB or does not par
 the file or at a directory above it, is refused as well and not taken for no file: an opt-out can be behind it, on a
 disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
 is such a link. While a file is refused, Eidnara folds no new session, and one that it already folds can go on. It gets
-no new summary while your file gives no JSON object, cannot be read, or turns summaries off with
-`history_summarizer.disable` or `compaction.enabled`, whatever else is wrong with it. It keeps those that it has, and a
-later message brings the next one once the file is right. Setup turns OpenCode's own auto-compaction off, so a new
-session there can have no compaction at all until the file is right and OpenCode is started anew. OpenCode's terminal
-and Pi say so at the start, unless Eidnara is turned off there; `eidnara doctor` names the file and the reason.
+no new summary while your file gives no JSON object, cannot be read, turns summaries off with
+`history_summarizer.disable` or `compaction.enabled`, or holds a key at its top, in `memory`, in `history_summarizer` or
+in `compaction` that Eidnara does not know, since that can be a misspelled no. It keeps those that it has, and a later
+message brings the next one once the file is right. Setup turns OpenCode's own auto-compaction off, so a new session
+there can have no compaction at all until the file is right and OpenCode is started anew. OpenCode's terminal and Pi say
+so at the start, unless Eidnara is turned off there; `eidnara doctor` names the file and the reason.
 
 The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
@@ -1133,15 +1134,15 @@ To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` i
 `memory` already, put `"auto_capture": false` inside of it, since of two only the last one counts. This stops the
 reading of messages in open sessions too: a batch of them that has been handed out is finished, its answer is not kept
 if capture is still off when it comes, and no other goes out. What is said while it is off is not read later either:
-once capture is on again, each session is read from the last change of your file on. That passes over an earlier
-message too, if Eidnara had not taken it in by then; what it had taken in stays queued and is read. A file that does
-not answer, as on a disk that hangs, costs nothing: what you said is offered again. If you set the clock back, what
-you say until it has caught up can be passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that
-is open, `"enabled": false` in your own file count the same way, and a file of your own that Eidnara cannot read, or
-that holds a key at its top or in `memory` which it does not know, counts as off here. OpenCode's terminal and Pi say
-so once then, also in a session that is open. A harness that you start with `"enabled": false` is another matter:
-Eidnara does not see its sessions, and once it is back it can read what was said there in the last 48 hours. So to
-keep an evening out of memory, turn capture off and not Eidnara.
+once capture is on again, each session is read from the last change of your file on. That passes over an earlier message
+too, if Eidnara had not taken it in by then; what it had taken in stays queued and is read. A file that does not answer,
+as on a disk that hangs, costs nothing: what you said is offered again. If you set the clock back, what you say until it
+has caught up can be passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open,
+`"enabled": false` in your own file count the same way, and a file of your own that Eidnara cannot read, or that holds a
+key at its top, in `memory` or in `history_summarizer` which it does not know, counts as off here. OpenCode's terminal
+and Pi say so once then, also in a session that is open. A harness that you start with `"enabled": false` is another
+matter: Eidnara does not see its sessions, and once it is back it can read what was said there in the last 48 hours. So
+to keep an evening out of memory, turn capture off and not Eidnara.
 
 Two parts that you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it

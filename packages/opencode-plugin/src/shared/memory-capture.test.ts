@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shownFilePath } from "../config/schema/eidnara";
@@ -97,6 +98,45 @@ describe("a configuration file that the daemon cannot read", () => {
         // The last `disabled` does not say that the file was read.
         expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
         expect(shown[0]).toContain("Run `eidnara doctor`");
+    });
+
+    it("names the key that nobody knows, by the file as it stands", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        const home = mkdtempSync(join(tmpdir(), "eidnara-unknown-key-"));
+        process.env.XDG_CONFIG_HOME = home;
+        mkdirSync(join(home, "eidnara"));
+        const file = join(home, "eidnara", "eidnara.jsonc");
+        const ends =
+            "Until then Eidnara takes nothing of what you say into memory and makes no new summary. " +
+            "What you say until then is not read later either.";
+        const dot = 'A name with a dot is no key: write "block": { "key": … } for "block.key".';
+        try {
+            for (const [text, named, hasDot] of [
+                ['{ "history_summarizer": { "modle": "a/b" } }', "history_summarizer.modle", false],
+                ['{ "history_summarizer.disable": true }', "history_summarizer.disable", true],
+                ['{ "transform_mode": "rust", "autoCapture": false }', "autoCapture", false],
+            ] as const) {
+                writeFileSync(file, text);
+                const { shown } = await told([unread]);
+                expect(shown[0]).toStartWith(
+                    `Unknown Eidnara configuration key "${named}" in ${shownFilePath(file)}.`,
+                );
+                expect(shown[0]).toEndWith(ends);
+                expect([named, shown[0]?.includes(dot)]).toEqual([named, hasDot]);
+            }
+            for (const text of ["{", "{}"]) {
+                writeFileSync(file, text);
+                const { shown } = await told([unread]);
+                expect(shown[0]).toStartWith("Eidnara cannot read your configuration file");
+            }
+            // A daemon that the settings name reads a file of its own.
+            writeFileSync(file, '{ "autoCapture": false }');
+            expect((await told([unread], "/run/other.json")).shown[0]).not.toContain("autoCapture");
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+            rmSync(home, { recursive: true, force: true });
+        }
     });
 
     it("names the likely file, and says where another one can be", async () => {

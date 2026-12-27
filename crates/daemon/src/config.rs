@@ -1605,10 +1605,10 @@ pub struct CaptureConsent {
 impl CaptureConsent {
     /// No file is a yes, by the defaults. A file that gives no object is a no, and so is one that holds `enabled`,
     /// `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` as anything but a literal true, whatever else is
-    /// wrong with it. A file whose top or whose `memory` holds a key that Eidnara does not know can be a misspelled no, so it
-    /// says no more than one that gives no object. A plugin reads `enabled` as it starts, so one that runs asks on behind
-    /// it. A yes holds the models that the same reading of the file names, whatever else is wrong with it, and no file names
-    /// none. An unchanged file costs status calls and no read.
+    /// wrong with it. A file whose top, `memory` or `history_summarizer` holds a key that Eidnara does not know can be a
+    /// misspelled no, so it says no more than one that gives no object. A plugin reads `enabled` as it starts, so one that
+    /// runs asks on behind it. A yes holds the models that the same reading of the file names, whatever else is wrong with it,
+    /// and no file names none. An unchanged file costs status calls and no read.
     pub fn says(&mut self, xdg_config_home: Option<&str>, home: Option<&str>) -> CaptureSetting {
         const KEYS: [ConfigKey; 3] = [
             ConfigKey::MemoryEnabled,
@@ -1652,13 +1652,16 @@ impl CaptureConsent {
         }
     }
 
-    /// The word on summaries of the file that the last look ([`Self::says`]) has read. No file is a yes, and a wrong key
-    /// elsewhere in it changes nothing.
+    /// The word on summaries of the file that the last look ([`Self::says`]) has read. No file is a yes. A key that Eidnara
+    /// does not know can be a no by another name here as it can for capture.
     pub fn summaries(&self) -> SummaryWord {
         match &self.held.value {
             Some(tier) if !tier.is_object() => SummaryWord::Unread,
             Some(tier) if turns_summarizer_off(tier) => SummaryWord::SummarizerOff,
             Some(tier) if turns_compaction_off(tier) => SummaryWord::CompactionOff,
+            Some(tier) if !holds_known_keys(tier) || !holds_known_keys_in(tier, "compaction") => {
+                SummaryWord::Unread
+            }
             None if self.held.warning.is_some() => SummaryWord::Unread,
             _ => SummaryWord::Yes,
         }
@@ -1669,7 +1672,8 @@ impl CaptureConsent {
 /// each case.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SummaryWord {
-    /// The file gives no object, or none in time, so nobody can know what the user wants. A later request asks again.
+    /// The file gives no object or none in time, or holds a key that Eidnara does not know, so nobody can know what the user
+    /// wants. A later request asks again.
     #[default]
     Unread,
     /// `history_summarizer.disable` is no literal false.
@@ -2919,12 +2923,18 @@ fn is_unknown(block: Option<&str>, key: &str) -> bool {
 /// `packages/opencode-plugin/src/config/__fixtures__` holds this list to their `REMOVED_CONFIG_KEYS`.
 const REMOVED_KEYS: [&str; 1] = ["transform_mode"];
 
-/// Whether the plugins know each key at the top of `tier` and in its `memory`, or knew it once. They refuse a file with
-/// another one.
+/// Whether the plugins know each key at the top of `tier`, in its `memory` and in its `history_summarizer`, or knew it
+/// once. They refuse a file with another one.
 fn holds_known_keys(tier: &Value) -> bool {
     switch_keys(tier).all(|(block, key, ..)| {
         !is_unknown(block, key) || block.is_none() && REMOVED_KEYS.contains(&key)
-    })
+    }) && holds_known_keys_in(tier, "history_summarizer")
+}
+
+/// Whether the schema holds each key that stands in `block` of `tier`.
+fn holds_known_keys_in(tier: &Value, block: &str) -> bool {
+    let entries = tier.get(block).and_then(Value::as_object);
+    (entries.into_iter().flat_map(serde_json::Map::keys)).all(|key| schema_holds(Some(block), key))
 }
 
 fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<String>) {
@@ -8497,6 +8507,7 @@ mod memory_switch {
         // A no under another name. A session that starts now is refused for it, and one that is open is not told.
         const AT_THE_TOP: &str = r#"{ "memory.auto_capture": false }"#;
         const IN_MEMORY: &str = r#"{ "memory": { "autoCapture": false } }"#;
+        const OF_THE_SUMMARIZER: &str = r#"{ "history_summarizer": { "enabled": false } }"#;
         for (document, holds) in [
             (None, true),
             (Some("{}"), true),
@@ -8527,6 +8538,7 @@ mod memory_switch {
             (Some(r#"{ "transform_mode": "rust" }"#), true),
             (Some(AT_THE_TOP), false),
             (Some(IN_MEMORY), false),
+            (Some(OF_THE_SUMMARIZER), false),
             (Some("[]"), false),
             (Some("{"), false),
         ] {
@@ -8547,7 +8559,10 @@ mod memory_switch {
                     holds,
                     "{document:?}"
                 );
-                let unread = matches!(document, Some("[]" | "{" | AT_THE_TOP | IN_MEMORY));
+                let unread = matches!(
+                    document,
+                    Some("[]" | "{" | AT_THE_TOP | IN_MEMORY | OF_THE_SUMMARIZER)
+                );
                 assert_eq!(
                     word == CaptureSetting::No {
                         in_jsonc: true,
@@ -8595,7 +8610,7 @@ mod memory_switch {
     }
 
     /// The look at the user's file says whether a new summary may be made, whatever was accepted before the file that stands.
-    /// A misspelled no is no yes, and a mistake elsewhere says nothing of summaries.
+    /// A misspelled no is no yes, and neither is a no under another name. A wrong value elsewhere says nothing of summaries.
     #[test]
     fn whether_a_new_summary_is_made_goes_by_the_users_file_as_it_stands() {
         use SummaryWord::{CompactionOff, SummarizerOff, Unread, Yes};
@@ -8603,10 +8618,17 @@ mod memory_switch {
             ("{}", Yes),
             ("{", Unread),
             ("[]", Unread),
-            (r#"{ "nope": 1, "memory": "off" }"#, Yes),
+            (r#"{ "transform_mode": "rust", "memory": "off" }"#, Yes),
+            (r#"{ "history_summarizer.disable": true }"#, Unread),
+            (r#"{ "compaction.enabled": false }"#, Unread),
+            (r#"{ "history_summarizer": { "enabled": false } }"#, Unread),
+            (
+                r#"{ "history_summarizer": { "disable": true, "nope": 1 } }"#,
+                SummarizerOff,
+            ),
             (
                 r#"{ "history_summarizer": { "disable": false, "nope": 1 } }"#,
-                Yes,
+                Unread,
             ),
             (
                 r#"{ "history_summarizer": { "disable": true } }"#,
@@ -8621,7 +8643,8 @@ mod memory_switch {
                 SummarizerOff,
             ),
             (r#"{ "history_summarizer": "off" }"#, SummarizerOff),
-            (r#"{ "compaction": { "enabled": true, "nope": 1 } }"#, Yes),
+            (r#"{ "compaction": { "enabled": true } }"#, Yes),
+            (r#"{ "compaction": { "enable": false } }"#, Unread),
             (r#"{ "compaction": { "enabled": false } }"#, CompactionOff),
             (
                 r#"{ "compaction": { "enabled": false, "nope": 1 } }"#,

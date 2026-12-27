@@ -743,6 +743,21 @@ export function loadUserTierConfigText(configPath: string, text: string): UserTi
     return parseUserTier(loadConfigTextDetailed(configPath, text, "user"));
 }
 
+/** Why the user's file is refused as it stands now, where a key that the schema does not know is the reason. */
+export function unknownUserKeyRefusal(): string | undefined {
+    const base = eidnaraUserConfigBasePath();
+    const path = base === undefined ? undefined : findTierFile(base);
+    const loaded = path === undefined ? null : loadConfigFileDetailed(path, "user");
+    if (loaded === null) return undefined;
+    try {
+        dropRemovedConfigKeys(loaded.config);
+        assertKnownConfigKeys(loaded.config, loaded);
+    } catch (error) {
+        if (error instanceof UnknownConfigKeyError) return error.message;
+    }
+    return undefined;
+}
+
 /** The project tier's verdict alone; an unknown key leaves it unresolved with the refusal message as the reason. */
 export function loadProjectTierAdmission(directory: string): ConfigAdmission {
     const path = findTierFile(eidnaraProjectConfigBasePath(directory));

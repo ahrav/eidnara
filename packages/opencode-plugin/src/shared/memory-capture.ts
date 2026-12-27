@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     emptyChainCause,
@@ -708,8 +709,15 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
 }
 
 /** What the user is told of a configuration file that the daemon cannot read. It is the daemon's own file, which another
- * user's can be where the settings name a daemon by its `connectionFile`. */
+ * user's can be where the settings name a daemon by its `connectionFile`. A key that nobody knows is named, by this
+ * process's own look at the file where its own daemon reads it. */
 export function unreadConfigurationNotice(connectionFile: string | undefined): string {
+    const refusal = connectionFile === undefined ? unknownUserKeyRefusal() : undefined;
+    if (refusal !== undefined)
+        return (
+            `${refusal} Until then Eidnara takes nothing of what you say into memory and makes no new summary. ` +
+            "What you say until then is not read later either."
+        );
     const [file, doctor] =
         connectionFile === undefined
             ? [
@@ -724,7 +732,7 @@ export function unreadConfigurationNotice(connectionFile: string | undefined): s
               ];
     return (
         `Eidnara cannot read ${file} or does not know a key in it, so it takes nothing of what you say into memory ` +
-        "until that file is right. If the file gives no JSON object, Eidnara makes no new summary either. " +
+        "and makes no new summary until that file is right. " +
         `What you say until then is not read later either. ${doctor}`
     );
 }

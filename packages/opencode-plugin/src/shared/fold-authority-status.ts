@@ -124,7 +124,7 @@ const STALLS: readonly (readonly [string, string])[] = [
     ],
     [
         "(configuration unread",
-        "the user's file cannot be read, so no new summary is made until it can",
+        "the user's file cannot be read or holds an unknown key, so no new summary is made until it is right",
     ],
 ];
 const NO_MODEL = "its last pass found no summarizer model";

@@ -119,7 +119,7 @@ describe("parseDaemonFoldAuthority", () => {
             ],
             [
                 "configuration unread",
-                "the user's file cannot be read, so no new summary is made until it can",
+                "the user's file cannot be read or holds an unknown key, so no new summary is made until it is right",
             ],
         ]) {
             const said = summary(`eidnara, summarizer stalled (${why} at the last pass)`);

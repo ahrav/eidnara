@@ -3670,7 +3670,7 @@ fn no_summary_in_words(no_fire: &str) -> &'static str {
             "compaction.enabled is off in your eidnara.jsonc, so no new summary is made"
         }
         CONFIG_UNREAD => {
-            "your eidnara.jsonc cannot be read, so no new summary is made until it is right"
+            "your eidnara.jsonc cannot be read or holds a key that Eidnara does not know, so no new summary is made until it is right"
         }
         _ => {
             "no summarizer model is configured, or history_summarizer.disable turns the summarizer off"
