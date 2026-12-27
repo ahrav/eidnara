@@ -54,7 +54,7 @@ fact: the daemon's method match dispatches `"kernel.commit"` to
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
 (`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
-`packages/pi-plugin/src/index.ts:931`). Each record restates its own
+`packages/pi-plugin/src/index.ts:934`). Each record restates its own
 evidence.
 
 ## Index
@@ -514,13 +514,13 @@ memory a human approved. `runMemoryMarkCommand` answers `denied` for an
 and sends no commit (`memory-mark-command.ts:366-378`). Since #1519 the daemon
 refuses the mark ahead of that. The runner test
 `an assistant-sourced dispute is refused on a memory that rests on an
-approval` (`memory-mark-command.test.ts:1053`) and the tool test `is
+approval` (`memory-mark-command.test.ts:1059`) and the tool test `is
 refused on a memory that rests on a stored approval`
 (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1495`)
 seed a quarantined memory whose stored decision names a live approval and
 assert the refusal, the disposition kept, and no commit call; the runner
 test also asserts exactly one preview call. `a user command relaxes
-through the stored approval` (`memory-mark-command.test.ts:1075`) keeps
+through the stored approval` (`memory-mark-command.test.ts:1081`) keeps
 the command's relaxation. The check judges the preview and runs in the
 plugin, so an object that moves between the preview and the commit
 lands the commit's verdict (see the open question below).
@@ -635,7 +635,7 @@ Open questions:
 - `--evidence A --path p@o` and `--path p@o --evidence A` produce one
   identity because `evidenceFlags` orders the flags
   (`memory-mark-command.ts:185-195`); `both flag orders parse to one args
-  value and one identity` (`memory-mark-command.test.ts:1121`) parses both
+  value and one identity` (`memory-mark-command.test.ts:1127`) parses both
   orders and asserts equal `args` and equal `memoryMarkOperationId`
   results. Exercised.
 

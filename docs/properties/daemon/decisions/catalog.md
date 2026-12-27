@@ -1589,7 +1589,7 @@ Open questions:
 Invalidated: commit `e592d01a4` removed the decoder's read of
 `absolute_ordinal` and every Rust fixture that supplied it, and the wire
 document lists the field among the former carriers that are ignored and never
-read (`docs/host-wire-protocol.md:3782`).
+read (`docs/host-wire-protocol.md:3795`).
 
 ### codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity
 
@@ -1757,7 +1757,7 @@ multiset of `callID` values across all `tool` parts has no repeats.
 not a code point that must never execute, it is a check that must never find
 anything.
 Fault/timing angle: none temporal. The ordering that matters is layer ordering:
-the wire-level guard runs first on `ServedSlot` (`transform.rs:12734`), the
+the wire-level guard runs first on `ServedSlot` (`transform.rs:12750`), the
 wire-level guard runs last on the encoded JSON (`codec/opencode.rs:370`). A
 duplicate introduced *by encoding* is visible only to the second guard, and the
 encoder's own comment at `:750-753` describes exactly that case: "two
@@ -1772,16 +1772,16 @@ Confidence: high - [evidence](evidence/codec-b-wire-level-tool-use-uniqueness-gu
 `crates/daemon/src/codec/opencode.rs#assert_unique_tool_use_ids`: the whole
 body stands inside `if cfg!(debug_assertions)`, so in release the function does
 nothing. Compared
-against `transform.rs:12734-12751`, which `debug_assert!`s at `:12746` and then
-calls `drop_later_tool_uses` at `:12750`, which only a build without
+against `transform.rs:12750-12767`, which `debug_assert!`s at `:12762` and then
+calls `drop_later_tool_uses` at `:12766`, which only a build without
 `debug_assertions` reaches with a duplicate. It drops the later duplicate, and
 its paired result where the call's message keeps no other block. So the two same-named guards
 diverge in release, and the divergence is in the direction that leaves the wire
 unprotected. Two independent `duplicate_tool_use_locations` implementations
 exist, `codec/opencode.rs:438-460` over `MessageV2Json` and
-`transform.rs:12606` over `ServedSlot`.
-Existing check: partial and at the wrong layer. `transform.rs:25373` and
-`:25383` exercise `enforce_unique_tool_use_ids` including its heal path.
+`transform.rs:12622` over `ServedSlot`.
+Existing check: partial and at the wrong layer. `transform.rs:25389` and
+`:25399` exercise `enforce_unique_tool_use_ids` including its heal path.
 `whole_array_tool_use_guard_rejects_both_id_collision_directions`
 (`crates/daemon/src/codec/opencode.rs#whole_array_tool_use_guard_rejects_both_id_collision_directions`)
 exercises `assert_unique_tool_use_ids` in debug builds alone, on hand-built
