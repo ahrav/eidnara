@@ -3000,8 +3000,7 @@ pub struct CoverageSnapshot {
 pub struct HistorySegmentFold {
     /// The newest non-legacy rows the caller asked for and every legacy row, oldest first.
     pub history_segments: Vec<StoredHistorySegment>,
-    /// The sequences of the legacy rows read, ascending: the session's exact legacy list, up to the bound of a read that
-    /// has one.
+    /// The sequences of the legacy rows read, ascending: all of the session's up to the bound of the read.
     pub legacy_seqs: Vec<i64>,
     /// The stored rows that are not among `history_segments`, oldest first: archives, and those older than the rows
     /// asked for. A row above the bound of a read is not named.
@@ -26822,8 +26821,6 @@ mod tests {
             let fold = store
                 .load_history_segment_fold_planned("ses", None, through, 5, plan)
                 .unwrap();
-            let newest = through.map_or(Some(40), |through| (through > 0).then_some(through));
-            assert_eq!(fold.newest.as_ref().map(|edge| edge.sequence), newest);
             assert_eq!(fold.oldest.as_ref().map(|edge| edge.start_message), Some(1));
             let rows = fold.history_segments.iter().map(|row| row.sequence);
             let unread = fold.unread.iter();
@@ -26832,15 +26829,17 @@ mod tests {
                 rows.collect::<Vec<_>>(),
                 fold.legacy_seqs,
                 unread.collect::<Vec<_>>(),
+                fold.newest.map(|edge| edge.sequence),
             )
         };
         // A row above the bound is neither read nor named as unread.
-        for (through, rows, legacy, unread) in [
+        for (through, rows, legacy, unread, newest) in [
             (
                 None,
                 vec![2, 30, 32, 33, 34, 35, 36, 37, 38, 39, 40],
                 vec![2, 30, 38],
                 vec![(1, 2), (5, 58), (61, 62)],
+                Some(40),
             ),
             // The bound keeps a row of its own sequence, legacy or not.
             (
@@ -26848,22 +26847,26 @@ mod tests {
                 vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38],
                 vec![2, 30, 38],
                 vec![(1, 2), (5, 56)],
+                Some(38),
             ),
             (
                 Some(37),
                 vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37],
                 vec![2, 30],
                 vec![(1, 2), (5, 56)],
+                Some(37),
             ),
             (
                 Some(36),
                 vec![2, 28, 29, 30, 31, 32, 33, 34, 35, 36],
                 vec![2, 30],
                 vec![(1, 2), (5, 54)],
+                Some(36),
             ),
-            (Some(0), vec![], vec![], vec![]),
+            (Some(0), vec![], vec![], vec![], None),
         ] {
-            assert_eq!(read(through), (rows, legacy, unread), "through {through:?}");
+            let expected = (rows, legacy, unread, newest);
+            assert_eq!(read(through), expected, "through {through:?}");
         }
 
         // The bound can be the sequence of an archive, or one that no row has behind a removal.
@@ -26881,14 +26884,8 @@ mod tests {
             .replace_history_segments("ses", &[bounded_read_segment(1, 0), archive, above])
             .unwrap();
         for through in [2, 3] {
-            let plan = |_: &[_]| (8, |_: usize, _: i32| true);
-            let fold = store
-                .load_history_segment_fold_planned("ses", None, Some(through), 5, plan)
-                .unwrap();
-            assert_eq!(fold.newest.map(|edge| edge.sequence), Some(2));
-            let unread = fold.unread.iter();
-            let unread = unread.map(|run| (run.start_message, run.end_message));
-            assert_eq!(unread.collect::<Vec<_>>(), [(3, 4)], "through {through}");
+            let expected = (vec![1], vec![], vec![(3, 4)], Some(2));
+            assert_eq!(read(Some(through)), expected, "through {through}");
         }
     }
 

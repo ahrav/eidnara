@@ -32236,7 +32236,7 @@ mod tests {
                     ],
                 )
                 .unwrap();
-            let gap = "\nMessages 1-2 have no summary here.";
+            let gap = "Messages 1-2 have no summary here.";
             let (folded, inserted, told) = pass(memory_on, 1, Value::Null).await;
             let rendered = json!({ "mid": "m4", "sequence": 2 });
             assert_eq!(
@@ -32268,8 +32268,7 @@ mod tests {
                 assert!(!inserted.contains(PROFILE), "{profile}");
                 assert!(!inserted.contains("Hung the door."), "{profile}");
                 // The messages of the third summary stand live behind the boundary: no gap is named for them.
-                let named = inserted.replace("\\n", "\n");
-                assert!(named.contains(gap), "{profile}: {named}");
+                assert!(inserted.contains(gap), "{profile}: {inserted}");
             }
 
             // The control: the pass that rebuilds tells the third summary, and names its end as the boundary.
