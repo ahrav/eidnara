@@ -167,6 +167,14 @@
             ]
         },
         {
+            "path": "tests/other-root-reads-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "an outside seat's probe (h149): a route bound at a second project root is given no note of the first root through mirror.pull, and under the first root's session id neither the page of that session's history segments nor its deletion; each test is red while the daemon has the fault",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/payload-fused-search.test.ts",
             "tier": "pi-rust",
             "rationale": "OpenCode and the Pi RPC process dial the daemon of the built payload package that EIDNARA_E2E_PAYLOAD_DIR names: before admission both eidnara_search tools label the snapshot fallback, and after the fixture admission pair is installed both rank a memory created before activation and one created after it through the fused route's dense lane for queries whose words are disjoint from theirs, and rank the later memory through the exact lane for its bare identifier and for that identifier beside prose; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, OpenCode, or Pi is missing",
