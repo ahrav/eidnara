@@ -3511,6 +3511,7 @@ fn compose_additive_m0(
             user_profile: &user_profile,
             covered_system_messages: &[],
             history_segments: &[],
+            names_left_out: false,
             history_budget_tokens: 0.0,
             decay_pressure_multiplier: 1.0,
         },
@@ -9706,6 +9707,19 @@ const USER_HINT_STOPWORDS: &[&str] = &[
     "with", "you", "your",
 ];
 
+fn is_lexical_token(token: &str) -> bool {
+    token.chars().count() >= 3 && !USER_HINT_STOPWORDS.contains(&token)
+}
+
+/// Each token that [`lexical_tokens`] takes, without its cap.
+pub(crate) fn all_lexical_tokens(text: &str) -> BTreeSet<String> {
+    text.to_lowercase()
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|token| is_lexical_token(token))
+        .map(str::to_string)
+        .collect()
+}
+
 fn lexical_tokens(text: &str) -> BTreeSet<String> {
     // The hint gate does not apply Unicode normalization.
     let lowered = text.to_lowercase();
@@ -9719,7 +9733,7 @@ fn lexical_tokens(text: &str) -> BTreeSet<String> {
         {
             continue;
         }
-        if token.chars().count() < 3 || USER_HINT_STOPWORDS.contains(&token) {
+        if !is_lexical_token(token) {
             continue;
         }
         if smallest.insert(token) && smallest.len() > USER_HINT_TOKEN_CAP {
@@ -9870,15 +9884,17 @@ fn run_user_hint_lexical_search(
 
 /// Puts the texts of `row` as this build gives them out in the place of the stored ones. They are judged as the parts of
 /// the hint body too, and one that cannot be judged is left out of it. A part that looks like the one ahead of it, as `p1`
-/// like the content, is judged with it as one: the end of the one would else tell a secret at the start of the other.
+/// like the content, is judged with it as one: the end of the one would else tell a secret at the start of the other. The
+/// title is the one that the history shows, and no text has the blanks around it, as there.
 fn serve_candidate(row: &mut memory_store::StoredHistorySegmentSearchRow) {
+    row.title = crate::decay_render::single_line_title(&row.title).into_owned();
     let tiers = [&mut row.p1, &mut row.p2, &mut row.p3, &mut row.p4];
     let mut texts: Vec<&mut String> = [&mut row.title, &mut row.content]
         .into_iter()
         .chain(tiers.into_iter().flatten())
         .filter(|text| !text.trim().is_empty())
         .collect();
-    let stored: Vec<&str> = texts.iter().map(|text| text.as_str()).collect();
+    let stored: Vec<&str> = texts.iter().map(|text| text.trim()).collect();
     let alone: Vec<_> = stored
         .iter()
         .map(|text| served_text::served_or_none(text))
@@ -26940,6 +26956,42 @@ pub(crate) mod tests {
         }
     }
 
+    /// The second title tells the secret at the start of the text, behind a control character.
+    #[test]
+    fn a_row_is_judged_for_a_hint_as_the_history_shows_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        s.replace_history_segments("ses", &[comp(1, 1, 1, "m1", "a body")])
+            .unwrap();
+        let (secret, mark) = ("\"gentle winter pier\"", "\"<REDACTED:token>\"");
+        let (told, body) = (format!("the session token\u{1}= {secret}"), "a body");
+        let behind = format!("\u{85}{secret} at nine");
+        for (title, text, shown) in [
+            (
+                &*told,
+                body,
+                [&*format!("the session token = {mark}"), body],
+            ),
+            (
+                "the session token =",
+                &*behind,
+                ["the session token =", &*format!("{mark} at nine")],
+            ),
+        ] {
+            s.execute_tag_sql_for_test(&format!(
+                "UPDATE history_segments SET title='{title}', content='{text}', p1='{text}'"
+            ))
+            .unwrap();
+            let mut row = s
+                .load_history_segment_candidates("ses", 1)
+                .unwrap()
+                .remove(0);
+            serve_candidate(&mut row);
+            assert_eq!([&*row.title, &*row.content], shown);
+            assert_eq!(row.p1.as_deref(), Some(shown[1]));
+        }
+    }
+
     /// The newest segment has both words of the query inside a secret alone. It wins no place, and
     /// the one that shows them is quoted without the secret beside them.
     #[test]
@@ -31017,6 +31069,55 @@ pub(crate) mod tests {
             // The additive engine folds no history.
             assert_eq!(freezing.contains("SUMMARY"), eidnara_folds, "{freezing}");
             assert!(!freezing.contains("plain filler line"));
+        }
+    }
+
+    /// A quoted value of a document whose closing mark is missing runs on to the next mark, the first one of the history or
+    /// of the memories. The model loses the rest of that document by it, and nothing behind it.
+    #[test]
+    fn a_document_with_an_open_quotation_mark_hides_nothing_of_the_sections_behind_it() {
+        let value = "the mark behind this is missing";
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            std::fs::write(
+                dir.path().join("ARCHITECTURE.md"),
+                assigned("# Setup\n\ntoken", &format!("\"{value}\n\nMore.\n")),
+            )
+            .unwrap();
+            if eidnara_folds {
+                store
+                    .replace_history_segments(
+                        "ses",
+                        &[comp(1, 1, 1, "a", "SUMMARY of the \"first\" task")],
+                    )
+                    .unwrap();
+            }
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory = canonical_read(
+                42,
+                &[("mem_rule", "PROJECT_RULES", "Keep the \"public\" contract.")],
+            );
+            let request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            );
+            let freezing = transform(&store, &request, &ctx).unwrap();
+            let m0 = m0_bytes(&freezing);
+            assert!(m0.contains("# Setup\n\ntoken=\"<REDACTED:"), "{m0}");
+            assert!(m0.contains(">\"\n</file>\n</project-docs>\n\n"), "{m0}");
+            assert!(!m0.contains(value) && !m0.contains("More."), "{m0}");
+            // The additive engine folds no history.
+            let summary = "\nSUMMARY of the \"first\" task\n";
+            assert_eq!(m0.contains(summary), eidnara_folds, "{m0}");
+            assert!(
+                m0.contains("mem_rule: Keep the \"public\" contract."),
+                "{m0}"
+            );
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(served_bytes(&replay), served_bytes(&freezing));
         }
     }
 

@@ -1,12 +1,14 @@
 //! An `eidnara-host gateway` process under a data root, driven by lines on its standard input, and the request
 //! lines the gateway tests send it.
 
-use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
+use std::io::{BufRead, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+use portable_contract::MAX_LINE_BYTES;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
@@ -22,19 +24,16 @@ const STDERR_TAIL: u64 = 16 * 1024;
 /// bound is a fault of the process and fails the test with its tail alone.
 const STDERR_CAP: u64 = 1024 * 1024;
 
-/// A temporary directory that discovery and the providers accept under any umask of the tests' caller: it is made for
-/// its owner alone, so nobody else can write into it from its first moment.
-pub fn private_dir() -> tempfile::TempDir {
-    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
-    let made = tempfile::Builder::new().permissions(owner_only).tempdir();
-    made.expect("a private directory")
-}
+/// The most answer lines that wait for a call to take them. The reader takes no more behind them and closes the output,
+/// so a process that writes on ends, and the next call that takes a line fails.
+const UNTAKEN_CAP: usize = 1024;
 
 /// One `eidnara-host gateway` process; its standard error is kept in a file for the test to read.
 pub struct GatewayProcess {
     child: Child,
     input: Option<ChildStdin>,
     answers: mpsc::Receiver<std::io::Result<String>>,
+    untaken: Arc<AtomicUsize>,
     stderr: tempfile::NamedTempFile,
 }
 
@@ -53,10 +52,16 @@ impl GatewayProcess {
             .stderr(stderr.reopen().expect("standard error's file"))
             .spawn()
             .expect("eidnara-host gateway starts");
-        let output = child.stdout.take().expect("standard output");
+        let mut output = BufReader::new(child.stdout.take().expect("standard output"));
         let (sender, answers) = mpsc::channel();
+        let untaken = Arc::new(AtomicUsize::new(0));
+        let waiting = Arc::clone(&untaken);
         std::thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
+            for line in std::iter::from_fn(|| next_line(&mut output)) {
+                // The count then stays past the bound until `taken` reads it, ahead of any further line.
+                if waiting.fetch_add(1, Ordering::Relaxed) == UNTAKEN_CAP {
+                    break;
+                }
                 let failed = line.is_err();
                 if sender.send(line).is_err() || failed {
                     break;
@@ -68,6 +73,7 @@ impl GatewayProcess {
             child,
             input,
             answers,
+            untaken,
             stderr,
         }
     }
@@ -101,8 +107,25 @@ impl GatewayProcess {
         }
     }
 
-    /// `answer` parses the next line as JSON. On timeout, channel closure, or a read error, `answer` panics with the
-    /// standard-error tail.
+    /// The answer line `line` as a call takes it. It panics, with the standard-error tail, on a read error and where
+    /// more than [`UNTAKEN_CAP`] lines waited.
+    fn taken(&self, line: std::io::Result<String>) -> String {
+        let untaken = self.untaken.fetch_sub(1, Ordering::Relaxed);
+        assert!(
+            untaken <= UNTAKEN_CAP,
+            "{untaken} answer lines waited, past the bound of {UNTAKEN_CAP}; standard error: {}",
+            self.stderr_text()
+        );
+        line.unwrap_or_else(|error| {
+            panic!(
+                "standard output was not read ({error}); standard error: {}",
+                self.stderr_text()
+            )
+        })
+    }
+
+    /// `answer` parses the next line as JSON. On timeout, channel closure, or a line that [`Self::taken`] refuses,
+    /// `answer` panics with the standard-error tail.
     pub fn answer(&self) -> Value {
         serde_json::from_str(&self.answer_line()).expect("an answer line is JSON")
     }
@@ -110,11 +133,7 @@ impl GatewayProcess {
     /// The next line as it was written, with [`Self::answer`]'s panics.
     pub fn answer_line(&self) -> String {
         match self.answers.recv_timeout(WAIT) {
-            Ok(Ok(line)) => line,
-            Ok(Err(error)) => panic!(
-                "standard output was not read ({error}); standard error: {}",
-                self.stderr_text()
-            ),
+            Ok(line) => self.taken(line),
             Err(_) => panic!(
                 "no answer line arrived; standard error: {}",
                 self.stderr_text()
@@ -145,29 +164,19 @@ impl GatewayProcess {
 
     /// Closes the input, waits for the exit, and returns the exit code, the answer lines no call took, and the whole
     /// of standard error read strictly as UTF-8, which the callers' log checks need. It panics, quoting only the
-    /// bounded tail of standard error, where the process ended by a signal, standard output failed to read, or
+    /// bounded tail of standard error, where [`Self::taken`] refuses a line, the process ended by a signal, or
     /// standard error passed [`STDERR_CAP`] or is not UTF-8.
     pub fn finish(mut self) -> (i32, Vec<String>, String) {
         drop(self.input.take());
         let status = self.wait_for_exit("the process never exited");
+        // Ahead of the exit's check, since the output that a flood closes can end its writer by a signal.
+        let left: Vec<String> = self.answers.iter().map(|line| self.taken(line)).collect();
         let Some(code) = status.code() else {
             panic!(
                 "the process ended by {status}; standard error: {}",
                 self.stderr_text()
             )
         };
-        let left: Vec<String> = self
-            .answers
-            .iter()
-            .map(|line| {
-                line.unwrap_or_else(|error| {
-                    panic!(
-                        "standard output was not read ({error}); standard error: {}",
-                        self.stderr_text()
-                    )
-                })
-            })
-            .collect();
         // One handle and a read limit of the bound plus one byte: the overflow is judged from the bytes read, so a
         // log that grows behind a check of its length is never read whole.
         let mut bytes = Vec::new();
@@ -203,6 +212,20 @@ impl GatewayProcess {
     }
 }
 
+/// The next line of `output` without its line feed and a carriage return directly ahead of it, or the last line, which
+/// may have no line feed. No more than the contract's bound is read of a line, and one that reaches the bound with no
+/// line feed is an error.
+fn next_line(output: &mut impl BufRead) -> Option<std::io::Result<String>> {
+    let line = output.take(MAX_LINE_BYTES as u64).lines().next()?;
+    Some(line.and_then(|line| {
+        if line.len() < MAX_LINE_BYTES {
+            return Ok(line);
+        }
+        let over = format!("an answer line has no end within {MAX_LINE_BYTES} bytes");
+        Err(std::io::Error::other(over))
+    }))
+}
+
 /// Whether `Drop` signals the child, from its read of the child's status. A child that has exited, or that the
 /// process no longer has (`ECHILD`: its status was taken elsewhere), gets no signal: its process id may by now name
 /// another process. A child that still runs, or whose status could not be read for another reason, is killed.
@@ -224,6 +247,31 @@ impl Drop for GatewayProcess {
     }
 }
 
+/// The row of a process's status with the kernel's flag for transparent huge pages, which a serving gateway sets for
+/// itself and which passes from a process to each program it starts. A kernel ahead of 5.0 has no such row.
+#[cfg(target_os = "linux")]
+pub fn huge_page_flag(process: &str) -> Option<String> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/status"));
+    let status = status.expect("the process's status");
+    let row = status.lines().find(|row| row.starts_with("THP_enabled:"));
+    row.map(str::to_owned)
+}
+
+/// Says where a comparison of a child's huge-page flag with the test's own shows nothing: where the test's own flag
+/// is off or the kernel gives no row, each child reads as the test does whatever its program did. It fails there
+/// where `CI` is set, so that no hosted run passes on an idle comparison.
+#[cfg(target_os = "linux")]
+pub fn require_own_huge_page_flag() {
+    let own = huge_page_flag("self");
+    if own.as_deref() != Some("THP_enabled:\t1") {
+        let unexercised = format!(
+            "this test's own huge-page flag reads {own:?}, so a comparison with it shows nothing"
+        );
+        assert!(std::env::var_os("CI").is_none(), "{unexercised}");
+        eprintln!("{unexercised}");
+    }
+}
+
 /// `eidnara-host gateway` with `args` under `data_root`, in an environment that holds nothing else.
 pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(BIN);
@@ -233,6 +281,13 @@ pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
         .env_clear()
         .env("XDG_DATA_HOME", data_root);
     command
+}
+
+/// A temporary directory that is closed to other users from its creation on, as discovery asks.
+pub fn private_dir() -> tempfile::TempDir {
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    let made = tempfile::Builder::new().permissions(owner_only).tempdir();
+    made.expect("a private directory")
 }
 
 /// A put of `summary` under `name` in `workspace`, as the memory tool writes one.

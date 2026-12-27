@@ -117,6 +117,7 @@ struct Inner {
     dispatches: AtomicUsize,
     output_asks: AtomicUsize,
     output_reservations: AtomicUsize,
+    output_fills: AtomicUsize,
     bind_policy: Mutex<BindPolicy>,
     bind_gate: tokio::sync::Semaphore,
     binds_in_flight: AtomicUsize,
@@ -184,6 +185,7 @@ impl TestHandler {
                 dispatches: AtomicUsize::new(0),
                 output_asks: AtomicUsize::new(0),
                 output_reservations: AtomicUsize::new(0),
+                output_fills: AtomicUsize::new(0),
                 bind_policy: Mutex::new(BindPolicy::AcceptAll),
                 bind_gate: tokio::sync::Semaphore::new(0),
                 binds_in_flight: AtomicUsize::new(0),
@@ -269,6 +271,11 @@ impl TestHandler {
 
     pub fn output_reservation_count(&self) -> usize {
         self.inner.output_reservations.load(Ordering::SeqCst)
+    }
+
+    /// How many `reserve_then_await_completion` handlers have filled their answer.
+    pub fn output_fill_count(&self) -> usize {
+        self.inner.output_fills.load(Ordering::SeqCst)
     }
 
     pub fn binds(&self) -> Vec<RouteHandle> {
@@ -584,6 +591,7 @@ impl HostHandler for TestHandler {
                     .forget();
                 body.resize(len, 0)
                     .expect("reservation matches response length");
+                self.inner.output_fills.fetch_add(1, Ordering::SeqCst);
                 RequestOutcome::Response {
                     body,
                     binary: false,

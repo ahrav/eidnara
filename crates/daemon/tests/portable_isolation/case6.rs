@@ -146,7 +146,7 @@ async fn case6_identical_names() {
     let (mut acme, handle) = one
         .bound(1, &Who::new("acme", "admin").mapped(&moved))
         .await;
-    assert_eq!(found(&mut acme, &handle, "vault"), BTreeSet::new());
+    (one.finds_nothing("6.7", &mut acme, &handle, "vault", &moved)).await;
     table.registered(
         "6.7",
         "one data root: acme maps its checkout at the path it was moved to",
@@ -159,12 +159,8 @@ async fn case6_identical_names() {
     // open one. The gateway's half needs a mount namespace and is not built here.
     let absent = &project.with_file_name("absent-checkout");
     assert!(!absent.exists(), "the probe needs a path that is absent");
-    (one.plugin_put(
-        absent,
-        "mem-absent-rule",
-        "a rule of a checkout the daemon does not see",
-    ))
-    .await;
+    let unseen = "a rule of a checkout the daemon does not see";
+    (one.plugin_put(absent, "mem-absent-rule", unseen)).await;
     let served = one.plugin_read(absent).await;
     let scope = {
         use std::os::unix::ffi::OsStrExt as _;
@@ -172,7 +168,10 @@ async fn case6_identical_names() {
     };
     assert_eq!(
         (served.memories, served.scopes),
-        (["mem-absent-rule".to_owned()].into(), [scope].into())
+        (
+            [("mem-absent-rule".to_owned(), unseen.to_owned())].into(),
+            [scope].into()
+        )
     );
     let mut here = one.gateway(1).await;
     let unresolved = here.exchange(&Who::new("globex", "admin").mapped(absent).line("b-1"));
@@ -206,7 +205,7 @@ async fn case6_identical_names() {
     );
     ended(globex);
     let (mut globex, handle) = other.bound(1, &admin.mapped(&project)).await;
-    assert_eq!(found(&mut globex, &handle, "vault"), BTreeSet::new());
+    (other.finds_nothing("6.10", &mut globex, &handle, "vault", &project)).await;
     table.same(
         "6.10",
         "a data root for each: globex maps the path of acme's checkout under its own root",

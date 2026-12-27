@@ -2287,7 +2287,14 @@ text without its label, edge whitespace, and closing end marks, among the statem
 of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected or quarantined makes it a fact that is
 stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
 records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
-record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew. A user's statement whose `lifetime` is `request` or
+record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew.
+The bounds of that lookup are these. A statement whose stored plan names `replaces` or
+`also_replaces` is not looked up, so a correction in the words of a fact that was rejected or quarantined can be
+approved; the session review looks up the sentence that it would write in every case. A statement without a `lead`
+matches the words under any `lead`, and one with a `lead` matches that one alone. What cannot be approved, such as a
+`request`, a `status` or an assistant's report, is looked up as well and matches both delivery classes, so in the words
+of such a fact it is stored `rejected` and not for explicit search. The mark counts as the store holds it, whoever had
+the right to set it. A user's statement whose `lifetime` is `request` or
 `status` is stored as a labeled memory for explicit search under the rules
 of every labeled memory; it has no statement record, and
 `decisions_approval_refused` leaves it uncounted: the turn a request was
@@ -2393,6 +2400,12 @@ stands below its heading, with at most the line of what later summaries correct 
 `<session-history>` of m0 opens and does not close, or if m1 can hold summaries that it does not tell, as below. The
 OpenCode plugin takes the response as it is where the harness's own messages are too long for the model. Where m1 is one
 placeholder, neither plugin sends `transform.ack` or `transform.nack` for its `note_deliveries`.
+The `<session-history>` of m0 holds the summaries that the history budget leaves room for. Where it leaves out one or
+more that the response's `boundary` covers, its first line names their messages: `Messages 1-330 have no summary here.`
+Up to three ranges are named, joined by `, ` and ` and `. Of more it names the first, the last and the count of those
+between. A range goes from the first message of the first summary that is left out to the last of the last one beside it.
+An archive has no summary and is named too. The budget counts the line and never drops it. Where every stored summary is
+shown there is no such line, and m1 has none.
 The summaries that a pass serves behind the ones in m0 stand in the next message, m1, and the response's
 `boundary` covers them too. That text begins with `<session-history-since>` on a line of its own. Then come
 `<memory-updates>`, where the new summaries correct a value in m0, and `<new-history_segments>`, each closed on a
@@ -2926,8 +2939,9 @@ superseded or retired fact. When a capture-owned fact that a correction
 supersedes or retires, as its `replaces` target or one of its `also_replaces`
 targets, names a memory under `restates`, that memory is retired with it if it
 is live, belongs to the project, was written by capture or the host memory
-tool, is not served on `auto_inject`, and states the replaced fact: each of
-the two holds at least half of the other's distinct content words. A memory that holds the
+tool, is not served as approved on `explicit_search`, has no current
+`rejected` or `quarantined` mark of its own, and states the replaced fact:
+each of the two holds at least half of the other's distinct content words. A memory that holds the
 fact among several others is kept, and one with a few more words is retired
 whole. The extractor is offered at most 64 reference memories. In this
 comparison build, the private daemon constant `COMPACT_CAPTURE_REFERENCES`
@@ -3822,7 +3836,7 @@ Native derivation. For `pi` and `opencode-aisdk` the daemon derives the pass's C
 
 No field carries an ordinal. A message's ordinal is the daemon's: the head of a window with a resolved non-null `boundary` takes the declared segment's end ordinal even if that head is synthetic. Only this ordinal and the matching end identity are proved, not the synthetic message's content; each later non-synthetic message takes the next integer; with `null`, the first non-synthetic message is 1, or the session's lineage continuation base plus 1. A synthetic message followed by a non-synthetic one takes the ordinal before it (0, or the anchor's, when none precedes it); a trailing run of synthetic messages continues the numbering. An `ordinal` member of an ingress message or of its CK `meta` is ignored and never echoed.
 
-Window rules. With a non-null `boundary`, the window starts at the message `boundary.mid`; the first message MUST be that mid. With `null`, it starts at the first message of the host array, whatever that message is. The window goes to the end of the host array. While the consumer's configuration lets Eidnara fold and what stands from the window's start on exceeds the window cap (800 blocks or 32 MiB of CK block bytes, as the consumer counts them, without the message that `boundary` names, since a segment covers it), the window ends at the message that reaches the cap, or later, behind the last result of its tool calls; the request then carries `suffix_follows: true`, and the consumer publishes the daemon's output in the place of the window and leaves every host message behind the window in the request, unchanged. So a host message is in the window, or behind it, or under a history segment, but for one of the window that the native derivation leaves out. Each fold moves the start of the next window on, until a window reaches the end of the array. The daemon folds no subagent session, so nothing would move its window on: the window of a request with `is_subagent: true` goes to the end of the host array, whatever its size. A consumer whose configuration withdraws fold authority submits its array to the end, so an additive pass serves every host message that the native derivation does not leave out, after the messages the daemon inserts ahead of them. A session's applied fold authority can stay native after its configuration lets Eidnara fold, until a bind's first pass applies the change while the session is quiescent and no sibling binding is open, and a pass served under it names native authority in its response (Section 7.10.5). A consumer submits its array to the end while its latest transformed response names native authority. A harness can hand over an array for a summary of its own that leaves its newest messages out, as OpenCode does for `/compact`. A window over that array would show the daemon a session in which those messages are gone, so a consumer sends none unless its latest transformed response names native authority, and leaves the array as the harness cut it.
+Window rules. With a non-null `boundary`, the window starts at the message `boundary.mid`; the first message MUST be that mid. With `null`, it starts at the first message of the host array, whatever that message is. The window goes to the end of the host array. While the consumer's configuration lets Eidnara fold and what stands from the window's start on exceeds the window cap (800 blocks or 32 MiB of CK block bytes, as the consumer counts them, without the message that `boundary` names, since a segment covers it), the window ends at the message that reaches the cap, or later, behind the last result of its tool calls; the request then carries `suffix_follows: true`, and the consumer publishes the daemon's output in the place of the window and leaves every host message behind the window in the request, unchanged. So a host message is in the window, or behind it, or under a history segment, but for one of the window that the native derivation leaves out. A part that another plugin of the harness has added to a message, and that the harness has not stored, is none of that message: a consumer that can tell it leaves it out of the window and sends it to the model by itself. Each fold moves the start of the next window on, until a window reaches the end of the array. The daemon folds no subagent session, so nothing would move its window on: the window of a request with `is_subagent: true` goes to the end of the host array, whatever its size. A consumer whose configuration withdraws fold authority submits its array to the end, so an additive pass serves every host message that the native derivation does not leave out, after the messages the daemon inserts ahead of them. A session's applied fold authority can stay native after its configuration lets Eidnara fold, until a bind's first pass applies the change while the session is quiescent and no sibling binding is open, and a pass served under it names native authority in its response (Section 7.10.5). A consumer submits its array to the end while its latest transformed response names native authority. A harness can hand over an array for a summary of its own that leaves its newest messages out, as OpenCode does for `/compact`. A window over that array would show the daemon a session in which those messages are gone, so a consumer sends none unless its latest transformed response names native authority, and leaves the array as the harness cut it.
 
 A window that a suffix follows. The daemon processes and serves it as any other, with these differences. It holds the window to be at the cap, whatever its own count: it fires the History Summarizer and folds a published segment as Section 7.10.4 says for a window at the cap, under the same fold authority, in-flight, backoff, persisted-message and tool-arc gates, and a subagent session still folds nothing. It takes nothing for the newest message or for the turn's own: it decides no automatic memory hint, adds no reminder to a tool result and moves none of the state that such a reminder is decided by, reads no to-do list and makes or moves no to-do pair, serves the frozen one where the message that it stands behind is in the window, keeps it unserved where that message is not, and clears it where a fold has covered that message, records no newest message for a note's anchor, keeps no snapshot for `session.wrapup`, which answers that no full transform has been observed, gives no message the mark of a pause before the current prompt, records no named file (Section 7.9), and holds no pass back for a tool call that waits for its result, since that call stands behind the window; `mid_turn` says only that a turn is under way. It takes no absent message for gone unless the window shows it: a message selected by a running History Summarizer is withdrawn only when it is missing ahead of another selected message that is there, or from a window that reaches the last number of the run's range, or behind a message that the run does not read and that stands under a number of that range. A number inside the window is shown by the message that stands under it, so what the window shows disproves a history segment here as it does in a whole array (Section 7.10.4). Where the last number of the rendered segment or of a later one lies behind the window's last number, and nothing in the window speaks against that segment, as its end message under another number does, the daemon under Eidnara's fold authority answers `boundary_unknown`, and the consumer's second attempt, whose window goes to the end of its array, shows whether the message is there. Message ids are unique within the window and at most 128 UTF-8 bytes each; the daemon refuses a repeated or longer `mid` and does not look outside the window. `session_id`, `render_config`, `system_prompt_hash`, `upgrade_state`, `provider_id`, `model_key`, and `prior_conversation_key` are at most 256 UTF-8 bytes each. `sequence` MUST be an integer whose magnitude is at most `2^53 - 1`.
 
@@ -4327,6 +4341,38 @@ after `Ready reason:`; that text is not its condition. Sending the unchanged
 condition alone to the daemon's `eidnara_note` facade with `action: "update"`
 needs no evaluator and leaves the ready status, versions, and compiled check
 unchanged. Setting or changing the condition still requires a live evaluator.
+
+### 7.15 `eidnara_search` by words
+
+The daemon's `eidnara_search` facade, `{"name": "eidnara_search", "arguments": {"query": string, "limit"?: integer}}` on
+the Context route, looks for the query as one piece in the titles and texts of the history segments of the bound session
+and in its notes. The query has 1,024 bytes at most. The session is the one whose id the route was bound with, blanks
+around it and all.
+
+With `"match": "words"` beside these it searches the history segments alone, and all of them, whether a pass renders
+them or not, and the query has 4,096 bytes at most. A segment is a hit where it holds the whole query, or two of its
+words, or the one word of a query that has one. Words are letters and digits in a row, three at least, without the
+common ones that the search hint leaves out and without those of a mark in the place of a secret. Each word of the query
+counts.
+
+The whole query ranks first, by itself ahead of a part of a longer word, then the weight of the words, then the newer
+segment. A segment has the sum of the weights of the words that it holds, and a word weighs `ln((n + 1) / (h + 1)) + 1`,
+where `h` of the `n` segments of the session hold it.
+
+The title and the texts of a segment are masked ahead of the match, each by itself and with the others, so a secret is
+no hit, nor is one that only another text of its segment tells. They are masked, searched and shown in the spelling of
+the rendered history: a run of control characters in the title is one space, and a text has no blanks around it. A
+segment in which a scan fails, of one text or of them together, is no hit, and neither is an archive, whatever tiers it
+has. Both hold for the search without `match` too.
+
+The answer is that of the facade, a JSON list as the text of a tool result. Each hit has `source`
+(`history_segment_body`), `id`, `sequence`, `title`, `snippet` and `messages`, the first and the last message number.
+The snippet is the fullest text of the segment, cut to about 1,200 bytes around the whole query, or else around the
+first place of the heaviest word that it holds. It begins with the text where the title or a shorter tier alone holds
+one. The text is the stored one: what a later segment corrects or settles in it, and a rendered history marks or leaves
+out, stands in it as it was. A consumer says so beside the hits. A daemon that does not know `match` answers as without
+it, and refuses a query of more than 1,024 bytes; a consumer that wants segments alone leaves out each hit whose
+`source` does not begin with `history_segment_`.
 
 ## 8. Host and handler lifecycle
 

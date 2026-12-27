@@ -458,8 +458,8 @@ export function createLazyManagedDemandStart(
 ): ManagedDemandStart {
     let policy: ReturnType<typeof createManagedLifecyclePolicy> | undefined;
     const start: ManagedDemandStart = async (request): Promise<ManagedDemandResult> => {
-        // Start the caller deadline before synchronous policy preparation, which can block abort timers; `demandStart` rejects non-positive residuals before native startup.
-        const startedAt = performance.now();
+        // The caller's time runs from here. Preparation is synchronous and can outlast it, as where a busy disk syncs the launcher's copy; `demandStart` then begins the start and lets the caller go.
+        const cameAt = performance.now();
         const attempt =
             policy ??
             createManagedLifecyclePolicy({
@@ -469,7 +469,6 @@ export function createLazyManagedDemandStart(
                 startedEnvironment: options.startedEnvironment,
             });
         if (attempt.hasLaunchTarget) policy = attempt;
-        // Envelope construction is synchronous preparation, so it is measured before the residual is taken.
         let startupEnvelope: NativeStartupEnvelope;
         let started: Readonly<Record<string, string | undefined>>;
         try {
@@ -485,14 +484,7 @@ export function createLazyManagedDemandStart(
             if (typeof code === "string") options.onRefusal?.(code, null);
             throw error;
         }
-        const preparationMs = performance.now() - startedAt;
-        const deadlineMs =
-            request.deadlineMs === undefined ? undefined : request.deadlineMs - preparationMs;
-        const outcome = await attempt.demandStart({
-            ...request,
-            ...(deadlineMs === undefined ? {} : { deadlineMs }),
-            startupEnvelope,
-        });
+        const outcome = await attempt.demandStart({ ...request, cameAt, startupEnvelope });
         if (!outcome.result.ok) {
             options.onRefusal?.(
                 outcome.result.reason,
@@ -827,11 +819,15 @@ interface OpeningRoute {
     promise: Promise<EnsuredRoute>;
 }
 
+/** Whether `method` is a tool facade of the daemon, whose body names it by `name` and has `arguments`. */
+const isFacade = (method: ModuleMethod): boolean =>
+    method === "eidnara_note" || method === "eidnara_search";
+
 export function isModuleCallBodyValid(method: ModuleMethod, body: unknown): boolean {
     if (!isRecord(body)) return false;
-    if (method === "eidnara_note") {
+    if (isFacade(method)) {
         const keys = Object.keys(body);
-        return keys.length === 2 && body.name === "eidnara_note" && isRecord(body.arguments);
+        return keys.length === 2 && body.name === method && isRecord(body.arguments);
     }
     return body.method === method;
 }
@@ -1129,11 +1125,11 @@ export class HostModuleTransport {
         /** Producer-backed calls can outlive the default transport budget. */
         timeoutMs?: number;
     }): Promise<unknown> {
-        // Deadline and wrapup policy key off `args.method`; eidnara_note is the one facade whose body uses name/arguments instead of a method discriminator.
+        // Deadline and wrapup policy key off `args.method`; a facade's body uses name/arguments instead of a method discriminator.
         if (!isModuleCallBodyValid(args.method, args.body)) {
             throw new TypeError(
-                args.method === "eidnara_note"
-                    ? 'module transport eidnara_note body must be exactly { name: "eidnara_note", arguments: {...} }'
+                isFacade(args.method)
+                    ? `module transport ${args.method} body must be exactly { name: "${args.method}", arguments: {...} }`
                     : `module transport body must carry method ${JSON.stringify(args.method)}`,
             );
         }

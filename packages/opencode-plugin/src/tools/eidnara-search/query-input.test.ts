@@ -11,9 +11,17 @@ describe("normalizeEidnaraSearchArgs", () => {
     it("unwraps the imitated-reduced argument shape", () => {
         const args = {
             reduced: true,
-            summary: JSON.stringify({ query: "nested lookup", sources: ["memory"] }),
+            summary: JSON.stringify({ query: "nested lookup", sources: ["memory", "session"] }),
         };
-        expect(normalizeEidnaraSearchArgs(args)).toMatchObject({ query: "nested lookup" });
+        expect(normalizeEidnaraSearchArgs(args)).toMatchObject({
+            query: "nested lookup",
+            sources: ["memory", "session"],
+        });
+        const unknown = {
+            reduced: true,
+            summary: JSON.stringify({ query: "nested lookup", sources: ["notes"] }),
+        };
+        expect(normalizeEidnaraSearchArgs(unknown)).toEqual(unknown);
     });
 
     it("keeps malformed nested summaries as-is instead of guessing", () => {

@@ -490,6 +490,7 @@ function takeBack(disposition: string, objectId: string): string[] {
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
         "Once that is applied, state the rule again. A rule stored again has a new id.",
         "The command is refused when this memory has no valid approval.",
+        "Another copy of the same words that you took out can still hold them back.",
     ];
 }
 

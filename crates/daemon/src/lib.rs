@@ -87,6 +87,7 @@ pub mod metered_decode;
 mod named_files;
 pub mod packing;
 mod parallel_map;
+mod plain_address;
 pub mod process_memory;
 pub(crate) mod project_docs;
 pub(crate) mod prompt_surface;
@@ -619,13 +620,11 @@ impl StoreOpenCoordinator {
         }
     }
 
-    fn waiting_report(&self, now_ms: u64) -> Option<HealthReport> {
-        if self.phase.load(Ordering::Acquire) != STORE_OPEN_WAITING {
-            return None;
-        }
+    /// The report of a caller that read [`STORE_OPEN_WAITING`].
+    fn waiting_report(&self, now_ms: u64) -> HealthReport {
         let started_at_ms = self.wait_started_at_ms.load(Ordering::Relaxed);
         let elapsed_ms = now_ms.saturating_sub(started_at_ms);
-        Some(HealthReport {
+        HealthReport {
             status: HealthStatus::Degraded,
             detail: Some(format!(
                 "waiting on storage lease, held by prior incarnation, {:.2}s elapsed",
@@ -636,7 +635,7 @@ impl StoreOpenCoordinator {
                 "storage_state": "waiting_for_lease",
                 "storage_lease_wait_elapsed_ms": elapsed_ms,
             })),
-        })
+        }
     }
 
     fn finish_waiter(&self) {
@@ -720,6 +719,35 @@ fn store_open_error_is_live_lease(error: &MemoryStoreError) -> bool {
     )
 }
 
+/// Whether a later attempt may open the memory store behind `error`: another process holds its lease, the operating
+/// system refused a call on the store or its lease, or the engine failed. The engine's errors arrive as words, so a
+/// store that is damaged behind its header is among them, and so are a file system that takes no log of the engine's
+/// and a file whose mode cannot be narrowed. An I/O error with no number of the operating system's is one the code made
+/// of what it read.
+fn store_open_error_may_pass(error: &MemoryStoreError) -> bool {
+    let MemoryStoreError::Store(error) = error else {
+        return false;
+    };
+    match error {
+        StoreError::Lease(LeaseError::Held { .. }) | StoreError::Backend(_) => true,
+        StoreError::Io(error) | StoreError::Lease(LeaseError::Io(error)) => {
+            // The lease, and the storage crate for a refused copy or a refused holder of the store's directory, wrap the
+            // system's error in one that names the file or the directory.
+            let source = std::error::Error::source(error)
+                .and_then(|source| source.downcast_ref::<std::io::Error>());
+            error.raw_os_error().is_some()
+                || source.is_some_and(|source| source.raw_os_error().is_some())
+        }
+        _ => false,
+    }
+}
+
+/// The words of `error` as a line of the log holds them. They can quote a path, or a name that the engine read in the
+/// store's file, and either can hold a line break.
+fn printed_store_error(error: &MemoryStoreError) -> String {
+    error.to_string().replace(char::is_control, "?")
+}
+
 /// What the log says of a memory store that did not open. Where the file is another baseline's, which no later start
 /// opens, it also says what the operator can do.
 fn store_open_failure(error: &MemoryStoreError) -> String {
@@ -731,7 +759,7 @@ fn store_open_failure(error: &MemoryStoreError) -> String {
         }
         _ => "",
     };
-    format!("store open failed: {error}{remedy}")
+    format!("store open failed: {}{remedy}", printed_store_error(error))
 }
 
 /// The channel-0 SDK health callback reads data-plane health without a handler lock or store access.
@@ -2704,8 +2732,8 @@ const _: () = assert!(
         == TRANSFORM_SERVE_CACHE_COMBINED_BUDGET_BYTES
 );
 
-/// Connections the daemon opens through `storage::open_sqlite`: the memory store
-/// (`crates/memory-store/src/lib.rs`) and the search projection
+/// Connections the daemon opens through the storage crate: the memory store by
+/// `open_sqlite_by_header` (`crates/memory-store/src/lib.rs`) and the search projection by `open_sqlite`
 /// (`crates/daemon/src/search_projection.rs`). `tests/search_projection.rs` counts the
 /// call sites against this constant.
 pub const STORAGE_CONNECTIONS: u64 = 2;
@@ -4497,7 +4525,9 @@ impl HandlerCore {
         Ok(())
     }
 
-    /// Returns whether the cache store was installed.
+    /// Opens the cache store, trying again inside the policy's window while [`store_open_error_may_pass`] says so, and
+    /// returns whether it was installed. The words `store open failed` stand only on the line of an open that ended
+    /// without a store.
     async fn run_store_open(
         store_slot: Arc<Mutex<Option<Arc<MemoryStore>>>>,
         coordinator: Arc<StoreOpenCoordinator>,
@@ -4505,7 +4535,8 @@ impl HandlerCore {
         cancel: CancellationToken,
     ) -> bool {
         let policy = *coordinator.policy.lock().expect("store open policy mutex");
-        let mut last_lease_error = match Self::open_store_once(descriptor).await {
+        let started = Instant::now();
+        let mut last_error = match Self::open_store_once(descriptor).await {
             Ok(opened) => {
                 if cancel.is_cancelled() {
                     coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
@@ -4515,7 +4546,7 @@ impl HandlerCore {
                 coordinator.phase.store(STORE_OPENED, Ordering::Release);
                 return true;
             }
-            Err(error) if store_open_error_is_live_lease(&error) => error,
+            Err(error) if store_open_error_may_pass(&error) => error,
             Err(error) => {
                 host_runtime::stderr_line(format!("daemon: {}", store_open_failure(&error)));
                 coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
@@ -4523,25 +4554,38 @@ impl HandlerCore {
             }
         };
 
-        let started = Instant::now();
-        coordinator
-            .wait_started_at_ms
-            .store(now_ms().max(0) as u64, Ordering::Relaxed);
-        coordinator
-            .phase
-            .store(STORE_OPEN_WAITING, Ordering::Release);
-        host_runtime::stderr_line(format!(
-            "daemon: storage lease held; waiting up to {}s for predecessor exit",
-            STORE_LEASE_WAIT_WINDOW.as_secs()
-        ));
+        if !store_open_error_is_live_lease(&last_error) && started.elapsed() < policy.wait_window {
+            host_runtime::stderr_line(format!(
+                "daemon: store open attempt failed: {}; trying again for up to {}s",
+                printed_store_error(&last_error),
+                policy.wait_window.as_secs()
+            ));
+        }
 
+        let mut lease_met = false;
         let mut backoff = policy.initial_backoff;
         let mut attempt = 0usize;
         loop {
+            let lease_held = store_open_error_is_live_lease(&last_error);
+            let (label, phase) = if lease_held {
+                ("storage lease wait", STORE_OPEN_WAITING)
+            } else {
+                ("store open", STORE_OPENING)
+            };
+            if lease_held && !lease_met {
+                lease_met = true;
+                let now = now_ms().max(0) as u64;
+                coordinator.wait_started_at_ms.store(now, Ordering::Relaxed);
+                host_runtime::stderr_line(format!(
+                    "daemon: storage lease held; waiting up to {}s for predecessor exit",
+                    policy.wait_window.as_secs()
+                ));
+            }
+            coordinator.phase.store(phase, Ordering::Release);
             let elapsed = started.elapsed();
             if cancel.is_cancelled() {
                 host_runtime::stderr_line(format!(
-                    "daemon: storage lease wait cancelled during shutdown after {:.2}s",
+                    "daemon: {label} cancelled during shutdown after {:.2}s",
                     elapsed.as_secs_f64()
                 ));
                 coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
@@ -4549,8 +4593,9 @@ impl HandlerCore {
             }
             if elapsed >= policy.wait_window {
                 host_runtime::stderr_line(format!(
-                    "daemon: storage lease wait expired after {:.2}s; store open failed: {last_lease_error}",
-                    elapsed.as_secs_f64()
+                    "daemon: {label} expired after {:.2}s; {}",
+                    elapsed.as_secs_f64(),
+                    store_open_failure(&last_error)
                 ));
                 coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
                 return false;
@@ -4559,50 +4604,38 @@ impl HandlerCore {
             let delay = jittered_store_open_delay(backoff, policy.max_backoff, attempt)
                 .min(policy.wait_window.saturating_sub(elapsed));
             tokio::select! {
-                _ = cancel.cancelled() => {
-                    host_runtime::stderr_line(format!(
-                        "daemon: storage lease wait cancelled during shutdown after {:.2}s",
-                        started.elapsed().as_secs_f64()
-                    ));
-                    coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
-                    return false;
-                }
+                _ = cancel.cancelled() => {}
                 _ = tokio::time::sleep(delay) => {}
             }
-            if cancel.is_cancelled() {
-                host_runtime::stderr_line(format!(
-                    "daemon: storage lease wait cancelled during shutdown after {:.2}s",
-                    started.elapsed().as_secs_f64()
-                ));
-                coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
-                return false;
-            }
-            if started.elapsed() >= policy.wait_window {
+            if cancel.is_cancelled() || started.elapsed() >= policy.wait_window {
                 continue;
             }
 
             match Self::open_store_once(descriptor).await {
+                // The head of the loop tells of the cancellation, as it does behind a pause.
+                Ok(_) if cancel.is_cancelled() => {}
                 Ok(opened) => {
-                    if cancel.is_cancelled() {
-                        coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
-                        return false;
-                    }
                     *store_slot.lock().expect("store slot mutex") = Some(Arc::new(opened));
                     coordinator.phase.store(STORE_OPENED, Ordering::Release);
+                    let released = if lease_held {
+                        "storage lease released; "
+                    } else {
+                        ""
+                    };
                     host_runtime::stderr_line(format!(
-                        "daemon: storage lease released; store opened after {:.2}s",
+                        "daemon: {released}store opened after {:.2}s",
                         started.elapsed().as_secs_f64()
                     ));
                     return true;
                 }
-                Err(error) if store_open_error_is_live_lease(&error) => {
-                    last_lease_error = error;
+                Err(error) if store_open_error_may_pass(&error) => {
+                    last_error = error;
                     backoff = backoff.saturating_mul(2).min(policy.max_backoff);
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
                     host_runtime::stderr_line(format!(
-                        "daemon: storage lease wait ended after {:.2}s; {}",
+                        "daemon: {label} ended after {:.2}s; {}",
                         started.elapsed().as_secs_f64(),
                         store_open_failure(&error)
                     ));
@@ -4697,6 +4730,16 @@ impl HandlerCore {
             .policy
             .lock()
             .expect("store open policy mutex") = policy;
+    }
+
+    /// Ends the tries of each store's open at `window` in place of a held lease's 60 s.
+    #[cfg(feature = "test-support")]
+    pub fn set_store_open_window_for_test(&self, window: Duration) {
+        self.store_open
+            .policy
+            .lock()
+            .expect("store open policy mutex")
+            .wait_window = window;
     }
 }
 
@@ -6016,7 +6059,7 @@ impl HandlerCore {
                     drop(guard);
                     return Some("recovering");
                 };
-                // `usize::MAX` builds the full frozen ordinal range before `presented_input` truncates it to `token_budget` and withdraws the aliases the cut removes.
+                // `usize::MAX` builds the full frozen ordinal range before `presented_chunk` truncates it to `token_budget` and withdraws the aliases the cut removes.
                 let mut chunk = history_summarizer_chunk::build_history_summarizer_chunk(
                     parsed.messages.as_slice(),
                     &live,
@@ -6040,7 +6083,12 @@ impl HandlerCore {
                             &config.model_chain,
                         )
                     });
-                let _ = history_summarizer_chunk::presented_input(&mut chunk, token_budget);
+                let _ = history_summarizer_chunk::presented_chunk(
+                    parsed.messages.as_slice(),
+                    &live,
+                    &mut chunk,
+                    token_budget,
+                );
                 let chunk_transcript = history_summarizer_chunk::stored_chunk_transcript(
                     parsed.messages.as_slice(),
                     &live,
@@ -13228,8 +13276,9 @@ impl HandlerCore {
         let binding = self
             .facade_binding(channel)
             .map_err(|_| session_unresolved_error())?;
-        let bound_session = binding.session.trim();
-        if bound_session.is_empty() {
+        // As it was bound, blanks around it and all: the transform and the store go by it.
+        let bound_session = binding.session.as_str();
+        if bound_session.trim().is_empty() {
             return Err(session_unresolved_error());
         }
 
@@ -13264,7 +13313,11 @@ impl HandlerCore {
         } else {
             match self
                 .session_resolver
-                .resolve_session(&binding.project_root, &binding.harness, bound_session)
+                .resolve_session(
+                    &binding.project_root,
+                    &binding.harness,
+                    bound_session.trim(),
+                )
                 .await
             {
                 Ok(Some(resolved)) => resolved.session_id,
@@ -13510,7 +13563,15 @@ impl HandlerCore {
         let Some(query) = non_empty_string_arg(args, "query") else {
             return tool_error_result("Error: 'query' is required for eidnara_search.");
         };
-        if let Err(error) = validate_string_cap(args, "query", MAX_QUERY_BYTES) {
+        // The plugins ask for the summaries alone, by words, with a question as long as their own tool takes. A daemon that
+        // does not know the member answers as without it.
+        let by_words = string_arg(args, "match") == Some("words");
+        let most = if by_words {
+            portable_contract::MAX_QUERY_BYTES
+        } else {
+            MAX_QUERY_BYTES
+        };
+        if let Err(error) = validate_string_cap(args, "query", most) {
             return tool_error_result(format!("Error: {error}."));
         }
         let limit = usize_arg(args, "limit").unwrap_or(8).clamp(1, 25);
@@ -13527,20 +13588,25 @@ impl HandlerCore {
         };
         let memory_project = facade_scope.memory_project_path.as_str();
         let conversation_key = facade_scope.conversation_key.as_str();
-        match memory_tool::search_history_segments_and_notes_for_session(
-            &store,
-            memory_project,
-            conversation_key,
-            query,
-            limit,
-        )
-        .await
-        {
+        let found = if by_words {
+            memory_tool::search_history_segments_by_words(&store, conversation_key, query, limit)
+                .await
+        } else {
+            memory_tool::search_history_segments_and_notes_for_session(
+                &store,
+                memory_project,
+                conversation_key,
+                query,
+                limit,
+            )
+            .await
+        };
+        match found {
             Ok(results) => {
                 let rendered = results
                     .into_iter()
                     .map(|result| {
-                        json!({
+                        let mut hit = json!({
                             "source": match result.source_kind {
                                 memory_tool::MemorySearchSourceKind::HistorySegmentTitle => "history_segment_title",
                                 memory_tool::MemorySearchSourceKind::HistorySegmentBody => "history_segment_body",
@@ -13553,7 +13619,11 @@ impl HandlerCore {
                             "title": result.title,
                             "status": result.note_status,
                             "surface_condition": result.surface_condition,
-                        })
+                        });
+                        if let Some((first, last)) = result.messages {
+                            hit["messages"] = json!([first, last]);
+                        }
+                        hit
                     })
                     .collect::<Vec<_>>();
                 mcp_text_result(Value::Array(rendered).to_string(), false)
@@ -14673,14 +14743,7 @@ impl CompositeComponent for Handler {
                 detail: Some("storage is opening".to_owned()),
                 metrics: None,
             },
-            // `waiting_report` returns `None` if opening completes between its phase loads.
-            // `DISPATCH_HEALTH.report(now)` handles completion between `waiting_report` phase loads.
-            // The fallback prevents the health probe from panicking when opening completes between phase loads.
-            // A health-probe panic propagates through its lifecycle join.
-            STORE_OPEN_WAITING => self
-                .store_open
-                .waiting_report(now)
-                .unwrap_or_else(|| DISPATCH_HEALTH.report(now)),
+            STORE_OPEN_WAITING => self.store_open.waiting_report(now),
             STORE_OPENED => DISPATCH_HEALTH.report(now),
             _ if self.store().is_some() => DISPATCH_HEALTH.report(now),
             _ => HealthReport {
@@ -20018,7 +20081,7 @@ fn eidnara_memory_description() -> String {
 }
 
 fn eidnara_search_description() -> String {
-    "Keyword-search saved project memories, session notes, and summarized conversation history. This is literal word or phrase search, not semantic search; use it to find remembered facts or prior discussion snippets before answering.".to_string()
+    "Keyword-search this session's notes and the summaries of its conversation. This is literal search for one word or phrase, and with match \"words\" a search of the summaries by the words of a question, not semantic search; use it to find prior discussion snippets before answering.".to_string()
 }
 
 fn eidnara_note_description() -> String {
@@ -20142,8 +20205,13 @@ fn eidnara_search_schema() -> Value {
         "properties": {
             "query": {
                 "type": "string",
-                "maxLength": 1024,
-                "description": "Literal keyword or phrase to find in memories and summarized history."
+                "maxLength": portable_contract::MAX_QUERY_BYTES,
+                "description": "Literal keyword or phrase of at most 1024 bytes to find in notes and summarized history, or with match \"words\" a question of at most 4096 bytes."
+            },
+            "match": {
+                "type": "string",
+                "enum": ["words"],
+                "description": "Searches the summarized history alone, by the words of the query."
             },
             "limit": {
                 "type": "integer",
@@ -21478,13 +21546,13 @@ mod tests {
                 let (expected_text, expected_end) = match budget {
                     1 => ("[1-2] U: «s1»α🙂e\u{301} 中文".to_string(), 2),
                     128 => (
-                        "[1-2] U: «s1»α🙂e\u{301} 中文\n[3-4] A: «s2»TC: bash / «s3»TC: bash; completed; bytes=16; output=\"tool output 🙂\""
+                        "[1-2] U: «s1»α🙂e\u{301} 中文\n[3-4] A: «s2»TC: bash / «s3»TC: bash(printf output); completed; bytes=16; output=\"tool output 🙂\""
                             .to_string(),
                         4,
                     ),
                     _ => (
                         format!(
-                            "[1-2] U: «s1»α🙂e\u{301} 中文\n[3-4] A: «s2»TC: bash / «s3»TC: bash; completed; bytes=16; output=\"tool output 🙂\"\n[5] U: «s4»{}\n[8] A: «s5»kept reply",
+                            "[1-2] U: «s1»α🙂e\u{301} 中文\n[3-4] A: «s2»TC: bash / «s3»TC: bash(printf output); completed; bytes=16; output=\"tool output 🙂\"\n[5] U: «s4»{}\n[8] A: «s5»kept reply",
                             "word ".repeat(2_000).trim_end(),
                         ),
                         8,
@@ -21516,8 +21584,8 @@ mod tests {
                 assert_eq!(firing.prompt.as_bytes(), expected_prompt.as_bytes());
                 let expected_digest = match budget {
                     1 => "cc8e4171645e669d0e79005cfff6da6e5dfbdf9bf3a45673d0e91200d3759e2a",
-                    128 => "c8840b8897a7539e77f599d5a643e909e72c23d078b866654409fa67a425dd9e",
-                    _ => "798b8bf14d5f583d1646a8b2c182ca6f697be6c6ee75ba67f452676ff0a7c722",
+                    128 => "238856ecd31138bf66a94bd240b36555693fc00d29dcf7b6f1738d0f9e99e7ba",
+                    _ => "82c1dd0809af5870c0a4c432e8dd0f92b3005411f377efe736924c1b93d375b9",
                 };
                 assert_eq!(
                     format!("{:x}", Sha256::digest(firing.prompt.as_bytes())),
@@ -22125,6 +22193,245 @@ mod tests {
 
     async fn storage_state(handler: &Handler) -> serde_json::Value {
         handler.health().await.metrics.expect("health metrics")["storage_state"].clone()
+    }
+
+    struct Unreadable(PathBuf);
+
+    impl Unreadable {
+        fn directory(path: &Path) -> Self {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
+            Self(path.to_path_buf())
+        }
+    }
+
+    impl Drop for Unreadable {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o700));
+        }
+    }
+
+    fn store_directory(data_home: &Path) -> (StorageDescriptor, PathBuf) {
+        let context = data_home.join("eidnara/context");
+        std::fs::create_dir_all(&context).unwrap();
+        (dev_descriptor_at(data_home.to_str().unwrap()), context)
+    }
+
+    #[tokio::test]
+    async fn a_store_directory_unreadable_for_a_moment_opens_inside_the_window() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+        let unreadable = Unreadable::directory(&context);
+
+        handler.begin_store_open(descriptor).unwrap();
+        for _ in 0..30 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            assert_eq!(
+                handler.store_open.phase.load(Ordering::Acquire),
+                STORE_OPENING,
+                "the open ended at its first failed attempt, or it reads as a wait on a lease"
+            );
+        }
+        assert_eq!(storage_state(&handler).await, "starting");
+        drop(unreadable);
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+    }
+
+    #[tokio::test]
+    async fn a_store_directory_that_stays_unreadable_ends_the_open_at_the_window() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_millis(60)));
+        let unreadable = Unreadable::directory(&context);
+        let started = Instant::now();
+
+        handler.begin_store_open(descriptor).unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert!(
+            started.elapsed() >= Duration::from_millis(60),
+            "the open ended ahead of its window"
+        );
+        drop(unreadable);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(
+            handler.store().is_none(),
+            "behind the window the open is over"
+        );
+        assert_eq!(storage_state(&handler).await, "unavailable");
+    }
+
+    /// The phase follows the last failed attempt's cause: a held lease reads as a wait on it, and any other cause as an
+    /// open under way, in both directions.
+    #[tokio::test]
+    async fn a_store_open_reads_as_a_lease_wait_only_while_the_lease_is_what_it_meets() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let predecessor = MemoryStore::open(&descriptor).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+
+        handler.begin_store_open(descriptor).unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_WAITING).await;
+        let unreadable = Unreadable::directory(&context);
+        wait_for_store_open_phase(&handler, STORE_OPENING).await;
+        drop(unreadable);
+        wait_for_store_open_phase(&handler, STORE_OPEN_WAITING).await;
+        drop(predecessor);
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+    }
+
+    /// The window counts from the first attempt, whatever the open has met since: one that meets an unreadable directory
+    /// for half of its window and a held lease behind it ends at that window. An open whose clock began again at the
+    /// lease would wait on it for a whole window more, to the bound here or past it.
+    #[tokio::test]
+    async fn the_window_of_an_open_that_meets_a_lease_behind_another_cause_counts_from_its_first_attempt()
+     {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let _predecessor = MemoryStore::open(&descriptor).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(2)));
+        let unreadable = Unreadable::directory(&context);
+        let started = Instant::now();
+
+        handler.begin_store_open(descriptor).unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let phase = handler.store_open.phase.load(Ordering::Acquire);
+        assert_eq!(phase, STORE_OPENING, "the tries met the directory");
+        drop(unreadable);
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        let ended = started.elapsed();
+        let lease_met = handler
+            .store_open
+            .wait_started_at_ms
+            .load(Ordering::Relaxed);
+        assert_ne!(lease_met, 0, "the open reached the lease wait");
+        assert!(
+            ended >= Duration::from_secs(2),
+            "the open ended ahead of its window, after {ended:?}"
+        );
+        assert!(
+            ended < Duration::from_secs(3),
+            "the window began again behind the first attempt: the open ended after {ended:?}"
+        );
+    }
+
+    /// A process that holds the store's lease can be replacing its file. The daemon waits on the lease while bytes that
+    /// are no database stand there, and opens the store once they are gone and the lease is free.
+    #[tokio::test]
+    async fn a_store_open_waits_on_a_lease_whose_holder_left_no_database_in_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let holder = MemoryStore::open(&descriptor).unwrap();
+        for name in ["store.db", "store.db-wal", "store.db-shm"] {
+            std::fs::remove_file(context.join(name)).unwrap();
+        }
+        std::fs::write(context.join("store.db"), "no database".repeat(64)).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+
+        handler.begin_store_open(descriptor).unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_WAITING).await;
+        std::fs::remove_file(context.join("store.db")).unwrap();
+        drop(holder);
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+    }
+
+    /// The engine quotes a name that the store's file holds, which can hold a line break; the log's line stays one line.
+    #[test]
+    fn the_line_of_a_store_that_did_not_open_is_one_line_whatever_its_error_quotes() {
+        let quoted = "malformed database schema (a\nb\u{1b}[2J) - near \"x\": syntax error";
+        let error = MemoryStoreError::Store(StoreError::Backend(quoted.to_owned()));
+        assert_eq!(
+            store_open_failure(&error),
+            "store open failed: store: storage backend: malformed database schema (a?b?[2J) - near \"x\": syntax error"
+        );
+    }
+
+    /// The causes that may pass are the held lease, the engine's errors and an I/O error that carries the operating
+    /// system's number, its own or its source's. An I/O error the code made of what it read, and every verdict on the
+    /// store, end the open.
+    #[test]
+    fn a_store_open_tries_again_for_exactly_the_causes_that_may_pass() {
+        #[derive(Debug, thiserror::Error)]
+        #[error("a file's name: {source}")]
+        struct Named {
+            source: std::io::Error,
+        }
+        let refused = || std::io::Error::from_raw_os_error(5);
+        let named = |source| std::io::Error::other(Named { source });
+        let made = || std::io::Error::new(std::io::ErrorKind::InvalidData, "lease epoch is empty");
+        let text = || "the words of a cause".to_owned();
+        let held = lease::LeaseKey::new("context", "sqlite", "memory/store.db");
+        for (error, may_pass) in [
+            (StoreError::Lease(LeaseError::Held { key: held }), true),
+            (StoreError::Backend(text()), true),
+            (StoreError::Io(refused()), true),
+            (StoreError::Io(named(refused())), true),
+            (StoreError::Lease(LeaseError::Io(refused())), true),
+            (StoreError::Lease(LeaseError::Io(named(refused()))), true),
+            (StoreError::Io(made()), false),
+            (StoreError::Io(named(made())), false),
+            (StoreError::Lease(LeaseError::Io(made())), false),
+            (StoreError::Baseline(text()), false),
+            (
+                StoreError::OtherBaseline {
+                    path: PathBuf::from("/store.db"),
+                    cause: text(),
+                },
+                false,
+            ),
+            (StoreError::UnsupportedBackend(text()), false),
+            (StoreError::Deadline, false),
+            (StoreError::DurabilityUnknown(refused()), false),
+            (StoreError::FenceMissing, false),
+            (StoreError::FenceCorrupt { db_epoch: -1 }, false),
+            (StoreError::FenceExhausted { db_epoch: 1 }, false),
+            (
+                StoreError::Fenced {
+                    holder_epoch: 1,
+                    db_epoch: 2,
+                },
+                false,
+            ),
+        ] {
+            let error = MemoryStoreError::Store(error);
+            assert_eq!(store_open_error_may_pass(&error), may_pass, "{error:?}");
+        }
+        let error = MemoryStoreError::Serde(text());
+        assert!(!store_open_error_may_pass(&error));
+    }
+
+    #[tokio::test]
+    async fn a_store_file_of_another_kind_ends_the_open_at_its_first_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        std::fs::write(context.join("store.db"), "no database".repeat(64)).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+
+        handler.begin_store_open(descriptor).unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert!(handler.store().is_none());
     }
 
     #[tokio::test]
@@ -38723,6 +39030,128 @@ mod tests {
         assert_eq!(error_code(timeout), "session_resolve_timeout");
     }
 
+    /// The plugins' `eidnara_search` asks the facade for the summaries of its session by words. The literal search that the
+    /// facade has for other hosts finds nothing for such a question, and its answer has the members that it had.
+    #[tokio::test(flavor = "current_thread")]
+    async fn facade_eidnara_search_finds_a_summary_by_words_where_the_caller_asks_so() {
+        let producer = Arc::new(ProducerState::default());
+        let resolver =
+            FakeSessionResolver::with(&[("token", FakeResolve::Hit("session".to_string()))]);
+        let (handler, store, _dir, _project) =
+            handler_with_store_and_resolver(producer, default_test_config(), resolver);
+        handler.bind_route(test_route(7), binding("/repo", "token"));
+        store
+            .replace_history_segments(
+                "session",
+                &[StoredHistorySegment {
+                    sequence: 1,
+                    start_message: 1,
+                    end_message: 12,
+                    start_message_id: "m1#0".into(),
+                    end_message_id: "m12#0".into(),
+                    title: "The export".into(),
+                    content: "The user wants the report as a Parquet file.".into(),
+                    ..Default::default()
+                }],
+            )
+            .unwrap();
+        let ask = |arguments: Value| {
+            let handler = &handler;
+            async move {
+                let text = tool_text(call_facade(handler, "eidnara_search", arguments).await);
+                serde_json::from_str::<Value>(&text).unwrap()
+            }
+        };
+        let question = "which file did the report become";
+        assert_eq!(ask(json!({ "query": question })).await, json!([]));
+        let hits = ask(json!({ "query": question, "match": "words" })).await;
+        assert_eq!(
+            hits,
+            json!([{
+                "source": "history_segment_body",
+                "id": 1,
+                "snippet": "The user wants the report as a Parquet file.",
+                "category": null,
+                "sequence": 1,
+                "title": "The export",
+                "status": null,
+                "surface_condition": null,
+                "messages": [1, 12],
+            }])
+        );
+        let literal = ask(json!({ "query": "Parquet" })).await;
+        assert_eq!(literal[0]["source"], "history_segment_body");
+        assert!(literal[0].get("messages").is_none(), "{literal}");
+
+        let tools = manifest("context").provides[0]["tools"].clone();
+        let tools: Vec<prompt_surface::Tool> = serde_json::from_value(tools).unwrap();
+        let search = tools.iter().find(|tool| tool.name == "eidnara_search");
+        let schema = &search.unwrap().schema["properties"];
+        assert_eq!(schema["match"]["enum"], json!(["words"]));
+        assert_eq!(
+            schema["query"]["maxLength"],
+            json!(portable_contract::MAX_QUERY_BYTES)
+        );
+        // The words that tell the summary stand at the end of the longest question that the tool takes.
+        let longest = format!("{:>4096}", "a Parquet file");
+        let longest = longest.replacen("  ", "x ", 1);
+        assert_eq!(longest.len(), portable_contract::MAX_QUERY_BYTES);
+        assert_eq!(
+            ask(json!({ "query": longest, "match": "words" })).await,
+            hits
+        );
+        for too_long in [
+            json!({ "query": longest }),
+            json!({ "query": format!("{longest}s"), "match": "words" }),
+        ] {
+            let text = tool_text(call_facade(&handler, "eidnara_search", too_long).await);
+            assert!(text.contains("-byte limit"), "{text}");
+        }
+    }
+
+    /// The host takes a session id with a blank at its end for another one than without it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn facade_eidnara_search_reads_the_session_whose_id_the_route_was_bound_with() {
+        let (handler, store, _dir, _project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            FakeSessionResolver::with(&[]),
+        );
+        let sessions = [("ses", "The plain gate"), ("ses ", "The padded gate")];
+        for (session, title) in sessions {
+            let segment = StoredHistorySegment {
+                sequence: 1,
+                start_message: 1,
+                end_message: 2,
+                start_message_id: "m1#0".into(),
+                end_message_id: "m2#0".into(),
+                title: title.into(),
+                content: "The gate opens at nine.".into(),
+                ..Default::default()
+            };
+            store.replace_history_segments(session, &[segment]).unwrap();
+        }
+        let bind = |session: &str| {
+            let binding = binding_with_harness("/repo", OPENCODE_HARNESS, session);
+            handler.bind_route(test_route(7), binding);
+        };
+        for (session, title) in sessions {
+            bind(session);
+            for arguments in [
+                json!({ "query": "gate opens" }),
+                json!({ "query": "gate opens", "match": "words" }),
+            ] {
+                let text = tool_text(call_facade(&handler, "eidnara_search", arguments).await);
+                let hits: Vec<Value> = serde_json::from_str(&text).unwrap();
+                let titles: Vec<_> = hits.iter().map(|hit| &hit["title"]).collect();
+                assert_eq!(titles, [title], "{session:?}");
+            }
+        }
+        bind("  ");
+        let blank = call_facade(&handler, "eidnara_search", json!({ "query": "gate" })).await;
+        assert_eq!(error_code(blank), "session_unresolved");
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn facade_flat_envelope_precedence_keeps_kind_arm_and_gates_eidnara_reduce_name() {
         let producer = Arc::new(ProducerState::default());
@@ -38916,7 +39345,7 @@ mod tests {
                     "memory_project",
                 ],
             ),
-            ("eidnara_search", vec!["query", "limit"]),
+            ("eidnara_search", vec!["query", "match", "limit"]),
             (
                 "eidnara_note",
                 vec![
@@ -44101,8 +44530,7 @@ mod tests {
 
     /// Opens the store at `data_home` once the previous owner's lease is released. A dropped
     /// handler's background work can still hold the store for a moment; the daemon's own open
-    /// waits out a live lease under the same predicate (`store_open_error_is_live_lease`) with
-    /// its own backoff policy.
+    /// waits out a live lease too, with its own backoff policy.
     pub(crate) async fn reopen_store_after_restart(data_home: &str) -> MemoryStore {
         let descriptor = dev_descriptor_at(data_home);
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -51242,6 +51670,164 @@ mod tests {
         );
     }
 
+    /// The idle state behind a run over message 1 of `messages` that is taken up again, and the claims of the summary that it published. The answer has a fact that cites the first bytes of that message, and `claims`. The prompt of the run had `presented` tokens at the most.
+    async fn settled_reattach_of_a_citing_answer(
+        config: DaemonConfig,
+        messages: Vec<IngressMessage>,
+        presented: usize,
+        chunk_retry: Option<memory_store::HistorySummarizerChunkRetry>,
+        claims: &str,
+    ) -> (HistorySummarizerDurableState, Vec<memory_store::Claim>) {
+        let canonical_messages = transform_request(messages.clone(), 1, 200_000).messages;
+        let projection = crate::wire::project_messages(&canonical_messages).unwrap();
+        let frozen = history_summarizer_chunk::build_history_summarizer_chunk(
+            &canonical_messages,
+            &projection.blocks,
+            1,
+            usize::MAX,
+            2,
+        );
+        let fact = "[s1:0-4] cites the first bytes of the message";
+        let answer = history_summarizer_output_with_fact(1, 1, fact)
+            .replace("<meta>", &format!("{claims}<meta>"));
+        let producer = Arc::new(ProducerState::default());
+        producer.outputs.lock().unwrap().push_back(answer);
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let fingerprint_items: Vec<_> = frozen.snapshot.iter().map(|item| item.as_item()).collect();
+        store.upsert_block_identities_for_test("ses", projection.identity_by_mid.clone());
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer = HistorySummarizerDurableState {
+            state: HistorySummarizerPhase::AwaitingProducer,
+            firing_seq: 1,
+            chunk_range: Some(HistorySummarizerChunkRange {
+                from_ordinal: 1,
+                to_ordinal: 1,
+            }),
+            chunk_fingerprint: history_summarizer::compute_chunk_fingerprint(&fingerprint_items),
+            selected_range_identities: vec![
+                memory_store::HistorySummarizerSelectedMessageIdentity {
+                    mid: "m1".to_string(),
+                    block_identities: projection.identity_by_mid["m1"].clone(),
+                },
+            ],
+            producer_session_id: Some("producer-session".to_string()),
+            producer_run_id: Some("run-reattach".to_string()),
+            fired_at_ms: Some(1),
+            presented_token_budget: Some(presented),
+            chunk_retry,
+            ..HistorySummarizerDurableState::default()
+        };
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+
+        let response = call_transform(&handler, messages).await;
+        assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
+        wait_for_idle(&store).await;
+
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(state.last_failure, None, "{state:?}");
+        let segments = store.load_history_segments("ses").unwrap();
+        let [segment] = segments.as_slice() else {
+            panic!("one message, one summary");
+        };
+        (state, segment.claims.clone())
+    }
+
+    /// A prompt that was over its budget with the commands went out without them. The run that is taken up again has the same text, so it takes a claim by the place of its value in the text without the commands.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_reattach_leaves_the_commands_out_as_the_fired_prompt_did() {
+        let session = |input: Value| {
+            let blocks = (0..40).flat_map(|at| {
+                let id = format!("call-{at}");
+                let call = BlockKind::ToolCall {
+                    id: id.clone(),
+                    name: "bash".to_string(),
+                    input: input.clone(),
+                    provider_executed: false,
+                };
+                let result = BlockKind::ToolResult {
+                    id,
+                    tool_name: "bash".to_string(),
+                    output: memory_store::ToolOutput::bare(memory_store::OutputKind::Text {
+                        text: format!("result {at}"),
+                    }),
+                    provider_executed: false,
+                };
+                [WireBlock::bare(call), WireBlock::bare(result)]
+            });
+            let mut calls = wire_with_role("m1", 1, "assistant", "");
+            calls.ck = WireMessage::from_parts(
+                "assistant",
+                blocks.collect(),
+                None,
+                ProviderExtras::new(),
+                HarnessMeta {
+                    harness_id: Some("m1".to_string()),
+                    ..Default::default()
+                },
+            );
+            vec![
+                calls,
+                wire_with_role("m2", 2, "user", "go on"),
+                wire_with_role("m3", 3, "assistant", "done"),
+            ]
+        };
+        let chunk_of = |messages: &[IngressMessage]| {
+            let messages = transform_request(messages.to_vec(), 1, 200_000).messages;
+            let projection = crate::wire::project_messages(&messages).unwrap();
+            history_summarizer_chunk::build_history_summarizer_chunk(
+                &messages,
+                &projection.blocks,
+                1,
+                usize::MAX,
+                2,
+            )
+        };
+        let bare = chunk_of(&session(json!({})));
+        let budget = tokenizer::estimate_tokens(&bare.text);
+        let messages = session(json!({ "command": "run this ".repeat(20) }));
+        let mut cut = chunk_of(&messages);
+        assert_eq!(cut.chunk.aliases.aliases.len(), 1);
+        let said = "result 0";
+        let at = bare.chunk.aliases.aliases[0].presented.find(said).unwrap();
+        let cited = at..at + said.len();
+        assert_ne!(
+            cut.chunk.aliases.aliases[0].presented.get(cited.clone()),
+            Some(said),
+            "another text stands there with the commands"
+        );
+        history_summarizer_chunk::presented_input(&mut cut, budget);
+        assert!(
+            cut.chunk.aliases.aliases.is_empty(),
+            "a cut of the text with the commands withdraws the alias"
+        );
+
+        let config = default_test_config();
+        let claim = format!(
+            "<claims><claim><key>tool.output</key><cite>[s1:{}-{}]</cite><value>{said}</value></claim></claims>",
+            cited.start, cited.end
+        );
+        let (state, claims) =
+            settled_reattach_of_a_citing_answer(config, messages, budget, None, &claim).await;
+        let latest = state.memory_reviewer_nonadmission.latest.as_ref();
+        assert_eq!(
+            latest.map(|recorded| recorded.code),
+            Some(memory_store::MemoryReviewerNonadmissionCode::MemoryReviewerUnavailable),
+            "the fact is accepted, and no reviewer is there to take it: {state:?}"
+        );
+        assert_eq!(
+            claims,
+            [memory_store::Claim {
+                key: "tool.output".to_string(),
+                value: said.to_string(),
+                ordinal: 1,
+                anchor: None,
+            }]
+        );
+    }
+
     /// The budget a reattachment presents is the one the firing was sent under, even when the model chain changed while the run was in flight; recomputing it from the new configuration would restore aliases the fired prompt withdrew.
     #[tokio::test(flavor = "current_thread")]
     async fn handler_reattach_keeps_the_fired_budget_across_a_model_chain_change() {
@@ -51289,65 +51875,22 @@ mod tests {
             "the live firing withdrew the cut alias"
         );
 
-        let producer = Arc::new(ProducerState::default());
-        producer
-            .outputs
-            .lock()
-            .unwrap()
-            .push_back(history_summarizer_output_with_fact(
-                1,
-                1,
-                "[s1:0-4] cites bytes past the presented cut",
-            ));
-        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
-        let frozen = rebuild();
-        let fingerprint_items: Vec<_> = frozen.snapshot.iter().map(|item| item.as_item()).collect();
-        store.upsert_block_identities_for_test("ses", projection.identity_by_mid.clone());
-        let loaded = store.load("ses").unwrap();
-        let mut meta = loaded.meta;
-        meta.history_summarizer = HistorySummarizerDurableState {
-            state: HistorySummarizerPhase::AwaitingProducer,
-            firing_seq: 1,
-            chunk_range: Some(HistorySummarizerChunkRange {
-                from_ordinal: 1,
-                to_ordinal: 1,
-            }),
-            chunk_fingerprint: history_summarizer::compute_chunk_fingerprint(&fingerprint_items),
-            selected_range_identities: vec![
-                memory_store::HistorySummarizerSelectedMessageIdentity {
-                    mid: "m1".to_string(),
-                    block_identities: projection.identity_by_mid["m1"].clone(),
-                },
-            ],
-            producer_session_id: Some("producer-session".to_string()),
-            producer_run_id: Some("run-reattach".to_string()),
-            fired_at_ms: Some(1),
-            presented_token_budget: Some(configured_budget / 2),
-            // The chain that counted the failures is no longer the configured one.
-            chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
-                chunk_start: 1,
-                chunk_end: 1,
-                chunk_head: None,
-                failures,
-                overruns: 0,
-                model_chain_digest: crate::history_summarizer::model_chain_digest(&[
-                    "retired/model".to_string(),
-                ]),
-                token_budget: configured_budget,
-            }),
-            ..HistorySummarizerDurableState::default()
+        // The chain that counted the failures is no longer the configured one.
+        let chunk_retry = memory_store::HistorySummarizerChunkRetry {
+            chunk_start: 1,
+            chunk_end: 1,
+            chunk_head: None,
+            failures,
+            overruns: 0,
+            model_chain_digest: crate::history_summarizer::model_chain_digest(&[
+                "retired/model".to_string()
+            ]),
+            token_budget: configured_budget,
         };
-        store
-            .commit("ses", loaded.row_version, &loaded.core, &meta)
-            .unwrap();
-
-        let response = call_transform(&handler, messages).await;
-        assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
-        wait_for_idle(&store).await;
-
-        let state = store.load("ses").unwrap().meta.history_summarizer;
-        assert_eq!(state.last_failure, None, "{state:?}");
-        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        let presented = configured_budget / 2;
+        let (state, _) =
+            settled_reattach_of_a_citing_answer(config, messages, presented, Some(chunk_retry), "")
+                .await;
         assert_eq!(
             state
                 .memory_reviewer_nonadmission
