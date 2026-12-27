@@ -9,6 +9,7 @@ import {
 import { shownFilePath } from "../config/schema/eidnara";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
+import { type AskedModelsConfig, activeReviewer } from "./asked-models";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
@@ -722,16 +723,25 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
     };
 }
 
+/** What a process was started with, as far as the notice of an unread file goes by it. */
+type UserFileConfig = Pick<AskedModelsConfig, "host" | "history_summarizer" | "memory_reviewer">;
+
 /** What the user is told of a configuration file that the daemon cannot read. It is the daemon's own file, which another
  * user's can be where the settings name a daemon by its `connectionFile`. A key that nobody knows is named, by this
- * process's own look at the file where its own daemon reads it. */
-export function unreadConfigurationNotice(connectionFile: string | undefined): string {
+ * process's own look at the file where its own daemon reads it. The review is named where one was on as this process was
+ * started, since the file as it stands may give no answer. */
+function unreadConfigurationNotice(config: UserFileConfig): string {
+    const connectionFile = config.host?.connection_file;
+    const reviews = connectionFile === undefined && activeReviewer(config) !== undefined;
+    const rests = reviews
+        ? "takes nothing of what you say into memory, makes no new summary and reviews no memory"
+        : "takes nothing of what you say into memory and makes no new summary";
+    // The review of single memories can read from another store what was said meanwhile.
+    const later = reviews
+        ? "Capture passes over what you say until then, also once the file is right."
+        : "What you say until then is not read later either.";
     const refusal = connectionFile === undefined ? unknownUserKeyRefusal() : undefined;
-    if (refusal !== undefined)
-        return (
-            `${refusal} Until then Eidnara takes nothing of what you say into memory and makes no new summary. ` +
-            "What you say until then is not read later either."
-        );
+    if (refusal !== undefined) return `${refusal} Until then Eidnara ${rests}. ${later}`;
     const [file, doctor] =
         connectionFile === undefined
             ? [
@@ -745,9 +755,8 @@ export function unreadConfigurationNotice(connectionFile: string | undefined): s
                       "that daemon.",
               ];
     return (
-        `Eidnara cannot read ${file} or does not know a key in it, so it takes nothing of what you say into memory ` +
-        "and makes no new summary until that file is right. " +
-        `What you say until then is not read later either. ${doctor}`
+        `Eidnara cannot read ${file} or does not know a key in it, so it ${rests} until that file is right. ` +
+        `${later} ${doctor}`
     );
 }
 
@@ -768,14 +777,14 @@ const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
  * comes again with the next answer, and `isFirst` is false then. No call waits for it. */
 export function tellingOfUnreadConfiguration(
     client: Pick<RustModeModuleClient, "call">,
-    connectionFile: string | undefined,
+    config: UserFileConfig,
     show: (notice: string, isFirst: boolean) => boolean | Promise<boolean>,
 ): Pick<RustModeModuleClient, "call"> {
     let stretch: { isTold: boolean } | undefined;
     const tell = async (told: { isTold: boolean }, isFirst: boolean) => {
         told.isTold = true;
         try {
-            told.isTold = await show(unreadConfigurationNotice(connectionFile), isFirst);
+            told.isTold = await show(unreadConfigurationNotice(config), isFirst);
         } catch {
             // An interface that is gone stops no capture.
             told.isTold = false;

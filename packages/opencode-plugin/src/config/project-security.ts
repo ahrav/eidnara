@@ -414,12 +414,6 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     }
 
     const memory = projectRaw.memory;
-    if (isPlainObject(memory) && "auto_capture" in memory) {
-        delete memory.auto_capture;
-        warnings.push(
-            "Ignoring memory.auto_capture from project config (security: unattended conversation capture requires user-level configuration).",
-        );
-    }
     if (isPlainObject(memory) && "statement_reading" in memory) {
         delete memory.statement_reading;
         warnings.push(
@@ -641,14 +635,14 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     return warnings;
 }
 
-const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote"] as const;
+const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote", "auto_capture"] as const;
 
 export const PROJECT_TIER_IGNORED =
     "Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
 
 /**
  * When the user-tier value is `false`, `constrainProjectMemorySwitches` removes the matching
- * leaf (`memory.enabled` or `memory.auto_promote`) of an object-valued project `memory` block
+ * leaf of `PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES` of an object-valued project `memory` block
  * unless it is `false`, and returns one warning per removed leaf, so the merged leaf keeps the
  * user's `false` even when the project leaf is invalid.
  *
@@ -657,7 +651,9 @@ export const PROJECT_TIER_IGNORED =
  */
 export function constrainProjectMemorySwitches(args: {
     projectRaw: Record<string, unknown>;
-    trustedBaseConfig: { memory?: { enabled?: unknown; auto_promote?: unknown } };
+    trustedBaseConfig: {
+        memory?: { enabled?: unknown; auto_promote?: unknown; auto_capture?: unknown };
+    };
 }): string[] {
     const memory = args.projectRaw.memory;
     if (!isPlainObject(memory)) return [];
@@ -699,11 +695,11 @@ export function memoryOffSources(tiers: readonly MemoryOptOutTier[]) {
 }
 
 /**
- * `config` takes a literal `false` for `memory.enabled` or `memory.auto_promote` from any of
+ * `config` takes a literal `false` for a switch of `PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES` from any of
  * `tiers` when its own value differs, with one warning per restored switch that names every tier
  * holding that `false`. Restoring the switches keeps each tier's opt-out through a schema recovery
- * that replaced the value the tier set. The user tier's literal `false` of `enabled` and of
- * `memory.auto_capture`, which no project may set, is kept the same way.
+ * that replaced the value the tier set. The user tier's literal `false` of `enabled`, which no
+ * project may set, is kept the same way.
  */
 export function keepMemorySwitchOptOuts(
     config: Pick<EidnaraConfig, "enabled" | "memory">,
@@ -714,11 +710,9 @@ export function keepMemorySwitchOptOuts(
         config.enabled = false;
         warnings.push("Config recovery kept enabled false, as the user config sets it to false.");
     }
-    for (const leaf of [...PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES, "auto_capture"] as const) {
+    for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
         if (config.memory[leaf] === false) continue;
-        const sources = tiersTurningOff(tiers, leaf)
-            .map(({ tier }) => tier)
-            .filter((tier) => leaf !== "auto_capture" || tier === "user");
+        const sources = tiersTurningOff(tiers, leaf).map(({ tier }) => tier);
         if (sources.length === 0) continue;
         config.memory[leaf] = false;
         const holders =

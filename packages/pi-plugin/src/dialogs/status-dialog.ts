@@ -33,6 +33,7 @@ import {
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
@@ -111,6 +112,8 @@ interface StatusDialogDetail {
     memoryTruncated?: boolean;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
+    /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
+    memoryProject?: { root: string; notes: string[] };
     pendingOpsCount: number;
     /** Absent where the last read failed. The counts are then those of the read before it. */
     history_summarizerRunning?: boolean;
@@ -214,7 +217,7 @@ export async function readStatusMemory(
         sessionId,
         projectRoot: resolveProjectRootDirectory(directory),
     });
-    return readSearchMemorySnapshot(client, signal);
+    return { ...(await readSearchMemorySnapshot(client, signal)), projectRoot: client.projectRoot };
 }
 
 /**
@@ -333,6 +336,11 @@ class StatusDialogComponent implements Component {
     }
 }
 
+function memoryRootRow(root: string, innerWidth: number): string {
+    const label = "Memory of ";
+    return `${label}${shownRootEnd(root, Math.max(1, innerWidth - label.length), visibleWidth)}`;
+}
+
 function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): string[] {
     const pctColor =
         s.usagePercentage >= 80 ? "error" : s.usagePercentage >= 65 ? "warning" : "accent";
@@ -385,6 +393,10 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     lines.push(
         `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
     );
+    if (s.memoryProject) {
+        lines.push(memoryRootRow(s.memoryProject.root, innerWidth));
+        for (const note of s.memoryProject.notes) lines.push(...wrapTextWithAnsi(note, innerWidth));
+    }
     lines.push(
         `HistorySummarizer: ${
             s.history_summarizerRunning === undefined
@@ -577,6 +589,7 @@ export function buildPiStatusDetail(
             : null;
     const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
+    const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
 
     return {
         sessionId,
@@ -588,6 +601,7 @@ export function buildPiStatusDetail(
         memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now())).length,
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
+        ...(deps.projectIdentity ? { memoryProject: { root, notes: ownProjectLines(root) } } : {}),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),

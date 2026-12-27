@@ -20,6 +20,7 @@ import {
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
+import { ownProjectLines } from "./memory-project";
 
 const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
@@ -200,6 +201,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         "",
         ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
         "",
+        ...ownProjectLines(input.projectRoot),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
         ...(contested

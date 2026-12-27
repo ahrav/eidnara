@@ -1163,6 +1163,25 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
+    it("a session below a checkout's root offers nothing to capture where the root's file turns memory or capture off", async () => {
+        const { memoryAutoCaptureEnabled } = await import("../shared/memory-capture");
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const root = fs.realpathSync(home);
+            const sub = join(root, "sub");
+            for (const dir of [root, sub]) fs.mkdirSync(join(dir, ".eidnara"), { recursive: true });
+            fs.mkdirSync(join(root, ".git"));
+            const place = (dir: string, memory: Record<string, boolean>) =>
+                writeFileSync(join(dir, ".eidnara", "eidnara.jsonc"), JSON.stringify({ memory }));
+            place(sub, { enabled: true, auto_capture: true });
+            const offers = [{}, { enabled: false }, { auto_capture: false }].map((memory) => {
+                place(root, memory);
+                return memoryAutoCaptureEnabled(loadSessionConfigDetailed(sub).config);
+            });
+            expect(offers).toEqual([true, false, false]);
+        });
+    });
+
     it("a project's file defines no command, at a checkout's root and in a session's own directory, and the user's command stays", () => {
         withTierDir((home) => {
             const fs = require("node:fs") as typeof import("node:fs");
@@ -1687,7 +1706,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     const ignoredCommand = IGNORED_PROJECT_COMMAND;
 
     it("applies a project false for memory.enabled and memory.auto_promote, keeps a user-tier false over a project true or a non-boolean, and attributes each rejection to the project", () => {
-        for (const leaf of bothLeaves) {
+        for (const leaf of [...bothLeaves, "auto_capture"] as const) {
             const load = (user: boolean | undefined, project: unknown) => {
                 const result = loadDetailedWithTierFiles(
                     user === undefined

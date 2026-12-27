@@ -59,7 +59,7 @@ describe("a configuration file that the daemon cannot read", () => {
      * `tries` says what comes of the first of them. */
     async function told(
         answers: unknown[],
-        connectionFile?: string,
+        config: Parameters<typeof tellingOfUnreadConfiguration>[1] = {},
         tries: (() => boolean | Promise<boolean>)[] = [],
     ) {
         const shown: string[] = [];
@@ -67,7 +67,7 @@ describe("a configuration file that the daemon cannot read", () => {
         const queue = [...answers];
         const client = tellingOfUnreadConfiguration(
             { call: async () => queue.shift() },
-            connectionFile,
+            config,
             async (notice, isFirst) => {
                 firsts.push(isFirst);
                 const isShown = (await tries.shift()?.()) ?? true;
@@ -132,7 +132,40 @@ describe("a configuration file that the daemon cannot read", () => {
             }
             // A daemon that the settings name reads a file of its own.
             writeFileSync(file, '{ "autoCapture": false }');
-            expect((await told([unread], "/run/other.json")).shown[0]).not.toContain("autoCapture");
+            const elsewhere = { host: { connection_file: "/run/other.json" } };
+            expect((await told([unread], elsewhere)).shown[0]).not.toContain("autoCapture");
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+            rmSync(home, { recursive: true, force: true });
+        }
+    });
+
+    it("says that no memory is reviewed, where this process was started with a review on", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        const home = mkdtempSync(join(tmpdir(), "eidnara-review-rests-"));
+        process.env.XDG_CONFIG_HOME = home;
+        mkdirSync(join(home, "eidnara"));
+        const memory_reviewer = { enabled: true, model: "a/b" };
+        const rests = ", makes no new summary and reviews no memory";
+        try {
+            for (const text of ['{ "memory": { "autoCapture": false } }', "{"]) {
+                writeFileSync(join(home, "eidnara", "eidnara.jsonc"), text);
+                for (const [config, isNamed] of [
+                    [{ memory_reviewer }, true],
+                    [{ memory_reviewer: { ...memory_reviewer, enabled: false } }, false],
+                    [{ memory_reviewer, history_summarizer: { disable: true } }, false],
+                    // Another daemon goes by another file, of which nobody here knows what it had on.
+                    [{ memory_reviewer, host: { connection_file: "/run/host.json" } }, false],
+                    [{}, false],
+                ] as const) {
+                    const [notice = ""] = (await told([unread], config)).shown;
+                    const seen = [notice.includes(rests), notice.includes("Capture passes over")];
+                    expect([text, config, ...seen]).toEqual([text, config, isNamed, isNamed]);
+                    expect(notice).toContain("takes nothing of what you say into memory");
+                    expect(notice).toMatch(/what you say until then/i);
+                }
+            }
         } finally {
             if (was === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = was;
@@ -160,10 +193,11 @@ describe("a configuration file that the daemon cannot read", () => {
             throw new Error("the interface is gone");
         };
         const answers = [unread, unread, unread, unread];
-        const { counts, shown, firsts } = await told(answers, "/run/host.json", [
-            gone,
-            () => false,
-        ]);
+        const { counts, shown, firsts } = await told(
+            answers,
+            { host: { connection_file: "/run/host.json" } },
+            [gone, () => false],
+        );
         expect(counts).toEqual([0, 0, 1, 1]);
         expect(firsts).toEqual([true, false, false]);
         expect(shown[0]).toContain("of the daemon that `host.connection_file` names");

@@ -1188,6 +1188,12 @@ async fn a_folded_session_gets_no_new_summary_that_the_users_file_does_not_allow
             "cannot be read",
         ),
         (
+            r#"{"enabled":false}"#,
+            "eidnara_off",
+            "Eidnara off",
+            "; enabled is off",
+        ),
+        (
             r#"{"compaction":{"enabled":false}}"#,
             "compaction_off",
             "compaction off",

@@ -981,7 +981,7 @@ describe("loadPiConfig", () => {
         };
 
         it("applies a PROJECT false for memory.enabled and memory.auto_promote and keeps a USER false over a PROJECT true or a non-boolean", () => {
-            for (const leaf of bothLeaves) {
+            for (const leaf of [...bothLeaves, "auto_capture"] as const) {
                 const row = (user: boolean | undefined, project: unknown) => {
                     const result = load(
                         user === undefined ? undefined : { memory: { [leaf]: user } },

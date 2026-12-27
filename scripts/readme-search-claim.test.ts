@@ -90,6 +90,12 @@ describe("README search claim", () => {
         );
     });
 
+    test("the Scope and lifetime bullet says that another worktree, clone or submodule has none of a project's statements", () => {
+        expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
+            "A second worktree (git worktree add), a second clone and a submodule are projects of their own: each begins without the statements of the others, and no command copies them. Memory is kept by the path, so a checkout made where another one stood before has that one's statements.",
+        );
+    });
+
     test("the Project memory bullet credits the list of named files to Pi's recorder, not to extraction", () => {
         const memory = bullet(read("README.md"), "Project memory");
         expect(memory).toContain("extract what the user stated: standing rules and open work.");
