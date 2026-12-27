@@ -47142,6 +47142,19 @@ mod tests {
         panic!("history_summarizer did not return to idle");
     }
 
+    /// The title of the first segment, once a run has stored it. A spawned firing persists nothing before the answer that
+    /// says `fired`, so an idle state behind that answer can still be the one ahead of its run.
+    async fn first_segment_title(store: &MemoryStore) -> String {
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while std::time::Instant::now() < deadline {
+            if let Some(first) = store.load_history_segments("ses").unwrap().first() {
+                return first.title.clone();
+            }
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        panic!("no run stored a history_segment");
+    }
+
     /// `cache_state_scalar_runs` is one handle's lifetime run count, so a count read across
     /// an eviction undercounts; a test that pins the count requires this function to return
     /// zero.
@@ -53896,21 +53909,8 @@ mod tests {
 
         let at_wall = call_transform_request(&handler, with_limits(95_000)).await;
         assert_eq!(at_wall["history_summarizer"]["fired"], true, "{at_wall}");
-        wait_for_history_summarizer_state(&store, |state| {
-            state.state == HistorySummarizerPhase::Idle
-        })
-        .await;
-        let title = store
-            .load_history_segments("ses")
-            .unwrap()
-            .first()
-            .map(|note| note.title.clone());
-        assert!(
-            title
-                .as_deref()
-                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
-            "{title:?}"
-        );
+        let title = first_segment_title(&store).await;
+        assert!(title.starts_with("Unsummarized messages 1-"), "{title}");
         assert_eq!(calls(), tries, "the note at the hard wall calls no model");
     }
 
@@ -53945,21 +53945,8 @@ mod tests {
         );
         let noted = call_transform_request(&handler, uncounted()).await;
         assert_eq!(noted["history_summarizer"]["fired"], true, "{noted}");
-        wait_for_history_summarizer_state(&store, |state| {
-            state.state == HistorySummarizerPhase::Idle
-        })
-        .await;
-        let title = store
-            .load_history_segments("ses")
-            .unwrap()
-            .first()
-            .map(|note| note.title.clone());
-        assert!(
-            title
-                .as_deref()
-                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
-            "{title:?}"
-        );
+        let title = first_segment_title(&store).await;
+        assert!(title.starts_with("Unsummarized messages 1-"), "{title}");
         assert_eq!(calls(), tries, "the note calls no model");
     }
 
