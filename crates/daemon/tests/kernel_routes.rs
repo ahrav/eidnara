@@ -167,8 +167,8 @@ async fn a_second_daemon_on_the_same_root_starts_until_the_first_releases_its_le
     second.shutdown().await.unwrap();
 }
 
-/// A kernel store whose file cannot be read is unavailable and no store that this build cannot use, in the state and
-/// on a route; the start behind the repair opens it.
+/// A kernel store whose file cannot be read through the open's window is unavailable and no store that this build
+/// cannot use, in the state and on a route; the start behind the repair opens it.
 #[tokio::test]
 async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsupported() {
     assert!(
@@ -185,6 +185,7 @@ async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsuppo
     };
     mode(0o000);
     let handler = Handler::new().without_user_tier_for_test();
+    handler.set_store_open_window_for_test(Duration::from_millis(60));
     let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
     assert_eq!(
         daemon.handler.kernel_unavailable_reason_for_test(),

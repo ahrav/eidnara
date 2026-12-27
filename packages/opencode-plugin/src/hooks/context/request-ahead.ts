@@ -44,17 +44,36 @@ const BEGINS: ReadonlySet<SummaryWait> = new Set(["begins", "absent", "starting"
 /** Whether `wait` tells of a wait that was for nothing. */
 export const isInVain = (wait: SummaryWait): boolean => !BEGINS.has(wait);
 
-/** What a session's latest request was made of, to compare the next one with. */
+/** What a request of a session was made of, to compare a later one with. */
 export interface SentRequest {
     /** The id of the harness's newest message then. */
     readonly newestId: string;
-    /** The id of the last message of the window that the daemon was sent. */
-    readonly windowEndId: string;
+    /** What stood in the place of the window; absent where the harness sent what no pass has published. */
+    readonly window?: {
+        /** The id of the last message of the window that the daemon was sent. */
+        readonly endId: string;
+        /** The text of the output that was published, as {@link textBytesOf} counts it. */
+        readonly bytes: number;
+    };
 }
 
 /**
- * What a harness keeps for itself on a message or a part: ids, its own records, a tool's details and the title that it shows
- * for the call. No provider is sent it.
+ * How many requests of a session are kept. The provider's latest count can be of one behind which others
+ * were stopped or refused, and only the one that it counted can be compared with. Behind more of those
+ * than this in a row, nothing is counted until the next answer.
+ */
+const REQUESTS_KEPT = 32;
+
+/** Adds `request` to the ones that went out before, in the place of an earlier try of the same one. */
+export function noteRequest(requests: SentRequest[], request: SentRequest): void {
+    if (requests.at(-1)?.newestId === request.newestId) requests.pop();
+    requests.push(request);
+    if (requests.length > REQUESTS_KEPT) requests.shift();
+}
+
+/**
+ * What a harness keeps for itself on a message or a part: ids, its own records, a tool's details and the title that it
+ * shows for the call. No provider is sent it, but for the one member that {@link interruptedOutput} reads.
  */
 const UNSENT: ReadonlySet<string> = new Set([
     "details",
@@ -92,6 +111,18 @@ function isOpaque(part: Record<string, unknown>, key: string): boolean {
         default:
             return false;
     }
+}
+
+/**
+ * What an OpenCode tool had put out when it was interrupted. OpenCode keeps it in the metadata of the failed
+ * call and sends it as the result, in the place of the error.
+ */
+function interruptedOutput(state: Record<string, unknown>): string | undefined {
+    if (state.status !== "error") return undefined;
+    const metadata = state.metadata as Record<string, unknown> | null | undefined;
+    return metadata?.interrupted === true && typeof metadata.output === "string"
+        ? metadata.output
+        : undefined;
 }
 
 /** How the text of a message is counted: the bytes of one text, and which parts of the harness are left out. */
@@ -132,8 +163,11 @@ function textBytesIn(value: unknown, isHarness: boolean, count: TextCount): numb
     }
     const members = value as Record<string, unknown>;
     if (isHarness && count.leavesOut(members)) return 0;
+    const output = isHarness ? interruptedOutput(members) : undefined;
+    if (output !== undefined) bytes += count.bytes(output);
     for (const [key, member] of Object.entries(members)) {
         if (isHarness && (UNSENT.has(key) || isOpaque(members, key))) continue;
+        if (output !== undefined && key === "error") continue;
         bytes += textBytesIn(member, isHarness && !ARGUMENTS.has(key), count);
     }
     return bytes;

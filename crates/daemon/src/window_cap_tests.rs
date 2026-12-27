@@ -95,10 +95,50 @@ async fn a_published_cap_firing_fires_again_only_once_the_uncovered_window_reach
     producer.notify.notify_waiters();
 }
 
-/// The first pass behind an undo still has the summaries of the messages that are gone, and a run that it began would
-/// count from their end. The next pass removes them and begins the run behind the summary that stays.
+/// A run can be published while a request is on its way. The next window begins behind that one, so no run ends on the
+/// last message of this one, though no other message of it can end one.
 #[tokio::test(flavor = "current_thread")]
-async fn a_pass_that_waits_to_undo_its_folds_begins_no_run_and_the_next_one_does() {
+async fn a_window_behind_an_older_summary_begins_no_run_that_ends_on_its_last_message() {
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    store
+        .replace_history_segments("ses", &[stored_comp(1, 1, 2, "m2", "S0")])
+        .unwrap();
+    let booted = pass(&handler, &window(4)).await;
+    assert_eq!(booted["boundary"]["mid"], "m2", "{booted}");
+    store
+        .append_history_segments("ses", &[stored_comp(2, 3, 4, "m4", "S1")])
+        .unwrap();
+
+    let mut messages = window(4);
+    messages.push(assistant_tool_call("call-5", 5));
+    messages.push(tool_result("result-5", 6, "ok"));
+    let sent = |from: usize, boundary: &Value| {
+        let mut request = request_with_usage(messages[from..].to_vec(), 1_000, 200_000);
+        request["boundary"] = boundary.clone();
+        request["suffix_follows"] = json!(true);
+        request
+    };
+    let older = call_transform_request(&handler, sent(1, &booted["boundary"])).await;
+    assert_eq!(older["boundary"]["mid"], "m4", "{older}");
+    assert_ne!(older["history_summarizer"]["fired"], true, "{older}");
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 0, "{older}");
+
+    let newest = call_transform_request(&handler, sent(3, &older["boundary"])).await;
+    assert_eq!(newest["history_summarizer"]["fired"], true, "{newest}");
+    wait_for_phase(&store, HistorySummarizerPhase::AwaitingProducer).await;
+    let range = chunk_range(&store);
+    assert_eq!((range.from_ordinal, range.to_ordinal), (5, 6));
+    producer.block_output.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+}
+
+/// The pass that sees an undo removes the summaries of the messages that are gone, so a run that it begins stands behind
+/// the summary that stays.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_undoes_its_folds_begins_a_run_behind_the_one_that_stays() {
     let producer = Arc::new(ProducerState::default());
     producer.block_output.store(true, Ordering::SeqCst);
     let (handler, store, _dir, _project) =
@@ -127,14 +167,6 @@ async fn a_pass_that_waits_to_undo_its_folds_begins_no_run_and_the_next_one_does
     }
     let mut undone = request_with_usage(branch, 1_000, 200_000);
     undone["boundary"] = json!({"mid": "m2", "sequence": 1});
-    let deferred = call_transform_request(&handler, undone.clone()).await;
-    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
-    assert_eq!(
-        deferred["history_summarizer"]["no_fire"], "reconcile_pending",
-        "{deferred}"
-    );
-    assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
-
     let folded = call_transform_request(&handler, undone).await;
     assert_eq!(folded["action"], "HARD", "{folded}");
     assert_eq!(folded["boundary"]["mid"], "m2", "{folded}");
@@ -157,10 +189,11 @@ fn wrapup_command() -> Value {
     })
 }
 
-/// Between the two passes behind an undo a wrapup would count from the end of the summaries that are to go. It starts no
-/// run and records no result, so the same command begins behind the summary that stays once the second pass is over.
+/// A request that says that its session was switched leaves the summaries that it disproves to the next one. Between the
+/// two a wrapup would count from their end. It starts no run and records no result, so the same command begins behind the
+/// summary that stays once the second pass is over.
 #[tokio::test(flavor = "current_thread")]
-async fn a_wrapup_between_the_two_passes_of_an_undo_asks_for_another_try() {
+async fn a_wrapup_ahead_of_a_removal_that_waits_asks_for_another_try() {
     // Whether what stands behind the end of the summary that is to go is more than the wrapup keeps.
     for last in [82, 12] {
         let producer = Arc::new(ProducerState::default());
@@ -185,7 +218,14 @@ async fn a_wrapup_between_the_two_passes_of_an_undo_asks_for_another_try() {
         }));
         let mut undone = request_with_usage(branch, 1_000, 200_000);
         undone["boundary"] = json!({"mid": "m2", "sequence": 1});
-        let deferred = call_transform_request(&handler, undone.clone()).await;
+        let mut switched = undone.clone();
+        switched["lineage_switched"] = json!(true);
+        switched["descent_edge_id"] = json!(1);
+        switched["prior_conversation_key"] = json!("prior");
+        switched["prior_epoch"] = json!(1);
+        switched["new_epoch"] = json!(2);
+        switched["constituents"] = json!([["prior", "ses", 2]]);
+        let deferred = call_transform_request(&handler, switched).await;
         assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
 
         let early = tool_body(
@@ -324,7 +364,7 @@ async fn an_edit_that_drops_the_last_block_under_a_summary_stops_no_folding() {
 /// The same at 95 percent of the model's limit, where a pass waits for its run. The pass that undoes the folds sends the
 /// messages in their place, so it has to begin one.
 #[tokio::test(flavor = "current_thread")]
-async fn at_95_percent_the_pass_that_waits_begins_no_run_and_the_one_that_undoes_its_folds_does() {
+async fn at_95_percent_the_pass_that_undoes_its_folds_begins_a_run() {
     let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, _project) =
         handler_with_store(Arc::clone(&producer), default_test_config());
@@ -347,14 +387,6 @@ async fn at_95_percent_the_pass_that_waits_begins_no_run_and_the_one_that_undoes
     }));
     let mut undone = request_with_usage(branch, 48_000, 50_000);
     undone["boundary"] = json!({"mid": "m2", "sequence": 1});
-    let deferred = call_transform_request(&handler, undone.clone()).await;
-    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
-    assert_eq!(
-        deferred["history_summarizer"]["no_fire"], "reconcile_pending",
-        "{deferred}"
-    );
-    assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
-
     let folded = call_transform_request(&handler, undone).await;
     assert_eq!(folded["history_summarizer"]["fired"], true, "{folded}");
     let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
@@ -707,6 +739,50 @@ async fn a_capped_window_is_archived_behind_a_run_that_failed_in_the_pass_s_wait
         archiving["history_summarizer"]["no_fire"], "archived",
         "{archiving}"
     );
+}
+
+/// An archive starts behind the newest stored fold. Where the window shows that this one moved, nothing is
+/// archived, and the next pass removes the fold.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_that_moved_behind_the_pass_holds_the_archive_back() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    pass(&handler, &window(10)).await;
+    let loaded = store.load("ses").unwrap();
+    let mut meta = loaded.meta;
+    meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() + 3_600_000);
+    store
+        .commit("ses", loaded.row_version, &loaded.core, &meta)
+        .unwrap();
+    // It ends on m2 under the number 3.
+    let moved = StoredHistorySegment {
+        start_message_id: "m1#0".to_string(),
+        ..stored_comp(1, 1, 3, "m2", "moved")
+    };
+    let hook_store = Arc::clone(&store);
+    *handler.between_transform_and_prepare.lock().unwrap() = Some(Box::new(move || {
+        hook_store.append_history_segments("ses", &[moved]).unwrap();
+    }));
+    let stored = || {
+        let segments = store.load_history_segments("ses").unwrap();
+        let shapes = segments.iter().map(|segment| {
+            (
+                segment.start_message,
+                segment.end_message,
+                segment.is_archive(),
+            )
+        });
+        shapes.collect::<Vec<_>>()
+    };
+
+    let messages = window(WINDOW_CAP_BLOCKS as u64 + 100);
+    let held = pass(&handler, &messages).await;
+    assert_ne!(held["history_summarizer"]["no_fire"], "archived", "{held}");
+    assert_eq!(stored(), [(1, 3, false)]);
+    let next = pass(&handler, &messages).await;
+    assert_eq!(next["status"], "ok", "{next}");
+    assert!(!stored().contains(&(1, 3, false)), "{next}");
 }
 
 /// A fallback chain persists an idle state in backoff before it closes the rejected attempt and
@@ -1156,8 +1232,28 @@ mod request_loop {
         rows: &[Value],
         boundary: &Value,
     ) -> Value {
+        pass_over(handler, store, rows, boundary, false).await
+    }
+
+    /// [`pass`], and with `more_behind` over a window that ends ahead of the harness's array.
+    async fn pass_over(
+        handler: &Handler,
+        store: &MemoryStore,
+        rows: &[Value],
+        boundary: &Value,
+        more_behind: bool,
+    ) -> Value {
+        let mut sent = request(rows, boundary);
+        if more_behind {
+            sent["suffix_follows"] = json!(true);
+        }
+        send(handler, store, sent).await
+    }
+
+    /// Sends the request, and waits for what a run that it began publishes.
+    async fn send(handler: &Handler, store: &MemoryStore, sent: Value) -> Value {
         let published = store.max_history_segment_end_ordinal("ses").unwrap();
-        let response = call_transform_request(handler, request(rows, boundary)).await;
+        let response = call_transform_request(handler, sent).await;
         assert_eq!(response["status"], "ok", "{response}");
         if response["history_summarizer"]["fired"] == true {
             let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
@@ -1241,6 +1337,188 @@ mod request_loop {
                     .collect();
                 assert_eq!(served, sent, "each row stands in the answer, in its order");
             }
+        }
+    }
+
+    /// A message that reaches the cap alone is its whole window. No later message is in there to keep, so the run
+    /// ends on it, and the window behind its fold takes what followed.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_message_that_reaches_the_cap_alone_is_folded_and_the_window_goes_on_behind_it() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let mut long = user_row();
+        long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
+            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+            .collect();
+        let rows = [
+            long,
+            call_row(0, "user-row"),
+            result_row(0, "The file is empty."),
+        ];
+        let ids_in = |response: &Value| -> Vec<Value> {
+            let served = response["native_messages"].as_array().unwrap().iter();
+            served
+                .map(|row| row["id"].clone())
+                .filter(|id| rows.iter().any(|row| row["id"] == *id))
+                .collect()
+        };
+        let first = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
+        assert_eq!(ids_in(&first), ["user-row"]);
+        let folded = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        assert_eq!(folded["boundary"]["mid"], "user-row", "{folded}");
+        assert!(ids_in(&folded).is_empty(), "{folded}");
+
+        let next = pass(&handler, &store, &rows, &folded["boundary"]).await;
+        assert_eq!(ids_in(&next), ["call-row-0", "result-row-0"], "{next}");
+    }
+
+    /// The next such message stands behind a fold that the window names, so this asks how a request says where it begins.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_second_message_that_reaches_the_cap_alone_is_folded_behind_the_first() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let mut long = user_row();
+        long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
+            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+            .collect();
+        let mut second = long.clone();
+        second["id"] = json!("second-row");
+        second["parentId"] = json!("user-row");
+        let rows = [long, second];
+        let mut boundary = Value::Null;
+        for (held, end) in [(1, "user-row"), (2, "second-row")] {
+            let fires = pass_over(&handler, &store, &rows[..held], &boundary, true).await;
+            assert_eq!(fires["history_summarizer"]["fired"], true, "{end}: {fires}");
+            let folds = pass_over(&handler, &store, &rows[..held], &boundary, true).await;
+            boundary = folds["boundary"].clone();
+            assert_eq!(boundary["mid"], end, "{folds}");
+        }
+    }
+
+    /// A message that is longer than what a run is given stays in the request while that fits, so none of it goes
+    /// unread. At 95 percent of the limit the run reads its beginning, and the fold stands for the whole of it. One that
+    /// fits stays as well once four runs over it met their time limit, since a fifth would be paid for nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_message_that_no_run_can_read_whole_is_folded_only_where_the_request_would_not_fit() {
+        const LAST_RULE: &str = "The last rule of the user.";
+        let chain = default_test_config().model_chain;
+        // A run is given 32,000 tokens here, and half of that behind four failures.
+        for (words, (failures, overruns), tokens, reads_last_rule) in [
+            (60, (0, 0), 60_000, None),
+            (60, (0, 0), 195_000, Some(false)),
+            (24, (0, 0), 60_000, Some(true)),
+            (24, (4, 0), 60_000, Some(true)),
+            (24, (0, 3), 60_000, Some(true)),
+            (24, (0, 4), 60_000, None),
+            (24, (0, 4), 195_000, Some(false)),
+        ] {
+            let case = format!(
+                "{words} words a part, {failures} failures, {overruns} overruns, {tokens} tokens"
+            );
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut long = user_row();
+            long["message"]["content"] = (1..WINDOW_CAP_BLOCKS)
+                .map(|part| format!("Rule {part}: {}", "word ".repeat(words)))
+                .chain([LAST_RULE.to_string()])
+                .map(|text| json!({ "type": "text", "text": text }))
+                .collect();
+            let rows = [long];
+            // As the newest message of the session it begins no run.
+            pass(&handler, &store, &rows, &Value::Null).await;
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            meta.history_summarizer.chunk_retry = Some(memory_store::HistorySummarizerChunkRetry {
+                chunk_start: 1,
+                chunk_end: 1,
+                chunk_head: None,
+                failures,
+                overruns,
+                model_chain_digest: history_summarizer::model_chain_digest(&chain),
+                token_budget: 32_000,
+            });
+            store
+                .commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            let mut sent = request(&rows, &Value::Null);
+            sent["suffix_follows"] = json!(true);
+            sent["usage"]["current_total_input_tokens"] = json!(tokens);
+
+            let first = send(&handler, &store, sent.clone()).await;
+            let second = send(&handler, &store, sent).await;
+            let prompts = producer.prompts.lock().unwrap().clone();
+            let read = prompts.first().map(|prompt| prompt.contains(LAST_RULE));
+            assert_eq!(read, reads_last_rule, "{case}: {first}");
+            if reads_last_rule.is_some() {
+                assert_eq!(second["boundary"]["mid"], "user-row", "{case}: {second}");
+                continue;
+            }
+            let expected = if overruns == 4 {
+                "assemble:OverrunLimit"
+            } else {
+                "assemble:OverBudget"
+            };
+            for answer in [first, second] {
+                let no_fire = answer["history_summarizer"]["no_fire"].as_str();
+                assert!(
+                    no_fire.is_some_and(|reason| reason.starts_with(expected)),
+                    "{case}: {answer}"
+                );
+                assert_eq!(answer["boundary"], Value::Null, "{case}");
+                assert!(
+                    answer["native_messages"].to_string().contains(LAST_RULE),
+                    "{case}"
+                );
+            }
+        }
+    }
+
+    /// Four runs over one message met their time limit, and then the user goes back to another branch, which has another
+    /// message in its place. The session has held both. No run was made over that one, so one reads it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_message_in_the_place_of_another_one_has_none_of_its_runs() {
+        let chain = default_test_config().model_chain;
+        for (counted, is_read) in [("user-row", false), ("other-row", true)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut long = user_row();
+            long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
+                .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+                .collect();
+            let mut other = long.clone();
+            other["id"] = json!("other-row");
+            for held in [&long, &other] {
+                let rows = std::slice::from_ref(held);
+                pass(&handler, &store, rows, &Value::Null).await;
+            }
+            for mid in ["user-row", "other-row"] {
+                assert!(identity_row(&store, mid).is_some(), "{mid}");
+            }
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            let count = memory_store::HistorySummarizerChunkRetry {
+                chunk_start: 1,
+                chunk_end: 1,
+                chunk_head: Some(counted.to_string()),
+                failures: 0,
+                overruns: 4,
+                model_chain_digest: history_summarizer::model_chain_digest(&chain),
+                token_budget: 32_000,
+            };
+            meta.history_summarizer.chunk_retry = Some(count.clone());
+            store
+                .commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+
+            let back = pass_over(&handler, &store, &[long], &Value::Null, true).await;
+            let summarizer = &back["history_summarizer"];
+            assert_eq!(summarizer["fired"] == true, is_read, "{counted}: {back}");
+            assert_eq!(producer.prompts.lock().unwrap().len(), usize::from(is_read));
+            let kept = store.load("ses").unwrap().meta.history_summarizer;
+            assert_eq!(kept.chunk_retry, (!is_read).then_some(count), "{counted}");
         }
     }
 
@@ -1603,11 +1881,9 @@ async fn a_reattach_cancelled_before_its_first_poll_leaves_a_replacement_firing_
         let parsed = transform_request(big_messages(), 1, 200_000);
         let projection = wire::project_messages(&parsed.messages).unwrap();
         let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
-        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
         let spawned = handler.maybe_spawn_reattach(
             Arc::clone(&store),
             &parsed,
-            generation,
             &binding,
             &projection,
             now_ms(),

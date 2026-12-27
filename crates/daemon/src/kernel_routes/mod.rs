@@ -314,8 +314,8 @@ impl KernelOpenCoordinator {
         self.publish_phase();
     }
 
-    /// Opens the kernel store under `root`, waiting through a held lease the
-    /// same way the cache store does, and publishes the result. Terminal open
+    /// Opens the kernel store under `root`, waiting through a held lease and trying again
+    /// behind an I/O failure or a lock as the cache store does, and publishes the result. Terminal open
     /// failures classify through the same mapping routes use, so the health
     /// surface and a route caller name the same reason.
     pub(crate) async fn open(
@@ -342,10 +342,24 @@ impl KernelOpenCoordinator {
                         return;
                     }
                     self.install(health::observed(store));
+                    if attempt > 0 {
+                        reportln!(
+                            "daemon: kernel store opened after {:.2}s",
+                            started.elapsed().as_secs_f64()
+                        );
+                    }
                     return;
                 }
-                Err(KernelError::Held) if started.elapsed() < policy.wait_window => {
-                    if !waiting {
+                Err(error)
+                    if open_failure_may_pass(error) && started.elapsed() < policy.wait_window =>
+                {
+                    if error != KernelError::Held && attempt == 0 {
+                        reportln!(
+                            "daemon: kernel store open attempt failed: {error}; trying again for up to {}s",
+                            policy.wait_window.as_secs()
+                        );
+                    }
+                    if error == KernelError::Held && !waiting {
                         waiting = true;
                         reportln!(
                             "daemon: kernel store lease held; waiting up to {}s for predecessor exit",
@@ -383,6 +397,15 @@ impl KernelOpenCoordinator {
             }
         }
     }
+}
+
+/// Whether a later attempt may open the store behind `error`: another process holds its lease or a lock on it, or a call
+/// on its files failed. [`KernelError::is_retryable`] leaves the last out: it speaks of a request to an open store.
+fn open_failure_may_pass(error: KernelError) -> bool {
+    matches!(
+        error,
+        KernelError::Held | KernelError::Io | KernelError::Busy
+    )
 }
 
 /// Every terminal open error is either a store this build cannot use or a
@@ -731,8 +754,7 @@ mod tests {
     fn policy(wait_window: Duration) -> StoreOpenPolicy {
         StoreOpenPolicy {
             wait_window,
-            initial_backoff: Duration::from_millis(250),
-            max_backoff: Duration::from_secs(1),
+            ..StoreOpenPolicy::default()
         }
     }
 
@@ -782,7 +804,7 @@ mod tests {
         (dir, holder)
     }
 
-    /// `wait_for_first_backoff` resolves after the spawned opener receives `Held` from `open_once` and parks in its first backoff `select!`.
+    /// `wait_for_first_backoff` resolves after the spawned opener's first `open_once` has failed for a cause that may pass and it parks in its first backoff `select!`.
     ///
     /// The paused clock does not auto-advance during a `spawn_blocking` task, and the opener's backoff timer lies past this 1ms deadline.
     /// The runtime therefore cannot reach this deadline before the opener is parked.
@@ -909,6 +931,167 @@ mod tests {
         assert_eq!(started.elapsed(), Duration::from_millis(250));
     }
 
+    fn root_below_a_parent() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path().join("context");
+        let root = parent.join(KERNEL_DIRECTORY);
+        drop(KernelStore::open(&root).unwrap());
+        (dir, parent, root)
+    }
+
+    fn set_mode(directory: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_parent_unreadable_for_a_moment_opens_the_store_on_the_next_attempt() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let (_dir, parent, root) = root_below_a_parent();
+        set_mode(&parent, 0o000);
+        let coordinator = Arc::new(KernelOpenCoordinator::new());
+        let started = tokio::time::Instant::now();
+        let task = tokio::spawn({
+            let coordinator = Arc::clone(&coordinator);
+            async move {
+                coordinator
+                    .open(
+                        root,
+                        policy(Duration::from_secs(60)),
+                        CancellationToken::new(),
+                    )
+                    .await
+            }
+        });
+        wait_for_first_backoff().await;
+        let while_unreadable = coordinator.state();
+        set_mode(&parent, 0o700);
+        assert_eq!(
+            while_unreadable,
+            KernelState::Starting,
+            "the open ended at its first failed attempt"
+        );
+        task.await.unwrap();
+        assert_eq!(coordinator.state(), KernelState::Ready);
+        assert_eq!(started.elapsed(), Duration::from_millis(250));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_parent_that_stays_unreadable_is_store_unavailable_at_the_window() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let (_dir, parent, root) = root_below_a_parent();
+        set_mode(&parent, 0o000);
+        let coordinator = KernelOpenCoordinator::new();
+        let started = tokio::time::Instant::now();
+        let open = coordinator.open(
+            root,
+            policy(Duration::from_secs(60)),
+            CancellationToken::new(),
+        );
+        let ended = tokio::time::timeout(Duration::from_secs(120), open).await;
+        set_mode(&parent, 0o700);
+        ended.expect("the open ends at its window");
+        assert_eq!(coordinator.state(), KernelState::Unavailable);
+        assert_eq!(
+            coordinator.unavailable_reason(),
+            UnavailableReason::StoreUnavailable
+        );
+        assert_eq!(started.elapsed(), Duration::from_secs(60));
+    }
+
+    /// Opens the store while its parent directory is unreadable for `unreadable`, and says when the open ended and in
+    /// which state.
+    async fn open_behind_a_parent_unreadable_for(
+        parent: PathBuf,
+        root: PathBuf,
+        unreadable: Duration,
+    ) -> (Duration, KernelState, UnavailableReason) {
+        set_mode(&parent, 0o000);
+        let coordinator = Arc::new(KernelOpenCoordinator::new());
+        let started = tokio::time::Instant::now();
+        let task = tokio::spawn({
+            let coordinator = Arc::clone(&coordinator);
+            async move {
+                coordinator
+                    .open(root, StoreOpenPolicy::default(), CancellationToken::new())
+                    .await
+            }
+        });
+        tokio::time::sleep(unreadable).await;
+        let while_unreadable = coordinator.state();
+        set_mode(&parent, 0o700);
+        assert_eq!(while_unreadable, KernelState::Starting);
+        task.await.unwrap();
+        (
+            started.elapsed(),
+            coordinator.state(),
+            coordinator.unavailable_reason(),
+        )
+    }
+
+    /// The pauses double from a quarter of a second to one second: the attempts stand at 0, 250, 790 and 1790 ms, the
+    /// second pause being 540 ms by its jitter. A cause that goes a millisecond behind an attempt is met by the next.
+    #[tokio::test(start_paused = true)]
+    async fn the_pauses_between_the_attempts_double_up_to_one_second() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        for (unreadable, opened) in [(1, 250), (251, 790), (791, 1790)] {
+            let (_dir, parent, root) = root_below_a_parent();
+            let unreadable = Duration::from_millis(unreadable);
+            let (ended, state, _) =
+                open_behind_a_parent_unreadable_for(parent, root, unreadable).await;
+            assert_eq!(
+                (ended, state),
+                (Duration::from_millis(opened), KernelState::Ready)
+            );
+        }
+    }
+
+    /// An open that is tried again ends at the first attempt that meets a cause no later one can pass, with that
+    /// cause's reason and not the first one's.
+    #[tokio::test(start_paused = true)]
+    async fn a_foreign_file_met_behind_a_failed_attempt_ends_the_open_there() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let (_dir, parent, root) = root_below_a_parent();
+        std::fs::write(root.join("kernel.sqlite"), [b'x'; 200]).unwrap();
+        let unreadable = Duration::from_millis(1);
+        assert_eq!(
+            open_behind_a_parent_unreadable_for(parent, root, unreadable).await,
+            (
+                Duration::from_millis(250),
+                KernelState::Unavailable,
+                UnavailableReason::StoreUnsupported
+            )
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_foreign_file_ends_the_open_at_its_first_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("kernel.sqlite"), [b'x'; 200]).unwrap();
+        let coordinator = KernelOpenCoordinator::new();
+        let started = tokio::time::Instant::now();
+        coordinator
+            .open(
+                dir.path().to_path_buf(),
+                policy(Duration::from_secs(60)),
+                CancellationToken::new(),
+            )
+            .await;
+        assert_eq!(
+            coordinator.unavailable_reason(),
+            UnavailableReason::StoreUnsupported
+        );
+        assert_eq!(started.elapsed(), Duration::ZERO);
+    }
+
     /// Runs `open` on `root` and says whether it asked the record's refusal behind its mark of an unavailable store.
     /// The runtime has one thread for blocking work, and the test orders that thread's queue: a gate, the store's
     /// open, a hold, and behind them the question, if the open asks it. The hold stands until the test has looked,
@@ -1004,6 +1187,18 @@ mod tests {
         }
         for error in unsupported {
             assert!(KernelError::ALL.contains(&error), "{error:?} not in ALL");
+        }
+    }
+
+    #[test]
+    fn an_open_tries_again_for_exactly_a_held_lease_an_io_failure_and_a_lock() {
+        let may_pass = [KernelError::Held, KernelError::Io, KernelError::Busy];
+        for error in KernelError::ALL {
+            assert_eq!(
+                open_failure_may_pass(*error),
+                may_pass.contains(error),
+                "{error:?}"
+            );
         }
     }
 

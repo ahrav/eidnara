@@ -68,7 +68,7 @@ describe("README search claim", () => {
             "A rule marked stale leaves the block and the tool's ranked results; for a question of more than 16 words, and while ranked search is not available, the tool reads the stored rows and can still return it.",
         );
         expect(search).toContain(
-            "A question of more than 16 words is searched by its first 16 different words of two letters or more, and the answer says when it left some out.",
+            "In the memories a question of more than 16 words is searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes and 512 tokens.",
         );
         expect(read("crates/retrieval/src/claims.rs")).toContain(
             "CandidateState::Current => UseVerdict::Permitted(judged.visibility),",

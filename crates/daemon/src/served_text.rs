@@ -112,24 +112,33 @@ pub(crate) fn served_lines(text: &str, kept: &[Range<usize>]) -> String {
 /// stored, and the marks are set behind them. `None` stands for a part whose own scan fails, which has no place in the
 /// whole either, and for all of them where the scan of the whole fails.
 pub(crate) fn served_parts<'a>(parts: &[&'a str], joint: &str) -> Vec<Option<Cow<'a, str>>> {
-    let alone: Vec<_> = parts.iter().map(|part| found_in(part)).collect();
-    let judged = parts
-        .iter()
-        .zip(&alone)
-        .filter(|(_, found)| found.is_some());
-    let judged: Vec<&str> = judged.map(|(part, _)| *part).collect();
-    let Some(together) = found_in(&judged.join(joint)) else {
-        return vec![None; parts.len()];
-    };
-    let mut start = 0;
-    let shown = parts.iter().zip(alone).map(|(part, alone)| {
-        let alone = alone?;
-        let end = start + part.len();
-        let found = together.within(start..end).join(alone);
-        start = end + joint.len();
-        marked(part, found)
-    });
-    shown.collect()
+    let whole = (0..parts.len()).collect();
+    served_in_wholes(parts, joint, &[whole]).unwrap_or_else(|| vec![None; parts.len()])
+}
+
+/// [`served_parts`] for parts that stand in more than one whole, each of which names its parts by their places. `None`
+/// where the scan of a whole fails.
+pub(crate) fn served_in_wholes<'a>(
+    parts: &[&'a str],
+    joint: &str,
+    wholes: &[Vec<usize>],
+) -> Option<Vec<Option<Cow<'a, str>>>> {
+    let mut found: Vec<Option<Findings>> = parts.iter().map(|part| found_in(part)).collect();
+    for whole in wholes {
+        let judged = whole.iter().copied().filter(|at| found[*at].is_some());
+        let judged: Vec<usize> = judged.collect();
+        let texts: Vec<&str> = judged.iter().map(|at| parts[*at]).collect();
+        let together = found_in(&texts.join(joint))?;
+        let mut start = 0;
+        for at in judged {
+            let end = start + parts[at].len();
+            let here = together.within(start..end);
+            found[at] = found[at].take().map(|alone| here.join(alone));
+            start = end + joint.len();
+        }
+    }
+    let shown = parts.iter().zip(found);
+    Some(shown.map(|(part, found)| marked(part, found?)).collect())
 }
 
 /// Puts [`served`] of each text in its place.
@@ -221,7 +230,7 @@ pub(crate) mod tests {
         let value = format!("correct GPG_PASSPHRASE={} horse", secret());
         let quoted = format!("\"{value}\"");
         for (first, joint, mark) in [
-            ("the passphrase:", " ", "\"<REDACTED:password>\""),
+            ("the passphrase:", " ", "<REDACTED:password>"),
             ("the session token =", "\n", "\"<REDACTED:token>\""),
         ] {
             let shown = served_parts(&[first, &quoted, "a plain part"], joint);

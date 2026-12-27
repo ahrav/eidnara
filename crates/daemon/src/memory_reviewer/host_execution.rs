@@ -31,8 +31,6 @@ pub const CHILD_SESSION_PREFIX: &str = "eidnara-memory_reviewer:";
 const DELETION_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 /// The time before an attempt's deadline at which a request stops waiting for its session's deletion, so the attempt's terminal is recorded inside the deadline.
 const DELETION_MARGIN: std::time::Duration = std::time::Duration::from_secs(1);
-/// The sampling value a request carries. The host omits it for a model whose provider refuses a temperature.
-const TEMPERATURE: f64 = 0.0;
 
 /// One bound route's way to the model: the producer factory, the route facts a producer connects under, and the `provider/model` every request names.
 pub struct HostExecution {
@@ -243,7 +241,6 @@ impl HostExecution {
                 prompt,
                 &self.model_ref,
                 max_tokens,
-                TEMPERATURE,
                 &send_gate,
             ),
         )

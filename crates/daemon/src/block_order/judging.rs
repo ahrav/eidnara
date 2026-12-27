@@ -170,6 +170,15 @@ impl Judging {
         }
         state.asked.extend(marks);
     }
+
+    /// Takes the rows of a call that sent nothing out of the asked set, so a
+    /// later run asks about them.
+    fn forget_asked(&self, marks: &[String]) {
+        let mut state = self.state();
+        for mark in marks {
+            state.asked.remove(mark);
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -253,6 +262,9 @@ enum CallFailure {
     /// The provider refused the request ([`may_refuse`]). The run reports
     /// it as `model_failed`.
     Refused,
+    /// Pi does not have the model that the call named, so no request left the
+    /// machine. The run reports it as `model_failed`.
+    Unsent,
 }
 
 /// Whether a failed model run says the provider ended or rejected this
@@ -460,8 +472,9 @@ impl Run {
     /// after the connect found no row or failed, or this function saw the
     /// daemon's token cancelled while the call waited for its connection,
     /// its start, or its reply. From the read on a batch's rows
-    /// are noted as asked, whether or not the request left the daemon. An
-    /// error holds the class of the call's failure, and the call's rows
+    /// are noted as asked, whether or not the request left the daemon, and
+    /// forgotten when Pi does not have the model: the user can name another
+    /// one. An error holds the class of the call's failure, and the call's rows
     /// when [`Run::isolate`] can ask about them again. With `only`, the
     /// call asks about the rows of a refused batch that `only` names, which
     /// the asked set already holds.
@@ -525,13 +538,12 @@ impl Run {
         if statements.is_empty() {
             return Ok(Asked::NoRows);
         }
+        let marks: Vec<String> = statements
+            .iter()
+            .map(|statement| super::mark_id(&self.project, &statement.memory))
+            .collect();
         if only.is_none() {
-            judging.note_asked(
-                statements
-                    .iter()
-                    .map(|statement| super::mark_id(&self.project, &statement.memory))
-                    .collect(),
-            );
+            judging.note_asked(marks.clone());
         }
         let prompt = super::prompt(&statements);
         let call = self.call(producer.as_mut(), &session, &prompt, remaining);
@@ -554,6 +566,10 @@ impl Run {
                 session_deleted,
             })),
             Err(CallFailure::Class(class)) => Err(Failed::class(class)),
+            Err(CallFailure::Unsent) => {
+                judging.forget_asked(&marks);
+                Err(Failed::class("model_failed"))
+            }
             Err(CallFailure::Refused) => Err(Failed {
                 class: "model_failed",
                 refused: session_deleted.then_some(statements),
@@ -578,7 +594,6 @@ impl Run {
                 prompt,
                 &self.model,
                 MAX_OUTPUT_TOKENS,
-                crate::classify::CLASSIFY_TEMPERATURE,
             ),
         )
         .await;
@@ -597,6 +612,11 @@ impl Run {
             Ok(output) => Ok(output.text),
             Err(HistorySummarizerProducerError::TimedOut) => Err(CallFailure::Class("timed_out")),
             Err(error) if may_refuse(&error) => Err(CallFailure::Refused),
+            Err(HistorySummarizerProducerError::RunFailed { detail, .. })
+                if detail.starts_with(backend::PI_NO_MODEL_MESSAGE) =>
+            {
+                Err(CallFailure::Unsent)
+            }
             Err(_) => Err(CallFailure::Class("model_failed")),
         }
     }

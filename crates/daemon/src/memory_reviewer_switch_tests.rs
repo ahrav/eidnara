@@ -1579,6 +1579,7 @@ async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
         kernel_incarnation: "",
         memstore_incarnation: "",
         walk: Walk::PRODUCTION,
+        before_dispute_for_test: None,
     };
     let named = || later_memory_citing(&kernel, &scope, &earlier, &[&claim]).unwrap();
     assert_eq!(named().as_ref(), Some(&later));
@@ -1858,7 +1859,7 @@ async fn a_callers_row_that_reads_as_a_typed_lines_statement_is_no_users_word() 
 
 /// Records the disposition `event` on the memory `object_id` through the memory route, as the user's own command sends it. On the default branch since `e70b311e0` the route refuses a model's disposition on a statement the user made; the user's own is applied with that refusal and without it.
 async fn dispose(rig: &Rig, object_id: &str, event: &str) {
-    let operations = vec![json!({ "op": "disposition", "object_id": object_id, "event": event })];
+    let operations = vec![memory_auto_delivery_tests::disposition_of(object_id, event)];
     let key = format!("{event} {object_id}");
     let mut request =
         kernel_route_fixtures::commit_request(&rig.project, "s3", &key, operations, Vec::new());
@@ -4161,6 +4162,153 @@ async fn contest_moves_a_contradicted_statement_from_the_block_to_labeled_search
     );
 }
 
+/// An actionable retirement must not dispute a memory marked after its proposal and target were read. The drop also frees the proposal's hold.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() {
+    use crate::memory_reviewer::review_cycle::{Applied, ApplyScope, apply_proposal};
+    use crate::memory_reviewer::settlement::read_selected_proposal;
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    for (mark, kept, restated) in [
+        (None, "disputed", "active"),
+        (Some("quarantine"), "quarantined", "rejected"),
+        (Some("explicit_reject"), "rejected", "rejected"),
+        (Some("contradict"), "contradicted", "active"),
+    ] {
+        let rig = reviewed(ReviewApply::Propose).await;
+        assert_eq!(rig.active_review_holds(), 1);
+        let summary = stated(THURSDAY);
+        let id = memory_id(&rig, &summary).await;
+        let root = rig.project.to_string_lossy();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        assert_eq!(outcomes.outcomes.len(), 1);
+        let job = &outcomes.outcomes[0].causal_identity;
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let project = kernel_routes::ProjectBinding::new(&rig.project);
+        let budget = kernel::applicability::EvalBudget::new(
+            Some(std::time::Instant::now() + Duration::from_secs(5)),
+            Arc::default(),
+        );
+        let kernel_incarnation = kernel
+            .database_incarnation_id_within_budget(&budget)
+            .unwrap();
+        let memstore_incarnation = rig.store.memory_reviewer_store_incarnation().unwrap();
+        let selected = read_selected_proposal(&kernel, &rig.store, &root, job, crate::now_ms())
+            .expect("a validated, still actionable retirement");
+        assert_eq!(selected.proposal.action, kernel::ProposalAction::Retire);
+        assert!(
+            matches!(&selected.proposal.target, kernel::ProposalTarget::Memory(target) if target.object_id == id)
+        );
+        let later = [selected.proposal.contradictions[0].evidence_id.clone()];
+        let admission = || {
+            kernel
+                .preview(
+                    std::time::Instant::now() + Duration::from_secs(5),
+                    |preview| preview.subject_admission(&id).map(Option::unwrap),
+                )
+                .unwrap()
+                .1
+        };
+        let (own, approval) = admission();
+        assert_eq!(own.disposition, kernel::Disposition::Active);
+        let approval = approval.expect("the rule has its own statement approval");
+        let marked_tip = AtomicI64::new(0);
+        let write_mark = |event: &str| {
+            tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(dispose(&rig, &id, event))
+            });
+            marked_tip.store(kernel.tip().unwrap(), Ordering::Relaxed);
+        };
+        let before_dispute = || {
+            if let Some(mark) = mark {
+                write_mark(mark);
+                let (own, still_approved) = admission();
+                assert_eq!(own.disposition.as_str(), kept);
+                assert_eq!(still_approved.as_deref(), Some(approval.as_str()));
+            }
+        };
+        let scope = ApplyScope {
+            ledger_project: &root,
+            project_root: &rig.project,
+            project_digest: project.digest(),
+            kernel_incarnation: &kernel_incarnation,
+            memstore_incarnation: &memstore_incarnation,
+            walk: Walk::PRODUCTION,
+            before_dispute_for_test: Some(&before_dispute),
+        };
+        let apply = |scope: &ApplyScope<'_>| {
+            apply_proposal(
+                &kernel,
+                &rig.store,
+                scope,
+                job,
+                ReviewApply::Contest,
+                Some(&later),
+                crate::now_ms(),
+            )
+        };
+        let applied = apply(&scope);
+        assert_eq!(admission().0.disposition.as_str(), kept, "{mark:?}");
+        if mark.is_none() {
+            assert_eq!(
+                applied,
+                Applied::Disputed {
+                    disposition: "disputed".into()
+                }
+            );
+            assert_eq!(rig.active_review_holds(), 1);
+            assert!(rig.search().await.contains(&(summary, "labeled".into())));
+            let during_replay = || write_mark("quarantine");
+            let replay_scope = ApplyScope {
+                before_dispute_for_test: Some(&during_replay),
+                ..scope
+            };
+            assert_eq!(
+                apply(&replay_scope),
+                applied,
+                "replay returns the committed dispute"
+            );
+            assert_eq!(admission().0.disposition, kernel::Disposition::Quarantined);
+            assert_eq!(kernel.tip().unwrap(), marked_tip.load(Ordering::Relaxed));
+            continue;
+        }
+
+        assert_eq!(applied, Applied::Dropped);
+        assert_eq!(
+            kernel.tip().unwrap(),
+            marked_tip.load(Ordering::Relaxed),
+            "no dispute commit"
+        );
+        assert_eq!(
+            rig.active_review_holds(),
+            0,
+            "the dropped proposal released its hold"
+        );
+        assert_eq!(rig.search().await, [(stated(LINTER), "visible".into())]);
+        memory_auto_delivery_tests::capture(
+            &rig.handler,
+            THIRD,
+            "s3",
+            &[("repeat", "user", THURSDAY)],
+            |text, _| vec![memory_auto_delivery_tests::classed(text, "lasting")],
+        )
+        .await;
+        let stored_repeat: String = rusqlite::Connection::open_with_flags(
+            kernel.db_path_for_test(), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ).unwrap().query_row(
+            "SELECT a.disposition FROM admission_decisions a JOIN decisions d ON d.object_id = a.subject_object_id
+             WHERE d.object_id GLOB 'mem_*' AND d.object_id <> ?1 AND json_extract(CAST(d.decision_payload AS TEXT), '$.summary') = ?2
+             ORDER BY a.commit_seq DESC, a.admission_decision_id DESC LIMIT 1",
+            rusqlite::params![&id, &summary], |row| row.get(0),
+        ).expect("the fresh unlinked restatement was recorded");
+        assert_eq!(stored_repeat, restated, "{mark:?}");
+        if mark == Some("quarantine") {
+            dispose(&rig, &id, "mark_stale").await;
+            assert_eq!(admission().0.disposition, kernel::Disposition::Stale);
+        }
+    }
+}
+
 /// A proposal whose target `contest` disputed stays acceptable: the dispute is recorded as an admission of its own, the statement's last change is the one the proposal names, and the Kernel acceptance `review.accept` runs retires the statement.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_proposal_whose_target_contest_disputed_is_still_accepted() {
@@ -5500,6 +5648,71 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
         sent,
         "the receipt in the Kernel keeps a restarted worker from reading the session again"
     );
+}
+
+/// A rule that the user rejected stays rejected on the road of the session review. Its words stated again replace nothing and contest nothing: the statement that stands keeps its place and its line, and no row of the words is served. The user's earlier correction of that statement is written then. Without the rejection the same answer replaces the statement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_brings_no_rejected_rule_back() {
+    let rule = "`cargo release` cuts the branches every Monday.";
+    let correction = "Branches are cut on Tuesdays from now on.";
+    for (rejects, effect, corrects) in [
+        (false, "replaced", false),
+        (true, "replaced", false),
+        (true, "narrowed", false),
+        (true, "replaced", true),
+    ] {
+        let case = format!("rejects {rejects}, {effect}, corrects {corrects}");
+        let rig = Rig::open_with(detection_config()).await;
+        rig.state_rules(&[THURSDAY, rule]).await;
+        rig.answers(&[NO_CHANGES]);
+        rig.drain().await;
+        let first: Value = serde_json::from_str(&detection_attempts(&rig)[0].prompt).unwrap();
+        assert_eq!(first["statements"].as_array().unwrap().len(), 2, "{case}");
+        let id = memory_id(&rig, &stated(rule)).await;
+        if rejects {
+            dispose(&rig, &id, "explicit_reject").await;
+        } else {
+            // It leaves the block without a rejection, so its words can be approved again.
+            dispose(&rig, &id, "mark_stale").await;
+        }
+        assert!(!rig.block().await.contains(rule), "{case}");
+
+        let mut changes = Vec::new();
+        for (index, (sentence, effect)) in [(correction, "replaced"), (rule, effect)]
+            .into_iter()
+            .skip(usize::from(!corrects))
+            .enumerate()
+        {
+            let at_ms = 1_700_000_000_000 + index as u64;
+            rig.publish_later(&format!("later-{index}"), at_ms, sentence)
+                .await;
+            changes.push(json!({
+                "statement": "s1", "effect": effect, "message": format!("m{}", index + 1),
+                "sentence": sentence, "speaker": "user", "confidence": "high",
+            }));
+        }
+        rig.settle_capture().await;
+        rig.answers(&[&json!({ "changes": changes }).to_string()]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{case}");
+
+        let block = rig.block().await;
+        let standing = match (rejects, corrects) {
+            (false, _) => rule,
+            (true, true) => correction,
+            (true, false) => THURSDAY,
+        };
+        assert!(block.contains(&stated(standing)), "{case}: {block}");
+        assert_eq!(block.contains(rule), !rejects, "{case}: {block}");
+        assert!(!block.contains("; contested "), "{case}: {block}");
+        assert_eq!(
+            block.contains(THURSDAY),
+            standing == THURSDAY,
+            "{case}: {block}"
+        );
+        let served = searched(&rig, rule).await;
+        assert_eq!(served.is_empty(), rejects, "{case}: {served:?}");
+    }
 }
 
 /// A sentence in a paragraph of its own replaces the statement through the session review, whatever other paragraph the message holds: the rule leaves the block and the user's sentence stands there. The same words as a list item or a quoted line below another paragraph, or as an item of a list that is the whole message, change nothing and contest nothing, though the model reads them as the user's with high confidence: the rule's line ends with its text, and the pass records no row of them. A build that asks the review for a message of one block leaves the rule delivered in the first row, and one that asks no place at all marks it contested in the others.
@@ -6943,6 +7156,51 @@ async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     );
     assert_eq!(block.matches(&stated(later)).count(), 1, "{block}");
     assert_eq!(searched(&rig, THURSDAY).await.len(), 2);
+}
+
+/// The record of a captured sentence holds a value ahead of a tab masked, and the message holds it as typed. The change names the row of its own sentence: the one that capture wrote, and for the sentence that differs in that word alone, which capture left out, a row of the pass. A build that looks for the typed sentence alone records the first one again, and one that compares masked texts names the first row for the sentence with another value. The label of the row's text is the daemon's own, so words that stand there alone name no row of capture.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_stated_with_a_masked_value_names_the_row_of_its_sentence() {
+    let start = "Cut release branches from main every Tuesday with the api_key: ";
+    let of_value = |value: &str| format!("{start}{value}\tprod.");
+    let captured = of_value(&["lantern", "4482"].concat());
+    let left_out = of_value(&["harbour", "7731"].concat());
+    let label = "User stated".to_owned();
+    let owner = "Dana owns the runbook.";
+    let turn = format!("{captured} {left_out} Rename the badge to {label}. {owner}");
+    for (sentence, mark, rows) in [
+        (&captured, "changed_by", 1),
+        (&left_out, "contested_by", 2),
+        (&label, "contested_by", 1),
+    ] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, &turn).await;
+        rig.settle_capture().await;
+        let turns = [("later-1", "user", turn.as_str())];
+        memory_auto_delivery_tests::capture(&rig.handler, SECOND, "s2", &turns, |_, _| {
+            [captured.as_str(), owner]
+                .map(|text| memory_auto_delivery_tests::classed(text, "lasting"))
+                .into()
+        })
+        .await;
+        let held = searched(&rig, start).await;
+        assert_eq!(held.len(), 1, "{held:?}");
+        assert_eq!(
+            held[0].2["quote"],
+            format!("{start}<REDACTED:api_key>\tprod.")
+        );
+
+        // The older statement is listed last. The blank behind each comma of the answer keeps the value from ending
+        // its line, or the answer is refused as one that holds a secret.
+        let answer = change("s2", "replaced", "m1", sentence, "user", "high");
+        rig.answers(&[&answer.replace("\",\"", "\", \"")]);
+        rig.drain().await;
+        // What is no whole statement contests the statement that the first sentence replaces.
+        let record = &searched(&rig, THURSDAY).await[0].2;
+        let row = memory_id(&rig, &stated(sentence)).await;
+        assert_eq!(record[mark]["memory"], row.as_str(), "{record}");
+        assert_eq!(searched(&rig, start).await.len(), rows, "{sentence:?}");
+    }
 }
 
 /// The pass lists every delivered statement and the write follows the model's answer, not shared words: a correction that shares no word with its statement changes it, and an unrelated statement stays as it was.

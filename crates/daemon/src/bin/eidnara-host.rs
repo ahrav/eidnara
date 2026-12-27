@@ -38,7 +38,6 @@ mod spawn;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -385,7 +384,10 @@ enum Command {
 
 /// The two modes of `gateway`.
 enum GatewayMode {
-    /// Serves requests until the input ends, with a Find's scan bound in rows.
+    /// Serves requests until the input ends, with a Find's scan bound in rows. On Linux `gateway_pages`, which reads
+    /// the command line ahead of `main`, asks the kernel for its flag for this mode's process unless the host set
+    /// `MIMALLOC_ALLOW_THP`: each spelling of this mode is named in `gateway_pages::names_serving_gateway`, and the
+    /// mode starts no program, which would inherit the flag.
     Serve { scan_bound: usize },
     /// Writes the one statement of the process arguments; never reads standard input.
     Seed(portable_gateway::SeedLine),
@@ -561,45 +563,132 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     }
 }
 
-/// Executes the serving gateway's image again with `MIMALLOC_ALLOW_THP=0`. mimalloc advises transparent huge pages ahead
-/// of `main`, and with them the gateway's few small allocations fault whole huge pages; under `0` it gives no advice.
-/// The process id, the standard streams and the arguments stay. The run is of `/proc/self/exe`, the image that runs now
-/// whatever file stands at its path, and the kernel names the process `exe` for it.
+/// The kernel's flag that keeps a serving gateway's process on small pages, set ahead of `main`.
 ///
-/// The process serves as it started where the `exec` fails and in four cases without one:
-/// - the system is not Linux, where the option does nothing;
-/// - the option is set, by this function or by the host; mimalloc reads its name in any case;
-/// - the environment holds a name twice: the second run would read its last value, and this one reads the first;
-/// - a host started the binary through the dynamic loader. The loader is then the image that runs, and the kernel's line
-///   holds the loader's arguments beside the gateway's, or cannot be read.
+/// mimalloc advises transparent huge pages for its arena, the standard library allocates ahead of `main`, and with the
+/// advice a gateway's few small allocations fault whole huge pages. Under the flag the kernel gives the process none,
+/// whatever the advice; mimalloc sets the same flag itself under `MIMALLOC_ALLOW_THP=0`.
 ///
-/// Call it before the process reads its input or starts a thread. The second run reads the bytes that are still in the
-/// pipe; a line that this run has read is lost.
-///
-/// The second run gets the environment in the order of its names, and mimalloc reads the first 10,000 of them alone: a
-/// gateway with that many names ahead of the option runs again, keeps the advice and serves as before.
-///
-/// No command that starts a daemon may run under `0`: mimalloc then also asks the kernel to turn transparent huge pages
-/// off for the process, and each program that it starts inherits that.
-fn rerun_on_small_pages() {
-    const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
-    let mut args = std::env::args_os();
-    let direct = std::fs::read("/proc/self/cmdline")
-        .is_ok_and(|line| line.iter().filter(|byte| **byte == 0).count() == args.len());
-    let mut names = BTreeSet::new();
-    let can_add = std::env::vars_os()
-        .all(|(name, _)| !name.eq_ignore_ascii_case(ALLOW_HUGE_PAGES) && names.insert(name));
-    if !cfg!(target_os = "linux") || !direct || !can_add {
-        return;
+/// Each function here runs ahead of `main` and of the standard library's runtime. It allocates nothing, since an
+/// allocation would take the huge pages that the flag is to prevent; it opens, reads and sets the flag through
+/// `rustix`, whose calls are the system's own where it issues the system call itself, as on x86-64 and aarch64 (on
+/// 32-bit x86, which no release is built for, its first call reads the auxiliary vector and may allocate), and the
+/// standard library closes the two descriptors; it uses no environment, argument or output of the standard library;
+/// and its own code has no `unwrap`, `expect`, index or arithmetic that can fail, which the lints below hold. No lint
+/// holds the rest: another panic and an allocation are kept out by review. The checks beneath it, of a descriptor
+/// and of a system call's answer, cannot fail.
+#[cfg(target_os = "linux")]
+#[deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::arithmetic_side_effects
+)]
+mod gateway_pages {
+    use std::ffi::CStr;
+
+    use rustix::fs::{Mode, OFlags};
+
+    /// Sets the flag where the process's arguments are a serving gateway's and the host set no `MIMALLOC_ALLOW_THP`: a
+    /// host's setting stands, `1` as well as `0`. The environment is read as the kernel holds it, which is the one the
+    /// process was started with. mimalloc reads the first 10,000 variables alone: a `0` behind them keeps the flag from
+    /// being set here and is not read there, and that gateway keeps the advice.
+    ///
+    /// The kernel keeps the flag across an `exec` and gives it to each child, so no command that starts a daemon may
+    /// run under it. A serving gateway starts no program.
+    ///
+    /// Where the kernel's line of the arguments or the environment cannot be read, or the kernel refuses the flag, the
+    /// process goes on as its host started it, and a gateway serves on the pages its host gives, with mimalloc's
+    /// advice. The environment cannot be read where the user may execute the binary and not read it: the kernel then
+    /// gives `/proc/self/environ` to root.
+    extern "C" fn turn_huge_pages_off() {
+        let open = |path: &CStr| {
+            rustix::fs::open(path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty()).ok()
+        };
+        let Some(arguments) = open(c"/proc/self/cmdline") else {
+            return;
+        };
+        if !names_serving_gateway(|chunk| rustix::io::read(&arguments, chunk).ok()) {
+            return;
+        }
+        let Some(environment) = open(c"/proc/self/environ") else {
+            return;
+        };
+        let variables = |chunk: &mut [u8]| rustix::io::read(&environment, chunk).ok();
+        if each_entry(variables, sets_no_huge_page_option).is_some() {
+            let _ = rustix::thread::disable_transparent_huge_pages(true);
+        }
     }
-    let mut again = std::process::Command::new("/proc/self/exe");
-    if let Some(name) = args.next() {
-        again.arg0(name);
+
+    /// The section's number places the entry behind the standard library's own, 00099, and ahead of mimalloc's start,
+    /// which a build by clang numbers 101 and a build by gcc leaves without a number, behind each numbered entry. So
+    /// mimalloc maps nothing ahead of the flag, as when it set the flag itself. The order holds among the entries of
+    /// this binary: a shared library's constructors run ahead of them all.
+    // SAFETY: the C library's start code calls each entry of `.init_array` as a C function ahead of `main`. This entry
+    // is an `extern "C" fn()` that reads no argument, whatever the C library passes, and returns on every path; a
+    // panic in it would abort at the `extern "C"` boundary and not unwind into the caller. It allocates nothing and
+    // uses no state of the standard library's runtime. The binary's unit-test build links the entry too.
+    #[used]
+    #[allow(unsafe_code)]
+    #[unsafe(link_section = ".init_array.00100")]
+    static AHEAD_OF_MAIN: extern "C" fn() = turn_huge_pages_off;
+
+    /// Whether `read` gives the arguments of a serving gateway, as the kernel holds them: `gateway` behind the
+    /// program's name, and behind it nothing, or `--scan-bound` and at most one argument more, which is not read.
+    /// `parse_args` refuses each such line that it does not serve, `--scan-bound` without its rows or with rows that
+    /// are no count among them, and a later mode of `gateway` passes once it is named here. A host that started the
+    /// binary through the dynamic loader has an argument of the loader's, as the binary's path, behind the program's
+    /// name, where `gateway` would stand, and its gateway serves with the advice.
+    pub(super) fn names_serving_gateway(read: impl FnMut(&mut [u8]) -> Option<usize>) -> bool {
+        let fits = |place: usize, argument: &[u8]| match place {
+            0 | 3 => true,
+            1 => argument == b"gateway",
+            2 => argument == b"--scan-bound",
+            _ => false,
+        };
+        each_entry(read, fits).is_some_and(|arguments| arguments > 1)
     }
-    let _ = again.args(args).env(ALLOW_HUGE_PAGES, "0").exec();
-    // The run failed. The library's `exec` had set `SIGPIPE` to its default ahead of the call, and with that a write
-    // to a closed output would end the process by the signal and not with the status 3.
-    spawn::ignore_sigpipe();
+
+    /// Whether `variable` of the environment is no setting of mimalloc's option for huge pages, whose name mimalloc
+    /// reads in any case.
+    fn sets_no_huge_page_option(_place: usize, variable: &[u8]) -> bool {
+        const OPTION: &[u8] = b"MIMALLOC_ALLOW_THP=";
+        let name = variable.get(..OPTION.len());
+        !name.is_some_and(|name| name.eq_ignore_ascii_case(OPTION))
+    }
+
+    /// The bytes of one read of the arguments or of the environment.
+    pub(super) const READ: usize = 512;
+
+    /// The number of entries that `read` gives, each ended by a zero byte as the kernel ends an argument and a
+    /// variable, where `passes` holds for each of them by its place and its first 32 bytes. `None` where an entry
+    /// fails, a read does, or the input ends inside an entry. `read` fills a part of its buffer and returns that part's
+    /// length, 0 at the end.
+    fn each_entry(
+        mut read: impl FnMut(&mut [u8]) -> Option<usize>,
+        passes: fn(usize, &[u8]) -> bool,
+    ) -> Option<usize> {
+        let (mut chunk, mut start) = ([0_u8; READ], [0_u8; 32]);
+        let (mut place, mut length) = (0_usize, 0_usize);
+        loop {
+            let filled = read(&mut chunk)?;
+            if filled == 0 {
+                return (length == 0).then_some(place);
+            }
+            for byte in chunk.iter().take(filled) {
+                if *byte != 0 {
+                    if let Some(held) = start.get_mut(length) {
+                        *held = *byte;
+                    }
+                    length = length.saturating_add(1);
+                } else if passes(place, start.get(..length).unwrap_or(&start)) {
+                    (place, length) = (place.saturating_add(1), 0);
+                } else {
+                    return None;
+                }
+            }
+        }
+    }
 }
 
 /// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
@@ -1250,10 +1339,10 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the reply's kernel block; `None` where
-    /// no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`, the probe's. After the
-    /// call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
-    fn kernel_block(
+    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the context component's metrics in the
+    /// reply; `None` where no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`,
+    /// the probe's. After the call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
+    fn context_metrics(
         &self,
         publication: &Path,
         daemon: u128,
@@ -1271,7 +1360,7 @@ impl Runtime {
             let status = tokio::time::timeout_at(deadline, client.host_status()).await;
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
             let metrics = status.ok()?.ok()?.metrics;
-            Some(metrics["components"]["context"]["metrics"]["kernel"].clone())
+            Some(metrics["components"]["context"]["metrics"].clone())
         })
     }
 }
@@ -1386,9 +1475,9 @@ const KERNEL_COMMIT_REFUSED: &str = "kernel_commit_refused_for_storage";
 const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 
 /// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
-/// [`STATUS_QUERY_BOUND`]. A latched artifact store fails the result with its own reason and the remedy of a restart;
-/// a refused commit without the latch, or a query with no usable reply, adds a warning and leaves the verdict; any other
-/// reply adds nothing. A query that could not be set up (no publication path, no runtime) reads as one with no usable
+/// [`STATUS_QUERY_BOUND`]. Each of the reply's [`readiness_findings`] adds its check, and the first that fails gives the
+/// result its reason and remedy; a warning leaves the verdict. A query with no usable reply adds a warning of its own,
+/// and one that could not be set up (no publication path, no runtime) reads as one with no usable
 /// reply. The query's runtime is shut down without joining its blocking work, so a discovery read that a stalled
 /// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
 /// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
@@ -1404,30 +1493,60 @@ fn cmd_status() -> DaemonResult {
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
-        let kernel = runtime.kernel_block(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
+        let context =
+            runtime.context_metrics(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
-        kernel
+        context
     });
-    let (id, status, reason) = match observed {
-        Some(kernel) if kernel["artifact_ingestion_fail_closed"] == true => {
-            result.ok = false;
-            result.reason = KERNEL_INGESTION_FAIL_CLOSED;
-            result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
-            ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
-        }
-        Some(kernel) if kernel["commit_refused_for_storage"] == true => {
-            ("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED)
-        }
-        Some(_) => return result,
-        None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
+    let findings = match observed {
+        Some(context) => readiness_findings(&context),
+        None => vec![("readiness.transport", "warn", HOST_STATUS_UNOBSERVED)],
     };
-    result.checks.push(Check {
-        id,
-        status,
-        reason,
-        remediation: remediation_for(reason),
-    });
+    for (id, status, reason) in findings {
+        if status == "fail" && result.ok {
+            result.ok = false;
+            result.reason = reason;
+            result.remediation = remediation_for(reason);
+        }
+        result.checks.push(Check {
+            id,
+            status,
+            reason,
+            remediation: remediation_for(reason),
+        });
+    }
     result
+}
+
+/// What a `host.status` reply's context metrics say of the two stores, as each check's id, status and reason, in the
+/// order of the release contract's failing reasons: at most one entry for the first store, then one for the Kernel
+/// store. A `storage_state` that is absent or none of the wire's three adds no storage check and lets `store_unsupported`
+/// pass; the latch and a refused commit are read whatever the state. `store_unavailable` fails nothing, since it also
+/// names a sample that failed or went stale, which passes by itself; a Kernel open that failed for good on an I/O
+/// error reads the same.
+///
+/// The plugins' policy (`managed-policy.ts` and `policy.ts` of `packages/opencode-plugin/src/shared/host-lifecycle`)
+/// judges the same reply more strictly under the same check ids: among other cases, an opening store, a reply with no
+/// `storage_state` and each unavailable Kernel store fail there. Issue #1674 rules the cases of this command, so the two
+/// differ on purpose.
+fn readiness_findings(
+    context: &serde_json::Value,
+) -> Vec<(&'static str, &'static str, &'static str)> {
+    let (storage, kernel) = (&context["storage_state"], &context["kernel"]);
+    let mut findings = Vec::new();
+    if storage == "unavailable" {
+        findings.push(("readiness.storage", "fail", "storage_unavailable"));
+    } else if storage == "starting" {
+        findings.push(("readiness.storage", "warn", "storage_starting"));
+    }
+    if storage == "ready" && kernel["unavailable_reason"] == "store_unsupported" {
+        findings.push(("readiness.kernel", "fail", "kernel_unavailable"));
+    } else if kernel["artifact_ingestion_fail_closed"] == true {
+        findings.push(("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED));
+    } else if kernel["commit_refused_for_storage"] == true {
+        findings.push(("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED));
+    }
+    findings
 }
 
 // -------------------------------------------------------------------------
@@ -2973,10 +3092,7 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => {
-            rerun_on_small_pages();
-            gateway_serve(scan_bound)
-        }
+        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(
@@ -2995,6 +3111,9 @@ fn real_main() -> i32 {
             payload_dir,
             payload_manifest_digest,
         } => {
+            // A test holds `start` here, behind each function that runs ahead of `main`.
+            #[cfg(feature = "test-support")]
+            test_gate("EIDNARA_START_GATE");
             spawn::ignore_sigpipe();
             if let Some(refused) = refused_root("start") {
                 return emit(refused);
@@ -3775,6 +3894,117 @@ mod tests {
         let refused = Runtime::built(|| Err(std::io::ErrorKind::WouldBlock.into()));
         assert_eq!(refused.map(|_| ()), failed);
         assert!(Runtime::new().is_ok());
+    }
+
+    /// The flag's reading of the arguments is the one of `parse_args`: each line that `real_main` serves as a gateway
+    /// passes `names_serving_gateway`, and no line of another command does, the seeding mode's and the credential
+    /// helper's among them. Behind the listed lines stand those of `gateway` with up to three words of `OPTIONS` and
+    /// of a few values, so an option that the usage gains is compared with no line added; a spelling of two valued
+    /// options, or one that is no word of `OPTIONS`, needs a line of its own.
+    /// A line that is no command may pass only where it begins with `gateway`; it ends as a usage error. The program's
+    /// name is longer than one read's buffer, and the reads are of one to three bytes and of a whole buffer, so each
+    /// argument is cut at each of its bytes by some read. A line that ends inside an argument, and one behind which a
+    /// read fails, name no serving gateway.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_flag_reads_a_serving_gateway_as_the_commands_parse_does() {
+        let statement = r#"{"workspace":"ws","write":{"put":{"name":"n","memory":{"category":"FACT","summary":"s","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}"#;
+        let lines: &[&[&str]] = &[
+            &["gateway"],
+            &["gateway", "--scan-bound", "7"],
+            &["gateway", "--seed", statement],
+            &["gateway", "--help"],
+            &["gateway", "-h"],
+            &["gateway", "--scan-bound"],
+            &["gateway", "--scan-bound", "0"],
+            &["gateway", "--scan-bound", "7", "extra"],
+            &["gateway", "--seed"],
+            &["gateway", "extra"],
+            &["gateway-"],
+            &["gatewa"],
+            &[],
+            &[aws_helper::HELPER_ARG],
+            &["serve"],
+            &["start"],
+            &["start", "--payload-dir", "gateway"],
+            &["restart"],
+            &["stop"],
+            &["status"],
+            &["probe"],
+            &["release-info"],
+            &["input-lock-digest"],
+            &["build-profile"],
+            &["install-search-admission", "gateway", "--scan-bound"],
+            &["search", "status"],
+            &["search", "gateway"],
+            &["--version"],
+            &["--help"],
+        ];
+        let words = OPTIONS.into_iter().chain(["7", "0", statement, "extra"]);
+        let words: Vec<&str> = words.collect();
+        let (mut generated, mut last) = (Vec::new(), vec![vec!["gateway"]]);
+        for _ in 0..3 {
+            let mut longer = Vec::new();
+            for line in &last {
+                for word in &words {
+                    longer.push([line.as_slice(), &[*word]].concat());
+                }
+            }
+            generated.extend(longer.iter().cloned());
+            last = longer;
+        }
+        let listed = lines.iter().map(|line| line.to_vec());
+        let (mut served, mut others) = (0, 0);
+        for (number, line) in listed.chain(generated).enumerate() {
+            let args: Vec<_> = line.iter().map(std::ffi::OsString::from).collect();
+            let parsed = parse_args(&args);
+            // A mode that `gateway` gains later does not compile here until it is given its reading.
+            let serving = match &parsed {
+                Ok(Command::Gateway(mode)) => match mode {
+                    GatewayMode::Serve { scan_bound: _ } => true,
+                    GatewayMode::Seed(_) => false,
+                },
+                _ => false,
+            };
+            let mut kernel_line = vec![b'x'; gateway_pages::READ + 1];
+            kernel_line.push(0);
+            for argument in line.iter() {
+                kernel_line.extend_from_slice(argument.as_bytes());
+                kernel_line.push(0);
+            }
+            for step in [1, 2, 3, usize::MAX] {
+                let mut left = kernel_line.as_slice();
+                let read = |chunk: &mut [u8]| {
+                    let limit = step.min(chunk.len());
+                    left.read(&mut chunk[..limit]).ok()
+                };
+                let flagged = gateway_pages::names_serving_gateway(read);
+                if parsed.is_ok() {
+                    assert_eq!(flagged, serving, "{line:?} in reads of {step}");
+                } else {
+                    assert!(!flagged || line[0] == "gateway", "{line:?}");
+                }
+            }
+            if number < lines.len() {
+                served += usize::from(serving);
+                others += usize::from(parsed.is_ok() && !serving);
+            }
+        }
+        // The seeding statement and each other command parsed, so the listed lines held both readings.
+        assert_eq!((served, others), (2, 17));
+        // Each read gives one part whole; behind the last part the read fails.
+        let flagged_behind = |parts: &[&[u8]]| {
+            let mut parts = parts.iter();
+            gateway_pages::names_serving_gateway(|chunk| {
+                let now = parts.next()?;
+                chunk[..now.len()].copy_from_slice(now);
+                Some(now.len())
+            })
+        };
+        let whole: &[u8] = b"x\0gateway\0";
+        assert!(flagged_behind(&[whole, b""]));
+        assert!(!flagged_behind(&[whole, b"--scan", b""]), "cut short");
+        assert!(!flagged_behind(&[whole]), "a read that failed");
     }
 
     #[test]
@@ -4596,5 +4826,94 @@ mod tests {
         );
         assert!(observed.procfs_self_fd, "procfs self links resolve");
         assert_eq!(supported_target(), Ok("linux-x64-gnu"));
+    }
+
+    /// Each storage state is read beside each kernel block and with no block, and each block with no `storage_state`: a
+    /// member that is `None` here is missing from the reply. A `storage_state` that is none of the wire's three adds no
+    /// check of its own, which no test host can send. A reader that needs both members, that ends at a storage warning,
+    /// that fails on each state but `ready` and `starting`, that takes a refused commit beside an open store alone, that
+    /// reads `store_unsupported` beside another state than `ready`, that fails an unavailable block with no reason, or
+    /// that reads the latch ahead of `store_unsupported`, fails here. Not every pair is one that today's daemon sends.
+    #[test]
+    fn each_storage_state_and_each_kernel_block_is_read_beside_the_other_and_alone() {
+        use serde_json::json;
+        let unusable = ("readiness.kernel", "fail", "kernel_unavailable");
+        let latch = ("readiness.kernel", "fail", "kernel_ingestion_fail_closed");
+        let refused = (
+            "readiness.kernel",
+            "warn",
+            "kernel_commit_refused_for_storage",
+        );
+        let did_not_open = ("readiness.storage", "fail", "storage_unavailable");
+        let opening = ("readiness.storage", "warn", "storage_starting");
+        let states = [
+            (Some(json!("unavailable")), Some(did_not_open)),
+            (Some(json!("starting")), Some(opening)),
+            (Some(json!("ready")), None),
+            (None, None),
+            (Some(json!("recovering")), None),
+            (Some(json!("")), None),
+            (Some(json!(false)), None),
+            (Some(json!(null)), None),
+        ];
+        // The block, its finding beside an open first store, and its finding beside any other state or none.
+        let blocks = [
+            (None, None, None),
+            (Some(json!({"kernel_state": "starting"})), None, None),
+            (Some(json!({"kernel_state": "ready"})), None, None),
+            (Some(json!({"kernel_state": "unavailable"})), None, None),
+            (
+                Some(
+                    json!({"kernel_state": "unavailable", "unavailable_reason": "store_unavailable"}),
+                ),
+                None,
+                None,
+            ),
+            (
+                Some(
+                    json!({"kernel_state": "unavailable", "unavailable_reason": "store_unsupported"}),
+                ),
+                Some(unusable),
+                None,
+            ),
+            // The release contract's failing reasons name `kernel_unavailable` ahead of the latch's.
+            (
+                Some(json!({
+                    "kernel_state": "unavailable",
+                    "unavailable_reason": "store_unsupported",
+                    "artifact_ingestion_fail_closed": true,
+                })),
+                Some(unusable),
+                Some(latch),
+            ),
+            (
+                Some(json!({"kernel_state": "ready", "artifact_ingestion_fail_closed": true})),
+                Some(latch),
+                Some(latch),
+            ),
+            (
+                Some(json!({"kernel_state": "ready", "commit_refused_for_storage": true})),
+                Some(refused),
+                Some(refused),
+            ),
+        ];
+        for (state, storage) in &states {
+            for (block, beside_ready, elsewhere) in &blocks {
+                let mut context = json!({});
+                if let Some(state) = state {
+                    context["storage_state"] = state.clone();
+                }
+                if let Some(block) = block {
+                    context["kernel"] = block.clone();
+                }
+                let kernel = if *state == Some(json!("ready")) {
+                    beside_ready
+                } else {
+                    elsewhere
+                };
+                let expected: Vec<_> = storage.iter().chain(kernel).copied().collect();
+                assert_eq!(readiness_findings(&context), expected, "{context}");
+            }
+        }
     }
 }

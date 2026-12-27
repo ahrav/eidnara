@@ -36,7 +36,7 @@ name = "eidnara-host"
 path = "src/bin/eidnara-host.rs"
 
 [dependencies]
-rustix = { workspace = true, features = ["fs", "process"] }
+rustix = { workspace = true, features = ["fs", "process", "thread"] }
 memmap2 = { workspace = true }
 cache-stability = { workspace = true }
 context-core = { workspace = true }
@@ -117,6 +117,7 @@ eval-runner = ["test-support"]
 test-support = ["host-runtime/test-support", "kernel/test-support", "memory-store/test-support"]
 
 [dev-dependencies]
+power-cut = { workspace = true }
 rustix = { workspace = true, features = ["event", "stdio"] }
 storage = { workspace = true, features = ["test-support"] }
 proptest = { workspace = true }

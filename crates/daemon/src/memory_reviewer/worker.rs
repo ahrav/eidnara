@@ -54,7 +54,7 @@ const MAX_REPORTED_OWNER_ROOTS: usize = 64;
 pub const IDLE_INTERVAL: Duration = Duration::from_secs(30);
 /// Runs per project per pass. Ready jobs the pass skips (no bound root owns the subject, another worker holds it, already settled) do not count, so a deadline-ordered prefix of them cannot starve the jobs behind it.
 pub const JOBS_PER_PASS: usize = 8;
-/// Output budget and sampling every MemoryReviewer request carries; the model id comes from the activation record.
+/// Output budget of every MemoryReviewer request; the model id comes from the activation record.
 pub const MAX_TOKENS: u32 = 4096;
 /// Credential variables the host may hand the daemon: every name the startup envelope admits.
 pub const MAX_CREDENTIALS: usize = CREDENTIAL_VARIABLES.len();
@@ -767,7 +767,6 @@ impl Worker {
                 profile: ModelProfile {
                     model: switch.model_ref.clone(),
                     max_tokens: MAX_TOKENS,
-                    temperature: None,
                 },
                 credential_id: HOST_CREDENTIAL_ID.to_string(),
                 permits: Arc::clone(&self.permits),
@@ -945,6 +944,8 @@ impl Worker {
                                             kernel_incarnation: &kernel_incarnation,
                                             memstore_incarnation: &memstore_incarnation,
                                             walk,
+                                            #[cfg(test)]
+                                            before_dispute_for_test: None,
                                         },
                                         &job.causal_identity,
                                         mode,
@@ -1033,7 +1034,6 @@ impl Worker {
             profile: ModelProfile {
                 model: activation.approval.model.clone(),
                 max_tokens: MAX_TOKENS,
-                temperature: None,
             },
             credential_id: activation.approval.credential_id.clone(),
             permits: Arc::clone(&self.permits),
