@@ -2284,7 +2284,7 @@ eligible for approval when its `lifetime` is `lasting`, `unsettled`, `current_wo
 text, and then admits the fact on that approval; the statement is approved, and the Kernel serves it on
 automatic surfaces, once the Kernel accepts both the record and the admission that rests on it (the refusal rule below covers the other case). The commit first looks the statement up, by its
 text without its label, edge whitespace, and closing end marks, among the statement records of the project. An approved fact
-of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected makes it a fact that is
+of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected or quarantined makes it a fact that is
 stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
 records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
 record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew. A user's statement whose `lifetime` is `request` or

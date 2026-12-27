@@ -699,11 +699,12 @@ export function createRustModeTransform(
             // The client inspected the window and the tail but has not read this one prompt.
             // The fallback may know nothing of those reads, so admit its whole sample together.
             const unchecked = inspectTail ? [...lone, ...tail] : lone;
-            if (
-                unchecked.length > 0 &&
-                !inspectReferenceableMessages(unchecked, lease.remainingBytes, 0, false).ok
-            )
-                throw unreadNewest();
+            if (unchecked.length > 0) {
+                const read = inspectReferenceableMessages(unchecked, lease.aloneBytes, 0, false);
+                if (!read.ok) throw unreadNewest();
+                if (read.estimatedBytes > lease.remainingBytes)
+                    throw new CaptureBudgetExceeded("newest messages", true);
+            }
             return [...lone, ...tail];
         };
         const contextLimit = (

@@ -278,8 +278,11 @@ function asksWhole(unanswered: TransformSessionState["unanswered"]): boolean {
 /** Whether a request does not fit by itself: more than a pass or a frame may hold, or a message that cannot be read. */
 function doesNotFit(error: unknown): boolean {
     if (error instanceof PassDeclined) return error.reason === "unsupported_source";
-    if (error instanceof CaptureBudgetExceeded) return true;
-    return isHostCallError(error) && error.kind === "not_sent" && answersLater(error) === undefined;
+    // What other sessions hold at the moment, of the pool or of the connection's memory, says nothing of this request.
+    if (error instanceof CaptureBudgetExceeded) return !error.isShared;
+    return (
+        isHostCallError(error) && error.kind === "not_sent" && error.code === "frame_body_too_large"
+    );
 }
 
 /** `undefined` when `value` is neither `null` nor a well-formed anchor. */
@@ -500,20 +503,25 @@ function hostBytesBetween(
     start: number,
     end: number,
     needed: number,
-    lease: Pick<CaptureLease, "reserve" | "giveBack" | "remainingBytes">,
+    lease: Pick<CaptureLease, "reserve" | "giveBack" | "aloneBytes">,
     measure: (slot: unknown) => number = servedBytes,
 ): number | undefined {
+    const reserve = (charge: number): void => {
+        if (!lease.reserve(charge))
+            throw new CaptureBudgetExceeded("host slots", charge <= lease.aloneBytes);
+    };
     let bytes = 0;
     for (let to = end; to > start && bytes < needed; ) {
         const from = Math.max(start, to - HOST_BYTES_BEFORE_CHUNK);
         const slotBytes = (to - from) * CANDIDATE_SLOT_BYTES;
-        if (!lease.reserve(slotBytes)) return undefined;
+        reserve(slotBytes);
         let charge = slotBytes;
         try {
             const slots = source.readWindow(from, to);
             if (slots === undefined) return undefined;
-            const inspection = inspectReferenceableMessages(slots, lease.remainingBytes, 0, false);
-            if (!inspection.ok || !lease.reserve(inspection.estimatedBytes)) return undefined;
+            const inspection = inspectReferenceableMessages(slots, lease.aloneBytes, 0, false);
+            if (!inspection.ok) return undefined;
+            reserve(inspection.estimatedBytes);
             charge += inspection.estimatedBytes;
             try {
                 for (let index = slots.length - 1; index >= 0 && bytes < needed; index -= 1)
@@ -1546,7 +1554,8 @@ export function createTransformSessionClient(
             source.waits?.(wait);
         };
         const charge = (bytes: number, detail: string): void => {
-            if (!lease.reserve(bytes)) throw new CaptureBudgetExceeded(detail);
+            if (!lease.reserve(bytes))
+                throw new CaptureBudgetExceeded(detail, bytes <= lease.aloneBytes);
         };
         let newestAnswer = -1;
         /** The text of the user rows that came together last, whether the window holds them or not. */
@@ -1564,6 +1573,15 @@ export function createTransformSessionClient(
             }
             return bytes;
         };
+        /** What `count` says. No pass ends for a count: where the pool has no room for one, it is `undefined`. */
+        const unlessShort = (count: () => number | undefined): number | undefined => {
+            try {
+                return count();
+            } catch (error) {
+                if (error instanceof CaptureBudgetExceeded) return undefined;
+                throw error;
+            }
+        };
         let hostHead: string | undefined;
         let newestId: string | undefined;
         /** The size of what stands behind the window and goes out with it, up to the context limit. */
@@ -1578,7 +1596,7 @@ export function createTransformSessionClient(
             end: number,
             window: CapturedWindow | undefined,
             measure: (value: unknown) => number,
-            held: Pick<CaptureLease, "reserve" | "giveBack" | "remainingBytes">,
+            held: Pick<CaptureLease, "reserve" | "giveBack" | "aloneBytes">,
             needed = Number.POSITIVE_INFINITY,
         ): number | undefined => {
             const windowStart = window?.start ?? end;
@@ -1620,16 +1638,11 @@ export function createTransformSessionClient(
         ): number | undefined => {
             const { remainingBytes } = lease;
             const held = {
-                remainingBytes,
+                aloneBytes: remainingBytes,
                 reserve: (bytes: number) => bytes <= remainingBytes,
                 giveBack: () => undefined,
             };
-            try {
-                return bytesBetween(from, to, window, sureTextBytes, held, needed);
-            } catch (error) {
-                if (error instanceof CaptureBudgetExceeded) return undefined;
-                throw error;
-            }
+            return unlessShort(() => bytesBetween(from, to, window, sureTextBytes, held, needed));
         };
         /**
          * The tokens that the provider would count for this request, where they pass `limit`: its own
@@ -1713,7 +1726,9 @@ export function createTransformSessionClient(
             if (!sent && (hadFolds || source.isCompacted?.())) return undefined;
             const newest = sent ? known : answer - 1;
             const window = captured.members;
-            const since = bytesBetween(newest + 1, host.length, captured, textBytes, lease);
+            const since = unlessShort(() =>
+                bytesBetween(newest + 1, host.length, captured, textBytes, lease),
+            );
             const inTokens = (bytes: number): number => bytes / BYTE_BUDGET_BYTES_PER_TOKEN;
             if (since === undefined) return undefined;
             const windowEnd = sent
@@ -2183,14 +2198,8 @@ export function createTransformSessionClient(
             }
             startsAtFirst = boundary === null;
             // A decline serves the whole host array, so the slots before the window weigh with it.
-            const servedBeforeWindow = (needed: number): number | undefined => {
-                try {
-                    return hostBytesBetween(source, 0, boundaryIndex, needed, lease);
-                } catch (error) {
-                    if (error instanceof CaptureBudgetExceeded) return undefined;
-                    throw error;
-                }
-            };
+            const servedBeforeWindow = (needed: number): number | undefined =>
+                unlessShort(() => hostBytesBetween(source, 0, boundaryIndex, needed, lease));
             // A rerun goes to the end of the host: the daemon takes no message for gone that can stand
             // behind the window, and asks for the whole where it would have to.
             const flags = source.sessionFlags?.();
@@ -2235,7 +2244,7 @@ export function createTransformSessionClient(
             const inspect = (skip: number): number[] => {
                 const inspection = inspectReferenceableMessages(
                     window,
-                    lease.remainingBytes + inspectedBytes,
+                    lease.aloneBytes + inspectedBytes,
                     skip,
                 );
                 if (!inspection.ok) {
@@ -2597,11 +2606,14 @@ export function createTransformSessionClient(
                     response,
                     { revision: baseRevision, values: messages, lengths: inputLengths },
                     previousApplied,
-                    (slots, insertedSlots) =>
-                        lease.reserve(
+                    (slots, insertedSlots) => {
+                        charge(
                             slots * (CANDIDATE_SLOT_BYTES + LENGTH_SLOT_BYTES) +
                                 insertedSlots * LENGTH_SLOT_BYTES,
-                        ),
+                            "recipe output array",
+                        );
+                        return true;
+                    },
                 );
                 const candidate = application.values;
                 // The two messages of the history, behind a system message at the most.
@@ -2654,7 +2666,8 @@ export function createTransformSessionClient(
                         hadFolds,
                         usesCandidate
                             ? candidateBytes
-                            : () => bytesBetween(0, end, window, textBytes, lease),
+                            : () =>
+                                  unlessShort(() => bytesBetween(0, end, window, textBytes, lease)),
                         () => (usesCandidate ? candidate : undefined),
                     );
                 // Asked for only where requests are counted: an id can cost the host a walk.

@@ -36,8 +36,9 @@ sessions, and a long session keeps working inside its context window.
   message holds no other block of text, if the reading finds it to be your statement; a rule typed behind a file stays
   out with it on as well. It normally adds one
   model request for each whole message it reads, and a failure or a restart can lead to another. It is off by default:
-  when we compared the capture readings together, the agent followed 66 % of the rules typed in long projects with them
-  on and 74 % with them off, and a review of their code left findings open (`docs/DECISIONS.md`, D11).
+  when we compared the capture readings together, on a build of 4 December 2026 with Pi 0.80.2, the agent followed 66 %
+  of the rules typed in long projects with them on and 74 % with them off, and a review of their code left findings open
+  (`docs/DECISIONS.md`, D11).
 - **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory
   OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
@@ -51,10 +52,11 @@ sessions, and a long session keeps working inside its context window.
   `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer
   only names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that
   the answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can
-  store it as a new rule. After `explicit_reject` no read shows the memory. If it is a rule of yours that capture had
-  approved for the block, the same words stated again are normally kept out as well; a memory stored for search alone
-  is only hidden. To take a rejection back, run the command that the reply to it names, then state the rule again: it
-  is normally stored as a new memory with its own id. That command is refused if the memory has no valid approval.
+  store it as a new rule. After `explicit_reject` or `quarantine` no read shows the memory. If it is a rule of yours
+  that capture had approved for the block, the same words stated again are normally kept out as well; a memory stored
+  for search alone is only hidden. To take that back, run the command that the reply to it names, then state the rule
+  again: it is normally stored as a new memory with its own id. That command is refused if the memory has no valid
+  approval.
   In OpenCode the answers of Eidnara's commands are no part of the conversation. In its terminal they open through
   Eidnara's terminal plugin. An answer that comes while the terminal shows another session or an open dialog waits
   until that is over, and of one command in one session the newest waits alone. Where no terminal has shown it at
@@ -305,7 +307,8 @@ stays up after the last session has ended; `eidnara daemon stop` ends it. It loa
 the two admission records of the search index, or when a client asks for the model itself. A standard installation has
 neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy. The daemon keeps about
 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of each release of a
-harness that it has run model calls with, until a release of Eidnara pins others.
+harness that it has run model calls with, until a release of Eidnara pins others. That is the sum of the sizes of these
+files, counted on 27 December 2026 for one harness and for both; your memories come on top.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
@@ -431,10 +434,15 @@ What a fresh install does:
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
   cause, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
-  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or in `eidnara.log.1` beside it where a later start found that log
-  full and set it aside. The Memory Store reset in section 5 of
+  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, which is under `~/.local/share` where that variable is not set, or
+  in `eidnara.log.1` beside it where a later start found that log
+  full and set it aside. The daemon does not try again by itself. Once the cause is repaired, such as a disk without
+  room, run `eidnara daemon restart`. From a shell without the API keys or the AWS profile of the daemon it answers
+  `harness_unavailable` and changes nothing: close every harness then, run `eidnara daemon stop`, and open the harness
+  again. The Memory Store reset in section 5 of
   [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) applies to a store created under an
-  earlier baseline and discards the Memory Store's stored memories for every project.
+  earlier baseline. It discards, for every project, the summaries of long sessions, the notes and the messages that wait
+  to be learned from. The statements that Eidnara saved from your messages are in another store and stay.
 
 ### The contract release's pinned build
 
@@ -848,9 +856,9 @@ has it too, and a headless run has it there alone; with `memory.auto_inject.enab
 full, has the cause in its `kernel store open failed` line, unless the daemon lost that line. For `store_unavailable`,
 repair that cause and run `eidnara daemon restart`, since the daemon does not try the open again by itself. A single
 failed read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
-`store_unsupported`, section 5 of
-[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
-again with an empty store.
+`store_unsupported`, where that line ends with "the store then starts empty", the Kernel reset in section 5 of
+[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) has the steps for it. The statements that
+were saved are out of use then.
 
 In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
 memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
@@ -885,8 +893,9 @@ The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses
 available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch
 accounts. A Pi Antigravity choice is saved as `google/...` and needs a Google credential, not an Antigravity login.
 
-On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting
-about 0.002 USD per session. Neither an opening attempt nor a first request guarantees that new memory is available.
+On public evaluation data, with a build of 2 December 2026 and Claude Opus 5.5 at its list price, the extraction cost
+about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neither an opening attempt nor a first
+request guarantees that new memory is available.
 
 Pi and OpenCode leave these calls out of their session totals. Check your provider's usage or billing records for
 charges to each account.
@@ -928,7 +937,7 @@ exceeds 16 KiB. It takes out the secrets that it recognizes;
 one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
 stays when its session is deleted, and no command erases a single one; setting the key to false stops
 new ones, and a save that is under way then can still finish. The 11% is for fenced pastes, which is all that these
-sets hold. In a small sample of real messages most pastes had no fence.
+sets hold.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 

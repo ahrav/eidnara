@@ -407,6 +407,84 @@ describe("transform session client over plain data", () => {
         }
     });
 
+    it("sends no boundary again behind such a request while other sessions fill the pool or the connection", async () => {
+        const crowded: Reply = () => {
+            throw new HostCallError("not_sent", "other frames wait", "memory_cap");
+        };
+        // What the other session leaves is too little for a slot, for the messages, and for those behind the window.
+        for (const [blocks, free] of [
+            [1, 0],
+            [1, 1_000],
+            [200, 0],
+            [200, 100],
+            [1, undefined],
+        ] as const) {
+            const host = plainHost(6);
+            const answers = free === undefined ? [lost, crowded] : [lost];
+            const transport = fakeTransport({
+                "transform.boundary": [nothingFolded, () => ({ anchors: ENDS })],
+                transform: [...answers, foldReply(ENDS[0])],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            const send = async () => {
+                const admitted = admission.admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                const measure = () => () => ({ blocks, bytes: 100 });
+                return client.run("ses", admitted.lease, { ...source(host), measure });
+            };
+            expect((await send()).kind).toBe("declined");
+
+            // The lost answer can have put a fold to use, and one of its messages is another one by now.
+            host.values[1] = { id: "n2", text: "a message that no fold has read" };
+            const other = admission.admit("other");
+            if (!("lease" in other)) throw new Error("admission declined");
+            if (free !== undefined) other.lease.reserve(admission.remainingBytes - free);
+            expect((await send()).kind).toBe("declined");
+            expect(client.state("ses").unanswered).toBe("again");
+            other.lease.release();
+
+            expect((await send()).kind).toBe("applied");
+            const { boundaries, newest, walks } = requestsOf(transport.calls);
+            expect(boundaries).toEqual([...answers.map(() => null), null]);
+            expect(newest).toEqual(["m1", "n2", "m3", "m4", ...(blocks === 1 ? ["m5", "m6"] : [])]);
+            expect(walks).toBe(1);
+        }
+    });
+
+    it("sends no boundary again where other sessions leave no room for the answer to such a request", async () => {
+        for (const boundary of [7, undefined]) {
+            const host = plainHost(6);
+            const admission = new TransformCaptureAdmission();
+            const other = admission.admit("other");
+            if (!("lease" in other)) throw new Error("admission declined");
+            // The request is sent and answered. Then nothing is left for the arrays of the answer.
+            const crowding: Reply = (body) => {
+                other.lease.reserve(admission.remainingBytes);
+                return { ...(foldReply(null)(body) as object), boundary };
+            };
+            const transport = fakeTransport({
+                "transform.boundary": [nothingFolded, () => ({ anchors: ENDS })],
+                transform: [crowding, foldReply(ENDS[0])],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            expect(await pass(client, admission, host)).toEqual({
+                kind: "declined",
+                servedLastApplied: false,
+            });
+            expect(host.published).toEqual([]);
+            expect(client.state("ses").unanswered).toBe("again");
+            other.lease.release();
+
+            expect((await pass(client, admission, host)).kind).toBe("applied");
+            expect(requestsOf(transport.calls)).toEqual({
+                boundaries: [null, null],
+                newest: ["m1", "m2", "m3", "m4", "m5", "m6"],
+                walks: 1,
+            });
+        }
+    });
+
     it("takes a request that was stopped ahead of its send for none that was refused", async () => {
         const host = plainHost(6);
         const turn = new AbortController();
@@ -1083,6 +1161,9 @@ describe("transform session client invocation gate before the window", () => {
                 },
                 get remainingBytes() {
                     return lease.remainingBytes;
+                },
+                get aloneBytes() {
+                    return lease.aloneBytes;
                 },
                 get freeBytes() {
                     return lease.freeBytes;
@@ -1946,6 +2027,73 @@ describe("a request that would pass the model's limit", () => {
                 expect(asked()).toEqual(["pass"]);
                 expect(told).toEqual([]);
             }
+        });
+    });
+
+    describe("where other sessions fill the pool behind the daemon's answer", () => {
+        /** Sends `host` once for each of `replies`. Behind the last one `free` bytes of the pool are left. */
+        async function sendAll(
+            host: CountedHost,
+            replies: Reply[],
+            changes: Partial<TransformPassSource>,
+            free = 2_000,
+        ): Promise<{ outcome: TransformPassOutcome | undefined; asked: number }> {
+            const admission = new TransformCaptureAdmission();
+            const other = admission.admit("other");
+            if (!("lease" in other)) throw new Error("admission declined");
+            const last = replies.length - 1;
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: replies.map((reply, index) => (body) => {
+                    if (index === last) other.lease.reserve(admission.remainingBytes - free);
+                    return reply(body);
+                }),
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const fields = { geometry: { usable_soft: LIMIT, usable_hard: LIMIT } };
+            let outcome: TransformPassOutcome | undefined;
+            for (let sent = 0; sent <= last; sent += 1) {
+                if (sent > 0) {
+                    const answer = { id: `a${sent}`, text: "an answer", tokens: LIMIT - 1_500 };
+                    host.values.push(answer, { id: `u${sent}`, text: THOUSAND });
+                }
+                const admitted = admission.admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                outcome = await client.run("ses", admitted.lease, {
+                    ...source(host, fields),
+                    requestTokensAt: (index) => host.values[index]?.tokens,
+                    ...changes,
+                });
+            }
+            const asked = transport.calls.filter(({ method }) => method === "transform").length;
+            return { outcome, asked };
+        }
+
+        it("sends the answer without a count", async () => {
+            const host = edgeHost(LIMIT - 200);
+            // The window ends ahead of the newest messages, so the count has to read them from the host.
+            const measure = () => () => ({ blocks: CAP_BLOCKS / 4, bytes: 10 });
+            const { outcome, asked } = await sendAll(host, [withBlock(IDLE, "a rule")], {
+                measure,
+            });
+            expect([outcome?.kind, asked]).toEqual(["applied", 1]);
+            expect(ids(host.published.at(-1))).toEqual(["eidnara:synthetic:memory", ...all(host)]);
+        });
+
+        it("says of an answer over the limit that it is, and sends the harness's own array", async () => {
+            const host = edgeHost(LIMIT - 5_000);
+            const large = withBlock(IDLE, THOUSAND.repeat(20));
+            // The second answer is one that could go out again in the place of the third.
+            const { outcome, asked } = await sendAll(host, [folded, folded, large], {
+                contextLimit: () => LIMIT,
+            });
+            expect(asked).toBe(3);
+            expect(outcome).toEqual({
+                kind: "declined",
+                servedLastApplied: false,
+                overLimit: true,
+            });
+            expect(host.published).toHaveLength(2);
         });
     });
 

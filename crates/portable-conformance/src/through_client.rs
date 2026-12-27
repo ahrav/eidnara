@@ -30,14 +30,16 @@
 //!
 //! The client's own `unavailable` to a Find or a Read becomes the answer a provider gives, with every source the
 //! Find asked reported `unavailable`; a Bind the client returns no answer for fails its step with an error that
-//! names the client's outcome. A failure of the wrapped provider, a panic included, ends the far end. A failure
+//! names the client's outcome, which a Bind's answer outside a bound gives too, since the client discards it. A
+//! failure of the wrapped provider, a panic included, ends the far end. A failure
 //! that ends the far end ahead of the client's own outcome fails that step. A later failure fails the gateway's next
 //! sent or refused step; a `close` or the case's end discards the late failure and keeps the client's earlier
 //! `unavailable` counted. The client's wait starts when the client hands the line to its writer. The wrapped
 //! provider's wait starts when the provider sends the line, behind the far end, so the provider's own timeout
 //! follows the client's `unavailable`, and an answer that a run at the interface accepts can reach the client past
-//! its wait. Either a client fault or a provider answer that misses the client's deadline can produce the client's
-//! own `unavailable`.
+//! its wait. A client fault, a provider answer that misses the client's deadline, or one that the client discards by
+//! the contract's rules, outside a bound or no fit for its request, can produce the client's own `unavailable`; the
+//! run at the interface fails on the last by a reason of its own.
 //!
 //! A far end forwards lines to the wrapped provider during its client's lifetime only. The adapter retires the far
 //! end on the client's drop, at a `close`, at the next `open`, when the run's routes are taken, on the adapter's own
@@ -70,9 +72,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindAnswer, BindReply, BindRequest, Client, Coverage, FindAnswer, FindBody, FindRequest,
-    MAX_LINE_BYTES, Malformed, REQUEST_ID_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Reply, Request, SourceReport, decode_request,
+    BindAnswer, BindReply, BindRequest, CONTRACT_VERSION, Client, Coverage, FindAnswer, FindBody,
+    FindRequest, MAX_LINE_BYTES, Malformed, REQUEST_ID_BYTES, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Reply, Request, SourceReport, decode_request,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -245,6 +247,8 @@ pub(crate) struct Seen {
     pub(crate) failure: Mutex<Option<ProviderError>>,
     /// `called` records whether the far end has handed a line to the wrapped provider.
     pub(crate) called: AtomicBool,
+    /// The lines the far end wrote ahead of its latest answer, less those whose mark that answer holds too.
+    pub(crate) decoys: Mutex<Vec<Decoy>>,
     /// Set when the far end's client is dropped; from then on the far end gives no line to the provider.
     pub(crate) retired: AtomicBool,
 }
@@ -254,6 +258,32 @@ impl Seen {
     fn lines(&self) -> (u64, usize) {
         let written = held(&self.written);
         (written.0, written.2)
+    }
+
+    /// Fails where an answer is read from a line that the far end wrote ahead of the true one; `by` names who
+    /// delivered it. `delivered` gives the answer's JSON without its request id, and is called only where a line ahead
+    /// can match it. `asked` is [`asked_pair`] of the step's own Read.
+    pub(crate) fn not_a_decoy(
+        &self,
+        delivered: impl FnOnce() -> String,
+        asked: Option<&str>,
+        by: &str,
+    ) -> Result<(), ProviderError> {
+        let decoys = held(&self.decoys);
+        if decoys.is_empty() && asked.is_none() {
+            return Ok(());
+        }
+        let delivered = delivered();
+        let read = |mark: &str| delivered.contains(mark);
+        let told = |decoy: &&Decoy| decoy.mark.as_deref().is_some_and(read);
+        let fault = match asked {
+            Some(asked) if read(asked) => Some(ASKED_PAIR),
+            _ => decoys.iter().find(told).map(|decoy| &*decoy.fault),
+        };
+        let said = "delivered an answer that the contract has it discard, for its";
+        fault.map_or(Ok(()), |fault| {
+            Err(ProviderError(format!("{by} {said} {fault}")))
+        })
     }
 }
 
@@ -287,8 +317,13 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 
 /// One way a far end writes an answer line that a build of release 1 does not, none of them a provider's to
 /// decide. A client reads the line under each as it reads the line release 1 sends. A later build of version 1
-/// may send it so, but for `Discarded` and the entries of `Entries`, which the contract has a client pass over.
+/// may send it so, but for `Discarded`, the entries of `Entries` and the lines of the last three, which the contract
+/// has a client pass over. Each line of those three goes out ahead of the true one under the pending request's id and
+/// breaks the rule of the contract that its fault names; a client that hands one on fails its step with an error that
+/// names the member at fault and the client, or the client's program, or in the suite's own words where the true
+/// answer holds the fault's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Variation {
     /// The keys in the order of their names. Every varied line holds it, one under another variation alone too:
     /// it is the order `serde_json` keeps them in, unless a workspace turns its `preserve_order` on.
@@ -303,24 +338,48 @@ pub enum Variation {
     Members,
     /// An unknown spelling of each word that is its own fallback. A word whose fallback is another stays as sent.
     Words,
-    /// Entries a client drops, behind the capabilities and behind each capability's operations.
+    /// Entries a client drops, behind the capabilities and behind each capability's operations. The last is a whole
+    /// capability but for its source, which is outside the name form.
     Entries,
     /// Ahead of the line, lines a client discards: a refusal under no request id, one under the empty id, which no
     /// request holds, `{}`, `[]`, a byte that is no UTF-8, a word that is no JSON and an empty line.
     Discarded,
+    /// Lines that a reader of JSON may take and the contract does not: a member held twice, also in a capability that
+    /// is dropped and in a member that the outcome does not carry, the escape of a lone surrogate in a text, and an
+    /// integer written `1.0`.
+    Unreadable,
+    /// Lines with a value of its member's JSON type outside the member's bound: a key, a handle, a workspace id and a
+    /// principal of no byte and of one too many, a source kind and a lineage of one too many, and a revision of
+    /// 2^53. No line holds a text field of the content over its 512 KiB. A Bind that does not offer version 1, whose
+    /// members these are, gets none, and none of `Unreadable`.
+    OutOfBounds,
+    /// Lines that do not fit the Find or the Read they answer, for the parts of the client rule that holds an answer to
+    /// its request. A Bind gets none. No variation holds a client to what the rule lets fit, that a result beside an
+    /// unknown outcome word is delivered: the suite fails such an answer whoever gives it. The test
+    /// `every_other_answer_of_a_find_or_a_read_fits_its_request` of `portable-contract` holds that crate's client to it.
+    Unfit,
 }
 
 impl Variation {
-    pub const ALL: [Self; 7] = {
-        use Variation::{Discarded, Entries, Escapes, Members, Order, Space, Words};
-        [Order, Space, Escapes, Members, Words, Entries, Discarded]
-    };
+    pub const ALL: &'static [Self] = &[
+        Self::Order,
+        Self::Space,
+        Self::Escapes,
+        Self::Members,
+        Self::Words,
+        Self::Entries,
+        Self::Discarded,
+        Self::Unreadable,
+        Self::OutOfBounds,
+        Self::Unfit,
+    ];
 }
 
 const DISCARDED: &[u8] = b"{\"refusal\":\"malformed_request\"}\n{\"request_id\":\"\",\"refusal\":\"malformed_request\"}\n{}\n[]\n\xff\nvaried\n\n";
 const AHEAD: &str = r#""varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}]"#;
 const BEHIND: &str = r#""varied_behind":{"request_id":"varied","refusal":"varied"}"#;
-const DROPPED: &str = r#""varied_word",7,{"source":"varied"}"#;
+const DROPPED: &str =
+    r#""varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}"#;
 const OWN_FALLBACK: [&str; 3] = ["outcome:unavailable", "freshness:stale", "label:disputed"];
 
 /// The lines a far end sends for the answer line `line` under `vary`: `line` itself under no variation, and
@@ -383,12 +442,193 @@ fn written(value: &Value, name: &str, vary: &[Variation]) -> Vec<u8> {
     [token(ends[0]), parts.join(&token(",")[..]), token(ends[1])].concat()
 }
 
+/// A line that a far end writes ahead of the true answer, which the client discards.
+pub(crate) struct Decoy {
+    /// The member at fault, by its path in the answer, and what is wrong with it.
+    fault: String,
+    /// What the JSON of an answer read from this line holds, its members in the order of the answer's type and its
+    /// request id left out: the text that names the fault, or the whole answer where the line has no place for one.
+    /// `None` for [`ASKED_PAIR`], which the step tells by its own Read.
+    mark: Option<String>,
+    line: String,
+}
+
+/// The fault of a `changed` answer to its own Read's pair. A far end's latest Read need not be the step's, so its line
+/// has no mark of its own.
+const ASKED_PAIR: &str = "key and revision, of `changed` to the pair that was asked";
+
+/// The JSON of the `changed` answer to `read` that [`Variation::Unfit`] writes, behind its request id; `None` under
+/// no such variation.
+pub(crate) fn asked_pair(read: &ReadRequest, vary: &[Variation]) -> Option<String> {
+    let (key, revision) = (Value::from(&*read.key), read.revision);
+    let pair = || format!(r#""outcome":"changed","key":{key},"revision":{revision}}}"#);
+    vary.contains(&Variation::Unfit).then(pair)
+}
+
+/// The least length of the text `MARK`, which names the row's fault and is filled up with hyphens, then the fault,
+/// then the answer behind its request id. [`decoys`] puts the request's own values in the place of the other
+/// capitals, so that a line breaks the one rule its fault names. What is at fault under `SECOND`, `AGAIN` or `LAST`
+/// stands behind a fitting result or report where the request has room for one.
+type Row = (usize, &'static str, &'static str);
+
+/// The rows of `Unreadable`, `OutOfBounds` and `Unfit` for one operation.
+type Rows = [&'static [Row]; 3];
+
+#[rustfmt::skip]
+const DECOYS_OF_BIND: Rows = [
+    &[
+        (0, "handle, held twice", r#""version":VERSION,"handle":"MARK","handle":"MARK","capabilities":[],"scope":{"workspace":"w","principal":"p"}"#),
+        (0, "handle, with the escape of a lone surrogate", r#""version":VERSION,"handle":"MARK\ud800","capabilities":[],"scope":{"workspace":"w","principal":"p"}"#),
+        (0, "version, written with a fraction", r#""version":VERSION.0,"handle":"MARK","capabilities":[],"scope":{"workspace":"w","principal":"p"}"#),
+        (0, "capabilities[0].source, held twice in an entry that is dropped", r#""version":VERSION,"handle":"MARK","capabilities":[{"source":"a","source":"a"}],"scope":{"workspace":"w","principal":"p"}"#),
+    ],
+    &[
+        (0, "handle, of no byte", r#""version":VERSION,"handle":"","capabilities":[],"scope":{"workspace":"MARK","principal":"p"}"#),
+        (129, "handle, of 129 bytes", r#""version":VERSION,"handle":"MARK","capabilities":[],"scope":{"workspace":"w","principal":"p"}"#),
+        (0, "scope.workspace, of no byte", r#""version":VERSION,"handle":"MARK","capabilities":[],"scope":{"workspace":"","principal":"p"}"#),
+        (257, "scope.workspace, of 257 bytes", r#""version":VERSION,"handle":"h","capabilities":[],"scope":{"workspace":"MARK","principal":"p"}"#),
+        (0, "scope.principal, of no byte", r#""version":VERSION,"handle":"MARK","capabilities":[],"scope":{"workspace":"w","principal":""}"#),
+        (257, "scope.principal, of 257 bytes", r#""version":VERSION,"handle":"h","capabilities":[],"scope":{"workspace":"w","principal":"MARK"}"#),
+    ],
+    &[],
+];
+
+#[rustfmt::skip]
+const DECOYS_OF_FIND: Rows = [
+    &[
+        (0, "results[0].key, held twice", r#""results":[{SOURCE,"key":"MARK","key":"MARK","revision":1}],"sources":[REPORTS]"#),
+        (0, "results[0].key, with the escape of a lone surrogate", r#""results":[{SOURCE,"key":"MARK\ud800","revision":1}],"sources":[REPORTS]"#),
+        (0, "results[0].revision, written `1.0`", r#""results":[{SOURCE,"key":"MARK","revision":1.0}],"sources":[REPORTS]"#),
+    ],
+    &[
+        (0, "results[0].key, of no byte", r#""results":[{SOURCE,"key":"","revision":1}],"sources":[REPORTS]"#),
+        (513, "results[SECOND].key, of 513 bytes", r#""results":[BEFORE{SOURCE,"key":"MARK","revision":1}],"sources":[REPORTS]"#),
+        (0, "results[SECOND].revision, of 2^53", r#""results":[BEFORE{SOURCE,"key":"MARK","revision":9007199254740992}],"sources":[REPORTS]"#),
+    ],
+    &[
+        (0, "results, one more than the limit", r#""results":[MANY],"sources":[REPORTS]"#),
+        (0, "results[SECOND].source, which the Find did not ask", r#""results":[BEFORE{"source":"UNASKED","key":"MARK","revision":1}],"sources":[REPORTS]"#),
+        (0, "results[AGAIN].key, a record named twice", r#""results":[LEAD{SOURCE,"key":"MARK","revision":1},BETWEEN{SOURCE,"key":"MARK","revision":2}],"sources":[REPORTS]"#),
+        (0, "sources, with the last report left out", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[SHORT]"#),
+        (0, "sources, with two reports of a source", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[REPORTS,FIRST]"#),
+        (0, "sources, with one more, of a source not asked", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[REPORTS,{"source":"UNASKED","outcome":"denied"}]"#),
+        (0, "sources[LAST].source, which the Find did not ask", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[HEAD{"source":"UNASKED","outcome":"denied"}]"#),
+        (0, "sources, in another order than asked", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[TURNED]"#),
+        (0, "sources[0].outcome, `denied` beside a result", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[{SOURCE,"outcome":"denied"}REST]"#),
+        (0, "sources[LAST].outcome, `unavailable` beside a result", r#""results":[{FINAL,"key":"MARK","revision":1}],"sources":[HEAD{FINAL,"outcome":"unavailable"}]"#),
+    ],
+];
+
+#[rustfmt::skip]
+const DECOYS_OF_READ: Rows = [
+    &[
+        (0, "key, held twice", r#""outcome":"changed","key":"MARK","key":"MARK","revision":1"#),
+        (0, "key, with the escape of a lone surrogate", r#""outcome":"changed","key":"MARK\ud800","revision":1"#),
+        (0, "revision, written `1.0`", r#""outcome":"changed","key":"MARK","revision":1.0"#),
+        (0, "content.summary, held twice beside `changed`", r#""outcome":"changed","key":"MARK","revision":1,"content":{"summary":"s","summary":"s"}"#),
+    ],
+    &[
+        (0, "key, of no byte", r#""outcome":"changed","key":"","revision":1"#),
+        (513, "key, of 513 bytes", r#""outcome":"changed","key":"MARK","revision":1"#),
+        (0, "revision, of 2^53", r#""outcome":"changed","key":"MARK","revision":9007199254740992"#),
+        (4097, "provenance.source_kind, of 4,097 bytes", r#""outcome":"content","revision":REVISION,"content":{"category":"FACT","summary":"s","rationale":""},"provenance":{"source_kind":"MARK","lineage":"l","scope":"workspace"}"#),
+        (4097, "provenance.lineage, of 4,097 bytes", r#""outcome":"content","revision":REVISION,"content":{"category":"FACT","summary":"s","rationale":""},"provenance":{"source_kind":"k","lineage":"MARK","scope":"workspace"}"#),
+    ],
+    &[
+        (0, "revision, of `content` at another than the one asked", r#""outcome":"content","revision":OTHER,"content":{"category":"FACT","summary":"MARK","rationale":""},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}"#),
+        (0, ASKED_PAIR, r#""outcome":"changed","key":KEY,"revision":REVISION"#),
+    ],
+];
+
+/// The capitals of a Find's rows with their values, all but `SOURCE`, which some of the values hold. A row whose
+/// `AGAIN` or `TURNED` gets no value is left out: one result names no record twice, and one report has one order.
+fn values_of_find(find: &FindRequest) -> Vec<(&'static str, String)> {
+    let report =
+        |source| format!(r#"{{"source":"{source}","outcome":"complete","freshness":"current"}}"#);
+    let mut reports: Vec<String> = find.sources.iter().map(report).collect();
+    let (all, last) = (reports.join(","), reports.len() - 1);
+    let head = &all[..all.len() - reports[last].len()];
+    let mut unasked = "varied".to_owned();
+    while find.sources.contains(&unasked) {
+        unasked.push('_');
+    }
+    let one = |key: String| format!(r#"{{SOURCE,"key":"{key}","revision":1}},"#);
+    let many: String = (0..=find.limit)
+        .map(|at| one(format!("MARK {at}")))
+        .collect();
+    // A fitting result, where the limit leaves room for it in a row that then holds `least`.
+    let filler = |least| (find.limit >= least).then(|| one(format!("varied_{least}")));
+    let mut values = vec![
+        ("MANY", many.trim_end_matches(',').to_owned()),
+        ("BEFORE", filler(2).unwrap_or_default()),
+        ("BETWEEN", filler(3).unwrap_or_default()),
+        ("LEAD", filler(4).unwrap_or_default()),
+        ("SECOND", (find.limit.min(2) - 1).to_string()),
+        ("UNASKED", unasked),
+        ("FINAL", format!(r#""source":"{}""#, find.sources[last])),
+        ("LAST", last.to_string()),
+        ("SHORT", head.trim_end_matches(',').to_owned()),
+        ("HEAD", head.to_owned()),
+        ("REST", all[reports[0].len()..].to_owned()),
+        ("FIRST", reports[0].clone()),
+        ("REPORTS", all),
+    ];
+    values.extend((find.limit > 1).then(|| ("AGAIN", (find.limit.min(4) - 1).to_string())));
+    reports.swap(last.saturating_sub(1), last);
+    values.extend((last > 0).then(|| ("TURNED", reports.join(","))));
+    values
+}
+
+/// The lines that a far end writes ahead of the true answer to `request` under `vary`.
+fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
+    use Variation::{OutOfBounds, Unfit, Unreadable};
+    let of = [Unreadable, OutOfBounds, Unfit];
+    if !of.iter().any(|one| vary.contains(one)) {
+        return Vec::new();
+    }
+    // The request's own text comes last, behind every other replacement, since it may hold any of the capitals.
+    let (rows, values, last) = match request {
+        // The rows hold members of version 1, and an answer at a version not offered ends the client's Bind.
+        Request::Bind(bind) if !bind.versions.contains(&CONTRACT_VERSION) => return Vec::new(),
+        Request::Bind(_) => {
+            let version = ("VERSION", CONTRACT_VERSION.to_string());
+            (DECOYS_OF_BIND, Vec::new(), version)
+        }
+        Request::Find(find) => {
+            let source = format!(r#""source":"{}""#, find.sources[0]);
+            (DECOYS_OF_FIND, values_of_find(find), ("SOURCE", source))
+        }
+        Request::Read(read) => {
+            let revisions = [("OTHER", read.revision ^ 1), ("REVISION", read.revision)];
+            let values = revisions.map(|(name, value)| (name, value.to_string()));
+            let key = Value::from(&*read.key).to_string();
+            (DECOYS_OF_READ, values.to_vec(), ("KEY", key))
+        }
+    };
+    let id = Value::from(request.request_id());
+    let put = |text: String, (name, value): &(&str, String)| text.replace(name, value);
+    let line = |&(bytes, fault, body): &Row| {
+        let [fault, body] = [fault, body].map(|text| values.iter().fold(text.to_owned(), put));
+        if fault.contains("AGAIN") || body.contains("TURNED") {
+            return None;
+        }
+        let mark = format!("{:-<bytes$}", format!("varied {fault}"));
+        let marked = body.contains("MARK");
+        let body = put(body.replace("MARK", &mark), &last) + "}";
+        let line = format!("{{\"request_id\":{id},{body}\n");
+        let mark = (fault != ASKED_PAIR).then_some(if marked { mark } else { body });
+        Some(Decoy { fault, mark, line })
+    };
+    let rows = of.iter().zip(rows).filter(|(one, _)| vary.contains(one));
+    rows.flat_map(|(_, rows)| rows).filter_map(line).collect()
+}
+
 /// The far end of one client's pipes: reads each line the client wrote, gives its request to the wrapped provider
 /// on `gateway` and writes the answer's line. A line the contract refuses is answered as a provider answers it.
 /// Where the provider fails a call or panics in it, the far end keeps the failure in `seen` and leaves, so the
 /// client sees its gateway end. Once `seen` is retired, a line the far end reads reaches no provider: the check
 /// stands behind the provider's lock, which a `close` or an `open` behind the retirement takes.
-/// Each answer line goes out as [`varied`] gives it under `vary`.
+/// Each answer line goes out as [`varied`] gives it under `vary`, behind the lines of [`decoys`], which `seen` keeps.
 pub(crate) fn serve<P: Provider>(
     inner: &Mutex<P>,
     gateway: &str,
@@ -411,6 +651,7 @@ pub(crate) fn serve<P: Provider>(
         {
             return;
         }
+        let mut decoys = Vec::new();
         let answer = match decode_request(&line) {
             Ok(request) => {
                 let mut provider = held(inner);
@@ -418,6 +659,7 @@ pub(crate) fn serve<P: Provider>(
                     return;
                 }
                 seen.called.store(true, Ordering::SeqCst);
+                decoys = self::decoys(&request, vary);
                 let call = catch_unwind(AssertUnwindSafe(|| match request {
                     Request::Bind(request) => encoded(provider.bind(gateway, &plain(request))),
                     Request::Find(request) => encoded(provider.find(gateway, &plain(request))),
@@ -434,7 +676,20 @@ pub(crate) fn serve<P: Provider>(
                 encoded(Ok(refusal))
             }
         };
-        match answer.map(|line| varied(line, vary)) {
+        let sent = answer.map(|line| {
+            let mut ahead: Vec<u8> = decoys.iter().flat_map(|decoy| decoy.line.bytes()).collect();
+            if decoys.is_empty() {
+                return varied(line, vary);
+            }
+            // Text that the true answer holds too tells no decoy.
+            let answered = String::from_utf8_lossy(&line);
+            let told = |mark: &String| !answered.contains(mark);
+            decoys.retain(|decoy| decoy.mark.as_ref().is_none_or(told));
+            ahead.append(&mut varied(line, vary));
+            ahead
+        });
+        *held(&seen.decoys) = decoys;
+        match sent {
             Ok(line) if answers.write_all(&line).is_ok() => {}
             Ok(_) => return,
             Err(failure) => {
@@ -446,7 +701,7 @@ pub(crate) fn serve<P: Provider>(
 }
 
 /// An answer's request id.
-trait Echoes {
+pub(crate) trait Echoes {
     fn id(&mut self) -> &mut Option<String>;
 }
 
@@ -695,22 +950,25 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
 
     /// Runs `call` on the client of `gateway` for the step just routed, of `route` and the case's request id `id`,
     /// and checks the lines the client wrote for it. An answer the client delivered gets the case's id back where
-    /// the client paired it; the inner `Err` names the client's own outcome where it delivered no answer. A failure
+    /// the client paired it; the inner `Err` names the client's own outcome where it delivered no answer. An answer
+    /// that the client read from a line of [`decoys`] fails the step; `asked` is that of [`Seen::not_a_decoy`]. A failure
     /// of the wrapped provider that ended the far end by then is the step's failure.
-    fn step<A: Echoes>(
+    fn step<A: Echoes + Serialize>(
         &mut self,
         gateway: &str,
         via: Via,
         id: &str,
+        asked: Option<&str>,
         call: impl FnOnce(&mut C) -> Result<A, &'static str>,
     ) -> Result<Result<A, &'static str>, ProviderError> {
         let peer = self.peer(gateway)?;
-        let ahead = peer.seen.0.lines();
+        let seen = Arc::clone(&peer.seen.0);
+        let ahead = seen.lines();
         let outside = ahead != peer.accounted;
         let delivered = call(&mut peer.client);
-        let (after, last, unended) = held(&peer.seen.0.written).clone();
+        let (after, last, unended) = held(&seen.written).clone();
         peer.accounted = (after, unended);
-        let failure = held(&peer.seen.0.failure).take();
+        let failure = held(&seen.failure).take();
         let wrote = after - ahead.0;
         let began = unended > if wrote > 0 { 0 } else { ahead.1 };
         let written = last.filter(|_| wrote > 0);
@@ -724,6 +982,10 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
         }
         match delivered {
             Ok(mut answer) => {
+                let own = answer.id().take();
+                let read = || serde_json::to_string(&answer).unwrap_or_default();
+                seen.not_a_decoy(read, asked, "through the client: the client")?;
+                *answer.id() = own;
                 restore(&mut answer, &via, written.as_deref(), id)?;
                 Ok(Ok(answer))
             }
@@ -772,7 +1034,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
             BindReply::NoAnswer => Err("no answer"),
             BindReply::Unavailable => Err("the gateway had ended"),
         };
-        self.step(gateway, via, id, call)?.map_err(|outcome| {
+        self.step(gateway, via, id, None, call)?.map_err(|outcome| {
             ProviderError(format!(
                 "Bind through the client: the client's own outcome, {outcome}"
             ))
@@ -794,7 +1056,8 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         let mut typed = request.request.clone();
         typed.request_id.clear();
         let call = |client: &mut C| delivered(client.find(typed));
-        Ok(self.step(gateway, via, id, call)?.unwrap_or_else(|_| {
+        let answer = self.step(gateway, via, id, None, call)?;
+        Ok(answer.unwrap_or_else(|_| {
             self.routes.unavailable += 1;
             let unavailable = |source: &String| SourceReport {
                 source: source.clone(),
@@ -825,7 +1088,9 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         let mut typed = request.request.clone();
         typed.request_id.clear();
         let call = |client: &mut C| delivered(client.read(typed));
-        Ok(self.step(gateway, via, id, call)?.unwrap_or_else(|_| {
+        let asked = asked_pair(&request.request, &self.vary);
+        let answer = self.step(gateway, via, id, asked.as_deref(), call)?;
+        Ok(answer.unwrap_or_else(|_| {
             self.routes.unavailable += 1;
             ReadAnswer {
                 request_id: Some(id.clone()),
@@ -875,15 +1140,38 @@ pub fn comparison(direct: &Report, through: &Report) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use portable_contract::{MAX_LINE_BYTES, ReadAnswer, decode_answer};
+    use portable_contract::{
+        BindAnswer, FindAnswer, MAX_LINE_BYTES, ReadAnswer, Request, decode_answer, decode_request,
+    };
+    use serde::{Serialize, de::DeserializeOwned};
 
-    use super::{Variation, varied};
+    use super::{ASKED_PAIR, Echoes, Seen, Variation, asked_pair, held, serve, varied};
+    use crate::{Provider as _, ProviderError, ScriptedProvider};
 
     /// Each variation alone writes the line worked by hand from `sent`, whose tokens `tokens` lists by their names:
     /// a far end that leaves one out, in a nested object or list or for one of the three words, fails at its entry.
     /// A line goes out varied at the line bound and as sent one byte past it, and reads as itself under all of them.
+    /// `ALL` holds the ten variations named here by hand, each once: a list that leaves one out holds no client to it
+    /// in a run under all.
     #[test]
     fn each_variation_writes_its_line_and_a_line_with_escapes_keeps_its_reading() {
+        use Variation::{
+            Discarded, Entries, Escapes, Members, Order, OutOfBounds, Space, Unfit, Unreadable,
+            Words,
+        };
+        let all = [
+            Order,
+            Space,
+            Escapes,
+            Members,
+            Words,
+            Entries,
+            Discarded,
+            Unreadable,
+            OutOfBounds,
+            Unfit,
+        ];
+        assert_eq!(Variation::ALL, all);
         let sent = br#"{"sources":[{"source":"stale","outcome":"unavailable","freshness":"stale"}],"label":"disputed","capabilities":[{"source":"m","operations":["find"]}]}"#;
         let tokens = r#"{ "capabilities" : [ { "operations" : [ "find" ] , "source" : "m" } ] , "label" : "disputed" , "sources" : [ { "freshness" : "stale" , "outcome" : "unavailable" , "source" : "stale" } ] }"#;
         let ordered = tokens.replace(' ', "");
@@ -891,9 +1179,10 @@ mod tests {
         let escaped = r#"{"\u0063a\u0070a\u0062i\u006Ci\u0074i\u0065s":[{"\u006Fp\u0065r\u0061t\u0069o\u006Es":["\u0066i\u006Ed"],"\u0073o\u0075r\u0063e":"\u006D"}],"\u006Ca\u0062e\u006C":"\u0064i\u0073p\u0075t\u0065d","\u0073o\u0075r\u0063e\u0073":[{"\u0066r\u0065s\u0068n\u0065s\u0073":"\u0073t\u0061l\u0065","\u006Fu\u0074c\u006Fm\u0065":"\u0075n\u0061v\u0061i\u006Ca\u0062l\u0065","\u0073o\u0075r\u0063e":"\u0073t\u0061l\u0065"}]}"#;
         let members = r#"{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"capabilities":[{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"operations":["find"],"source":"m","varied_behind":{"request_id":"varied","refusal":"varied"}}],"label":"disputed","sources":[{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"freshness":"stale","outcome":"unavailable","source":"stale","varied_behind":{"request_id":"varied","refusal":"varied"}}],"varied_behind":{"request_id":"varied","refusal":"varied"}}"#;
         let words = r#"{"capabilities":[{"operations":["find"],"source":"m"}],"label":"varied_word","sources":[{"freshness":"varied_word","outcome":"varied_word","source":"stale"}]}"#;
-        let entries = r#"{"capabilities":[{"operations":["find","varied_word",7,{"source":"varied"}],"source":"m"},"varied_word",7,{"source":"varied"}],"label":"disputed","sources":[{"freshness":"stale","outcome":"unavailable","source":"stale"}]}"#;
+        let entries = r#"{"capabilities":[{"operations":["find","varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}],"source":"m"},"varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}],"label":"disputed","sources":[{"freshness":"stale","outcome":"unavailable","source":"stale"}]}"#;
         let written = [&ordered, &spaced, escaped, members, words, entries];
-        for (one, written) in Variation::ALL.iter().zip(written) {
+        let behind = Variation::ALL[7..].iter().map(|one| (one, &*ordered));
+        for (one, written) in Variation::ALL.iter().zip(written).chain(behind) {
             let line = varied(sent.to_vec(), &[*one]);
             assert!(line == format!("{written}\n").into_bytes(), "{one:?}");
         }
@@ -910,9 +1199,251 @@ mod tests {
         let odd = serde_json::json!("a\\u0041 \\n \"q\" \u{1} \u{7f} \u{e9} \u{1F600} 9\\");
         let line =
             format!(r#"{{"request_id":{odd},"outcome":"changed","key":{odd},"revision":7}}"#);
-        let lines = varied(line.clone().into_bytes(), &Variation::ALL);
+        let lines = varied(line.clone().into_bytes(), Variation::ALL);
         let last = lines.split(|&byte| byte == b'\n').rev().nth(1);
         let read = decode_answer::<ReadAnswer>(line.as_bytes()).expect("an answer of Read");
         assert_eq!(decode_answer(last.expect("the varied line")), Some(read));
+    }
+
+    /// `line` as the derived read of an answer's type writes it again, which holds no bound and no request, or as it
+    /// stands where no type reads it.
+    fn as_read(line: &str) -> String {
+        fn json<T: Echoes + Serialize + DeserializeOwned>(line: &str) -> Option<String> {
+            let mut answer: T = serde_json::from_str(line).ok()?;
+            *answer.id() = None;
+            serde_json::to_string(&answer).ok()
+        }
+        json::<BindAnswer>(line)
+            .or_else(|| json::<FindAnswer>(line))
+            .or_else(|| json::<ReadAnswer>(line))
+            .unwrap_or_else(|| line.to_owned())
+    }
+
+    /// The lines that the far end wrote for `request` under `vary` ahead of the true answer, that answer, and what the
+    /// far end keeps.
+    fn far_end(request: &str, vary: Variation) -> (Vec<String>, String, Seen) {
+        let mut provider = ScriptedProvider::new();
+        provider.open(None).expect("the provider opens");
+        let (provider, mut answers) = (std::sync::Mutex::new(provider), Vec::new());
+        let (line, seen) = (format!("{request}\n"), Seen::default());
+        serve(
+            &provider,
+            "g",
+            line.as_bytes(),
+            &mut answers,
+            &seen,
+            &[vary],
+        );
+        let sent = String::from_utf8(answers).expect("UTF-8 lines");
+        let mut ahead: Vec<String> = sent.lines().map(str::to_owned).collect();
+        let last = ahead.pop().expect("the true answer");
+        (ahead, last, seen)
+    }
+
+    /// The far end sends the lines worked by hand here ahead of its one true answer, each under the pending id: for
+    /// Finds of one source at a limit of 1 and of 4, of two at 2 and of three at 3, one of them the name that stands
+    /// for a source not asked; a Read of `k-1` at revision 4, and one whose id holds the capitals of the rows and whose
+    /// key holds them beside a quote, a backslash and a control character; and Binds that offer version 1 alone, behind
+    /// another version, and not at all. Rejects a far end that leaves a line out, breaks another rule by it, writes it
+    /// under another id or behind the answer, writes it under another variation, reads the request's own text as a
+    /// row's, or writes or compares a key in another form than JSON's. An answer read from one line is told by that
+    /// line's fault and by no other's, and the true one by none.
+    #[test]
+    fn each_line_ahead_of_an_answer_is_the_one_worked_by_hand_under_the_pending_id() {
+        let find = |sources: &str, limit: u32| {
+            format!(
+                r#"{{"find":{{"request_id":"q\"1","handle":"h","query":"q","sources":{sources},"limit":{limit},"deadline_ms":500}}}}"#
+            )
+        };
+        let bind = |versions: &str| {
+            format!(
+                r#"{{"bind":{{"request_id":"q\"1","versions":{versions},"workspace":"w","principal":"p","host_session":"s","sources":["memory"],"operations":["find"]}}}}"#
+            )
+        };
+        let one = find(r#"["memory"]"#, 1);
+        let two = find(r#"["memory","notes"]"#, 2);
+        let three = find(r#"["memory","varied","notes"]"#, 3);
+        let four = find(r#"["memory"]"#, 4);
+        let read = r#"{"read":{"request_id":"q\"1","handle":"h","source":"memory","key":"k-1","revision":4,"deadline_ms":500}}"#.to_owned();
+        let capitals = r#"{"read":{"request_id":"RETURNED-1","handle":"h","source":"memory","key":"MARK \"KEY\" TURNED\\\u0001","revision":4,"deadline_ms":500}}"#.to_owned();
+        let (first, last) = (bind("[9,1,4]"), bind("[1]"));
+        let without = bind("[9,4]");
+        let unmarked = [
+            (
+                r#""results":[{"source":"memory","key":"","#,
+                "results[0].key, of no byte",
+            ),
+            (r#""outcome":"changed","key":"","#, "key, of no byte"),
+            (r#""key":"k-1","revision":4"#, ASKED_PAIR),
+            (
+                r#""key":"MARK \"KEY\" TURNED\\\u0001","revision":4"#,
+                ASKED_PAIR,
+            ),
+        ];
+        let filled = |line: &str, hyphens: usize| line.replace('@', &"-".repeat(hyphens));
+        let own = |lines: &[&str]| {
+            lines
+                .iter()
+                .map(|&line| line.to_owned())
+                .collect::<Vec<_>>()
+        };
+        let of_memory =
+            r#""sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}"#;
+        let of_both = r#""sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"}]}"#;
+        let of_three = r#""sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"}]}"#;
+        let rows = [
+            (&two, Variation::Unreadable, of_both, own(&[
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].key, held twice","key":"varied results[0].key, held twice","revision":1}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].key, with the escape of a lone surrogate\ud800","revision":1}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].revision, written `1.0`","revision":1.0}],SOURCES"#,
+            ])),
+            (&two, Variation::OutOfBounds, of_both, vec![
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"","revision":1}],SOURCES"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied_2","revision":1},{"source":"memory","key":"varied results[1].key, of 513 bytes@","revision":1}],SOURCES"#, 478),
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied_2","revision":1},{"source":"memory","key":"varied results[1].revision, of 2^53","revision":9007199254740992}],SOURCES"#.to_owned(),
+            ]),
+            (&one, Variation::OutOfBounds, of_memory, vec![
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"","revision":1}],SOURCES"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].key, of 513 bytes@","revision":1}],SOURCES"#, 478),
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].revision, of 2^53","revision":9007199254740992}],SOURCES"#.to_owned(),
+            ]),
+            (&one, Variation::Unfit, of_memory, own(&[
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results, one more than the limit 0","revision":1},{"source":"memory","key":"varied results, one more than the limit 1","revision":1}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"varied","key":"varied results[0].source, which the Find did not ask","revision":1}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, with the last report left out","revision":1}],"sources":[]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, with two reports of a source","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, with one more, of a source not asked","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"denied"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].source, which the Find did not ask","revision":1}],"sources":[{"source":"varied","outcome":"denied"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].outcome, `denied` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"denied"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].outcome, `unavailable` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"unavailable"}]}"#,
+            ])),
+            (&two, Variation::Unfit, of_both, own(&[
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results, one more than the limit 0","revision":1},{"source":"memory","key":"varied results, one more than the limit 1","revision":1},{"source":"memory","key":"varied results, one more than the limit 2","revision":1}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied_2","revision":1},{"source":"varied","key":"varied results[1].source, which the Find did not ask","revision":1}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[1].key, a record named twice","revision":1},{"source":"memory","key":"varied results[1].key, a record named twice","revision":2}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, with the last report left out","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, with two reports of a source","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, with one more, of a source not asked","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"denied"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[1].source, which the Find did not ask","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"denied"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, in another order than asked","revision":1}],"sources":[{"source":"notes","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].outcome, `denied` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"denied"},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"notes","key":"varied sources[1].outcome, `unavailable` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"unavailable"}]}"#,
+            ])),
+            (&three, Variation::Unfit, of_three, own(&[
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results, one more than the limit 0","revision":1},{"source":"memory","key":"varied results, one more than the limit 1","revision":1},{"source":"memory","key":"varied results, one more than the limit 2","revision":1},{"source":"memory","key":"varied results, one more than the limit 3","revision":1}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied_2","revision":1},{"source":"varied_","key":"varied results[1].source, which the Find did not ask","revision":1}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[2].key, a record named twice","revision":1},{"source":"memory","key":"varied_3","revision":1},{"source":"memory","key":"varied results[2].key, a record named twice","revision":2}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, with the last report left out","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, with two reports of a source","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, with one more, of a source not asked","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"},{"source":"varied_","outcome":"denied"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[2].source, which the Find did not ask","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"complete","freshness":"current"},{"source":"varied_","outcome":"denied"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, in another order than asked","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].outcome, `denied` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"denied"},{"source":"varied","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"notes","key":"varied sources[2].outcome, `unavailable` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"unavailable"}]}"#,
+            ])),
+            (&read, Variation::Unreadable, "", own(&[
+                r#"{"request_id":"q\"1","outcome":"changed","key":"varied key, held twice","key":"varied key, held twice","revision":1}"#,
+                r#"{"request_id":"q\"1","outcome":"changed","key":"varied key, with the escape of a lone surrogate\ud800","revision":1}"#,
+                r#"{"request_id":"q\"1","outcome":"changed","key":"varied revision, written `1.0`","revision":1.0}"#,
+                r#"{"request_id":"q\"1","outcome":"changed","key":"varied content.summary, held twice beside `changed`","revision":1,"content":{"summary":"s","summary":"s"}}"#,
+            ])),
+            (&read, Variation::OutOfBounds, "", vec![
+                r#"{"request_id":"q\"1","outcome":"changed","key":"","revision":1}"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","outcome":"changed","key":"varied key, of 513 bytes@","revision":1}"#, 489),
+                r#"{"request_id":"q\"1","outcome":"changed","key":"varied revision, of 2^53","revision":9007199254740992}"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","outcome":"content","revision":4,"content":{"category":"FACT","summary":"s","rationale":""},"provenance":{"source_kind":"varied provenance.source_kind, of 4,097 bytes@","lineage":"l","scope":"workspace"}}"#, 4052),
+                filled(r#"{"request_id":"q\"1","outcome":"content","revision":4,"content":{"category":"FACT","summary":"s","rationale":""},"provenance":{"source_kind":"k","lineage":"varied provenance.lineage, of 4,097 bytes@","scope":"workspace"}}"#, 4056),
+            ]),
+            (&read, Variation::Unfit, "", own(&[
+                r#"{"request_id":"q\"1","outcome":"content","revision":5,"content":{"category":"FACT","summary":"varied revision, of `content` at another than the one asked","rationale":""},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#,
+                r#"{"request_id":"q\"1","outcome":"changed","key":"k-1","revision":4}"#,
+            ])),
+            (&capitals, Variation::Unfit, "", own(&[
+                r#"{"request_id":"RETURNED-1","outcome":"content","revision":5,"content":{"category":"FACT","summary":"varied revision, of `content` at another than the one asked","rationale":""},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#,
+                r#"{"request_id":"RETURNED-1","outcome":"changed","key":"MARK \"KEY\" TURNED\\\u0001","revision":4}"#,
+            ])),
+            (&first, Variation::Unreadable, "", own(&[
+                r#"{"request_id":"q\"1","version":1,"handle":"varied handle, held twice","handle":"varied handle, held twice","capabilities":[],"scope":{"workspace":"w","principal":"p"}}"#,
+                r#"{"request_id":"q\"1","version":1,"handle":"varied handle, with the escape of a lone surrogate\ud800","capabilities":[],"scope":{"workspace":"w","principal":"p"}}"#,
+                r#"{"request_id":"q\"1","version":1.0,"handle":"varied version, written with a fraction","capabilities":[],"scope":{"workspace":"w","principal":"p"}}"#,
+                r#"{"request_id":"q\"1","version":1,"handle":"varied capabilities[0].source, held twice in an entry that is dropped","capabilities":[{"source":"a","source":"a"}],"scope":{"workspace":"w","principal":"p"}}"#,
+            ])),
+            (&last, Variation::OutOfBounds, "", vec![
+                r#"{"request_id":"q\"1","version":1,"handle":"","capabilities":[],"scope":{"workspace":"varied handle, of no byte","principal":"p"}}"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","version":1,"handle":"varied handle, of 129 bytes@","capabilities":[],"scope":{"workspace":"w","principal":"p"}}"#, 102),
+                r#"{"request_id":"q\"1","version":1,"handle":"varied scope.workspace, of no byte","capabilities":[],"scope":{"workspace":"","principal":"p"}}"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","version":1,"handle":"h","capabilities":[],"scope":{"workspace":"varied scope.workspace, of 257 bytes@","principal":"p"}}"#, 221),
+                r#"{"request_id":"q\"1","version":1,"handle":"varied scope.principal, of no byte","capabilities":[],"scope":{"workspace":"w","principal":""}}"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","version":1,"handle":"h","capabilities":[],"scope":{"workspace":"w","principal":"varied scope.principal, of 257 bytes@"}}"#, 221),
+            ]),
+            (&last, Variation::Unfit, "", vec![]),
+            (&without, Variation::Unreadable, "", vec![]),
+            (&without, Variation::OutOfBounds, "", vec![]),
+            (&two, Variation::Order, of_both, vec![]),
+        ];
+        for (request, vary, reports, expected) in rows {
+            let (ahead, last, seen) = far_end(request, vary);
+            let expected: Vec<String> = (expected.iter())
+                .map(|line| line.replace("SOURCES", reports))
+                .collect();
+            assert_eq!(ahead, expected, "{vary:?} of {request}");
+            assert!(!last.contains("varied "), "{last}");
+            let asked = match decode_request(request.as_bytes()) {
+                Ok(Request::Read(read)) => asked_pair(&read, &[vary]),
+                _ => None,
+            };
+            let told = |line: &str| {
+                let told = seen.not_a_decoy(|| as_read(line), asked.as_deref(), "it");
+                told.map_err(|ProviderError(said)| said)
+            };
+            let faults: Vec<_> = (held(&seen.decoys).iter())
+                .map(|decoy| decoy.fault.clone())
+                .collect();
+            assert_eq!(
+                faults.len(),
+                ahead.len(),
+                "one fault for each line of {request}"
+            );
+            for (line, fault) in ahead.iter().zip(&faults) {
+                let by_hand = |(part, named): (&str, &str)| line.contains(part) && named == fault;
+                let named = line.contains(&format!("\"varied {fault}"));
+                assert!(
+                    named || unmarked.into_iter().any(by_hand),
+                    "{fault}: {line}"
+                );
+                let said = format!(
+                    "it delivered an answer that the contract has it discard, for its {fault}"
+                );
+                assert_eq!(told(line), Err(said), "{line}");
+            }
+            assert_eq!(told(&last), Ok(()), "{last}");
+        }
+
+        // At a limit of 4 the repeated record is neither first nor beside its first naming.
+        let line = |keys: [&str; 4]| {
+            let result = |key: &str, revision: u32| {
+                format!(r#"{{"source":"memory","key":"{key}","revision":{revision}}}"#)
+            };
+            let [one, two, three, four] = keys;
+            let results = [
+                result(one, 1),
+                result(two, 1),
+                result(three, 1),
+                result(four, 2),
+            ]
+            .join(",");
+            format!(r#"{{"request_id":"q\"1","results":[{results}],{of_memory}"#)
+        };
+        let twice = "varied results[3].key, a record named twice";
+        let (ahead, ..) = far_end(&four, Variation::Unfit);
+        assert_eq!(ahead[2], line(["varied_4", twice, "varied_3", twice]));
+
+        // With no line ahead, an answer is not written as JSON to be told.
+        let none = Seen::default();
+        assert_eq!(
+            none.not_a_decoy(|| unreachable!("no line ahead"), None, "it")
+                .map_err(|error| error.0),
+            Ok(())
+        );
     }
 }
