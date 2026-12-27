@@ -30,7 +30,7 @@ mod reference {
     //!   with different bytes.
     //! - **arc-safe emission**: a tool reduction emits decisions for its ToolCall and
     //!   paired ToolResult together. Reasoning is never rewritten, and a reasoning-bearing
-    //!   assistant with no other durable sibling makes the whole tool arc ineligible.
+    //!   assistant with no other durable sibling keeps its calls and loses their results.
     //! - **deterministic merge**: exactly one decision per target; `drop` beats
     //!   `edit_marker`; stable output order.
 
@@ -464,25 +464,26 @@ mod reference {
             .collect()
     }
 
+    /// Whether a decision would take a call out of a message that is reasoning and calls alone.
+    fn strands_reasoning(items: &[SelItem], ineligible: &HashSet<String>, target: &str) -> bool {
+        items.iter().any(|item| {
+            item.id == target
+                && matches!(item.kind, SelKind::ToolCall { .. })
+                && item
+                    .arc_id
+                    .as_ref()
+                    .is_some_and(|arc_id| ineligible.contains(arc_id))
+        })
+    }
+
     pub(crate) fn filter_reasoning_ineligible_decisions(
         items: &[SelItem],
         decisions: Vec<ReductionDecision>,
     ) -> Vec<ReductionDecision> {
         let ineligible_arcs = reasoning_ineligible_arc_ids(items);
-        if ineligible_arcs.is_empty() {
-            return decisions;
-        }
-        let arc_by_block_id: HashMap<&str, &str> = items
-            .iter()
-            .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
-            .collect();
         decisions
             .into_iter()
-            .filter(|decision| {
-                arc_by_block_id
-                    .get(decision.target_id.as_str())
-                    .is_none_or(|arc_id| !ineligible_arcs.contains(*arc_id))
-            })
+            .filter(|decision| !strands_reasoning(items, &ineligible_arcs, &decision.target_id))
             .collect()
     }
 
@@ -1020,8 +1021,14 @@ mod reference {
             })
             .map(|item| item.id.as_str())
             .collect();
-        let arcs = group_arcs(items, frozen_keys);
+        let mut arcs = group_arcs(items, frozen_keys);
         let reasoning_ineligible_arcs = reasoning_ineligible_arc_ids(items);
+        // The calls of such an arc stay, so they free nothing.
+        for arc in &mut arcs {
+            if reasoning_ineligible_arcs.contains(&arc.arc_id) {
+                arc.call_bytes = 0;
+            }
+        }
         let reasoning_adjacency_collapse_arcs = reasoning_adjacency_collapse_arc_ids(items);
         // The COMPOSED candidate pool: active (non-reduced), client-executed arcs only.
         // frozen_keys is applied per-block at emit time (expand_arc skips frozen ids); an
@@ -1029,9 +1036,7 @@ mod reference {
         // never re-enters candidate/reserve/reclaim accounting.
         let active_arcs: Vec<&ToolArc> = arcs
             .iter()
-            .filter(|a| {
-                !a.reduced && !a.provider_executed && !reasoning_ineligible_arcs.contains(&a.arc_id)
-            })
+            .filter(|a| !a.reduced && !a.provider_executed)
             .collect();
         let arc_by_id: HashMap<&str, &ToolArc> = active_arcs
             .iter()
@@ -1206,9 +1211,7 @@ mod reference {
             .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
             .collect();
         out.retain(|decision| {
-            arc_by_block_id
-                .get(decision.target_id.as_str())
-                .is_none_or(|arc_id| !reasoning_ineligible_arcs.contains(*arc_id))
+            !strands_reasoning(items, &reasoning_ineligible_arcs, &decision.target_id)
         });
 
         // Protection is block-specific, not an ordinal cutoff: remove protected targets from
@@ -2319,7 +2322,7 @@ fn reasoning_guard_matches_frozen_reference_on_unfiltered_decisions() {
         tag_protected: false,
         exempt_protected: false,
     };
-    // The arc remains ineligible with opaque items before and after it.
+    // Opaque items before and after it are no text beside the reasoning.
     let shapes = [
         vec![
             spec(KIND_REASONING, None),
@@ -2377,7 +2380,13 @@ fn reasoning_guard_matches_frozen_reference_on_unfiltered_decisions() {
             &ref_items, candidates,
         ));
         assert_eq!(optimized, expected, "diverged on {specs:?}");
-        assert!(optimized.is_empty(), "{specs:?}");
+        let [result] = &optimized[..] else {
+            panic!("the call stays and its result alone goes: {specs:?}: {optimized:?}");
+        };
+        let of_result = items
+            .iter()
+            .find(|item| matches!(item.kind, SelKind::ToolResult { .. }));
+        assert_eq!(result.0, of_result.unwrap().id, "{specs:?}");
     }
 }
 

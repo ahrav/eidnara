@@ -2372,3 +2372,28 @@ exception and no precedent.
   notice comes ahead of the 30 days.
 - Evidence: `work_in_one_project_leaves_what_waits_in_another_for_thirty_days` and the two tests behind it in
   `crates/memory-store/src/memory_capture.rs`.
+
+### D113. Beside reasoning alone a tool call stays and its output goes
+
+- State: in force with the pull request that adds this entry.
+- Choice: where a message of the model holds reasoning and tool calls and no text, a reduction drops the output of a
+  call and leaves the call as it is. That holds for the output that is dropped by its age, for room at a full window,
+  as superseded, and by the agent's `eidnara_reduce`. Anywhere else the pair goes as before.
+- Reason: a provider can refuse reasoning that stands by itself, so such steps were left out of every reduction. A
+  model that reasons writes most of its steps so. In 27 sessions of Pi with Claude Opus 5.5 and 5.6 that worked on
+  this repository, 70 percent of the bytes of tool output stood in such steps. They filled the window until a summary
+  covered them, and an agent that had marked one was told that it was queued.
+- Evidence: the same question over four forms of a first step, made by each model itself, through Bedrock and Pi's own
+  request. Claude Haiku 4.5, Claude Opus 5.6 and GPT-6 Luna took it whole, with the output dropped, and with the call
+  cut short as well. With call and output gone Haiku 4.5 refused it, and the other two made the step again.
+- Why the call stays whole: with the call cut short Opus 5.6 called its own step malformed, and with the output
+  dropped alone it said that the output was gone. In those sessions the calls had 21 percent of the bytes of such
+  steps. One question to each model, so this is a hint and no count.
+- The cache: the reductions run in the same passes as before and choose by the same rules. A pass that has more to
+  drop writes more of the request anew once.
+- What falls: the count of these steps at a full window, `emergency_reasoning_exclusions` in the timing line of a pass
+  and in its `timings`, since nothing leaves them out any more. The room at a full window counts no call that stays.
+- An older build: it takes a reduced output in such a step for one of its own faults, writes the request anew once,
+  and shows the output again. What a build ahead of this rule froze on such a call is healed as before.
+- Known limits: OpenAI's own address was not asked, nor a provider beside these two. A large input of a call, such as
+  a file that it writes, stays until a summary covers it.

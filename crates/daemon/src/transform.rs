@@ -74,7 +74,6 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
 use std::ops::Deref;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -207,19 +206,6 @@ const SUBAGENT_CACHE_TTL: &str = "5m";
 const M1_PENDING_LOG_THRESHOLDS_MS: [i64; 3] =
     [5 * 60 * 1_000, 30 * 60 * 1_000, 2 * 60 * 60 * 1_000];
 static M1_PENDING_LOG_BUCKETS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
-static EMERGENCY_REASONING_EXCLUSIONS: AtomicU64 = AtomicU64::new(0);
-
-/// The metric counts emergency passes at >=95% pressure when reclaim excludes a tool arc because removing it would leave a signed, reasoning-only assistant message.
-/// The metric counts an excluded tool arc only when removing it would leave a signed, reasoning-only assistant message.
-/// The metric distinguishes low reclaim caused by preserving signed, reasoning-only assistant messages from selector regressions.
-pub fn emergency_reasoning_exclusion_count() -> u64 {
-    EMERGENCY_REASONING_EXCLUSIONS.load(Ordering::Relaxed)
-}
-
-#[cfg(test)]
-fn reset_emergency_reasoning_exclusion_count() {
-    EMERGENCY_REASONING_EXCLUSIONS.store(0, Ordering::Relaxed);
-}
 
 pub(crate) const SERIALIZED_OUTPUT_CACHE_BUDGET_BYTES: usize = 256 * 1024 * 1024;
 /// The tag-mint frontier cache retains data per process, not per handler; the host
@@ -1422,8 +1408,6 @@ pub struct TransformTimings {
     #[serde(default)]
     pub transition_detection: f64,
     #[serde(default)]
-    pub emergency_reasoning_exclusions: usize,
-    #[serde(default)]
     pub todo: f64,
     #[serde(default)]
     pub blocks_by_mid: f64,
@@ -1613,7 +1597,7 @@ pub fn format_pass_timing_line(
          tail_hygiene={:.1} tokenize_calls={} tokenize_cache_hits={} tokenize_cache_misses={} tokenize_cache_bypassed={} tokenize_bytes={} \
          tag_mint_candidates={} tag_mint_new={} tag_mint_tokenized_bytes={} \
          decide={:.1} seed_or_sync={:.1} compose_m0m1={:.1} selection={:.1} \
-         transition_detection={:.3} emergency_reasoning_exclusions={} todo={:.1} \
+         transition_detection={:.3} todo={:.1} \
          blocks_by_mid={:.1} build_frozen_unit_index={:.1} full_drop_tool_ids={:.1} \
          build_output={:.1} build_tail_loop={:.1} \
            divergence={:.1} store_commit={:.1} trigger_ms={:.1} trigger_boundary_build={:.1} trigger_eval={:.1} \
@@ -1674,7 +1658,6 @@ pub fn format_pass_timing_line(
         timings.compose_m0m1,
         timings.selection,
         timings.transition_detection,
-        timings.emergency_reasoning_exclusions,
         timings.todo,
         timings.blocks_by_mid,
         timings.build_frozen_unit_index,
@@ -5094,14 +5077,6 @@ fn apply_once(
         crate::selection::droppable_block_ids(&tail_for_selection, &frozen, &protected_block_ids);
     let ceiling_tokens =
         context_limit_tokens * ctx.execute_threshold_percentage.clamp(1.0, 100.0) / 100.0;
-    if scheduler_outcome.pass == scheduler::PassDecision::Emergency95 {
-        let excluded_arcs =
-            crate::selection::reasoning_ineligible_arc_ids(&tail_for_selection).len();
-        if excluded_arcs > 0 {
-            EMERGENCY_REASONING_EXCLUSIONS.fetch_add(1, Ordering::Relaxed);
-            timings.emergency_reasoning_exclusions = excluded_arcs;
-        }
-    }
     let selection_outcome = if producer_gate {
         let agent_drop_ids = pending_agent_drops
             .iter()
@@ -12473,6 +12448,7 @@ struct ReasoningMessageArcShape<'a> {
     tool_arc_ids: HashSet<&'a str>,
 }
 
+/// [`crate::selection::reasoning_ineligible_arc_ids`] over the blocks of a projection.
 fn projection_reasoning_ineligible_arc_ids(projection: &FlatProjection) -> HashSet<&str> {
     let mut messages: HashMap<&str, ReasoningMessageArcShape<'_>> = HashMap::new();
     for block in projection
@@ -12507,6 +12483,22 @@ fn projection_reasoning_ineligible_arc_ids(projection: &FlatProjection) -> HashS
         .into_values()
         .filter(|message| message.has_reasoning && !message.has_durable_non_tool_sibling)
         .flat_map(|message| message.tool_arc_ids)
+        .collect()
+}
+
+/// Those of `kept_arcs` whose call holds a reduction. The selection gives such a call none, so an older build did.
+fn arcs_with_a_reduced_call<'a>(
+    projection: &'a FlatProjection,
+    kept_arcs: &HashSet<&str>,
+    is_reduced: impl Fn(&str) -> bool,
+) -> HashSet<&'a str> {
+    projection
+        .blocks
+        .iter()
+        .filter(|block| matches!(block.wire.kind(), wire::BlockKind::ToolCall { .. }))
+        .filter(|block| is_reduced(block.id()))
+        .filter_map(|block| block.arc_id.as_deref())
+        .filter(|arc_id| kept_arcs.contains(arc_id))
         .collect()
 }
 
@@ -12695,12 +12687,11 @@ fn renderer_transition_shapes(
     }
 
     let reasoning_ineligible_arcs = projection_reasoning_ineligible_arc_ids(projection);
-    let poisoned_reasoning_arc_ids = projection
-        .blocks
-        .iter()
-        .filter(|block| frozen_targets.contains(block.id.as_str()))
-        .filter_map(|block| block.arc_id.as_deref())
-        .filter(|arc_id| reasoning_ineligible_arcs.contains(arc_id))
+    let poisoned_reasoning_arc_ids =
+        arcs_with_a_reduced_call(projection, &reasoning_ineligible_arcs, |block_id| {
+            frozen_targets.contains(block_id)
+        })
+        .into_iter()
         .map(str::to_string)
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -12812,7 +12803,7 @@ fn preserve_transition_consumed_marker(
 fn full_drop_tool_ids(
     frozen_units: &FrozenUnitLookup<'_>,
     projection: &FlatProjection,
-    reasoning_ineligible_arcs: &HashSet<&str>,
+    kept_arcs: &HashSet<&str>,
 ) -> HashSet<String> {
     let frozen_kind = |block_id: &str| {
         frozen_units
@@ -12839,7 +12830,7 @@ fn full_drop_tool_ids(
         if block
             .arc_id
             .as_deref()
-            .is_some_and(|arc_id| reasoning_ineligible_arcs.contains(arc_id))
+            .is_some_and(|arc_id| kept_arcs.contains(arc_id))
         {
             continue;
         }
@@ -13496,11 +13487,23 @@ fn build_output_with_tags(
     }
 
     let blocks_by_mid_started_at = Instant::now();
-    let reasoning_ineligible_arcs = if renderer_transition_active {
-        projection_reasoning_ineligible_arc_ids(projection)
-    } else {
-        HashSet::new()
-    };
+    // No call of these arcs is taken out, or its reasoning would stand by itself.
+    let mut kept_arcs = HashSet::new();
+    if core
+        .frozen_units
+        .iter()
+        .any(|unit| unit.key.starts_with(RED_KEY_PREFIX))
+    {
+        kept_arcs = projection_reasoning_ineligible_arc_ids(projection);
+    }
+    // What an older build froze on such a call is served as it was until the transition, and the whole arc in full behind it.
+    let mut healed_arcs = arcs_with_a_reduced_call(projection, &kept_arcs, |block_id| {
+        frozen_units.red_by_block_id(block_id).is_some()
+    });
+    if !renderer_transition_active {
+        kept_arcs.retain(|arc_id| !healed_arcs.contains(arc_id));
+        healed_arcs.clear();
+    }
     let output_coverage = if req.is_subagent {
         None
     } else {
@@ -13535,7 +13538,7 @@ fn build_output_with_tags(
     let blocks_by_mid = projection_blocks_by_mid_for_output(projection, &output_mids);
     build_timings.blocks_by_mid = elapsed_ms(blocks_by_mid_started_at);
     let full_drop_tool_ids_started_at = Instant::now();
-    let full_drop_ids = full_drop_tool_ids(&frozen_units, projection, &reasoning_ineligible_arcs);
+    let full_drop_ids = full_drop_tool_ids(&frozen_units, projection, &kept_arcs);
     build_timings.full_drop_tool_ids = elapsed_ms(full_drop_tool_ids_started_at);
     let reasoning_mutation_exempt_mid =
         latest_assistant_reasoning_mutation_exempt_mid(&req.projection);
@@ -13613,7 +13616,7 @@ fn build_output_with_tags(
                             block
                                 .arc_id
                                 .as_deref()
-                                .is_none_or(|arc_id| !reasoning_ineligible_arcs.contains(arc_id))
+                                .is_none_or(|arc_id| !healed_arcs.contains(arc_id))
                         })
                         .filter_map(|block| {
                             frozen_units
@@ -22707,7 +22710,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn completed_reasoning_first_refuses_orphaning_tool_reduction_natively() {
+    fn a_step_of_reasoning_and_a_call_keeps_both_and_loses_its_output_natively() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         let raw = vec![
@@ -22773,9 +22776,10 @@ pub(crate) mod tests {
         assert_eq!(execute.scheduler_pass, scheduler::PassDecision::Execute);
         assert_eq!(execute.response.action, "HARD");
         let frozen = frozen_red_targets(&store.load("reasoning-reduction").unwrap().core);
-        assert!(
-            !frozen.contains("assistant-tool#1") && !frozen.contains("assistant-tool#2"),
-            "the whole tool arc is ineligible when removing it would strand signed reasoning"
+        assert_eq!(
+            frozen,
+            HashSet::from(["assistant-tool#2".to_string()]),
+            "without its call the signed reasoning would stand by itself"
         );
 
         request = with_usage(request, 20, 100);
@@ -22822,10 +22826,16 @@ pub(crate) mod tests {
         assert_eq!(native_assistant["parts"][0], raw[0]["parts"][0]);
         assert_eq!(native_assistant["parts"][1]["type"], "tool");
         assert_eq!(native_assistant["parts"][1]["callID"], "call-tool");
+        let state = &native_assistant["parts"][1]["state"];
+        assert_eq!(state["input"], raw[0]["parts"][1]["state"]["input"]);
+        assert!(
+            state["output"].as_str().unwrap().starts_with("[dropped"),
+            "{state}"
+        );
     }
 
     #[test]
-    fn step_markers_do_not_make_an_orphaning_tool_reduction_eligible() {
+    fn step_markers_are_no_text_beside_reasoning_natively() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         let raw = vec![
@@ -22893,9 +22903,10 @@ pub(crate) mod tests {
         assert_eq!(execute.scheduler_pass, scheduler::PassDecision::Execute);
         assert_eq!(execute.response.action, "HARD");
         let frozen = frozen_red_targets(&store.load("reasoning-step-markers").unwrap().core);
-        assert!(
-            !frozen.contains("assistant-tool#2") && !frozen.contains("assistant-tool#3"),
-            "the whole tool arc is ineligible when removing it would strand signed reasoning"
+        assert_eq!(
+            frozen,
+            HashSet::from(["assistant-tool#3".to_string()]),
+            "without its call the signed reasoning would stand by itself"
         );
 
         request = with_usage(request, 20, 100);
@@ -22948,6 +22959,12 @@ pub(crate) mod tests {
         assert_eq!(types, ["reasoning", "tool", "text", "text"]);
         assert_eq!(native_assistant["parts"][0], raw[0]["parts"][1]);
         assert_eq!(native_assistant["parts"][1]["callID"], "call-tool");
+        let state = &native_assistant["parts"][1]["state"];
+        assert_eq!(state["input"], raw[0]["parts"][2]["state"]["input"]);
+        assert!(
+            state["output"].as_str().unwrap().starts_with("[dropped"),
+            "{state}"
+        );
     }
 
     #[test]
@@ -23029,10 +23046,8 @@ pub(crate) mod tests {
                 reduce("target-result#0", "drop", "[dropped]"),
             ],
         );
-        assert!(
-            guarded.is_empty(),
-            "the target arc must be whole-message ineligible"
-        );
+        let targets: Vec<_> = guarded.iter().map(|guarded| &*guarded.target_id).collect();
+        assert_eq!(targets, ["target-result#0"], "the call stays");
 
         // Arm A fully removes the message, leaving a reasoning-only assistant before the next reasoning-bearing assistant.
         let mut lone_reasoning = source[0].ck.clone();
@@ -23099,6 +23114,12 @@ pub(crate) mod tests {
                 .all(|message| reasoning_count(message) <= 1),
             "guarded encoding must not create two thinking blocks in one merged assistant turn"
         );
+        assert_eq!(encoded[0], source[0].ck, "the step is served as it was");
+        assert!(matches!(
+            encoded[1].content()[0].kind(),
+            wire::BlockKind::ToolResult { output, .. }
+                if output.kind == wire::OutputKind::Text { text: "[dropped]".to_string() }
+        ));
     }
 
     #[test]
@@ -29656,6 +29677,47 @@ pub(crate) mod tests {
         );
     }
 
+    /// A provider refuses reasoning that stands by itself, so the call stays beside it and its output alone goes.
+    #[test]
+    fn an_agents_drop_beside_reasoning_alone_takes_the_output_and_no_more() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = store(dir.path());
+        let mut messages = vec![
+            reasoning_tool_shell_message("thought-call", 1, "thought-id", false),
+            tool_result("thought-result", 2, "thought-id", "spent output"),
+        ];
+        // The newest 20 tags are protected.
+        messages.extend((3..=25).map(|n| item(&format!("u{n}"), n, "later words")));
+        let active = |cfg: &str| active_cc_req("thought-drop", cfg, messages.clone());
+        run(&first, &active("cfg0"), &spine());
+        run(&first, &active("cfg0"), &spine());
+        first
+            .append_pending_agent_drops("thought-drop", &["thought-result#0".to_string()], 1)
+            .unwrap();
+
+        // Drops drain only on bust-gated passes; a config change forces the HARD pass that consumes them.
+        let busted = run(&first, &active("cfg1"), &spine());
+
+        assert_eq!(busted.action, "HARD");
+        let queued = first.load_pending_agent_drops("thought-drop").unwrap();
+        assert!(queued.is_empty(), "{queued:?}");
+        let bytes = serde_json::to_vec(busted.messages()).unwrap();
+        let served = String::from_utf8(bytes.clone()).unwrap();
+        assert!(!served.contains("spent output"), "{served}");
+        assert!(served.contains("[dropped \u{a7}"), "{served}");
+        for kept in [
+            "signed transition reasoning",
+            "transition-signature",
+            "transition.txt",
+        ] {
+            assert!(served.contains(kept), "{kept}: {served}");
+        }
+        drop(first);
+        let replay = run(&store(dir.path()), &active("cfg1"), &spine());
+        assert_ne!(replay.action, "HARD");
+        assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), bytes);
+    }
+
     #[test]
     fn held_agent_remainder_keeps_full_rendered_output_byte_stable() {
         let dir = tempfile::tempdir().unwrap();
@@ -33695,7 +33757,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn reasoning_only_tool_arc_remains_unreduced_and_separated() {
+    fn a_step_of_reasoning_and_a_call_loses_its_result_and_stays_separated() {
         let request = cc_req(
             "reasoning-adjacency-reasoning-only",
             "cfg0",
@@ -33706,10 +33768,11 @@ pub(crate) mod tests {
             decisions
                 .iter()
                 .all(|decision| !decision.target_id.starts_with("reasoning-adjacency-left#")),
-            "the existing reasoning-only guard must keep the whole arc: {decisions:?}"
+            "the call stays, or its reasoning would stand by itself: {decisions:?}"
         );
         let serialized = serde_json::to_string(&served).unwrap();
-        assert!(serialized.contains("reasoning-adjacency-bulk-output"));
+        assert!(!serialized.contains("reasoning-adjacency-bulk-output"));
+        assert_eq!(served[0], request.messages[0].ck, "{serialized}");
         assert!(!has_reasoning_assistant_adjacency(&served), "{serialized}");
     }
 
@@ -34609,39 +34672,6 @@ pub(crate) mod tests {
             serde_json::to_vec(replay.response.messages()).unwrap(),
             serde_json::to_vec(folded.response.messages()).unwrap()
         );
-    }
-
-    #[test]
-    fn emergency_reasoning_exclusion_counter_marks_reasoning_dense_95_percent_passes() {
-        reset_emergency_reasoning_exclusion_count();
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        let mut request = active_opencode_req(
-            "emergency-reasoning-counter",
-            "cfg0",
-            vec![
-                reasoning_tool_shell_message("emergency-call", 1, "emergency-id", false),
-                tool_result("emergency-result", 2, "emergency-id", "large output"),
-            ],
-        );
-        request.usage = Some(ModuleUsage {
-            current_total_input_tokens: 96_000,
-            context_limit_tokens: 100_000,
-            ..ModuleUsage::default()
-        });
-        let pass =
-            transform_with_projection(&store, &request, &pctx("git:proj", "/nonexistent-docs", 0))
-                .unwrap();
-        assert_eq!(pass.scheduler_pass, scheduler::PassDecision::Emergency95);
-        assert_eq!(
-            pass.response
-                .timings
-                .as_ref()
-                .unwrap()
-                .emergency_reasoning_exclusions,
-            1
-        );
-        assert_eq!(emergency_reasoning_exclusion_count(), 1);
     }
 
     #[test]

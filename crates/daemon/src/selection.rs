@@ -17,7 +17,7 @@
 //! Selectors never re-emit frozen targets with different bytes.
 //! A tool reduction emits decisions for its `ToolCall` and durable assistant sibling.
 //! Selectors never rewrite reasoning.
-//! A tool arc without another durable assistant sibling is ineligible for reduction.
+//! A tool arc without another durable assistant sibling keeps its call and loses its results alone.
 //! Each target receives exactly one decision; `drop` overrides `edit_marker`.
 //! Selectors emit decisions in stable order.
 
@@ -198,6 +198,7 @@ struct ToolArc<'a> {
     /// Malformed providers can repeat a call id inside one assistant message; TS treats
     /// those blocks as one drop target, so Rust keeps one composite arc with many blocks.
     call_inputs: Vec<(&'a str, &'a serde_json::Value)>,
+    /// Of the calls that go with the arc.
     call_bytes: usize,
     /// FlatBlock ids of paired ToolResult blocks (absent when a result has not arrived).
     result_ids: Vec<&'a str>,
@@ -223,7 +224,11 @@ impl<'a> ToolArc<'a> {
 /// Group the flat blocks into tool arcs (by `arc_id`), collecting the call/result
 /// bytes and adjacent reasoning. Non-tool, non-arc blocks are ignored here (they
 /// are not reduction targets for the tool selectors; eidnara_reduce targets ids directly).
-fn group_arcs<'a>(items: &'a [SelItem], frozen: &HashSet<String>) -> Vec<ToolArc<'a>> {
+fn group_arcs<'a>(
+    items: &'a [SelItem],
+    frozen: &HashSet<String>,
+    kept_calls: &HashSet<&str>,
+) -> Vec<ToolArc<'a>> {
     let mut arcs: HashMap<&'a str, ToolArc<'a>> = HashMap::new();
     // Deterministic arc order = first-appearance order (by min ordinal), applied at
     // the end via a sort. Build the map first.
@@ -259,7 +264,9 @@ fn group_arcs<'a>(items: &'a [SelItem], frozen: &HashSet<String>) -> Vec<ToolArc
             SelKind::ToolCall { name, input } => {
                 entry.name = name.as_str();
                 entry.call_inputs.push((item.id.as_str(), input.as_ref()));
-                entry.call_bytes += item.byte_size;
+                if !kept_calls.contains(item.id.as_str()) {
+                    entry.call_bytes += item.byte_size;
+                }
                 entry.provider_executed = item.provider_executed;
             }
             SelKind::ToolResult { tool_name, .. } => {
@@ -388,6 +395,8 @@ fn reasoning_adjacency_collapse_arc_ids(items: &[SelItem]) -> HashSet<String> {
         .collect()
 }
 
+/// The tool arcs of each message that holds reasoning and tool calls alone. A provider refuses reasoning that stands by
+/// itself, so the calls of these arcs stay as they are ([`kept_call_ids`]), and their results alone can go.
 pub(crate) fn reasoning_ineligible_arc_ids(items: &[SelItem]) -> HashSet<String> {
     let mut messages: HashMap<&str, ReasoningMessageShape> = HashMap::new();
     for item in items {
@@ -421,29 +430,32 @@ pub(crate) fn reasoning_ineligible_arc_ids(items: &[SelItem]) -> HashSet<String>
         .collect()
 }
 
+/// The calls of [`reasoning_ineligible_arc_ids`]. No decision touches one: a call that is cut short made a model doubt what
+/// it had asked for (D113).
+fn kept_call_ids<'a>(items: &'a [SelItem]) -> HashSet<&'a str> {
+    let kept_arcs = reasoning_ineligible_arc_ids(items);
+    items
+        .iter()
+        .filter(|item| {
+            matches!(item.kind, SelKind::ToolCall { .. })
+                && item
+                    .arc_id
+                    .as_ref()
+                    .is_some_and(|arc_id| kept_arcs.contains(arc_id))
+        })
+        .map(|item| item.id.as_str())
+        .collect()
+}
+
 #[doc(hidden)]
-/// Decision order is preserved while tool arcs that would retain only reasoning are removed.
-/// Blocks without an arc remain unchanged.
+/// Decision order is preserved while the decisions on calls that would leave reasoning by itself are removed.
 pub fn filter_reasoning_ineligible_decisions(
     items: &[SelItem],
-    decisions: Vec<ReductionDecision>,
+    mut decisions: Vec<ReductionDecision>,
 ) -> Vec<ReductionDecision> {
-    let ineligible_arcs = reasoning_ineligible_arc_ids(items);
-    if ineligible_arcs.is_empty() {
-        return decisions;
-    }
-    let arc_by_block_id: HashMap<&str, &str> = items
-        .iter()
-        .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
-        .collect();
+    let kept_calls = kept_call_ids(items);
+    decisions.retain(|decision| !kept_calls.contains(decision.target_id.as_str()));
     decisions
-        .into_iter()
-        .filter(|decision| {
-            arc_by_block_id
-                .get(decision.target_id.as_str())
-                .is_none_or(|arc_id| !ineligible_arcs.contains(*arc_id))
-        })
-        .collect()
 }
 
 /// Whether the agent's request can drop a block of this kind.
@@ -455,24 +467,21 @@ fn takes_agent_drop(kind: &SelKind) -> bool {
 }
 
 /// The blocks that the agent's request can drop, by the rules of [`select_reductions_with_outcome`]. A request for
-/// another one waits: for a protected block until newer tags take its place, and for one in a step of reasoning and tool
-/// calls alone until a fold covers it.
+/// another one waits: for a protected block until newer tags take its place, and for a call in a step of reasoning and
+/// tool calls alone until a fold covers it.
 pub(crate) fn droppable_block_ids(
     items: &[SelItem],
     frozen: &HashSet<String>,
     protected: &HashSet<String>,
 ) -> HashSet<String> {
-    let kept_arcs = reasoning_ineligible_arc_ids(items);
+    let kept_calls = kept_call_ids(items);
     items
         .iter()
         .filter(|item| {
             takes_agent_drop(&item.kind)
                 && !frozen.contains(&item.id)
                 && !protected.contains(&item.id)
-                && item
-                    .arc_id
-                    .as_ref()
-                    .is_none_or(|arc_id| !kept_arcs.contains(arc_id))
+                && !kept_calls.contains(item.id.as_str())
         })
         .map(|item| item.id.clone())
         .collect()
@@ -608,10 +617,11 @@ fn expand_arc(
     arc: &ToolArc<'_>,
     shape: ArcShape,
     frozen: &HashSet<String>,
+    kept_calls: &HashSet<&str>,
     out: &mut Vec<ReductionDecision>,
 ) {
     for &(call_id, input) in &arc.call_inputs {
-        if !frozen.contains(call_id) {
+        if !frozen.contains(call_id) && !kept_calls.contains(call_id) {
             let (kind, payload) = match shape {
                 ArcShape::Skeleton => (RedKind::Skeleton, skeleton_payload(input)),
                 ArcShape::FullDrop => (RedKind::Drop, DROPPED_PLACEHOLDER.to_string()),
@@ -959,14 +969,12 @@ pub fn select_reductions_with_outcome(
         .filter(|item| takes_agent_drop(&item.kind))
         .map(|item| item.id.as_str())
         .collect();
-    let arcs = group_arcs(items, frozen_keys);
-    let reasoning_ineligible_arcs = reasoning_ineligible_arc_ids(items);
+    let kept_calls = kept_call_ids(items);
+    let arcs = group_arcs(items, frozen_keys, &kept_calls);
     let reasoning_adjacency_collapse_arcs = reasoning_adjacency_collapse_arc_ids(items);
     let active_arcs: Vec<&ToolArc> = arcs
         .iter()
-        .filter(|a| {
-            !a.reduced && !a.provider_executed && !reasoning_ineligible_arcs.contains(a.arc_id)
-        })
+        .filter(|a| !a.reduced && !a.provider_executed)
         .collect();
     let arc_by_id: HashMap<&str, &ToolArc> =
         active_arcs.iter().map(|arc| (arc.arc_id, *arc)).collect();
@@ -1105,25 +1113,22 @@ pub fn select_reductions_with_outcome(
             }
             ArcShape::FullDrop => ArcShape::FullDrop,
         };
-        expand_arc(arc, resolved, frozen_keys, &mut out);
+        expand_arc(arc, resolved, frozen_keys, &kept_calls, &mut out);
     }
 
     // eidnara_reduce agent drops stay block-granular, and Media and Opaque cannot become reduction targets because pass-through carriers are absent from live_ids.
     select_agent_drops(ctx, &live_ids, frozen_keys, &mut out);
 
-    // Agent-directed ids can name either half of a tool arc, so the whole-message guard runs after block-granular decisions.
+    // Agent-directed ids can name either half of a tool arc, so the guard of the kept calls runs after block-granular decisions.
+    // Protection removes protected targets from automatic and agent-directed decisions before the stable merge.
+    out.retain(|decision| {
+        !kept_calls.contains(decision.target_id.as_str())
+            && !ctx.block_is_protected(&decision.target_id)
+    });
     let arc_by_block_id: HashMap<&str, &str> = items
         .iter()
         .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
         .collect();
-    out.retain(|decision| {
-        arc_by_block_id
-            .get(decision.target_id.as_str())
-            .is_none_or(|arc_id| !reasoning_ineligible_arcs.contains(*arc_id))
-    });
-
-    // Protection removes protected targets from automatic and agent-directed decisions before the stable merge.
-    out.retain(|decision| !ctx.block_is_protected(&decision.target_id));
 
     // The merge emits one decision per target, prioritizing drop over edit_marker over skeleton.
     // The merge orders output by target_id.
@@ -1906,6 +1911,41 @@ mod tests {
         );
     }
 
+    /// A call that stays beside its reasoning frees no room, however large it is.
+    #[test]
+    fn emergency_reclaim_does_not_count_a_call_that_stays() {
+        let mut items = Vec::new();
+        for step in 0..4 {
+            let (call, ordinal) = (format!("asked-{step}#1"), 2 * step + 1);
+            items.push(reasoning_with_id(
+                &format!("asked-{step}#0"),
+                &call,
+                ordinal,
+                400,
+            ));
+            let input = serde_json::json!({ "command": format!("make part-{step}") });
+            items.push(tool_call_with_ids(
+                &call, &call, ordinal, "bash", input, 40_000,
+            ));
+            items.push(tool_result_with_ids(
+                &format!("said-{step}#0"),
+                &call,
+                ordinal + 1,
+                "bash",
+                4_000,
+            ));
+        }
+        let mut ctx = base_ctx(PassClass::EmergencyForce);
+        ctx.current_total_input_tokens = 90_000.0;
+        ctx.ceiling_tokens = 100_000.0;
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+
+        // With its call each step would free 11,000 tokens, and three of them would be enough.
+        let targets: Vec<_> = out.iter().map(|decision| &*decision.target_id).collect();
+        assert_eq!(targets, ["said-0#0", "said-1#0", "said-2#0", "said-3#0"]);
+    }
+
     #[test]
     fn emergency_eviction_carries_pending_supersession() {
         let mut items = vec![
@@ -2373,7 +2413,7 @@ mod tests {
     }
 
     #[test]
-    fn reasoning_only_assistant_makes_the_whole_tool_arc_ineligible() {
+    fn a_call_beside_reasoning_alone_stays_and_its_result_goes() {
         let target_arc = "assistant#1";
         let mut items = vec![
             reasoning_with_id("assistant#0", target_arc, 1, 100),
@@ -2387,7 +2427,7 @@ mod tests {
             ),
             tool_result_with_ids("tool-result#0", target_arc, 2, "aft_outline", 300),
         ];
-        // The target arc lies outside the newest-20 skeleton window; the whole-message guard retains both tool carriers.
+        // The target arc lies outside the newest-20 skeleton window, so nothing but the guard keeps its call.
         for ordinal in 3..=22 {
             let arc = format!("new-{ordinal}#0");
             items.push(tool_call_with_ids(
@@ -2411,25 +2451,19 @@ mod tests {
         ctx.pass_already_busting = true;
 
         let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
-        assert!(
-            out.iter().all(|decision| {
-                decision.target_id != target_arc && decision.target_id != "tool-result#0"
-            }),
-            "reasoning-bearing arc must remain byte-complete: {out:?}"
-        );
-        assert!(
-            out.iter()
-                .all(|decision| decision.target_id != "assistant#0"),
-            "reasoning itself must never become a reduction target: {out:?}"
-        );
-        assert!(
-            !out.is_empty(),
-            "unrelated age-reclaim candidates must still reduce"
-        );
+        let of_the_step: Vec<_> = out
+            .iter()
+            .filter(|decision| {
+                decision.target_id.starts_with("assistant#")
+                    || decision.target_id == "tool-result#0"
+            })
+            .map(|decision| (&*decision.target_id, &*decision.kind, &*decision.payload))
+            .collect();
+        assert_eq!(of_the_step, [("tool-result#0", "drop", "[dropped]")]);
     }
 
     #[test]
-    fn opaque_step_markers_leave_a_reasoning_tool_arc_ineligible() {
+    fn opaque_step_markers_are_no_text_beside_reasoning() {
         let target_arc = "assistant#2";
         let opaque = |id: &str| SelItem {
             id: id.to_string(),
@@ -2488,7 +2522,13 @@ mod tests {
             |ids: &[&str]| -> HashSet<String> { ids.iter().map(|id| id.to_string()).collect() };
         assert_eq!(
             droppable_block_ids(&items, &ids(&["frozen#0"]), &ids(&["new#0"])),
-            ids(&["said#1", "said-result#0", "said#2", "old#0"])
+            ids(&[
+                "thought-result#0",
+                "said#1",
+                "said-result#0",
+                "said#2",
+                "old#0"
+            ])
         );
     }
 
