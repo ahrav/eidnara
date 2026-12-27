@@ -480,6 +480,7 @@ fn discard_during_apply_drops_the_retained_response_and_retains_none_afterwards(
     fn finish(pages: &mut TransformPageCoordinator, id: &str) {
         pages.finish_apply(
             "ses",
+            String::new(),
             id.to_string(),
             1,
             1,

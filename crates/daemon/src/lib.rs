@@ -1385,6 +1385,8 @@ enum TransformPagePhase {
 /// CompletedTransformPage retains a final page response so redrives replay its bytes without transforming twice.
 #[derive(Debug)]
 struct CompletedTransformPage {
+    /// The reader that the response was composed for; see [`kernel_routes::ProjectBinding::reader_id`].
+    reader_id: String,
     transform_id: String,
     generation: u64,
     page_total: usize,
@@ -1615,6 +1617,7 @@ impl TransformPageCoordinator {
     fn finish_apply(
         &mut self,
         session_id: &str,
+        reader_id: String,
         transform_id: String,
         generation: u64,
         page_total: usize,
@@ -1653,6 +1656,7 @@ impl TransformPageCoordinator {
                 .entry(session_id.to_string())
                 .or_default()
                 .completed = Some(CompletedTransformPage {
+                reader_id,
                 transform_id,
                 generation,
                 page_total,
@@ -12191,7 +12195,11 @@ impl HandlerCore {
         }
         {
             let transforms = self.transform_pages.lock().expect("transform page mutex");
-            if let Some(completed) = transforms.completed(&binding.session, &transform_id) {
+            // A response composed for another reader of the session can hold records that this one does not read, so
+            // it answers nothing here, not even that the attempt completed.
+            if let Some(completed) = (transforms.completed(&binding.session, &transform_id))
+                .filter(|completed| completed.reader_id == binding.reader().reader_id())
+            {
                 if completed.generation != generation || completed.page_total != page_total {
                     return transform_page_error(
                         lane,
@@ -12310,6 +12318,7 @@ impl HandlerCore {
                     .expect("transform page mutex")
                     .finish_apply(
                         &binding.session,
+                        binding.reader().reader_id(),
                         transform_id,
                         generation,
                         page_total,
@@ -31300,6 +31309,7 @@ mod tests {
             assert!(matches!(applying, TransformPageStageAction::Apply { .. }));
             pages.finish_apply(
                 "completed-session",
+                String::new(),
                 "completed".to_string(),
                 1,
                 1,
@@ -31897,6 +31907,60 @@ mod tests {
                 "transform page content digest did not match the supplied digest"
             )
         );
+    }
+
+    /// A retained response answers a redrive of the reader it was composed for alone, on any of that reader's routes. A
+    /// route of the same session that names another principal, or none, is served a pass of its own.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_completed_page_attempt_is_replayed_to_its_own_reader_alone() {
+        let (handler, _store, _dir, project) = handler_with_store_and_kernel(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+        )
+        .await;
+        let session = binding(project.to_str().unwrap(), "ses");
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let text = "Keep the public contract.";
+        kernel_routes::project::tests::lay_shared_and_hers(&kernel, &session.kernel_project, text);
+        for (channel, principal) in [(8, "alice"), (9, "alice"), (10, "bob")] {
+            let principal = Some(principal.to_owned());
+            let bound = SessionBinding {
+                principal,
+                ..session.clone()
+            };
+            handler.bind_route(test_route(channel), bound);
+        }
+        let request = transform_request(vec![ck("m1", 1, "hello")], 0, 200_000);
+        let mut page = serde_json::to_value(request).unwrap();
+        page["method"] = json!("transform");
+        for (field, value) in [
+            ("transform_page_id", json!("one-page")),
+            ("transform_generation", json!(1)),
+            ("transform_page_index", json!(0)),
+            ("transform_page_total", json!(1)),
+            ("transform_page_complete", json!(true)),
+        ] {
+            page[field] = value;
+        }
+        page["transform_page_digest"] = json!(transform_page_content_digest(&page));
+        let send = async |channel: u16| {
+            let sent = handler.dispatch_value_for_test(test_route(channel), page.clone());
+            match sent.await {
+                PreparedOutcome::Response(bytes) => bytes.to_vec(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let served = |bytes: &[u8]| String::from_utf8_lossy(bytes).matches(text).count();
+        for channel in [7, 10] {
+            let first = send(8).await;
+            assert_eq!(served(&first), 2);
+            assert_eq!(
+                send(9).await,
+                first,
+                "her redrive is answered from the attempt"
+            );
+            assert_eq!(served(&send(channel).await), 1, "channel {channel}");
+        }
     }
 
     /// A native pass reports its derivation as `derive_ck`, a stage apart from
@@ -39357,6 +39421,7 @@ mod tests {
             assert!(matches!(action, TransformPageStageAction::Apply { .. }));
             pages.finish_apply(
                 session,
+                String::new(),
                 "t".to_string(),
                 1,
                 1,
@@ -39413,6 +39478,7 @@ mod tests {
             .unwrap();
         pages.finish_apply(
             "ses-a",
+            String::new(),
             "t".to_string(),
             1,
             1,
@@ -39448,6 +39514,7 @@ mod tests {
             .unwrap();
         pages.finish_apply(
             "ses-a",
+            String::new(),
             "t".to_string(),
             1,
             1,
@@ -46340,6 +46407,7 @@ mod tests {
                 .unwrap();
             pages.finish_apply(
                 session_id,
+                String::new(),
                 "t".to_string(),
                 1,
                 1,
