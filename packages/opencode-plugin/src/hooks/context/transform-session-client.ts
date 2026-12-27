@@ -1069,6 +1069,8 @@ export type TransformPassOutcome =
           readonly isWithoutHistory?: true;
           /** What Eidnara adds does not fit the model's window. */
           readonly overLimit?: true;
+          /** The daemon's build does not know the session's stored state, and refused the pass for it. */
+          readonly sessionStateUnsupported?: true;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
            * known to have a summary, and nothing else was said of it.
@@ -2967,6 +2969,9 @@ export function createTransformSessionClient(
                 deliveries.attempted.size === 0
                     ? { overLimit: true as const }
                     : {}),
+                ...(isHostCallError(error) && error.code === "session_state_unsupported"
+                    ? { sessionStateUnsupported: true as const }
+                    : {}),
             };
             // What goes out now is the harness's own array. Where the model may not take that, the request waits for a
             // daemon that can still answer, in a session that Eidnara folds. A request that waited for a summary goes out,
@@ -3028,6 +3033,7 @@ export function createTransformSessionClient(
                 const isQuiet =
                     !isTooLong &&
                     !deliveries.outcome.overLimit &&
+                    !deliveries.outcome.sessionStateUnsupported &&
                     !hasBegun &&
                     !state.hasWaitedInVain;
                 const isMissing = lacksSummary(Boolean(state.boundary) || isUnreadable);

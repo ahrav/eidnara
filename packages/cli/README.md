@@ -241,7 +241,9 @@ started with, the join still succeeds, and the harness runs Eidnara without thos
 calls. The check `artifact.harness_copy` of the answer names the reason then.
 
 A managed plugin names its Eidnara payload. A different payload from the running
-daemon's is refused with `native_payload_invalid` before any runner can be added.
+daemon's is refused with `native_payload_invalid`, or with `incompatible_daemon`
+where the session's build finds that the running daemon was built from another
+wire document than its own, before any runner can be added.
 That session runs with Eidnara off. Install the same Eidnara release for both
 harnesses, run `eidnara daemon stop`, and open the harness again. For an otherwise
 admissible native `start` that names no payload digest, a different production
@@ -282,6 +284,9 @@ names beside it when the two differ. `eidnara doctor` warns of a difference.
 `restart` takes the terminal's environment, so where the daemon has an address
 that the terminal does not name, or one that cannot be shown, it changes nothing
 and answers `harness_unavailable`. A daemon that gives no report is restarted.
+Otherwise, where a daemon of another build tells no such address or no network
+settings, it is restarted with a line that says so; with `--json` there is no
+such line.
 With `--json` the host stands in `bedrock_endpoint`, of `status` too, and `null`
 is the public address.
 
@@ -293,7 +298,7 @@ stand in `network`, of `status` too, with the members `taken` and `left_out`.
 `eidnara doctor` warns where the daemon runs without the certificates of
 `NODE_EXTRA_CA_CERTS`. `restart` gives the daemon the proxy settings and
 certificates of the terminal, or none where the terminal has none. Where that
-drops a proxy or certificate setting, its last line says so; with `--json` it does not.
+drops a proxy or certificate setting, a line says so; with `--json` it does not.
 
 While the daemon runs, `status` and `doctor` ask it for its own report. When none
 comes in five seconds they print `running (no report)` and the warning
@@ -341,8 +346,9 @@ eidnara review status [--json]
 bound to `PATH` or the current directory, resolved to the Git worktree root that
 contains it, or to its real path outside a repository, as the OpenCode and Pi
 routes bind it. Each
-invocation opens one connection to the running daemon, binds one observational
-route under the `cli` harness with a fresh `eidnara-review:` session, sends one
+invocation opens one connection to the running daemon and asks it for its build,
+and at a daemon of another build it says so and ends. Otherwise it binds one
+observational route under the `cli` harness with a fresh `eidnara-review:` session, sends one
 request, prints the validated answer, and closes. Nothing here changes
 canonical memory, accepts a proposal, starts review work, or enrolls the project
 in background work.
@@ -368,7 +374,8 @@ the block or sends a model request, so the count shows compositions the daemon
 recorded and gives no evidence that the model received or used the rule. A pass
 that finds the Kernel not ready or every write slot taken records nothing. Each
 count is exact through 2^53. An unready Kernel, a count outside that range, or
-any other answer prints `unavailable`, never zero, and exits `1`.
+any other answer prints `unavailable`, never zero, and exits `1`. On a route
+whose memory is off both counts are 0.
 
 `status` reads `host.status` only and names no project: the MemoryReviewer
 store state, the activation state, and every counter the wire document lists.

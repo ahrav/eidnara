@@ -27,7 +27,7 @@ Daemon side:
   `CommonTerms`, `RankBudget`, and `AcceptedBound` to the wire lane status.
 - `crates/daemon/tests/query_route_handler.rs:305`
   `the_running_daemon_serves_the_route_from_its_converged_family` asserts
-  `lanes.lexical.status == "complete"` (`:274`) on a fused answer whose
+  `lanes.lexical.status == "complete"` (`:317`) on a fused answer whose
   `entries` array is empty, so no lexical entry crosses the wire in that test.
 
 Host wire and application:
@@ -83,7 +83,7 @@ End-to-end host matrix that exists:
   (`:1`, `:7`) calls them test-only fixture evidence with no qualification
   measurement.
 - CI runs the suite with `EIDNARA_E2E_PAYLOAD_DIR` set
-  (`.github/workflows/ci.yml:1153`); `mode-manifest.json:170` registers it
+  (`.github/workflows/ci.yml:1153`); `mode-manifest.json:178` registers it
   in the `pi-rust` tier with a rationale that names the dense and the exact
   lane. Both citations were checked against the tree of #1353.
 

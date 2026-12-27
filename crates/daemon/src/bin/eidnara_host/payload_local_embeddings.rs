@@ -4,15 +4,19 @@ pub const BUNDLE_DIR: &str = "payload/model/gte-modernbert-base-f32";
 pub const BUNDLE_MANIFEST: &str = "payload/model/gte-modernbert-base-f32/manifest.json";
 pub const ORT_LIBRARY: &str = "payload/ort/libonnxruntime.so";
 
-/// `sha256_of` answers a payload-relative path's recorded digest.
+/// `sha256_of` answers a payload-relative path's recorded digest. A generation that records neither file ships no
+/// embedding model and says so; one that records a single one is damaged.
 pub fn component<'a>(
     root: &std::path::Path,
     sha256_of: impl Fn(&str) -> Option<&'a str>,
 ) -> LocalEmbeddingsComponent {
     use host_runtime::local_embeddings::LocalEmbeddingsConfig;
-    let (Some(ort), Some(bundle_manifest)) = (sha256_of(ORT_LIBRARY), sha256_of(BUNDLE_MANIFEST))
-    else {
-        return LocalEmbeddingsComponent::new(None);
+    let (ort, bundle_manifest) = match (sha256_of(ORT_LIBRARY), sha256_of(BUNDLE_MANIFEST)) {
+        (Some(ort), Some(bundle_manifest)) => (ort, bundle_manifest),
+        (None, None) => {
+            return LocalEmbeddingsComponent::unsupported("local_embeddings_unsupported");
+        }
+        _ => return LocalEmbeddingsComponent::new(None),
     };
     LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
         bundle_dir: root.join(BUNDLE_DIR),

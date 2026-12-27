@@ -14,7 +14,8 @@ Repository: `eidnara`; base `rp27/u3c-dense-lane` at
 - `crates/daemon/src/edit_receipts.rs`: `ReceiptStore::prepare`, `apply`, and
   `confirm` implement the state machine; `ReceiptLimits::validate` refuses an
   unapproved retention; the three handlers bind scope through
-  `kernel_request` and answer `disabled` without a limit set.
+  `kernel_request_behind_switch` and answer `disabled` without a limit set or on a
+  route whose memory is off.
 - `docs/host-wire-protocol.md` Section 7.8 fixes the literals.
 - `crates/daemon/tests/edit_receipts.rs` `the_count_bound_evicts_the_oldest_settled_key_and_never_an_in_flight_one`.
 - `crates/daemon/src/edit_receipts.rs` `a_key_expires_by_its_creation_time_not_by_its_last_use`, `a_full_store_of_in_flight_receipts_refuses_a_new_preparation`, and `max_keys_is_capped_and_a_narrower_limit_evicts_the_oldest_settled_receipts_at_the_next_mint`.

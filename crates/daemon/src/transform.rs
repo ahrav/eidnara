@@ -2043,8 +2043,13 @@ pub enum TransformError {
     OrdinalOutOfRange,
     #[error("non-synthetic item used a reserved eidnara_* id")]
     ReservedId,
-    #[error("unknown frozen-set shape: {0}")]
+    /// A set that this build knows and that a pass without folds cannot serve. The answer is `transform_failed`.
+    #[error("a pass without folds cannot serve the stored frozen set: {0}")]
     UnknownShape(&'static str),
+    /// The session's row holds what this build cannot read, as a newer build can write it: the pass is refused and the
+    /// stored set stays as it is. It has a code of its own, `session_state_unsupported`, in the answer.
+    #[error("the session's stored frozen set has a shape this build does not know")]
+    SessionStateUnsupported,
     #[error("decider re-supplied an already-frozen reduction target with different bytes")]
     ReductionConflict,
     #[error("{0}")]
@@ -2083,6 +2088,17 @@ impl TransformWithProjection {
         match self.boundary_read_error.take() {
             Some(error) => Err(error),
             None => Ok(self),
+        }
+    }
+}
+
+impl TransformError {
+    pub(crate) fn code(&self) -> &'static str {
+        match self {
+            Self::SessionStateUnsupported => "session_state_unsupported",
+            Self::InvalidWindow(_) => "invalid_params",
+            Self::BoundaryUnknown => "boundary_unknown",
+            _ => "transform_failed",
         }
     }
 }
@@ -2485,6 +2501,9 @@ fn apply_once_with_estimator(
                 }
                 output.response.cache_ttl =
                     response_marker_ttl(req, &ctx.cache_ttl, ctx.cache_ttl_provenance);
+                // A memory-disabled route reports no composition, even while the stored m0 has one.
+                let project_memory = &mut output.response.project_memory;
+                project_memory.take_if(|_| !ctx.memory_enabled);
                 // The boundary as the store holds it after the commit. Publishers only append
                 // segments; `session.recomp` is the one writer outside the session's lane that
                 // moves `core.boundary_id`, and a reset read here answers `null`, which is the
@@ -3787,7 +3806,7 @@ fn apply_additive_only(
         bust_opportunity,
     });
     if plan == PassPlan::Reject {
-        return Err(TransformError::UnknownShape(UNKNOWN_SHAPE));
+        return Err(TransformError::SessionStateUnsupported);
     }
     let additive_shape_clean = loaded.core.boundary_id.is_empty()
         && loaded.core.pending_changes.is_empty()
@@ -5393,6 +5412,24 @@ fn apply_once(
     #[cfg(test)]
     run_transform_attempt_hook(&format!("fold_compose:{}", req.session_id));
 
+    // What the rebuild of m0 and the m0 of one answer compose from. Each sets the covered system messages and
+    // the legacy sequences itself, which a pass can change in between.
+    let m0_inputs = crate::m0_compose::M0ComposeInputs {
+        session_id: &req.session_id,
+        project_path: ctx.project_path,
+        project_directory: ctx.project_directory,
+        now_ms: ctx.now_ms,
+        history_budget_tokens: ctx.history_budget_tokens,
+        covered_system_messages: &[],
+        inject_memory: ctx.injects_memory(),
+        user_profile_budget_tokens: ctx.user_profile_budget_tokens,
+        inject_docs: ctx.inject_docs,
+        project_doc_files: ctx.project_doc_files,
+        document_reads: ctx.document_reads,
+        temporal_awareness: ctx.temporal_awareness,
+        legacy_history_segment_seqs: None,
+        through_history_segment_seq: None,
+    };
     if req.is_subagent {
         if !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer) {
             core.step(PassInput {
@@ -5412,7 +5449,7 @@ fn apply_once(
         }
     } else {
         match plan {
-            PassPlan::Reject => return Err(TransformError::UnknownShape(UNKNOWN_SHAPE)),
+            PassPlan::Reject => return Err(TransformError::SessionStateUnsupported),
             PassPlan::Hard | PassPlan::MigrateHard => {
                 let coverage_bounds = stored_coverage_bounds(
                     store,
@@ -5430,19 +5467,9 @@ fn apply_once(
                 let mut comp = compose_m0_for_context(
                     store,
                     &crate::m0_compose::M0ComposeInputs {
-                        session_id: &req.session_id,
-                        project_path: ctx.project_path,
-                        project_directory: ctx.project_directory,
-                        now_ms: ctx.now_ms,
-                        history_budget_tokens: ctx.history_budget_tokens,
                         covered_system_messages: &covered_system_messages,
-                        inject_memory: ctx.injects_memory(),
-                        user_profile_budget_tokens: ctx.user_profile_budget_tokens,
-                        inject_docs: ctx.inject_docs,
-                        project_doc_files: ctx.project_doc_files,
-                        document_reads: ctx.document_reads,
-                        temporal_awareness: ctx.temporal_awareness,
                         legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
+                        ..m0_inputs
                     },
                     estimate_tokens,
                     ctx,
@@ -5586,6 +5613,7 @@ fn apply_once(
                                     legacy_history_segment_seqs: meta
                                         .legacy_history_segment_seqs
                                         .as_deref(),
+                                    through_history_segment_seq: None,
                                 },
                                 estimate_tokens,
                                 ctx,
@@ -5788,6 +5816,7 @@ fn apply_once(
                             legacy_history_segment_seqs: meta
                                 .legacy_history_segment_seqs
                                 .as_deref(),
+                            through_history_segment_seq: None,
                         },
                         estimate_tokens,
                         ctx,
@@ -6088,9 +6117,42 @@ fn apply_once(
         TagOverlayState::default()
     };
 
-    // From here to the end of the answer the units hold what the commit will store: the hygiene walk
-    // measures what is served, and the next pass finds the same text.
-    let composed = swap_in_stored_payloads(&mut core);
+    // During response construction the units hold the payloads that the response serves.
+    let mut composed = swap_in_stored_payloads(&mut core);
+    // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and the
+    // stored m1 notes. `put_back_payloads` restores the stored pair.
+    let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
+    if memory_disable_due(&loaded.meta, ctx) && !m0_settled {
+        let compose_started_at = Instant::now();
+        // The answer serves each message behind `served_from` live, so m0 holds the covered system messages up to it.
+        let first_live = req.projection.live_messages().next();
+        let served_from = match revert_output_coverage(meta.coverage_ordinal, req) {
+            Some(coverage) if !lineage_anchor_failure => coverage.saturating_add(1),
+            _ => first_live.map_or(u64::MAX, |message| message.ordinal),
+        };
+        let covered = stored_covered_systems.iter();
+        let covered = covered.filter(|entry| entry.ordinal < served_from);
+        let covered: Vec<String> = covered.map(|entry| entry.content.clone()).collect();
+        let inputs = crate::m0_compose::M0ComposeInputs {
+            covered_system_messages: &covered,
+            document_reads: None,
+            legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
+            // A later segment stands in no unit yet: its messages are served live, or a revert left them.
+            through_history_segment_seq: Some(loaded.meta.rendered_history_segment_seq()),
+            ..m0_inputs
+        };
+        let m0 = compose_m0_for_context(store, &inputs, estimate_tokens, ctx)?.m0_bytes;
+        for unit in &mut core.frozen_units {
+            let text = match unit.key.as_str() {
+                "m0" => served_text::served(&m0).into_owned(),
+                "m1" => crate::m1_compose::notes(&served_text::served(&unit.frozen_payload)).into(),
+                _ => continue,
+            };
+            let stored = std::mem::replace(&mut unit.frozen_payload, text);
+            composed.insert(0, (unit.key.clone(), stored));
+        }
+        timings.compose_m0m1 += elapsed_ms(compose_started_at);
+    }
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
     let tail_hygiene_started_at = Instant::now();
@@ -7370,8 +7432,6 @@ fn tail_state_from_live(live: &[&FlatBlock]) -> TailState {
 /// is false for a fresh session or one whose bootstrap seed fold is still
 /// pending. The recognized shapes are tested in classifier precedence order,
 /// so a legacy baseline wins over a missing `m1`, which wins over a valid set.
-const UNKNOWN_SHAPE: &str = "unknown frozen-set shape";
-
 fn persisted_shape(core: &CoreState, initialized: bool) -> PersistedShape {
     if !initialized {
         PersistedShape::Fresh
@@ -16961,7 +17021,7 @@ pub(crate) mod tests {
         .unwrap()
     }
 
-    fn m0_bytes(r: &TransformResponse) -> &str {
+    pub(crate) fn m0_bytes(r: &TransformResponse) -> &str {
         synthetic_text(r, 0)
     }
     fn m1_bytes(r: &TransformResponse) -> &str {
@@ -24011,7 +24071,7 @@ pub(crate) mod tests {
     /// `request` as the lineage owner sends it after a fake-compaction switch, the only request
     /// a window with no surviving anchor arms `pending_rewrite` for (spec D10); the prior
     /// conversation holds nothing, so the descent adopts nothing.
-    fn switched(mut request: TransformRequest) -> TransformRequest {
+    pub(crate) fn switched(mut request: TransformRequest) -> TransformRequest {
         request.lineage_switched = true;
         request.descent_edge_id = 1;
         request.prior_conversation_key = "prior".to_string();
@@ -24991,7 +25051,7 @@ pub(crate) mod tests {
             &pctx("git:proj", "/nonexistent-docs", 0),
         )
         .unwrap_err();
-        assert!(matches!(err, TransformError::UnknownShape(_)));
+        assert!(matches!(err, TransformError::SessionStateUnsupported));
         // Rejection preserves the durable `junk` unit.
         let reloaded = s.load("ses").unwrap();
         assert_eq!(reloaded.core.frozen_units[0].key, "junk");

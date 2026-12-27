@@ -1,5 +1,7 @@
 # Use-outcome record
 
+<!-- line anchors: pinned -->
+
 This part catalogs the use-outcome record of the adaptive-discovery plan P3,
 specified by [#1145](https://github.com/ahrav/eidnara/issues/1145) and landed
 by tickets [#1154](https://github.com/ahrav/eidnara/issues/1154) (U1, the
@@ -20,11 +22,14 @@ re-verified against the #1157 branch tip, the commit that carries this
 revision of the directory. A specification reference that moved or
 pointed at a test rather than production code is corrected in the record's
 evidence file. `Exercised` cites tests that run in the #1157 PR's recorded
-gate run. The `canonical_memory.rs` line numbers this catalog cites, in
+gate run, and the passages on a route whose memory is off are of #1810. The `canonical_memory.rs` line numbers this catalog cites, in
 `uo-composition-revision-digests-exactly-the-rendered-rows`,
 `uo-p-served-ids-equal-frozen-composition`, and
 `uo-known-as-of-is-the-tip-bound-read-sequence`, are the exception: they
-are the lines of `70f28772b`. The five tests of that file that
+are the lines of `70f28772b`. The line numbers into
+`crates/daemon/src/transform.rs`, `crates/daemon/src/lib.rs`, and
+`crates/kernel/src/open.rs` are those of `1a18b44f8`. The five tests of
+`canonical_memory.rs` that
 `existing-checks.md` names as added by later changes are outside the #1157
 gate run, and that run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
@@ -116,13 +121,19 @@ Reachability: default-production
 Status: active
 Exercised: partial - the canonical-memory integration test runs a third,
 non-HARD pass and observes the same `project_memory`; no test asserts m0 byte
-equality across a disposition commit between folds
+equality across a disposition commit between folds; the memory-off deferral is
+driven at the transform
 Guarantee: Between two HARD folds of a session, the served `<project-memory>`
 rows are the composition frozen into session meta at the last HARD fold (m0),
-not the result of a later Kernel read.
+not the result of a later Kernel read. A folding pass of a route whose memory is
+off that defers while the m0 rebuild is owed serves no such row.
 Check: `always` - on every pass whose plan is not `Hard` or `MigrateHard`, the
-served m0 bytes and `meta.project_memory` equal those of the last HARD fold; the
-semantics are `always` because the rule holds on every pass.
+stored m0 unit and `meta.project_memory` equal those of the last HARD fold, and
+an answer that serves m0 serves that unit, except where
+`crates/daemon/src/transform.rs#memory_disable_due` holds on the folding path:
+that answer serves an m0 composed without memory and carries no
+`project_memory`. The semantics are `always` because the rule holds on every
+pass.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the
 next pass.
 Required faults and enabling state: A session with a HARD fold over a Canonical
@@ -139,7 +150,10 @@ Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs#transform_composes_project_memory_from_canonical_rows_and_observes_absence`) (third pass keeps
 `project_memory`); `project_memory_revision_change_requests_a_hard_fold`
-(`crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`). Status: unaudited.
+(`crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`);
+`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`
+(the answer holds no memory while the stored unit and composition stay).
+Status: unaudited.
 Impact: A record keyed by a later read would name findings the session never
 received.
 Open questions: None.
@@ -381,9 +395,10 @@ that turns it off (and the reverse), then a pass and a wrapup; a route bound wit
 memory on, then a pass that carries `memory_enabled` as `false`.
 Confidence: medium -
 [evidence](evidence/uo-consent-gate-source-is-the-route-frozen-config.md). bind
-freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:4898-4906`);
+freezes `effective_config` into the binding
+(`crates/daemon/src/lib.rs#bind_session`);
 a pass joins the member into its own copy of that binding
-(`crates/daemon/src/lib.rs:10046`); wrapup reads the live config (`prepare_wrapup_fire`
+(`crates/daemon/src/lib.rs#handle_transform_typed`); wrapup reads the live config (`prepare_wrapup_fire`
 (`crates/daemon/src/lib.rs#prepare_wrapup_fire`)). R14 applied: the config seam is
 `SessionBinding.config` versus `effective_config` at the two call sites.
 Existing check:
@@ -400,15 +415,14 @@ Open questions:
 - Lead L5: the pass and the wrapup read consent from different sources. Owner:
   daemon owner (needs human input).
 - Gap G4: the summarizer reattach path reads `memory_enabled` from the live
-  effective config (`crates/daemon/src/lib.rs:5947`, used at
-  `crates/daemon/src/lib.rs:6097`), a third consent source beside the frozen
+  effective config
+  (`crates/daemon/src/lib.rs#maybe_spawn_reattach`), a third consent source beside the frozen
   binding and the live wrapup config; a recovering pass that carries
-  `memory_enabled` as `false` turns memory off in its copy of that load
-  (`crates/daemon/src/lib.rs:5949-5951`), which
+  `memory_enabled` as `false` turns memory off there in its copy of that load, which
   `a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`
   (`crates/daemon/src/lib.rs#a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`)
   checks; the fire path states the frozen-config rule in its own comment
-  (`crates/daemon/src/lib.rs:6725`). Recorded, not fixed; whether the reattach
+  (`crates/daemon/src/lib.rs#prepare_history_summarizer_fire`). Recorded, not fixed; whether the reattach
   should follow the frozen config is an owner decision (needs human input).
 
 ### uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search
@@ -581,9 +595,9 @@ Required faults and enabling state: A session with captured sources; the
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
-`crates/daemon/src/lib.rs:2998`; Kernel step `retire_captured_sources`
-(`crates/daemon/src/lib.rs#retire_captured_sources`); memory delete
-`crates/daemon/src/lib.rs:7890-7891`.
+`capture_commit_gate`, taken there; Kernel step `retire_captured_sources`
+(`crates/daemon/src/lib.rs#retire_captured_sources`); the memory
+delete follows it in the same handler.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`);
@@ -788,16 +802,18 @@ an observational route; `review.use_outcome` answers an observational route the
 same counts
 Guarantee: `review.*` reads authorize by the connection bearer key and the
 route's project binding; the wire has no owner principal, and an observational
-`cli` route reads the same answers.
-Check: `always` - two routes bound to one project answer the same bytes for the
-same read, whatever their harness.
+`cli` route reads the same answers as another route under the same memory switch.
+Check: `always` - two routes bound to one project under one memory switch answer
+the same bytes for the same `review.list`, `review.read` or `review.use_outcome`,
+whatever their harness; `review.candidates` asks for an equal
+`contradiction_candidates.enabled` as well.
 Fault/timing angle: none
 Required faults and enabling state: An observational route and an ordinary route
 bound to one project.
 Confidence: high -
 [evidence](evidence/uo-review-reads-authorize-by-bearer-and-project-binding-not-owner.md).
 `kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs:441`);
-`bind_review` (`crates/daemon/src/memory_reviewer/wire.rs:203`);
+`bind_review` (`crates/daemon/src/memory_reviewer/wire.rs#bind_review`);
 `crates/daemon/src/lib.rs#is_observational`.
 Existing check:
 `review_operations_are_disabled_without_module_authority_and_list_and_read_receipts_under_it`
@@ -1458,23 +1474,28 @@ Exercised: partial - the routed read answers (2, 1) for two serves with a
 contradiction between them, skips a retired serve, answers (0, 0) for a decision
 never served, and answers an unready Kernel with its state and no count; the
 Kernel read answers `Deadline` under a held reader pool; the CLI accepts 2^53,
-refuses 2^53 + 1, and renders every other answer unavailable. The route's answer
+refuses 2^53 + 1, and renders every other answer unavailable; a route whose
+memory is off answers (0, 0) for a served decision, with and without an open
+Kernel. The route's answer
 for a read that fails while the Kernel is Ready has no daemon test.
-Guarantee: Served and disputed-after-serve counts per decision are exact
-unsigned integers at one Kernel snapshot; a Kernel that is not Ready answers
-its `unavailable` kernel state with no integer on the wire, which the CLI
-renders as `unavailable`.
-Check: `always` - k unretired records of which j have a later dispute answer (k,
-j); an unready Kernel answers no integer; the client accepts 2^53 and refuses
+Guarantee: On a route whose memory is on, served and disputed-after-serve
+counts per decision are exact unsigned integers at one Kernel snapshot; a
+Kernel that is not Ready answers its `unavailable` kernel state with no integer
+on the wire, which the CLI renders as `unavailable`. On a route whose memory is
+off the counts are 0, whatever the Kernel's state.
+Check: `always` - on a route whose memory is on, k unretired records of which j
+have a later dispute answer (k, j), and an unready Kernel answers no integer; a
+route whose memory is off answers (0, 0) for a decision with a record; the client accepts 2^53 and refuses
 2^53 + 1.
 Fault/timing angle: none
 Required faults and enabling state: A Kernel starting; one decision served to
-two sessions with one later dispute.
+two sessions with one later dispute; a served decision asked for on a route whose
+memory is off.
 Confidence: high -
 [evidence](evidence/uo-p-counts-exact-and-unavailable-not-zero.md). one
 statement counts the by-decision rows at one snapshot (`served_counts_for`
 (`crates/kernel/src/use_outcome.rs:661`)); the handler answers counts or the
-kernel state (`crates/daemon/src/memory_reviewer/wire.rs:308`); the client
+kernel state (`crates/daemon/src/memory_reviewer/wire.rs#handle_review_use_outcome`); the client
 decodes each count with `exactCount` and renders any other answer unavailable
 (`packages/cli/src/commands/review-wire.ts:344`).
 Existing check:
@@ -1495,7 +1516,10 @@ Existing check:
 `a_held_reader_pool_bounds_the_count_read`
 (`crates/kernel/tests/kernel_use_outcome.rs:1802`) and
 `review_use_outcome_reads_the_kernel_under_a_bounded_budget`
-(`crates/daemon/tests/memory_reviewer_wire.rs:795`). Status: unaudited.
+(`crates/daemon/tests/memory_reviewer_wire.rs:795`); the route whose memory is
+off:
+`crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing`.
+Status: unaudited.
 Impact: A zero misread as "no harm observed".
 Open questions:
 - OQ3-2 and OQ3-15 resolved at #1157 ticketing: a `review.use_outcome` method
