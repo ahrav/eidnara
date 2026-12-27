@@ -338,6 +338,11 @@ before you open the harness, where it was started. For another install directory
 it: the daemon goes on with the harness release it was started with, and where the new build does not know that release,
 the command answers `harness_unavailable` and the old daemon runs on.
 
+Behind an update from `eidnara-2026.12.27.2` or an older release, Eidnara also reads for memory what you typed in
+OpenCode as an answer to the agent's question and as a comment on a line, and of a session that goes on what you typed
+so in the last 48 hours. If you do not want that, set `memory.auto_capture` to `false` in your own file before the first
+start behind the update. When you turn it on again, what was said before is not read.
+
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
 Once you go on with a session, or with a fork of it in Pi, it can read for memory what was said there while
 `memory.auto_capture` was off: the messages of the last 48 hours, and in Pi any reply of the assistant that is still in
@@ -1220,9 +1225,10 @@ session what you attached so, and what it knows as attached stays out also where
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
-a prompt, can state a rule; `opencode run` on its own cannot. What you type behind the name of a command that runs in
-a subagent, as in `/review main`, is offered to memory once, as you submit it. If the daemon refuses it or cannot be
-reached, or you quit first, it can be missing from memory. Eidnara's log says so, unless OpenCode was killed.
+a prompt, can state a rule; `opencode run` on its own cannot, and neither can `pi -p`, since a script gives its prompt
+as well as a person does. What you type behind the name of a command that runs in a subagent, as in `/review main`, is
+offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
+missing from memory. Eidnara's log says so, unless OpenCode was killed.
 
 The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
 `project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8
