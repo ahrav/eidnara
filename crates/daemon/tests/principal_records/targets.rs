@@ -29,7 +29,9 @@ fn naming(target: &str) -> Vec<(String, Value, Vec<Value>)> {
     let mut before_time = observe("early", target, "about");
     before_time["spec"]["observed_at"] = json!(-1);
     let stale_successor = supersede(target, row("next", 0, "next"));
+    let erase = json!({"op": "erase_decision", "object_id": target, "operator_id": "operator"});
     let mut ways = vec![
+        ("erases", erase),
         ("retires", retire_decision(target)),
         ("supersedes", supersede(target, row("next", 9, "next"))),
         ("supersedes with no newer revision", stale_successor),

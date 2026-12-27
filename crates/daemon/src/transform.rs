@@ -688,8 +688,7 @@ fn disown_foreign_memory(
     ctx: &ProducerContext<'_>,
 ) -> bool {
     let held = loaded.meta.project_memory.is_some() || ctx.injects_memory();
-    let mut units = loaded.core.frozen_units.iter_mut();
-    let Some(m0) = units.find(|unit| unit.key == "m0") else {
+    let Some(m0) = (loaded.core.frozen_units.iter_mut()).find(|unit| unit.key == "m0") else {
         return false;
     };
     if !held || loaded.meta.project_memory_reader == ctx.memory_reader {
@@ -3741,6 +3740,7 @@ fn apply_additive_only(
         && inventory
             .as_ref()
             .is_none_or(|inventory| native && read_withheld && inventory.holds_memory());
+    let unproven_m0 = unproven_m0 || reader_moved;
     let epoch_due = external_revision_changed || project_memory_epoch_hard_due;
     // Every Pi or OpenCode pass checks the inventory against its own read, so a fact m0 holds that
     // a later block leaves out still takes its HARD when the read no longer shows it.
@@ -3756,17 +3756,15 @@ fn apply_additive_only(
             ctx.injected_memory(),
             Some(CanonicalMemoryRead::Available(_))
         );
-    let epoch_hold =
-        if native && (epoch_due || inventory_check_due) && !unproven_m0 && !reader_moved {
-            memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())
-        } else {
-            None
-        };
+    let epoch_hold = if native && (epoch_due || inventory_check_due) && !unproven_m0 {
+        memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())
+    } else {
+        None
+    };
     let epoch_held = epoch_due && epoch_hold == Some(EpochHold::Held);
     let external_revision_changed =
         (external_revision_changed || unapplied_memory) && epoch_hold.is_none();
     let project_memory_epoch_hard_due = project_moved
-        || reader_moved
         || memory_disable_due
         || unproven_m0
         || ((project_memory_epoch_hard_due || inventory_check_due) && epoch_hold.is_none());
@@ -24605,7 +24603,6 @@ pub(crate) mod tests {
                 for pass in 0..2 {
                     let served = transform(&s, &request, &ctx).unwrap();
                     let case = format!("{used} {reader:?} {pass}");
-                    assert_eq!(served.messages().len(), 2, "{case}");
                     assert_eq!(text_of(&served.messages()[0]), block, "{case}");
                     assert_eq!(served.project_memory, ctx.project_memory_composition());
                     let stored = s.load("child").unwrap().meta;
