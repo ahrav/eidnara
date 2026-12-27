@@ -719,7 +719,8 @@ async fn a_status_that_the_user_did_not_ask_for_looks_at_no_file() {
 }
 
 /// The status calls capture on where the user's file has just said so. It says of a file that gave no answer that it gave
-/// none, and nothing where the store lost the word or where the session has another key than the daemon.
+/// none, and nothing where the store lost the word or where the session has another key than the daemon. Where the project's
+/// file turned capture off as the session was bound, it is off whatever the look found.
 #[tokio::test]
 async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() {
     use crate::memory_capture::switch::CaptureWord;
@@ -740,9 +741,13 @@ async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() 
         let mut binding = capture_binding(&project, "pi");
         let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
         assert_eq!(says, with_our_key, "{looked:?}");
+        // As a bind holds a session for its keys, and as the project's file turns capture off for one.
         binding.config.keep_text_from_models();
-        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
-        assert_eq!(says, with_another, "{looked:?}");
+        for (held, says) in [(true, with_another), (false, Some("off"))] {
+            binding.config.session_keys.held = held;
+            let said = HandlerCore::capture_says(looked.clone(), &store, &binding);
+            assert_eq!(said, says, "{looked:?}, held: {held}");
+        }
     }
 }
 

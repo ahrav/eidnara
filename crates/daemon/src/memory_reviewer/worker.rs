@@ -114,7 +114,7 @@ pub struct ReviewSwitch {
     pub memory_budget_bits: u64,
     /// `DaemonConfig::memory_numbered_block`: when true, a session review of a Pi or OpenCode session reads the rows of the numbered block that session receives under the budget.
     pub numbered_block: bool,
-    /// Whether capture's consent holds for the root (`memory_enabled` and `auto_promote` in the user tier and in the root's own load, and the user tier's `memory_auto_capture`): a session review records a user's sentence as a row of its own only then.
+    /// Whether capture's consent holds for the root (`memory_enabled`, `auto_promote` and `memory_auto_capture`, each in the user tier and in the root's own load): a session review sends the user's messages, and records a sentence of them as a row of its own, only then.
     pub record_sentences: bool,
     pub harness: String,
     pub credential_fingerprints: BTreeMap<String, String>,
@@ -299,12 +299,13 @@ pub(crate) fn module_projects(
                 review: config.memory_reviewer.review,
                 memory_budget_bits: config.memory_budget_tokens.to_bits(),
                 numbered_block: config.memory_numbered_block,
-                // Capture's consent as capture reads it for the root: the user tier's own switches, and the root's merged load, whose project tier may turn memory or promotion off.
+                // Capture's consent as capture reads it for the root: the user tier's own switches, and the root's merged load, whose project tier may turn each of the three off.
                 record_sentences: config.memory_enabled
                     && config.auto_promote
                     && config.memory_auto_capture
                     && binding.config.memory_enabled
-                    && binding.config.auto_promote,
+                    && binding.config.auto_promote
+                    && binding.config.memory_auto_capture,
                 harness: binding.harness.clone(),
                 credential_fingerprints: binding.credential_fingerprints.clone(),
             });

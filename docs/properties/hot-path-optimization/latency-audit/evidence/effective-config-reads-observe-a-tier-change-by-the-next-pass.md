@@ -117,7 +117,10 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
   emits them each load. A tier with a read failure is never memoized, so it is
   re-read and re-warned on every load as the doc states. The memo is one
   entry keyed on the identities of the user tier, the project tier (whose
-  path names its root), and the guidance override; each identity is the path
+  path names its root), the project tier at the root of the checkout that
+  holds that root, where it is another directory
+  (`crates/daemon/src/config.rs#checkout_root_above`), and the guidance
+  override; each identity is the path
   plus device, inode, length, mtime, and ctime from `lstat`, matching the
   `NOFOLLOW` reads. Every write and attribute change
   moves the ctime, and a merge is memoized only when every source's ctime is
@@ -184,16 +187,16 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 [call-bind]: ../../../../../crates/daemon/src/lib.rs#L14089-L14090
 [tier-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L222-L228
 [cache-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L230-L235
-[eff-proj]: ../../../../../crates/daemon/src/config.rs#L767-L782
-[eff-warn-doc]: ../../../../../crates/daemon/src/config.rs#L923-L927
-[eff-warn]: ../../../../../crates/daemon/src/config.rs#L887-L1054
-[eff-clone]: ../../../../../crates/daemon/src/config.rs#L1040
+[eff-proj]: ../../../../../crates/daemon/src/config.rs#effective_for_project
+[eff-warn-doc]: ../../../../../crates/daemon/src/config.rs#merge_load
+[eff-warn]: ../../../../../crates/daemon/src/config.rs#effective_from_sources
+[eff-clone]: ../../../../../crates/daemon/src/config.rs#merge_load
 [tier-cached]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L368-L398
 [guidance]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L414-L496
-[merge]: ../../../../../crates/daemon/src/config.rs#L1619
-[raise-only]: ../../../../../crates/daemon/src/config.rs#L1643-L1654
+[merge]: ../../../../../crates/daemon/src/config.rs#merge_tiers_with_warnings
+[raise-only]: ../../../../../crates/daemon/src/config.rs#merge_tiers_with_warnings
 [t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
-[memo-head]: ../../../../../crates/daemon/src/config.rs#L649-L762
-[identity-head]: ../../../../../crates/daemon/src/config.rs#L551-L641
-[eff-warn-head]: ../../../../../crates/daemon/src/config.rs#L887-L1054
-[t-memo-head]: ../../../../../crates/daemon/src/config.rs#L4064-L4539
+[memo-head]: ../../../../../crates/daemon/src/config.rs#MergedConfig
+[identity-head]: ../../../../../crates/daemon/src/config.rs#SourceIdentity
+[eff-warn-head]: ../../../../../crates/daemon/src/config.rs#effective_from_sources
+[t-memo-head]: ../../../../../crates/daemon/src/config.rs#the_merged_memo_observes_every_tier_and_override_change_by_the_next_load
