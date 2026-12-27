@@ -101,12 +101,13 @@ enum When {
 /// One scripted answer: the call it answers, the time it takes, and its body, or `None` for a call the daemon
 /// answers with an error while the connection stands. A call that takes its whole limit or more gets no answer
 /// when its limit ends, as the internal client's does, and a call of a step that `lost` holds gets none because its
-/// connection ended, after the step's time or at the limit. `asks` holds the ids the call must name.
+/// route or its connection ended, as `lost` says, after the step's time or at the limit. `asks` holds the ids the call
+/// must name.
 struct Step {
     kind: Kind,
     took: Duration,
     body: Option<Value>,
-    lost: bool,
+    lost: Option<CallFailed>,
     asks: Option<Vec<String>>,
     when: When,
 }
@@ -125,9 +126,17 @@ fn lost(kind: Kind) -> Step {
         kind,
         took: Duration::ZERO,
         body: None,
-        lost: true,
+        lost: Some(CallFailed::Unanswered),
         asks: None,
         when: When::InTime,
+    }
+}
+
+/// A call of `kind` on a route that ends while nothing tells of its connection's end.
+fn route_ended(kind: Kind) -> Step {
+    Step {
+        lost: Some(CallFailed::RouteEnded),
+        ..lost(kind)
     }
 }
 
@@ -136,7 +145,7 @@ fn read(took_ms: u64, body: Option<Value>) -> Step {
         kind: Kind::Read,
         took: Duration::from_millis(took_ms),
         body,
-        lost: false,
+        lost: None,
         asks: None,
         when: When::InTime,
     }
@@ -170,7 +179,7 @@ fn heads(took_ms: u64, ids: &[&str]) -> Step {
         kind: Kind::Heads,
         took: Duration::from_millis(took_ms),
         body: page(rows, false),
-        lost: false,
+        lost: None,
         asks: Some(head_ids(&asks)),
         when: When::InTime,
     }
@@ -218,7 +227,7 @@ fn chain(took_ms: u64, body: Option<Value>) -> Step {
         kind: Kind::Chain,
         took: Duration::from_millis(took_ms),
         body,
-        lost: false,
+        lost: None,
         asks: None,
         when: When::InTime,
     }
@@ -298,8 +307,8 @@ impl Scripted {
             When::InTime => {}
         }
         self.clock.pass(step.took.min(limit));
-        if step.lost {
-            return Err(CallFailed::Unanswered);
+        if let Some(lost) = step.lost {
+            return Err(lost);
         }
         if step.took >= limit {
             return Err(CallFailed::Answered);
@@ -2881,7 +2890,8 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
     );
 }
 
-/// When a Find or Read call detects a closed daemon connection, including at budget expiry, `serve` answers that
+/// When a Find or Read call detects a closed daemon connection, including at budget expiry, or the end of the Bind's own
+/// route, `serve` answers that
 /// call `unavailable` before returning `Served::Lost`. The log's duration is the time the request's calls took on the gateway's
 /// clock, in microseconds: the clock stands still but for the scripted calls, so a call that outlasts its limit of
 /// one second, or that ends as it does, makes it 1,000,000.
@@ -2910,6 +2920,18 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
             at_once_us,
         ),
         (&found, vec![late()], Served::Lost, limit_us),
+        (
+            &found,
+            vec![route_ended(Kind::Read)],
+            Served::Lost,
+            at_once_us,
+        ),
+        (
+            &read_line,
+            vec![route_ended(Kind::Chain)],
+            Served::Lost,
+            at_once_us,
+        ),
         (&found, vec![first(), late()], Served::Lost, limit_us),
         (
             &found,
@@ -4687,7 +4709,8 @@ async fn answers_that_break_the_scans_rules_are_no_answers() {
 }
 
 /// PC4: every code the internal client retires or closes a connection with, and every code a call on an ended
-/// route or connection gets, reads as a connection that ended, for which a Find answers `unavailable`; a call's own
+/// connection gets, reads as a connection that ended, and the codes of a call whose route alone ended as a route that
+/// did; a Find on the Bind's own route answers `unavailable` for each. A call's own
 /// failure, and each refusal of one call by the client, `writer_queue_full` among them, reads as a standing
 /// connection. The retirement codes are read from the client's source, so one that the gateway's list lacks fails
 /// here.
@@ -4709,20 +4732,22 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     ] {
         assert!(production.contains(&format!("\"{code}\"")), "{code}");
     }
-    // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's,
-    // and a daemon handler's for a call it ends on its route's cancellation.
-    codes.extend([
-        "connection_retired",
-        "generation_retired",
-        "client_closed",
+    // The codes a call gets on a connection that ended before it was made.
+    codes.extend(["connection_retired", "generation_retired", "client_closed"]);
+    for code in codes {
+        assert_eq!(CallFailed::of_code(code), CallFailed::Unanswered, "{code}");
+    }
+    // The codes a call gets on a route that ended, the client's and the host's, and a daemon handler's for a call it
+    // ends on its route's cancellation.
+    let route_ended = [
         "route_not_live",
         "route_gone",
         "host.unknown_channel",
         "host.cancelled",
         "host.request_cancelled",
-    ]);
-    for code in codes {
-        assert_eq!(CallFailed::of_code(code), CallFailed::Unanswered, "{code}");
+    ];
+    for code in route_ended {
+        assert_eq!(CallFailed::of_code(code), CallFailed::RouteEnded, "{code}");
     }
     let standing = [
         "deadline_expired",

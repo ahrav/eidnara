@@ -10,14 +10,14 @@ use portable_contract::{
     KEY_BYTES, Label, MAX_REVISION, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
 };
 
-use crate::find::{Budget, Chain, Clock, Row, lookup, page};
+use crate::find::{Budget, Chain, Clock, Row, Source, lookup, page};
 use crate::route::{Daemon, Rows};
 
-/// Answers `request` on `route`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
+/// Answers `request` from `source`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
 /// at `received`. If the budget has ended when `answer` returns, `read` returns `ReadOutcome::Unavailable`.
 pub(crate) async fn read<D: Daemon>(
     daemon: &D,
-    route: &D::Route,
+    source: &Source<'_, D::Route>,
     clock: &Clock,
     lost: &AtomicBool,
     request: &ReadRequest,
@@ -26,7 +26,7 @@ pub(crate) async fn read<D: Daemon>(
     let Some(budget) = Budget::starting(received, request.deadline_ms, clock, lost) else {
         return ReadOutcome::Unavailable;
     };
-    answer(daemon, route, &budget, request)
+    answer(daemon, source, &budget, request)
         .await
         .filter(|_| !budget.left().is_zero())
         .unwrap_or(ReadOutcome::Unavailable)
@@ -44,26 +44,26 @@ pub(crate) async fn read<D: Daemon>(
 /// row the contract serves with the labeled mark where that lookup gave no caution ([`at_revision`]).
 async fn answer<D: Daemon>(
     daemon: &D,
-    route: &D::Route,
+    source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
     request: &ReadRequest,
 ) -> Option<ReadOutcome> {
-    let Resolved::Head(head) = resolve(daemon, route, budget, &request.key).await? else {
+    let Resolved::Head(head) = resolve(daemon, source, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
     };
-    if let Some(row) = head_row(daemon, route, budget, &head.id).await? {
+    if let Some(row) = head_row(daemon, source, budget, &head.id).await? {
         return at_revision(request, head, row);
     }
-    let Resolved::Head(moved) = resolve(daemon, route, budget, &request.key).await? else {
+    let Resolved::Head(moved) = resolve(daemon, source, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
     };
     if moved.id == head.id {
         return Some(ReadOutcome::Missing);
     }
-    if let Some(row) = head_row(daemon, route, budget, &moved.id).await? {
+    if let Some(row) = head_row(daemon, source, budget, &moved.id).await? {
         return at_revision(request, moved, row);
     }
-    let Resolved::Head(again) = resolve(daemon, route, budget, &request.key).await? else {
+    let Resolved::Head(again) = resolve(daemon, source, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
     };
     (again.id == moved.id).then_some(ReadOutcome::Missing)
@@ -75,14 +75,14 @@ async fn answer<D: Daemon>(
 /// or more than one row, and so is no evidence of the head.
 async fn head_row<D: Daemon>(
     daemon: &D,
-    route: &D::Route,
+    source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
     head_id: &str,
 ) -> Option<Option<Row>> {
     let heads = [head_id];
     let page = page(
         daemon,
-        route,
+        source,
         budget,
         Rows::Objects {
             ids: &heads,
@@ -131,11 +131,11 @@ struct Head {
 /// gateway does not know.
 async fn resolve<D: Daemon>(
     daemon: &D,
-    route: &D::Route,
+    source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
     key: &str,
 ) -> Option<Resolved> {
-    let mut chains = lookup(daemon, route, budget, &[key]).await.ok()??;
+    let mut chains = lookup(daemon, source, budget, &[key]).await.ok()??;
     match chains.pop()? {
         Chain::Resolved {
             head_id,

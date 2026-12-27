@@ -179,7 +179,7 @@ pub use seed::{
 };
 pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
 
-use find::Clock;
+use find::{Clock, Source};
 use identity::Identity;
 
 /// The one source a build of release 1 serves: the workspace's memory.
@@ -598,16 +598,22 @@ impl<D: Daemon> Gateway<D> {
             .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find));
         let (results, coverage) = match binding {
             Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
-                find::search(
+                let memory = Source {
+                    name: MEMORY_SOURCE,
+                    route: &binding.route,
+                    is_own: true,
+                };
+                let (results, coverages) = find::search(
                     &self.daemon,
-                    &binding.route,
+                    &[memory],
                     &self.clock,
                     &self.lost,
                     request,
                     received,
                     self.scan_bound,
                 )
-                .await
+                .await;
+                (results, coverages[0])
             }
             _ => (Vec::new(), Coverage::Denied),
         };
@@ -668,9 +674,14 @@ impl<D: Daemon> Gateway<D> {
             .filter(|binding| binding.allows(&request.source, Operation::Read));
         let outcome = match binding {
             Some(binding) => {
+                let source = Source {
+                    name: &request.source,
+                    route: &binding.route,
+                    is_own: true,
+                };
                 read::read(
                     &self.daemon,
-                    &binding.route,
+                    &source,
                     &self.clock,
                     &self.lost,
                     request,

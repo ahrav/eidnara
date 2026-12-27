@@ -1,6 +1,6 @@
-//! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open, the ungated
-//! `kernel.read` of the explicit-search surface and a chain lookup through `kernel.chain`, and nothing else; and
-//! [`Wire`], the seam over the internal client.
+//! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open, a further route's open and
+//! close on the first one's connection, the ungated `kernel.read` of the explicit-search surface and a chain lookup
+//! through `kernel.chain`, and nothing else; and [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
 //! contract reaches, sends its commit through a [`Route`] of its own: one of [`Wire`], or in the seeding mode one
@@ -8,6 +8,7 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use host_runtime::{
@@ -126,31 +127,40 @@ fn connect_failed(code: &str) -> Unreachable {
 }
 
 /// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
-/// needs to know: `Answered` where it stands, `Unanswered` where it ended.
+/// needs to know: `Answered` where it and the route stand, `RouteEnded` where the route alone ended, as far as the code
+/// tells, and `Unanswered` where the connection ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallFailed {
     /// The call failed while the connection to the daemon stands: the daemon or the host answered it with an error,
     /// its time limit passed, or the internal client refused this one call and sent nothing, as it does while its
     /// pending calls, its queued bytes or its writer's queue are at their bound and for a body past its bound.
     Answered,
-    /// The route or the connection to the daemon ended before the call got an answer.
+    /// The call's route ended before the call got an answer, by a code that says nothing of its connection.
+    RouteEnded,
+    /// The connection to the daemon ended before the call got an answer.
     Unanswered,
 }
 
-/// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a route
-/// it closes, a daemon handler's for a call it ends on its route's cancellation, the internal client's for a connection
-/// it retired or a route no longer live, and every code the client settles a connection's pending calls with when it
-/// retires or closes the connection (the codes its `retire` and `settle_all` are called with). A code this list lacks
-/// reads as a standing connection, so a test holds the list to the client's source.
-const ROUTE_ENDED: [&str; 23] = [
+/// The codes of a call whose route has ended: the host's for a channel it no longer knows and for a route it closes, a
+/// daemon handler's for a call it ends on its route's cancellation, and the internal client's for a route no longer live.
+/// A connection that ends beside the call can give `route_not_live` too; the next call on any of its routes then gets a
+/// code of [`CONNECTION_ENDED`].
+const ROUTE_ENDED: [&str; 5] = [
     "host.unknown_channel",
     "host.cancelled",
     "host.request_cancelled",
+    "route_not_live",
+    "route_gone",
+];
+
+/// The codes of a call whose connection has ended: the internal client's for a connection it retired, and every code the
+/// client settles a connection's pending calls with when it retires or closes the connection (the codes its `retire` and
+/// `settle_all` are called with). A code that neither this list nor [`ROUTE_ENDED`] holds reads as a standing connection,
+/// so a test holds the lists to the client's source.
+const CONNECTION_ENDED: [&str; 18] = [
     "connection_retired",
     "client_closed",
     "generation_retired",
-    "route_not_live",
-    "route_gone",
     "eof",
     "write_failed",
     "connection_goodbye",
@@ -178,10 +188,12 @@ impl CallFailed {
 
 impl From<Failure> for CallFailed {
     /// A call whose route or connection has ended got no answer; every other failure, a passed time limit, an error
-    /// of the host and a refusal of the client for this call alone among them, leaves the connection standing.
+    /// of the host and a refusal of the client for this call alone among them, leaves both standing.
     fn from(failure: Failure) -> Self {
         let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
         if ROUTE_ENDED.contains(&code.as_str()) {
+            Self::RouteEnded
+        } else if CONNECTION_ENDED.contains(&code.as_str()) {
             Self::Unanswered
         } else {
             Self::Answered
@@ -275,6 +287,25 @@ pub trait Daemon: Sync {
         session: &str,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
 
+    /// Opens a further route at `root` with `session` on the connection of `first`, a route that [`Daemon::open`] gave.
+    /// The further route takes no connection of its own and ends with that one. The default, for an implementation with
+    /// no connections to count, opens it as [`Daemon::open`] does.
+    fn open_beside(
+        &self,
+        first: &Self::Route,
+        root: &Path,
+        session: &str,
+    ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send {
+        let _ = first;
+        self.open(root, session)
+    }
+
+    /// Ends `route`, which [`Daemon::open_beside`] gave, and no other route of its connection. The default drops it.
+    fn close_beside(&self, route: Self::Route) -> impl Future<Output = ()> + Send {
+        drop(route);
+        std::future::ready(())
+    }
+
     /// The ungated `kernel.read` of the explicit-search surface for `rows`. A Find's scan reads on from a truncated
     /// page only at the `next` the page answers, which the daemon gives a page with a [`Matching`] alone, so an
     /// implementation that drops the ask gives its truncated pages one.
@@ -326,6 +357,19 @@ impl Daemon for Wire {
             .await
             .map_err(|error| connect_failed(error.code()))?;
         Route::opened(client, root, session).await
+    }
+
+    async fn open_beside(
+        &self,
+        first: &Route,
+        root: &Path,
+        session: &str,
+    ) -> Result<Route, Unreachable> {
+        Route::on(&first.client, root, session).await
+    }
+
+    async fn close_beside(&self, route: Route) {
+        let _ = route.client.close_route(route.route).await;
     }
 
     async fn read(
@@ -389,7 +433,8 @@ pub(crate) enum Failure {
 /// One route of [`Wire`], bound to a workspace's root and session. The client inside holds the daemon's key, and
 /// nothing here hands the client out.
 pub struct Route {
-    client: Client,
+    /// The connection, which every route of one gateway shares.
+    client: Arc<Client>,
     route: ClientRoute,
     project_root: PathBuf,
     session: String,
@@ -418,24 +463,30 @@ pub(crate) async fn open<D: Daemon>(
     .await
 }
 
-/// [`open`] with `open_route` in place of a daemon's open. Each attempt calls a clone of `open_route`: a bound of
-/// `AsyncFn` in its place leaves the future of a caller such as [`seed`](crate::seed) failing the `Send` check of
-/// the daemon's tests.
+/// [`open`] with `open_route` in place of a daemon's open.
 pub(crate) async fn open_with<R>(
     config: &GatewayConfig,
     identity: &Identity<'_>,
     open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable> + Clone,
 ) -> Result<(R, PathBuf), NotOpened> {
-    let derive = || {
-        identity.check_reserved(config)?;
-        identity.project_root(config)
-    };
-    let project_root = derive().map_err(|refusal| (refusal, None))?;
-    let session = identity.session();
+    let project_root = (identity.resolved(config)).map_err(|refusal| (refusal, None))?;
+    let route = open_at(&project_root, &identity.session(), open_route).await?;
+    still_at(config, identity, &project_root)?;
+    Ok((route, project_root))
+}
+
+/// The route `open_route` opens at `project_root` with `session`, tried as [`open`] states. Each attempt calls a clone of
+/// `open_route`: a bound of `AsyncFn` in its place leaves the future of a caller such as [`seed`](crate::seed) failing
+/// the `Send` check of the daemon's tests.
+async fn open_at<R>(
+    project_root: &Path,
+    session: &str,
+    open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable> + Clone,
+) -> Result<R, NotOpened> {
     let started = tokio::time::Instant::now();
-    let route = loop {
-        match open_route.clone()(&project_root, &session).await {
-            Ok(route) => break route,
+    loop {
+        match open_route.clone()(project_root, session).await {
+            Ok(route) => return Ok(route),
             Err(Unreachable::Down(cause)) => {
                 return Err((Refusal::DaemonUnreachable, Some(cause)));
             }
@@ -447,10 +498,18 @@ pub(crate) async fn open_with<R>(
         if started.elapsed() >= BUSY_WINDOW {
             return Err((Refusal::DaemonBusy, None));
         }
-    };
+    }
+}
+
+/// Derives `identity` once more behind its route's open, and refuses it where it no longer stands at `project_root`.
+fn still_at(
+    config: &GatewayConfig,
+    identity: &Identity<'_>,
+    project_root: &Path,
+) -> Result<(), NotOpened> {
     config.between_resolutions();
-    match derive() {
-        Ok(root) if root.as_os_str() == project_root.as_os_str() => Ok((route, project_root)),
+    match identity.resolved(config) {
+        Ok(root) if root.as_os_str() == project_root.as_os_str() => Ok(()),
         Ok(_moved) => Err((Refusal::DirectoryUnresolved, None)),
         Err(refusal) => Err((refusal, None)),
     }
@@ -464,6 +523,17 @@ impl Route {
         root: &Path,
         session: &str,
     ) -> Result<Self, Unreachable> {
+        let client = Arc::new(client);
+        let opened = Self::on(&client, root, session).await;
+        if opened.is_err() {
+            let _ = client.close().await;
+        }
+        opened
+    }
+
+    /// A route on the connection `client` at `root` with `session`; the connection stays as it is where the route does
+    /// not open.
+    async fn on(client: &Arc<Client>, root: &Path, session: &str) -> Result<Self, Unreachable> {
         let target = RouteTarget {
             module_id: MODULE.to_owned(),
             kind: TargetKind::ToolProvider,
@@ -480,15 +550,12 @@ impl Route {
         };
         match client.open_route(target, route_identity).await {
             Ok(route) => Ok(Self {
-                client,
+                client: Arc::clone(client),
                 route,
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
             }),
-            Err(_) => {
-                let _ = client.close().await;
-                Err(Unreachable::Down(Cause::RouteNotOpened))
-            }
+            Err(_) => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
     }
 
@@ -532,7 +599,7 @@ impl Route {
         serde_json::from_slice(&body).map_err(|_| Failure::Unknown("unparsed_answer".to_owned()))
     }
 
-    /// Ends the route and its client.
+    /// Ends the route's client, and with it every route of the connection.
     pub(crate) async fn close(self) {
         let _ = self.client.close().await;
     }
@@ -654,14 +721,14 @@ mod tests {
     }
 
     #[test]
-    fn a_call_fails_with_its_connection_standing_unless_the_connection_ended() {
+    fn a_call_fails_with_its_route_and_its_connection_standing_unless_one_ended() {
         let kind = |code: &str| CallFailed::from(Failure::Unknown(code.to_owned()));
         assert_eq!(kind("deadline_expired"), CallFailed::Answered);
         assert_eq!(kind("host.server_busy"), CallFailed::Answered);
-        assert_eq!(kind("host.unknown_channel"), CallFailed::Unanswered);
+        assert_eq!(kind("host.unknown_channel"), CallFailed::RouteEnded);
         assert_eq!(kind("write_failed"), CallFailed::Unanswered);
         assert_eq!(kind("eof"), CallFailed::Unanswered);
-        assert_eq!(kind("host.cancelled"), CallFailed::Unanswered);
+        assert_eq!(kind("host.cancelled"), CallFailed::RouteEnded);
         for refused in [
             "writer_queue_full",
             "queued_byte_capacity",
@@ -687,7 +754,7 @@ mod tests {
             (
                 SendOutcome::Terminal,
                 "host.unknown_channel",
-                CallFailed::Unanswered,
+                CallFailed::RouteEnded,
             ),
         ] {
             let failure = failure_of(outcome, code);

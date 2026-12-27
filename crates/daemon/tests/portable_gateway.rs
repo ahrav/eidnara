@@ -38,6 +38,8 @@ mod process;
 mod questions;
 #[path = "portable_gateway/race.rs"]
 mod race;
+#[path = "portable_gateway/reach.rs"]
+mod reach;
 #[path = "portable_gateway/read.rs"]
 mod read;
 #[path = "portable_gateway/scripted.rs"]
