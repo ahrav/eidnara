@@ -145,8 +145,12 @@ describe("memory extraction notice", () => {
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, MEMORY_EXTRACTION_WAITS_STATUS]) {
             expect(text).toStartWith("Memory extraction waits for a summarizer model. ");
-            expect(text).toEndWith(" run: eidnara setup");
+            expect(text).toContain(" run: eidnara setup");
         }
+        // The file is read as a session starts, in OpenCode as its server does, so an open one goes on as it was.
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(
+            " run: eidnara setup. Restart for a new session.",
+        );
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
         expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
         // A footer shows one line of 80 columns or so.
