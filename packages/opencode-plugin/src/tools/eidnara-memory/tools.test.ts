@@ -1,6 +1,5 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
-import { resolveEidnaraUserConfigPath } from "../../config/config-paths";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient, renderToolStateText, TokenCache } from "../../shared/kernel-client";
@@ -1272,7 +1271,7 @@ describe("eidnara_memory action allowlist", () => {
         expect(tool.transport.calls).toHaveLength(0);
     });
 
-    test("an omitted allowlist admits the default actions, which exclude dispute", async () => {
+    test("an omitted allowlist admits the default actions, which exclude dispute and candidates", async () => {
         const tool = toolWith(undefined);
         expect(
             await tool.execute(
@@ -1285,6 +1284,12 @@ describe("eidnara_memory action allowlist", () => {
                 "call-dispute-default",
             ),
         ).toBe("Error: Action 'dispute' is not allowed in this context.");
+        expect(
+            await tool.execute(
+                { action: "candidates", objectId: "mem_allow" },
+                "call-candidates-default",
+            ),
+        ).toBe("Error: Action 'candidates' is not allowed in this context.");
         expect(tool.transport.calls).toHaveLength(0);
     });
 
@@ -1751,14 +1756,26 @@ describe("eidnara_memory candidates", () => {
         expect(first).toEqual(
             expect.objectContaining({ candidates: [], next: "7500.1.61", asOf: 9 }),
         );
-        // The key and the user's own file, and that memory has to be on: the daemon says only that they are off.
-        const off = await h.execute({ action: "candidates", objectId: "m" });
-        expect(off).toStartWith("Contradiction candidates are off in the daemon for this project.");
-        expect(off).toContain("only while memory is on");
-        expect(off).toContain(
-            "contradiction_candidates.enabled or memory_reviewer.enabled is true",
-        );
-        expect(off).toContain(`most likely ${resolveEidnaraUserConfigPath()}. Only the user`);
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = "/xdg";
+        try {
+            const off = await h.execute({ action: "candidates", objectId: "m" });
+            expect(off).toStartWith(
+                "Contradiction candidates are off in the daemon for this project.",
+            );
+            // The daemon reports `disabled`, so the message presents possible causes for disabled contradiction candidates.
+            for (const cause of [
+                "only while memory is on",
+                "contradiction_candidates.enabled or memory_reviewer.enabled is true",
+                "most likely /xdg/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names.",
+                "Only the user turns them on, and a session opened after that has them.",
+                "the daemon likely does not serve this project's memories",
+            ])
+                expect(off).toContain(cause);
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+        }
         const refused = await h.execute({ action: "candidates", objectId: "m" });
         expect(refused).toContain("not_live");
         // The terminal does not say why: the text names every cause, a live pasted block among them, and does not call the memory retired.

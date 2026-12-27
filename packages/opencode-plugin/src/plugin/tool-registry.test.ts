@@ -121,7 +121,7 @@ describe("createToolRegistry — eidnara_memory's candidates", () => {
         return { text: JSON.stringify([description, properties]), description, properties };
     };
 
-    it("stand in the description and the schema where the loaded configuration has the daemon answer them, and nowhere else", () => {
+    it("stand in the description and the schema where the loaded configuration turns on their switch or the reviewer, and nowhere else", () => {
         for (const config of [
             {},
             { contradiction_candidates: { enabled: false }, memory_reviewer: { enabled: false } },
@@ -138,6 +138,11 @@ describe("createToolRegistry — eidnara_memory's candidates", () => {
             memory_reviewer: { enabled: true },
         } as Partial<EidnaraPluginConfig>;
         expect(surface(reviewed)).toEqual(on);
+        const withoutMemory = {
+            contradiction_candidates: { enabled: true },
+            memory: { enabled: false },
+        } as Partial<EidnaraPluginConfig>;
+        expect(surface(withoutMemory)).toEqual(on);
         // The words that the golden held while every session had the action.
         expect(on.description).toBe(
             `${surface({}).description}\n\ncandidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.`,

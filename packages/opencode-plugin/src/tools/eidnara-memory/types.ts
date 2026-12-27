@@ -19,7 +19,7 @@ export type EidnaraMemoryAction = (typeof EIDNARA_MEMORY_ACTIONS)[number];
 export const EIDNARA_MEMORY_DEFAULT_ACTIONS: readonly EidnaraMemoryAction[] =
     EIDNARA_MEMORY_ACTIONS.filter((action) => action !== "dispute" && action !== "candidates");
 
-/** The actions a harness registers under the configuration it loaded: the daemon answers `candidates` with their own switch on, and an enabled reviewer turns that on too. */
+/** Enabling `memory_reviewer` in the harness configuration also registers `candidates`. The daemon uses its own configuration to determine whether it serves `candidates` requests. */
 export function eidnaraMemoryActions(config: {
     contradiction_candidates?: { enabled: boolean };
     memory_reviewer?: { enabled: boolean };

@@ -96,7 +96,7 @@ export async function executeCandidates(input: ExecuteCandidatesArgs): Promise<s
             switch (result.terminal) {
                 // The contract renders a feature that is off as a plain statement, so Pi reports it as a result and not an error.
                 case "disabled":
-                    return `Contradiction candidates are off in the daemon for this project. It has them only while memory is on, and where contradiction_candidates.enabled or memory_reviewer.enabled is true in the user's own configuration file, most likely ${likelyUserFile()}. Only the user turns them on.`;
+                    return `Contradiction candidates are off in the daemon for this project. It has them only while memory is on, and where contradiction_candidates.enabled or memory_reviewer.enabled is true in the user's own configuration file, most likely ${likelyUserFile()}, or the file of the daemon that host.connection_file names. Only the user turns them on, and a session opened after that has them. Where the settings are on already, the daemon likely does not serve this project's memories: tell the user so and go on without candidates.`;
                 case "not_live":
                     return `Error: ${objectId} has no candidates (not_live): it is no live memory of this project that takes candidates. A retired, hidden, or other project's memory takes none, and neither does a pasted block of a user message (category PASTED_TEXT), which stays a search result.`;
                 case "store_unavailable":

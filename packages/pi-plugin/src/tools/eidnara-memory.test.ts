@@ -428,6 +428,10 @@ describe("Pi eidnara_memory dispute", () => {
         expect(h.tool.parameters.properties).not.toHaveProperty("evidenceId");
         const refused = await h.execute(disputeArgs, "call-default");
         expect(textOf(refused)).toBe("Error: Action 'dispute' is not allowed in this context.");
+        const listed = { action: "candidates", objectId: "mem_rule" };
+        expect(textOf(await h.execute(listed, "call-candidates"))).toBe(
+            "Error: Action 'candidates' is not allowed in this context.",
+        );
         expect(h.transport.calls).toHaveLength(0);
     });
 

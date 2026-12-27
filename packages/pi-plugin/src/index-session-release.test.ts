@@ -173,9 +173,11 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             ...config,
         });
         const tool = registrations.toolDefinitions.get("eidnara_memory");
-        expect(JSON.stringify([tool?.description, tool?.parameters]).includes("candidates")).toBe(
+        const surface = [String(tool?.description), JSON.stringify(tool?.parameters)];
+        expect(surface.map((text) => text.includes("candidates"))).toEqual([
             candidates,
-        );
+            candidates,
+        ]);
         const kernel = new FakeKernel();
         kernel.seedDecision({
             object_id: "mem_rule",
