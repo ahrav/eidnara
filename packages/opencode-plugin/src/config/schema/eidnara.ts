@@ -795,7 +795,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "Enable cross-session memory (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning.",
+                        "Enable cross-session memory (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning. A false in the project file at the root of the innermost checkout that holds a session's directory holds for that session too.",
                     ),
                 injection_budget_tokens: z
                     .number()

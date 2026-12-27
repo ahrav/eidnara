@@ -28,8 +28,10 @@
 //! that reads `memory.enabled` as off keeps memory off in either case; a value that is no boolean
 //! is off. A tier that gives no object, with no admitted one of the same file to stand in for it, turns
 //! memory off too. A route's load takes the file of a held document that turned memory off for removed only
-//! where two lookups at least [`REMOVAL_WAIT`] apart found none. Whether a folded session gets a new summary goes by
-//! the user's file as it stands ([`SummaryWord`]), whatever document stands in for it.
+//! where two lookups at least [`REMOVAL_WAIT`] apart found none. Where the project's root lies below the root of a
+//! checkout ([`checkout_root_above`]), the project tier there turns memory off as well, and sets nothing else.
+//! Whether a folded session gets a new summary goes by the user's file as it stands ([`SummaryWord`]), whatever document
+//! stands in for it.
 //!
 //! A symbolic link in the place of the user's file is followed, as the plugins follow it. One in the place of a
 //! project's file is refused ([`FinalLink`]). A link without a target, there or above, is no missing file but one that
@@ -668,6 +670,8 @@ pub type TierReader = dyn Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead
 pub struct ConfigCache {
     user: Arc<TierConfig>,
     project: Arc<TierConfig>,
+    /// The project tier at the root of a checkout, as a load of a root below it last read it. No admission holds it.
+    checkout: Arc<TierConfig>,
     loads: u64,
     /// The last admitted document of the user tier and of each project, each with what orders it against a later merge ([`Admitted`]). Every load offers its user document, also one the memo serves. A load whose valid project document is held out leaves no memo, so no memo keeps a document it serves from being admitted.
     admitted_user: Option<Admitted>,
@@ -768,7 +772,8 @@ pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
 
 /// Upper bound on the bytes the merged-config memo retains: two tiers and one
-/// guidance override at their read limits, with room for the derived strings.
+/// guidance override at their read limits, with room for the derived strings. The tier of a checkout's root adds a path
+/// and a warning.
 /// A merge whose estimate exceeds it is served without being memoized.
 pub const MERGED_CONFIG_RETAINED_BYTES_BOUND: u64 = 4 << 20;
 
@@ -899,26 +904,33 @@ impl SourceIdentity {
 }
 
 /// The last merge with the identities of every file it read. A load that
-/// answers from the two tiers it was merged from, by the same identities, is
+/// answers from the tiers it was merged from, by the same identities, is
 /// served from it while the guidance override keeps its identity, with its
 /// warnings emitted again. The project tier's path
-/// lies below its project root, so it also names the root.
+/// lies below its project root, so it also names the root, and that of `checkout` names the checkout's.
 #[derive(Debug, Clone)]
 struct MergedConfig {
     user: Option<SourceIdentity>,
     project: SourceIdentity,
+    checkout: Option<SourceIdentity>,
     guidance: Option<SourceIdentity>,
     effective: Arc<DaemonConfig>,
     warnings: Vec<String>,
 }
 
 impl MergedConfig {
-    /// The user and project identities come from the load; the guidance
+    /// The identities of the tiers come from the load; the guidance
     /// override is stamped here because its path derives from the memoized
     /// user tier.
-    fn serves(&self, user: Option<&SourceIdentity>, project: &SourceIdentity) -> bool {
+    fn serves(
+        &self,
+        user: Option<&SourceIdentity>,
+        project: &SourceIdentity,
+        checkout: Option<&SourceIdentity>,
+    ) -> bool {
         self.user.as_ref() == user
             && self.project == *project
+            && self.checkout.as_ref() == checkout
             && self
                 .guidance
                 .as_ref()
@@ -989,6 +1001,7 @@ impl MergedConfig {
             + allocation(std::mem::size_of::<DaemonConfig>() + 2 * std::mem::size_of::<usize>())
             + self.user.as_ref().map_or(0, identity)
             + identity(&self.project)
+            + self.checkout.as_ref().map_or(0, identity)
             + self.guidance.as_ref().map_or(0, identity)
             + strings(&self.warnings)
             + strings(model_chain)
@@ -1023,7 +1036,7 @@ impl MergedConfig {
 }
 
 impl ConfigCache {
-    /// Loads user config from the platform path and project config below `project_root`.
+    /// Loads user config from the platform path and project config below `project_root`, with what the checkout that holds it turns off.
     /// Warnings go to stderr, behind a line on the user's file where its read changes [`Self::user_line`]. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
@@ -1061,6 +1074,9 @@ impl ConfigCache {
         };
         // A root that is reached by a link names the project the link leads to now, so no document of the one it led to before stands for that project's file.
         let project_root = &*memory_store::canonical_root(project_root);
+        let held_checkout = Arc::clone(&cache.lock().expect("config mutex").checkout);
+        let checkout =
+            checkout_root_above(project_root).and_then(|root| read(Some(root), &held_checkout));
         let mut sent_back = false;
         let (mut effective, warnings) = loop {
             let began = Instant::now();
@@ -1099,7 +1115,7 @@ impl ConfigCache {
             missing |= missed_before.iter().any(|path| project.1.misses(path));
             opt_out_gone |= cache.misses_given_up(&given_up, &project.1, looked);
             let absent = project.1.is_absent();
-            let merged = cache.merge_load(load, user, project, project_root);
+            let merged = cache.merge_load(load, user, project, checkout, project_root);
             // An absence that the cache holds orders the loads of its root by its own entry.
             let mut admitted = cache.admitted_projects.iter();
             if absent && !admitted.any(|(root, _)| root == project_root) {
@@ -1272,7 +1288,9 @@ impl ConfigCache {
         let user = user_identity.map(|identity| read_source(None, identity, &user));
         self.admit_user(load, user.as_ref());
         let project = read_tier(Some(project_root), &project).expect("a project has a tier");
-        self.merge_load(load, user, project, project_root)
+        let checkout = checkout_root_above(project_root)
+            .and_then(|root| read_tier(Some(root), &self.checkout));
+        self.merge_load(load, user, project, checkout, project_root)
     }
 
     /// The load's number, and the user and project tiers it starts from.
@@ -1321,26 +1339,34 @@ impl ConfigCache {
         load: u64,
         user: Option<TierRead>,
         (project_identity, project_tier): TierRead,
+        checkout: Option<TierRead>,
         project_root: &Path,
     ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (user_identity, user_tier) = user.unzip();
+        let (checkout_identity, checkout_tier) = checkout.unzip();
         let settled_before = std::time::SystemTime::now()
             .checked_sub(RECENT_CHANGE_MARGIN)
             .unwrap_or(std::time::UNIX_EPOCH);
         let user_path = user_identity
             .as_ref()
             .map(|identity| identity.path.as_path());
-        // The memo was merged from the held tiers. Two documents can share a stamp, so only a load that answers from both held tiers takes it.
+        // The memo was merged from the held tiers. Two documents can share a stamp, so only a load that answers from each held tier takes it.
         if let Some(merged) = &self.merged
             && (user_tier.iter()).all(|tier| Arc::ptr_eq(tier, &self.user))
             && Arc::ptr_eq(&project_tier, &self.project)
-            && merged.serves(user_identity.as_ref(), &project_identity)
+            && (checkout_tier.iter()).all(|tier| Arc::ptr_eq(tier, &self.checkout))
+            && merged.serves(
+                user_identity.as_ref(),
+                &project_identity,
+                checkout_identity.as_ref(),
+            )
         {
             return (Arc::clone(&merged.effective), merged.warnings.clone());
         }
         self.merged = None;
         self.user = user_tier.unwrap_or(Arc::clone(&self.user));
         self.project = project_tier;
+        self.checkout = checkout_tier.unwrap_or(Arc::clone(&self.checkout));
         let user = user_path.and(self.user.value.clone());
         let project = self.project.value.clone();
         let mut user_rejections: Vec<String> = user_path
@@ -1454,6 +1480,22 @@ impl ConfigCache {
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
         }
+        // The checkout's root turns memory off and sets nothing else. No earlier object stands in for its file.
+        if checkout_identity.is_some() {
+            let tier = &self.checkout;
+            let turned_off = if tier.gives_no_object() {
+                Some("gives no JSON object and may hold an opt-out; memory is off")
+            } else {
+                (tier.turns_memory_off()).then_some("turns memory.enabled off; memory is off")
+            };
+            if let Some(what) = turned_off {
+                effective.memory_enabled = false;
+                let file = tier.path.file_name().unwrap_or_default().display();
+                warnings.push(format!(
+                    ".eidnara/{file} at the root of the checkout that holds the bound project {what}"
+                ));
+            }
+        }
         effective.user_config_path = user_path.map(Path::to_path_buf);
         for tier in [&self.user, &self.project] {
             warnings.extend(tier.warning.iter().cloned());
@@ -1481,18 +1523,23 @@ impl ConfigCache {
             .as_ref()
             .is_none_or(|identity| identity.describes(&self.user))
             && project_identity.describes(&self.project)
+            && checkout_identity
+                .as_ref()
+                .is_none_or(|identity| identity.describes(&self.checkout))
             && guidance
                 .as_ref()
                 .is_none_or(|identity| identity.stamp.is_some() && identity.stamp == guidance_read);
         let settled = admits
             && (user_identity.is_none() || self.user.settled)
             && self.project.settled
+            && (checkout_identity.is_none() || self.checkout.settled)
             && (guidance.iter()).all(|identity| identity.changed_before(settled_before));
         let effective = Arc::new(effective);
         if sources_read && settled {
             let merged = MergedConfig {
                 user: user_identity,
                 project: project_identity,
+                checkout: checkout_identity,
                 guidance,
                 effective: Arc::clone(&effective),
                 warnings: warnings.clone(),
@@ -1520,6 +1567,14 @@ fn user_config_base_from<S: AsRef<std::ffi::OsStr> + ?Sized>(
 /// A project's tier below `base`.
 fn discover_tier(base: PathBuf) -> SourceIdentity {
     discover(base, FinalLink::Refused)
+}
+
+/// The root of the checkout that holds `project_root`, where it is another directory: the nearest one above with any entry
+/// `.git`. A project's root with an entry of its own is a checkout by itself. The plugins find the same directory
+/// (`nearestGitAncestor` in `project-identity.ts`), and as for them a link of that name without a target is no entry.
+fn checkout_root_above(project_root: &Path) -> Option<&Path> {
+    let root = (project_root.ancestors()).find(|above| above.join(".git").exists())?;
+    (root != project_root).then_some(root)
 }
 
 /// The user's tier below `base`.
@@ -8125,6 +8180,174 @@ mod memory_switch {
             write_tier(dir, Some("{}"), 2_000);
             let repaired = load();
             assert!(repaired.memory_enabled, "user tier: {user_tier}");
+        }
+    }
+
+    /// The project's root two directories below the root of a checkout, with the user's configuration directory beside it.
+    struct Nested {
+        _dir: tempfile::TempDir,
+        home: PathBuf,
+        checkout: PathBuf,
+        project: PathBuf,
+    }
+
+    impl Nested {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let at = memory_store::canonical_root(dir.path());
+            let nested = Self {
+                _dir: dir,
+                home: at.join("home"),
+                checkout: at.join("checkout"),
+                project: at.join("checkout/packages/one"),
+            };
+            std::fs::create_dir_all(&nested.project).unwrap();
+            std::fs::create_dir(nested.checkout.join(".git")).unwrap();
+            nested
+        }
+    }
+
+    const ROOT_TURNS_OFF: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.enabled off; memory is off";
+    const ROOT_UNREAD: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project gives no JSON object and may hold an opt-out; memory is off";
+
+    /// A file that turns memory off at the root of a checkout does so for a route bound below it, whatever the file there says, and so does one that gives no object. It turns off nothing else and nothing on.
+    #[test]
+    fn a_no_at_the_root_of_a_checkout_holds_for_a_project_below_it() {
+        const ON: &str = r#"{ "memory": { "enabled": true } }"#;
+        const EVERYTHING_ELSE: &str = r#"{ "memory": { "enabled": true, "auto_promote": false, "auto_search": { "enabled": false } }, "temporal_awareness": false, "smart_drops": true, "execute_threshold_percentage": 80 }"#;
+        for (at_the_root, below, told) in [
+            (OFF, None, Some(ROOT_TURNS_OFF)),
+            (OFF, Some("{}"), Some(ROOT_TURNS_OFF)),
+            (OFF, Some(ON), Some(ROOT_TURNS_OFF)),
+            (r#"{ "enabled": false }"#, None, Some(ROOT_TURNS_OFF)),
+            ("{", None, Some(ROOT_UNREAD)),
+            ("[]", Some(ON), Some(ROOT_UNREAD)),
+            (EVERYTHING_ELSE, None, None),
+            (EVERYTHING_ELSE, Some(OFF), None),
+        ] {
+            let nested = Nested::new();
+            write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+            write_tier(nested.project.join(".eidnara"), below, 1_000);
+            let (without, _) = load_of_route(&nested.home, &nested.project);
+            assert_eq!(without.memory_enabled, below != Some(OFF));
+
+            write_tier(nested.checkout.join(".eidnara"), Some(at_the_root), 1_000);
+            let (config, warnings) = load_of_route(&nested.home, &nested.project);
+
+            let expected = DaemonConfig {
+                memory_enabled: without.memory_enabled && told.is_none(),
+                ..(*without).clone()
+            };
+            assert_eq!(*config, expected, "{at_the_root} above {below:?}");
+            assert_eq!(
+                warnings,
+                Vec::from_iter(told),
+                "{at_the_root} above {below:?}"
+            );
+        }
+    }
+
+    /// The nearest entry `.git` ends the reach of a file above: a directory, a file as a submodule has, and one of the project's own. A link of that name without a target is none, and where no directory above has an entry, nothing above is read.
+    #[test]
+    fn the_nearest_entry_of_git_ends_the_reach_of_a_no_above_it() {
+        type Lay = fn(&Nested);
+        let rows: [(&str, Lay, bool); 6] = [
+            ("nothing between", |_| {}, false),
+            (
+                "a file between",
+                |nested| {
+                    std::fs::write(nested.checkout.join("packages/.git"), "gitdir: x").unwrap()
+                },
+                true,
+            ),
+            (
+                "a directory between",
+                |nested| std::fs::create_dir(nested.checkout.join("packages/.git")).unwrap(),
+                true,
+            ),
+            (
+                "one of its own",
+                |nested| std::fs::create_dir(nested.project.join(".git")).unwrap(),
+                true,
+            ),
+            (
+                "a link to nothing between",
+                |nested| {
+                    let link = nested.checkout.join("packages/.git");
+                    std::os::unix::fs::symlink("nowhere", link).unwrap();
+                },
+                false,
+            ),
+            (
+                "none above",
+                |nested| std::fs::remove_dir(nested.checkout.join(".git")).unwrap(),
+                true,
+            ),
+        ];
+        for (case, lay, on) in rows {
+            for below in [None, Some(r#"{ "memory": { "enabled": true } }"#)] {
+                let nested = Nested::new();
+                lay(&nested);
+                write_tier(nested.checkout.join(".eidnara"), Some(OFF), 1_000);
+                write_tier(nested.project.join(".eidnara"), below, 1_000);
+                let (config, warnings) = load_of_route(&nested.home, &nested.project);
+                assert_eq!(config.memory_enabled, on, "{case}, {below:?} below");
+                assert_eq!(warnings.is_empty(), on, "{case}: {warnings:?}");
+            }
+        }
+    }
+
+    /// The merge that the cache keeps is of the file at the checkout's root as well, so the next load reads a change of it, and finds a root that is another one by then. No earlier object stands in for that file, so memory is back with the load behind its removal.
+    #[test]
+    fn a_change_of_the_file_at_the_checkouts_root_is_read_by_the_next_load() {
+        let nested = Nested::new();
+        write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+        write_tier(nested.checkout.join(".eidnara"), Some("{}"), 1_000);
+        std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
+        let cache = Mutex::new(ConfigCache::default());
+        let reader = reader_of(nested.home.join("eidnara/eidnara"));
+        let load = || ConfigCache::effective_for_project(&cache, &reader, &nested.project);
+        let first = load();
+        assert!(first.memory_enabled);
+        assert!(
+            Arc::ptr_eq(&first, &load()),
+            "the second load is the kept merge"
+        );
+
+        write_tier(nested.checkout.join(".eidnara"), Some(OFF), 2_000);
+        assert!(!load().memory_enabled);
+        std::fs::remove_file(nested.checkout.join(".eidnara/eidnara.jsonc")).unwrap();
+        assert!(load().memory_enabled);
+
+        // The project becomes a checkout by itself while its files stand as they were merged.
+        write_tier(nested.checkout.join(".eidnara"), Some(OFF), 2_000);
+        std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
+        let kept = load();
+        assert!(!kept.memory_enabled && Arc::ptr_eq(&kept, &load()));
+        std::fs::create_dir(nested.project.join(".git")).unwrap();
+        assert!(load().memory_enabled);
+    }
+
+    /// A file at the checkout's root that breaks turns memory off below it until it is right again, also where the same cache read it whole before. In a route of the root itself, whose own file it is, that earlier object stands in for it.
+    #[test]
+    fn a_file_at_the_checkouts_root_that_breaks_turns_memory_off_below_it_until_it_is_right() {
+        let nested = Nested::new();
+        write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+        let (mut below, mut at_the_root) = (ConfigCache::default(), ConfigCache::default());
+        for (text, mtime, told) in [
+            ("{}", 1_000, None),
+            ("{", 2_000, Some(ROOT_UNREAD)),
+            ("{}", 3_000, None),
+        ] {
+            write_tier(nested.checkout.join(".eidnara"), Some(text), mtime);
+            let load = |cache: &mut ConfigCache, project: &Path| {
+                cache.effective_for_env(nested.home.to_str(), None, project)
+            };
+            let (config, warnings) = load(&mut below, &nested.project);
+            assert_eq!(config.memory_enabled, told.is_none(), "{text}, {mtime}");
+            assert_eq!(warnings, Vec::from_iter(told), "{text}, {mtime}");
+            let (config, _) = load(&mut at_the_root, &nested.checkout);
+            assert!(config.memory_enabled, "{text}, {mtime}: at the root");
         }
     }
 

@@ -614,12 +614,13 @@ repository, on the evaluation host.
 - State: in force from the pull request that lands this entry.
 - Choice: a user or project file that is there and gives no JSON object turns `memory.enabled` and
   `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
-  earlier version stands in for the file, with the switches as that object had them. A load that found no file stands
-  in for nothing. It holds for every way to give none: text that does not parse, bytes that are no UTF-8, a file over
-  the limit, one that cannot be opened, a project's link, which the daemon does not follow, and a link without a target,
-  at the file or at a directory above it. The daemon asks nothing of what a project's link leads to, which can be a disk
-  that does not answer, and an `eidnara.json` beside it that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory
-  stays on.
+  earlier version stands in for the file, with the switches as that object had them, but not for the file at a
+  checkout's root above the route's root. A load that found no file stands in for nothing. It holds for every way to
+  give none: text that does not parse, bytes that are no UTF-8, a file over the limit, one that cannot be opened, a
+  project's link, which the daemon does not follow, and a link without a target, at the file or at a directory above it.
+  The daemon asks nothing of what a project's link leads to, which can be a disk that does not answer, and an
+  `eidnara.json` beside it that turns memory off counts. The daemon warns of it. A path at which nothing stands is no
+  file, and memory stays on.
   Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a
   harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`,
   `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a

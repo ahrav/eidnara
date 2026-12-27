@@ -117,7 +117,10 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
   emits them each load. A tier with a read failure is never memoized, so it is
   re-read and re-warned on every load as the doc states. The memo is one
   entry keyed on the identities of the user tier, the project tier (whose
-  path names its root), and the guidance override; each identity is the path
+  path names its root), the project tier at the root of the checkout that
+  holds that root, where it is another directory
+  (`crates/daemon/src/config.rs#checkout_root_above`), and the guidance
+  override; each identity is the path
   plus device, inode, length, mtime, and ctime from `lstat`, matching the
   `NOFOLLOW` reads. Every write and attribute change
   moves the ctime, and a merge is memoized only when every source's ctime is

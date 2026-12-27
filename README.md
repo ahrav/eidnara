@@ -1125,10 +1125,17 @@ boolean as `true` with a warning. They ignore a project's `enabled` with a warni
 that project's memory off unless the value is `true`. The pinned build of the contract's release 1 follows
 `memory.enabled` alone and gives no such line.
 
+A no in the file at the root of a checkout, `"memory": { "enabled": false }` in its `.eidnara/eidnara.jsonc`, holds for
+a session that starts anywhere below that root as well, whatever the file of its own directory says. The next `.git` on
+the way up ends it: a submodule or a clone inside the checkout goes by its own root. A `true` there turns nothing on
+below that another file turned off.
+
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
-in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches.
-Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
+in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches. In
+OpenCode none does for the file at the root of a checkout where the session starts below that root. Pi, and the memory
+tools in OpenCode, go by the root's own file wherever the session starts, so there an earlier version stands in for that
+one too. Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
 `opencode attach` clients use, since the plugin reads the file when the server starts. In Pi a new session is enough.
 
 To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` into your own file. If the file has a
