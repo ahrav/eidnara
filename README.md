@@ -1051,7 +1051,9 @@ the store holds the same words. With `"state":"pending"` it exits 1:
   `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
 - The memory's text is replaced in the store, and with the cause `claim_artifacts` a copy made for search may still
   stand. Run the same command again after a few seconds; where it keeps answering so, `eidnara-host search status`
-  shows whether search is blocked or was disabled.
+  shows whether search is blocked or was disabled. Where its `record` has the state `disabled` and `deregistered`
+  is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put
+  no text of the memory in them; where it answers `abandoned`, run the same erase command again.
 
 Any other cause means that the text is replaced, and the same command is run again.
 

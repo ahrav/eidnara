@@ -476,7 +476,7 @@ The operator drives these through `eidnara-host search`, which sends the
 | `eidnara-host search rebuild` | Records a rebuild of the Current family under `Cause::OperatorRequest`. |
 | `eidnara-host search disable` | Closes admission and reconciles the consumer. |
 | `eidnara-host search recover --authorization <ref>` | Records an authorized recovery of a Disabled record. |
-| `eidnara-host search abandon --operator <id> --reason <text>` | Abandons a Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, then reconciles the disable. |
+| `eidnara-host search abandon --operator <id> --reason <text>` | Abandons a Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, then settles the disable's record. |
 
 A consumer a commit left behind its tip stays registered after a disable. The
 audited abandonment is the operator action that releases it.
