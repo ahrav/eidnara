@@ -5279,6 +5279,7 @@ mod tests {
 
 #[cfg(test)]
 mod source_capture_parity {
+    use super::memory_switch::load_of_route;
     use super::*;
 
     const FIXTURE: &str = include_str!(
@@ -5300,11 +5301,7 @@ mod source_capture_parity {
             let project = tempfile::tempdir().unwrap();
             write_tier(&home.path().join("eidnara"), &row["user"]);
             write_tier(&project.path().join(".eidnara"), &row["project"]);
-            let (config, warnings) = ConfigCache::default().effective_for_env(
-                home.path().to_str(),
-                None,
-                project.path(),
-            );
+            let (config, warnings) = load_of_route(home.path(), project.path());
             assert_eq!(
                 config.source_capture_enabled,
                 row["expected_enabled"].as_bool().expect("expected_enabled"),
@@ -5331,6 +5328,7 @@ mod source_capture_parity {
 
 #[cfg(test)]
 mod fold_authority_parity {
+    use super::memory_switch::load_of_route;
     use super::*;
 
     const FIXTURE: &str = include_str!(
@@ -5393,8 +5391,7 @@ mod fold_authority_parity {
     }
 
     fn load(home: &Path, project: &Path) -> (DaemonConfig, Vec<String>) {
-        let (config, warnings) =
-            ConfigCache::default().effective_for_env(home.to_str(), None, project);
+        let (config, warnings) = load_of_route(home, project);
         (Arc::unwrap_or_clone(config), warnings)
     }
 
@@ -6154,6 +6151,14 @@ mod memory_switch {
                 held,
             )),
         }
+    }
+
+    /// What a route's open loads where the user's configuration directory is `home`. That load prints its warnings, so those here are of a load by `effective_for_env`, which reads the same but where a user's `eidnara.jsonc` that cannot be looked up stands beside an `eidnara.json`.
+    pub(super) fn load_of_route(home: &Path, project: &Path) -> (Arc<DaemonConfig>, Vec<String>) {
+        let read = reader_of(home.join("eidnara/eidnara"));
+        let config = ConfigCache::effective_for_project(&Mutex::default(), &read, project);
+        let (_, warnings) = ConfigCache::default().effective_for_env(home.to_str(), None, project);
+        (config, warnings)
     }
 
     /// A miss `age` ago, by a lookup that took no time.
@@ -7269,6 +7274,7 @@ mod memory_reviewer_model_parity {
 
 #[cfg(test)]
 mod project_docs_parity {
+    use super::memory_switch::load_of_route;
     use super::*;
 
     const FIXTURE: &str = include_str!(
@@ -7290,11 +7296,7 @@ mod project_docs_parity {
             let project = tempfile::tempdir().unwrap();
             write_tier(&home.path().join("eidnara"), &row["user"]);
             write_tier(&project.path().join(".eidnara"), &row["project"]);
-            let (config, warnings) = ConfigCache::default().effective_for_env(
-                home.path().to_str(),
-                None,
-                project.path(),
-            );
+            let (config, warnings) = load_of_route(home.path(), project.path());
             let expected: Vec<&str> = row["expected_files"]
                 .as_array()
                 .expect("expected_files")
@@ -7331,6 +7333,7 @@ mod project_docs_parity {
 
 #[cfg(test)]
 mod verifier_parity {
+    use super::memory_switch::load_of_route;
     use super::*;
 
     /// The source-capture rows, which apply to `verifier` with the block renamed.
@@ -7358,11 +7361,7 @@ mod verifier_parity {
             write_tier(&home.path().join("eidnara"), &row["user"]);
             write_tier(&project.path().join(".eidnara"), &row["project"]);
             let expected = row["expected_enabled"].as_bool().expect("expected_enabled");
-            let (config, warnings) = ConfigCache::default().effective_for_env(
-                home.path().to_str(),
-                None,
-                project.path(),
-            );
+            let (config, warnings) = load_of_route(home.path(), project.path());
             assert_eq!(config.verifier_enabled, expected, "{}", row["name"]);
             let expected_warnings = usize::from(
                 row["expected_project_warning"]
