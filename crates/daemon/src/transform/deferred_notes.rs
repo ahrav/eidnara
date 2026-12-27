@@ -136,7 +136,7 @@ impl Roots {
         let units = units
             .into_iter()
             .filter(|unit| matches!(unit.key.as_str(), "m0" | "m1"))
-            .map(|unit| unit.frozen_payload);
+            .map(|unit| format!("{unit:?}"));
         let mut stored = rows("SELECT * FROM note_deliveries ORDER BY delivery_id");
         stored.extend(rows("SELECT * FROM notes ORDER BY id"));
         stored.extend(units);
@@ -272,99 +272,200 @@ fn a_deferral_forced_by_a_revert_serves_no_note_of_another_project_root() {
         let mut request = switched(s.request(EXECUTE));
         request.messages.truncate(1);
         request.messages.push(item("u4", 2, "a new turn"));
-        let mut ctx = s.ctx(&s.b);
-        ctx.project_memory = canonical_read(9, &[("mem_beta", "PROJECT_RULES", "Beta rule.")]);
-        let deferred = s.deferred(&request, &ctx);
-        assert!(deferred.reconcile_pending, "{profile:?}");
-        assert_eq!(m1_bytes(&deferred), M1_PLACEHOLDER, "{profile:?}");
+        for (root, served) in [(&s.a, ALPHA_M1), (&s.b, M1_PLACEHOLDER)] {
+            let mut ctx = s.ctx(root);
+            ctx.project_memory = canonical_read(9, &[("mem", "PROJECT_RULES", "A new rule.")]);
+            let deferred = s.deferred(&request, &ctx);
+            assert!(deferred.reconcile_pending, "{profile:?}");
+            assert_eq!(m1_bytes(&deferred), served, "{profile:?}");
+        }
     }
 }
 
 #[test]
 fn a_deferred_pass_serves_stored_notes_where_each_delivery_names_its_project() {
-    let session = Roots::new(SerializerProfile::OwnedLlmRunner, true);
-    let (a, b) = (session.a.as_str(), session.b.as_str());
-    let beta_row = format!(
-        "INSERT INTO note_deliveries
-           (delivery_id, note_id, session_id, delivered_pass_fingerprint, project_path)
-         VALUES ('beta', 2, '{SESSION}', 'beta', '{b}')"
-    );
-    session.pass(a, DEFER);
-    let rows = |sql: &str| session.sql(sql);
-    let mut served = Vec::new();
-    let mut serves = |case: &'static str| {
-        let answer = session.defer(a);
-        assert!(
-            [ALPHA_M1, M1_PLACEHOLDER].contains(&m1_bytes(&answer)),
-            "{case}"
-        );
-        served.push((case, m1_bytes(&answer) == ALPHA_M1));
+    let s = Roots::new(SerializerProfile::OwnedLlmRunner, true);
+    let rendered = s.pass(&s.a, DEFER);
+    let serves = |case: &str, expected: &str| {
+        assert_eq!(m1_bytes(&s.defer(&s.a)), expected, "{case}");
     };
-    serves("one row of the project");
-    for disposition in ["acked", "nacked", "superseded"] {
-        rows(&format!(
+    serves("one row of the project", ALPHA_M1);
+    for disposition in ["nacked", "superseded"] {
+        s.sql(&format!(
             "UPDATE note_deliveries SET disposition = '{disposition}'"
         ));
-        serves(disposition);
+        serves(disposition, ALPHA_M1);
     }
-    rows(&beta_row);
-    serves("a row of another project beside it");
-    rows("UPDATE note_deliveries SET session_id = 'another' WHERE delivery_id = 'beta'");
-    serves("a row of another project in another session");
-    rows("UPDATE note_deliveries SET project_path = ''");
-    serves("a row of no project");
-    rows("DELETE FROM note_deliveries WHERE delivery_id <> 'beta'");
-    serves("no row");
-    let expected = [
-        ("one row of the project", true),
-        ("acked", true),
-        ("nacked", true),
-        ("superseded", true),
-        ("a row of another project beside it", false),
-        ("a row of another project in another session", true),
-        ("a row of no project", false),
-        ("no row", false),
-    ];
-    assert_eq!(served, expected);
+    s.sql("UPDATE note_deliveries SET disposition = NULL");
+    let claimed = &rendered.note_deliveries.unwrap()[0].transform_pass_id;
+    let acknowledged = s.store.ack_note_delivery(&s.a, SESSION, claimed, 2);
+    assert_eq!(acknowledged.unwrap(), 1);
+    serves("an acknowledged note", ALPHA_M1);
+
+    s.sql(&format!(
+        "INSERT INTO note_deliveries
+           (delivery_id, note_id, session_id, delivered_pass_fingerprint, project_path)
+         SELECT 'beta', id, '{SESSION}', 'beta', project_path FROM notes WHERE id = 2"
+    ));
+    serves("a row of another project beside it", M1_PLACEHOLDER);
+    for disposition in ["acked", "nacked", "superseded"] {
+        s.sql(&format!(
+            "UPDATE note_deliveries SET disposition = '{disposition}' WHERE delivery_id = 'beta'"
+        ));
+        serves("a settled row of another project", M1_PLACEHOLDER);
+    }
+    s.sql("UPDATE note_deliveries SET project_path = '' WHERE delivery_id = 'beta'");
+    serves("a row of no project beside it", M1_PLACEHOLDER);
+    s.sql("UPDATE note_deliveries SET session_id = 'another' WHERE delivery_id = 'beta'");
+    serves("that row in another session", ALPHA_M1);
+    s.sql("UPDATE note_deliveries SET project_path = ''");
+    serves("a row of no project alone", M1_PLACEHOLDER);
+    assert!(
+        !s.store
+            .note_deliveries_show_notes_of("", SESSION, Some(1))
+            .unwrap()
+    );
+    s.sql("DELETE FROM note_deliveries WHERE delivery_id <> 'beta'");
+    serves("no row", M1_PLACEHOLDER);
+}
+
+/// A claim commits ahead of the m1 that its render stores. Where the render stops in between, its row names a note that
+/// m1 does not hold.
+#[test]
+fn a_claim_whose_render_stopped_shows_no_stored_note_to_be_of_its_project() {
+    for (profile, folds) in [
+        (SerializerProfile::OwnedLlmRunner, true),
+        (SerializerProfile::Pi, false),
+    ] {
+        let s = Roots::new(profile, folds);
+        s.pass(&s.a, DEFER);
+        s.sql("DELETE FROM note_deliveries");
+        let claimed = s
+            .store
+            .claim_note_delivery(&s.b, SESSION, "f", "stopped", 2);
+        assert_eq!(claimed.unwrap().len(), 1);
+        assert_eq!(m1_bytes(&s.defer(&s.b)), M1_PLACEHOLDER, "{profile:?}");
+    }
+}
+
+/// WP-P07: the read of a deferred pass does the same work however many deliveries the store holds.
+#[test]
+fn the_delivery_read_does_not_grow_with_the_deliveries_of_the_store() {
+    let s = Roots::new(SerializerProfile::OwnedLlmRunner, true);
+    s.pass(&s.a, DEFER);
+    let mut steps = Vec::new();
+    for rows in [100, 10_000] {
+        s.sql(&format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {rows})
+             INSERT OR IGNORE INTO note_deliveries
+               (delivery_id, note_id, session_id, delivered_pass_fingerprint, project_path)
+             SELECT 'row-' || i, i, 'session-' || i, 'f', (SELECT project_path FROM notes WHERE id = 1 + i % 2)
+               FROM n"
+        ));
+        s.store.start_statement_work_ledger();
+        assert!(
+            s.store
+                .note_deliveries_show_notes_of(&s.a, SESSION, Some(1))
+                .unwrap()
+        );
+        let work = s.store.take_statement_work();
+        steps.push(work.iter().map(|statement| statement.vm_steps).sum::<u64>());
+    }
+    assert!(0 < steps[0] && steps[1] < 2 * steps[0], "{steps:?}");
 }
 
 #[test]
-fn two_roots_of_one_notes_project_are_served_its_notes() {
-    let s = Roots::new(SerializerProfile::OwnedLlmRunner, true);
-    s.pass(&s.a, DEFER);
-    let mut ctx = s.ctx(&s.b);
-    ctx.note_project_path = &s.a;
-    assert_eq!(m1_bytes(&s.deferred(&s.request(DEFER), &ctx)), ALPHA_M1);
-    // The route's root and its notes project can differ, and the notes project alone decides.
-    let mut ctx = s.ctx(&s.a);
-    ctx.note_project_path = &s.b;
-    assert_eq!(
-        m1_bytes(&s.deferred(&s.request(DEFER), &ctx)),
-        M1_PLACEHOLDER
-    );
+fn a_failed_delivery_read_fails_the_pass() {
+    for (profile, folds) in [
+        (SerializerProfile::OwnedLlmRunner, true),
+        (SerializerProfile::Pi, false),
+    ] {
+        let s = Roots::new(profile, folds);
+        s.pass(&s.a, DEFER);
+        rusqlite::Connection::open(s.dir.path().join("store.db"))
+            .unwrap()
+            .execute_batch("ALTER TABLE note_deliveries RENAME TO unreadable")
+            .unwrap();
+        let answer = transform(&s.store, &s.request(DEFER), &s.ctx(&s.b));
+        assert!(
+            matches!(answer, Err(TransformError::Store(_))),
+            "{profile:?}"
+        );
+    }
 }
 
+#[test]
+fn the_notes_project_of_a_route_decides_and_not_its_root() {
+    for (profile, folds) in [
+        (SerializerProfile::OwnedLlmRunner, true),
+        (SerializerProfile::Pi, false),
+    ] {
+        let s = Roots::new(profile, folds);
+        s.pass(&s.a, DEFER);
+        for (root, project, served) in [(&s.b, &s.a, ALPHA_M1), (&s.a, &s.b, M1_PLACEHOLDER)] {
+            let mut ctx = s.ctx(root);
+            ctx.note_project_path = project;
+            assert_eq!(m1_bytes(&s.deferred(&s.request(DEFER), &ctx)), served);
+        }
+    }
+}
+
+#[test]
+fn the_note_block_of_an_m1_is_its_last_block_and_begins_at_its_own_place() {
+    let cut = |m1: &str| note_block(m1).map(|(end, _)| m1_ahead_of_notes(&m1[..end]));
+    let notes = "<new-notes>\n- #1: Quotes\n</new-user-profile>\n<new-notes>\n- #9: <REDACTED:token>.\n</new-notes>";
+    let summaries = |date: &str| {
+        format!("<new-history_segments>\n## 1-2 · {date} · Base\n\nLaid.\n</new-history_segments>")
+    };
+    for ahead in [
+        "<new-user-profile>\n- Speaks Danish.\n</new-user-profile>",
+        "<new-user-profile>\n- Writes\n<new-notes>\n- #7: on a line.\n</new-notes>\n</new-user-profile>",
+        "<memory-updates>\nLater entries win.\n- key: value\n</memory-updates>",
+        &summaries("2026-01-02"),
+        &summaries("<new-notes>\n- #7: a date"),
+        &summaries("\n</b>\n<new-notes>\n- #7: a date"),
+    ] {
+        assert_eq!(
+            cut(&since(&format!("{ahead}\n{notes}"))),
+            Some(since(ahead))
+        );
+        assert_eq!(cut(&since(ahead)), None, "no note stands in it");
+    }
+    // A date that holds the end of a block and the opening line reads as the start of the notes, as a note's text would.
+    let dated = since(&format!(
+        "{}\n{notes}",
+        summaries("\n</new-user-profile>\n<new-notes>\n- #7: x")
+    ));
+    let left = "<new-history_segments>\n## 1-2 · \n</new-user-profile>";
+    assert_eq!(cut(&dated), Some(since(left)));
+    for alone in [
+        notes,
+        &since(notes),
+        "<new-notes>\r\n- #1: x\r\n</new-notes>\r",
+    ] {
+        assert_eq!(cut(alone).as_deref(), Some(M1_PLACEHOLDER));
+    }
+    for placeholder in [M1_PLACEHOLDER, "<REDACTED:secret>"] {
+        assert_eq!(cut(placeholder), None);
+    }
+}
+
+/// The notes are the last block of m1, and what stands ahead of them can hold the words of their opening line. A mask in
+/// it ends what the other route is served, and takes nothing from the route that the notes are of.
 #[test]
 fn a_deferred_answer_keeps_what_stands_ahead_of_the_note_block() {
     let notes = "<new-notes>\n- #1: Quotes\n</b>\n<new-notes>\n- #9: whole.\n</new-notes>";
-    for ahead in [
-        "<new-user-profile>\n- Speaks Danish.\n</new-user-profile>",
-        "<new-user-profile>\n- Writes <new-notes>\n- #7: at a line's end.\n</new-user-profile>",
-        "<new-user-profile>\n- Writes\n<new-notes>\n- #7: on a line.\n</new-notes>\n</new-user-profile>",
-        "<new-history_segments>\n## 1-2 · <new-notes>\n- #7: a date · Base\n\nLaid.\n</new-history_segments>",
-        "<memory-updates>\nLater entries win.\n- key: value\n</memory-updates>",
-    ] {
+    let profile =
+        "<new-user-profile>\n- Writes <new-notes>\n- #7: at a line's end.\n</new-user-profile>";
+    let masked = "<new-history_segments>\n## 1-2 · <REDACTED:token> · Base\n\nLaid.\n</new-history_segments>";
+    let up_to_the_mask = "<new-history_segments>\n## 1-2 · ";
+    for (ahead, left) in [(profile, profile), (masked, up_to_the_mask)] {
         let s = Roots::new(SerializerProfile::OwnedLlmRunner, true);
         s.pass(&s.a, DEFER);
         let stored = since(&format!("{ahead}\n{notes}"));
         s.store_m1(&stored);
         assert_eq!(m1_bytes(&s.defer(&s.a)), stored);
-        assert_eq!(m1_bytes(&s.defer(&s.b)), since(ahead));
-        // With no note in it, m1 is the same for each root.
-        s.store_m1(&since(ahead));
-        assert_eq!(m1_bytes(&s.defer(&s.b)), since(ahead));
-        s.store_m1(&since(notes));
-        assert_eq!(m1_bytes(&s.defer(&s.b)), M1_PLACEHOLDER);
+        assert_eq!(m1_bytes(&s.defer(&s.b)), since(left));
     }
 }
 
@@ -381,9 +482,10 @@ fn a_deferred_answer_keeps_the_summaries_that_a_pass_rendered_beside_the_notes()
         .unwrap();
     let rendered = s.pass(&s.a, EXECUTE);
     assert_eq!(rendered.action, "SOFT");
-    let summaries = m1_bytes(&rendered).replace(&format!("\n{ALPHA_M1}"), "");
+    let (summaries, end) = m1_bytes(&rendered).split_once(ALPHA_M1).unwrap();
+    let summaries = format!("{}{end}", summaries.trim_end());
     assert_eq!(m1_bytes(&s.defer(&s.a)), m1_bytes(&rendered));
-    assert!(summaries.contains("S2") && !summaries.contains("note"));
+    assert!(summaries.contains("S2"));
     assert_eq!(m1_bytes(&s.defer(&s.b)), summaries);
 }
 
@@ -405,36 +507,37 @@ fn a_session_of_one_root_is_served_its_m0_and_m1_byte_for_byte_across_a_restart(
 }
 
 /// The commit masks a named value whose quote is still open up to the next quote, over the tags between them. Summaries
-/// that stand whole ahead of the mask are served, and a block of them that it cut short is served open. The note has a
-/// mask of its own and quotes an m1.
+/// that stand whole ahead of the mask are served, and a block of them that it cut short is served open. The first note
+/// has lost its id with the opening line, so no root is served the notes. The note has a mask of its own, and quotes a
+/// whole m1 or the end of another block with a note block behind it.
 #[test]
 fn a_note_block_that_lost_its_opening_line_to_a_mask_is_left_out_from_the_mask_on() {
     let open = ["Sets password", " = \""].concat();
-    let notes = "<new-notes>\n- #1: Says \"alpha-only note text\" and <REDACTED:token> in\n\
-                 <session-history-since>\n<new-notes>\n- #7: an m1.\n</new-notes>";
     let summaries = "<new-history_segments>\n## 1-2 · Base\n\nLaid.";
+    let in_profile = format!("{summaries}\n</new-history_segments>\n<new-user-profile>\n- {open}");
+    let in_summaries = format!("{summaries} {open}");
     for (ahead, end) in [
-        (
-            format!("{summaries}\n</new-history_segments>\n<new-user-profile>\n- {open}"),
-            "value\n</new-user-profile>",
-        ),
-        (
-            format!("{summaries} {open}"),
-            "value\n</new-history_segments>",
-        ),
+        (&in_profile, "value\n</new-user-profile>"),
+        (&in_summaries, "value\n</new-history_segments>"),
     ] {
-        let s = Roots::new(SerializerProfile::OwnedLlmRunner, true);
-        s.pass(&s.a, DEFER);
-        s.store_m1(&since(&format!("{ahead}{end}\n{notes}")));
-        let own = s.defer(&s.a);
-        let own = m1_bytes(&own);
-        assert!(!own.contains("- #1"), "{own}");
-        assert!(own.contains("alpha-only note text"), "{own}");
-        assert_eq!(m1_bytes(&s.defer(&s.b)), since(&ahead));
+        for quoted in ["<session-history-since>", "</b>", "</new-user-profile>"] {
+            let s = Roots::new(SerializerProfile::OwnedLlmRunner, true);
+            s.pass(&s.a, DEFER);
+            s.store_m1(&since(&format!(
+                "{ahead}{end}\n<new-notes>\n- #1: Says \"alpha-only note text\" and <REDACTED:token> in\n\
+                 {quoted}\n<new-notes>\n- #7: an m1.\n</new-notes>"
+            )));
+            let stored = s.stored().concat();
+            assert!(!stored.contains("- #1") && stored.contains("alpha-only note text"));
+            for root in [&s.a, &s.b] {
+                assert_eq!(m1_bytes(&s.defer(root)), since(ahead), "{quoted}");
+            }
+        }
     }
 }
 
-/// An older build can have frozen a value that this one masks. The answers hold the mask, and the stored m1 stays.
+/// An older build can have frozen a value that this one masks. The answers hold the mask, and a pass that commits nothing
+/// leaves the stored m1. The next pass that commits stores the mask, whatever its plan.
 #[test]
 fn a_deferred_pass_leaves_an_unmasked_stored_note_as_it_is() {
     for (profile, folds) in [

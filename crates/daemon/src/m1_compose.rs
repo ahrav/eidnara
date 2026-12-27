@@ -3,7 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::time::Instant;
 
 use context_core::decay::Tier;
-use context_core::redaction::blanked_redaction_tokens;
+use context_core::redaction::first_redaction_token;
 use memory_store::{
     MemoryStore, MemoryStoreError, ModuleMeta, NoteDelivery, StoredHistorySegment, StoredNote,
 };
@@ -177,37 +177,46 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
     lines.join("\n")
 }
 
-/// A stored m1 without its note block, the last block of it, or `None` where it holds none.
-pub(crate) fn without_notes(m1: &str) -> Option<String> {
-    let ahead = m1[..note_block_start(m1)?].strip_prefix("<session-history-since>\n");
-    let ahead = ahead.unwrap_or_default().trim_end_matches('\n');
-    Some(assemble_m1(ahead, "", "", "", M1_PLACEHOLDER))
-}
-
-/// Where the note block of a stored m1 begins. Its opening line stands first, behind the line that opens m1 or behind
-/// the closing line of another block. The daemon escapes what stands in those, so an opening line anywhere else is text
-/// of theirs or of a note.
+/// The note block of a stored m1: where the text ahead of it ends, and the id of its first note. `None` says that m1
+/// holds none: it is one line, as a placeholder is, or the closing line of another block ends it.
 ///
-/// A mask that begins ahead of the block can take its opening line along. Its closing line still ends m1 then, and all
-/// from the first mask on counts as notes. A block of summaries that the mask cut short stays open in what is left, by
-/// which a plugin knows that m1 can hold summaries it does not tell.
-fn note_block_start(m1: &str) -> Option<usize> {
-    let opens = |&at: &usize| match m1[..at].strip_suffix('\n') {
+/// The block opens behind the line that opens m1, or behind the closing line of another block. A note can hold its opening
+/// line as text, and so can the date of a segment, which the daemon does not escape. The first of them counts, since what
+/// stands behind it can be a note's.
+///
+/// A mask that begins ahead of the block can take the opening line along, and nothing tells such a mask from one that
+/// stands in a summary. So the text ahead of the notes ends at the first mask, if not before. A block of summaries that
+/// this cuts short stays open, by which a plugin knows that m1 can hold summaries it does not tell.
+pub(crate) fn note_block(m1: &str) -> Option<(usize, Option<i64>)> {
+    let blocks = m1.strip_suffix("\n</session-history-since>").unwrap_or(m1);
+    let (_, last) = blocks.rsplit_once('\n')?;
+    if last.starts_with("</") && !last.starts_with("</new-notes>") {
+        return None;
+    }
+    let mut openers = m1.match_indices("<new-notes>\n- #");
+    let opener = openers.find(|&(at, _)| match m1[..at].strip_suffix('\n') {
+        None => at == 0,
         Some(ahead) => {
             let line = ahead.rsplit('\n').next().unwrap_or_default();
-            ahead == "<session-history-since>" || line.starts_with("</")
+            ahead == "<session-history-since>"
+                || line == "</memory-updates>"
+                || line.starts_with("</new-")
         }
-        None => at == 0,
-    };
-    let mut openers = m1.match_indices("<new-notes>\n- #").map(|(at, _)| at);
-    openers.find(opens).or_else(|| {
-        let blocks = m1.trim_end_matches("\n</session-history-since>");
-        blocks.ends_with("\n</new-notes>").then(|| {
-            let blanked = blanked_redaction_tokens(m1);
-            let mut bytes = m1.bytes().zip(blanked.bytes());
-            bytes.position(|(byte, blank)| byte != blank).unwrap_or(0)
-        })
-    })
+    });
+    let first_note = opener.and_then(|(at, opener)| {
+        let (id, _) = m1[at + opener.len()..].split_once(':')?;
+        id.parse().ok()
+    });
+    let ends = opener.map(|(at, _)| at).into_iter();
+    let end = ends.chain(first_redaction_token(m1)).min();
+    Some((end.unwrap_or(0), first_note))
+}
+
+/// The m1 of an answer that leaves the notes out, from what stands ahead of them in the stored one.
+pub(crate) fn m1_ahead_of_notes(ahead: &str) -> String {
+    let blocks = ahead.strip_prefix("<session-history-since>\n");
+    let blocks = blocks.unwrap_or_default().trim_end_matches('\n');
+    assemble_m1(blocks, "", "", "", M1_PLACEHOLDER)
 }
 
 /// The `<memory-updates>` block for rows that m1 serves before the next HARD: the precedence

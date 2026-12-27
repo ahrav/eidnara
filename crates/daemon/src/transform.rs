@@ -6,8 +6,8 @@
 //! The daemon renders and splices; `context-core` classifies; `cache-stability` freezes supplied units.
 //!
 //! Bust passes render byte-complete units, and all other passes replay them. On defer, the units are replayed verbatim,
-//! except that the answer leaves the note block of m1 out unless the session has recorded note deliveries and each is of
-//! the route's own notes project. A pure defer with a boundary and no delta writes nothing.
+//! except that the answer leaves the note block of m1 out unless the session's note deliveries show it to be of the
+//! route's own notes project. A pass that defers claims no delivery, changes no note and renders no m0 or m1.
 //! Synthetic items are stripped before boundary detection.
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
@@ -27,8 +27,8 @@ use crate::injection::{
 };
 use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
-    M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1,
-    m1_revision_signal_timed, without_notes,
+    M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1, m1_ahead_of_notes,
+    m1_revision_signal_timed, note_block,
 };
 use crate::memory_render::{
     M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
@@ -3965,8 +3965,8 @@ fn apply_additive_only(
     let build_started_at = Instant::now();
     let mut composed = swap_in_stored_payloads(&mut core);
     if plan == PassPlan::Defer {
-        let (session, project) = (&req.session_id, ctx.note_project_path);
-        leave_out_other_notes(store, session, project, &mut core, &mut composed)?;
+        let project = ctx.note_project_path;
+        leave_out_other_notes(store, project, &req.session_id, &mut core, &mut composed)?;
     }
     let m0 = core
         .frozen_units
@@ -6097,8 +6097,8 @@ fn apply_once(
     // the commit will store, except that a pass that defers can leave the stored notes out. A subagent is served no m1.
     let mut composed = swap_in_stored_payloads(&mut core);
     if plan == PassPlan::Defer && !req.is_subagent {
-        let (session, project) = (&req.session_id, ctx.note_project_path);
-        leave_out_other_notes(store, session, project, &mut core, &mut composed)?;
+        let project = ctx.note_project_path;
+        leave_out_other_notes(store, project, &req.session_id, &mut core, &mut composed)?;
     }
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
@@ -7188,7 +7188,8 @@ fn scheduler_config(execute_threshold_percentage: f64) -> SchedulerConfig {
 }
 
 /// Gives the frozen units the payloads that this build gives out, and returns what they held. The commit redacts each
-/// frozen payload in a copy of its own and every later pass serves the stored bytes, while the answer of this pass is
+/// frozen payload in a copy of its own and every later pass serves the stored bytes, a pass that defers at times without
+/// the notes ([`leave_out_other_notes`]), while the answer of this pass is
 /// built from `core` before that copy is made. A unit that stood in the store already was redacted by the build that
 /// froze it, whose scanner can have known less, so each unit is asked about on each pass, and one that a scan left as
 /// it is, is scanned once. The scan gives the same bytes each time, so behind an upgrade the text changes once.
@@ -7226,23 +7227,33 @@ fn put_back_payloads(core: &mut CoreState, composed: Vec<(String, String)>) {
     }
 }
 
-/// Takes the note block out of the answer of a pass that defers, unless the session's note deliveries show the stored
-/// notes to be of the route's own notes project. The stored m1 keeps the block: [`put_back_payloads`] undoes this too, so
-/// it runs behind [`swap_in_stored_payloads`], on what that gave back.
+/// Takes the note block out of the answer of a pass that defers, unless the session has recorded note deliveries, each is
+/// of the route's own notes project, and one is of the first note of the block. A claim records one for each note that it
+/// hands to a render, all of one project, and they go only with their session. So where every one of them, settled or not,
+/// names one project, no render of the session put a note of another into m1. The first note tells an m1 that none of
+/// them rendered: one that a descent copied from the parent, or one that stands behind a claim whose render stopped
+/// ahead of its commit. The daemon writes the id of that note itself. Where a mask took the opening line of the block, the
+/// id is gone with it, and nothing shows whose notes they are. A note that quotes the end of a block with a note block
+/// behind it can then pass for the opening, since the same text stands in an m1 whose mask is in a summary.
+///
+/// The stored m1 keeps the block. This runs behind [`swap_in_stored_payloads`], and [`put_back_payloads`] undoes both.
 fn leave_out_other_notes(
     store: &MemoryStore,
-    session_id: &str,
     note_project_path: &str,
+    session_id: &str,
     core: &mut CoreState,
     composed: &mut Vec<(String, String)>,
 ) -> Result<(), TransformError> {
     if let Some(m1) = core.frozen_units.iter_mut().find(|unit| unit.key == "m1")
-        && let Some(answer) = without_notes(&m1.frozen_payload)
-        && !store.note_deliveries_are_all_of(note_project_path, session_id)?
+        && let Some((end, first_note)) = note_block(&m1.frozen_payload)
+        && !store.note_deliveries_show_notes_of(note_project_path, session_id, first_note)?
     {
+        let answer = m1_ahead_of_notes(&m1.frozen_payload[..end]);
         let stored = std::mem::replace(&mut m1.frozen_payload, answer);
-        // The payload that the swap put aside, where it did, goes back last.
-        composed.insert(0, (m1.key.clone(), stored));
+        // Where the swap has put the stored text aside, this one is the mask of it.
+        if composed.iter().all(|(key, _)| *key != m1.key) {
+            composed.push((m1.key.clone(), stored));
+        }
     }
     Ok(())
 }
@@ -33968,6 +33979,69 @@ pub(crate) mod tests {
         format!(
             "{CONTINUATION_SUMMARY_PREFIX}.\n\nSummary:\nDurable summary {label}\n\nFull transcript: /tmp/session.jsonl"
         )
+    }
+
+    /// A pass that descended stopped ahead of its render, so the target holds the parent's m1. Its own delivery names the
+    /// same project and another note, and a pass that defers serves the parent's notes to no one.
+    #[test]
+    fn a_deferred_pass_of_a_descent_target_leaves_out_the_notes_of_its_parent() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        super::deferred_notes::ready_note(&store, "git:proj", "the target's note");
+        let own = store.claim_note_delivery("git:proj", "B", "earlier", "earlier", 5);
+        assert_eq!(own.unwrap().len(), 1);
+        super::deferred_notes::ready_note(&store, "git:proj", "the parent's note");
+        seed_fake_compaction_prior(&store, "A");
+        let summary = continuation_summary("alpha");
+        let messages = fake_compaction_messages("2026-08-06", &summary);
+        let request = fake_compaction_request("B", "A", 2, 101, true, messages);
+        let ingress = normalize_synthetic_todo_ingress(&request);
+        let anchor = continuation_summary_anchor(&ingress, &ingress.projection.project().unwrap());
+        store
+            .descend_lineage(LineageDescentRequest {
+                target_key: "B",
+                expected_target_row_version: None,
+                edge_id: 101,
+                prior_key: "A",
+                prior_epoch: 1,
+                new_epoch: 2,
+                constituents: &[LineageConstituent {
+                    prior_key: "A".to_string(),
+                    new_key: "B".to_string(),
+                    epoch: 2,
+                }],
+                compaction_observed: true,
+                anchor: anchor.as_ref(),
+                now_ms: 6,
+            })
+            .unwrap();
+        let stored = |session: &str| {
+            let units = store.load(session).unwrap().core.frozen_units;
+            let m1 = units.into_iter().find(|unit| unit.key == "m1");
+            m1.unwrap().frozen_payload
+        };
+        let parents = stored("A");
+        assert!(parents.starts_with("<new-notes>\n- #2: the parent's note\n"));
+        assert_eq!(stored("B"), parents);
+
+        let mut edited = request.clone();
+        *Arc::make_mut(&mut edited.messages[0]).ck.content_mut()[1].kind_mut() =
+            wire::BlockKind::Text {
+                text: continuation_summary("EDITED"),
+            };
+        let deferred = run(&store, &edited, &spine());
+        assert_eq!(deferred.action, "SOFT+");
+        assert_eq!(m1_bytes(&deferred), M1_PLACEHOLDER);
+        assert_eq!(stored("B"), parents);
+        let rendered = run(&store, &request, &spine());
+        assert_eq!(
+            (rendered.action.as_str(), rendered.committed),
+            ("HARD", true)
+        );
+        assert!(m1_bytes(&rendered).contains("the parent's note"));
+        let deferred = run(&store, &request, &spine());
+        assert_eq!(deferred.action, "SOFT+");
+        assert_eq!(m1_bytes(&deferred), m1_bytes(&rendered));
     }
 
     #[test]
