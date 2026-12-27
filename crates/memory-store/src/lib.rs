@@ -635,6 +635,9 @@ pub struct HistorySummarizerChunkRetry {
     /// The last ordinal the counted firing sent; a re-adoption past it leaves the count alone.
     #[serde(default)]
     pub chunk_end: u64,
+    /// The message that the counted firing began with. Another one can come to its place, as on another branch of the session, and has no such count. `None` in a count of an older build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chunk_head: Option<String>,
     pub failures: u32,
     /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text.
     #[serde(default)]
@@ -2436,6 +2439,15 @@ pub struct ModuleMeta {
     /// see [`MemoryStore::history_segment_order_violation`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub history_segments_ordered: bool,
+    /// Disjoint inclusive runs of segment sequences published with all their member identities
+    /// fenced. Adjacent publications share a run. At most [`MAX_HISTORY_IDENTITY_RUNS`] of the
+    /// newest runs stay here; imports, archives and evicted runs are unproven.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history_identity_runs: Vec<(i64, i64)>,
+    /// Bounds the next declaration while a disproved rendered fold cannot yet be cut. This is
+    /// an observation to revalidate, not authority to remove a segment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deferred_coverage_cut: Option<DeferredCoverageCut>,
     /// The first ordinal covered by the history_segment span reflected in `coverage_ordinal`.
     /// Leading system messages below this start are not summarized by history_segments and
     /// must remain pass-through on full-array profiles.
@@ -2647,7 +2659,51 @@ pub struct ModuleMeta {
     pub eidnara_folds: Option<bool>,
 }
 
+/// Maximum disjoint runs of certified history identities kept in one session's metadata.
+pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
+
 impl ModuleMeta {
+    fn record_history_identity_run(&mut self, first: i64, last: i64) {
+        if let Some(tail) = self.history_identity_runs.last_mut()
+            && tail.1.checked_add(1) == Some(first)
+        {
+            tail.1 = last;
+        } else {
+            self.history_identity_runs.push((first, last));
+        }
+        self.bound_history_identity_runs();
+    }
+
+    /// Trim the proof alongside a suffix cut, including in a caller's copy of pre-cut metadata.
+    pub fn trim_history_identity_runs(&mut self, keep_through_seq: i64) {
+        if let Some(first_removed) = keep_through_seq.checked_add(1) {
+            self.forget_history_identity_run(first_removed, i64::MAX);
+        }
+    }
+
+    fn forget_history_identity_run(&mut self, first: i64, last: i64) {
+        let runs = &mut self.history_identity_runs;
+        let start = runs.partition_point(|&(_, end)| end < first);
+        let stop = runs.partition_point(|&(start, _)| start <= last);
+        if start >= stop {
+            return;
+        }
+        let left = runs[start];
+        let right = runs[stop - 1];
+        let before = (left.0 < first).then(|| (left.0, first - 1));
+        let after = (right.1 > last).then(|| (last + 1, right.1));
+        drop(runs.splice(start..stop, before.into_iter().chain(after)));
+        self.bound_history_identity_runs();
+    }
+
+    fn bound_history_identity_runs(&mut self) {
+        let runs = &mut self.history_identity_runs;
+        let excess = runs.len().saturating_sub(MAX_HISTORY_IDENTITY_RUNS);
+        if excess != 0 {
+            drop(runs.drain(..excess));
+        }
+    }
+
     /// The highest history_segment sequence the m0 and m1 watermarks record.
     pub fn rendered_history_segment_seq(&self) -> i64 {
         self.m1_history_segment_seq
@@ -2890,7 +2946,7 @@ pub struct Claim {
 }
 
 /// The range and anchors of one stored history_segment, without its text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistorySegmentEdge {
     pub sequence: i64,
     pub start_message: i64,
@@ -3021,6 +3077,23 @@ fn known_conversation_tx(
     .optional()
 }
 
+/// A proved older starting point while the actual rendered fold has not been removed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeferredCoverageCut {
+    pub revert_epoch: u64,
+    /// `None` requires a null boundary. A surviving row must still match this exact edge.
+    pub survivor: Option<HistorySegmentEdge>,
+}
+
+/// A message of a numbered window, as [`MemoryStore::coverage_snapshot`] takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowMid<'a> {
+    pub mid: &'a str,
+    /// Whether the message has a block that the model sees. One without, such as the row that marks a
+    /// compaction of the host, has no stored identity and is never taken for unknown.
+    pub has_block: bool,
+}
+
 /// What anchor resolution reads for one pass, in one read transaction, by
 /// [`MemoryStore::coverage_snapshot`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -3036,11 +3109,20 @@ pub struct CoverageSnapshot {
     /// `core.boundary_id`, or the newest row after an interrupted revert truncate (spec D10).
     /// `None` when the daemon holds no coverage.
     pub rendered: Option<HistorySegmentEdge>,
+    /// The declaration cap for a deferred cut. `Some(None)` requires a null boundary.
+    /// The actual rendered row above stays separate for revalidation.
+    pub deferred_boundary: Option<Option<HistorySegmentEdge>>,
     /// The row at the declared sequence, when one was declared.
     pub declared: Option<HistorySegmentEdge>,
-    /// With no declared sequence and a rendered boundary: the newest row at or below the rendered
-    /// one ending at one of the window's messages (see [`MemoryStore::coverage_snapshot`]).
-    pub newest_window_end: Option<HistorySegmentEdge>,
+    /// The newest row at or below the rendered one that stands in the window (see
+    /// [`MemoryStore::coverage_snapshot`]). Read with no declared sequence, or one below the rendered row.
+    pub newest_standing: Option<HistorySegmentEdge>,
+    /// How many of the window's messages stand ahead of the first one that the session has never held:
+    /// all of them where there is none. Read with `newest_standing`.
+    pub known_messages: usize,
+    /// The first numbered slot with a visible block in no rendered range. Unlike a missing
+    /// identity, this slot cannot even be used as a candidate end.
+    pub first_visible_gap: Option<usize>,
 }
 
 /// The rows a decay fold renders plus the set's two ends, read in one snapshot by
@@ -3051,8 +3133,20 @@ pub struct HistorySegmentFold {
     pub history_segments: Vec<StoredHistorySegment>,
     /// The sequences of the legacy rows read, ascending: the session's exact legacy list.
     pub legacy_seqs: Vec<i64>,
+    /// The stored rows that are not among `history_segments`, oldest first: archives, and those older than the rows
+    /// asked for.
+    pub unread: Vec<HistorySegmentRun>,
     pub newest: Option<HistorySegmentEdge>,
     pub oldest: Option<HistorySegmentEdge>,
+}
+
+/// Stored rows of a session with no other one between them, from the first message of the first to the last of the last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistorySegmentRun {
+    /// The sequence of the first.
+    pub sequence: i64,
+    pub start_message: i64,
+    pub end_message: i64,
 }
 
 /// Rows above a folded sequence, read newest first under a cap by
@@ -3075,6 +3169,8 @@ pub struct M1RevisionSnapshot {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StoredHistorySegmentSearchRow {
     pub sequence: i64,
+    pub start_message: i64,
+    pub end_message: i64,
     pub title: String,
     pub content: String,
     pub p1: Option<String>,
@@ -3082,6 +3178,33 @@ pub struct StoredHistorySegmentSearchRow {
     pub p3: Option<String>,
     pub p4: Option<String>,
     pub created_at: i64,
+    /// As [`StoredHistorySegment::is_archive`] says it. A row that came from another store can have tiers all the same.
+    pub is_archive: bool,
+}
+
+impl StoredHistorySegmentSearchRow {
+    fn columns() -> String {
+        format!(
+            "sequence, start_message, end_message, title, content, p1, p2, p3, p4, created_at,
+             NOT ({NOT_ARCHIVE_SQL})"
+        )
+    }
+
+    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            sequence: row.get(0)?,
+            start_message: row.get(1)?,
+            end_message: row.get(2)?,
+            title: row.get(3)?,
+            content: row.get(4)?,
+            p1: row.get(5)?,
+            p2: row.get(6)?,
+            p3: row.get(7)?,
+            p4: row.get(8)?,
+            created_at: row.get(9)?,
+            is_archive: row.get(10)?,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -7488,12 +7611,17 @@ struct RowMemo {
     fold: Option<FoldMetaScalars>,
 }
 
-/// The `cache_state` fields [`rendered_coverage_tx`] reads.
+/// The `cache_state` fields [`rendered_coverage_tx`] and [`unknown_messages_tx`] read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CoverageScalars {
     boundary_id: Option<String>,
     coverage: Option<i64>,
     continuation_base: Option<u64>,
+    revert_epoch: u64,
+    /// The message of `meta.anchor_block_id`, the anchor of a lineage.
+    anchor_mid: Option<String>,
+    history_identity_runs: Vec<(i64, i64)>,
+    deferred_coverage_cut: Option<DeferredCoverageCut>,
     reconcile_pending: bool,
     frozen_set: std::sync::Arc<FrozenSetOutline>,
 }
@@ -7536,6 +7664,15 @@ impl RowMemo {
                     + keys.iter().map(String::capacity).sum::<usize>()
             };
             coverage.boundary_id.as_ref().map_or(0, String::capacity)
+                + coverage.anchor_mid.as_ref().map_or(0, String::capacity)
+                + coverage.history_identity_runs.capacity() * std::mem::size_of::<(i64, i64)>()
+                + coverage
+                    .deferred_coverage_cut
+                    .as_ref()
+                    .and_then(|cut| cut.survivor.as_ref())
+                    .map_or(0, |edge| {
+                        edge.start_message_id.capacity() + edge.end_message_id.capacity()
+                    })
                 + std::mem::size_of::<FrozenSetOutline>()
                 + keys_bytes(&coverage.frozen_set.unit_keys)
                 + keys_bytes(&coverage.frozen_set.pending_keys)
@@ -12813,6 +12950,8 @@ impl MemoryStore {
             let history_segment_overwrites_skipped =
                 history_segments.len() - written_history_segments.len();
             for history_segment in written_history_segments {
+                let sequence = history_segment.sequence;
+                meta.forget_history_identity_run(sequence, sequence);
                 write_seed_history_segment_tx(tx, request.session_id, history_segment)?;
             }
             if history_segment_overwrites_skipped > 0 {
@@ -13003,13 +13142,15 @@ impl MemoryStore {
         })
     }
 
-    /// The sequence, importance and claims of a non-legacy, non-archive row that renders
-    /// empty: the fields a decay render reads from it. The rest keep their defaults.
+    /// The sequence, message range, importance and claims of a non-legacy, non-archive row that
+    /// renders empty: the fields a decay render reads from it. The rest keep their defaults.
     fn textless_history_segment_from_row(
         r: &rusqlite::Row<'_>,
     ) -> rusqlite::Result<StoredHistorySegment> {
         Ok(StoredHistorySegment {
             sequence: r.get(0)?,
+            start_message: r.get(1)?,
+            end_message: r.get(2)?,
             importance: r.get::<_, Option<i64>>(13)?.unwrap_or(50) as i32,
             claims: claims_from_cell(r.get_ref(17)?.as_str().ok()),
             ..StoredHistorySegment::default()
@@ -13184,24 +13325,36 @@ impl MemoryStore {
     }
 
     /// Reads the rows anchor resolution needs in one read transaction: the session row's
-    /// version, coverage and outline of its frozen set, the newest and rendered rows, the row at `declared_sequence`, and,
-    /// when nothing is declared and a rendered row exists, the newest row at or below it whose end block
-    /// belongs to one of `live_mids` and whose end id is an anchor as
-    /// [`Self::coverage_anchor_page`] defines it. `live_mids` are the window's non-synthetic message ids
-    /// in order; the k-th (0-based) is matched at ordinal continuation base + k + 1, the
-    /// ordinal it receives with no anchor, through one end-message index seek per mid.
+    /// version, coverage and outline of its frozen set, the newest and rendered rows, the row at
+    /// `declared_sequence`, and the newest row at or below the rendered one that stands in the window.
+    /// `window` holds the window's messages that are not synthetic, in order.
+    ///
+    /// A row stands where its end block belongs to a message of the window under the row's own number,
+    /// and no message ahead of that one is unknown to the session. The k-th message (0-based) has the
+    /// number of the declared row's end plus k, or, with none declared, continuation base + k + 1. A
+    /// message with a block and no stored identity disproves coverage only where the segment's own
+    /// publication fenced all member identities. The lineage anchor has none by design. A row can
+    /// prove its own end by ID and number, including at the first missing identity; no candidate
+    /// beyond that slot is checked. Only end ids that are an anchor as [`Self::coverage_anchor_page`]
+    /// defines it count, through one end-message index seek per candidate.
+    ///
+    /// With no rendered row, or with that row declared, the window is not asked.
     pub fn coverage_snapshot(
         &self,
         session_id: &str,
         declared_sequence: Option<i64>,
-        live_mids: &[&str],
+        window: &[WindowMid<'_>],
     ) -> Result<CoverageSnapshot, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
             let RenderedCoverage {
                 row_version,
                 continuation_base,
+                anchor_mid,
+                history_identity_runs,
                 rendered,
                 frozen_set,
+                deferred_boundary,
+                ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
             let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
             #[cfg(any(test, feature = "test-support"))]
@@ -13214,21 +13367,66 @@ impl MemoryStore {
                 hook();
             }
             let declared = match declared_sequence {
-                Some(sequence) => {
+                Some(sequence)
+                    if deferred_boundary.as_ref().is_none_or(|cap| {
+                        cap.as_ref().is_some_and(|row| sequence <= row.sequence)
+                    }) =>
+                {
                     history_segment_edge_tx(conn, session_id, EdgeAt::Sequence(sequence))?
                 }
-                None => None,
+                _ => None,
             };
-            // Only rows the rendered boundary covers can be a stale slice: a newer row was published
-            // after the host's view, and cutting at it would drop the messages it summarizes. The
-            // unary `+` keeps the planner on the end-message seek, so the work stays independent of H.
-            let newest_window_end = match (declared_sequence, &rendered) {
-                (None, Some(rendered)) => conn
+            // The number of the window's first message where the window has to show which row stands.
+            let first_number = if window.is_empty() {
+                None
+            } else {
+                match (&rendered, declared_sequence, &declared) {
+                    (Some(_), None, _) => {
+                        Some((continuation_base.unwrap_or(0) as i64).saturating_add(1))
+                    }
+                    (Some(rendered), Some(_), Some(declared))
+                        if declared.sequence < rendered.sequence =>
+                    {
+                        Some(declared.end_message)
+                    }
+                    _ => None,
+                }
+            };
+            let known_messages = match first_number {
+                Some(first_number) => unknown_messages_tx(
+                    conn,
+                    session_id,
+                    anchor_mid.as_deref(),
+                    &history_identity_runs,
+                    window
+                        .iter()
+                        .enumerate()
+                        .map(|(at, message)| (first_number.saturating_add(at as i64), *message)),
+                )?
+                .into_iter()
+                .find(|&at| at > 0 || declared.is_none())
+                .unwrap_or(window.len()),
+                None => window.len(),
+            };
+            let first_visible_gap = match (first_number, &rendered) {
+                (Some(first), Some(rendered)) => {
+                    first_visible_gap_tx(conn, session_id, first, rendered, window)?
+                }
+                _ => None,
+            };
+            let candidate_end = known_messages
+                .saturating_add(1)
+                .min(first_visible_gap.unwrap_or(window.len()));
+            // Only rows that the rendered boundary covers are asked: a newer row was published after the
+            // host's view, and cutting at it would drop the messages it summarizes. The unary `+` keeps
+            // the planner on the end-message seek, so the work stays independent of H.
+            let newest_standing = match (first_number, &rendered) {
+                (Some(first_number), Some(rendered)) => conn
                     .prepare_cached(
                         "SELECT h.sequence, h.start_message, h.end_message, h.start_message_id,
                                 h.end_message_id
                            FROM json_each(?2) AS j CROSS JOIN history_segments AS h
-                          WHERE h.session_id = ?1 AND h.end_message = ?3 + j.key + 1
+                          WHERE h.session_id = ?1 AND h.end_message = ?3 + j.key
                             AND substr(h.end_message_id, 1, length(j.value) + 1) = j.value || '#'
                             AND h.end_message_id GLOB '?*#[0-9]*'
                             AND h.end_message_id NOT GLOB '*#*[^0-9]*'
@@ -13238,8 +13436,14 @@ impl MemoryStore {
                     .query_row(
                         params![
                             session_id,
-                            serde_json::to_string(live_mids).expect("strings serialize"),
-                            continuation_base.unwrap_or(0) as i64,
+                            serde_json::to_string(
+                                &window[..candidate_end]
+                                    .iter()
+                                    .map(|message| message.mid)
+                                    .collect::<Vec<_>>()
+                            )
+                            .expect("strings serialize"),
+                            first_number,
                             rendered.sequence
                         ],
                         history_segment_edge_from_row,
@@ -13253,9 +13457,33 @@ impl MemoryStore {
                 continuation_base,
                 newest,
                 rendered,
+                deferred_boundary,
                 declared,
-                newest_window_end,
+                newest_standing,
+                known_messages,
+                first_visible_gap,
             })
+        })?)
+    }
+
+    /// The places in a numbered window where a visible message lacks an identity despite its
+    /// containing segment's publication proof, ascending, as [`Self::coverage_snapshot`] asks it.
+    pub fn unknown_messages(
+        &self,
+        session_id: &str,
+        window: &[(i64, WindowMid<'_>)],
+    ) -> Result<Vec<usize>, MemoryStoreError> {
+        Ok(self.inner.with_conn(|conn| {
+            let Some((_, scalars)) = coverage_scalars_tx(conn, session_id, &self.row_memo)? else {
+                return Ok(Vec::new());
+            };
+            unknown_messages_tx(
+                conn,
+                session_id,
+                scalars.anchor_mid.as_deref(),
+                &scalars.history_identity_runs,
+                window.iter().copied(),
+            )
         })?)
     }
 
@@ -13270,8 +13498,12 @@ impl MemoryStore {
         limit: usize,
     ) -> Result<Vec<(i64, String)>, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
-            let Some(rendered) = rendered_coverage_tx(conn, session_id, &self.row_memo)?.rendered
-            else {
+            let RenderedCoverage {
+                rendered,
+                deferred_boundary,
+                ..
+            } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
+            let Some(rendered) = deferred_boundary.unwrap_or(rendered) else {
                 return Ok(Vec::new());
             };
             let through = rendered.sequence.min(*sequences.end());
@@ -13313,7 +13545,7 @@ impl MemoryStore {
     /// keep their text. `plan` gets the window and returns the row count `horizon` would,
     /// with a predicate over a row's 1-based index from the newest non-legacy row and its
     /// importance. A row past the window the predicate rejects comes back with only its
-    /// sequence, importance and claims.
+    /// sequence, message range, importance and claims.
     pub fn load_history_segment_fold_planned<R: Fn(usize, i32) -> bool>(
         &self,
         session_id: &str,
@@ -13383,9 +13615,17 @@ impl MemoryStore {
             let legacy_seqs: Vec<i64> = legacy.iter().map(|row| row.sequence).collect();
             rows.extend(legacy);
             rows.sort_by_key(|row| row.sequence);
+            let unread = match (&oldest, &newest) {
+                (Some(oldest), Some(newest)) => {
+                    let read = rows.iter().map(|row| row.sequence);
+                    unread_history_segments_tx(conn, session_id, oldest, read, newest)?
+                }
+                _ => Vec::new(),
+            };
             Ok(Ok(HistorySegmentFold {
                 history_segments: rows,
                 legacy_seqs,
+                unread,
                 newest,
                 oldest,
             }))
@@ -14012,6 +14252,9 @@ impl MemoryStore {
             target_core.boundary_id = anchor.block_id.clone();
             target_core.reconcile_pending = false;
             target_meta = source_meta;
+            // A descent imports the folds, not a complete identity inventory for their members.
+            target_meta.history_identity_runs.clear();
+            target_meta.deferred_coverage_cut = None;
             target_meta.legacy_history_segment_seqs = None;
             target_meta.coverage_ordinal = Some(placeholder_ordinal);
             target_meta.coverage_history_segment_seq = Some(placeholder_sequence);
@@ -14713,7 +14956,8 @@ impl MemoryStore {
     }
 
     /// Delete every history_segment after `keep_through_seq` and bump the session revert
-    /// epoch under the same row-version CAS. A no-op truncation returns the current
+    /// epoch under the same row-version CAS. Where the rendered row is among them, the same write
+    /// sets `core.reconcile_pending`. A no-op truncation returns the current
     /// epoch/version without rewriting the meta blob.
     pub fn truncate_history_segments_for_revert(
         &self,
@@ -14764,6 +15008,18 @@ impl MemoryStore {
                 })));
             }
 
+            // The core keeps the text and the boundary of the row that it was folded from until the next fold.
+            // Where that row goes, the flag that makes the next pass fold goes into the same write.
+            let removes_rendered: bool = tx.query_row(
+                "SELECT EXISTS(
+                     SELECT 1 FROM cache_state AS c JOIN history_segments AS h
+                         ON h.session_id = c.session_id
+                        AND h.end_message = json_extract(c.meta, '$.coverage_ordinal')
+                        AND h.end_message_id = json_extract(c.core_state, '$.boundary_id')
+                      WHERE c.session_id = ?1 AND h.sequence > ?2)",
+                params![session_id, keep_through_seq],
+                |r| r.get(0),
+            )?;
             let surviving_tail = tx
                 .query_row(
                     "SELECT sequence, end_message_id FROM history_segments
@@ -14821,6 +15077,8 @@ impl MemoryStore {
             ));
             meta.revert_epoch = next_epoch;
             meta.last_recut = last_recut.clone();
+            meta.deferred_coverage_cut = None;
+            meta.trim_history_identity_runs(keep_through_seq);
             if let Some(seqs) = meta.legacy_history_segment_seqs.as_mut() {
                 seqs.retain(|sequence| *sequence <= keep_through_seq);
             }
@@ -14882,9 +15140,11 @@ impl MemoryStore {
             )?;
             let next = next_row_version(current)?;
             tx.execute(
-                "UPDATE cache_state SET row_version = ?2, meta = ?3
+                "UPDATE cache_state SET row_version = ?2, meta = ?3,
+                        core_state = CASE WHEN ?5 THEN json_set(core_state, '$.reconcile_pending', json('true'))
+                                          ELSE core_state END
                  WHERE session_id = ?1 AND row_version = ?4",
-                params![session_id, next as i64, meta_json, current],
+                params![session_id, next as i64, meta_json, current, removes_rendered],
             )?;
 
             Ok(TruncateTxnOutcome::Committed(Box::new(TruncateOutcome {
@@ -15416,7 +15676,7 @@ impl MemoryStore {
                 }
                 if let Some(mid) = &meta.history_summarizer.withdrawn_selected_mid {
                     return Ok(PublishTxnOutcome::FenceRejected(format!(
-                        "selected history_summarizer message {mid} left the window after firing"
+                        "selected history_summarizer message {mid} left its place in the window after firing"
                     )));
                 }
                 {
@@ -15500,6 +15760,9 @@ impl MemoryStore {
                 let first_appended_sequence = next_history_segment_sequence_tx(tx, session_id)?;
                 let published_sequence = (!history_segments.is_empty())
                     .then(|| first_appended_sequence - 1 + history_segments.len() as i64);
+                if let Some(last) = published_sequence {
+                    meta.record_history_identity_run(first_appended_sequence, last);
+                }
                 meta.history_summarizer.current_firing_mut().published_at_ms =
                     Some(request.published_at_ms);
                 meta.history_summarizer.record_outcome(
@@ -16188,26 +16451,18 @@ impl MemoryStore {
         }
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let rows = self.inner.with_conn(|conn| {
-            let mut statement = conn.prepare_cached(
-                "SELECT sequence, title, content, p1, p2, p3, p4, created_at
-                   FROM history_segments
+            let mut statement = conn.prepare_cached(&format!(
+                "SELECT {} FROM history_segments
                   WHERE session_id = ?1
                   ORDER BY sequence DESC
                   LIMIT ?2",
-            )?;
+                StoredHistorySegmentSearchRow::columns()
+            ))?;
             let rows = statement
-                .query_map(params![session_id, limit], |row| {
-                    Ok(StoredHistorySegmentSearchRow {
-                        sequence: row.get(0)?,
-                        title: row.get(1)?,
-                        content: row.get(2)?,
-                        p1: row.get(3)?,
-                        p2: row.get(4)?,
-                        p3: row.get(5)?,
-                        p4: row.get(6)?,
-                        created_at: row.get(7)?,
-                    })
-                })?
+                .query_map(
+                    params![session_id, limit],
+                    StoredHistorySegmentSearchRow::from_row,
+                )?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(rows)
         })?;
@@ -16228,30 +16483,41 @@ impl MemoryStore {
         };
         let most = SEARCH_PAGE_ROWS as i64;
         let rows = self.inner.with_conn(|conn| {
-            let mut stmt = conn.prepare_cached(
-                "SELECT sequence, title, content, p1, p2, p3, p4, created_at
-                   FROM history_segments
+            let mut stmt = conn.prepare_cached(&format!(
+                "SELECT {} FROM history_segments
                   WHERE session_id = ?1 AND sequence <= ?2
                   ORDER BY sequence DESC
                   LIMIT ?3",
-            )?;
+                StoredHistorySegmentSearchRow::columns()
+            ))?;
             let mapped = stmt
-                .query_map(params![session_id, last, most], |r| {
-                    Ok(StoredHistorySegmentSearchRow {
-                        sequence: r.get(0)?,
-                        title: r.get(1)?,
-                        content: r.get(2)?,
-                        p1: r.get(3)?,
-                        p2: r.get(4)?,
-                        p3: r.get(5)?,
-                        p4: r.get(6)?,
-                        created_at: r.get(7)?,
-                    })
-                })?
+                .query_map(
+                    params![session_id, last, most],
+                    StoredHistorySegmentSearchRow::from_row,
+                )?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(mapped)
         })?;
         Ok(rows)
+    }
+
+    /// The history_segment of a session at `sequence`, as [`Self::history_segments_newest_first`] gives it.
+    pub fn history_segment_at(
+        &self,
+        session_id: &str,
+        sequence: i64,
+    ) -> Result<Option<StoredHistorySegmentSearchRow>, MemoryStoreError> {
+        Ok(self.inner.with_conn(|conn| {
+            conn.prepare_cached(&format!(
+                "SELECT {} FROM history_segments WHERE session_id = ?1 AND sequence = ?2",
+                StoredHistorySegmentSearchRow::columns()
+            ))?
+            .query_row(
+                params![session_id, sequence],
+                StoredHistorySegmentSearchRow::from_row,
+            )
+            .optional()
+        })?)
     }
 
     pub fn load_chunk_transcripts_for_range(
@@ -19020,6 +19286,65 @@ fn capture_legacy_seqs_verifying_order_tx(
     Ok(Ok(legacy_seqs))
 }
 
+/// The nearest stored row on each side of a sequence, by its key. The fold has statements of its own for that: the
+/// inventory of a pass's reads (`transform_read_bound.rs` in the daemon) tells them by their text.
+const RANGE_AFTER_SQL: &str = "SELECT sequence, start_message, end_message FROM history_segments
+      WHERE session_id = ?1 AND sequence > ?2 ORDER BY sequence ASC LIMIT 1";
+const RANGE_BEFORE_SQL: &str = "SELECT sequence, start_message, end_message FROM history_segments
+      WHERE session_id = ?1 AND sequence < ?2 ORDER BY sequence DESC LIMIT 1";
+
+/// The stored rows of a session that are not among `read`, whose sequences ascend. A set that a client has seeded can
+/// skip a number, so where one is missing the store is asked for a row: at most two key seeks for each such place, and one
+/// at each end of the set. That is two for each row read at the most, however many are left out.
+fn unread_history_segments_tx(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    oldest: &HistorySegmentEdge,
+    read: impl Iterator<Item = i64>,
+    newest: &HistorySegmentEdge,
+) -> rusqlite::Result<Vec<HistorySegmentRun>> {
+    let nearest = |sql: &str, sequence: i64| -> rusqlite::Result<Option<HistorySegmentRun>> {
+        let mut statement = conn.prepare_cached(sql)?;
+        statement
+            .query_row(params![session_id, sequence], |row| {
+                Ok(HistorySegmentRun {
+                    sequence: row.get(0)?,
+                    start_message: row.get(1)?,
+                    end_message: row.get(2)?,
+                })
+            })
+            .optional()
+    };
+    let mut unread = Vec::new();
+    let mut last: Option<i64> = None;
+    for next in read.map(Some).chain([None]) {
+        let first = match last {
+            None => Some(HistorySegmentRun {
+                sequence: oldest.sequence,
+                start_message: oldest.start_message,
+                end_message: oldest.end_message,
+            }),
+            Some(last) if last == newest.sequence || next == last.checked_add(1) => None,
+            Some(last) => nearest(RANGE_AFTER_SQL, last)?,
+        };
+        if let Some(first) = first
+            && next.is_none_or(|next| first.sequence < next)
+        {
+            let end_message = match next {
+                None => newest.end_message,
+                Some(next) => nearest(RANGE_BEFORE_SQL, next)?
+                    .map_or(first.end_message, |end| end.end_message),
+            };
+            unread.push(HistorySegmentRun {
+                end_message,
+                ..first
+            });
+        }
+        last = next;
+    }
+    Ok(unread)
+}
+
 fn history_segment_edge_tx(
     conn: &GuardedConn<'_>,
     session_id: &str,
@@ -19068,8 +19393,11 @@ fn history_segment_edge_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Hi
 struct RenderedCoverage {
     row_version: Option<u64>,
     continuation_base: Option<u64>,
+    anchor_mid: Option<String>,
+    history_identity_runs: Vec<(i64, i64)>,
     rendered: Option<HistorySegmentEdge>,
     frozen_set: std::sync::Arc<FrozenSetOutline>,
+    deferred_boundary: Option<Option<HistorySegmentEdge>>,
 }
 
 fn coverage_scalars_tx(
@@ -19106,7 +19434,11 @@ fn coverage_scalars_tx(
             "SELECT row_version, json_extract(core_state, '$.boundary_id'),
                     json_extract(meta, '$.coverage_ordinal'),
                     json_extract(meta, '$.ordinal_continuation_base'),
-                    json_extract(core_state, '$.reconcile_pending'), ",
+                    json_extract(core_state, '$.reconcile_pending'),
+                    json_extract(meta, '$.revert_epoch'),
+                    json_extract(meta, '$.anchor_block_id'),
+                    json_extract(meta, '$.history_identity_runs'),
+                    json_extract(meta, '$.deferred_coverage_cut'), ",
             frozen_set_outline_sql!(),
             " FROM cache_state WHERE session_id = ?1"
         ))?
@@ -19125,7 +19457,28 @@ fn coverage_scalars_tx(
                         .map(|base| unsigned(3, base))
                         .transpose()?,
                     reconcile_pending: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
-                    frozen_set: std::sync::Arc::new(frozen_set_outline_from_row(row, 5)?),
+                    frozen_set: std::sync::Arc::new(frozen_set_outline_from_row(row, 9)?),
+                    revert_epoch: unsigned(5, row.get::<_, Option<i64>>(5)?.unwrap_or(0))?,
+                    anchor_mid: row.get::<_, Option<String>>(6)?.and_then(|block| {
+                        let (mid, _) = block.rsplit_once('#')?;
+                        Some(mid.to_string())
+                    }),
+                    history_identity_runs: row
+                        .get::<_, Option<String>>(7)?
+                        .and_then(|json| serde_json::from_str(&json).ok())
+                        .unwrap_or_default(),
+                    deferred_coverage_cut: row
+                        .get::<_, Option<String>>(8)?
+                        .map(|json| {
+                            serde_json::from_str(&json).map_err(|error| {
+                                rusqlite::Error::FromSqlConversionFailure(
+                                    8,
+                                    rusqlite::types::Type::Text,
+                                    Box::new(error),
+                                )
+                            })
+                        })
+                        .transpose()?,
                 },
             ))
         })
@@ -19150,6 +19503,10 @@ fn rendered_coverage_tx(
         boundary_id,
         coverage,
         continuation_base: base,
+        revert_epoch,
+        anchor_mid,
+        history_identity_runs,
+        deferred_coverage_cut,
         reconcile_pending,
         frozen_set,
     } = scalars;
@@ -19159,8 +19516,8 @@ fn rendered_coverage_tx(
                 .filter(|row| row.end_message_id == boundary_id)
             {
                 // Only `truncate_history_segments_for_revert` removes the `core.boundary_id`
-                // row while the flag is set; `lineage_anchor_failure` also sets the flag but
-                // leaves the row. The truncate bumps `revert_epoch`, which rejects every
+                // row, and it sets the flag in the same write; `lineage_anchor_failure` also sets
+                // the flag but leaves the row. The truncate bumps `revert_epoch`, which rejects every
                 // publication fired before it, and the next committing pass is the fold itself,
                 // so no row lands above the kept anchor before the fold.
                 None if reconcile_pending => {
@@ -19171,12 +19528,128 @@ fn rendered_coverage_tx(
         }
         _ => None,
     };
+    let deferred_boundary = match deferred_coverage_cut {
+        Some(cut) => {
+            let survivor = match (cut.survivor, &rendered) {
+                (Some(edge), Some(rendered))
+                    if cut.revert_epoch == revert_epoch && edge.sequence <= rendered.sequence =>
+                {
+                    history_segment_edge_tx(conn, session_id, EdgeAt::Sequence(edge.sequence))?
+                        .filter(|stored| *stored == edge)
+                }
+                _ => None,
+            };
+            Some(survivor)
+        }
+        _ => None,
+    };
     Ok(RenderedCoverage {
         row_version: Some(row_version),
         continuation_base: base,
+        anchor_mid,
+        history_identity_runs,
         rendered,
         frozen_set,
+        deferred_boundary,
     })
+}
+
+/// The first numbered slot with a visible block and no range at or below `rendered`.
+/// The nearest end-message probe is bounded even when the ordinal is in a gap.
+fn first_visible_gap_tx(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    first_number: i64,
+    rendered: &HistorySegmentEdge,
+    window: &[WindowMid<'_>],
+) -> rusqlite::Result<Option<usize>> {
+    let asked: Vec<Option<i64>> = window
+        .iter()
+        .enumerate()
+        .map(|(at, message)| {
+            let number = first_number.saturating_add(at as i64);
+            (message.has_block && number <= rendered.end_message).then_some(number)
+        })
+        .collect();
+    conn.prepare_cached(
+        "SELECT j.key FROM json_each(?2) AS j
+          WHERE j.type = 'integer' AND NOT COALESCE(
+                (SELECT h.start_message <= j.value AND h.sequence <= ?3
+                   FROM history_segments AS h
+                  WHERE h.session_id = ?1 AND h.end_message >= j.value
+                  ORDER BY h.end_message LIMIT 1), 0)
+          ORDER BY j.key LIMIT 1",
+    )?
+    .query_row(
+        params![
+            session_id,
+            serde_json::to_string(&asked).expect("window numbers serialize"),
+            rendered.sequence
+        ],
+        |row| Ok(row.get::<_, i64>(0)? as usize),
+    )
+    .optional()
+}
+
+/// Each missing mid needs at most one seek to its possible containing segment. Keep the
+/// containment test inside the projection so a gap does not walk the remaining segments.
+fn unknown_messages_tx<'a>(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    anchor_mid: Option<&str>,
+    history_identity_runs: &[(i64, i64)],
+    window: impl Iterator<Item = (i64, WindowMid<'a>)>,
+) -> rusqlite::Result<Vec<usize>> {
+    if history_identity_runs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let asked: Vec<(i64, Option<&str>)> = window
+        .map(|(ordinal, message)| {
+            (
+                ordinal,
+                (message.has_block && Some(message.mid) != anchor_mid).then_some(message.mid),
+            )
+        })
+        .collect();
+    let mut statement = conn.prepare_cached(
+        "SELECT j.key,
+                (SELECT CASE WHEN h.start_message <= json_extract(j.value, '$[0]')
+                             THEN h.sequence END
+                   FROM history_segments AS h
+                  WHERE h.session_id = ?1 AND h.end_message >= json_extract(j.value, '$[0]')
+                  ORDER BY h.end_message LIMIT 1)
+           FROM json_each(?2) AS j
+          WHERE json_type(j.value, '$[1]') = 'text'
+            AND NOT EXISTS (SELECT 1 FROM block_identities AS b WHERE b.session_id = ?1
+                            AND b.mid = json_extract(j.value, '$[1]'))
+          ORDER BY j.key",
+    )?;
+    let rows = statement.query_map(
+        params![
+            session_id,
+            serde_json::to_string(&asked).expect("window serializes")
+        ],
+        |row| {
+            Ok((
+                row.get::<_, i64>(0)? as usize,
+                row.get::<_, Option<i64>>(1)?,
+            ))
+        },
+    )?;
+    let mut unknown = Vec::new();
+    for row in rows {
+        let (at, sequence) = row?;
+        if let Some(sequence) = sequence {
+            let next = history_identity_runs.partition_point(|&(_, last)| last < sequence);
+            if history_identity_runs
+                .get(next)
+                .is_some_and(|&(first, _)| first <= sequence)
+            {
+                unknown.push(at);
+            }
+        }
+    }
+    Ok(unknown)
 }
 
 /// The ordinals of the JSON array `?2` no history_segment of session `?1` covers.
@@ -20835,6 +21308,10 @@ mod tests {
             boundary_id: Some("m2#0".to_string()),
             coverage: Some(2),
             continuation_base: None,
+            revert_epoch: 0,
+            anchor_mid: None,
+            history_identity_runs: Vec::new(),
+            deferred_coverage_cut: None,
             reconcile_pending: false,
             frozen_set: Default::default(),
         };
@@ -26406,6 +26883,12 @@ mod tests {
             vec![2, 30, 33, 34, 35, 36, 37, 38, 39, 40]
         );
         assert_eq!(fold.legacy_seqs, vec![2, 30]);
+        let run = |first: i64, last: i64| HistorySegmentRun {
+            sequence: first,
+            start_message: 2 * first - 1,
+            end_message: 2 * last,
+        };
+        assert_eq!(fold.unread, vec![run(1, 1), run(3, 29), run(31, 32)]);
         assert_eq!(fold.newest.as_ref().map(|edge| edge.sequence), Some(40));
         assert_eq!(fold.oldest.as_ref().map(|edge| edge.start_message), Some(1));
 
@@ -26425,6 +26908,56 @@ mod tests {
             })
             .unwrap();
         assert!(fold.history_segments.is_empty() && fold.newest.is_none() && fold.oldest.is_none());
+        assert!(fold.unread.is_empty());
+    }
+
+    /// A number that no row has is no unread row, and an archive is one: between two rows, ahead of the first, behind the
+    /// last and alone, up to the ends of what a sequence can be.
+    #[test]
+    fn fold_read_names_the_stored_rows_that_it_leaves_out_and_no_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        // The row at each place covers two messages, the first one 1 and 2.
+        let unread = |rows: &[(i64, bool)]| {
+            let rows: Vec<_> = (1i64..)
+                .zip(rows)
+                .map(|(place, &(sequence, is_archive))| {
+                    let mut row = StoredHistorySegment {
+                        sequence,
+                        ..bounded_read_segment(place, 0)
+                    };
+                    if is_archive {
+                        row.episode_type = Some(ARCHIVE_EPISODE_TYPE.to_owned());
+                        row.content = String::new();
+                        row.p1 = None;
+                    }
+                    row
+                })
+                .collect();
+            store.replace_history_segments("ses", &rows).unwrap();
+            let fold = store
+                .load_history_segment_fold("ses", None, 50, |newest| newest.len())
+                .unwrap();
+            fold.unread
+                .into_iter()
+                .map(|run| (run.sequence, run.start_message, run.end_message))
+                .collect::<Vec<_>>()
+        };
+        let (row, archive) = (|sequence| (sequence, false), |sequence| (sequence, true));
+        assert_eq!(unread(&[row(1), row(3), row(7)]), vec![]);
+        assert_eq!(
+            unread(&[row(1), row(3), archive(4), archive(5), row(7)]),
+            vec![(4, 5, 8)]
+        );
+        assert_eq!(
+            unread(&[archive(1), row(3), archive(7)]),
+            vec![(1, 1, 2), (7, 5, 6)]
+        );
+        assert_eq!(unread(&[archive(2), archive(9)]), vec![(2, 1, 4)]);
+        assert_eq!(
+            unread(&[archive(i64::MIN), row(1), archive(i64::MAX)]),
+            vec![(i64::MIN, 1, 2), (i64::MAX, 5, 6)]
+        );
     }
 
     #[test]
@@ -26467,6 +27000,8 @@ mod tests {
             }
             let textless = StoredHistorySegment {
                 sequence: full.sequence,
+                start_message: full.start_message,
+                end_message: full.end_message,
                 importance: full.importance,
                 claims: full.claims.clone(),
                 ..StoredHistorySegment::default()
@@ -26780,7 +27315,19 @@ mod tests {
                 .load_history_segment_fold("ses", Some(&[rows - 3]), 4, |_| 6)
                 .unwrap();
             let fold = work_on(&store, "history_segments");
-            (assembly, rejected_append, append, fold, edges)
+            store.start_statement_work_ledger();
+            let parted = store
+                .load_history_segment_fold("ses", Some(&[rows - 3]), 2, |_| 2)
+                .unwrap();
+            let read: Vec<_> = parted
+                .history_segments
+                .iter()
+                .map(|row| row.sequence)
+                .collect();
+            assert_eq!(read, [rows - 3, rows, rows + 1]);
+            assert_eq!(parted.unread.len(), 2);
+            let parted = work_on(&store, "history_segments");
+            (assembly, rejected_append, append, fold, edges, parted)
         };
         let small = measure(30);
         let large = measure(3_000);
@@ -26788,10 +27335,15 @@ mod tests {
         assert_eq!(small.0.0, 6 + 2, "six reference rows plus two aggregates");
         assert_eq!(
             small.3.0,
-            2 + 4 + 2 + 1,
-            "two ends, the window, its extension, one legacy row"
+            2 + 4 + 2 + 1 + 1,
+            "two ends, the window, its extension, one legacy row, the end of the rows ahead of them"
         );
         assert_eq!(small.4.0, 3, "no more edges than were asked for");
+        assert_eq!(
+            small.5.0,
+            2 + 2 + 1 + 1 + 2,
+            "two ends, the window, one legacy row, the end of the rows ahead of it, both ends of those behind it"
+        );
     }
 
     #[test]
@@ -27719,6 +28271,102 @@ mod tests {
     }
 
     #[test]
+    fn a_session_at_the_identity_run_cap_commits_and_forgets_only_its_oldest_proof() {
+        let dir = tempfile::tempdir().unwrap();
+        let last = 2 * MAX_HISTORY_IDENTITY_RUNS as i64 + 2;
+        let store = bounded_read_store(dir.path(), last, &[]);
+        let mut row = bounded_read_segment(last + 1, 0);
+        row.end_message = row.start_message;
+        row.end_message_id.clone_from(&row.start_message_id);
+        let mut predicate = publish_predicate();
+        predicate.history_segment_set_generation.max_sequence = last;
+        predicate.selected_range_identities[0].mid = format!("m{}", row.start_message);
+        let mut meta = publishing_meta();
+        meta.history_identity_runs = [(1, 1), (3, 5)]
+            .into_iter()
+            .chain((7..last).step_by(2).map(|seq| (seq, seq)))
+            .collect();
+        meta.history_summarizer.history_segment_set_generation =
+            predicate.history_segment_set_generation;
+        meta.history_summarizer.chunk_range = Some(HistorySummarizerChunkRange {
+            from_ordinal: row.start_message as u64,
+            to_ordinal: row.end_message as u64,
+        });
+        meta.history_summarizer
+            .selected_range_identities
+            .clone_from(&predicate.selected_range_identities);
+        let selected = &predicate.selected_range_identities[0];
+        let identities = BlockIdentityDelta {
+            upserts: BTreeMap::from([(selected.mid.clone(), selected.block_identities.clone())]),
+            ..BlockIdentityDelta::default()
+        };
+        let version = store
+            .commit_with_block_identities_for_test(
+                "ses",
+                None,
+                &CoreState::empty(),
+                &meta,
+                &identities,
+            )
+            .unwrap();
+        assert_eq!(meta.history_identity_runs.len(), MAX_HISTORY_IDENTITY_RUNS);
+        let unknown = || {
+            let window = [
+                (1, "at-oldest"),
+                (5, "before-import"),
+                (7, "at-import"),
+                (9, "after-import"),
+                (row.start_message, "at-publication"),
+            ]
+            .map(|(ordinal, mid)| {
+                (
+                    ordinal,
+                    WindowMid {
+                        mid,
+                        has_block: true,
+                    },
+                )
+            });
+            store.unknown_messages("ses", &window).unwrap()
+        };
+        assert_eq!(unknown(), [0, 1, 2, 3]);
+        store
+            .publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version: Some(version),
+                expected_revert_epoch: 0,
+                predicate: &predicate,
+                project_path: "git:proj",
+                history_segments: std::slice::from_ref(&row),
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: row.end_message as u64,
+                chunk_transcript: None,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            })
+            .expect("publishing past the run cap still commits");
+        assert_eq!(unknown(), [1, 2, 3, 4]);
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_identity_runs.len(),
+            MAX_HISTORY_IDENTITY_RUNS
+        );
+        // A sync replacing the middle of a run splits it; this cannot grow the list either.
+        sync_history_segments(&store, 0, &[bounded_read_segment(4, 0)]).unwrap();
+        assert_eq!(unknown(), [3, 4]);
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_identity_runs.len(),
+            MAX_HISTORY_IDENTITY_RUNS
+        );
+        assert_eq!(
+            store.load_history_segments("ses").unwrap().len() as i64,
+            last + 1
+        );
+    }
+
+    #[test]
     fn a_native_authority_state_sync_keeps_the_session_free_of_fold_coordinates() {
         let sync_seeded = |authority: Option<bool>| {
             let dir = tempfile::tempdir().unwrap();
@@ -28332,6 +28980,7 @@ mod tests {
                 chunk_retry: Some(HistorySummarizerChunkRetry {
                     chunk_start: 10,
                     chunk_end: 12,
+                    chunk_head: None,
                     failures: 3,
                     overruns: 0,
                     model_chain_digest: "chain".to_string(),
@@ -28479,6 +29128,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 10,
                 chunk_end: 12,
+                chunk_head: None,
                 failures: 3,
                 overruns: 0,
                 model_chain_digest: "chain".to_string(),

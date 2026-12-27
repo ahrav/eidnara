@@ -832,11 +832,15 @@ interface OpeningRoute {
     promise: Promise<EnsuredRoute>;
 }
 
+/** Whether `method` is a tool facade of the daemon, whose body names it by `name` and has `arguments`. */
+const isFacade = (method: ModuleMethod): boolean =>
+    method === "eidnara_note" || method === "eidnara_search";
+
 export function isModuleCallBodyValid(method: ModuleMethod, body: unknown): boolean {
     if (!isRecord(body)) return false;
-    if (method === "eidnara_note") {
+    if (isFacade(method)) {
         const keys = Object.keys(body);
-        return keys.length === 2 && body.name === "eidnara_note" && isRecord(body.arguments);
+        return keys.length === 2 && body.name === method && isRecord(body.arguments);
     }
     return body.method === method;
 }
@@ -1134,11 +1138,11 @@ export class HostModuleTransport {
         /** Producer-backed calls can outlive the default transport budget. */
         timeoutMs?: number;
     }): Promise<unknown> {
-        // Deadline and wrapup policy key off `args.method`; eidnara_note is the one facade whose body uses name/arguments instead of a method discriminator.
+        // Deadline and wrapup policy key off `args.method`; a facade's body uses name/arguments instead of a method discriminator.
         if (!isModuleCallBodyValid(args.method, args.body)) {
             throw new TypeError(
-                args.method === "eidnara_note"
-                    ? 'module transport eidnara_note body must be exactly { name: "eidnara_note", arguments: {...} }'
+                isFacade(args.method)
+                    ? `module transport ${args.method} body must be exactly { name: "${args.method}", arguments: {...} }`
                     : `module transport body must carry method ${JSON.stringify(args.method)}`,
             );
         }

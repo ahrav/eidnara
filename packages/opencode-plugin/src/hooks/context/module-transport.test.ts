@@ -1978,14 +1978,17 @@ describe("the connection of one process", () => {
             bring(asClient(client));
             await transport().ensureConnected(soon());
             client.authenticated = null;
-            let asked = 0;
-            client.hostStatus = async () => {
-                asked += 1;
+            const questions: unknown[] = [];
+            client.hostStatus = async (options?: unknown) => {
+                questions.push(options);
                 // Another daemon takes the place while the second answer is read.
-                client.authenticated = { daemonId: asked === 1 ? renewedId : Uint8Array.of(3) };
+                const daemonId = questions.length === 1 ? renewedId : Uint8Array.of(3);
+                client.authenticated = { daemonId };
                 return ownBuildStatus();
             };
             await status(transport());
+            // The word is asked of the daemon that authenticated, and the route of the daemon that named the word.
+            expect(questions[1]).toMatchObject({ expectedDaemonId: renewedId });
             expect(routeOpen.mock.calls[0]?.[2]).toMatchObject({ expectedDaemonId: renewedId });
         });
     });
@@ -3589,7 +3592,10 @@ describe("capture work has a lane of its own", () => {
 });
 
 describe("call policy is keyed off the body it forwards", () => {
-    test("accepts the eidnara_note facade body and normal method-discriminated bodies", async () => {
+    test.each([
+        "eidnara_note",
+        "eidnara_search",
+    ] as const)("accepts the %s facade body and normal method-discriminated bodies", async (facade) => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const bodies: unknown[] = [];
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
@@ -3606,14 +3612,14 @@ describe("call policy is keyed off the body it forwards", () => {
             routeKey: `${sessionId}\0/tmp`,
             generation: 0,
         });
-        const facadeBody = { name: "eidnara_note", arguments: { action: "read" } };
+        const facadeBody = { name: facade, arguments: { action: "read" } };
         const normalBody = { method: "session.status" };
 
         await expect(
             transport.call({
                 sessionId: "s",
                 projectRoot: "/tmp",
-                method: "eidnara_note",
+                method: facade,
                 body: facadeBody,
             }),
         ).resolves.toEqual({ ok: true });

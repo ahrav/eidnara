@@ -1102,6 +1102,22 @@ describe("connection lifecycle", () => {
         }
     });
 
+    test("a question for the daemon's build that fails opens no route", async () => {
+        const { deps, recorded } = harness();
+        const connect = deps.connect;
+        deps.connect = async (...file) => {
+            const connection = await connect(...file);
+            connection.hostStatus = async () => {
+                throw new HostCallError("terminal", "x", "server_busy");
+            };
+            return connection;
+        };
+        expect(await runReviewCommand(["list"], deps)).toBe(1);
+        expect(recorded.stderr).toEqual(["Review list failed: terminal (server_busy)."]);
+        expect(recorded.routeOpens).toEqual([]);
+        expect(recorded.closes).toBe(1);
+    });
+
     test("transport and route refusals report their code without a payload, and the connection closes on every path", async () => {
         const hostile = harness({
             respond: () => {

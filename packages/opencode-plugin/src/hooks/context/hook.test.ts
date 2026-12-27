@@ -36,6 +36,7 @@ import {
 import { TimeoutError } from "../../shared/with-timeout";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
+import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
     clearToolPermissionDenied,
@@ -2747,6 +2748,25 @@ describe("eidnara hook", () => {
         });
     }
 
+    it("sends memory as off where the loaded configuration says so and not where it says nothing", async () => {
+        useTempDataHome("hook-memory-switch-");
+        const base = createDeps().config;
+        const off = { ...base, memory: { enabled: false, injection_budget_tokens: 0 } };
+        for (const [config, sent] of [
+            [off, false],
+            [base, true],
+        ] as const) {
+            const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ config, rustModeModuleClient: fake.client })),
+            );
+            const messages = installOneRawMessage(`ses-memory-switch-${sent}`);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            const pass = fake.calls.find((call) => call.method === "transform");
+            expect(pass?.body).toMatchObject({ memory_enabled: sent });
+        }
+    });
+
     it("logs a byte-budget decline at warn before the transform dispatch", async () => {
         useTempDataHome("hook-source-limit-");
         const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
@@ -2809,9 +2829,9 @@ describe("eidnara hook", () => {
         expect(fake.calls.map((call) => call.method)).toEqual(["transform"]);
         expect(messages[0]).toBe(approved);
         // One window copy and one member slot at capture, then one window copy per recheck (wire
-        // build and publication); the source itself is taped once, and the newest slot is not
-        // measured for the end of the window.
-        expect(memberSlotDefinitions).toBe(4);
+        // build, the daemon's answer and publication); the source itself is taped once, and the
+        // newest slot is not measured for the end of the window.
+        expect(memberSlotDefinitions).toBe(5);
     });
 
     it("rejects source mutation during hook directory lookup before direct transform", async () => {
@@ -3732,15 +3752,15 @@ describe("eidnara hook", () => {
         });
     });
 
-    /** A session whose window is 50,000 tokens, with a daemon that adds one small block. */
-    function growingSession(sessionId: string) {
+    /** A session whose window is 50,000 tokens, with a daemon that adds one small block and says `extra` too. */
+    function growingSession(sessionId: string, extra: Record<string, unknown> = {}) {
         useTempDataHome("hook-growth-");
         const model = { providerID: "eidnara-test", modelID: "long-window" };
         spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
         const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
         const fake = createFakeModuleClient(({ body }) => {
             const { native_messages: window } = body as { native_messages: unknown[] };
-            return recipeResponse(body, [front, ...window]);
+            return recipeResponse(body, [front, ...window], extra);
         });
         const client = createClientMock();
         const hook = requireHook(
@@ -3888,7 +3908,9 @@ describe("eidnara hook", () => {
     }
 
     it("keeps OpenCode's own summary call as it is past the limit, and out of the session's hold", async () => {
-        const session = growingSession("ses-summary-call");
+        // Its summary call begins a pass where the daemon leaves the folding to OpenCode.
+        const native = { history_summarizer: { no_fire: "native_authority" } };
+        const session = growingSession("ses-summary-call", native);
         const { serves, send, completes } = session;
         expect(await serves(200_000)).toBe(true);
         await completes({ finish: "stop" });
@@ -4165,7 +4187,7 @@ describe("eidnara hook", () => {
         }
         expect("tool.definition" in hook).toBe(false);
         expect("config" in hook).toBe(false);
-        expect(Object.keys(hook.rustToolBackends).sort()).toEqual(["note", "reduce"]);
+        expect(Object.keys(hook.rustToolBackends).sort()).toEqual(["note", "reduce", "summaries"]);
         expect(typeof hook.resolveSessionDirectory).toBe("function");
     });
 
@@ -4537,6 +4559,29 @@ describe("eidnara hook", () => {
                 },
             },
         ]);
+    });
+
+    it("asks for the summaries of a session on the route of that session", async () => {
+        useTempDataHome("hook-summaries-");
+        const fake = createFakeModuleClient();
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.sessionDirectoryBySession.set("ses-summaries", "/pinned/repo");
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({
+                    client: createClientMock(undefined, "/other/repo"),
+                    rustModeModuleClient: fake.client,
+                    liveSessionState,
+                }),
+            ),
+        );
+        const request = { sessionId: "ses-summaries", query: "parquet", limit: 3 };
+        await hook.rustToolBackends?.summaries?.({ ...request, projectRoot: "/elsewhere" });
+        const { timeoutMs: _bound, ...call } = summariesCall({
+            ...request,
+            projectRoot: "/pinned/repo",
+        });
+        expect(fake.calls).toEqual([call]);
     });
 
     it("routes plain eidnara_note arguments without compiler metadata", async () => {

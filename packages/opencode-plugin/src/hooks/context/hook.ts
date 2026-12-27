@@ -46,6 +46,7 @@ import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
 import { dropWaitingAnswers, notifySession } from "../../shared/rpc-notifications";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
+import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
 import {
@@ -780,6 +781,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 },
             });
         },
+        summaries: async (request) => {
+            const projectRoot = await projectRootForLiveSession(request.sessionId);
+            return moduleClient.call(summariesCall({ ...request, projectRoot }));
+        },
     };
 
     // Guidance comes from the daemon, which is already on the prompt path and serves the tags
@@ -914,6 +919,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         minChars: deps.config.terse_text_compression.min_chars ?? 500,
                     }
                   : undefined,
+            memoryEnabled: deps.config.memory?.enabled,
             autoSearch: {
                 enabled: deps.config.memory?.auto_search?.enabled ?? true,
                 scoreThreshold: deps.config.memory?.auto_search?.score_threshold ?? 0.6,

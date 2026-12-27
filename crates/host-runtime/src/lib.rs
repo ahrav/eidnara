@@ -63,7 +63,7 @@ pub use composite::{
 };
 pub use config::{ConfigError, HostConfig, HostInit, HostLimits, HostTiming, LivenessPolicy};
 #[cfg(feature = "test-support")]
-pub use connection::hold_host_status_for_test;
+pub use connection::{hold_host_status_for_test, refuse_host_status_for_test};
 pub use connection_file::{
     ConnectionFileError, ConnectionInfo, DAEMON_ID_LEN, KEY_LEN, MAX_CONNECTION_FILE_LEN,
     MIN_KEY_LEN, read_for_client as read_connection_file,

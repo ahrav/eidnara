@@ -3130,27 +3130,54 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
     assert_eq!(fixture.calls().len(), 4);
 }
 
-/// A read by id that the daemon does not take is a request for a page as a scan's is.
+/// A read by id that the daemon does not take is a request for a page as a scan's is. So is the whole page that a
+/// scan asks for behind a ranked one whose call failed for another reason: the daemon refused the ask without `top`.
 #[tokio::test]
-async fn a_read_the_daemon_does_not_take_names_another_build() {
-    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
-    let refused = Step {
+async fn a_read_or_a_whole_page_the_daemon_does_not_take_names_another_build() {
+    let refused = |step: Step| Step {
         when: When::Refused,
-        ..heads_failed()
+        ..step
     };
-    fixture.script(vec![lookup(0, &["m-1"]), refused]);
-    let arrivals = [arrival(
-        Request::Read(read_request(&handle, "m-1", 1, 1000)),
-        fixture.double.clock.now(),
-    )];
-    let (mut answers, mut log) = (Vec::new(), Vec::new());
-    let ended = serve_arrivals(&mut fixture.gateway, arrivals, &mut answers, &mut log).await;
-    assert_eq!(ended.unwrap(), Served::Ended);
-    assert_eq!(json_lines(answers)[0]["outcome"], "unavailable");
-    let events: Vec<Value> = (json_lines(log).iter())
-        .map(|line| line["event"].clone())
-        .collect();
-    assert_eq!(events, ["answered", "another_build", "input_ended"]);
+    let by_id: fn(&str) -> Request = |handle| Request::Read(read_request(handle, "m-1", 1, 1000));
+    let scan: fn(&str) -> Request =
+        |handle| Request::Find(find_request(handle, "alpha beta", 4, 1000));
+    let cases = [
+        (
+            usize::MAX,
+            by_id,
+            vec![lookup(0, &["m-1"]), refused(heads_failed())],
+            "/outcome",
+        ),
+        (
+            10,
+            scan,
+            vec![read(0, None), refused(whole(None))],
+            "/sources/0/outcome",
+        ),
+    ];
+    for (scan_bound, request, script, outcome) in cases {
+        let (mut fixture, handle) = Fixture::bound(scan_bound).await;
+        fixture.script(script);
+        let arrivals = [arrival(request(&handle), fixture.double.clock.now())];
+        let (mut answers, mut log) = (Vec::new(), Vec::new());
+        let ended = serve_arrivals(&mut fixture.gateway, arrivals, &mut answers, &mut log).await;
+        assert_eq!(ended.unwrap(), Served::Ended);
+        let answer = &json_lines(answers)[0];
+        assert_eq!(
+            answer.pointer(outcome),
+            Some(&json!("unavailable")),
+            "{answer}"
+        );
+        let events: Vec<Value> = (json_lines(log).iter())
+            .map(|line| line["event"].clone())
+            .collect();
+        assert_eq!(
+            events,
+            ["answered", "another_build", "input_ended"],
+            "{answer}"
+        );
+        fixture.calls();
+    }
 }
 
 /// A line of `request` as a client writes it, which arrived at `at` on the gateway's clock.
