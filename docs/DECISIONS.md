@@ -412,10 +412,10 @@ repository, on the evaluation host.
   each such memory is followed through the rows that superseded it, at most 16. A live approved row of the
   statement's class makes the statement write nothing, and each contest the statement names, other than one of
   that row, is recorded with that row as the observation, as a duplicate's stored row is. Else a live row of
-  its class whose own disposition is `rejected` makes the statement a row of its own, admitted without
+  its class whose own disposition is `rejected` or `quarantined` makes the statement a row of its own, admitted without
   approval and given the `explicit_reject` event, so it holds the disposition `rejected` and the visibility
-  `review_only`; the row records its contests in neither its rationale nor the rows it names, and the commit
-  logs one line naming the rejected memory. (c) A lookup that cannot finish is no proof of absence. A lookup its
+  `review_only`; the row records its contests in neither its rationale nor the rows it names, and the commit logs one
+  line naming the rejected memory. (c) A lookup that cannot finish is no proof of absence. A lookup its
   time limit or that bound ends would end there again, so the plan is not kept for another try: with no approved or rejected
   match among the records it did reach, the statement is stored for explicit search alone, labeled and with no
   statement record, the row records its contests in neither its rationale nor the rows it names, as a rejected
@@ -445,7 +445,9 @@ repository, on the evaluation host.
   whatever it does with it: words that the user rejected replace, contest, retire and end nothing, and neither do words
   whose lookup met a damaged row or did not reach its end. An earlier message's change of that statement is written in
   their place. A quotation that capture stores as the correction of another memory is not looked up, so a correction in
-  the words of a rejected rule is approved. A project whose records take longer than the scan's second gets each new
+  the words of a rejected rule is approved. A memory with the disposition `contradicted` holds nothing back: the agent's
+  memory tool can record that one where its `dispute` action is allowed, and the user's later statement is newer than
+  its evidence. A project whose records take longer than the scan's second gets each new
   statement of the user on explicit search alone, until a scan fits: the statement stated again then is approved as a
   row of its own. The scan takes the time it is given on the host it runs on, so a slow disk can end one that a faster
   one would finish. On an x86-64 server that held the store in memory, a release build read 300,000 records of some 470
@@ -455,6 +457,7 @@ repository, on the evaluation host.
 - Evidence: the tests `a_statement_committed_after_the_plan_was_frozen_is_stored_once`,
   `a_statement_the_user_rejected_is_stored_rejected_when_stated_again`,
   `a_restatement_of_a_stale_memory_or_one_of_another_class_is_approved`,
+  `a_quarantined_statement_stays_out_when_stated_again_and_a_contradicted_one_does_not`,
   `a_statement_beside_an_unapproved_row_takes_the_stored_statement_checks`,
   `a_statement_record_behind_a_full_read_of_newer_ones_is_found`,
   `a_rejected_statement_among_many_records_of_its_text_is_found`,

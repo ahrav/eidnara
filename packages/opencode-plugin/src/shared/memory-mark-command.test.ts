@@ -425,7 +425,10 @@ describe("runMemoryMarkCommand", () => {
         );
     });
 
-    test("the reply to a rejection names the receipt and the command that takes it back", () => {
+    test.each([
+        ["explicit_reject", "reject", "rejected"],
+        ["quarantine", "quarantine", "quarantined"],
+    ] as const)("the reply to %s names the receipt and the command that takes it back", (event, outcome, disposition) => {
         for (const objectId of ["mem_rule", "my rule", "rule,", "42"]) {
             for (const replayed of [false, true]) {
                 const reply = formatMemoryMarkOutcome(
@@ -433,16 +436,16 @@ describe("runMemoryMarkCommand", () => {
                         kind: "applied",
                         result: {
                             object_id: objectId,
-                            event: "explicit_reject",
-                            outcome: "reject",
+                            event,
+                            outcome,
                             previous_disposition: "active",
-                            disposition: "rejected",
+                            disposition,
                             denied: false,
                         },
                         commitSeq: 12,
                         replayed,
                     },
-                    args("explicit_reject", objectId),
+                    args(event, objectId),
                 );
                 expect(commandsIn(reply)).toEqual([`mark_stale ${markableId(objectId)}`]);
                 expect(parseMemoryMarkArgs(commandsIn(reply)[0] ?? "")).toEqual({

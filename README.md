@@ -51,10 +51,11 @@ sessions, and a long session keeps working inside its context window.
   `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer
   only names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that
   the answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can
-  store it as a new rule. After `explicit_reject` no read shows the memory. If it is a rule of yours that capture had
-  approved for the block, the same words stated again are normally kept out as well; a memory stored for search alone
-  is only hidden. To take a rejection back, run the command that the reply to it names, then state the rule again: it
-  is normally stored as a new memory with its own id. That command is refused if the memory has no valid approval.
+  store it as a new rule. After `explicit_reject` or `quarantine` no read shows the memory. If it is a rule of yours
+  that capture had approved for the block, the same words stated again are normally kept out as well; a memory stored
+  for search alone is only hidden. To take that back, run the command that the reply to it names, then state the rule
+  again: it is normally stored as a new memory with its own id. That command is refused if the memory has no valid
+  approval.
   In OpenCode the answers of Eidnara's commands are no part of the conversation. In its terminal they open through
   Eidnara's terminal plugin. An answer that comes while the terminal shows another session or an open dialog waits
   until that is over, and of one command in one session the newest waits alone. Where no terminal has shown it at
