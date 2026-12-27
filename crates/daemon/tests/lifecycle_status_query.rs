@@ -547,6 +547,54 @@ async fn status_reports_a_daemon_that_authenticates_and_then_holds_the_status_re
     assert_unobserved(code, &result);
 }
 
+/// `eidnara-host search` whose question for the daemon's word gets no usable answer asks for no route. The host here
+/// runs in this process: it answers a `route.open` with its own refusal, and then refuses `host.status`.
+#[test]
+fn search_whose_question_for_the_wire_word_is_refused_asks_for_no_route() {
+    let root = tempfile::tempdir().expect("root");
+    let config = HostConfig {
+        data_dir: Some(root.path().to_owned()),
+        daemon_ver: daemon::release_contract::DAEMON_VERSION.to_owned(),
+        ..HostConfig::default()
+    };
+    let handler = BlockHost {
+        metrics: context_metrics("healthy"),
+        start_delay: Duration::ZERO,
+    };
+    let stop = CancellationToken::new();
+    let stopped = stop.clone();
+    let host = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Runtime::new().expect("host runtime");
+        let _ = runtime.block_on(host_runtime::run(handler, config, stopped));
+    });
+    let search = || {
+        let output = host_command(root.path(), &["search", "status"], &[])
+            .output()
+            .expect("the search command runs");
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    let publication = publication_at(root.path());
+    let started = Instant::now();
+    // The control: the host answers the question, and the search asks for the route, which this host refuses.
+    let mut said = search();
+    while !said.contains("host.unsupported") {
+        assert!(started.elapsed() < HOST_READY, "no route was asked: {said}");
+        std::thread::sleep(Duration::from_millis(20));
+        said = search();
+    }
+    let daemon = host_runtime::read_connection_file(&publication).expect("the publication");
+    host_runtime::refuse_host_status_for_test(daemon.daemon_id);
+    let said = search();
+    assert!(said.contains("host.server_busy"), "{said}");
+    assert!(
+        !said.contains("host.unsupported"),
+        "a route was asked for: {said}"
+    );
+    stop.cancel();
+    host.join().expect("the host ends");
+}
+
 /// Where the probe finds no compatible running daemon `status` makes no query and prints what `probe` prints. At a
 /// data root no daemon ran on it adds no `readiness.transport` check and creates nothing; of a running daemon of an
 /// unsupported version whose status carries the latch it keeps the probe's refusal. A `status` that queries whatever

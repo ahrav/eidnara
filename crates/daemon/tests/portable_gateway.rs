@@ -2202,6 +2202,32 @@ async fn bind_at_a_daemon_with_another_wire_word_or_none_asks_for_no_route_and_t
     }
 }
 
+/// A Bind whose question for the daemon's word gets no usable answer asks for no route, as one that reads another
+/// word. The host here serves a first gateway's open, and then refuses `host.status` alone.
+#[tokio::test]
+async fn bind_whose_question_for_the_wire_word_is_refused_asks_for_no_route() {
+    let host = ScriptedHost::start();
+    // The control: the host answers the question, and the open behind it is seen.
+    let mut bound = Gateway::new(host.config());
+    handle_of(
+        &bound
+            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+            .await,
+    );
+    assert_eq!(host.opens().len(), 1);
+
+    let published = host_runtime::read_connection_file(&host.connection_file).expect("publication");
+    host_runtime::refuse_host_status_for_test(published.daemon_id);
+    let mut gateway = Gateway::new(host.config());
+    let bind = Request::Bind(bind_request("b-2", &[1], "ws-alpha", "p-1"));
+    let (answers, log) = served(&mut gateway, &[bind]).await;
+    assert_eq!(answers[0]["refusal"], "daemon_unreachable", "{answers:?}");
+    assert_eq!(log[0]["cause"], "route_not_opened", "{log:?}");
+    assert_eq!(named_another_build(&log), 0, "{log:?}");
+    assert_eq!(host.opens().len(), 1, "a route was asked for");
+    bound.close().await;
+}
+
 #[tokio::test]
 async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logged_once() {
     let host = ScriptedHost::start();
