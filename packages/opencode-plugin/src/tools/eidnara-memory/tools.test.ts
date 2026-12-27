@@ -699,8 +699,10 @@ describe("eidnara_memory on a named file's id", () => {
             { action: "archive", objectId: ` ${dnf} ` },
             { action: "revise", objectId: nfu, content: "B." },
             { action: "revise", objectId: dnf, content: "B." },
+            { action: "revise", objectId: `\t${nfu}\n`, content: "B." },
             { action: "merge", objectIds: ["mem_a", nfu], content: "AB." },
             { action: "merge", objectIds: [dnf, "mem_a"] },
+            { action: "merge", objectIds: ["mem_a", ` ${nfu} `], content: "AB." },
         ].entries()) {
             expect(await tool.execute(call, `call-named-${n}`)).toBe(
                 "Error: An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",

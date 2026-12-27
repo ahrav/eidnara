@@ -177,6 +177,7 @@ describe("parseMemoryMarkArgs", () => {
             // A caller could give a memory such an id before the daemon kept the prefixes for itself.
             ["nfu_1", "nfu_1"],
             [`dnf_${NAMED_FILE_HEX}0`, `dnf_${NAMED_FILE_HEX}0`],
+            [`nfu_${NAMED_FILE_HEX.slice(1)}`, `nfu_${NAMED_FILE_HEX.slice(1)}`],
             [`nfu_${NAMED_FILE_HEX.toUpperCase()}`, `nfu_${NAMED_FILE_HEX.toUpperCase()}`],
             [`dnf_g${NAMED_FILE_HEX.slice(1)}`, `dnf_g${NAMED_FILE_HEX.slice(1)}`],
             ["nfd_0", "nfd_0"],
