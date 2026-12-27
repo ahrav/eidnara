@@ -3962,7 +3962,7 @@ Kernel's state nor its store is read. The answer does not tell this refusal from
 another refusal of the admission policy. It comes ahead of the receipt lookup,
 so a repeat of a commit that was applied earlier is refused there too, and the
 answer does not tell that it was applied. On a route opened with the harness
-`cli`, `kernel.commit` commits as on a route whose memory is on.
+`cli`, `kernel.commit` commits as on a route whose memory is on. A repeated `kernel.commit` is answered from its receipt only on a route of the same project that names the same principal as the route it was applied on, or none if that route named none.
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
