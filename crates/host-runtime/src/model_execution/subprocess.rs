@@ -706,7 +706,11 @@ pub async fn run(
         let settle = move |child| settle_reply(child, leader, released, grace);
         let group_gone = match reply {
             Some(Ok(reply)) => settle(reply.ok()).await,
-            Some(Err(_)) => false,
+            // A lost reply proves nothing, and the harness can run behind it. The kernel ends a leader with the thread that forked it, and its descendants run on. So what the run can still name is ended by the rule of an error that left a leader behind.
+            Some(Err(_)) => {
+                settle(None).await;
+                false
+            }
             None => {
                 // A reply that comes later still is settled apart from the run, which ends unconfirmed.
                 tokio::spawn(async move {
@@ -5577,12 +5581,28 @@ mod tests {
             );
         }
 
-        /// Has the spawner's thread end ahead of its reply once `released` ends. The child runs or is unreaped then, and its handle is gone.
+        /// Stands in a thread's locals and keeps the thread, which has unwound by then, from its end.
+        struct NoEnd;
+
+        impl Drop for NoEnd {
+            fn drop(&mut self) {
+                loop {
+                    std::thread::park();
+                }
+            }
+        }
+
+        thread_local! {
+            static NO_END: NoEnd = const { NoEnd };
+        }
+
+        /// Has the spawner's thread unwind ahead of its reply once `released` ends. The child runs or is unreaped then, and its handle is gone. The thread stands still behind that: the kernel kills a leader when the thread that forked it ends, and would hide a run that leaves the leader alone.
         fn lose_the_reply_behind(released: Receiver<()>) {
             hook_behind_spawn(move |spawned| {
+                NO_END.with(|_| {});
                 std::mem::forget(spawned.expect("the run starts"));
                 let _ = released.recv();
-                panic!("the spawner's thread ends in this case");
+                panic!("the spawner's thread unwinds in this case");
             });
         }
 
@@ -5636,7 +5656,7 @@ mod tests {
             drop(gate);
         }
 
-        /// The same for a cancelled run: a reply that is lost proves nothing.
+        /// The same for a cancelled run: a reply that is lost proves nothing. The harness here runs behind its lost reply, with a descendant in its group. Rejects a run that signals nobody then, and one that kills the leader alone: the descendant runs on.
         #[test]
         fn a_reply_lost_behind_a_cancellation_leaves_the_teardown_unproven() {
             in_a_child_of(
@@ -5644,22 +5664,29 @@ mod tests {
                 |runtime, data| {
                     let (release, released) = std::sync::mpsc::channel();
                     lose_the_reply_behind(released);
-                    let cancel = CancellationToken::new();
-                    let ended = runtime.block_on(async {
-                        let mut run = std::pin::pin!(run_marking(data, LONG, &cancel));
+                    let (mut spec, cancel) = (marking(data, data), CancellationToken::new());
+                    spec.args[1] = r#"/bin/sleep 30 & echo >> "$0"; wait"#.into();
+                    let limits = SubprocessLimits::default();
+                    let (group, ended) = runtime.block_on(async {
+                        let mut run = std::pin::pin!(run_within(spec, limits, &cancel));
                         until_ahead_of(
                             &mut run,
                             until(|| executions(data) == 1, "no harness executes"),
                         )
                         .await;
+                        let group = the_child().as_raw_nonzero().get();
                         cancel.cancel();
                         let pending = timeout(SHORT, &mut run).await;
                         assert!(pending.is_err(), "the run ended ahead of its reply");
                         drop(release);
-                        run.await
+                        (group, run.await)
                     });
                     let result = ended.expect("a cancelled run is a result");
                     assert_eq!(result.end, SubprocessEnd::TeardownUnconfirmed);
+                    let members = group_registry::group_has_other_members(group);
+                    assert!(!members.expect("a scan"), "a descendant runs on");
+                    assert!(!has_a_child(), "the leader runs on or is unreaped");
+                    assert_eq!(records(data), 1, "no sweep finds the group");
                 },
             );
         }
