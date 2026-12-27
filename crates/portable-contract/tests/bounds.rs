@@ -1,10 +1,12 @@
 //! The crate's constants hold the values the document states, the document's refusal tables hold the crate's words,
-//! and the crate depends on `serde` and `serde_json` alone (ID4); dev-dependencies stay outside that rule.
+//! the document holds the sentences that state version 2's properties, and the crate depends on `serde` and
+//! `serde_json` alone (ID4); dev-dependencies stay outside that rule.
 
 #[test]
 fn each_bound_holds_the_documents_value() {
     use portable_contract as c;
     assert_eq!(c::CONTRACT_VERSION, 1);
+    assert_eq!(c::CONTRACT_VERSION_2, 2);
     assert_eq!(c::SERVED_VERSIONS, &[1]);
     assert_eq!(c::MAX_LINE_BYTES, 16_777_216);
     assert_eq!(c::REQUEST_ID_BYTES, (1, 128));
@@ -82,19 +84,26 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let ceiling = format!("1 to {list} distinct entries, each a positive integer below 2^32");
     // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
     let rows = [
-        ("request_id", bytes(id), 3),
-        ("handle", bytes(handle), 3),
+        ("request_id", bytes(id), 4),
+        ("handle", bytes(handle), 4),
         ("versions", format!("1 to {list}"), 2),
         ("versions", ceiling.clone(), 1),
-        ("workspace", bytes(name), 1),
+        ("workspace", bytes(name), 2),
         ("principal", bytes(name), 1),
         ("host_session", bytes(name), 1),
         ("sources", format!("1 to {list} distinct source names"), 2),
+        ("sources", format!("1 to {list} entries"), 1),
+        // The two rules of an entry's alias, which the decoder's tests in `requests.rs` hold.
+        (
+            "source",
+            "an alias; not `memory`, and no two entries name one".to_owned(),
+            1,
+        ),
         ("operations", format!("1 to {list} distinct words"), 1),
         (
             "directory",
             format!("an absolute path of {}", most(c::MAX_DIRECTORY_BYTES)),
-            1,
+            2,
         ),
         (
             "query",
@@ -169,6 +178,10 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
     for phrase in [
         format!("states version {} of", c::CONTRACT_VERSION),
+        format!(
+            "states version {}, which adds `reach`",
+            c::CONTRACT_VERSION_2
+        ),
         format!("are each {} of", bytes(c::WORD_BYTES)),
         format!("at most {} KiB ({} bytes)", text / 1024, grouped(text)),
         format!("at most {} MiB: {} bytes", line >> 20, grouped(line)),
@@ -196,14 +209,130 @@ fn table<'a>(document: &'a str, header: &str) -> Vec<Vec<&'a str>> {
         .collect()
 }
 
+/// Each request's table lists the request's own members, and `sources` in the form the request takes: a row that stands
+/// in another request's table fails here, where the counts over the whole document hold.
+#[test]
+fn each_requests_table_lists_its_own_members() {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let (all, required) = (
+        "| Field | Type | Bounds | Required |",
+        "| Field | Type | Bounds |",
+    );
+    let list = portable_contract::MAX_LIST_ENTRIES;
+    let names = format!("1 to {list} distinct source names");
+    let entries = format!("1 to {list} entries, below");
+    #[rustfmt::skip]
+    let tables = [
+        (&["\n### Bind's request\n"][..], all, Some(&names),
+            "request_id versions workspace principal host_session sources operations directory existing_project"),
+        (&["\n## Reach\n"], all, Some(&entries), "request_id handle sources"),
+        (&["\n## Reach\n", "\nEach entry is an object:\n"], all, None, "source workspace directory existing_project"),
+        (&["\n### Find's request\n"], all, Some(&names),
+            "request_id handle query sources limit deadline_ms candidates"),
+        (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms"),
+    ];
+    for (ahead, header, sources, members) in tables {
+        let behind = |text, mark: &&str| str::split_once(text, *mark).unwrap().1;
+        let rows = table(ahead.iter().fold(document, behind), header);
+        let listed: Vec<String> = rows.iter().map(|row| row[0].replace('`', "")).collect();
+        assert_eq!(listed.join(" "), members, "{ahead:?}");
+        let stated = rows.iter().find(|row| row[0] == "`sources`");
+        assert_eq!(
+            stated.map(|row| row[2]),
+            sources.map(String::as_str),
+            "{ahead:?}"
+        );
+    }
+}
+
+/// The sentences in which the document states the properties that version 2's words carry, and the rows of Find's and
+/// Read's outcomes that do, each with the property of the parent specification (#1622) that it states. Each is written
+/// out here from the ruled words on issue #1815, not read from the document.
+const PROPERTY_SENTENCES: [(&str, &str); 10] = [
+    ("AU1", "In version 2 the host alone sends `reach` as well."),
+    (
+        "AU1",
+        "In neither version does a member of a Find or a Read change what a binding reaches: a source name selects \
+         within it.",
+    ),
+    (
+        "AU2",
+        "The host alone sends it, behind Bind, on a binding of version 2 whose Bind listed `reach` among its \
+         `operations`.",
+    ),
+    (
+        "AU2",
+        "It takes effect once for a binding: it maps all of its entries in one step or none, and a binding that a \
+         `reach` has mapped takes no second one.",
+    ),
+    (
+        "SC1",
+        "For a Find and a Read, `denied` is decided from the binding, the operation and the source's name alone, so \
+         it is the same answer for a key that was written, one that was retired and one that never was.",
+    ),
+    (
+        "SC1",
+        "| `denied` | none | a source that Bind's `sources` does not list, that the build does not serve, or that the \
+         build serves for another operation than Find, or, under version 2, an alias that no `reach` has mapped |",
+    ),
+    (
+        "SC1",
+        "| `missing` | none | the key was never written, lies outside the memory the binding reaches, belongs to \
+         another source of the binding than the one the Read names, was retired,",
+    ),
+    (
+        "SC1",
+        "| `denied` | none | the source or Read is outside the binding, the handle is unknown, no Bind came first, \
+         or, under version 2, the source is an alias that no `reach` has mapped |",
+    ),
+    (
+        "SC2",
+        "Under version 2, where the provider's ranking leaves two results equal, the one whose source stands earlier \
+         in the Find's `sources` comes first, and of two of one source the one whose key is the lesser in byte order.",
+    ),
+    (
+        "SC4",
+        "A version 1 binding on such a build answers release 1's fixtures as release 1 does, reports each alias \
+         `denied`, and answers a `reach` `denied`, where a build that serves version 1 alone refuses the line with \
+         `malformed_request` and the request id the line yields.",
+    ),
+];
+
+/// The property sentences that do not stand whole and once in `document`, whose runs of white space are single spaces.
+fn lost(document: &str) -> Vec<&'static str> {
+    let sentences = PROPERTY_SENTENCES.iter().map(|(_, sentence)| *sentence);
+    sentences
+        .filter(|sentence| document.matches(sentence).count() != 1)
+        .collect()
+}
+
+/// The document holds each sentence whole, at one place. A document that drops one, or turns a word of it, fails here:
+/// one that no longer says that the host alone sends `reach`, that a mapped binding takes no second one, that `denied`
+/// is one answer for a written, a retired and an unwritten key, or that a key of another source answers `missing`. The
+/// control takes the word at the middle of each sentence from the document and finds that sentence alone lost, so no
+/// sentence is held by another's words.
+#[test]
+fn the_document_holds_the_sentences_that_state_version_2s_properties() {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(lost(&joined), [""; 0]);
+    for (property, sentence) in PROPERTY_SENTENCES {
+        let mut words: Vec<&str> = sentence.split(' ').collect();
+        words.remove(words.len() / 2);
+        let edited = joined.replace(sentence, &words.join(" "));
+        assert_eq!(lost(&edited), [sentence], "{property}");
+    }
+}
+
 /// Bind's refusal table holds the seven words in the order Bind checks them, `daemon_busy` last, each a word the
 /// crate decodes, and the callers' table calls a word's action retryable in the rows of `daemon_unreachable` and
-/// `daemon_busy` and in no other row of the table, as `retryable` has it. A table that loses a word's row, and a row
-/// that loses or gains the mark, fail here; the words, their order and the two marked rows are written out from
-/// the document's own rule, not read from the crate.
+/// `daemon_busy` and in no other row of the table, as `retryable` has it. A word's row there names `reach` exactly where
+/// the crate reads the word on the answer to one, as a refusal or as an outcome. A table that loses a word's row, and a
+/// row that loses or gains the mark or `reach`, fail here; the words, their order, the two marked rows and the rows
+/// that name `reach` are written out from the document's own rule, not read from the crate.
 #[test]
 fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
-    use portable_contract::Refusal;
+    use portable_contract::{ReachAnswer, ReachBody, ReachOutcome, Refusal, decode_answer};
     let document = include_str!("../../../docs/portable-contract.md");
     let words = [
         "`malformed_request`",
@@ -229,12 +358,50 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
         .map(|row| row[0])
         .collect();
     assert_eq!(marked, ["`daemon_unreachable`", "`daemon_busy`"]);
+    let names_reach = |row: &[&str]| row[1].split(", ").any(|place| place == "`reach`");
+    let answered = |member: &str, word: &str| {
+        let line = format!(r#"{{"request_id":"h-1","{member}":{word}}}"#);
+        let answer: ReachAnswer = decode_answer(line.as_bytes()).unwrap();
+        answer.body
+    };
     for word in words {
         let refusal: Refusal = serde_json::from_str(&word.replace('`', "\"")).unwrap();
         assert_ne!(refusal, Refusal::Unrecognized, "{word}");
-        let rows = actions.iter().filter(|row| row[0] == word).count();
-        assert_eq!(rows, 1, "the callers' table's rows for {word}");
+        let rows: Vec<_> = actions.iter().filter(|row| row[0] == word).collect();
+        assert_eq!(rows.len(), 1, "the callers' table's rows for {word}");
         assert_eq!(refusal.retryable(), marked.contains(&word), "{word}");
+        assert_eq!(
+            names_reach(rows[0]),
+            answered("refusal", &word.replace('`', "\"")) == ReachBody::Refused { refusal },
+            "{word} on the answer to a `reach`"
+        );
+    }
+    // The rows that name `reach`, in the table's order: one that loses or gains it fails here.
+    let reaching: Vec<&str> = (actions.iter().filter(|row| names_reach(row)))
+        .map(|row| row[0])
+        .collect();
+    let with_reach = [
+        "`reached`",
+        "`denied`",
+        "an unknown outcome",
+        "`malformed_request`",
+        "`directory_unresolved`",
+        "`reserved_path_present`",
+        "`daemon_unreachable`",
+        "`daemon_busy`",
+        "an unknown refusal",
+    ];
+    assert_eq!(reaching, with_reach);
+    // Every other word of the table is an outcome of a `reach` exactly where its row names one.
+    let unknown = ReachBody::Answered {
+        outcome: ReachOutcome::Unrecognized,
+    };
+    for row in &actions {
+        let word = row[0];
+        if word.starts_with('`') && !words.contains(&word) {
+            let known = answered("outcome", &word.replace('`', "\"")) != unknown;
+            assert_eq!(names_reach(row), known, "{word} on the answer to a `reach`");
+        }
     }
 }
 

@@ -15,8 +15,9 @@ use portable_conformance::{
     Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    Answer, BindAnswer, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, decode_answer,
+    Answer, BindAnswer, BindBody, BindReply, BindRequest, Client, FindAnswer, FindBody,
+    FindRequest, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Reply, decode_answer,
 };
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
@@ -108,6 +109,8 @@ struct Counted {
     opened: Option<Sender<()>>,
     reached: HashSet<String>,
     wait: Option<Duration>,
+    /// The version each bound answer names, in place of the scripted provider's.
+    version: Option<u32>,
     _dropped: OnDrop,
 }
 
@@ -155,7 +158,11 @@ impl Provider for Counted {
         request: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
         self.called(gateway);
-        self.inner.bind(gateway, request)
+        let mut answer = self.inner.bind(gateway, request)?;
+        if let (BindBody::Bound { version, .. }, Some(other)) = (&mut answer.body, self.version) {
+            *version = other;
+        }
+        Ok(answer)
     }
 
     fn find(
@@ -211,6 +218,7 @@ fn counted() -> Counted {
         opened: None,
         reached: HashSet::new(),
         wait: None,
+        version: None,
         _dropped: OnDrop(None),
     }
 }
@@ -326,6 +334,31 @@ fn a_failure_of_the_provider_behind_the_client_s_line_fails_the_step() {
         let reason = failed_at(&report.cases[0].result, 3);
         assert!(reason.contains(said), "{reason}");
         assert_eq!(routes.unavailable, 0);
+    }
+}
+
+/// A wrapped provider that binds an offered version 2 fails the Bind's step, since the far end would refuse the
+/// binding's `reach`. One that binds a version outside the offer leaves it to the client, which takes no such binding.
+#[test]
+fn a_provider_that_binds_version_2_fails_the_bind_through_a_client() {
+    for (version, said) in [
+        (2, "the provider bound version 2"),
+        (9, "the client's own outcome, an unoffered version"),
+    ] {
+        let binding = Counted {
+            version: Some(version),
+            ..counted()
+        };
+        let mut provider = ThroughClient::new(binding, Client::new);
+        let offering = serde_json::from_value(json!({"name": "inline", "steps": [
+            {"workspace": {"name": "a"}},
+            {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
+                "versions": [1, 2], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+        ]}));
+        let report = run(&mut provider, &[offering.expect("a case")], HOST_REVISION);
+        drop(provider.into_inner());
+        let reason = failed_at(&report.cases[0].result, 1);
+        assert!(reason.contains(said), "{reason}");
     }
 }
 
@@ -1032,10 +1065,20 @@ fn line_of(request: portable_contract::Request) -> Vec<u8> {
     line
 }
 
+/// What a [`Wire`] writes for a Find.
+#[derive(Clone, Copy)]
+enum Writes {
+    Find,
+    /// A line over the bound, and the Find behind it.
+    LongThenFind,
+    /// A `reach` under the Find's request id, and no Find.
+    Reach,
+}
+
 struct Wire {
     answers: Answers,
     requests: Requests,
-    long: bool,
+    writes: Writes,
     answers_read: Arc<std::sync::Mutex<Vec<Value>>>,
 }
 
@@ -1072,7 +1115,8 @@ impl CaseClient for Wire {
     }
 
     fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
-        if self.long {
+        let long = matches!(self.writes, Writes::LongThenFind);
+        if long {
             let mut long = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
             long.push(b'\n');
             self.requests
@@ -1080,11 +1124,24 @@ impl CaseClient for Wire {
                 .expect("the long line is written");
         }
         let request_id = "w".to_owned();
+        if matches!(self.writes, Writes::Reach) {
+            let reach = ReachRequest {
+                request_id,
+                handle: request.handle,
+                sources: vec![ReachSource {
+                    source: "team".to_owned(),
+                    workspace: "w".to_owned(),
+                    directory: None,
+                    existing_project: false,
+                }],
+            };
+            return Reply::Answer(self.exchange(portable_contract::Request::Reach(reach), 1));
+        }
         let find = FindRequest {
             request_id,
             ..request
         };
-        let lines = if self.long { 2 } else { 1 };
+        let lines = if long { 2 } else { 1 };
         Reply::Answer(self.exchange(portable_contract::Request::Find(find), lines))
     }
 
@@ -1098,7 +1155,7 @@ impl CaseClient for Wire {
     }
 }
 
-fn through_wire(long: bool, steps: Value) -> (CaseResult, Routes, usize, Vec<Value>) {
+fn through_wire(writes: Writes, steps: Value) -> (CaseResult, Routes, usize, Vec<Value>) {
     let answers_read = Arc::new(std::sync::Mutex::new(Vec::new()));
     let read = Arc::clone(&answers_read);
     let make = move |answers, requests| {
@@ -1106,7 +1163,7 @@ fn through_wire(long: bool, steps: Value) -> (CaseResult, Routes, usize, Vec<Val
         Ok(Wire {
             answers,
             requests,
-            long,
+            writes,
             answers_read,
         })
     };
@@ -1118,9 +1175,27 @@ fn through_wire(long: bool, steps: Value) -> (CaseResult, Routes, usize, Vec<Val
     (report.cases[0].result.clone(), routes, calls, answers_read)
 }
 
+/// A client that writes a `reach` in place of a Find with candidates gets the refusal that such a Find gets, under the
+/// id it wrote, and fails the step: the provider has seen no Find. The same step passes where the client writes the
+/// Find, which reaches the provider. An adapter that paired the `reach`'s id with the step would pass both.
+#[test]
+fn a_reach_in_place_of_a_find_with_candidates_fails_the_step() {
+    let find = json!([{"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 5,
+        "deadline_ms": 1000, "candidates": [], "expect": {"refused": "malformed_request"}}}]);
+    let refused = json!({"request_id": "w", "refusal": "malformed_request"});
+    let (result, routes, calls, answers_read) = through_wire(Writes::Find, find.clone());
+    assert_eq!((result, calls), (CaseResult::Pass, 2));
+    assert_eq!((&answers_read[1], routes.left), (&refused, Vec::new()));
+    let (result, _, calls, answers_read) = through_wire(Writes::Reach, find);
+    assert_eq!(answers_read[1], refused);
+    let reason = failed_at(&result, 3);
+    assert!(reason.contains("request id"), "{reason}");
+    assert_eq!(calls, 1, "the Bind alone");
+}
+
 #[test]
 fn the_far_end_answers_a_refused_line_as_a_provider_does() {
-    let (result, routes, calls, answers_read) = through_wire(false, json!([find_refused()]));
+    let (result, routes, calls, answers_read) = through_wire(Writes::Find, json!([find_refused()]));
     assert_eq!(result, CaseResult::Pass);
     assert_eq!(
         answers_read[1],
@@ -1137,7 +1212,8 @@ fn the_far_end_answers_a_refused_line_as_a_provider_does() {
 
 #[test]
 fn the_far_end_refuses_a_line_over_the_bound_and_serves_the_next() {
-    let (result, routes, calls, answers_read) = through_wire(true, json!([find_victor()]));
+    let (result, routes, calls, answers_read) =
+        through_wire(Writes::LongThenFind, json!([find_victor()]));
     assert_eq!(result, CaseResult::Pass);
     assert_eq!(answers_read[1], json!({"refusal": "malformed_request"}));
     assert_eq!(answers_read.len(), 3);
