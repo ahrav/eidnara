@@ -38,7 +38,7 @@ const BUDGET: Duration = Duration::from_secs(30);
 const RELEASE_CONTRACT_SHA256: &str =
     "e8dbf8769fc218e15645eb678d99a5d5e925c6b57400242472a733cc2c08b7f4";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "e249ea46887b5b5329c7a4ee7eb5f23ece07e031652ae6c0ee8ab1fbed026295";
+    "cf7fc4472a152a2a5c9002ee92bbc6e6fbe39fa26615eebaee480d652b859d51";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

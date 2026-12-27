@@ -405,12 +405,12 @@ Pi has no to-do list, and Eidnara brings one: the agent keeps it with the tool `
 while tasks are active, and `/todos` shows it. Where another extension has a tool of that name, Eidnara adds none and says
 so once at the start of Pi. `"todowrite": { "enabled": false }` in your own file turns the list off, and that notice.
 
-The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0, installed with Pi's own installer or
-with `npm install -g @earendil-works/pi-coding-agent@1.11.0`, and run by Node.js 24.24.0. Where Pi's installer brought a
-Node.js of its own, in `~/.local/share/pi-node`, its `pi` runs on that one and not on the one in your `PATH`. If that is
-another release, install Pi with npm. A Pi session from another install gives the daemon no copy, and the plugin log and
-`eidnara doctor --harness pi` name the reason. A daemon that it starts goes on with a copy from before, where there is
-one, so an upgrade of Pi or of Node.js does not stop the folding by itself.
+The daemon's own Pi model calls run from a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0, installed with Pi's own
+installer or with `npm install -g @earendil-works/pi-coding-agent@1.12.0`, and run by Node.js 24.24.0. Where Pi's
+installer brought a Node.js of its own, in `~/.local/share/pi-node`, its `pi` runs on that one and not on the one in
+your `PATH`. If that is another release, install Pi with npm. A Pi session from another install gives the daemon no
+copy, and the plugin log and `eidnara doctor --harness pi` name the reason. A daemon that it starts goes on with a copy
+from before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by itself.
 
 Name each model by the whole id in Pi's list, as in `openai/gpt-6.3-astra`; the region, vendor, date and version of an
 Amazon Bedrock id can be left out, but not the region `us-gov.` of GovCloud, nor a `-v2` that ends the id, which belongs

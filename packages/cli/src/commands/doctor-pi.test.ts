@@ -21,6 +21,7 @@ import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
 } from "@eidnara/opencode/features/context/project-identity";
+import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
@@ -2145,7 +2146,7 @@ describe("Pi doctor", () => {
 
             const other = await run(npm, "1.99.0");
             expect(other.output).toContain(
-                `WARN The daemon's own Pi calls need Pi ${releases.join(" or ")}, and this is Pi 1.99.0. ${lost} ${step(releases.at(-1))}`,
+                `WARN The daemon's own Pi calls need Pi ${anyRelease(releases)}, and this is Pi 1.99.0. ${lost} ${step(releases.at(-1))}`,
             );
             expect(other.code).toBe(under.code);
         },

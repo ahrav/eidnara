@@ -1,6 +1,7 @@
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import { shownPlainText } from "../config/schema/eidnara";
 import type { HarnessId } from "./harness";
+import { anyRelease } from "./harness-closure-fit";
 import type { ConnectionOrigin } from "./host-lifecycle/ownership";
 import { START_NOTICE_REMEDY } from "./host-lifecycle/start-notice";
 
@@ -41,14 +42,14 @@ const RUNNERS: Readonly<
 > = {
     opencode: {
         name: "OpenCode",
-        release: `OpenCode ${OPENCODE.join(" or ")}`,
+        release: `OpenCode ${anyRelease(OPENCODE)}`,
         install: `Install it with \`npm install -g opencode-ai@${OPENCODE.at(-1)}\``,
         // Setup has turned OpenCode's own compaction off. Doctor turns it on again where Eidnara's is off.
         byItself: `${COMPACTION_OFF} and run \`eidnara doctor --harness opencode --force\``,
     },
     pi: {
         name: "Pi",
-        release: `Pi ${PI.join(" or ")} under Node.js ${harness_runtimes.node}`,
+        release: `Pi ${anyRelease(PI)} under Node.js ${harness_runtimes.node}`,
         install:
             `Install it with \`npm install -g @earendil-works/pi-coding-agent@${PI.at(-1)}\`, ` +
             `and let ${PINNED_NODE}`,

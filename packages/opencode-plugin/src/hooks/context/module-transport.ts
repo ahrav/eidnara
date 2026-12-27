@@ -4,7 +4,7 @@ import productionInputs from "../../../../../release/production-inputs.lock.json
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
-import { installFitsClosure } from "../../shared/harness-closure-fit";
+import { anyRelease, installFitsClosure } from "../../shared/harness-closure-fit";
 import {
     AdmissionClass,
     AwsSourceError,
@@ -450,7 +450,7 @@ function runnerOffer(
     const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
     const result = attempts.find((attempt) => "candidate" in attempt) ??
         attempts[installed] ?? {
-            withheld: `the installed release is not ${closures.map(({ version }) => version).join(" or ")}`,
+            withheld: `the installed release is not ${anyRelease(closures.map(({ version }) => version))}`,
         };
     if ("candidate" in result) return { candidate: result.candidate };
     // The daemon can have its copy from before an upgrade. It takes the one of this digest, or of another that it

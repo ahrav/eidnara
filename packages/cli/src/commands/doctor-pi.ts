@@ -16,7 +16,7 @@ import {
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
-import { installFitsClosure } from "@eidnara/opencode/shared/harness-closure-fit";
+import { anyRelease, installFitsClosure } from "@eidnara/opencode/shared/harness-closure-fit";
 import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
@@ -213,7 +213,7 @@ function addPiFiles(
         add(
             results,
             "warn",
-            `The daemon's own Pi calls need Pi ${releases.join(" or ")}, and this is Pi ${version}. ${FOLDS_NOTHING} ${install(releases.at(-1))}`,
+            `The daemon's own Pi calls need Pi ${anyRelease(releases)}, and this is Pi ${version}. ${FOLDS_NOTHING} ${install(releases.at(-1))}`,
         );
         return;
     }

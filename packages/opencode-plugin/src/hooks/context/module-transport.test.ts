@@ -18,6 +18,7 @@ import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
+import { anyRelease } from "../../shared/harness-closure-fit";
 import {
     _resetProcessAwsSourceForTesting,
     Deadline,
@@ -4925,7 +4926,7 @@ describe("managed startup envelope harness closures", () => {
                     : [`pi: Node ${process.versions.node} is not the pinned Node ${pinned}`],
             );
             fit.writePackage(piPackage, "1.0.0");
-            const releases = piClosures.map(({ version }) => version).join(" or ");
+            const releases = anyRelease(piClosures.map(({ version }) => version));
             // Of an install of another release the newest pinned one is named, wherever it stands in the list.
             const newest = piClosures.reduce((a, b) =>
                 Bun.semver.order(a.version, b.version) > 0 ? a : b,

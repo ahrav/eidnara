@@ -2,6 +2,13 @@ import { lstatSync } from "node:fs";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
 
+const OR = new Intl.ListFormat("en-GB", { type: "disjunction" });
+
+/** The releases as a sentence names them: `1.10.0, 1.11.0 or 1.12.0`. */
+export function anyRelease(releases: readonly string[]): string {
+    return OR.format(releases);
+}
+
 const MAX_PACKAGE_JSON_BYTES = 1024 * 1024;
 
 /** `directory` is relative to `root`. Callers format a failure as `${directory} ${reason}`. */

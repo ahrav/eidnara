@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./credential-notice";
 import { _resetHarnessForTesting, setHarness } from "./harness";
+import { anyRelease } from "./harness-closure-fit";
 import {
     type CredentialDifferences,
     MOVED_CLAIM,
@@ -625,7 +626,7 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         .map(({ version }) => version)
         .sort(Bun.semver.order);
     const NEWEST_PI = PI_RELEASES.at(-1);
-    const PI = `Pi ${PI_RELEASES.join(" or ")} under Node.js ${harness_runtimes.node}`;
+    const PI = `Pi ${PI_RELEASES.slice(0, -1).join(", ")} or ${NEWEST_PI} under Node.js ${harness_runtimes.node}`;
     const NODE_STEP =
         `Pi's launcher run Node.js ${harness_runtimes.node} from nodejs.org ` +
         "(where it finds node on PATH, put that one first), or let Pi compact by itself: ";
@@ -656,6 +657,9 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(releases("1.9.0", "1.11.0", "1.10.2")).toEqual(["1.9.0", "1.10.2", "1.11.0"]);
         expect(releases("1.11.0", "1.10.0").at(-1)).toBe("1.11.0");
         expect(pinnedReleases({ version: "1.19.6" })).toEqual(["1.19.6"]);
+        expect(anyRelease(["1.19.6"])).toBe("1.19.6");
+        expect(anyRelease(["1.9.0", "1.10.2"])).toBe("1.9.0 or 1.10.2");
+        expect(anyRelease(["1.9.0", "1.10.2", "1.11.0"])).toBe("1.9.0, 1.10.2 or 1.11.0");
     });
 
     test("a Pi of a pinned release under another Node.js is told of the Node.js alone", () => {
