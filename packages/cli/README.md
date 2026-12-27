@@ -82,9 +82,9 @@ that is under way can still finish. Setup does not ask where the key is in that 
 already, and shows it; where `memory` or `memory.pasted_text` is there and is no
 object, which it names and leaves as it is; where the plugins refuse that file, as
 with a key that they do not know, or where it is above 1 MiB, and it says nothing
-of that at this point; where no block would be kept, as with memory or capture turned off; or
-without a terminal, which it says ahead of its first question. It leaves the key as
-it is then.
+of that at this point; or where no block would be kept, as with memory or capture turned
+off. It leaves the key as it is then. Without a terminal on its standard
+input setup does not run: it says so, asks nothing, writes nothing and ends with status 1.
 
 Setup takes the user configuration once, ahead of its first question, and stops
 there if it could not write the file back as it is, as with a property that stands
@@ -107,7 +107,8 @@ What else OpenCode fetches when it starts is its own.
 ## Doctor
 
 `doctor` reports the harness installation, the plugin entry, the user and
-project configuration, configuration conflicts, the log file, history_summarizer
+project configuration, the project that the working directory's memory is kept
+under, configuration conflicts, the log file, history_summarizer
 dumps, whether the messages of your sessions can give pasted blocks for search
 (`memory.pasted_text.enabled`) and what keeps them from it, both by the files
 that doctor reads and not by what a running daemon has read, and one line on
@@ -128,7 +129,8 @@ makes doctor exit 1, and a harness configured with `host.connection_file`
 reports the check as not run. A configuration that does not load is a failure
 of its own; doctor then sees no `host.connection_file` in it and checks the
 managed daemon. One `doctor` run observes the daemon once for every harness.
-It writes nothing.
+It writes nothing. For Pi the project is the root of the checkout, for OpenCode
+the directory itself. No project is named where a session has none.
 `doctor --force` repairs configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
