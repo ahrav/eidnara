@@ -21645,7 +21645,7 @@ async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
         );
         let named = crate::config::CaptureModels::Named {
             chain: [format!("{now}/test")].into(),
-            reader: None,
+            reading: Default::default(),
             reviewers: Vec::new(),
         };
         *handler.named_models.lock().unwrap() = [named].into();

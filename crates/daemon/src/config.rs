@@ -1802,11 +1802,11 @@ impl SummaryWord {
 /// The models that the user's own file names at the moment, by what capture may give them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureModels {
-    /// The summarizer chain, and the model of the statement reading and those of the reviewer where these are on. The
-    /// last read no message of capture's.
+    /// The summarizer chain, the switches and the model of the statement reading, and the models of the reviewer where
+    /// that is on. The last read no message of capture's.
     Named {
         chain: Arc<[String]>,
-        reader: Option<String>,
+        reading: StatementReadingConfig,
         reviewers: Vec<String>,
     },
     /// Each one, for a handler whose configuration a test fixes.
@@ -1825,7 +1825,7 @@ impl CaptureModels {
         let reviewers = reviewers.into_iter().flatten().filter(|_| reviewer.enabled);
         Self::Named {
             chain: config.model_chain.clone().into(),
-            reader: reading.model.clone().filter(|_| reading.enabled),
+            reading: reading.clone(),
             reviewers: reviewers.cloned().collect(),
         }
     }
@@ -1843,9 +1843,10 @@ impl CaptureModels {
             }
             Self::Named {
                 chain,
-                reader,
+                reading,
                 reviewers,
             } => {
+                let reader = reading.model.iter().filter(|_| reading.enabled);
                 let models = chain.iter().chain(reader).chain(reviewers);
                 any_differs(models.map(String::as_str), harness, differences, differs)
             }
@@ -1872,11 +1873,21 @@ impl CaptureModels {
         }
     }
 
-    /// Whether `model` may be asked what a message states and what that changes. The user can have named one for this alone.
+    /// Whether the statement reading is on, and whether the change reading behind it is.
+    pub(crate) fn readings(&self) -> (bool, bool) {
+        match self {
+            Self::Named { reading, .. } => (reading.enabled, reading.enabled && reading.changes),
+            #[cfg(test)]
+            Self::Any => (true, true),
+        }
+    }
+
+    /// Whether `model` may be asked what a message states and what that changes, which nobody is while the reading is
+    /// off. The user can have named one for this alone.
     pub(crate) fn permits_reading(&self, model: &str) -> bool {
         let is_reader =
-            matches!(self, Self::Named { reader, .. } if reader.as_deref() == Some(model));
-        is_reader || self.permits(model)
+            matches!(self, Self::Named { reading, .. } if reading.model.as_deref() == Some(model));
+        self.readings().0 && (is_reader || self.permits(model))
     }
 }
 
@@ -9123,7 +9134,7 @@ mod memory_switch {
                 let now = named(consent);
                 let may = |model: &str| (now.permits(model), now.permits_reading(model));
                 let models = ["one/a", "two/b", "three/c", "gone/z"].map(may);
-                let of_chain = (chained, chained);
+                let of_chain = (chained, reads);
                 let expected = [of_chain, of_chain, (false, reads), (false, false)];
                 assert_eq!(models, expected, "{document:?}: {now:?}");
             }

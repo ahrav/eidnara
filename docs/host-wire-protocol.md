@@ -2166,7 +2166,8 @@ The looks of `next` at that file, ahead of a batch and behind the record of its 
 extraction goes to no model of the route's bind that the file no longer names in its summarizer chain, and a statement
 reading or the reading of what a statement changes to none that it names neither there nor, where that is on, for the
 statement reading. The next one of the chain takes the place of such a model, and the chain that of the reading's own
-model. With none left, and for a model that is taken out while the batch is made ready, the answer is `pending`, no
+model. Neither of the two readings goes to any model where the file turns it off by now, and the message then goes to its
+extraction. With none left, and for a model that is taken out while the batch is made ready, the answer is `pending`, no
 dispatch is recorded, and the queue waits for a session that is opened behind the change. A batch whose request is
 cancelled during the last look goes to nobody either, and its record and its lease are given back.
 What is said meanwhile is not taken later either, in whichever session. The daemon keeps one time for the user's file,
