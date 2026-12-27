@@ -1928,6 +1928,9 @@ pub struct TransformWithProjection {
     pub reasoning_watermark: u64,
     pub mutation_exempt_mid: Option<String>,
     pub lineage_anchor_mid: Option<String>,
+    /// The blocks of the window that the agent's request could drop as this pass began; `None` where the pass asked for
+    /// no selection.
+    pub(crate) droppable_block_ids: Option<HashSet<String>>,
     /// The window the pass served when a retry re-resolved it to another cut or a descent pass
     /// rebased it to the durable ordinal base; `None` when it served the request it was given.
     pub served_request: Option<Box<TransformRequest>>,
@@ -3524,6 +3527,7 @@ fn lineage_protocol_passthrough(
         reasoning_watermark: 0,
         mutation_exempt_mid: None,
         lineage_anchor_mid: None,
+        droppable_block_ids: None,
         served_request: None,
         fold_authority: AppliedFoldAuthority::default(),
         derived: None,
@@ -4161,6 +4165,7 @@ fn apply_additive_only(
             .max(meta.reasoning_cleared_through_ordinal),
         mutation_exempt_mid: None,
         lineage_anchor_mid: None,
+        droppable_block_ids: None,
         served_request: None,
         fold_authority: AppliedFoldAuthority::default(),
         derived: None,
@@ -5084,6 +5089,9 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
+    let frozen = frozen_red_targets(&loaded.core);
+    let droppable_block_ids =
+        crate::selection::droppable_block_ids(&tail_for_selection, &frozen, &protected_block_ids);
     let ceiling_tokens =
         context_limit_tokens * ctx.execute_threshold_percentage.clamp(1.0, 100.0) / 100.0;
     if scheduler_outcome.pass == scheduler::PassDecision::Emergency95 {
@@ -5095,7 +5103,6 @@ fn apply_once(
         }
     }
     let selection_outcome = if producer_gate {
-        let frozen = frozen_red_targets(&loaded.core);
         let agent_drop_ids = pending_agent_drops
             .iter()
             .map(|drop| drop.target_id.clone())
@@ -6712,6 +6719,7 @@ fn apply_once(
             channel2_directive: channel2_output.channel2_directive,
             note_deliveries: (!note_deliveries.is_empty()).then_some(note_deliveries),
         },
+        droppable_block_ids: Some(droppable_block_ids),
         served_request: rebased_req.map(Box::new),
         fold_authority: AppliedFoldAuthority::default(),
         derived: Some(derived),
@@ -8709,6 +8717,7 @@ fn pending_passthrough_result(args: PendingPassthroughArgs) -> TransformWithProj
         reasoning_watermark,
         mutation_exempt_mid,
         lineage_anchor_mid: None,
+        droppable_block_ids: None,
         served_request: None,
         fold_authority: AppliedFoldAuthority::default(),
         derived,

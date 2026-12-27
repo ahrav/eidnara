@@ -3536,6 +3536,8 @@ struct HistorySummarizerPrepareContext<'a> {
     /// m0 of the same pass compose from one snapshot. A firing of a pass that holds
     /// none reads its own snapshot for its prompt.
     project_memory: Option<&'a canonical_memory::CanonicalMemoryRead>,
+    /// What the agent's request can drop, by the pass ([`TransformWithProjection::droppable_block_ids`]).
+    droppable_block_ids: Option<&'a HashSet<String>>,
 }
 
 #[derive(Default)]
@@ -3843,6 +3845,7 @@ struct PassStart {
 struct PassSummarizerInputs<'a> {
     served: &'a TransformRequest,
     projection: &'a crate::wire::FlatProjection,
+    droppable_block_ids: Option<&'a HashSet<String>>,
     eidnara_folds: bool,
 }
 
@@ -6547,6 +6550,7 @@ impl HandlerCore {
             now,
             timings,
             project_memory,
+            droppable_block_ids,
         } = prepare;
         let trigger_timer = HistorySummarizerTriggerTimer {
             started_at: Instant::now(),
@@ -6765,7 +6769,11 @@ impl HandlerCore {
             .unwrap_or_default();
         // A drop of user text is refused, so it frees no space. The next transform takes it out of the
         // queue.
-        let (_, pending_drops) = transform::split_user_text_drops(pending_drops, projection);
+        let (_, mut pending_drops) = transform::split_user_text_drops(pending_drops, projection);
+        // A drop that the selection leaves in the queue frees no space for this fold, and only a fold can end some of
+        // them. One that came since the pass is judged by the same blocks.
+        pending_drops
+            .retain(|drop| droppable_block_ids.is_some_and(|ids| ids.contains(&drop.target_id)));
         let projected_post_drop_percentage = projected_post_drop_percentage(
             &boundary_messages,
             &pending_drops,
@@ -10670,6 +10678,7 @@ impl HandlerCore {
             let summarizer = PassSummarizerInputs {
                 served,
                 projection: &result.projection,
+                droppable_block_ids: result.droppable_block_ids.as_ref(),
                 eidnara_folds: result.fold_authority.eidnara_folds,
             };
             let response = &mut result.response;
@@ -11376,6 +11385,7 @@ impl HandlerCore {
         let summarizer = PassSummarizerInputs {
             served: pass.result.served_request.as_deref().unwrap_or(&env.parsed),
             projection: &pass.result.projection,
+            droppable_block_ids: pass.result.droppable_block_ids.as_ref(),
             eidnara_folds: pass.result.fold_authority.eidnara_folds,
         };
         self.prepare_history_summarizer_with(env, summarizer, &mut pass.trigger_timings)
@@ -11403,6 +11413,7 @@ impl HandlerCore {
                 now: env.pass_now,
                 timings,
                 project_memory: env.project_memory.as_ref(),
+                droppable_block_ids: summarizer.droppable_block_ids,
             },
         )
     }
@@ -35411,6 +35422,101 @@ mod tests {
                 response["history_summarizer"]["fired"], fires,
                 "{role}, queued {queued}: {response}"
             );
+        }
+    }
+
+    /// A drop that the selection leaves in the queue frees nothing, so it puts no fold off, whether the agent queued it
+    /// ahead of the pass or while it ran: one of a protected block, and one in a step of reasoning and a tool call alone,
+    /// which waits until a fold covers it. The same drops do where nothing keeps them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn drops_that_wait_in_the_queue_do_not_put_a_fold_off() {
+        const TEXTS: bool = false;
+        const THOUGHTS: bool = true;
+        const NONE: Option<&str> = None;
+        const AHEAD: Option<&str> = Some("ahead of the pass");
+        const LATE: Option<&str> = Some("while it ran");
+        for (thoughts, protected_tags, queued, fires) in [
+            (TEXTS, 10, NONE, true),
+            (TEXTS, 10, LATE, false),
+            (TEXTS, 80, NONE, true),
+            (TEXTS, 80, LATE, true),
+            (TEXTS, 80, AHEAD, true),
+            (THOUGHTS, 10, NONE, true),
+            (THOUGHTS, 10, LATE, true),
+            (THOUGHTS, 10, AHEAD, true),
+        ] {
+            let case =
+                format!("thoughts {thoughts}, {protected_tags} protected, queued {queued:?}");
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let mut tags = Vec::new();
+            let mut tagged = |mid: &str, kind: &str, text: &str| {
+                tags.push(TagMintInput {
+                    block_id: format!("{mid}#0"),
+                    kind: kind.to_string(),
+                    token_count: 800,
+                    source_bytes: text.as_bytes().to_vec(),
+                });
+            };
+            let messages: Vec<IngressMessage> = if !thoughts {
+                (1..=80)
+                    .map(|ordinal| {
+                        let (mid, text) = (format!("m{ordinal}"), "word ".repeat(800));
+                        tagged(&mid, "message", &text);
+                        wire_with_role(&mid, ordinal, "assistant", &text)
+                    })
+                    .collect()
+            } else {
+                (1..=40)
+                    .flat_map(|step| {
+                        let (call, result) = (format!("call-{step}"), format!("result-{step}"));
+                        let mut asked = assistant_tool_call(&call, 2 * step - 1);
+                        let thought = wire_reasoning(&call, 1, "which file is it").ck;
+                        asked
+                            .ck
+                            .content_mut()
+                            .insert(0, thought.content()[0].clone());
+                        let text = "word ".repeat(1_600);
+                        tagged(&result, "tool_result", &text);
+                        [asked, tool_result(&result, 2 * step, &text)]
+                    })
+                    .collect()
+            };
+            store.seed_tags_for_test("ses", &tags, 1).unwrap();
+            let mut pass = request(messages);
+            pass["serializer_profile"] = json!("claude-code-anthropic");
+            pass["tool_present"] = json!(true);
+            pass["protected_tags"] = json!(protected_tags);
+
+            // More than half of the window: with it gone, 90 percent are about 40.
+            let count = tags.len() * 23 / 40;
+            let targets: Vec<String> = tags[..count]
+                .iter()
+                .map(|tag| tag.block_id.clone())
+                .collect();
+            let queue = {
+                let store = Arc::clone(&store);
+                move || {
+                    store
+                        .append_pending_agent_drops("ses", &targets, 1)
+                        .unwrap();
+                }
+            };
+            if queued == AHEAD {
+                queue();
+            } else if queued == LATE {
+                *handler
+                    .between_transform_and_prepare
+                    .lock()
+                    .expect("interleave hook mutex") = Some(Box::new(queue));
+            }
+            let response = call_transform_request(&handler, pass).await;
+            assert_eq!(
+                response["history_summarizer"]["fired"], fires,
+                "{case}: {response}"
+            );
+            let left = store.load_pending_agent_drops("ses").unwrap().len();
+            assert_eq!(left, if queued.is_some() { count } else { 0 }, "{case}");
         }
     }
 
