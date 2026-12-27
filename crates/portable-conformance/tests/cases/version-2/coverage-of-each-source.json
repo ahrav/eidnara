@@ -14,6 +14,7 @@
     {"store": "unavailable"},
     {"find": {"gateway": "g", "query": "delta", "sources": ["north", "south", "east"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "north", "outcome": "unavailable"}, {"source": "south", "outcome": "unavailable"}, {"source": "east", "outcome": "denied"}]}}},
     {"read": {"gateway": "g", "source": "south", "key": {"latest": "alone"}, "deadline_ms": 1000, "expect": {"outcome": "unavailable"}}},
-    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north"], "operations": ["find", "read", "reach"], "expect": {"refused": "daemon_unreachable"}}}
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north"], "operations": ["find", "read", "reach"], "expect": {"refused": "daemon_unreachable"}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "east", "workspace": "a"}], "expect": "denied"}}
   ]
 }
