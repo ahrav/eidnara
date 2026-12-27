@@ -2204,11 +2204,14 @@ fn job_settlement(settlements: &JobSettlements, job: &CaptureJob) -> SettlementO
         .unwrap_or(SettlementOutcome::Settled)
 }
 
-/// Capture storage and leases key on the kernel binding's project digest:
+/// Capture storage and leases key on the kernel binding's project digest and
+/// on the principal that the route names:
 /// one canonical root is one queue however it is spelled, and two roots that
-/// differ only in bytes a lossy string would fold together stay distinct.
+/// differ only in bytes a lossy string would fold together stay distinct. A
+/// source stands in the queue of the route that queued it, and a route of
+/// that queue alone leases, extracts and publishes it.
 fn capture_project(binding: &SessionBinding) -> String {
-    binding.kernel_project.digest().to_owned()
+    binding.reader().reader_key()
 }
 
 /// Fragments a transform admitted but has not yet handed to the store.
@@ -2673,6 +2676,8 @@ struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
+    /// [`SessionBinding::reader`]: what the work reads, writes and has judged.
+    reader: ProjectBinding,
     models: Vec<String>,
     /// The statement-reading switch and model of the bound configuration.
     reading: crate::config::StatementReadingConfig,
@@ -2708,7 +2713,8 @@ struct Looks<Held, Answer> {
 /// A consent of the user's own configuration file as it stands when it is asked.
 ///
 /// Capture does not go by the copy a route saved at its bind: the capture
-/// queue is shared by the sessions of a project and harness, so a route bound
+/// queue is shared by the sessions of a project and harness that name one
+/// principal or none, so a route bound
 /// before the user turned a key off would otherwise act for every one of
 /// them. It asks for its own consent ahead of what it stores, hands out, or
 /// takes back, and for `memory.pasted_text.enabled` when it freezes the plans
@@ -2851,7 +2857,7 @@ impl CaptureWork {
             kernel: Arc::clone(&self.kernel),
             commit_wait: self.commit_wait,
             cancel: self.cancel.clone(),
-            project: self.binding.kernel_project.clone(),
+            project: self.reader.clone(),
             project_root: self.binding.project_root.clone(),
             harness: self.binding.harness.clone(),
             credential_fingerprints: self.binding.credential_fingerprints.clone(),
@@ -2884,7 +2890,7 @@ impl CaptureWork {
             .map_err(|_| "kernel_unavailable")?;
         select_existing_memories(
             &kernel,
-            &self.binding.kernel_project,
+            &self.reader,
             messages,
             &sessions,
             (
@@ -2979,7 +2985,7 @@ impl CaptureWork {
         let mut reasons = Vec::new();
         let receipt = match publish_captured_memories(
             &kernel,
-            &self.binding.kernel_project,
+            &self.reader,
             job,
             output,
             prepared,
@@ -3742,6 +3748,27 @@ fn is_statement_record(object: &kernel::ObjectRow) -> bool {
             })
 }
 
+/// Writes a row of capture, whose `scope_id` is the project's
+/// [`ProjectBinding::reader_id`], in the place of the row `replaced` where one
+/// is named. Where the route names a principal, the row says that the
+/// principal wrote it and that it applies to that principal.
+fn write_row(
+    envelope: &mut kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    replaced: Option<&str>,
+    spec: kernel::DecisionSpec,
+) -> Result<(), kernel::KernelError> {
+    let attribution = kernel::DecisionAttribution {
+        author: project.principal().map(str::to_owned),
+        applies_to: project.principal().map(str::to_owned),
+    };
+    match replaced {
+        Some(target) => envelope.supersede_attributed_decision(target, spec, attribution)?,
+        None => envelope.insert_attributed_decision(spec, attribution)?,
+    };
+    Ok(())
+}
+
 /// The decision kind the Kernel's approval predicate requires.
 const ACCEPTED_DECISION_KIND: &str = "adr_accepted";
 
@@ -3759,12 +3786,12 @@ fn record_statement(
     kernel_routes::commit::ensure_domain(envelope, STATEMENT_DOMAIN_ID, domains)?;
     let suffix = memory_id.trim_start_matches("mem_");
     let id = format!("stm_{suffix}");
-    envelope.insert_decision(kernel::DecisionSpec {
+    let spec = kernel::DecisionSpec {
         decision_id: format!("dst_{suffix}"),
         object_id: id.clone(),
         domain_id: STATEMENT_DOMAIN_ID.into(),
         proposition_id: None,
-        scope_id: Some(project.scope_id()),
+        scope_id: Some(project.reader_id()),
         anchor_id: None,
         evidence_id: None,
         decision_kind: ACCEPTED_DECISION_KIND.into(),
@@ -3782,7 +3809,8 @@ fn record_statement(
         source_id: statement_source_id(job),
         source_revision: 1,
         sensitivity: kernel::Sensitivity::Normal,
-    })?;
+    };
+    write_row(envelope, project, None, spec)?;
     kernel_routes::commit::accept_statement(envelope, &id)?;
     Ok(id)
 }
@@ -5512,7 +5540,8 @@ fn select_existing_memories(
                 id: row.object.object_id.clone(),
                 category: decision.decision_kind.clone(),
                 content: summary.into_owned(),
-                can_replace: is_replaceable(&row.object),
+                can_replace: is_replaceable(&row.object)
+                    && !project.leaves_as_it_is(decision.scope_id.as_deref()),
                 automatic: row.visibility == kernel::SurfaceVisibility::Visible,
                 contested: is_capture_memory(&row.object)
                     && decision.payload.rationale.contains("contested_by")
@@ -5531,6 +5560,35 @@ fn select_existing_memories(
         .collect())
 }
 
+/// The ids that the links of a plan's memory name.
+fn link_targets(memory: &CapturedMemory) -> impl Iterator<Item = &String> {
+    memory
+        .contests
+        .iter()
+        .chain(&memory.replaces)
+        .chain(&memory.also_replaces)
+        .chain(&memory.duplicate_of)
+}
+
+/// The row that a plan's link names, as the plan lists it, and its state. The
+/// route's scope test judges it ahead of any other answer about it: a target
+/// outside the scope answers as an id never written, and so does one that the
+/// plan does not list.
+fn judged_capture_target<'p>(
+    envelope: &kernel::Envelope<'_>,
+    filter: &mut kernel_routes::project::ScopeFilter,
+    output: &'p PreparedCapture,
+    target: &str,
+) -> Result<(&'p ExistingCaptureMemory, kernel::ObjectState), kernel::KernelError> {
+    let previous = output
+        .existing
+        .iter()
+        .find(|previous| previous.id == target)
+        .ok_or(kernel::KernelError::NotFound)?;
+    let state = kernel_routes::commit::scoped_object_state(envelope, filter, target)?;
+    Ok((previous, state))
+}
+
 fn checked_capture_target(
     envelope: &kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -5538,16 +5596,11 @@ fn checked_capture_target(
     target: &str,
     replacing: bool,
 ) -> Result<Option<i64>, kernel::KernelError> {
-    let previous = output
-        .existing
-        .iter()
-        .find(|previous| previous.id == target)
-        .ok_or(kernel::KernelError::InvalidInput)?;
+    let mut filter = kernel_routes::project::ScopeFilter::new(project);
+    let (previous, state) = judged_capture_target(envelope, &mut filter, output, target)?;
     if replacing && !previous.can_replace {
         return Err(kernel::KernelError::InvalidInput);
     }
-    let mut filter = kernel_routes::project::ScopeFilter::new(project);
-    let state = kernel_routes::commit::scoped_object_state(envelope, &mut filter, target)?;
     if state.object.object_kind != "decision"
         || state.object.domain_id != "memory"
         || state.object.invalidated_commit_seq.is_some()
@@ -5842,7 +5895,9 @@ pub(crate) fn states_current_work(decision: &kernel::DecisionRow) -> bool {
 
 /// Retires the live memory a replaced statement recorded as restated, when
 /// it belongs to the project and to a source a correction may replace, is
-/// unapproved, has neither a rejection nor a quarantine, and states the
+/// unapproved, has neither a rejection nor a quarantine, is no workspace's row
+/// beside a principal's statement
+/// ([`ProjectBinding::leaves_as_it_is`]), and states the
 /// statement's fact: each holds at least half
 /// of the other's content words. The extractor named the pair when the
 /// statement was recorded. The word test keeps a note that is mostly about
@@ -5875,6 +5930,7 @@ fn retire_restated(
     };
     if state.object.invalidated_commit_seq.is_none()
         && is_replaceable(&state.object)
+        && !plan.project.leaves_as_it_is(state.scope_id.as_deref())
         && !approved(envelope, restated)?
         && !matches!(
             envelope
@@ -6032,14 +6088,16 @@ fn rewrite_statement(
     let id = format!("mem_{:x}", Sha256::digest(seed.as_bytes()));
     let id = &id[..36];
     refuse_occupied_successor(envelope, id)?;
-    envelope.supersede_decision(
-        &statement.object_id,
+    write_row(
+        envelope,
+        project,
+        Some(&statement.object_id),
         kernel::DecisionSpec {
             decision_id: format!("dec_{}", &id[4..]),
             object_id: id.into(),
             domain_id: "memory".into(),
             proposition_id: None,
-            scope_id: Some(project.scope_id()),
+            scope_id: Some(project.reader_id()),
             anchor_id: statement.anchor_id.clone(),
             evidence_id: None,
             decision_kind: statement.decision_kind.clone(),
@@ -6911,25 +6969,31 @@ impl StatementRecords {
         };
         let budget = time.budget();
         let mut matches = self.matched.len();
-        let scan = kernel.scan_decision_payloads(
-            STATEMENT_DOMAIN_ID,
-            &project.scope_id(),
-            (after, as_of),
-            &budget,
-            time.statement_scan,
-            // A payload that does not decode is matched, so the read below
-            // meets it and fails as every read of a damaged row does.
-            |payload| {
-                let matched = serde_json::from_slice::<Stored<'_>>(payload)
-                    .map_or(true, |stored| {
-                        keys.contains(statement_text(&stored.summary))
-                    });
-                matches += usize::from(matched);
-                matched && matches <= MATCHED_RECORDS
-            },
-        )?;
-        self.cut |= !scan.complete || matches > MATCHED_RECORDS;
-        self.matched.extend(scan.object_ids);
+        // A statement of the workspace and one of the route's principal can each hold the text. The two scans share
+        // one time.
+        let until = Instant::now() + time.statement_scan;
+        for scope_id in BTreeSet::from([project.scope_id(), project.reader_id()]) {
+            let scan = kernel.scan_decision_payloads(
+                STATEMENT_DOMAIN_ID,
+                &scope_id,
+                (after, as_of),
+                &budget,
+                until.saturating_duration_since(Instant::now()),
+                // A payload that does not decode is matched, so the read below
+                // meets it and fails as every read of a damaged row does.
+                |payload| {
+                    let matched = serde_json::from_slice::<Stored<'_>>(payload)
+                        .map_or(true, |stored| {
+                            keys.contains(statement_text(&stored.summary))
+                        });
+                    matches += usize::from(matched);
+                    matched && matches <= MATCHED_RECORDS
+                },
+            )?;
+            self.cut |= !scan.complete;
+            self.matched.extend(scan.object_ids);
+        }
+        self.cut |= matches > MATCHED_RECORDS;
         let ids: Vec<String> = self.matched.iter().cloned().collect();
         let mut pending: Vec<&[String]> = ids
             .chunks(kernel_routes::read::MAX_READ_OBJECT_IDS)
@@ -7195,17 +7259,8 @@ fn publish_captured_memories(
     // rationale. A live row's payload never changes, and the commit checks
     // each target is still the row the plan named, so reading before the
     // commit is the same read.
-    let targets: Vec<String> = output
-        .memories
-        .iter()
-        .flat_map(|memory| {
-            memory
-                .contests
-                .iter()
-                .chain(&memory.replaces)
-                .chain(&memory.also_replaces)
-                .chain(&memory.duplicate_of)
-        })
+    let targets: Vec<String> = (output.memories.iter())
+        .flat_map(link_targets)
         .cloned()
         .collect();
     let mut earlier: HashMap<String, kernel::DecisionRow> = HashMap::new();
@@ -7357,7 +7412,15 @@ fn write_captured_memories(
     let mut ready = false;
     let mut refusal = None;
     kernel_routes::commit::ensure_domain(envelope, "memory", &mut domains)?;
-    kernel_routes::commit::ensure_scope(envelope, project, &mut ready, &mut domains, &mut refusal)?;
+    // The scope of every row below, under which [`write_row`] writes.
+    kernel_routes::commit::decision_scope(
+        envelope,
+        project,
+        project.principal().is_some(),
+        &mut ready,
+        &mut domains,
+        &mut refusal,
+    )?;
     let mut anchor = cite::anchor_spec(job, &output.head);
     let anchor_id = anchor.as_ref().map(|spec| spec.anchor_id.clone());
     let anchor_reason = cite::AnchorReason::of(anchor.as_ref());
@@ -7366,6 +7429,16 @@ fn write_captured_memories(
     let mut written = 0;
     let mut pending = Vec::new();
     let mut removed: HashSet<String> = HashSet::new();
+    // Each link is judged ahead of any other answer about its target. One to
+    // a row that the route's principal leaves as it is acts on nothing, as
+    // one to a removed row does: the statement is written beside that row.
+    let mut filter = kernel_routes::project::ScopeFilter::new(project);
+    for target in output.memories.iter().flat_map(link_targets) {
+        let (_, state) = judged_capture_target(envelope, &mut filter, output, target)?;
+        if project.leaves_as_it_is(state.scope_id.as_deref()) {
+            removed.insert(target.clone());
+        }
+    }
     // The statements this plan's replacements remove that were recorded
     // beside a note, and the contested statements the user states again.
     let mut restated_notes: Vec<(&kernel::DecisionRow, String)> = Vec::new();
@@ -7611,7 +7684,7 @@ fn write_captured_memories(
             object_id: id.into(),
             domain_id: "memory".into(),
             proposition_id: None,
-            scope_id: Some(project.scope_id()),
+            scope_id: Some(project.reader_id()),
             anchor_id: anchor_id.clone(),
             evidence_id: None,
             decision_kind: memory.category.clone(),
@@ -7624,12 +7697,10 @@ fn write_captured_memories(
             source_revision,
             sensitivity: kernel::Sensitivity::Normal,
         };
-        if let Some(target) = superseded {
+        if superseded.is_some() {
             refuse_occupied_successor(envelope, id)?;
-            envelope.supersede_decision(target, spec)?;
-        } else {
-            envelope.insert_decision(spec)?;
         }
+        write_row(envelope, project, superseded.map(String::as_str), spec)?;
         for target in &retired {
             envelope.retire_decision(target)?;
         }
@@ -15698,7 +15769,7 @@ mod tests {
     }
 
     /// Capture's page of existing memories lists a memory that one principal alone reads for a binding that names that
-    /// principal and for no other. A drain hands it the project alone.
+    /// principal and for no other. A drain hands it the project as its route reads it.
     #[test]
     fn the_existing_memories_follow_the_reader_of_the_binding_given() {
         let dir = tempfile::tempdir().unwrap();
@@ -15718,6 +15789,119 @@ mod tests {
             let page = select_existing_memories(&kernel, &reader, &batch, &[None], caps).unwrap();
             assert_eq!(page.len(), listed, "{principal:?}");
         }
+    }
+
+    /// RM4. A plan's link to a row outside the route's scope, another
+    /// principal's or another project's, live or retired, answers as one to
+    /// an id never written, whichever link names it and whatever other
+    /// refusal a row in the scope would draw, and so does a link to a row of
+    /// the scope that the plan does not list. The commit writes nothing.
+    #[test]
+    fn a_link_to_a_row_outside_the_routes_scope_answers_as_one_to_an_id_never_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let other = dir.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let (alice, bob) = (
+            project.clone().read_by(Some("alice")),
+            project.clone().read_by(Some("bob")),
+        );
+        let lay = |writer: &ProjectBinding, key: &str| {
+            let text = format!("Deploys of {key} run from tags.");
+            let (source, plan) = stated_job(key, &[text]);
+            publish_plan(&kernel, writer, &source, &plan);
+            current(&kernel, writer)
+        };
+        let hers = lay(&alice, "job-hers");
+        let mut outside = vec![
+            lay(&bob, "job-bobs"),
+            lay(&ProjectBinding::new(&other), "job-elsewhere"),
+        ];
+        let apart = ProjectBinding::new(&other).read_by(Some("bob"));
+        let retired = lay_retired(&kernel, &apart);
+        outside.push(retired);
+        let never = ExistingCaptureMemory {
+            id: format!("mem_{}", "0".repeat(32)),
+            ..outside[0].clone()
+        };
+        let objects = || format!("{:?}", kernel.known_as_of(kernel.tip().unwrap()).unwrap());
+        let before = objects();
+
+        // What a plan that lists `listed` answers whose one memory links to `target`.
+        let refusal = |target: &str, listed: &ExistingCaptureMemory, link, lifetime| {
+            let quote = "Deploys of the harbor run from branches.".to_owned();
+            let (source, mut plan) = stated_job("job-linking", &[quote]);
+            plan.existing = vec![listed.clone()];
+            let memory = &mut plan.memories[0];
+            memory.lifetime = Some(lifetime);
+            let target = target.to_owned();
+            match link {
+                "replaces" => memory.replaces = Some(target),
+                "also_replaces" => memory.also_replaces = vec![target],
+                "duplicate_of" => memory.duplicate_of = Some(target),
+                "contests" => memory.contests = vec![target],
+                _ => plan.beside = vec![target],
+            }
+            let frozen = serde_json::to_string(&plan).unwrap();
+            let settled = SettlementOutcome::Settled;
+            let mut reasons = Vec::new();
+            publish_now(
+                &kernel,
+                &alice,
+                &source,
+                &plan,
+                &frozen,
+                settled,
+                &mut reasons,
+            )
+            .unwrap_err()
+        };
+        for link in [
+            "replaces",
+            "also_replaces",
+            "duplicate_of",
+            "contests",
+            "beside",
+        ] {
+            for lifetime in [Lifetime::Lasting, Lifetime::Request] {
+                for listed in outside.iter().chain([&never]) {
+                    let answer = refusal(&listed.id, listed, link, lifetime);
+                    let case = (link, lifetime, &listed.content);
+                    assert_eq!(answer, kernel::KernelError::NotFound, "{case:?}");
+                }
+                let unlisted = refusal(&hers.id, &never, link, lifetime);
+                assert_eq!(unlisted, kernel::KernelError::NotFound, "{link}");
+            }
+        }
+        assert_eq!(objects(), before);
+    }
+
+    /// The listing of a memory of `writer` that it retired behind the listing.
+    fn lay_retired(kernel: &kernel::KernelStore, writer: &ProjectBinding) -> ExistingCaptureMemory {
+        let (source, plan) = stated_job("job-retired", &["The pier is closed.".to_owned()]);
+        publish_plan(kernel, writer, &source, &plan);
+        let listed = published_id(&source, 0);
+        let intent = kernel::CommitIntent {
+            producer: "test".into(),
+            operation_key: writer.operation_key("test", "retire").unwrap(),
+            request_digest: "0".repeat(64),
+            actor: "test".into(),
+            cause: "test".into(),
+        };
+        let state = object_state(kernel, &listed).unwrap();
+        kernel
+            .commit(intent, |envelope| {
+                envelope.retire_decision(&listed)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        serde_json::from_value(json!({
+            "id": listed, "category": "CONFIG_VALUES", "content": "User stated: The pier is closed.",
+            "can_replace": true, "source_revision": state.object.source_revision,
+            "created_commit_seq": state.object.created_commit_seq, "user_statement": true,
+        }))
+        .unwrap()
     }
 
     /// Anchor rows as `(anchor_id, object_id, oid)` and decision rows as
@@ -18582,9 +18766,10 @@ mod tests {
             memories,
             head: FrozenHead::Commit("cd".repeat(20)),
         };
-        let mut replacing = memory("Use port 4321.");
-        replacing.replaces = Some("mem_target".into());
-        let refused = plan(vec![memory("Use port 4321."), replacing]);
+        // The Kernel refuses the second row, behind the anchor and the first.
+        let mut nameless = memory("Use port 4321.");
+        nameless.category = String::new();
+        let refused = plan(vec![memory("Use port 4321."), nameless]);
         let kernel_root = dir.path().join("kernel");
         let kernel = kernel::KernelStore::open(&kernel_root).unwrap();
         let mut reasons = Vec::new();
@@ -18598,8 +18783,9 @@ mod tests {
                 SettlementOutcome::Settled,
                 &mut reasons,
             ),
-            Err(kernel::KernelError::Conflict)
+            Err(kernel::KernelError::InvalidInput)
         ));
+        assert!(!reasons.is_empty(), "the first row was written");
         drop(kernel);
         let retried = published_rows(
             &kernel_root,

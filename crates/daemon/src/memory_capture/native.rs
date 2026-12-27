@@ -311,6 +311,7 @@ impl HandlerCore {
             models: binding.config.model_chain.clone(),
             reading: binding.config.statement_reading.clone(),
             native: Arc::clone(&self.native_capture),
+            reader: binding.reader(),
             binding,
             cancel: self.cancel.clone(),
             commit_gate: Arc::clone(&self.capture_commit_gate),
@@ -569,7 +570,7 @@ impl HandlerCore {
     }
 
     /// Accepts only a matching, unexpired lease from the same project, harness,
-    /// and session. Model output remains an untrusted proposal.
+    /// session, and principal where one is named. Model output remains an untrusted proposal.
     pub(crate) async fn handle_native_capture_submit(
         &self,
         channel: RouteHandle,

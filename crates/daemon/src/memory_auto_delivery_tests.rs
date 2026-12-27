@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "principal_capture_tests.rs"]
+mod principal_capture_tests;
+
 const FIRST: u16 = 21;
 const SECOND: u16 = 22;
 const THIRD: u16 = 23;

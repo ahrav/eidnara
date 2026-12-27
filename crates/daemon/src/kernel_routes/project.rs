@@ -100,10 +100,22 @@ impl ProjectBinding {
     /// [`Self::scope_id`] where it names none. Two routes with one such id are served the same rows, so what the
     /// daemon keeps of an answer is kept under it.
     pub(crate) fn reader_id(&self) -> String {
+        scope_id_of(&self.reader_key())
+    }
+
+    /// What keeps the receipts and the capture queue of one reader apart from another's: the project's digest, and
+    /// behind it the term of the route's principal, where it names one. [`digest_of_key`] takes the digest out again.
+    pub(crate) fn reader_key(&self) -> String {
         match &self.principal {
-            Some(principal) => principal_scope_id(&self.digest, &principal.term),
-            None => self.scope_id(),
+            Some(principal) => format!("{}:{}", self.digest, principal.term),
+            None => self.digest.clone(),
         }
+    }
+
+    /// Whether a row under `scope_id` is one that capture leaves as it is for this route: the route names a principal,
+    /// and the row is the workspace's, which others read.
+    pub(crate) fn leaves_as_it_is(&self, scope_id: Option<&str>) -> bool {
+        self.principal.is_some() && scope_id != Some(self.reader_id().as_str())
     }
 
     /// The receipt key the store sees. `(producer, operation_key)` is unique
@@ -116,11 +128,7 @@ impl ProjectBinding {
         if operation_key.trim().is_empty() {
             return None;
         }
-        let reader = match &self.principal {
-            Some(principal) => format!("{}:{}", self.digest, principal.term),
-            None => self.digest.clone(),
-        };
-        Some(format!("{reader}:{family}:{operation_key}"))
+        Some(format!("{}:{family}:{operation_key}", self.reader_key()))
     }
 
     /// The scope object of the workspace's rows, which every route of the project reads.
@@ -172,22 +180,22 @@ impl ProjectBinding {
     }
 }
 
-/// The id of the scope every decision and observation a route writes for the
-/// project of `digest` names, less the rows one principal alone reads.
-fn scope_id_of(digest: &str) -> String {
-    format!("project:{digest}")
+/// The id of a scope the daemon writes rows under: the workspace's for a project's digest, and for a
+/// [`ProjectBinding::reader_key`] that names a principal the one of the rows that principal alone reads.
+fn scope_id_of(key: &str) -> String {
+    format!("project:{key}")
 }
 
-/// The id of the scope of the rows that the principal of `term` alone reads in the project of `digest`.
-fn principal_scope_id(digest: &str, term: &str) -> String {
-    format!("{}:{term}", scope_id_of(digest))
+/// The project's digest in a [`ProjectBinding::reader_key`].
+pub(crate) fn digest_of_key(key: &str) -> &str {
+    key.split_once(':').map_or(key, |(digest, _)| digest)
 }
 
 /// What a principal's `entity` term opens with.
 const PRINCIPAL_TERM: &str = "principal:";
 
 /// Whether `scope_id` is the id of the scope of rows that one principal alone reads. The daemon alone names scopes,
-/// each by the two functions above, so the id says what the scope's terms say.
+/// each by [`ProjectBinding::scope_id`] or [`ProjectBinding::reader_id`], so the id says what the scope's terms say.
 pub(crate) fn is_principal_scope(scope_id: &str) -> bool {
     let mut parts = scope_id.splitn(3, ':');
     parts.next() == Some("project")

@@ -433,6 +433,58 @@ async fn a_drained_queue_answers_ready_and_its_run_records_the_replys_marks() {
     assert_eq!(mark_records(&handler, &project), records);
 }
 
+/// The run that alice's drained queue starts asks about the statement she alone reads, which a run of a route that
+/// names nobody never does. The mark names her memory, so it is read by her alone, and the mark that the same run
+/// made of a shared statement is read by each reader.
+#[tokio::test]
+async fn a_run_on_a_persons_route_judges_her_statement_and_marks_it_for_her_alone() {
+    let (handler, producer, _dir, project) = project().await;
+    state(&handler, "m1", DB_SCHEMA).await;
+    let binding = SessionBinding {
+        config: capture_config(),
+        principal: Some("alice".to_owned()),
+        ..binding_with_harness(project.to_str().unwrap(), "pi", "hers")
+    };
+    const HERS: u16 = 65;
+    handler.bind_route(test_route(HERS), binding);
+    capture(
+        &handler,
+        HERS,
+        "hers",
+        &[("m1", "user", TEST_NAMES)],
+        |_, _| vec![classed(TEST_NAMES, "lasting")],
+    )
+    .await;
+
+    script(&producer, "1 standing\n");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(
+        attempts(&producer)[0].prompt,
+        numbered(&[stated(DB_SCHEMA)])
+    );
+    let shared = stored_marks(&handler, &project);
+    assert_eq!(shared.len(), 1, "{shared:?}");
+
+    state(&handler, "m2", RETRY_LOOP).await;
+    script(&producer, "1 episode\n2 episode\n");
+    assert_eq!(next(&handler, HERS, "hers").await["state"], "ready");
+    settle(&handler).await;
+    let asked = numbered(&[stated(RETRY_LOOP), stated(TEST_NAMES)]);
+    assert_eq!(attempts(&producer)[1].prompt, asked);
+    let store = handler.kernel.kernel_store().unwrap();
+    let marks_of = |name| {
+        let reader = scope(&project).read_by(name);
+        block_order::marks(&store, &reader, store.tip().unwrap()).unwrap()
+    };
+    assert_eq!(marks_of(Some("alice")).len(), 3);
+    for other in [Some("bob"), None] {
+        let read = marks_of(other);
+        assert_eq!(read.len(), 2, "{other:?}: {read:?}");
+        assert!(shared.iter().all(|(id, mark)| read.get(id) == Some(mark)));
+    }
+}
+
 #[tokio::test]
 async fn a_run_continues_with_the_next_batch_while_its_calls_record_marks() {
     let (handler, producer, _dir, project) = project().await;

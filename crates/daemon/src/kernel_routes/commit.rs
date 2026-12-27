@@ -769,7 +769,7 @@ fn ensure_scope_object(
 /// The scope a decision row stands under and what it says of its writer and its reader, all three taken from the
 /// route and none from the row: the workspace's scope, or, for a row that the route's principal alone reads, that
 /// principal's.
-fn decision_scope(
+pub(crate) fn decision_scope(
     envelope: &mut Envelope<'_>,
     project: &ProjectBinding,
     principal_only: bool,

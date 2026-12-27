@@ -190,12 +190,21 @@ pub(crate) fn record(
             if envelope.object_state(&object_id)?.is_some() {
                 continue;
             }
+            // A mark names its memory, so who reads the one reads the other: only a memory seen under the workspace's
+            // scope has its mark there.
+            let memory_row = envelope.decisions_for_objects(std::slice::from_ref(memory))?;
+            let shared = project.scope_id();
+            let is_shared = (memory_row.iter()).any(|row| row.scope_id.as_ref() == Some(&shared));
             envelope.insert_decision(kernel::DecisionSpec {
                 decision_id: format!("{}{suffix}", ID_PREFIXES[1]),
                 object_id: object_id.clone(),
                 domain_id: DOMAIN_ID.into(),
                 proposition_id: None,
-                scope_id: Some(project.scope_id()),
+                scope_id: Some(if is_shared {
+                    shared
+                } else {
+                    project.reader_id()
+                }),
                 anchor_id: None,
                 evidence_id: None,
                 decision_kind: DECISION_KIND.into(),
