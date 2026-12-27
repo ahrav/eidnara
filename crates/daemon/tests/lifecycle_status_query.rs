@@ -26,6 +26,7 @@ use host_runtime::{
 };
 use host_runtime::{CompositeComponent, PrimaryComponent};
 use rustix::fs::OFlags;
+use rustix::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
 use serde_json::Value;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -564,7 +565,9 @@ async fn a_restart_with_a_payload_puts_this_build_in_the_place_of_another_wires_
     let payload = DevPayload::new();
     let env = [DevPayload::ENV, ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")];
     let publication = publication_at(host.root.path());
-    let _started = Killed(|| Some(host_runtime::read_connection_file(&publication).ok()?.pid));
+    let _started = Killed(host.root.path(), || {
+        Some(host_runtime::read_connection_file(&publication).ok()?.pid)
+    });
     let (code, answer, _) = run_with(host.root.path(), &payload.restart(), &env);
     assert_eq!(
         (code, &answer["reason"]),
@@ -623,6 +626,98 @@ async fn a_daemon_with_another_wire_word_or_none_is_incompatible_and_only_stop_t
     let (code, answer, _) = host.run("status");
     assert_eq!((code, &answer["reason"]), (0, &Value::from("healthy")));
     assert_eq!(answer["versions"]["wire"], host_runtime::wire_digest());
+    for word in ["1e999".to_owned(), "[".repeat(200) + &"]".repeat(200)] {
+        let own = format!("\"{}\"", host_runtime::wire_digest());
+        let host = TestHost::start("healthy").await;
+        publish(&host, &published(&host).to_string().replace(&own, &word));
+        for command in ["probe", "status"] {
+            let (_, answer, _) = host.run(command);
+            assert_eq!(answer["reason"], "incompatible_daemon", "{answer}");
+            assert_eq!(answer["versions"].get("wire"), Some(&Value::Null));
+        }
+        assert_eq!(host.run("stop").1["reason"], "stopped");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_names_the_word_of_the_answer_where_the_file_names_this_builds() {
+    let another = "0".repeat(64);
+    for (word, named) in [
+        (another.as_str(), Value::from(another.as_str())),
+        ("", Value::Null),
+    ] {
+        let host = TestHost::start(&format!("{WIRE}{word}")).await;
+        let mut info = published(&host);
+        info["wire_digest"] = host_runtime::wire_digest().into();
+        publish(&host, &info.to_string());
+        assert_eq!(host.run("probe").1["reason"], "healthy");
+        let (code, answer, _) = host.run("status");
+        assert_eq!(
+            (code, &answer["reason"]),
+            (1, &Value::from("incompatible_daemon"))
+        );
+        assert_eq!(answer["versions"].get("wire"), Some(&named), "{answer}");
+        assert_eq!(answer["versions"]["daemon"], info["daemon_ver"], "{answer}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stopped_root_names_no_wire_word_of_the_publication_it_still_holds() {
+    let mut host = TestHost::start("healthy").await;
+    host.child.kill().expect("the host is killed");
+    host.child.wait().expect("the host is reaped");
+    assert_eq!(published(&host)["wire_digest"], host_runtime::wire_digest());
+    let (_, answer, _) = host.run("status");
+    assert_eq!(answer["reason"], "not_running", "{answer}");
+    assert_eq!(
+        answer["versions"].get("wire"),
+        Some(&Value::Null),
+        "{answer}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn start_judges_the_daemon_that_took_the_root_behind_its_probe() {
+    let another = "0".repeat(64);
+    let foreign = format!("{WIRE}{another}");
+    let own = host_runtime::wire_digest();
+    for (successor, takes_key, expected) in [
+        (
+            foreign.as_str(),
+            true,
+            (1, "incompatible_daemon", another.as_str()),
+        ),
+        (
+            foreign.as_str(),
+            false,
+            (1, "incompatible_daemon", another.as_str()),
+        ),
+        ("healthy", true, (0, "already_running", own)),
+    ] {
+        let gates = tempfile::tempdir().expect("gates");
+        let gate = gate_in(gates.path());
+        let host = TestHost::start("healthy").await;
+        let env = [("EIDNARA_START_JOIN_GATE", gate.to_str().expect("gate path"))];
+        let mut start = host_command(host.root.path(), &["start"], &env)
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start starts");
+        let held = hold_at(&gate, &mut start);
+        let mut host = host.replaced_by(successor).await;
+        if !takes_key {
+            replace_connection_key(&host);
+        }
+        drop(held);
+        let (code, answer) = answer_of(start);
+        let (exit, reason, word) = expected;
+        assert_eq!(
+            (code, &answer["reason"]),
+            (exit, &Value::from(reason)),
+            "{answer}"
+        );
+        assert_eq!(answer["versions"]["wire"], word, "{answer}");
+        assert_standing(&mut host);
+    }
 }
 
 /// L1 behind the first sample: a daemon's own store, latched by one failed file sync and sampled once, keeps the latch
@@ -798,12 +893,19 @@ fn remove_setup_socket(host: &TestHost) {
 
 /// Changes the key in the host's publication, so the daemon answers a connect and its proof fails under that key.
 fn replace_connection_key(host: &TestHost) {
-    let publication = publication_at(host.root.path());
-    let bytes = std::fs::read(&publication).expect("the publication");
-    let mut info: Value = serde_json::from_slice(&bytes).expect("a JSON publication");
+    let mut info = published(host);
     let first = info["key"][0].as_u64().expect("a key byte");
     info["key"][0] = Value::from((first + 1) % 256);
-    std::fs::write(&publication, info.to_string()).expect("the publication is rewritten");
+    publish(host, &info.to_string());
+}
+
+fn published(host: &TestHost) -> Value {
+    let bytes = std::fs::read(publication_at(host.root.path())).expect("the publication");
+    serde_json::from_slice(&bytes).expect("a JSON publication")
+}
+
+fn publish(host: &TestHost, text: &str) {
+    std::fs::write(publication_at(host.root.path()), text).expect("the publication is rewritten");
 }
 
 fn publication_at(root: &Path) -> PathBuf {
@@ -1204,7 +1306,7 @@ async fn a_start_leaves_its_daemon_to_the_clients_that_took_each_connection_ahea
                     .pid,
             )
         };
-        let _started = Killed(daemon);
+        let _started = Killed(&data, daemon);
         let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
             .stdout(Stdio::piped())
             .spawn()
@@ -1333,14 +1435,23 @@ fn a_start_whose_own_child_has_ended_answers_at_once() {
 /// Kills, when dropped, the process whose id the closure reads: a daemon that is no child of this test, wherever
 /// the test ends.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
-struct Killed<F: Fn() -> Option<u32>>(F);
+struct Killed<'a, F: Fn() -> Option<u32>>(&'a Path, F);
 
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
-impl<F: Fn() -> Option<u32>> Drop for Killed<F> {
+impl<F: Fn() -> Option<u32>> Drop for Killed<'_, F> {
     fn drop(&mut self) {
-        let pid = (self.0)().and_then(|pid| i32::try_from(pid).ok());
-        if let Some(pid) = pid.and_then(rustix::process::Pid::from_raw) {
-            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+        let Some(pid) = (self.1)().and_then(|pid| i32::try_from(pid).ok()) else {
+            return;
+        };
+        let process = rustix::process::Pid::from_raw(pid)
+            .and_then(|pid| pidfd_open(pid, PidfdFlags::empty()).ok());
+        let root = std::fs::canonicalize(self.0);
+        let files = std::fs::read_dir(format!("/proc/{pid}/fd"));
+        if let (Some(process), Ok(root), Ok(files)) = (process, root, files)
+            && (files.flatten())
+                .any(|file| std::fs::read_link(file.path()).is_ok_and(|to| to.starts_with(&root)))
+        {
+            let _ = pidfd_send_signal(&process, rustix::process::Signal::KILL);
         }
     }
 }
@@ -1364,7 +1475,7 @@ fn a_start_whose_own_child_has_ended_waits_on_where_another_child_holds_the_root
     let launcher = std::env::current_exe().expect("test binary");
     let payload = payload_with_launcher(&root.path().join("launcher"), &launcher);
     let pid = home.join(OTHER_CHILD_PID);
-    let _other = Killed(|| std::fs::read_to_string(&pid).ok()?.parse().ok());
+    let _other = Killed(&data, || std::fs::read_to_string(&pid).ok()?.parse().ok());
     let env = [
         ("HOME", home.to_str().expect("home")),
         ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
@@ -1472,7 +1583,7 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
                 .pid,
         )
     };
-    let _started = Killed(daemon);
+    let _started = Killed(&data, daemon);
     let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
         .stdout(Stdio::piped())
         .spawn()

@@ -1145,10 +1145,17 @@ enum Unconnected {
     Failed,
 }
 
-/// Connects to and authenticates against `path` before `deadline`.
-async fn connect_by(path: &Path, deadline: Instant) -> Result<Client, Unconnected> {
+/// `connect_by` authenticates the daemon named by the publication at `path` before `deadline`. When `daemon` is `Some(id)`, the published daemon ID must match `id` before dialing.
+async fn connect_by(
+    path: &Path,
+    deadline: Instant,
+    daemon: Option<u128>,
+) -> Result<Client, Unconnected> {
     let deadline = tokio::time::Instant::from_std(deadline);
-    match tokio::time::timeout_at(deadline, Client::connect(path)).await {
+    let named = |info: &ConnectionInfo| {
+        daemon.is_none_or(|daemon| u128::from_be_bytes(info.daemon_id) == daemon)
+    };
+    match tokio::time::timeout_at(deadline, Client::connect_accepting(path, named)).await {
         Ok(Ok(client)) => Ok(client),
         Ok(Err(error)) if error.code() == "handshake_timeout" => Err(Unconnected::Unanswered),
         Ok(Err(error)) if error.is_daemon_full() => Err(Unconnected::Full),
@@ -1207,6 +1214,7 @@ impl Runtime {
         &self,
         publication: &Path,
         deadline: Instant,
+        daemon: Option<u128>,
     ) -> Result<(String, u128), Unconnected> {
         if deadline <= Instant::now() {
             return Err(Unconnected::Failed);
@@ -1214,7 +1222,7 @@ impl Runtime {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             // `client.close()` uses `CLOSE_GRACE`, runs after the answer is saved and cannot change it.
-            let client = connect_by(&path, deadline).await?;
+            let client = connect_by(&path, deadline, daemon).await?;
             let answered = (
                 client.daemon_ver().to_owned(),
                 u128::from_be_bytes(client.daemon_id()),
@@ -1239,11 +1247,13 @@ impl Runtime {
         self.inner.block_on(async move {
             // The connect and the call each run under the caller's deadline, in addition to the client's timeouts, so a stalled peer cannot let an attempt exceed the caller's reserved budget.
             // A connect that got no answer sent no request; a timeout of the call reports an unknown outcome because the request may already have been written.
-            let client = connect_by(&path, deadline).await.map_err(|why| match why {
-                Unconnected::Unanswered => SHUTDOWN_UNANSWERED,
-                Unconnected::Full => CONNECTIONS_FULL,
-                Unconnected::Failed => SHUTDOWN_AUTHENTICATION_FAILED,
-            })?;
+            let client = connect_by(&path, deadline, None)
+                .await
+                .map_err(|why| match why {
+                    Unconnected::Unanswered => SHUTDOWN_UNANSWERED,
+                    Unconnected::Full => CONNECTIONS_FULL,
+                    Unconnected::Failed => SHUTDOWN_AUTHENTICATION_FAILED,
+                })?;
             #[cfg(feature = "test-support")]
             test_gate("EIDNARA_SHUTDOWN_CALL_GATE");
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -1263,15 +1273,13 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the reply's kernel block; `None` where
-    /// no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`, the probe's. After the
-    /// call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
-    fn kernel_block(
+    /// `host_status` authenticates to `daemon` and sends one `host.status` request.
+    fn host_status(
         &self,
         publication: &Path,
         daemon: u128,
         deadline: Instant,
-    ) -> Option<serde_json::Value> {
+    ) -> Option<host_runtime::HostStatusSnapshot> {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             let deadline = tokio::time::Instant::from_std(deadline);
@@ -1283,15 +1291,11 @@ impl Runtime {
                     .ok()?;
             let status = tokio::time::timeout_at(deadline, client.host_status()).await;
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
-            let metrics = status.ok()?.ok()?.metrics;
-            Some(metrics["components"]["context"]["metrics"]["kernel"].clone())
+            status.ok()?.ok()
         })
     }
 }
 
-/// What a running daemon's publication names of its build: its version and its wire word. Both are unauthenticated: the
-/// daemon wrote them, but no handshake proved them, so a forged value can withhold `ok` and never grant it. `start` and
-/// `restart` take the version of the handshake in the place of the published one.
 struct DaemonBuild {
     version: String,
     wire: Option<String>,
@@ -1309,6 +1313,19 @@ impl DaemonBuild {
     /// Whether the daemon speaks this build's wire and its version is in the contract's range.
     fn compatible(&self) -> bool {
         host_runtime::is_own_wire(self.wire.as_deref()) && daemon_version_compatible(&self.version)
+    }
+
+    fn foreign(observed: &LifecycleProbe) -> Option<Self> {
+        if observed.state != LifecycleState::Running {
+            return None;
+        }
+        Self::published(observed).filter(|build| !host_runtime::is_own_wire(build.wire.as_deref()))
+    }
+
+    fn refused(self, command: &'static str) -> DaemonResult {
+        let mut result = DaemonResult::new(command, false, "running", "incompatible_daemon");
+        result.versions.set_daemon(Some(self));
+        result
     }
 }
 
@@ -1383,6 +1400,9 @@ fn probed() -> (DaemonResult, Option<String>) {
     result
         .versions
         .set_daemon(DaemonBuild::published(&observed));
+    if observed.state != LifecycleState::Running {
+        result.versions.wire = None;
+    }
     (result, observed.publication.map(|judged| judged.daemon_id))
 }
 
@@ -1418,6 +1438,7 @@ const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 /// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
 /// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
 /// the verdict stays the probe's.
+/// A reply with a mismatched or absent `wire_digest` fails the result with `incompatible_daemon`.
 fn cmd_status() -> DaemonResult {
     let (mut result, id) = probed();
     if !result.ok || result.state != "running" {
@@ -1429,9 +1450,22 @@ fn cmd_status() -> DaemonResult {
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
-        let kernel = runtime.kernel_block(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
+        let status = runtime.host_status(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
-        kernel
+        status
+    });
+    if let Some(status) = &observed
+        && !host_runtime::is_own_wire(status.wire_digest.as_deref())
+    {
+        let build = DaemonBuild {
+            version: result.versions.daemon.unwrap_or_default(),
+            wire: status.wire_digest.clone(),
+        };
+        return build.refused(result.command);
+    }
+    let observed = observed.map(|status| {
+        let context = &status.metrics["components"]["context"];
+        context["metrics"]["kernel"].clone()
     });
     let (id, status, reason) = match observed {
         Some(kernel) if kernel["artifact_ingestion_fail_closed"] == true => {
@@ -1575,22 +1609,25 @@ fn start_phase(
         // `probe()` returning `LifecycleState::Running` proves that a lock-held incarnation exists at this root.
         // The daemon publishes only after taking its fences.
         // A daemon whose connections others took ahead of this command has proved itself as well: it says so behind a proof that holds, for the version that its publication names.
-        let answer = publication
-            .exists()
-            .then(|| runtime.authenticate(&publication, deadline));
-        let proven = match answer {
-            Some(Ok((daemon_ver, _))) => Some(Some(daemon_ver)),
-            Some(Err(Unconnected::Full)) => Some(None),
-            _ => None,
-        };
-        if let Some(named) = proven
+        let dialed = probe()
+            .ok()
+            .filter(|observed| observed.state == LifecycleState::Running)
+            .and_then(|observed| recorded_daemon(&observed));
+        let proven = dialed.and_then(|daemon| {
+            match runtime.authenticate(&publication, deadline, Some(daemon)) {
+                Ok((daemon_ver, _)) => Some((daemon, Some(daemon_ver))),
+                Err(Unconnected::Full) => Some((daemon, None)),
+                Err(_) => None,
+            }
+        });
+        if let Some((dialed, named)) = proven
             && let Ok(observed) = probe()
-            && observed.state == LifecycleState::Running
+            && runs_as(&observed, dialed)
             && let Some(published) = DaemonBuild::published(&observed)
         {
             let daemon = DaemonBuild {
                 version: named.unwrap_or(published.version),
-                ..published
+                wire: published.wire,
             };
             // A predecessor launcher's orphaned child can win the instance lock, with any generation or harness envelope; `started` is claimed only for the incarnation this command spawned, identified by its unreaped child's PID in the lifecycle record.
             let own_incarnation = observed
@@ -1599,11 +1636,16 @@ fn start_phase(
                 .is_some_and(|record| record.pid == child.pid());
             if !own_incarnation {
                 child.terminate(phase_cap(STOP_TEARDOWN));
+                let is_own_wire = host_runtime::is_own_wire(daemon.wire.as_deref());
                 return StartOutcome {
                     ok: false,
                     start_committed: false,
                     state: "running",
-                    reason: "lifecycle_busy",
+                    reason: if is_own_wire {
+                        "lifecycle_busy"
+                    } else {
+                        "incompatible_daemon"
+                    },
                     daemon: Some(daemon),
                     generation_check: Some(("pass", "healthy")),
                 };
@@ -2458,25 +2500,25 @@ fn cmd_start(
     match observed.state {
         LifecycleState::Running => {
             // A daemon of another wire is named ahead of any connection to it: no credential or free connection changes that answer.
-            let published = DaemonBuild::published(&observed);
-            if let Some(build) = &published
-                && !host_runtime::is_own_wire(build.wire.as_deref())
-            {
-                let mut result =
-                    DaemonResult::new(command, false, "running", "incompatible_daemon");
-                result.versions.set_daemon(published);
-                return result;
+            if let Some(build) = DaemonBuild::foreign(&observed) {
+                return build.refused(command);
             }
             let publication = match publication_path() {
                 Ok(path) => path,
                 Err(_) => return DaemonResult::new(command, false, "running", "internal_error"),
             };
+            #[cfg(feature = "test-support")]
+            test_gate("EIDNARA_START_JOIN_GATE");
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-            let (daemon_ver, daemon_id) = match runtime.authenticate(&publication, auth_deadline) {
+            let answer = runtime.authenticate(&publication, auth_deadline, None);
+            let (daemon_ver, daemon_id) = match answer {
                 Ok(answered) => answered,
                 Err(why) => {
-                    let fresh = probe().ok().map(|fresh| fresh.state);
-                    return match (fresh, why) {
+                    let fresh = probe().ok();
+                    if let Some(build) = fresh.as_ref().and_then(DaemonBuild::foreign) {
+                        return build.refused(command);
+                    }
+                    return match (fresh.map(|fresh| fresh.state), why) {
                         (Some(LifecycleState::Stopped), _) => start_from_stopped(launcher_envelope),
                         (Some(LifecycleState::Running), Unconnected::Unanswered) => {
                             DaemonResult::unanswered(command, "startup_timeout")
@@ -2488,22 +2530,21 @@ fn cmd_start(
                     };
                 }
             };
-            // Another daemon can have taken the root since the probe, so its word is read anew.
-            let judged = if runs_as(&observed, daemon_id) {
-                published
+            let is_settled = runs_as(&observed, daemon_id);
+            let observed = if is_settled {
+                observed
             } else {
-                let fresh = probe().ok().filter(|fresh| runs_as(fresh, daemon_id));
-                fresh.as_ref().and_then(DaemonBuild::published)
+                match probe() {
+                    Ok(fresh) if runs_as(&fresh, daemon_id) => fresh,
+                    _ => return DaemonResult::new(command, false, "running", "lifecycle_busy"),
+                }
             };
             let daemon = DaemonBuild {
                 version: daemon_ver,
-                wire: judged.and_then(|build| build.wire),
+                wire: DaemonBuild::published(&observed).and_then(|build| build.wire),
             };
             if !daemon.compatible() {
-                let mut result =
-                    DaemonResult::new(command, false, "running", "incompatible_daemon");
-                result.versions.set_daemon(Some(daemon));
-                return result;
+                return daemon.refused(command);
             }
             if let Some(expected) = payload_manifest_digest
                 && let Err(reason) = running_generation_matches(&observed, expected)
@@ -2532,9 +2573,8 @@ fn cmd_start(
                 };
             // Three reads name the daemon: the probe ahead of the authentication, whose record holds the generation, the
             // authentication, and the file that the key came from. A harness is brought where all three mean one daemon.
-            let takes_harnesses = key_of == daemon_id
-                && runs_as(&observed, daemon_id)
-                && running_generation_has_own_inputs(&observed);
+            let takes_harnesses =
+                key_of == daemon_id && is_settled && running_generation_has_own_inputs(&observed);
             let prepared = match prepare_launcher_envelope(
                 launcher_envelope,
                 serve::SelectionMode::Running {
@@ -2824,7 +2864,7 @@ fn cmd_restart(
             }
         };
         let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-        match runtime.authenticate(&publication, auth_deadline) {
+        match runtime.authenticate(&publication, auth_deadline, None) {
             Ok(_) => match serve::credential_identity_key(&publication) {
                 Ok(read) => Some(read),
                 Err(_) => {
@@ -4526,7 +4566,7 @@ mod tests {
 
         let asked = Instant::now();
         assert_eq!(
-            runtime.authenticate(&publication, asked + own),
+            runtime.authenticate(&publication, asked + own, None),
             Err(Unconnected::Unanswered)
         );
         assert_eq!(
@@ -4540,7 +4580,7 @@ mod tests {
         );
 
         assert_eq!(
-            runtime.authenticate(&publication, Instant::now()),
+            runtime.authenticate(&publication, Instant::now(), None),
             Err(Unconnected::Failed)
         );
         assert_eq!(
@@ -4551,7 +4591,7 @@ mod tests {
         std::fs::remove_file(&socket).expect("the setup socket is removed");
         let ample = || Instant::now() + SPAWN_PUBLICATION_AUTH;
         assert_eq!(
-            runtime.authenticate(&publication, ample()),
+            runtime.authenticate(&publication, ample(), None),
             Err(Unconnected::Failed)
         );
         assert_eq!(
