@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, mock, setDefaultTimeout, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     chmodSync,
@@ -17,8 +17,13 @@ import { join } from "node:path";
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
+import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+} from "@eidnara/opencode/features/context/project-identity";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
@@ -481,7 +486,7 @@ describe("Pi doctor", () => {
         const agentDir = setEnv(root, repository);
         writeHealthyFiles(agentDir, repository);
         mkdirSync(join(repository, ".git"));
-        // Pi reads the root's file alone, so this one says nothing.
+        // Pi reads the root's file alone, so nothing of this one counts here; doctor names it as not read.
         const below = join(repository, "src");
         mkdirSync(join(below, ".eidnara"), { recursive: true });
         writeFileSync(join(below, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: false }));
@@ -516,6 +521,95 @@ describe("Pi doctor", () => {
         expect((await said({ ...off, memory }, {}, repository)).join("\n")).toContain(
             `${none}doctor found no entry in Pi's user settings that loads Eidnara.`,
         );
+    });
+
+    it("names the project of a session at the root of the checkout, and none for one that has none", async () => {
+        const root = makeTempRoot();
+        const tree = checkoutTree();
+        tempRoots.push(tree.base);
+        setEnv(root, tree.first);
+        const named = async (cwd: string) => {
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            expect(plain(prompts.messages.join("\n"))).toContain(
+                "Pi Eidnara config loads successfully",
+            );
+            const lines = prompts.messages.map((message) => message.replace(/^\w+:INFO /, ""));
+            const at = lines.findIndex((line) => line.startsWith("Project: "));
+            return at < 0 ? [] : lines.slice(at, at + 2);
+        };
+        const line = (project: string) =>
+            `Project: ${project}. Memory is kept under this path; another worktree or clone has its own.`;
+        const git = mock((): never => {
+            throw new Error("the doctor asked git for a project's identity");
+        });
+        const hooks = { execFileSync: git as unknown as typeof execFileSync };
+        __setProjectIdentityTestHooks(hooks);
+        try {
+            for (const cwd of [tree.first, tree.below]) {
+                const [project, next] = await named(cwd);
+                expect(project).toBe(line(tree.first));
+                expect(next).not.toMatch(/of its own|A session's memory/);
+            }
+            expect(await named(tree.belowLinked)).toEqual([
+                line(tree.linked),
+                OWN_PROJECT_SENTENCE,
+            ]);
+            // A session in the home directory has no project until the user's file allows one.
+            __setProjectIdentityTestHooks({ ...hooks, homeDirectory: () => root });
+            expect(await named(root)).toEqual([]);
+            const file = join(root, ".config", "eidnara", "eidnara.jsonc");
+            writeFileSync(file, JSON.stringify({ allow_home_project: true }));
+            expect((await named(root))[0]).toBe(line(realpathSync(root)));
+            expect(git).not.toHaveBeenCalled();
+        } finally {
+            __resetProjectIdentityForTests();
+        }
+    });
+
+    it("warns in each pass of a settings file below the root that Pi does not read", async () => {
+        const root = makeTempRoot();
+        const repository = realpathSync(makeTempRoot("eidnara-pi-doctor-cwd-"));
+        writeHealthyFiles(setEnv(root, repository), repository);
+        mkdirSync(join(repository, ".git"));
+        const below = join(repository, "src");
+        mkdirSync(join(below, ".eidnara"), { recursive: true });
+        const file = join(below, ".eidnara", "eidnara.jsonc");
+        writeFileSync(file, JSON.stringify({ enabled: false }));
+        const unread = `warn:WARN ${file} is not read: a Pi session takes a project's settings from ${join(repository, ".eidnara", "eidnara.jsonc")}. Put the setting there.`;
+        const run = async (cwd: string) => {
+            const prompts = new MockPrompts();
+            const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            const said = prompts.messages;
+            const warned = said.flatMap(
+                (line) => line.match(/^message:Summary: .*WARN (\d+)/)?.[1] ?? [],
+            );
+            return {
+                code,
+                named: said.filter((line) => line === unread),
+                warned: warned.map(Number),
+            };
+        };
+        const atRoot = await run(repository);
+        const ranBelow = await run(below);
+        expect(atRoot.named).toEqual([]);
+        expect(ranBelow.named).toEqual([unread, unread]);
+        expect(atRoot.warned).toHaveLength(2);
+        expect(ranBelow.warned).toEqual(atRoot.warned.map((count) => count + 1));
+        expect(ranBelow.code).toBe(atRoot.code);
+        // A path that cannot be resolved behind the look at it ends no run.
+        const real = realpathSync.native;
+        const resolve = ((path: string) => {
+            if (path === file) throw new Error("ENOENT");
+            return real(path);
+        }) as never;
+        const failing = spyOn(realpathSync, "native").mockImplementation(resolve);
+        try {
+            expect(await run(below)).toEqual(ranBelow);
+            expect(failing).toHaveBeenCalledWith(file);
+        } finally {
+            failing.mockRestore();
+        }
     });
 
     it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {
@@ -704,7 +798,7 @@ describe("Pi doctor", () => {
         expect(await run({ model })).toEqual([]);
         expect(await run({ model, disable: true })).toEqual([
             expect.stringContaining(
-                "history_summarizer.disable is true: no history is folded, and no memory is taken from new messages.",
+                "history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed.",
             ),
             expect.stringContaining("would give none: history_summarizer.disable is true."),
         ]);
@@ -1768,6 +1862,8 @@ describe("Pi doctor", () => {
         console.error = (message: string) => {
             stderr.push(message);
         };
+        // The lookup of a session's project binds `homedir` by its name, past the spy.
+        __setProjectIdentityTestHooks({ homeDirectory: () => os.homedir() });
         try {
             const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
 
@@ -1778,11 +1874,14 @@ describe("Pi doctor", () => {
             expect(prompts.messages.join("\n")).toContain(
                 "PASS project eidnara.jsonc is valid JSONC",
             );
+            // No session of such a user starts, so none has a project.
+            expect(prompts.messages.join("\n")).not.toContain("Project: ");
             // Nothing is written relative to the working directory.
             expect(existsSync(join(cwd, ".pi"))).toBe(false);
             expect(existsSync(join(process.cwd(), ".pi", "agent", "settings.json"))).toBe(false);
         } finally {
             console.error = originalConsoleError;
+            __resetProjectIdentityForTests();
             homedirSpy.mockRestore();
             userInfoSpy.mockRestore();
             if (originalPath === undefined) delete process.env.PATH;

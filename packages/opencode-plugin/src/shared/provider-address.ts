@@ -30,6 +30,8 @@ const OPENCODE_VARIABLES: Readonly<Partial<Record<ModelExecutionProvider, string
  * It is measured for each release that `release/production-inputs.lock.json` pins, and a test turns red with a new one:
  * ask `GET /config/providers` of it, as a user who set nothing but keys, once with the catalog from the network and once
  * with the program's own (`OPENCODE_DISABLE_MODELS_FETCH=1`), and note each `api.npm` that has no `api.url`.
+ * Measure then too under which name its Google client reads the key: `run_opencode` in
+ * `crates/host-runtime/src/model_execution/opencode.rs` hands the key on by that name, and no test asks a real OpenCode.
  */
 const OPENCODE_CLIENTS: Readonly<Record<ModelExecutionProvider, string>> = {
     anthropic: "@ai-sdk/anthropic",

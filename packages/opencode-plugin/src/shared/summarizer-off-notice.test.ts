@@ -56,7 +56,20 @@ describe("the notice of a summarizer that the user's file turns off", () => {
             summarizerOffNotice({ history_summarizer, memory: { auto_capture: false } }),
         ).not.toContain("still waits");
         expect(off({ compaction: { enabled: false } })).toBe("takes no memory from new messages");
+        const memory_reviewer = { enabled: true, model: "google/r" };
+        expect(off({ memory_reviewer })).toBe(
+            "summarizes no session, takes no memory from new messages and reviews no memory",
+        );
+        expect(off({ memory_reviewer, history_summarizer: { disable: true } })).toBe(
+            "reviews no memory",
+        );
+        const alone =
+            "To have the review alone, take the summarizer's models out in place of the key.";
+        expect(summarizerOffNotice({ history_summarizer, memory_reviewer })).toEndWith(alone);
+        const byChain = { history_summarizer, memory_reviewer: { enabled: true } };
+        expect(summarizerOffNotice(byChain)).not.toContain(alone);
         for (const config of [
+            { memory_reviewer: { enabled: true }, history_summarizer: { disable: true } },
             { memory: { auto_capture: false }, compaction: { enabled: false } },
             { enabled: false },
             { history_summarizer: { model } },

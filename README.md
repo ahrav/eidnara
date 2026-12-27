@@ -41,7 +41,10 @@ sessions, and a long session keeps working inside its context window.
   (`docs/DECISIONS.md`, D11).
 - **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory
-  OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
+  OpenCode reports for it. A second worktree (git worktree add), a second clone and a submodule are projects of their
+  own: each begins without the statements of the others, and no command copies them. Memory is kept by the path, so a
+  checkout made where another one stood before has that one's statements.
+  A preference stated in one project, such as "no red or green in charts", reaches the
   block of that project's sessions only. A standing rule stated with a time limit, such as "for this week, skip
   the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no expiry, and it stays
   eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows the memories stored
@@ -326,16 +329,22 @@ the context window, however old. It can also read a message with more than 16 Ki
 `/eidnara-memory-mark drop-waiting`. To prevent that, begin a new session in its place. Or set `memory.auto_capture` to
 `false` in your own file before you open the harness, and leave it so for as long as you go on with such a session.
 Where you turned `memory_reviewer.enabled` on, turn it off first in either case, since the review of that release can
-send your model what was said while capture was off. Where `host.connection_file` names a daemon that reads another user
-file, set both in that file as well. A secret that an earlier release stored in the clear, and that only the newer one
+send your model what was said while capture was off. Releases up to `eidnara-2026.12.27.2` do not read
+`history_summarizer.disable`: with a model named beside it they make summaries and memories again, also of the messages
+that waited meanwhile. Take each summarizer model out of your file before you go back, and drop what waits with
+`/eidnara-memory-mark drop-waiting all`. Such a release reads no `memory.auto_capture` of a project and, in OpenCode, no
+file at a checkout's root for a session that starts below it: set `memory.enabled` to `false` in the file of the
+directory you start in, or in your own. Where `host.connection_file` names a daemon that reads another user file, set
+all of these in that file as well. A secret that an earlier release stored in the clear, and that only the newer one
 masks, can show again.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does: answer `Choose a summarizer
 model` there, since Enter alone names none. Until that model is set, a session stores no memory: captured turns wait,
-and the status names `eidnara setup`. Run both after the install and before you open Pi. Where the file already names a
-summarizer, Enter at setup keeps it. In an update, do this again before you open Pi. To upgrade into another directory,
-run `pi remove` with the old path first, or the old release runs:
+and the status names `eidnara setup`. Run both after the install and before you open Pi; setup needs a terminal, and
+without one it stops and writes nothing. Where the file already names a summarizer, Enter at setup keeps it. In an
+update, do this again before you open Pi. To upgrade into another directory, run `pi remove` with the old path first, or
+the old release runs:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
@@ -1048,7 +1057,9 @@ the store holds the same words. With `"state":"pending"` it exits 1:
   `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
 - The memory's text is replaced in the store, and with the cause `claim_artifacts` a copy made for search may still
   stand. Run the same command again after a few seconds; where it keeps answering so, `eidnara-host search status`
-  shows whether search is blocked or was disabled.
+  shows whether search is blocked or was disabled. Where its `record` has the state `disabled` and `deregistered`
+  is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put
+  no text of the memory in them; where it answers `abandoned`, run the same erase command again.
 
 Any other cause means that the text is replaced, and the same command is run again.
 
@@ -1081,11 +1092,12 @@ the file or at a directory above it, is refused as well and not taken for no fil
 disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
 is such a link. While a file is refused, Eidnara folds no new session, and one that it already folds can go on. It gets
 no new summary while your file gives no JSON object, cannot be read, turns summaries off with
-`history_summarizer.disable` or `compaction.enabled`, or holds a key at its top, in `memory`, in `history_summarizer` or
-in `compaction` that Eidnara does not know, since that can be a misspelled no. It keeps those that it has, and a later
-message brings the next one once the file is right. Setup turns OpenCode's own auto-compaction off, so a new session
-there can have no compaction at all until the file is right and OpenCode is started anew. OpenCode's terminal and Pi say
-so at the start, unless Eidnara is turned off there; `eidnara doctor` names the file and the reason.
+`history_summarizer.disable` or `compaction.enabled` or Eidnara as a whole with `"enabled": false`, or holds a key at
+its top, in `memory`, in `history_summarizer` or in `compaction` that Eidnara does not know, since that can be a
+misspelled no. It keeps those that it has, and a later message brings the next one once the file is right. Setup turns
+OpenCode's own auto-compaction off, so a new session there can have no compaction at all until the file is right and
+OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless Eidnara is turned off there;
+`eidnara doctor` names the file and the reason.
 
 The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
@@ -1095,14 +1107,14 @@ change:
 
 | Key | Default | Effect |
 |---|---|---|
-| `memory.enabled` | `true` | cross-session memory as a whole |
+| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
-| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, and the harness's own compaction may be off as well. The memory reviewer, off by default, goes on where `memory_reviewer.model` names a model of its own |
+| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, and the harness's own compaction may be off as well. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 
 Keys marked user-only in the schema are read from the user file alone.
 
@@ -1112,41 +1124,68 @@ letter case and `enabled` also without its last letter. Your own file does so in
 project. A `true` sets nothing under such a key, unless it is `memory.enabled` as the table has it. A top-level `memory`
 in other letters, such as `Memory`, turns memory off in the same way where it holds anything but an object, `true`
 included. Where it holds an object, the daemon reads the switch alone in it, also beside a block `memory`, and an off in
-either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`. A
-`config warning` line in the daemon's log names the file, the key and the place where it belongs; your own
+either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`, and in
+a project's file `memory.auto_capture` written so turns capture off. A `config warning` line in the daemon's log names
+the file, the key and the place where it belongs; your own
 `"enabled": false` gets none, since it is written as it should be. Any other key at the top level or inside `memory`
 that the schema does not hold is named there too, and changes nothing at the daemon, but in your own file can turn
 capture off. Both plugins refuse to start over a key that the schema does not hold, and name it and the file; the
 removed `transform_mode` alone they drop with a warning. They follow your own `enabled`, and read one that is no
-boolean as `true` with a warning. They ignore a project's `enabled` with a warning and go on, while the daemon keeps
-that project's memory off unless the value is `true`. The pinned build of the contract's release 1 follows
-`memory.enabled` alone and gives no such line.
+boolean as `true` with a warning, while the daemon takes it for a no: memory is off, and a session gets no new
+summary. They ignore a project's `enabled` with a warning and go on, while the daemon keeps that project's memory off
+unless the value is `true`. The pinned build of the contract's release 1 follows `memory.enabled` alone and gives no
+such line.
+
+A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its
+`.eidnara/eidnara.jsonc`, holds for a session that starts anywhere below that root as well, whatever the file of its own
+directory says. The next `.git` on the way up ends it: a submodule or a clone inside the checkout goes by its own root.
+A `true` there turns nothing on below that another file turned off.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
-in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches.
-Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
-`opencode attach` clients use, since the plugin reads the file when the server starts. In Pi a new session is enough.
+in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches. In
+OpenCode none does for the file at the root of a checkout where the session starts below that root. Pi, and the memory
+tools in OpenCode, go by the root's own file wherever the session starts, so there an earlier version stands in for that
+one too. A file that the daemon refuses for another of its settings keeps its own `false` for `memory.enabled`,
+`memory.auto_promote` and `memory.auto_capture`. Once the file is repaired, start a new session. In OpenCode start the
+server anew first, also one that `opencode attach` clients use, since the plugin reads the file when the server starts.
+In Pi a new session is enough.
 
-To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` into your own file. If the file has a
-`memory` already, put `"auto_capture": false` inside of it, since of two only the last one counts. This stops the
-reading of messages in open sessions too: a batch of them that has been handed out is finished, its answer is not kept
-if capture is still off when it comes, and no other goes out. What is said while it is off is not read later either:
-once capture is on again, each session is read from the last change of your file on. That passes over an earlier message
-too, if Eidnara had not taken it in by then; what it had taken in stays queued and is read. A file that does not answer,
-as on a disk that hangs, costs nothing: what you said is offered again. If you set the clock back, what you say until it
-has caught up can be passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open,
-`"enabled": false` in your own file count the same way, and a file of your own that Eidnara cannot read, or that holds a
-key at its top, in `memory` or in `history_summarizer` which it does not know, counts as off here. OpenCode's terminal
-and Pi say so once then, also in a session that is open. A harness that you start with `"enabled": false` is another
-matter: Eidnara does not see its sessions, and once it is back it can read what was said there in the last 48 hours. So
-to keep an evening out of memory, turn capture off and not Eidnara.
+To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capture": false }` into the project's
+`.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
+said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
+
+To turn it off everywhere, write the same into your own file. If the file has a `memory` already, put
+`"auto_capture": false` inside of it, since of two only the last one counts. This stops the reading of messages in open
+sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
+it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
+session is read from the last change of your file on. That passes over an earlier message too, if Eidnara had not taken
+it in by then; what it had taken in stays queued and is read. A file that does not answer, as on a disk that hangs,
+costs nothing: what you said is offered again. If you set the clock back, what you say until it has caught up can be
+passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in your own
+file count the same way, and a file of your own that Eidnara cannot read, or that holds a key at its top, in `memory` or
+in `history_summarizer` which it does not know, counts as off here. OpenCode's terminal and Pi say so once then, also in
+a session that is open. A harness that you start with `"enabled": false` is another matter: Eidnara does not see its
+sessions, and once it is back it can read what was said there in the last 48 hours. So to keep an evening out of memory,
+turn capture off in your own file. Turning Eidnara off, or capture in a project's file alone, does not do it.
 
 Two parts that you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
 too. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
 can send that text to its models, also what you said while capture was off. The review of whole sessions, which is the
 default, does not.
+
+The review of single memories rests while memory is off. A `false` for `memory.enabled` or `enabled` in your own file
+stops it for every project, and one in a project's file, or in the file at the root of its checkout, for the memories of
+that project. The file is looked at ahead of each memory, so here a project's no needs no new session, other than for
+capture; a review that is under way runs to its end. The memories stay, and their reviews go on once memory is on again.
+
+`"enabled": false` in your own file reaches an open session too: nothing that you say from then on is taken into memory,
+and no new summary is made, as with `compaction.enabled`. The session keeps the summaries that it has, and the status
+names `enabled` as the cause. The rest of Eidnara goes on in that session until you start the harness anew.
+
+`/eidnara-aug` is under none of these switches: it is your own act each time, and what you type behind it goes to the
+models that `context_researcher` names.
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
@@ -1218,8 +1257,9 @@ summarizer for Eidnara, nothing makes room, and a session meets the end of the w
 
 If a short message is refused as too long as well in OpenCode, send it again: Eidnara tries to make room ahead of your
 next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message. Where
-the daemon can make no summary for the session, as with another key or address than yours, type `/compact` instead:
-OpenCode then makes room with a summary of its own. The notice at the refusal says which of the two helps.
+the daemon can make no summary for the session, as with another key or address than yours, or where no daemon could be
+started, type `/compact` instead: OpenCode then makes room with a summary of its own. The notice at the refusal says
+which of the two helps.
 
 ## Model calls Eidnara adds
 

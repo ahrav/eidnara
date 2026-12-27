@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,7 +28,7 @@ import { createCountingPi, fakeContext } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "../index";
 import { buildArgs, EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import { piPassFields } from "../transform/pi-pass-inputs";
-import { loadPiConfig, loadPiConfigDetailed } from "./index";
+import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "./index";
 
 const tempRoots: string[] = [];
 const originalHome = process.env.HOME;
@@ -952,7 +960,7 @@ describe("loadPiConfig", () => {
         };
 
         it("applies a PROJECT false for memory.enabled and memory.auto_promote and keeps a USER false over a PROJECT true or a non-boolean", () => {
-            for (const leaf of bothLeaves) {
+            for (const leaf of [...bothLeaves, "auto_capture"] as const) {
                 const row = (user: boolean | undefined, project: unknown) => {
                     const result = load(
                         user === undefined ? undefined : { memory: { [leaf]: user } },
@@ -2183,5 +2191,117 @@ describe("a substituted key or value in a loader's diagnostics", () => {
                 }
             });
         }
+    });
+});
+
+describe("a project settings file that Pi does not read", () => {
+    const MEMORY_OFF = JSON.stringify({ memory: { enabled: false } });
+
+    function checkout() {
+        // A directory's name can hold a control character, which the sentence shows escaped.
+        const root = join(realpathSync.native(makeTempRoot("eidnara-pi-unread-")), "a\u0007b");
+        const below = join(root, "services", "api");
+        mkdirSync(below, { recursive: true });
+        mkdirSync(join(root, ".git"));
+        return { root, below };
+    }
+    const sentence = (file: string, rootFile: string) =>
+        `${file} is not read: a Pi session takes a project's settings from ${rootFile}. Put the setting there.`.replaceAll(
+            "\u0007",
+            "\\u0007",
+        );
+
+    it.each([
+        ["jsonc", "none", "jsonc"],
+        ["json", "none", "jsonc"],
+        ["jsonc", "json", "json"],
+        ["json", "jsonc", "jsonc"],
+    ] as const)("a_settings_file_below_the_root_that_pi_does_not_read_is_named: .%s below, %s at the root", (own, atRoot, named) => {
+        const { root, below } = checkout();
+        const file = writeProjectConfig(below, MEMORY_OFF, own);
+        if (atRoot !== "none") writeProjectConfig(root, "{}", atRoot);
+        const reads = spyOn(foldAuthority, "readTierFile");
+        try {
+            const notice = unreadProjectFileNotice(below);
+            expect(notice).toBe(sentence(file, join(root, ".eidnara", `eidnara.${named}`)));
+            const words = notice?.replaceAll(root.replace("\u0007", "\\u0007"), "");
+            expect(words).not.toMatch(/memory|false/);
+            expect(reads).not.toHaveBeenCalled();
+        } finally {
+            reads.mockRestore();
+        }
+    });
+
+    it("names the file of a directory that cannot be looked up", () => {
+        const directory = join(makeTempRoot("eidnara-pi-unread-gone-"), "link");
+        symlinkSync("nowhere", directory);
+        // Outside a repository Pi reads the directory's own file.
+        expect(unreadProjectFileNotice(directory)).toBeUndefined();
+        mkdirSync(join(directory, "..", ".git"));
+        expect(unreadProjectFileNotice(directory)).toStartWith(
+            `${directory}/.eidnara/eidnara.jsonc is not read: `,
+        );
+    });
+
+    it("names the file whose path cannot be resolved behind the look at it", () => {
+        const { root, below } = checkout();
+        const file = writeProjectConfig(below, MEMORY_OFF);
+        const real = realpathSync.native;
+        const resolved = spyOn(realpathSync, "native").mockImplementation(((path: string) => {
+            if (path === file) throw new Error("ENOENT");
+            return real(path);
+        }) as never);
+        try {
+            expect(unreadProjectFileNotice(below)).toBe(
+                sentence(file, join(root, ".eidnara", "eidnara.jsonc")),
+            );
+            expect(resolved).toHaveBeenCalledWith(file);
+        } finally {
+            resolved.mockRestore();
+        }
+    });
+
+    it("no_line_where_a_link_leads_to_the_root's_own_file", () => {
+        const { root, below } = checkout();
+        const read = writeProjectConfig(root, MEMORY_OFF);
+        const elsewhere = writeProjectConfig(join(root, "docs"), MEMORY_OFF);
+        const own = join(below, ".eidnara");
+        symlinkSync(join(root, ".eidnara"), own);
+        expect(unreadProjectFileNotice(below)).toBeUndefined();
+        rmSync(own);
+        mkdirSync(own);
+        const file = join(own, "eidnara.jsonc");
+        symlinkSync(read, file);
+        expect(unreadProjectFileNotice(below)).toBeUndefined();
+        for (const target of [elsewhere, "nowhere"]) {
+            rmSync(file);
+            symlinkSync(target, file);
+            expect(unreadProjectFileNotice(below)).toBe(sentence(file, read));
+        }
+    });
+
+    it("no_line_at_the_root", () => {
+        const { root } = checkout();
+        const file = writeProjectConfig(root, MEMORY_OFF);
+        const alias = join(makeTempRoot("eidnara-pi-unread-alias-"), "link");
+        symlinkSync(root, alias);
+        expect(unreadProjectFileNotice(root)).toBeUndefined();
+        expect(unreadProjectFileNotice(alias)).toBeUndefined();
+        rmSync(file);
+        symlinkSync("nowhere", file);
+        expect(unreadProjectFileNotice(alias)).toBeUndefined();
+    });
+
+    it("no_line_where_the_directory_holds_no_file", () => {
+        const { root, below } = checkout();
+        writeProjectConfig(root, MEMORY_OFF);
+        writeProjectConfig(join(root, "services"), MEMORY_OFF);
+        expect(unreadProjectFileNotice(below)).toBeUndefined();
+    });
+
+    it("no_line_outside_a_repository", () => {
+        const directory = makeTempRoot("eidnara-pi-unread-plain-");
+        writeProjectConfig(directory, MEMORY_OFF);
+        expect(unreadProjectFileNotice(directory)).toBeUndefined();
     });
 });

@@ -390,6 +390,52 @@ describe("RPC server project gate in the plugin entry", () => {
             }
         });
 
+        const missing =
+            "no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart";
+        test("the descriptions of three commands name the cause that keeps compaction off", async () => {
+            const history_summarizer = { model: "provider/model" };
+            for (const [userConfig, cause] of [
+                [{}, missing],
+                [{ compaction: { enabled: false } }, missing],
+                [
+                    { history_summarizer: { ...history_summarizer, disable: true } },
+                    "history_summarizer.disable is true",
+                ],
+                [
+                    { compaction: { enabled: false }, history_summarizer },
+                    "compaction.enabled is false",
+                ],
+                [{ history_summarizer }, undefined],
+                [
+                    { compaction: { enabled: "no" }, history_summarizer },
+                    "the configuration is refused; see `eidnara doctor`",
+                ],
+            ] as const) {
+                // OpenCode's own compaction beside Eidnara's is a conflict, which switches the plugin off.
+                writeFileSync(
+                    join(directory, "opencode.json"),
+                    JSON.stringify({ compaction: { auto: false, prune: false } }),
+                );
+                writeUserConfig(userConfig);
+                const hooks = await (await freshPluginServer())({
+                    directory,
+                    client: fakeClient(),
+                });
+                try {
+                    const config: { command?: Record<string, { description?: string }> } = {};
+                    await (hooks.config as (config: unknown) => Promise<void>)(config);
+                    for (const name of ["eidnara-recomp", "eidnara-wrapup", "eidnara-flush"]) {
+                        const said = config.command?.[name]?.description;
+                        expect(said).toBeString();
+                        const named = said?.match(/^Unavailable \((.*)\): \//)?.[1];
+                        expect([name, named]).toEqual([name, cause]);
+                    }
+                } finally {
+                    await disposeInstance(hooks, directory);
+                }
+            }
+        });
+
         for (const [tier, home] of [
             ["user", false],
             ["project", false],
@@ -435,7 +481,7 @@ describe("RPC server project gate in the plugin entry", () => {
                     // A project's file defines no command: OpenCode would run its template's shell lines as the user.
                     expect(config.command).toEqual(
                         tier === "project"
-                            ? getEidnaraBuiltinCommands(false)
+                            ? getEidnaraBuiltinCommands(missing)
                             : {
                                   ...Object.fromEntries(
                                       ours.map(([name, { template }]) => [
