@@ -3,6 +3,9 @@
 //! One kernel root serves every project on the host; a project is a scope
 //! term on the `project` dimension whose exact value is the digest of the
 //! bound root. A row serves to a route only when its scope names that digest.
+//! A record that one principal alone reads stands under a scope with a second
+//! term, on the `entity` dimension, which a route that names that principal
+//! alone resolves.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -32,6 +35,15 @@ pub struct ProjectBinding {
     /// The kernel's view of the same project: the scope every eligibility and
     /// read decision is judged against.
     scope: ProjectScope,
+    /// The principal of a route that names one; see [`Self::read_by`].
+    principal: Option<Principal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Principal {
+    name: String,
+    /// [`principal_term`] of the name.
+    term: String,
 }
 
 impl ProjectBinding {
@@ -43,11 +55,31 @@ impl ProjectBinding {
             root,
             digest,
             scope,
+            principal: None,
         }
+    }
+
+    /// The same project as a route reads it that names `principal`: its scope names the workspace's rows and the
+    /// rows that `principal` alone reads. With none it is the project as it stands.
+    pub(crate) fn read_by(mut self, principal: Option<&str>) -> Self {
+        if let Some(name) = principal {
+            let term = principal_term(name);
+            self.scope = self.scope.with_entity(&term);
+            self.principal = Some(Principal {
+                name: name.to_owned(),
+                term,
+            });
+        }
+        self
     }
 
     pub(crate) fn scope(&self) -> &ProjectScope {
         &self.scope
+    }
+
+    /// The principal that the route names, as the route gave it.
+    pub(crate) fn principal(&self) -> Option<&str> {
+        self.principal.as_ref().map(|principal| &*principal.name)
     }
 
     /// `sha256(root)` as lower hex: the project identity Kernel review inputs and MemoryReviewer holds are scoped under.
@@ -64,6 +96,16 @@ impl ProjectBinding {
         scope_id_of(&self.digest)
     }
 
+    /// The id of the narrowest scope that the route reads: the scope of the rows its principal alone reads, or
+    /// [`Self::scope_id`] where it names none. Two routes with one such id are served the same rows, so what the
+    /// daemon keeps of an answer is kept under it.
+    pub(crate) fn reader_id(&self) -> String {
+        match &self.principal {
+            Some(principal) => principal_scope_id(&self.digest, &principal.term),
+            None => self.scope_id(),
+        }
+    }
+
     /// The receipt key the store sees. `(producer, operation_key)` is unique
     /// kernel-wide: the project digest keeps two projects apart, and `family`
     /// keeps one route family's idempotency receipt from answering another's
@@ -76,9 +118,37 @@ impl ProjectBinding {
         Some(format!("{}:{family}:{operation_key}", self.digest))
     }
 
-    /// The scope object every route-written row names.
+    /// The scope object of the workspace's rows, which every route of the project reads.
     pub(crate) fn scope_spec(&self, domain_id: &str) -> ScopeSpec {
-        let scope_id = self.scope_id();
+        self.spec_of(
+            self.scope_id(),
+            domain_id,
+            vec![(Dimension::Project, &self.digest)],
+        )
+    }
+
+    /// The scope object of the rows that the route's principal alone reads; `None` on a route that names none.
+    pub(crate) fn principal_scope_spec(&self, domain_id: &str) -> Option<ScopeSpec> {
+        let term = &self.principal.as_ref()?.term;
+        let terms = vec![
+            (Dimension::Project, &self.digest),
+            (Dimension::Entity, term),
+        ];
+        Some(self.spec_of(self.reader_id(), domain_id, terms))
+    }
+
+    fn spec_of(
+        &self,
+        scope_id: String,
+        domain_id: &str,
+        terms: Vec<(Dimension, &String)>,
+    ) -> ScopeSpec {
+        let terms = terms.into_iter().map(|(dimension, value)| ScopeTermSpec {
+            dimension: dimension.as_str().to_string(),
+            operator: "exact".to_string(),
+            exact_value: Some(value.clone()),
+            ..ScopeTermSpec::default()
+        });
         ScopeSpec {
             object_id: scope_id.clone(),
             source_id: scope_id.clone(),
@@ -87,12 +157,7 @@ impl ProjectBinding {
             source_kind: PROJECT_SCOPE_SOURCE_KIND.to_string(),
             source_revision: 1,
             sensitivity: Sensitivity::Normal,
-            terms: vec![ScopeTermSpec {
-                dimension: Dimension::Project.as_str().to_string(),
-                operator: "exact".to_string(),
-                exact_value: Some(self.digest.clone()),
-                ..ScopeTermSpec::default()
-            }],
+            terms: terms.collect(),
         }
     }
 
@@ -103,9 +168,37 @@ impl ProjectBinding {
 }
 
 /// The id of the scope every decision and observation a route writes for the
-/// project of `digest` names.
+/// project of `digest` names, less the rows one principal alone reads.
 fn scope_id_of(digest: &str) -> String {
     format!("project:{digest}")
+}
+
+/// The id of the scope of the rows that the principal of `term` alone reads in the project of `digest`.
+fn principal_scope_id(digest: &str, term: &str) -> String {
+    format!("{}:{term}", scope_id_of(digest))
+}
+
+/// What a principal's `entity` term opens with.
+const PRINCIPAL_TERM: &str = "principal:";
+
+/// Whether `scope_id` is the id of the scope of rows that one principal alone reads. The daemon alone names scopes,
+/// each by the two functions above, so the id says what the scope's terms say.
+pub(crate) fn is_principal_scope(scope_id: &str) -> bool {
+    let mut parts = scope_id.splitn(3, ':');
+    parts.next() == Some("project")
+        && parts
+            .nth(1)
+            .is_some_and(|rest| rest.starts_with(PRINCIPAL_TERM))
+}
+
+/// The exact `entity` value of a principal's scope: [`PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
+/// length in bytes and the name (`docs/host-wire-protocol.md` Section 7.2). Stores hold it, so it never changes.
+fn principal_term(name: &str) -> String {
+    let mut digest = Sha256::new();
+    digest.update(b"eidnara.principal.v1");
+    digest.update((name.len() as u64).to_be_bytes());
+    digest.update(name);
+    format!("{PRINCIPAL_TERM}{:x}", digest.finalize())
 }
 
 fn scope_term_of(digest: &str) -> ScopeTermFilter<'_> {
@@ -251,5 +344,107 @@ impl ScopeFilter {
         let verdict = self.project.names_stored(envelope, scope_id)?;
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::path::Path;
+
+    use host_runtime::RouteHandle;
+    use kernel::{KernelStore, ProjectScope};
+
+    use super::{ProjectBinding, ScopeFilter, is_principal_scope, stored_terms};
+    use crate::kernel_route_fixtures::{
+        MEMORY_DOMAIN, ensure_domain, intent, memory_decision_spec, verify_decision,
+    };
+    use crate::memory_render::RowHandle;
+    use crate::memory_reviewer::change_detection::read_statements;
+    use crate::{RouteBindings, SessionBinding};
+
+    /// Commits two memories of `text` that every surface serves: `object-shared` under the workspace's scope, and
+    /// `object-hers` under that of the principal `alice` alone.
+    pub(crate) fn lay_shared_and_hers(kernel: &KernelStore, project: &ProjectBinding, text: &str) {
+        let hers = project.clone().read_by(Some("alice"));
+        let scopes = [
+            ("object-shared", project.scope_spec(MEMORY_DOMAIN)),
+            (
+                "object-hers",
+                hers.principal_scope_spec(MEMORY_DOMAIN).unwrap(),
+            ),
+        ];
+        let laid = kernel.commit(intent("shared and hers"), |envelope| {
+            ensure_domain(envelope, MEMORY_DOMAIN)?;
+            for (id, scope) in scopes {
+                let spec = memory_decision_spec(id, &scope.scope_id, "PROJECT_RULES", text);
+                envelope.insert_scope(scope)?;
+                envelope.insert_decision(spec)?;
+                verify_decision(envelope, id)?;
+            }
+            Ok(String::new())
+        });
+        laid.unwrap();
+    }
+
+    fn binding(root: &Path) -> SessionBinding {
+        SessionBinding {
+            project_root: root.to_path_buf(),
+            kernel_project: ProjectBinding::new(root),
+            harness: "pi".to_owned(),
+            session: "session".to_owned(),
+            principal: Some("alice".to_owned()),
+            model_key: None,
+            config: crate::config::DaemonConfig::default(),
+            history_budget_tokens: crate::memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
+            credential_fingerprints: std::collections::BTreeMap::new(),
+            context_capabilities: crate::context_capabilities::LatchedCapabilities::Unreadable(
+                "no_declaration",
+            ),
+        }
+    }
+
+    /// A route of alice's gives background work her project and not her: the roster's scope, the reviewer's walk and
+    /// the contradiction sweep's filter name the shared memory alone, where her route's own reading names both.
+    #[test]
+    fn background_work_on_a_principals_route_reads_the_project_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let bound = binding(dir.path());
+        let (project, reader) = (&bound.kernel_project, bound.reader());
+        lay_shared_and_hers(&kernel, project, "Keep the public contract.");
+
+        let mut bindings = RouteBindings::default();
+        let route = RouteHandle {
+            channel: 7,
+            epoch: 1,
+        };
+        bindings.insert(route, bound.clone());
+        let alone = ProjectScope::new(project.digest()).unwrap();
+        assert_eq!(bindings.bound_projects(), [(project.scope_id(), alone)]);
+
+        let walked = |project: &ProjectBinding| {
+            let read = read_statements(&kernel, project, 1e6, RowHandle::ObjectId).unwrap();
+            let mut ids: Vec<String> = read.into_iter().map(|read| read.row.object_id).collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(walked(project), ["object-shared"]);
+        assert_eq!(walked(&reader), ["object-hers", "object-shared"]);
+
+        let (shared, hers) = (reader.scope_id(), reader.reader_id());
+        let names = |mut filter: ScopeFilter| {
+            [&shared, &hers].map(|scope| {
+                filter
+                    .matches(Some(scope), &mut stored_terms(&kernel))
+                    .unwrap()
+            })
+        };
+        let swept = ScopeFilter::for_digest(project.digest()).unwrap();
+        assert_eq!(names(swept), [true, false]);
+        assert_eq!(names(ScopeFilter::new(&reader)), [true, true]);
+        assert_eq!(
+            [&shared, &hers].map(|scope| is_principal_scope(scope)),
+            [false, true]
+        );
     }
 }

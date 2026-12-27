@@ -14366,6 +14366,29 @@ mod tests {
         }
     }
 
+    /// Capture's page of existing memories lists a memory that one principal alone reads for a binding that names that
+    /// principal and for no other. A drain hands it the project alone.
+    #[test]
+    fn the_existing_memories_follow_the_reader_of_the_binding_given() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let text = "The lantern hangs at the harbor.";
+        kernel_routes::project::tests::lay_shared_and_hers(&kernel, &project, text);
+        let batch = [CaptureMessage {
+            id: "source_1".into(),
+            role: CaptureRole::User,
+            text: text.into(),
+            own_id: true,
+        }];
+        let caps = (1_000, 1 << 20);
+        for (principal, listed) in [(None, 1), (Some("bob"), 1), (Some("alice"), 2)] {
+            let reader = project.clone().read_by(principal);
+            let page = select_existing_memories(&kernel, &reader, &batch, &[None], caps).unwrap();
+            assert_eq!(page.len(), listed, "{principal:?}");
+        }
+    }
+
     /// Anchor rows as `(anchor_id, object_id, oid)` and decision rows as
     /// `(decision_id, object_id, anchor_id, payload)`.
     type PublishedRows = (

@@ -30,6 +30,7 @@ async fn cycle(host: &TestHost, ordinal: u64) {
                 project_root: "/tmp/shm-soak".into(),
                 harness: "shm-soak".to_owned(),
                 session: format!("cycle-{ordinal}"),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),

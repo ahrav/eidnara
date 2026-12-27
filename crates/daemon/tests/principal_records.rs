@@ -1,0 +1,493 @@
+//! A record that one principal alone reads, on the daemon's routes: who is served it, what every other reader is
+//! answered, what the store holds of it, and what a commit answers of a target outside its route's scope.
+//!
+//! The comparison of [`each_reader_answers_others_as_on_a_store_without_the_records`] is differential: a second
+//! daemon takes the same commits, less that alice's go to another project, so the two stores agree in every commit
+//! sequence and only one holds her records in the asked project. Digests written out are of `sha256sum`.
+
+mod support;
+#[path = "principal_records/targets.rs"]
+mod targets;
+
+use std::path::Path;
+
+use daemon::kernel_route_fixtures::{commit_verified_memory, route_identity};
+use daemon::kernel_routes::read::MAX_READ_ROWS;
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
+use kernel::DecisionAttribution;
+use serde_json::{Value, json};
+use support::applied::applied_messages;
+use support::kernel_daemon::{KernelDaemon, commit_request, object_ids};
+
+/// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice' | sha256sum`.
+const ALICE: &str = "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+/// The same of `Alice`: one name in two spellings is two principals.
+const CAPITAL_ALICE: &str =
+    "principal:af5cf5147b86d403a83eb17cee29b9d8e2273c85e4cb1c40ab18d752e5affc42";
+
+/// A route of one session on one project, with the principal it names.
+struct Reader<'a> {
+    daemon: &'a KernelDaemon,
+    route: RouteHandle,
+    root: &'a Path,
+    session: &'a str,
+}
+
+impl<'a> Reader<'a> {
+    async fn open(
+        daemon: &'a KernelDaemon,
+        channel: u16,
+        root: &'a Path,
+        session: &'a str,
+        principal: Option<&str>,
+    ) -> Self {
+        let route = RouteHandle { channel, epoch: 1 };
+        let mut identity = route_identity(root, "test", session);
+        identity.principal = principal.map(str::to_owned);
+        let bound = daemon.handler().bind(route, identity).await;
+        assert!(matches!(bound, BindOutcome::Accept));
+        Self {
+            daemon,
+            route,
+            root,
+            session,
+        }
+    }
+
+    async fn call(&self, method: &str, mut request: Value) -> Value {
+        request["method"] = json!(method);
+        request["session_id"] = json!(self.session);
+        request["project_root"] = json!(self.root);
+        self.daemon.call_on(self.route, request).await
+    }
+
+    async fn commit(&self, key: &str, operations: Vec<Value>) -> Value {
+        let mut request = commit_request(self.root, key, key, operations);
+        request["session_id"] = json!(self.session);
+        self.daemon.call_on(self.route, request).await
+    }
+
+    async fn committed(&self, key: &str, operations: Vec<Value>) {
+        let answer = self.commit(key, operations).await;
+        assert_eq!(answer["state"]["kind"], "available", "{key}: {answer}");
+    }
+
+    async fn read(&self, body: Value) -> Value {
+        let base = json!({"surface": "explicit_search", "gated": false});
+        self.call("kernel.read", merged(base, body)).await
+    }
+
+    /// The messages that a pass of the session serves, as text, and what the pass says of the memory it read.
+    async fn pass(&self) -> (String, Value) {
+        let request = json!({
+            "kind": "transform", "boundary": null, "base_revision": "principal-base",
+            "serializer_profile": "owned-llmrunner", "render_config": "principal",
+            "messages": [{"mid": "m1", "ordinal": 1, "ck": {
+                "role": "user", "content": [{"kind": {"type": "text", "text": "live prompt"}}],
+                "meta": {"harness_id": "m1"}}}],
+        });
+        let answer = self.call("transform", request.clone()).await;
+        assert_eq!(answer["status"], "ok", "{answer}");
+        let text = serde_json::to_string(&applied_messages(&request, &answer)).unwrap();
+        (text, answer["project_memory"].clone())
+    }
+}
+
+fn merged(mut base: Value, members: Value) -> Value {
+    for (member, value) in members.as_object().unwrap() {
+        base[member] = value.clone();
+    }
+    base
+}
+
+fn row(id: &str, revision: i64, summary: &str) -> Value {
+    json!({
+        "decision_id": format!("d-{id}"), "object_id": id, "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES", "payload": {"summary": summary, "rationale": "as stated"},
+        "source_id": "lineage", "source_revision": revision,
+    })
+}
+
+fn insert(spec: Value) -> Value {
+    json!({"op": "insert_decision", "spec": spec})
+}
+
+fn supersede(replaced: &str, spec: Value) -> Value {
+    json!({"op": "supersede_decision", "replaced_object_id": replaced, "spec": spec})
+}
+
+/// `spec` for the route's principal alone.
+fn alone(mut spec: Value) -> Value {
+    spec["principal_only"] = json!(true);
+    spec
+}
+
+/// Commits `fact-<id>` for each `id`, a memory that the automatic surface serves, under the scope of the row `id`.
+fn lay_facts(daemon: &KernelDaemon, facts: &[(&str, &str)]) {
+    let store = daemon.store();
+    for (id, text) in facts {
+        let row = store.decisions_for_objects_as_of(&[id.to_string()], daemon.tip());
+        let scope = row.unwrap().remove(0).scope_id.unwrap();
+        let fact = format!("fact-{id}");
+        commit_verified_memory(&store, &fact, &fact, &scope, "PROJECT_RULES", text);
+    }
+}
+
+/// Alice's notes: one more than a page of `kernel.read` holds.
+const NOTES: usize = MAX_READ_ROWS + 1;
+
+/// Lays the shared rows of `daemon`'s project down among alice's, which `alice` commits for herself alone.
+async fn lay_down(daemon: &KernelDaemon, alice: &Reader<'_>) {
+    let shared = Reader::open(daemon, 20, daemon.project(), "writer", None).await;
+    let one = insert(row("shared-1", 1, "harbor one"));
+    shared.committed("shared-1", vec![one]).await;
+    for from in (0..NOTES).step_by(256) {
+        let notes = (from..NOTES.min(from + 256)).map(|index| {
+            let summary = format!("harbor lantern {index}");
+            insert(alone(row(&format!("note-{index}"), 1, &summary)))
+        });
+        let key = format!("notes-{from}");
+        alice.committed(&key, notes.collect()).await;
+    }
+    let two = insert(row("shared-2", 1, "harbor two"));
+    shared.committed("shared-2", vec![two]).await;
+    let corrected = alone(row("note-0b", 2, "harbor lantern corrected"));
+    let correction = supersede("note-0", corrected);
+    alice.committed("correct", vec![correction]).await;
+    let facts = [
+        ("shared-1", "harbor fact"),
+        ("note-1", "harbor lantern fact"),
+    ];
+    lay_facts(daemon, &facts);
+}
+
+/// What each kernel reader answers `reader`, with the reader's name.
+async fn answers(reader: &Reader<'_>) -> Vec<(&'static str, Value)> {
+    let ids = json!(["shared-1", "note-0", "note-0b", "note-1"]);
+    let matching = json!({"matching": "harbor lantern", "decisions_of": "memory"});
+    let mut told = Vec::new();
+    for (what, body) in [
+        ("plain page", json!({})),
+        ("automatic page", json!({"surface": "auto_inject"})),
+        ("page by id", json!({"object_ids": ids})),
+        (
+            "matching page",
+            merged(matching.clone(), json!({"max_rows": 2})),
+        ),
+        ("ranked page", merged(matching.clone(), json!({"top": 2}))),
+        (
+            "ranked page with room",
+            merged(matching, json!({"top": 2, "room": 3})),
+        ),
+    ] {
+        told.push((what, reader.read(body).await));
+    }
+    let chain = reader.call("kernel.chain", json!({"ids": ids})).await;
+    told.push(("chain lookup", chain));
+    told
+}
+
+/// `answer` with a name in the place of the digest and the root of the daemon's own project.
+fn of_project(daemon: &KernelDaemon, answer: &Value) -> String {
+    answer
+        .to_string()
+        .replace(&daemon.project_digest(), "<project>")
+        .replace(daemon.project().to_str().unwrap(), "<root>")
+}
+
+/// RM1. Alice's notes are more than a page holds and match every query better than the shared rows. Bob, `Alice` in
+/// another spelling and a route that names no principal are answered by each reader byte for byte as on a store that
+/// holds the notes in another project, ahead of alice's asking and behind it. Alice is served them in both sessions.
+#[tokio::test]
+async fn each_reader_answers_others_as_on_a_store_without_the_records() {
+    let (with, without) = (KernelDaemon::start().await, KernelDaemon::start().await);
+    let elsewhere = without.data_home().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let alice = Reader::open(&with, 21, with.project(), "alice-1", Some("alice")).await;
+    let again = Reader::open(&with, 22, with.project(), "alice-2", Some("alice")).await;
+    let away = Reader::open(&without, 21, &elsewhere, "alice-1", Some("alice")).await;
+    lay_down(&with, &alice).await;
+    lay_down(&without, &away).await;
+    assert_eq!(with.tip(), without.tip());
+
+    let mut others = Vec::new();
+    for (channel, session, principal) in [
+        (30, "bob-1", Some("bob")),
+        (31, "none-1", None),
+        (32, "capital-1", Some("Alice")),
+    ] {
+        others.push((
+            Reader::open(&with, channel, with.project(), session, principal).await,
+            Reader::open(&without, channel, without.project(), session, principal).await,
+        ));
+    }
+    for round in ["ahead of alice", "behind alice"] {
+        for (here, there) in &others {
+            let (told, expected) = (answers(here).await, answers(there).await);
+            for ((what, told), (_, expected)) in told.iter().zip(&expected) {
+                assert_eq!(told["state"]["kind"], "available", "{what}: {told}");
+                let (told, expected) = (of_project(&with, told), of_project(&without, expected));
+                assert_eq!(told, expected, "{what}, {} {round}", here.session);
+                assert!(told.contains("shared-1"), "{what}: {told}");
+            }
+        }
+        let (mine, later) = (answers(&alice).await, answers(&again).await);
+        assert!(mine == later, "her two sessions differ");
+        let of = |what: &str| &mine.iter().find(|(name, _)| *name == what).unwrap().1;
+        assert_eq!(of("plain page")["truncated"], true);
+        assert_eq!(object_ids(of("automatic page")).len(), 2);
+        assert_eq!(
+            object_ids(of("page by id")),
+            ["note-0b", "note-1", "shared-1"]
+        );
+        assert_eq!(
+            object_ids(of("matching page")),
+            ["fact-note-1", "fact-shared-1"]
+        );
+        assert!(of("ranked page")["ranked"].as_u64().unwrap() > 1_000);
+        assert_eq!(of("chain lookup")["chains"][1]["head_id"], "note-0b");
+    }
+
+    // Delivery: the block that a pass composes.
+    let hers = "harbor lantern fact";
+    for (here, there) in &others {
+        let ((told, read), (expected, expected_read)) = (here.pass().await, there.pass().await);
+        assert_eq!(told, expected, "{}", here.session);
+        assert_eq!(read["truncated"], expected_read["truncated"]);
+        assert!(
+            told.contains("harbor fact") && !told.contains(hers),
+            "{told}"
+        );
+    }
+    for reader in [&alice, &again] {
+        let (told, _) = reader.pass().await;
+        assert!(
+            told.contains("harbor fact") && told.contains(hers),
+            "{told}"
+        );
+    }
+    // Bob behind alice, on a session of the same name: his pass composes the block anew.
+    let taken = Reader::open(&with, 40, with.project(), "alice-1", Some("bob")).await;
+    let (told, _) = taken.pass().await;
+    assert!(
+        told.contains("harbor fact") && !told.contains(hers),
+        "{told}"
+    );
+    with.shutdown().await;
+    without.shutdown().await;
+}
+
+/// RM2 and the stored form of F9. Who made a record, who can read it and whom it applies to are three values, each
+/// read back from the kernel as stored. No member of a row or of its payload sets the first or the last.
+#[tokio::test]
+async fn author_reader_and_applicability_are_stored_apart_and_taken_from_the_route() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let capital = Reader::open(&daemon, 22, daemon.project(), "c", Some("Alice")).await;
+    let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
+    let forged = |id: &str| {
+        let mut forged = row(id, 1, "forged");
+        forged["payload"]["author"] = json!("mallory");
+        forged["payload"]["applies_to"] = json!("mallory");
+        insert(forged)
+    };
+    none.committed("none", vec![forged("unnamed")]).await;
+    let hers = insert(alone(row("own", 1, "own")));
+    alice.committed("rows", vec![forged("shared"), hers]).await;
+    let hers = insert(alone(row("capital", 1, "own")));
+    capital.committed("capital", vec![hers]).await;
+
+    let named = |author: Option<&str>, applies_to: Option<&str>| DecisionAttribution {
+        author: author.map(str::to_owned),
+        applies_to: applies_to.map(str::to_owned),
+    };
+    let (store, project) = (daemon.store(), daemon.project_digest());
+    for (id, attribution, entity) in [
+        ("unnamed", named(None, None), None),
+        ("shared", named(Some("alice"), None), None),
+        ("own", named(Some("alice"), Some("alice")), Some(ALICE)),
+        (
+            "capital",
+            named(Some("Alice"), Some("Alice")),
+            Some(CAPITAL_ALICE),
+        ),
+    ] {
+        let ids = [id.to_owned()];
+        let stored = store.decision_attributions_as_of(&ids, daemon.tip());
+        assert_eq!(stored.unwrap(), [(id.to_owned(), attribution)]);
+        let rows = store.decisions_for_objects_as_of(&ids, daemon.tip());
+        let scope = rows.unwrap().remove(0).scope_id.unwrap();
+        let terms = store.scope_terms(&scope).unwrap();
+        let terms = terms.iter().map(|term| {
+            let value = term.exact_value.as_deref().unwrap();
+            (&*term.dimension, &*term.operator, value)
+        });
+        let mut expected = vec![("project", "exact", &*project)];
+        expected.extend(entity.map(|entity| ("entity", "exact", entity)));
+        assert_eq!(terms.collect::<Vec<_>>(), expected, "{id}");
+    }
+
+    let tip = daemon.tip();
+    let marked = vec![insert(alone(row("marked", 1, "marked")))];
+    let refused = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
+    assert_eq!(none.commit("marked", marked).await, refused);
+    assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
+    daemon.shutdown().await;
+}
+
+/// RM3. No successor and no fold moves a record to other readers, in either direction; under its own scope each is
+/// taken, and the successor keeps its reader.
+#[tokio::test]
+async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let bob = Reader::open(&daemon, 22, daemon.project(), "b", Some("bob")).await;
+    let rows = vec![
+        insert(alone(row("own", 1, "own"))),
+        insert(alone(row("own-later", 2, "own later"))),
+        insert(row("shared", 1, "shared")),
+        insert(row("shared-later", 2, "shared later")),
+    ];
+    alice.committed("rows", rows).await;
+    let tip = daemon.tip();
+    let refused = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
+    for (way, replaced, successor) in [
+        ("widens", "own", row("own-2", 2, "everyone's")),
+        ("narrows", "shared", alone(row("shared-2", 2, "hers"))),
+        ("folds wider", "own", row("shared-later", 2, "f")),
+        (
+            "folds wider, marked",
+            "own",
+            alone(row("shared-later", 2, "f")),
+        ),
+        ("folds narrower", "shared", row("own-later", 2, "f")),
+    ] {
+        let answer = alice.commit(way, vec![supersede(replaced, successor)]);
+        assert_eq!(answer.await, refused, "{way}");
+    }
+    assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
+    let taken = vec![
+        supersede("own", alone(row("own-later", 2, "f"))),
+        supersede("own-later", alone(row("own-3", 3, "own again"))),
+        supersede("shared", row("shared-later", 2, "f")),
+    ];
+    alice.committed("taken", taken).await;
+    let hers = alice.read(json!({})).await;
+    assert_eq!(object_ids(&hers), ["own-3", "shared-later"]);
+    assert_eq!(object_ids(&bob.read(json!({})).await), ["shared-later"]);
+    daemon.shutdown().await;
+}
+
+/// RM1 and I3. The publisher of the shared search projection leaves a record that one principal alone reads out of
+/// it, by its reason, and publishes the shared one beside it; her corrected record adds nothing either.
+#[tokio::test]
+async fn the_shared_projections_publisher_leaves_the_record_out() {
+    use daemon::claim_sources::{ClaimExclusion, ClaimMaterializer};
+    use kernel::source_identity::OccurrenceClass;
+    use std::num::{NonZeroU64, NonZeroUsize};
+    let daemon = KernelDaemon::start().await;
+    let store = daemon.store();
+    ClaimMaterializer::register(&store, 1).unwrap();
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let hers = insert(alone(row("hers", 1, "harbor lantern")));
+    let ours = insert(row("ours", 1, "harbor"));
+    alice.committed("rows", vec![hers, ours]).await;
+    let later = supersede("hers", alone(row("hers-2", 2, "harbor lantern later")));
+    alice.committed("later", vec![later]).await;
+
+    let bounds = kernel::CommitPageBounds {
+        max_commits: NonZeroUsize::new(64).unwrap(),
+        max_rows: NonZeroUsize::new(256).unwrap(),
+        max_payload_bytes: NonZeroU64::new(1 << 20).unwrap(),
+    };
+    let report = ClaimMaterializer::new(&store, kernel::ProviderEgress::LocalOnly)
+        .run_episode(bounds, 1)
+        .unwrap();
+    // The shared record's summary and rationale, and its summary again as promoted memory.
+    assert_eq!(report.published, 3, "{report:?}");
+    let left_out = ["hers", "hers-2"].map(|id| (id.to_owned(), ClaimExclusion::OnePrincipal));
+    assert_eq!(report.exclusions, left_out);
+    let live = |class| {
+        let budget = kernel::applicability::EvalBudget::unbounded();
+        let rows = NonZeroUsize::new(64).unwrap();
+        let page = store.live_source_descriptors(class, daemon.tip(), None, rows, &budget);
+        let page = page.unwrap().rows.into_iter();
+        page.map(|row| row.detail.identity[0].1.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(live(OccurrenceClass::CanonicalClaims), ["ours", "ours"]);
+    assert_eq!(live(OccurrenceClass::PromotedMemory), ["ours"]);
+    daemon.shutdown().await;
+}
+
+/// Every row of the tables that hold a record, as text.
+fn stored_rows(store: &Path) -> Vec<String> {
+    let db = rusqlite::Connection::open(store).unwrap();
+    let mut dump = Vec::new();
+    for table in [
+        "object_registry",
+        "decisions",
+        "scopes",
+        "scope_term",
+        "admission_decisions",
+    ] {
+        let mut rows = db
+            .prepare(&format!("SELECT * FROM {table} ORDER BY rowid"))
+            .unwrap();
+        let columns = rows.column_count();
+        let row = |row: &rusqlite::Row<'_>| {
+            let values = (0..columns).map(|index| format!("{:?}", row.get_ref(index).unwrap()));
+            Ok(format!("{table} {}", values.collect::<Vec<_>>().join(" ")))
+        };
+        dump.extend(rows.query_map([], row).unwrap().map(Result::unwrap));
+    }
+    dump
+}
+
+/// RM5. A store that the build of `contract-release-1` wrote, laid down here from literals, opens with no row
+/// rewritten; every key, revision and text reads as it was to a route that names a principal and to one that names
+/// none, each record with no author, for the whole workspace; and its lineage goes on under the same scope.
+#[tokio::test]
+async fn an_earlier_store_reads_back_as_it_was() {
+    let first = KernelDaemon::start().await;
+    let digest = first.project_digest();
+    let path = first.store().db_path_for_test().to_path_buf();
+    assert_eq!(first.tip(), 0);
+    let data = first.shutdown_keeping_data().await;
+    let rows = include_str!("principal_records/release_1_rows.sql").replace("{P}", &digest);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(&rows).unwrap();
+    drop(db);
+    let laid = stored_rows(&path);
+
+    let daemon = KernelDaemon::start_in(data, None).await;
+    assert_eq!(daemon.project_digest(), digest);
+    let none = Reader::open(&daemon, 21, daemon.project(), "n", None).await;
+    let alice = Reader::open(&daemon, 22, daemon.project(), "a", Some("alice")).await;
+    for reader in [&none, &alice] {
+        let page = reader.read(json!({})).await;
+        let rows = page["rows"].as_array().unwrap().iter().map(|row| {
+            let (object, decision) = (&row["object"], &row["decision"]["payload"]);
+            json!([
+                object["object_id"],
+                object["source_revision"],
+                decision["summary"]
+            ])
+        });
+        let expected = [
+            json!(["early-3", 2, "third text"]),
+            json!(["early-2", 4, "second text"]),
+        ];
+        assert_eq!(rows.collect::<Vec<_>>(), expected);
+        let chain = reader.call("kernel.chain", json!({"ids": ["early-1"]}));
+        assert_eq!(chain.await["chains"][0]["head_id"], "early-3");
+    }
+    let ids = ["early-2".to_owned()];
+    let named = daemon.store().decision_attributions_as_of(&ids, 2);
+    let unnamed = (ids[0].clone(), DecisionAttribution::default());
+    assert_eq!(named.unwrap(), [unnamed]);
+    assert_eq!(stored_rows(&path), laid);
+    let next = supersede("early-3", row("later", 3, "fourth text"));
+    alice.committed("next", vec![next]).await;
+    daemon.shutdown().await;
+}

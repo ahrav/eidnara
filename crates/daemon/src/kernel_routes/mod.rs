@@ -538,7 +538,7 @@ impl HandlerCore {
         Ok(RouteScope {
             store,
             scope_lists,
-            project: binding.kernel_project,
+            project: binding.reader(),
             project_root: binding.project_root,
             harness: binding.harness,
             context_capabilities: binding.context_capabilities,

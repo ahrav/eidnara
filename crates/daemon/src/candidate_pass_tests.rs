@@ -3088,3 +3088,21 @@ async fn a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row() {
     );
     assert_eq!(held(), ["object-rule"]);
 }
+
+/// A publication is scored against the project's own memories: one of the same text that one principal alone reads
+/// takes no row.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pass_scores_no_memory_that_one_principal_alone_reads() {
+    let (handler, store, _dir, project) = candidate_handler(candidate_config(true, true)).await;
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    let kernel = kernel_of(&handler);
+    kernel_routes::project::tests::lay_shared_and_hers(&kernel, &binding, TOPIC);
+    let window = window(0, &format!("{TOPIC} note"));
+    publish(&handler, &project, &window, true);
+    settle(&handler).await;
+    let scored: Vec<_> = rows(&store)
+        .into_iter()
+        .map(|row| row.decision_object_id)
+        .collect();
+    assert_eq!(scored, ["object-shared"], "{}", counts(&handler));
+}

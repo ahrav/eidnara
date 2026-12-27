@@ -785,7 +785,7 @@ pub(crate) async fn handle_control<H: HostHandler>(
             let gen_task = Arc::clone(generation);
             shared.spawn_lifecycle(generation.read_tasks.track_future(async move {
                 let _pending_permit = pending_permit;
-                open_route(shared_task, gen_task, corr, target, identity).await;
+                open_route(shared_task, gen_task, corr, target, *identity).await;
             }));
         }
     }

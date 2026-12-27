@@ -5,10 +5,11 @@
 //! Writes arriving here are classified server-side from `source_kind`; a
 //! caller may lower the derived class but never raise it, and the resulting
 //! pair must satisfy the kernel's admission rules. Every written row is
-//! stamped with the bound project's scope and admitted under the derived
-//! classes, so visibility follows the kernel's admission rules rather than
-//! anything the caller asserts. Each target a commit names is judged by the
-//! route's scope ahead of any other answer about it, and one outside it
+//! stamped with the bound project's scope, or with that of the route's
+//! principal where the row is that principal's alone, and admitted under the
+//! derived classes, so visibility follows the kernel's admission rules rather
+//! than anything the caller asserts. Each target a commit names is judged by
+//! the route's scope ahead of any other answer about it, and one outside it
 //! answers `not_found`, as an id never written does.
 //!
 //! # Disputes
@@ -69,11 +70,11 @@ use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
 use kernel::{
-    AdmissionEvent, AdmissionRequest, CommitIntent, CommitReceipt, DecisionPayload, DecisionSpec,
-    Disposition, DisputeReporter, DomainSpec, Envelope, EventKind, KernelError, KernelStore,
-    ObjectState, ObservationDependencySpec, ObservationPayload, ObservationSpec, Outcome, Preview,
-    PriorDecision, ScopeSpec, Sensitivity, ServedRow, SourceClass, Surface, SurfaceVisibility,
-    TaintClass, TokenCheck, TokenConflict, VisibilityRow,
+    AdmissionEvent, AdmissionRequest, CommitIntent, CommitReceipt, DecisionAttribution,
+    DecisionPayload, DecisionSpec, Disposition, DisputeReporter, DomainSpec, Envelope, EventKind,
+    KernelError, KernelStore, ObjectState, ObservationDependencySpec, ObservationPayload,
+    ObservationSpec, Outcome, Preview, PriorDecision, ScopeSpec, Sensitivity, ServedRow,
+    SourceClass, Surface, SurfaceVisibility, TaintClass, TokenCheck, TokenConflict, VisibilityRow,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -277,6 +278,11 @@ struct DecisionRequest {
     source_revision: i64,
     #[serde(default)]
     sensitivity: Option<Sensitivity>,
+    /// Whether the route's principal alone reads the row. It then stands under the principal's scope and applies to
+    /// that principal; on a route that names none it is invalid input. A successor names it as its predecessor did,
+    /// since the kernel takes no successor under another scope.
+    #[serde(default)]
+    principal_only: bool,
 }
 
 impl DecisionRequest {
@@ -760,6 +766,35 @@ fn ensure_scope_object(
     Ok(())
 }
 
+/// The scope a decision row stands under and what it says of its writer and its reader, all three taken from the
+/// route and none from the row: the workspace's scope, or, for a row that the route's principal alone reads, that
+/// principal's.
+fn decision_scope(
+    envelope: &mut Envelope<'_>,
+    project: &ProjectBinding,
+    principal_only: bool,
+    scope_ready: &mut bool,
+    domains_ready: &mut HashSet<String>,
+    refused: &mut Option<CommitFailure>,
+) -> Result<(String, DecisionAttribution), KernelError> {
+    let author = project.principal().map(str::to_owned);
+    if !principal_only {
+        ensure_scope(envelope, project, scope_ready, domains_ready, refused)?;
+        let applies_to = None;
+        return Ok((
+            project.scope_id(),
+            DecisionAttribution { author, applies_to },
+        ));
+    }
+    let expected = project
+        .principal_scope_spec(PROJECT_SCOPES_DOMAIN_ID)
+        .ok_or(KernelError::InvalidInput)?;
+    let scope_id = expected.scope_id.clone();
+    ensure_scope_object(envelope, expected, domains_ready, refused)?;
+    let applies_to = author.clone();
+    Ok((scope_id, DecisionAttribution { author, applies_to }))
+}
+
 /// An id that no evidence row and no anchor holds: each writer refuses a blank one.
 const NEVER_WRITTEN: &str = "";
 
@@ -1138,9 +1173,10 @@ fn apply(
                     caller_domain(&spec.domain_id)?,
                     &mut domains_ready,
                 )?;
-                ensure_scope(
+                let (scope_id, attribution) = decision_scope(
                     envelope,
                     &plan.project,
+                    spec.principal_only,
                     &mut scope_ready,
                     &mut domains_ready,
                     refused,
@@ -1149,7 +1185,7 @@ fn apply(
                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
                 hide_citations_outside(envelope, filter, cited)?;
                 let spec = spec.into_spec(&plan.source_kind, &scope_id);
-                let outcome = envelope.insert_decision(spec)?;
+                let outcome = envelope.insert_attributed_decision(spec, attribution)?;
                 admit(envelope, &outcome.object_id, plan.classes)?;
                 result.touched.push(outcome.object_id);
             }
@@ -1162,9 +1198,10 @@ fn apply(
                     caller_domain(&spec.domain_id)?,
                     &mut domains_ready,
                 )?;
-                ensure_scope(
+                let (scope_id, attribution) = decision_scope(
                     envelope,
                     &plan.project,
+                    spec.principal_only,
                     &mut scope_ready,
                     &mut domains_ready,
                     refused,
@@ -1228,7 +1265,11 @@ fn apply(
                 // a successor may raise its predecessor's sensitivity but not
                 // lower it.
                 spec.sensitivity = spec.sensitivity.restrictive(predecessor.object.sensitivity);
-                let outcome = envelope.supersede_decision(replaced_object_id, spec)?;
+                let outcome = envelope.supersede_attributed_decision(
+                    replaced_object_id,
+                    spec,
+                    attribution,
+                )?;
                 if replacement_live {
                     result.merged.push(outcome.object_id.clone());
                 } else {

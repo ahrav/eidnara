@@ -110,6 +110,8 @@ pub struct RouteIdentity {
     pub project_root: PathBuf,
     pub harness: String,
     pub session: String,
+    /// The principal on whose behalf the route is opened, where the request names one.
+    pub principal: Option<String>,
     pub consumer_module_id: Option<String>,
     pub consumer_launch_nonce: Option<String>,
     pub consumer_capabilities: Vec<String>,
@@ -124,6 +126,7 @@ impl std::fmt::Debug for RouteIdentity {
             .field("project_root_len", &self.project_root.as_os_str().len())
             .field("harness_len", &self.harness.len())
             .field("session_len", &self.session.len())
+            .field("principal", &self.principal.is_some())
             .field("consumer_module_id", &self.consumer_module_id.is_some())
             .field(
                 "consumer_launch_nonce",
