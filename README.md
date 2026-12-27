@@ -9,21 +9,21 @@ sessions, and a long session keeps working inside its context window.
 
 ## What it does
 
-- **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing
-  rules and open work. Pi also tries eligible text already queued when a TUI or RPC session opens. In a Pi session
-  working in the project's root, the daemon also records the project files
-  that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most
-  256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is
-  saved in the background, a later session of the same project may start with those statements, word for word, and a
-  list of those files, in a `<project-memory>` block of at most 4,000 tokens by default. An open session keeps its
-  block while every line in it still stands: what another session adds comes in when the block is next built, and
-  `eidnara_search` finds it before that. When the block is over its
-  budget it tries the file and document lines first, then the lasting statements, newest first and with those that a
-  model has sorted as remarks about one piece of work last among them, and then the open work, newest first, in the
-  room that is left, up to a quarter of the budget. When it leaves out a standing rule or open work and room remains
-  for a notice, it ends with a notice that `eidnara_search` returns the entries left out. Dropped file and document
-  lines raise no notice, and a budget too small for the notice beside one entry gives none, so a block without the
-  notice can still leave entries out.
+- **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing rules
+  and open work. In OpenCode, an answer that you type when the agent asks you something and a comment that you write on
+  a line count as your words too; an option that you choose does not. Pi also tries eligible text already queued when a
+  TUI or RPC session opens. In a Pi session working in the project's root, the daemon also records the project files
+  that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most 256
+  bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is saved
+  in the background, a later session of the same project may start with those statements, word for word, and a list of
+  those files, in a `<project-memory>` block of at most 4,000 tokens by default. An open session keeps its block while
+  every line in it still stands: what another session adds comes in when the block is next built, and `eidnara_search`
+  finds it before that. When the block is over its budget it tries the file and document lines first, then the lasting
+  statements, newest first and with those that a model has sorted as remarks about one piece of work last among them,
+  and then the open work, newest first, in the room that is left, up to a quarter of the budget. When it leaves out a
+  standing rule or open work and room remains for a notice, it ends with a notice that `eidnara_search` returns the
+  entries left out. Dropped file and document lines raise no notice, and a budget too small for the notice beside one
+  entry gives none, so a block without the notice can still leave entries out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
   line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
@@ -417,18 +417,20 @@ Behind an upgrade of Pi alone the daemon goes on with the release that it holds,
 `eidnara daemon restart`, until it is stopped and a Pi session starts it.
 
 A session with other API keys or another AWS profile than the daemon's joins it as well. It has its passes, the
-project's memory and its memory tools. What it does not have, while it runs under those other keys, is what needs a model
-of a provider for which its credentials are not the daemon's: such a model folds no history for it, and no message,
-named file or failed command of it is kept to be learned from, since another session of the project could send that
-under its own key. A notice says so once. A daemon that has no key for the provider, as one that you started yourself
-without it, folds no history with it either. It goes by the first key that a session of the harness shows it then: that
-session and each later one with the same key have their messages learned from as usual. Which providers count is what
-your configuration asks: the summarizer chain, and the models of the memory reviewer and of the statement reading where
-those are on. Until you name a summarizer model each provider counts, since messages wait for that model.
-AWS keys in the environment count too, and a renewed `AWS_SESSION_TOKEN` makes them other keys. So where your
-configuration asks a Bedrock model, a session opened behind the renewal folds no history with it and leaves no message
-to be learned from, until the daemon is started with the new ones. In place of keys that expire set `AWS_PROFILE` to an
-SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with `credential_process`.
+project's memory and its memory tools. What it does not have, while it runs under those other keys, is what needs a
+model of a provider for which its credentials are not the daemon's: such a model folds no history for it, and no
+message, named file or failed command of it is kept to be learned from, since another session of the project could send
+that under its own key. A notice says so once. A daemon that has no key for the provider, as one that you started
+yourself without it, folds no history with it either. Where your list names a model of another provider, that one does
+not step in: put it first, and that provider then gets the text. It goes by the first key that a session of the harness
+shows it then: that session and each later one with the same key have their messages learned from as usual. Which
+providers count is what your configuration asks: the summarizer chain, and the models of the memory reviewer and of the
+statement reading where those are on. Until you name a summarizer model each provider counts, since messages wait for
+that model. AWS keys in the environment count too, and a renewed `AWS_SESSION_TOKEN` makes them other keys. So where
+your configuration asks a Bedrock model, a session opened behind the renewal folds no history with it and leaves no
+message to be learned from, until the daemon is started with the new ones. In place of keys that expire set
+`AWS_PROFILE` to an SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with
+`credential_process`.
 
 When a gateway binds, the daemon reads whether memory is on, from the user configuration of the environment the daemon
 was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
