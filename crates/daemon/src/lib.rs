@@ -5889,7 +5889,7 @@ impl HandlerCore {
         let running = RunningLoad { began, answer };
         loads.insert(project_root.into(), running.clone());
         let (load_config, root) = (self.config_loader(), project_root.to_owned());
-        let open_loads = Arc::clone(&self.open_loads);
+        let (open_loads, kernel) = (Arc::clone(&self.open_loads), Arc::clone(&self.kernel));
         tokio::task::spawn_blocking(move || {
             // The map holds one receiver, and each open that waits another. With none left, nobody asks for these reads.
             let mut loads = open_loads.lock().expect("open loads mutex");
@@ -5902,10 +5902,7 @@ impl HandlerCore {
             let load = || {
                 // Resolved once for the load, so that the configuration and the pin are of one project also where a link moves meanwhile.
                 let root = memory_store::canonical_root(&root);
-                (
-                    load_config(&root),
-                    kernel_routes::ProjectBinding::new(&root),
-                )
+                (load_config(&root), kernel.project_binding(&root))
             };
             let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 host_runtime::redact_panics(load)

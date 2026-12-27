@@ -16,13 +16,14 @@ pub mod health;
 pub mod ingest;
 mod payload_terms;
 pub(crate) mod project;
+mod project_identity;
 pub mod read;
 pub mod serving;
 pub(crate) mod state;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use host_runtime::{CancelSignal, RouteHandle};
@@ -82,6 +83,9 @@ impl From<UnavailableKind> for UnavailableReason {
     }
 }
 
+/// How long a route's open waits for a store that is still opening before it goes by the root's own project.
+const IDENTITY_STORE_WAIT: Duration = Duration::from_secs(1);
+
 /// Encodes the lifecycle phase and unavailable reason together so readers
 /// cannot observe values from different transitions.
 #[repr(u8)]
@@ -132,6 +136,8 @@ pub(crate) struct KernelOpenCoordinator {
     /// Also serializes phase transitions against health publication, so a
     /// sample cannot overwrite the block a concurrent transition published.
     slot: Mutex<Option<Arc<KernelStore>>>,
+    /// The directory this coordinator was told to open its store in; the project identities stand beside it.
+    root: OnceLock<PathBuf>,
     health: health::KernelHealthProjection,
     /// Derived from the store in the slot, so it is emptied whenever the slot
     /// changes hands.
@@ -161,6 +167,7 @@ impl KernelOpenCoordinator {
         Self {
             phase: AtomicU8::new(Phase::Starting as u8),
             slot: Mutex::new(None),
+            root: OnceLock::new(),
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
             chain_memo: chain_memo::ChainMemo::new(chain_memo::MEMO_ENTRIES),
@@ -332,12 +339,47 @@ impl KernelOpenCoordinator {
     /// behind an I/O failure or a lock as the cache store does, and publishes the result. Terminal open
     /// failures classify through the same mapping routes use, so the health
     /// surface and a route caller name the same reason.
+    /// The project a route that opens at `root` is bound to: the root's own, as [`ProjectBinding::new`] names it, or,
+    /// where that one holds no rows, the project that the repository at `root` was first seen under
+    /// ([`project_identity`]). It reads the file system and runs `git`, so it belongs on a blocking thread. A store
+    /// that is not open inside [`IDENTITY_STORE_WAIT`] leaves the route with the root's own project.
+    pub(crate) fn project_binding(&self, root: &Path) -> ProjectBinding {
+        let by_path = ProjectBinding::new(root);
+        let waits_until = Instant::now() + IDENTITY_STORE_WAIT;
+        let store = loop {
+            match self.kernel_store() {
+                Ok(store) => break store,
+                Err(_) if self.phase() == Phase::Starting && Instant::now() < waits_until => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(_) => return by_path,
+            }
+        };
+        let Some(kernel_root) = self.root.get() else {
+            return by_path;
+        };
+        let identity = project_identity::repository_identity(by_path.root());
+        let digest = project_identity::ProjectIdentities::beside(kernel_root).digest_for(
+            by_path.root_bytes(),
+            by_path.digest(),
+            identity.as_deref(),
+            || {
+                !matches!(
+                    store.scope_terms(&by_path.scope_id()),
+                    Err(KernelError::NotFound)
+                )
+            },
+        );
+        by_path.with_digest(digest)
+    }
+
     pub(crate) async fn open(
         &self,
         root: PathBuf,
         policy: StoreOpenPolicy,
         cancel: CancellationToken,
     ) {
+        let _ = self.root.set(root.clone());
         // The paused test clock moves this `Instant`; `std::time::Instant` would
         // hold the window open forever under `start_paused`.
         let started = tokio::time::Instant::now();

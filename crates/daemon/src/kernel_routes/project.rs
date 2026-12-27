@@ -50,6 +50,25 @@ impl ProjectBinding {
         &self.scope
     }
 
+    /// This root's binding under the project of `digest`: its rows are filed and read under that digest, and its
+    /// configuration and files stay those of the root.
+    pub(crate) fn with_digest(self, digest: String) -> Self {
+        let Ok(scope) = ProjectScope::new(&digest) else {
+            return self;
+        };
+        Self {
+            root: self.root,
+            digest,
+            scope,
+        }
+    }
+
+    /// The bytes the root's own digest is taken over.
+    pub(crate) fn root_bytes(&self) -> &[u8] {
+        use std::os::unix::ffi::OsStrExt as _;
+        self.root.as_os_str().as_bytes()
+    }
+
     /// `sha256(root)` as lower hex: the project identity Kernel review inputs and MemoryReviewer holds are scoped under.
     pub(crate) fn digest(&self) -> &str {
         &self.digest
