@@ -278,6 +278,44 @@ describe("Pi start notice delivery order", () => {
         }
     });
 
+    it("names the principal of the user config, and no project's, for the routes of a session and of a subagent", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-principal-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        const project = join(root, "project");
+        for (const [dir, principal] of [
+            [join(root, "config", "eidnara"), "alice"],
+            [join(project, ".eidnara"), "mallory"],
+        ] as const) {
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(join(dir, "eidnara.jsonc"), JSON.stringify({ principal }));
+        }
+        const cwd = spyOn(process, "cwd").mockReturnValue(project);
+        const principalSpy = spyOn(moduleTransport, "configurePrincipal");
+        try {
+            delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+            const module = (await import("./index.ts?principal")) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+            };
+            activeTest = module.__test;
+            activeTest.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            expect(principalSpy.mock.calls).toEqual([["alice"]]);
+
+            const { default: subagent } = await import("./subagent-entry");
+            const { pi, handlers } = orderedPi();
+            subagent(pi);
+            for (const start of handlers.get("session_start") ?? []) await start({}, {});
+            expect(principalSpy.mock.calls).toEqual([["alice"], ["alice"]]);
+        } finally {
+            principalSpy.mockRestore();
+            cwd.mockRestore();
+            moduleTransport.configurePrincipal(undefined);
+        }
+    });
+
     it("shows a root refused before demand once without preparing a start", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-root-refusal-"));
         tempRoots.push(root);

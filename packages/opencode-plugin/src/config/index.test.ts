@@ -1131,6 +1131,37 @@ describe("loadPluginConfig — user-only settings", () => {
         expect(projectOptIn.configWarnings?.join("\n")).toContain("Ignoring allow_home_project");
     });
 
+    it("takes the principal of the user tier alone, and is off where no route takes the user's", () => {
+        const named = JSON.stringify({ principal: "alice" });
+        const project = JSON.stringify({ principal: "mallory" });
+        for (const [user, expected] of [
+            [named, "alice"],
+            ["{}", undefined],
+        ] as const) {
+            const loaded = loadWithUserAndProjectConfig(user, project);
+            expect(loaded.principal).toBe(expected);
+            expect(loaded.enabled).toBe(true);
+            expect(loaded.configWarnings?.join("\n")).toContain("Ignoring principal from project");
+        }
+        // 256 bytes in 128 letters is the longest name the daemon takes.
+        expect(loadWithUserConfig(JSON.stringify({ principal: "é".repeat(128) })).enabled).toBe(
+            true,
+        );
+        for (const principal of [
+            "",
+            "é".repeat(129),
+            "al\0ice",
+            7,
+            null,
+            "{env:EIDNARA_TEST_UNSET}",
+        ]) {
+            const loaded = loadWithUserConfig(JSON.stringify({ principal }));
+            expect(loaded.principal).toBeUndefined();
+            expect(loaded.enabled).toBe(false);
+            expect(loaded.configWarnings?.[0]).toContain("Eidnara is off: principal");
+        }
+    });
+
     it("keeps history_summarizer model selection user-owned when project config tries to override it", () => {
         const result = loadWithUserAndProjectConfig(
             JSON.stringify({

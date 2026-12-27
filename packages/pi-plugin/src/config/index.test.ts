@@ -622,6 +622,20 @@ describe("loadPiConfig", () => {
                 expected: "pt",
             },
             {
+                key: "principal",
+                user: { principal: "alice" },
+                project: { principal: "mallory" },
+                read: (config) => config.principal,
+                expected: "alice",
+            },
+            {
+                key: "principal",
+                user: {},
+                project: { principal: "mallory" },
+                read: (config) => config.principal,
+                expected: undefined,
+            },
+            {
                 key: "allow_home_project",
                 user: { allow_home_project: false },
                 project: { allow_home_project: true },
@@ -647,6 +661,21 @@ describe("loadPiConfig", () => {
 
             expect(row.read(result.config)).toBe(row.expected);
             expect(result.warnings.join("\n")).toContain(`Ignoring ${row.key} from project config`);
+        }
+    });
+
+    it("is off where no route takes the principal of the user config", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, JSON.stringify({ principal: "é".repeat(128) }));
+        expect(loadPiConfig({ cwd }).config.enabled).toBe(true);
+        for (const principal of ["", "é".repeat(129), "al\0ice", 7, null]) {
+            writeUserConfig(home, JSON.stringify({ principal }));
+            const { config, warnings } = loadPiConfig({ cwd });
+            expect(config.principal).toBeUndefined();
+            expect(config.enabled).toBe(false);
+            expect(warnings[0]).toContain("Eidnara is off: principal");
         }
     });
 

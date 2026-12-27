@@ -49,6 +49,7 @@ import {
     __moduleTransportTest,
     answersLater,
     buildManagedStartupEnvelope,
+    configurePrincipal,
     createLazyManagedDemandStart,
     HostModuleTransport,
     harnessForParentPackage,
@@ -484,6 +485,40 @@ describe("the connection of one process", () => {
             expect(dials()).toHaveLength(2);
             expect(opened.nextProbeMs).toBeGreaterThan(performance.now());
             expect(third.closeAsync).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test("names the configured principal in each route's identity, and none where none is configured", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const identities: unknown[] = [];
+            const { client } = servingClient({
+                routeOpen: async (_target: unknown, identity: unknown) => {
+                    identities.push(identity);
+                    return new RouteHandle(6 + identities.length, 1);
+                },
+            });
+            bring(asClient(client));
+            const opened = transport(startCheck().demandStart);
+            const call = (sessionId: string) =>
+                opened.call({
+                    sessionId,
+                    projectRoot: "/srv/project",
+                    method: "session.status",
+                    body: { method: "session.status", session_id: sessionId },
+                });
+            try {
+                await call("plain");
+                configurePrincipal("alice");
+                await call("named");
+                await call("plain");
+            } finally {
+                configurePrincipal(undefined);
+            }
+            const plain = { project_root: "/srv/project", harness: "opencode", session: "plain" };
+            expect(identities).toStrictEqual([
+                plain,
+                { ...plain, session: "named", principal: "alice" },
+            ]);
         });
     });
 

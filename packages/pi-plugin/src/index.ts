@@ -42,6 +42,7 @@ import {
 } from "@eidnara/opencode/hooks/context/kernel-transport";
 import {
     configureManagedDemandStart,
+    configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -590,6 +591,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return false;
     }
     const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
+    configurePrincipal(config.principal);
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });

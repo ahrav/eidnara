@@ -114,6 +114,23 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             .filter((message) => message.includes("Eidnara is off"));
     }
 
+    test("the user's principal, and no project's, is the one the instance's routes name", async () => {
+        const principalSpy = spyOn(moduleTransport, "configurePrincipal");
+        try {
+            writeConfig(join(directory, ".eidnara", "eidnara.jsonc"), { principal: "mallory" });
+            const server = await freshPluginServer();
+            for (const user of [{ principal: "alice" }, {}]) {
+                writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), user);
+                const hooks = await server({ directory, client: fakeClient().client });
+                await disposeInstance(hooks, directory);
+            }
+            expect(principalSpy.mock.calls).toEqual([["alice"], [undefined]]);
+        } finally {
+            principalSpy.mockRestore();
+            moduleTransport.configurePrincipal(undefined);
+        }
+    });
+
     test("a user config key gives empty hooks and an error log line, and the same server activates after repair", async () => {
         const configPath = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {
             future_feature_flag: true,

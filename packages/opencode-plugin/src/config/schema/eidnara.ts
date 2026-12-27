@@ -54,6 +54,16 @@ export const LanguageCodeSchema = z
     .toLowerCase()
     .refine((s) => isValidLanguageCode(s), LANGUAGE_CODE_MESSAGE);
 
+/** A name that `identity.principal` of `route.open` takes. The daemon counts its bytes. */
+const PrincipalSchema = z
+    .string()
+    .min(1)
+    .max(256)
+    .refine(
+        (name) => Buffer.byteLength(name) <= 256 && !name.includes("\0"),
+        "principal must be 1 to 256 bytes with no NUL",
+    );
+
 /** PiThinkingLevelSchema maps to Pi's `--thinking` CLI flag.
  * `off` disables reasoning; `minimal` through `max` increase reasoning depth.
  *  Pi-only — OpenCode uses `variant` in agent config instead. */
@@ -198,6 +208,8 @@ export interface EidnaraConfig {
     allow_home_project: boolean;
     /** Only user config can set the output language for generated Eidnara prose. */
     language?: string;
+    /** Only user config can name the person whose sessions these are. */
+    principal?: string;
     history_summarizer?: HistorySummarizerConfig;
     cache_ttl: string | { default: string; [modelKey: string]: string };
     /** The preset routes guidance and provider-visible prompt surfaces. */
@@ -420,6 +432,11 @@ export const EidnaraConfigSchema = z
                 "behavior (model mirrors the conversation; English scaffolding). Changing it " +
                 "triggers one cache re-materialization; existing history_segments/memories keep their " +
                 "original language until naturally rewritten.",
+        ),
+        principal: PrincipalSchema.optional().describe(
+            "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this " +
+                "name and serves them to sessions of the same project that set the same one. It is no password. " +
+                "USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
             "HistorySummarizer agent configuration (model, fallback_models, variant, maxTokens, permission, etc.)",

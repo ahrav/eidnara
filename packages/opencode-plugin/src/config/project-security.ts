@@ -331,6 +331,7 @@ function stripLeafBlock(parent: Record<string, unknown>, key: string, leaf: stri
  * `allow_home_project` may establish a durable project identity only from user config.
  * Only user config may change `output_reserve` or `models.window_overlay_path`.
  *  - `language`: a repo must not inject prompt text through a user preference.
+ * Only user config may set `principal`: a repository's file would name one person for everyone who clones it.
  * Only user config may set `sqlite` because its settings apply as PRAGMAs on the shared DB handle.
  * `sqlite` settings affect the shared DB handle used by every project in the process.
  * Project `sqlite` values could exhaust host memory or address space because they affect the shared DB handle.
@@ -470,6 +471,13 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
         delete projectRaw.language;
         warnings.push(
             "Ignoring language from project config (security: output language is a user-level setting).",
+        );
+    }
+
+    if ("principal" in projectRaw) {
+        delete projectRaw.principal;
+        warnings.push(
+            "Ignoring principal from project config (security: a repository must not say whose sessions these are; only user-level config may name a person).",
         );
     }
 
@@ -696,6 +704,21 @@ export function keepMemorySwitchOptOuts(
  * The merged threshold is always rewritten from the trusted value plus any project raises, so
  * `mergedRaw` never carries a project value the sanitizer did not recognize.
  */
+/**
+ * Turns Eidnara off where the user file sets `principal` and `config` has none, since no route takes the value: the
+ * user wants his statements apart, and with the name left out they would be stored as the project's.
+ */
+export function withholdUnderUnusablePrincipal(
+    config: { enabled: boolean; principal?: string },
+    userRaw: Record<string, unknown>,
+): string[] {
+    if (!("principal" in userRaw) || config.principal !== undefined) return [];
+    config.enabled = false;
+    return [
+        "Eidnara is off: principal in your eidnara.jsonc is no name of 1 to 256 bytes, and without it your statements would belong to the project. Correct it or take it out, and start again.",
+    ];
+}
+
 export function constrainProjectThresholdOverrides(args: {
     mergedRaw: Record<string, unknown>;
     projectRaw: Record<string, unknown>;

@@ -20,6 +20,7 @@ import {
     type MemoryOptOutTier,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
+    withholdUnderUnusablePrincipal,
 } from "@eidnara/opencode/config/project-security";
 import { pruneConfigLeaves } from "@eidnara/opencode/config/prune-config-leaf";
 import {
@@ -540,6 +541,9 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const admission = admissionOf(loadedFiles);
     // First, since the start toast and the doctors show a few warnings alone.
     warnings.unshift(
+        ...withholdUnderUnusablePrincipal(parsed.config, userRaw ?? {}).map(
+            (warning) => `[user config] ${warning}`,
+        ),
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(
             (warning) => `[config] ${warning}`,
         ),

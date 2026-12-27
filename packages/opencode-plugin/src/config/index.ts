@@ -22,6 +22,7 @@ import {
     type MemoryOptOutTier,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
+    withholdUnderUnusablePrincipal,
 } from "./project-security";
 import { pruneConfigLeaves } from "./prune-config-leaf";
 import {
@@ -592,6 +593,9 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.
     allWarnings.unshift(
+        ...withholdUnderUnusablePrincipal(config, userLoaded?.config ?? {}).map(
+            (w) => `[user config] ${w}`,
+        ),
         ...withdrawUnresolvedFoldAuthority(config, admission).map((w) => `[config] ${w}`),
     );
 
