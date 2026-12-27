@@ -86,6 +86,38 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend
     }
 }
 
+/// The host refuses the send of a review for the session's key or address. No model has seen it, so it counts as no attempt.
+#[tokio::test(flavor = "current_thread")]
+async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
+    use crate::history_summarizer_producer::host_terminal_for_test;
+    for (code, sent) in [("credential_unavailable", false), ("internal_error", true)] {
+        let state = Arc::new(ProducerState::default());
+        let refusal = Err(host_terminal_for_test(code));
+        state.start_errors.lock().unwrap().push_back(refusal);
+        let host = crate::memory_reviewer::host_execution::HostExecution::new(
+            Arc::new(TestProducerFactory { state }),
+            PathBuf::from("/"),
+            "pi".to_owned(),
+            BTreeMap::new(),
+            addresses_of("pi"),
+            MODEL.to_owned(),
+        );
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        let failed = host
+            .unwrap()
+            .complete(
+                "a session",
+                ("", "prompt"),
+                1,
+                deadline,
+                memory_store::memory_reviewer_ledger::ResponseAllowance::FULL,
+                &mut Default::default(),
+            )
+            .await;
+        assert_eq!(failed.unwrap_err().sent, sent, "{code}");
+    }
+}
+
 struct Rig {
     config: DaemonConfig,
     handler: Handler,
@@ -624,6 +656,7 @@ async fn a_switched_project_is_reviewed_on_later_evidence_and_propose_changes_no
         [screen.session_id.clone(), first.session_id.clone()]
     );
     assert_eq!(rig.state.harnesses.lock().unwrap().as_slice(), ["pi", "pi"]);
+    rig.state.assert_stated_as("pi");
 
     let root = rig.project.to_string_lossy().to_string();
     let authority = rig

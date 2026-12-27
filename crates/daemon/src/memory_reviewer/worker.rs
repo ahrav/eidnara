@@ -39,6 +39,7 @@ use super::stage_one::{Decider, StageOneBook};
 use crate::HistorySummarizerProducerFactory;
 use crate::claim_sources::ClaimProgress;
 use crate::config::{ReviewApply, ReviewReads, Stage1Model};
+use crate::history_summarizer_producer::StatedAddresses;
 use crate::memory_capture::UserConsent;
 use crate::memory_capture::switch::CaptureWord;
 
@@ -118,6 +119,7 @@ pub struct ReviewSwitch {
     pub record_sentences: bool,
     pub harness: String,
     pub credential_fingerprints: BTreeMap<String, String>,
+    pub provider_addresses: StatedAddresses,
 }
 
 /// What the worker holds for projects under the review switch: the way to the host's model execution, whether another owner publishes claim descriptors, and the claim consumer's position when this worker publishes them.
@@ -307,6 +309,7 @@ pub(crate) fn module_projects(
                     && binding.config.auto_promote,
                 harness: binding.harness.clone(),
                 credential_fingerprints: binding.credential_fingerprints.clone(),
+                provider_addresses: binding.provider_addresses.clone(),
             });
         // The switch is the user's consent to review this root's memories, so the root takes the authority every review row is keyed and fenced by.
         if review.is_some() {
@@ -556,6 +559,7 @@ impl Worker {
             root.project_root.clone(),
             switch.harness.clone(),
             switch.credential_fingerprints.clone(),
+            switch.provider_addresses.clone(),
             model.clone(),
         )
         .ok()?;
@@ -689,6 +693,7 @@ impl Worker {
                 root.project_root.clone(),
                 switch.harness.clone(),
                 switch.credential_fingerprints.clone(),
+                switch.provider_addresses.clone(),
                 switch.model_ref.clone(),
             ) else {
                 reportln!(
@@ -1413,6 +1418,7 @@ mod tests {
             record_sentences: true,
             harness: "pi".to_string(),
             credential_fingerprints: BTreeMap::new(),
+            provider_addresses: StatedAddresses::default(),
         }
     }
 

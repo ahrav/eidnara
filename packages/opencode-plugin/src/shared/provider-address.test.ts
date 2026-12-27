@@ -289,7 +289,9 @@ describe("the models in Pi's list that count", () => {
             expect(statedAddresses("/a", source, source.current())).toEqual({});
         }
         // Another model at the gateway is none that the daemon is asked for.
-        expect(piAddresses([publicOf("openai", "a"), { ...codex, id: "b" }], {}, ["openai/a"])).toEqual({});
+        expect(
+            piAddresses([publicOf("openai", "a"), { ...codex, id: "b" }], {}, ["openai/a"]),
+        ).toEqual({});
     });
 
     it("have the one that the session holds where that is one of them, at the address it had", () => {
@@ -356,6 +358,50 @@ describe("what a route states of the addresses of its harness", () => {
                 over,
                 { anthropic: NOT_MOVED },
             ]);
+    });
+
+    // The rows are what OpenCode 1.19.6 answered, and the key that it sent then: the environment's in the first, the stored
+    // one and the ChatGPT login's in the next two.
+    it("is nothing of a provider that OpenCode calls with another credential than the environment's key", () => {
+        const env = {
+            OPENAI_API_KEY: ["made", "envkey"].join("-"),
+            GEMINI_API_KEY: ["made", "gemini"].join("-"),
+            AWS_ACCESS_KEY_ID: ["made", "id"].join("-"),
+            AWS_SECRET_ACCESS_KEY: ["made", "up"].join("-"),
+            ...REGION,
+        } as Record<string, string | undefined>;
+        const stored = ["made", "stored"].join("-");
+        const statedOf = (id: string, over: { key?: string; options?: object }) => {
+            const source = openCodeAddressSource(async () => {}, env);
+            const entry = untouched().find((candidate) => candidate.id === id);
+            source.found(
+                [{ ...entry, ...over, options: { ...entry?.options, ...over.options } }],
+                1,
+            );
+            return stated("/a", source);
+        };
+        const openai = { openai: NOT_MOVED };
+        const own = env.OPENAI_API_KEY;
+        expect(statedOf("openai", { key: own })).toEqual(openai);
+        expect(statedOf("openai", { key: stored })).toEqual({});
+        expect(statedOf("openai", { key: own, options: { apiKey: "a dummy" } })).toEqual({});
+        expect(statedOf("openai", { options: { apiKey: "a dummy" } })).toEqual({});
+        // A configuration that names the variable has the key itself in its place, ahead of a stored one.
+        expect(statedOf("openai", { key: stored, options: { apiKey: own } })).toEqual(openai);
+        for (const id of ["google", "amazon-bedrock"]) {
+            expect(statedOf(id, {})).toEqual({ [id]: NOT_MOVED });
+            expect(statedOf(id, { key: stored })).toEqual({});
+        }
+        // The user's configuration can name another profile than the environment's, whose credential the session claims.
+        const profile = (name: string) =>
+            statedOf("amazon-bedrock", { options: { profile: name } });
+        expect(profile("other")).toEqual({});
+        env.AWS_PROFILE = "corp";
+        expect(profile("corp")).toEqual({ "amazon-bedrock": NOT_MOVED });
+        expect(profile("other")).toEqual({});
+        // The session shows no key of its own beside the stored one.
+        delete env.OPENAI_API_KEY;
+        expect(statedOf("openai", { key: stored })).toEqual({});
     });
 
     it("is each provider of which Pi's list has a model at an address", () => {

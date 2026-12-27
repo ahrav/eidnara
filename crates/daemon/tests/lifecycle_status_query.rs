@@ -1167,6 +1167,8 @@ async fn take_each_connection(root: &Path) -> Vec<host_runtime::Client> {
 struct RunHost {
     routes: Arc<AtomicUsize>,
     sign_ins: Mutex<HashMap<RouteHandle, String>>,
+    /// The sign-in of each route that was opened, with what it states of the provider's address.
+    stated: Arc<Mutex<Vec<(String, Option<String>)>>>,
 }
 
 impl HostHandler for RunHost {
@@ -1195,6 +1197,8 @@ impl HostHandler for RunHost {
     ) -> BindOutcome {
         let sign_in = identity.credential_fingerprints.get("anthropic");
         let sign_in = sign_in.cloned().unwrap_or_default();
+        let stated = identity.provider_addresses.get("anthropic").cloned();
+        self.stated.lock().unwrap().push((sign_in.clone(), stated));
         self.sign_ins.lock().unwrap().insert(route, sign_in);
         self.routes.fetch_add(1, Ordering::SeqCst);
         BindOutcome::Accept
@@ -1223,6 +1227,7 @@ impl HostHandler for RunHost {
 /// The daemon's own runs find a connection while sixteen clients have theirs, and they share one, so a second run needs no
 /// second place. Each is served under its own sign-in there, whichever other ones are on the connection or have been. A run
 /// that ends or is dropped takes its own routes along and leaves the others theirs, and the last one gives the place back.
+/// Each route states the addresses of its own run.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients() {
     use daemon::history_summarizer_producer::{
@@ -1231,9 +1236,11 @@ async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients()
     let root = tempfile::tempdir().expect("root");
     let root = root.path();
     let routes = Arc::new(AtomicUsize::new(0));
+    let stated = Arc::new(Mutex::new(Vec::new()));
     let handler = RunHost {
         routes: Arc::clone(&routes),
         sign_ins: Mutex::default(),
+        stated: Arc::clone(&stated),
     };
     let config = HostConfig {
         data_dir: Some(root.to_path_buf()),
@@ -1255,9 +1262,11 @@ async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients()
     }
     let clients = take_each_connection(root).await;
     let sign_in = |run: usize| format!("{run}").repeat(64);
+    let address = |run: usize| format!("https://gw.corp/{run}");
     let run = |own: &OwnConnection, index: usize| {
         let config = HistorySummarizerProducerConfig {
             credential_fingerprints: [("anthropic".to_owned(), sign_in(index))].into(),
+            provider_addresses: [("anthropic".to_owned(), address(index))].into(),
             ..HistorySummarizerProducerConfig::new(root, "opencode")
         };
         HistorySummarizerProducer::connect_over(config, own.clone())
@@ -1307,6 +1316,10 @@ async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients()
     served(&mut last, 2).await;
     last.close().await.expect("the run ends");
     standing(0).await;
+    for (told, stated) in stated.lock().unwrap().iter() {
+        let index = (0..3).find(|index| sign_in(*index) == *told);
+        assert_eq!(*stated, Some(address(index.expect("the sign-in of a run"))));
+    }
     let next = run(&apart, 3).await;
     let mut next = next.expect("the last run gave the place back");
     next.close().await.expect("the run ends");

@@ -10,8 +10,7 @@ use std::{ffi::OsString, time::Duration};
 use host_runtime::CancellationToken;
 use host_runtime::model_execution::aws_source::AwsProfileSource;
 use host_runtime::model_execution::backend::{
-    BackendFuture, BackendRequest, BackendTerminal, EventSink, FinishReason, Harness,
-    LlmExecutionBackend,
+    BackendFuture, BackendRequest, EventSink, Harness, LlmExecutionBackend,
 };
 use host_runtime::model_execution::protocol::{self, Request};
 use host_runtime::model_execution::subprocess::EnvSnapshot;
@@ -1420,21 +1419,170 @@ async fn a_kept_address_outlives_its_route() {
     );
 }
 
-/// A host makes and refuses a model call by the credential alone. What the route says of the provider's address, and how
-/// that stands to the kept entry, changes nothing.
+/// The health names what the host keeps for each harness and provider, an address by its scheme and host alone, and has no
+/// such member while it keeps nothing.
 #[tokio::test]
-async fn a_route_whose_address_differs_has_its_calls_made_or_refused_by_its_credential() {
-    let held = anthropic_key("frozen-secret");
-    let started = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let prompts = Arc::clone(&started);
-    let backend = ScriptedBackend::with_behavior(move |request, _events, _cancel| {
-        prompts.lock().unwrap().push(request.prompt);
-        Box::pin(std::future::ready(BackendTerminal::Completed {
-            finish_reason: FinishReason::Completed,
-        }))
+async fn the_health_shows_each_kept_address_without_its_path() {
+    let backend = ScriptedBackend::completing("out") as Arc<dyn LlmExecutionBackend>;
+    let component = ModelExecutionComponent::new(backend, support::model_execution::state_root());
+    let shown = async || {
+        let metrics = component.health().await.metrics.expect("metrics");
+        metrics.get("provider_addresses").cloned()
+    };
+    words(&component, &pi_identity("1".repeat(64), None));
+    assert_eq!(shown().await, None);
+    words(
+        &component,
+        &pi_identity("1".repeat(64), Some(GATEWAY.to_owned())),
+    );
+    let mut opencode = pi_identity("1".repeat(64), Some("not_moved".to_owned()));
+    opencode.harness = "opencode".to_owned();
+    words(&component, &opencode);
+    // A later route changes nothing of what is kept.
+    words(
+        &component,
+        &pi_identity("1".repeat(64), Some("not_moved".to_owned())),
+    );
+    let expected = serde_json::json!({
+        "opencode": {"anthropic": "not_moved"}, "pi": {"anthropic": "https://gw.corp"},
     });
+    assert_eq!(shown().await, Some(expected));
+}
+
+/// A route of `harness` to the model runs that shows `claims` and `addresses`.
+async fn runs_route(
+    client: &mut support::raw_client::RawClient,
+    (harness, session): (&str, &str),
+    claims: &serde_json::Value,
+    addresses: serde_json::Value,
+) -> (u16, u32) {
+    let identity = serde_json::json!({
+        "project_root": support::model_execution::ROOT, "harness": harness, "session": session,
+        "credential_fingerprints": claims,
+        "provider_addresses": addresses,
+    });
+    let answer = client
+        .route_open_identity("management_surface", "model_execution", &identity)
+        .await
+        .expect("the route binds whatever it shows");
+    let handle = |member: &str| answer[member].as_u64().expect("a handle");
+    (
+        u16::try_from(handle("route_channel")).expect("a channel"),
+        u32::try_from(handle("route_epoch")).expect("an epoch"),
+    )
+}
+
+/// The host makes a model call only where the route's claim for the provider is its own, and the route's entry for it is
+/// `not_moved` as the kept one is. It asks for the credential first, then for the claim, then for the entry, and an entry
+/// refuses no call of another provider.
+#[tokio::test]
+async fn a_model_call_is_made_only_for_a_route_whose_address_agrees_and_is_not_moved() {
+    const ADDRESS: &str = "provider_address_mismatch";
+    const CLAIM: &str = "credential_snapshot_mismatch";
+    let held = EnvSnapshot::capture_from(
+        ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"].map(|name| (name.into(), "frozen-secret".into())),
+    )
+    .expect("credential snapshot");
+    // What the first route states of Anthropic. Then what each later route claims and states, the model it asks for, and
+    // why it is refused.
+    for (kept, cases) in [
+        (
+            Some("not_moved"),
+            vec![
+                ("own", Some("not_moved"), "anthropic/m", None),
+                ("own", Some(GATEWAY), "anthropic/m", Some(ADDRESS)),
+                ("own", None, "anthropic/m", Some(ADDRESS)),
+                ("own", None, "openai/m", None),
+                ("zeros", Some("not_moved"), "anthropic/m", Some(CLAIM)),
+                ("another", Some(GATEWAY), "anthropic/m", Some(CLAIM)),
+                ("own", Some(GATEWAY), "google/m", Some("credential_missing")),
+            ],
+        ),
+        // No call follows an address, though each route agrees with it.
+        (
+            Some(GATEWAY),
+            vec![
+                ("own", Some(GATEWAY), "anthropic/m", Some(ADDRESS)),
+                ("own", Some("not_moved"), "anthropic/m", Some(ADDRESS)),
+                ("own", Some(GATEWAY), "openai/m", None),
+            ],
+        ),
+        // The place is free until a route states something, and the call of none is made that did not.
+        (
+            None,
+            vec![
+                ("own", None, "anthropic/m", Some(ADDRESS)),
+                ("own", Some("not_moved"), "anthropic/m", None),
+                ("own", None, "anthropic/m", Some(ADDRESS)),
+            ],
+        ),
+    ] {
+        let backend = ScriptedBackend::completing("out");
+        let component = ModelExecutionComponent::new_with_credentials(
+            Arc::clone(&backend) as Arc<_>,
+            held.clone(),
+            None,
+            support::model_execution::state_root(),
+        );
+        let host = start_model_execution_host(component).await;
+        let mut client = host.client().await;
+        let key: [u8; 32] = host.info.key.clone().try_into().expect("32-byte key");
+        let own = |provider| {
+            held.source_claim(&key, "pi", provider, None)
+                .expect("a claim")
+        };
+        let addresses = |anthropic: Option<&str>| {
+            let mut addresses = serde_json::json!({"openai": "not_moved"});
+            if let Some(anthropic) = anthropic {
+                addresses["anthropic"] = anthropic.into();
+            }
+            addresses
+        };
+        let claims = serde_json::json!({"anthropic": own("anthropic"), "openai": own("openai")});
+        runs_route(&mut client, ("pi", "first"), &claims, addresses(kept)).await;
+        let mut made = 0;
+        for (index, (claimed, stated, model, refused)) in cases.into_iter().enumerate() {
+            let case = format!("{kept:?}, {index}");
+            let mut claims = claims.clone();
+            match claimed {
+                "zeros" => claims["anthropic"] = "0".repeat(64).into(),
+                "another" => claims["anthropic"] = "1".repeat(64).into(),
+                _ => {}
+            }
+            let session = format!("session-{index}");
+            let (channel, epoch) =
+                runs_route(&mut client, ("pi", &*session), &claims, addresses(stated)).await;
+            let send = send_params("prompt", None, model);
+            let sent = call(&mut client, channel, epoch, "session.send", send).await;
+            match refused {
+                None => {
+                    assert_eq!(sent.ty, support::raw_client::TY_RESPONSE, "{case}");
+                    made += 1;
+                }
+                Some(reason) => {
+                    assert_eq!(sent.error_code(), "credential_unavailable", "{case}");
+                    assert_eq!(sent.json()["message"], reason, "{case}");
+                }
+            }
+        }
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while backend.starts() < made && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(backend.starts(), made, "{kept:?}");
+        drop(client);
+        host.shutdown().await.expect("host shutdown");
+    }
+}
+
+/// The host asks for the claim and the entry of a new run alone. A resend finds the first run, and the run is read,
+/// cancelled and deleted, by a route whose entry allows no call, and a changed body is a conflict there and no refusal.
+#[tokio::test]
+async fn a_route_whose_address_allows_no_call_finds_the_run_that_was_made() {
+    let held = anthropic_key("frozen-secret");
+    let backend = ScriptedBackend::completing("out");
     let component = ModelExecutionComponent::new_with_credentials(
-        backend,
+        Arc::clone(&backend) as Arc<_>,
         held.clone(),
         None,
         support::model_execution::state_root(),
@@ -1442,60 +1590,40 @@ async fn a_route_whose_address_differs_has_its_calls_made_or_refused_by_its_cred
     let host = start_model_execution_host(component).await;
     let mut client = host.client().await;
     let key: [u8; 32] = host.info.key.clone().try_into().expect("32-byte key");
-    let own = held
-        .source_claim(&key, "pi", "anthropic", None)
-        .expect("fingerprint");
-    for (session, claim, stated, word, is_made) in [
-        ("kept", &own, Some("not_moved"), None, true),
-        ("differs", &own, Some(GATEWAY), Some("differs"), true),
-        ("silent", &own, None, Some("absent_on_route"), true),
-        ("moved", &"0".repeat(64), Some("not_moved"), None, false),
-        (
-            "another",
-            &"1".repeat(64),
-            Some(GATEWAY),
-            Some("differs"),
-            false,
-        ),
+    let claim = held.source_claim(&key, "pi", "anthropic", None);
+    let claims = serde_json::json!({"anthropic": claim.expect("fingerprint")});
+    let not_moved = serde_json::json!({"anthropic": "not_moved"});
+    let (channel, epoch) = runs_route(&mut client, ("pi", "one"), &claims, not_moved).await;
+    let send = |prompt| send_params(prompt, None, "anthropic/m");
+    let first = call(&mut client, channel, epoch, "session.send", send("a")).await;
+    let run_id = first.json()["run_id"].clone();
+    assert!(run_id.is_string(), "{run_id}");
+    let zeros = serde_json::json!({"anthropic": "0".repeat(64)});
+    for (claims, addresses) in [
+        (&claims, serde_json::json!({"anthropic": GATEWAY})),
+        (&claims, serde_json::json!({})),
+        (&zeros, serde_json::json!({})),
     ] {
-        let stated = stated.map(|stated| ("anthropic", stated));
-        let identity = serde_json::json!({
-            "project_root": support::model_execution::ROOT, "harness": "pi", "session": session,
-            "credential_fingerprints": {"anthropic": claim},
-            "provider_addresses": std::collections::BTreeMap::from_iter(stated),
-        });
-        let answer = client
-            .route_open_identity("management_surface", "model_execution", &identity)
-            .await
-            .expect("the route binds whatever it shows");
-        assert_eq!(
-            answer["address_differences"]["anthropic"].as_str(),
-            word,
-            "{session}"
-        );
-        let handle = |member: &str| answer[member].as_u64().expect("a handle");
-        let sent = call(
-            &mut client,
-            u16::try_from(handle("route_channel")).expect("a channel"),
-            u32::try_from(handle("route_epoch")).expect("an epoch"),
-            "session.send",
-            send_params(session, None, "anthropic/model"),
-        )
-        .await;
-        if is_made {
-            assert_eq!(sent.ty, support::raw_client::TY_RESPONSE, "{session}");
-        } else {
-            assert_eq!(sent.error_code(), "credential_unavailable", "{session}");
-            assert_eq!(sent.json()["message"], "credential_snapshot_mismatch");
+        let (channel, epoch) = runs_route(&mut client, ("pi", "one"), claims, addresses).await;
+        let again = call(&mut client, channel, epoch, "session.send", send("a")).await;
+        assert_eq!(again.json()["run_id"], run_id);
+        let other = call(&mut client, channel, epoch, "session.send", send("b")).await;
+        assert_eq!(other.error_code(), "idempotency_conflict");
+        let nothing = serde_json::json!({});
+        let corr = send_call(&mut client, channel, epoch, "session.subscribe", nothing).await;
+        let (units, _) = drain_subscribe(&mut client, corr).await;
+        assert!(!units.is_empty(), "the run is read");
+        let run = serde_json::json!({"run_id": run_id});
+        for method in ["run.status", "run.cancel"] {
+            let read = call(&mut client, channel, epoch, method, run.clone()).await;
+            assert_eq!(read.ty, support::raw_client::TY_RESPONSE, "{method}");
         }
     }
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    while started.lock().unwrap().len() < 3 && tokio::time::Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    let mut started = started.lock().unwrap().clone();
-    started.sort();
-    assert_eq!(started, ["differs", "kept", "silent"]);
+    let nothing = serde_json::json!({});
+    let (channel, epoch) = runs_route(&mut client, ("pi", "one"), &claims, nothing.clone()).await;
+    let deleted = call(&mut client, channel, epoch, "session.delete", nothing).await;
+    assert_eq!(deleted.ty, support::raw_client::TY_RESPONSE);
+    assert_eq!(backend.starts(), 1);
     drop(client);
     host.shutdown().await.expect("host shutdown");
 }
@@ -2221,6 +2349,40 @@ async fn a_send_is_refused_for_its_harness_before_its_credential() {
         let (ch, ep) = open_model_execution_route(&mut client, harness, "bare").await;
         let send = send_params("prompt", None, "anthropic/model");
         let refused = call(&mut client, ch, ep, "session.send", send).await;
+        assert_eq!(refused.error_code(), code, "{harness}");
+        assert_eq!(refused.json()["message"], reason, "{harness}");
+    }
+    drop(client);
+    host.shutdown().await.expect("host shutdown");
+}
+
+/// A harness that cannot run is refused ahead of the look at the route's entry too.
+#[tokio::test]
+async fn a_send_is_refused_for_its_harness_before_its_address() {
+    let held = anthropic_key("frozen-secret");
+    let component = ModelExecutionComponent::new_with_credentials(
+        Arc::new(Unavailable(&[Harness::Pi])),
+        held.clone(),
+        None,
+        support::model_execution::state_root(),
+    );
+    let host = start_model_execution_host(component).await;
+    let mut client = host.client().await;
+    let key: [u8; 32] = host.info.key.clone().try_into().expect("32-byte key");
+    for (harness, code, reason) in [
+        ("pi", "harness_unavailable", "closure_incomplete"),
+        (
+            "opencode",
+            "credential_unavailable",
+            "provider_address_mismatch",
+        ),
+    ] {
+        let claim = held.source_claim(&key, harness, "anthropic", None);
+        let claims = serde_json::json!({"anthropic": claim.expect("fingerprint")});
+        let nothing = serde_json::json!({});
+        let (channel, epoch) = runs_route(&mut client, (harness, "bare"), &claims, nothing).await;
+        let send = send_params("prompt", None, "anthropic/model");
+        let refused = call(&mut client, channel, epoch, "session.send", send).await;
         assert_eq!(refused.error_code(), code, "{harness}");
         assert_eq!(refused.json()["message"], reason, "{harness}");
     }

@@ -42,7 +42,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use host_runtime::model_execution::subprocess::canonical_provider;
-use host_runtime::{CredentialDifference, CredentialDifferences};
+use host_runtime::{
+    AddressDifference, CredentialDifference, CredentialDifferences, RouteDifferences,
+};
 use serde_json::Value;
 
 /// `DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE` must equal the TypeScript config schema's default, because the daemon reads config without the plugin.
@@ -390,27 +392,27 @@ pub struct ResolvedCacheTtl {
     pub provenance: CacheTtlProvenance,
 }
 
-/// Whether one of `models` is of a provider for which `differences` has this `difference`.
-fn any_differs<'a>(
+/// Whether one of `models` is of a provider that `counts`.
+fn any_counts<'a>(
     mut models: impl Iterator<Item = &'a str>,
     harness: &str,
-    differences: &CredentialDifferences,
-    difference: CredentialDifference,
+    counts: impl Fn(&str) -> bool,
 ) -> bool {
     models.any(|model| {
         model
             .split_once('/')
             .and_then(|(provider, _)| canonical_provider(harness, provider).ok())
-            .is_some_and(|provider| differences.get(provider) == Some(&difference))
+            .is_some_and(&counts)
     })
 }
 
-/// The credentials of a session against those of the daemon, kept for the models that the user's file names while the
-/// session is open: those of its bind say nothing of one that is named later.
+/// The credentials of a session against those of the daemon, and its addresses against those that the daemon keeps for the
+/// harness, held for the models that the user's file names while the session is open: those of its bind say nothing of one
+/// that is named later.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionKeys {
     pub harness: String,
-    pub differences: CredentialDifferences,
+    pub differences: RouteDifferences,
     /// Whether the bind took capture back for them ([`DaemonConfig::keep_text_from_models`]). The user had it on.
     pub held: bool,
 }
@@ -422,11 +424,11 @@ impl DaemonConfig {
     /// first credential that a session of its harness showed where the daemon has none: the host tells every session with
     /// another one that it differs. While the chain names no model, captured text waits for the one that the user names
     /// later, whose provider nobody knows yet, so another credential for any provider counts.
-    pub fn asks_under_other_keys(
-        &self,
-        harness: &str,
-        differences: &CredentialDifferences,
-    ) -> bool {
+    ///
+    /// The address counts as the credential does: no call for the session is made at one that is not the kept one. A session
+    /// that states none for a provider that is asked has its text wait for no call, since nobody knows where its harness
+    /// would send it. Of a provider that no setting names yet that alone does not count, as no harness has each one.
+    pub fn asks_under_other_keys(&self, harness: &str, differences: &RouteDifferences) -> bool {
         CaptureModels::of(self).are_asked_under_other_keys(harness, differences)
     }
 
@@ -439,12 +441,9 @@ impl DaemonConfig {
         harness: &str,
         differences: &CredentialDifferences,
     ) -> bool {
-        any_differs(
-            self.capture_models(),
-            harness,
-            differences,
-            CredentialDifference::AbsentOnHost,
-        )
+        any_counts(self.capture_models(), harness, |provider| {
+            differences.get(provider) == Some(&CredentialDifference::AbsentOnHost)
+        })
     }
 
     /// The models that read a captured message: the summarizer chain, and the one of the statement reading where that
@@ -1727,23 +1726,27 @@ impl CaptureModels {
     }
 
     /// [`DaemonConfig::asks_under_other_keys`] for these models.
-    fn are_asked_under_other_keys(
-        &self,
-        harness: &str,
-        differences: &CredentialDifferences,
-    ) -> bool {
+    fn are_asked_under_other_keys(&self, harness: &str, differences: &RouteDifferences) -> bool {
         let differs = CredentialDifference::Differs;
+        let RouteDifferences {
+            credentials,
+            addresses,
+        } = differences;
         match self {
-            Self::Named { chain, .. } if chain.is_empty() => {
-                differences.values().any(|found| *found == differs)
-            }
             Self::Named {
                 chain,
                 reader,
                 reviewers,
             } => {
                 let models = chain.iter().chain(reader).chain(reviewers);
-                any_differs(models.map(String::as_str), harness, differences, differs)
+                let is_open = chain.is_empty()
+                    && (credentials.values().any(|found| *found == differs)
+                        || (addresses.values()).any(|found| *found == AddressDifference::Differs));
+                is_open
+                    || any_counts(models.map(String::as_str), harness, |provider| {
+                        credentials.get(provider) == Some(&differs)
+                            || addresses.contains_key(provider)
+                    })
             }
             #[cfg(test)]
             Self::Any => false,
@@ -11604,7 +11607,7 @@ mod interleaved_loads {
             config.memory_reviewer.classifier = Some("typesafe/jev-latest".into());
         };
         // The last column says whether the text of a captured message goes to the provider as well.
-        let cases: [(DaemonConfig, &str, &str, bool, bool); 11] = [
+        let cases: [(DaemonConfig, &str, &str, bool, bool); 12] = [
             (with(&|_| {}), "pi", "anthropic", true, true),
             (with(&|_| {}), "pi", "google", true, true),
             // OpenCode has no provider of this name, so the daemon compares no credential for the models of that provider.
@@ -11645,6 +11648,18 @@ mod interleaved_loads {
                 true,
                 false,
             ),
+            // The reviewer's model is named where the chain has none.
+            (
+                with(&|config| {
+                    config.model_chain.clear();
+                    reviewer(config);
+                    config.memory_reviewer.enabled = true;
+                }),
+                "pi",
+                "amazon-bedrock",
+                true,
+                false,
+            ),
         ];
         for (config, harness, provider, asked, reads_capture) in cases {
             for (difference, other) in [
@@ -11652,7 +11667,10 @@ mod interleaved_loads {
                 (CredentialDifference::AbsentOnHost, false),
                 (CredentialDifference::AbsentOnRoute, false),
             ] {
-                let differences = CredentialDifferences::from([(provider, difference)]);
+                let differences = RouteDifferences {
+                    credentials: [(provider, difference)].into(),
+                    ..RouteDifferences::default()
+                };
                 let case = format!("{harness}, {provider}, {difference:?}");
                 assert_eq!(
                     config.asks_under_other_keys(harness, &differences),
@@ -11660,9 +11678,26 @@ mod interleaved_loads {
                     "{case}"
                 );
                 assert_eq!(
-                    config.shows_a_key_the_daemon_lacks(harness, &differences),
+                    config.shows_a_key_the_daemon_lacks(harness, &differences.credentials),
                     reads_capture && difference == CredentialDifference::AbsentOnHost,
                     "{case}"
+                );
+            }
+            // No harness has each of the four providers, so one of which the session states nothing counts for a named
+            // model alone.
+            let is_named = !config.model_chain.is_empty() || provider == "amazon-bedrock";
+            for (difference, other) in [
+                (AddressDifference::Differs, true),
+                (AddressDifference::AbsentOnRoute, is_named),
+            ] {
+                let differences = RouteDifferences {
+                    addresses: [(provider, difference)].into(),
+                    ..RouteDifferences::default()
+                };
+                assert_eq!(
+                    config.asks_under_other_keys(harness, &differences),
+                    asked && other,
+                    "{harness}, {provider}, the address: {difference:?}"
                 );
             }
         }

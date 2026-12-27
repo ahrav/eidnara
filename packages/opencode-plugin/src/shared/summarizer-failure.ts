@@ -8,8 +8,10 @@ import {
     movedRemedy,
     NO_KEY,
     OTHER_LIBRARY,
+    OTHER_THAN_FIRST,
     TYPE_COMPACT,
     UNKNOWN_ADDRESS,
+    UNSTATED_ADDRESS,
     type UnservedAddresses,
 } from "./moved-address";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
@@ -269,7 +271,9 @@ function movedWords(provider: string, address: string, isNamedDaemon: boolean): 
         short: (model) =>
             address === OTHER_LIBRARY
                 ? `OpenCode calls ${model} through another client library`
-                : `the daemon does not call ${model} at your address`,
+                : address === UNSTATED_ADDRESS || address === OTHER_THAN_FIRST
+                  ? `the daemon does not call ${model} for this session`
+                  : `the daemon does not call ${model} at your address`,
         fact: (model) => `${why}, so it does not call ${model}.`,
         step: (host) =>
             movedRemedy(provider, address, host === "Pi", isNamedDaemon) +

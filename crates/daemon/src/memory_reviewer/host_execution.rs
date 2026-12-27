@@ -18,7 +18,7 @@ use super::model_response::StopReason;
 use crate::HistorySummarizerProducerFactory;
 use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::{
-    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome,
+    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome, StatedAddresses,
 };
 
 /// The credential an attempt marker names for a request the host carries: the host's own credential source, held by the host and its harness child.
@@ -38,6 +38,7 @@ pub struct HostExecution {
     project_root: PathBuf,
     harness: String,
     credential_fingerprints: BTreeMap<String, String>,
+    provider_addresses: StatedAddresses,
     model_ref: String,
     identity: String,
 }
@@ -106,6 +107,7 @@ impl HostExecution {
         project_root: PathBuf,
         harness: String,
         credential_fingerprints: BTreeMap<String, String>,
+        provider_addresses: StatedAddresses,
         model_ref: String,
     ) -> Result<Self, SendError> {
         let canonical = model_ref
@@ -120,6 +122,7 @@ impl HostExecution {
             project_root,
             harness,
             credential_fingerprints,
+            provider_addresses,
             model_ref,
             identity,
         })
@@ -205,6 +208,7 @@ impl HostExecution {
             &self.project_root,
             &self.harness,
             &self.credential_fingerprints,
+            &self.provider_addresses,
         );
         let mut child = match tokio::time::timeout(remaining(), connect).await {
             Ok(Ok(producer)) => ChildSession {
@@ -248,7 +252,8 @@ impl HostExecution {
         let handle = match started {
             Ok(Ok(handle)) => handle,
             Ok(Err(error)) => {
-                let sent = error.send_outcome() != Some(HistorySummarizerSendOutcome::NotSent);
+                let sent = error.send_outcome() != Some(HistorySummarizerSendOutcome::NotSent)
+                    && !error.is_credential_refusal();
                 child.end(deadline).await;
                 return Err(HostFailure {
                     error: if sent {

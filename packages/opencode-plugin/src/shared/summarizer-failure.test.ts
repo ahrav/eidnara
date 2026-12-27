@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
 import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
-import { NO_KEY, OTHER_LIBRARY } from "./moved-address";
+import { NO_KEY, OTHER_LIBRARY, OTHER_THAN_FIRST, UNSTATED_ADDRESS } from "./moved-address";
 import {
     parseFailedRuns,
     refusedModelNotices,
@@ -189,6 +189,24 @@ describe("summarizerNotice", () => {
             "unless you turned that off in its own settings. Or name only models of providers that you call at their own address, which get the text.",
         );
         expect(pi).not.toContain("Eidnara tries again by itself");
+    });
+
+    it("says why an address keeps the daemon from the model, and not that a credential is missing", () => {
+        for (const [address, why] of [
+            [UNSTATED_ADDRESS, "Eidnara cannot tell that this session calls anthropic"],
+            [OTHER_THAN_FIRST, "This session calls anthropic at another address than the first"],
+        ] as const) {
+            const failures = {
+                model_failures: [{ model: "anthropic/m", cause: "credential_missing" }],
+            };
+            const said = summarizerNotice(failures, "OpenCode", undefined, { anthropic: address });
+            expect(said?.short).toBe(
+                "Last summary failed: the daemon does not call anthropic/m for this session",
+            );
+            expect(said?.text).toContain(why);
+            expect(said?.text).toContain("so it does not call `anthropic/m`.");
+            expect(said?.text).not.toContain("no credential");
+        }
     });
 
     it("says ahead of the first try that neither side has a key for the first model's provider", () => {

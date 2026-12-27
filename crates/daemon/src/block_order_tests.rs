@@ -369,6 +369,7 @@ async fn a_drained_queue_answers_ready_and_its_run_records_the_replys_marks() {
         "{calls:?}"
     );
     assert_eq!(*producer.harnesses.lock().unwrap(), ["pi"]);
+    producer.assert_stated_as("pi");
     assert_eq!(
         *producer.purges.lock().unwrap(),
         [calls[0].session_id.clone()],

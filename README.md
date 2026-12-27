@@ -448,7 +448,8 @@ What a fresh install does:
   unasked. What was queued before stays stored, also beyond the seven days, until you turn it on again or drop it.
   `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one counts as
   several there. A later session of the same project and harness sends what waits, under the key or the sign-in that
-  this session has; one whose key is not the daemon's sends nothing of it. So what you typed under the first account and
+  this session has; one whose key is not the daemon's, or whose harness calls the provider at another address, sends
+  nothing of it. So what you typed under the first account and
   what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one project folder. Look
   at that count before you change a key or a sign-in. `/eidnara-memory-mark drop-waiting` drops them unread, and with
   `all` those of every project of this harness; it asks first, or tells you the line that ends in `--yes`. Capture makes
@@ -483,9 +484,15 @@ What a fresh install does:
   of the models that need the key, and the session saves no memories by itself. A session that joins such a daemon says
   so once, with the steps, where the key is one that a model of your configuration needs: the OpenCode TUI and Pi show
   it, and a headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a
-  model for them is written `openai/...` and not `openai-codex/...`. With `AWS_PROFILE` set, the daemon renews the
+  model for them is written `openai/...` and not `openai-codex/...`. Where OpenCode has a key or a sign-in of its own
+  stored for a provider beside the one in the environment, it calls the provider with that one, and the daemon makes no
+  call of that provider for the session, and nothing that you type in it becomes a memory by itself. To have the
+  daemon's calls for that provider, take the stored one out with `opencode auth logout`. With `AWS_PROFILE` set, the daemon renews the
   credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
-  `eidnara daemon start` reports `harness_unavailable`.
+  `eidnara daemon start` reports `harness_unavailable`. What a session says of its harness's addresses counts beside its
+  key. The daemon keeps, from its start on, where the first session of each harness with its key calls each provider,
+  and it calls a provider only for a session whose harness calls it at the provider's own address, as that first one
+  did. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a session of it opens.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
@@ -527,8 +534,10 @@ What a fresh install does:
   address makes the summaries, and that provider gets the text of the session there. A second model of the chain does
   not step in for the first one here. Messages that an earlier version queued in such a session can still go out with
   another session of the project. For another `region`, set `AWS_REGION` to it where OpenCode starts and restart the
-  daemon: then nothing is missing. Eidnara cannot see a plugin of OpenCode's or an extension of Pi's that makes the
-  calls in a way of its own, a client library (`npm`) in OpenCode's configuration that passes over the address beside
+  daemon: then nothing is missing. Where an extension of Pi's registers with Pi that it makes the calls to a provider
+  itself, the daemon calls that provider for no session of that Pi either, and neither does it for a Pi that was started
+  with `--no-extensions`. Eidnara cannot see a plugin of OpenCode's, or an extension of Pi's without such a
+  registration, that makes the calls in a way of its own, a client library (`npm`) in OpenCode's configuration that passes over the address beside
   it, an `endpoint_url` or `use_fips_endpoint` in the AWS config file, or a gateway that only your network knows.
 - The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
   of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak

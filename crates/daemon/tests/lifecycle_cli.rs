@@ -36,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "e8dbf8769fc218e15645eb678d99a5d5e925c6b57400242472a733cc2c08b7f4";
+    "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "e249ea46887b5b5329c7a4ee7eb5f23ece07e031652ae6c0ee8ab1fbed026295";
+    "4cf3aa0760deacf1274b99da8a4f3f3b397a0cdefeb753c673da9c0eab907cc2";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -2371,6 +2371,9 @@ fn await_model_call(
         identity
             .credential_fingerprints
             .insert(provider.to_owned(), claim);
+        identity
+            .provider_addresses
+            .insert(provider.to_owned(), "not_moved".to_owned());
         let target = host_runtime::RouteTarget {
             module_id: "model_execution".to_owned(),
             kind: host_runtime::TargetKind::ManagementSurface,

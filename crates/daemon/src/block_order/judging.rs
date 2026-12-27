@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::{Mark, Statement};
 use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::{
-    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome,
+    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome, StatedAddresses,
 };
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::memory_capture::UserConsent;
@@ -201,6 +201,7 @@ pub(crate) struct Run {
     pub(crate) project_root: PathBuf,
     pub(crate) harness: String,
     pub(crate) credential_fingerprints: BTreeMap<String, String>,
+    pub(crate) provider_addresses: StatedAddresses,
     pub(crate) model: String,
     /// Whether capture is on by the user's own file at the moment, and which models that file names.
     pub(crate) consent: UserConsent<CaptureWord>,
@@ -274,8 +275,8 @@ enum CallFailure {
     /// it as `model_failed`.
     Refused,
     /// No model has seen the request: Pi does not have the model that the call
-    /// named, the host refused the send for its provider's credential, or the
-    /// call's wait ended before the send was let go. Holds the class that the
+    /// named, the host refused the send for its provider's credential or for
+    /// where the session's harness calls it, or the call's wait ended before the send was let go. Holds the class that the
     /// run reports.
     Unsent(&'static str),
     /// [`Asked::NotPermitted`]. Where `may_be_asked`, a first send had gone out
@@ -524,7 +525,7 @@ impl Run {
     /// its start, or its reply. From the read on a batch's rows
     /// are noted as asked, whether or not the request left the daemon, and
     /// forgotten when Pi does not have the model or the host refused the send
-    /// for its provider's credential, since the user can put either right,
+    /// for its provider's credential or address, since the user can put each right,
     /// when the call's wait ended before the send was let go, and when the
     /// user's file does not permit the request,
     /// which is asked just before it goes out, or says once the reply is in
@@ -578,6 +579,7 @@ impl Run {
             &self.project_root,
             &self.harness,
             &self.credential_fingerprints,
+            &self.provider_addresses,
         );
         let mut producer = tokio::select! {
             biased;

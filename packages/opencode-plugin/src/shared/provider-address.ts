@@ -3,7 +3,10 @@ import { sep } from "node:path";
 import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { piModelRefToCanonical } from "./harness-provider-map";
-import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
+import {
+    MODEL_EXECUTION_PROVIDERS,
+    providerRowEntries,
+} from "./host-client/credential-fingerprint";
 import { NOT_MOVED } from "./host-client/provider-address-form";
 import type { ModelExecutionProvider, ProviderAddresses } from "./host-client/types";
 import { type MovedAddresses, OTHER_LIBRARY, urlOf } from "./moved-address";
@@ -185,13 +188,33 @@ function hasKnownForm(entry: unknown): boolean {
 }
 
 /**
- * The providers in OpenCode's answer to `config.providers()` that it describes in a known form. The answer can come ahead
- * of a provider that is signed in to later.
+ * Whether OpenCode shows for the provider of `entry` no other credential than the key in `env` that the session claims. A
+ * key or a sign-in that is stored in OpenCode takes that one's place, and a ChatGPT login's calls go to another host.
+ * OpenCode 1.19.6 sends `options.apiKey` where it stands and else `key`, and shows neither for the variables of a provider
+ * that has several, as Google and Bedrock. A `profile` in Bedrock's options goes ahead of the environment's.
  */
-const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutionProvider[] =>
-    MODEL_EXECUTION_PROVIDERS.filter((provider) =>
-        hasKnownForm(providers.find((entry) => member(entry, "id") === provider)),
+function sendsKeyOf(env: Environment, provider: ModelExecutionProvider, entry: unknown): boolean {
+    const options = member(entry, "options");
+    const shown = member(options, "apiKey") ?? member(entry, "key");
+    const profile = member(options, "profile") ?? env.AWS_PROFILE;
+    return (
+        (shown === undefined || shown === providerRowEntries(provider, env)?.[0]?.[1]) &&
+        profile === env.AWS_PROFILE
     );
+}
+
+/**
+ * The providers in OpenCode's answer to `config.providers()` that it describes in a known form and calls with the key in
+ * `env`. The answer can come ahead of a provider that is signed in to later.
+ */
+const listedInOpenCode = (
+    providers: readonly unknown[],
+    env: Environment,
+): readonly ModelExecutionProvider[] =>
+    MODEL_EXECUTION_PROVIDERS.filter((provider) => {
+        const entry = providers.find((candidate) => member(candidate, "id") === provider);
+        return hasKnownForm(entry) && sendsKeyOf(env, provider, entry);
+    });
 
 /** The provider that the daemon knows by `name` of Pi's. */
 const ofPi = (name: unknown): ModelExecutionProvider | undefined =>
@@ -481,7 +504,7 @@ export function openCodeAddressSource(
             byVariable = { ...byVariable, ...Object.fromEntries(others) };
             return { ...byVariable, ...moved };
         },
-        listed: (): readonly ModelExecutionProvider[] => listedInOpenCode(answer ?? []),
+        listed: (): readonly ModelExecutionProvider[] => listedInOpenCode(answer ?? [], env),
         known: first.promise,
     };
 }

@@ -1,14 +1,22 @@
 //! Where a caller's harness sends the calls of a provider, as `identity.provider_addresses` of a `route.open` states it:
 //! [`NOT_MOVED`], or an address. `docs/host-wire-protocol.md` has the form in Section 7.1.
 //!
-//! An address can hold a key in its path, so no error and no log holds one.
+//! An address can hold a key in its path, so no error and no log holds one, and a status shows no more than its scheme,
+//! host and port.
 
+use serde_json::Value;
+
+use super::backend::Harness;
+use super::bedrock::{self, NOT_SHOWN, plain_form};
 use super::source_claim::PROFILE_PROVIDER;
 use super::subprocess::EnvSnapshot;
 
 /// The entry of a provider that the harness calls at the provider's own address. Of Bedrock it says that the harness's own
 /// configuration names no other address than its environment does.
 pub const NOT_MOVED: &str = "not_moved";
+
+/// The member of the component's health metrics that holds, for each harness, [`shown`] of what the host keeps.
+pub const PROVIDER_ADDRESSES_KEY: &str = "provider_addresses";
 
 /// The most bytes of an address.
 pub const MAX_ADDRESS_BYTES: usize = 4 * 1024;
@@ -18,6 +26,32 @@ pub const MAX_ADDRESS_BYTES: usize = 4 * 1024;
 pub fn is_entry(provider: &str, value: &str) -> bool {
     EnvSnapshot::SUPPORTED_PROVIDERS.contains(&provider)
         && (value == NOT_MOVED || (provider != PROFILE_PROVIDER && is_address(value)))
+}
+
+/// What a status says of an entry: [`NOT_MOVED`], or scheme, host and port of an address, or [`NOT_SHOWN`].
+pub fn shown(entry: &str) -> String {
+    if entry == NOT_MOVED {
+        return entry.to_owned();
+    }
+    plain_form(entry).unwrap_or_else(|| NOT_SHOWN.to_owned())
+}
+
+/// `metrics` as a status answer may hold them: what [`shown`] gives for a provider of a harness, and nothing else of it.
+/// `None` where nothing is left.
+pub fn sanitize(metrics: &Value) -> Option<Value> {
+    let is_shown = |provider: &str, value: &Value| {
+        let is_plain = || provider != PROFILE_PROVIDER && bedrock::sanitize(value).is_some();
+        EnvSnapshot::SUPPORTED_PROVIDERS.contains(&provider) && (value == NOT_MOVED || is_plain())
+    };
+    let mut harnesses = metrics.as_object()?.clone();
+    harnesses.retain(|harness, entries| {
+        let Some(entries) = entries.as_object_mut() else {
+            return false;
+        };
+        entries.retain(|provider, value| is_shown(provider, value));
+        Harness::parse(harness).is_some() && !entries.is_empty()
+    });
+    (!harnesses.is_empty()).then(|| harnesses.into())
 }
 
 fn is_address(value: &str) -> bool {
