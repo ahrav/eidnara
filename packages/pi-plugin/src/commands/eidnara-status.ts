@@ -64,8 +64,9 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
 
             try {
                 // The dialog renders a missing daemon answer as zero counts and cannot render
-                // compaction-off status, so both cases use the text path.
-                if (ctx.hasUI && daemonStatus && !deps.compactionOff) {
+                // compaction-off status, so both cases use the text path. So does RPC mode, where
+                // `hasUI` is true and Pi draws no custom component.
+                if (ctx.hasUI && ctx.mode !== "rpc" && daemonStatus && !deps.compactionOff) {
                     await showStatusDialog(pi, ctx, dialogDeps, {
                         initial: daemonStatus,
                         read: readDaemonStatus,

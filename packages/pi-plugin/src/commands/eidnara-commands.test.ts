@@ -380,6 +380,17 @@ describe("Pi /eidnara-status", () => {
         expect(module.calls[0]?.projectRoot).toBe(CWD_ROOT);
     });
 
+    // Pi's RPC mode has `hasUI` true and draws no custom component: a dialog there answers nothing.
+    it("answers an RPC client as text instead of a dialog that it cannot draw", async () => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const { ui, opened } = dialogUi();
+        const [entry] = await run("eidnara-status", "", { hasUI: true, mode: "rpc", ui });
+        expect(opened()).toBe(0);
+        expect(entry?.text).toContain("### Module Cache");
+    });
+
     it("reports a status failure as text instead of opening a dialog of zero counts", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => {
