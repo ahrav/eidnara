@@ -548,7 +548,14 @@ describe("Pi start notice delivery order", () => {
             await demandStart(demand);
             module.showPendingStartNotices(ctx);
             expect(notify.mock.calls.slice(1)).toEqual([
-                [expect.stringContaining("run `eidnara daemon stop`"), "warning"],
+                [
+                    expect.stringContaining(
+                        "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; " +
+                            "it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
+                            "If this comes back and you use two harnesses, install the same release for both.",
+                    ),
+                    "warning",
+                ],
             ]);
 
             outcome = {
