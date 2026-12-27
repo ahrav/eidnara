@@ -4,7 +4,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import { loadSessionConfigDetailed } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -546,7 +546,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     let eidnaraEnabled = true;
     let configurationLoads = false;
     try {
-        const { config, admission } = loadPluginConfigDetailed(root);
+        const { config, admission } = loadSessionConfigDetailed(cwd);
         configurationLoads = true;
         eidnaraEnabled = config.enabled !== false;
         foldAuthority = foldAuthorityOf({ config, admission });

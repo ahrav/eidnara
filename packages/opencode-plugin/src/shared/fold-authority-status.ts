@@ -1,5 +1,5 @@
 import { dirname, normalize } from "node:path";
-import { inspectPluginConfig } from "../config";
+import { inspectPluginConfig, loadSessionAdmission } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     describeFoldAuthority,
@@ -7,6 +7,7 @@ import {
     foldAuthorityOf,
 } from "../config/fold-authority";
 import { shownFilePath } from "../config/schema/eidnara";
+import { resolveProjectRootDirectory } from "../features/context/project-identity";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { type ConflictWarning, formatConflictShort, warningTextPrefix } from "./conflict-detector";
 import { markdownCodeSpan } from "./markdown-code-span";
@@ -67,7 +68,10 @@ export function pluginFoldAuthority(
         userConfigPath: resolveEidnaraUserConfigPath(),
         readDisk: () => {
             try {
-                return foldAuthorityOf(inspectPluginConfig(directory));
+                const admission = loadSessionAdmission(directory);
+                if (admission.status === "unresolved")
+                    return foldAuthorityOf({ config: {}, admission });
+                return foldAuthorityOf(inspectPluginConfig(resolveProjectRootDirectory(directory)));
             } catch (error) {
                 return {
                     kind: "unresolved",

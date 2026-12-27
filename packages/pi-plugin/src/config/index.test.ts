@@ -18,7 +18,7 @@ import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-captur
 import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { createCountingPi, fakeContext } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "../index";
-import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
+import { buildArgs, EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import { piPassFields } from "../transform/pi-pass-inputs";
 import { loadPiConfig, loadPiConfigDetailed } from "./index";
 
@@ -251,7 +251,11 @@ describe("loadPiConfig", () => {
         });
         try {
             const result = loadPiConfig({ cwd });
-            expect(read.mock.calls).toEqual([[userPath, "user"]]);
+            // The file beside it is looked for then.
+            expect(read.mock.calls).toEqual([
+                [userPath, "user"],
+                [userPath.slice(0, -1), "user"],
+            ]);
             expect(result.admission).toEqual({ status: "admitted" });
             expect(result.warnings).toEqual([]);
             expect(result.loadedFromPaths).toEqual([]);
@@ -1470,23 +1474,147 @@ describe("what a file turns off stays off in both loaders", () => {
         }
     });
 
-    it("a context_researcher that an eidnara.json beside an eidnara.jsonc that cannot be looked at disables, also where a project names one", () => {
-        for (const [loader, load] of Object.entries(loaders)) {
-            const home = makeTempRoot("eidnara-pi-home-");
-            const cwd = makeTempRoot("eidnara-pi-cwd-");
-            withHome(home);
-            const beside = writeUserConfig(
-                home,
-                '{"context_researcher": {"model": "a/b", "disable": true}}',
-                "json",
-            );
-            symlinkSync("eidnara.jsonc", `${beside}c`);
-            writeProjectConfig(cwd, '{"context_researcher": {"model": "a/b"}}');
+    /** `load` where the user's or the project's `eidnara.jsonc` is a link to itself beside an `eidnara.json` of that text. */
+    function loadBeside(
+        load: (
+            cwd: string,
+        ) => ReturnType<(typeof loaders)["pi"]> | ReturnType<(typeof loaders)["opencode"]>,
+        files: { user?: string; userBeside?: string; project?: string; projectBeside?: string },
+    ) {
+        const home = makeTempRoot("eidnara-pi-home-");
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        withHome(home);
+        if (files.user !== undefined) writeUserConfig(home, files.user);
+        if (files.project !== undefined) writeProjectConfig(cwd, files.project);
+        for (const beside of [
+            files.userBeside && writeUserConfig(home, files.userBeside, "json"),
+            files.projectBeside && writeProjectConfig(cwd, files.projectBeside, "json"),
+        ]) {
+            if (beside) symlinkSync("eidnara.jsonc", `${beside}c`);
+        }
+        return load(cwd).config;
+    }
 
-            expect({ loader, runs: isContextResearcherRunnable(load(cwd).config) }).toEqual({
-                loader,
-                runs: false,
+    it("a context_researcher that the user's eidnara.json sets up, beside an eidnara.jsonc that cannot be looked at, whatever a project says of the agent", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const agent of [
+                { model: "a/b", disable: true },
+                { model: "a/b", disable: "true" },
+                // The file that cannot be read may turn these off.
+                { model: "a/b" },
+                { fallback_models: ["a/b"], disable: false },
+                { permission: { aft_zoom: "deny" } },
+            ]) {
+                for (const project of [undefined, '{"context_researcher": {"model": "a/b"}}']) {
+                    const config = loadBeside(load, {
+                        userBeside: JSON.stringify({ context_researcher: agent }),
+                        project,
+                    });
+                    const runs = isContextResearcherRunnable(config);
+                    expect({ loader, agent, project, runs }).toEqual({
+                        loader,
+                        agent,
+                        project,
+                        runs: false,
+                    });
+                }
+            }
+            // The agent is the user's to set up: a project's file beside keeps nothing of it.
+            const ofTheProject = loadBeside(load, {
+                projectBeside: '{"context_researcher": {"disable": true}}',
             });
+            expect({ loader, agent: ofTheProject.context_researcher }).toEqual({
+                loader,
+                agent: undefined,
+            });
+        }
+    });
+
+    it("the extensions of the researcher's child and the prompts that get no injection, by the user's eidnara.json beside an eidnara.jsonc that cannot be looked at", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            const listed = "/opt/listed.ts";
+            const config = loadBeside(load, {
+                userBeside: JSON.stringify({
+                    pi: { subagent_extensions: [listed] },
+                    system_prompt_injection: { enabled: false, skip_signatures: ["mine"] },
+                }),
+                project: '{"context_researcher": {"model": "a/b"}}',
+            });
+            const args = buildArgs(
+                { agent: "context-researcher", systemPrompt: "", userMessage: "" },
+                { subagentExtensions: config.pi?.subagent_extensions, subagentEntryPath: "" },
+            );
+            // Without the first flag Pi loads each extension that it discovers.
+            expect({
+                loader,
+                isolated: args.includes("--no-extensions"),
+                extensions: args.filter((_, at) => args[at - 1] === "--extension"),
+                injection: config.system_prompt_injection,
+            }).toEqual({
+                loader,
+                isolated: true,
+                extensions: [listed],
+                injection: { enabled: false, skip_signatures: ["mine"] },
+            });
+        }
+    });
+
+    it("the other tier's false, over an eidnara.json beside that holds none", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const files of [
+                {
+                    userBeside: '{"memory": {"injection_budget_tokens": 900}}',
+                    project:
+                        '{"memory": {"auto_search": {"enabled": false}, "retrieval_count_promotion_threshold": 0}}',
+                },
+                ...["{}", '{"x": false}'].map((wrong) => ({
+                    user: '{"memory": {"auto_search": {"enabled": false}}}',
+                    projectBeside: `{"memory": {"auto_search": {"enabled": ${wrong}}}}`,
+                })),
+            ]) {
+                const { memory } = loadBeside(load, files);
+                expect({ loader, files, autoSearch: memory.auto_search.enabled }).toEqual({
+                    loader,
+                    files,
+                    autoSearch: false,
+                });
+            }
+        }
+    });
+
+    it("what an eidnara.json says, where the eidnara.jsonc beside it changes around the open", () => {
+        const { readTierFile } = foldAuthority;
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const [change, smartDrops] of [
+                ["goes ahead of the open", true],
+                ["is repaired behind it", false],
+            ] as const) {
+                const read = spyOn(foldAuthority, "readTierFile").mockImplementation(
+                    (path, tier) => {
+                        if (path.endsWith(".json")) return readTierFile(path, tier);
+                        if (smartDrops) rmSync(path);
+                        try {
+                            return readTierFile(path, tier);
+                        } finally {
+                            rmSync(path, { force: true });
+                            if (!smartDrops) writeFileSync(path, "{}");
+                        }
+                    },
+                );
+                try {
+                    const config = loadBeside(load, {
+                        userBeside: '{"smart_drops": true, "memory": {"enabled": false}}',
+                    });
+                    expect({
+                        loader,
+                        change,
+                        memory: config.memory.enabled,
+                        smartDrops: config.smart_drops,
+                    }).toEqual({ loader, change, memory: false, smartDrops });
+                } finally {
+                    read.mockRestore();
+                }
+            }
         }
     });
 

@@ -764,16 +764,17 @@ describe("runSetup derives the fold authority from the proposed document", () =>
     }
 
     it.each([
-        ".",
-        "sub",
-    ])("a project edit made while a prompt is open stops setup before any write, started in %s", async (start) => {
+        [".", "."],
+        ["sub", "."],
+        ["sub", "sub"],
+    ])("a project edit made while a prompt is open stops setup before any write, started in %s, edited in %s", async (start, edited) => {
         writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
         const project = startIn(start);
         const prompts = new ScriptedPrompts([false, false, true], ["remove"], (message) => {
             if (message.startsWith("Apply automatic conflict fixes")) {
-                mkdirSync(join(project, ".eidnara"));
+                mkdirSync(join(project, edited, ".eidnara"));
                 writeFileSync(
-                    join(project, ".eidnara", "eidnara.jsonc"),
+                    join(project, edited, ".eidnara", "eidnara.jsonc"),
                     JSON.stringify({ compaction: { bogus: true } }),
                 );
             }
@@ -782,6 +783,23 @@ describe("runSetup derives the fold authority from the proposed document", () =>
 
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: false });
         expect(existsSync(eidnaraConfig)).toBe(false);
+        expect(prompts.transcript()).toContain("the project Eidnara config does not load");
+    });
+
+    it("a checkout that is made nearer while a prompt is open is the one that setup's last look goes by", async () => {
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
+        const project = startIn("near/sub");
+        mkdirSync(join(project, ".eidnara"));
+        writeFileSync(join(project, ".eidnara", "eidnara.jsonc"), "{}");
+        const prompts = new ScriptedPrompts([false, false, true], ["remove"], (message) => {
+            if (message.startsWith("Apply automatic conflict fixes")) {
+                for (const dir of [".git", ".eidnara"]) mkdirSync(join(project, "near", dir));
+                writeFileSync(join(project, "near", ".eidnara", "eidnara.jsonc"), "{");
+            }
+        });
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false });
         expect(prompts.transcript()).toContain("the project Eidnara config does not load");
     });
 
@@ -869,6 +887,18 @@ describe("runSetup derives the fold authority from the proposed document", () =>
 
         expect(prompts.transcript()).not.toContain("Found oh-my-opencode config");
         expect(readJson(omo).disabled_hooks).toEqual([]);
+    });
+
+    it("a user's eidnara.jsonc that cannot be looked at stops setup before any write, also beside an eidnara.json", async () => {
+        symlinkSync("eidnara.jsonc", eidnaraConfig);
+        const beside = eidnaraConfig.slice(0, -1);
+        writeFileSync(beside, "{}");
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(prompts.transcript()).toContain("ELOOP");
+        expect(readFileSync(beside, "utf8")).toBe("{}");
+        expect(existsSync(opencodeConfig)).toBe(false);
     });
 
     it("an existing user config with an unknown key stops setup and names the file once", async () => {

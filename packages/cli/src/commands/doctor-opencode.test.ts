@@ -1095,6 +1095,15 @@ describe("doctor OpenCode read-only checks", () => {
             writeJsonc(left, { no_such_key: 1 });
             await runDoctor({ cwd: sub });
             expect(told.join("\n")).toContain(`${left} is not the project's file`);
+
+            // While the daemon refuses it nobody folds there, so no repair turns OpenCode's own compaction off.
+            writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
+            const before = readFileSync(opencodeConfigPath, "utf-8");
+            await runDoctor({ cwd: sub, force: true });
+            expect(readFileSync(opencodeConfigPath, "utf-8")).toBe(before);
+            writeJsonc(left, {});
+            await runDoctor({ cwd: sub, force: true });
+            expect(readFileSync(opencodeConfigPath, "utf-8")).not.toBe(before);
         } finally {
             infoSpy.mockRestore();
             warnSpy.mockRestore();

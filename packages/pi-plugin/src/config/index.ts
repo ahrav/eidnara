@@ -16,6 +16,7 @@ import {
     constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    loadBeside,
     type MemoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -142,14 +143,18 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         };
     } catch (error) {
         // A file that went between the look and the open is a missing one, as for the daemon.
-        if (read === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        const beside = read ? null : loadBeside(path, (json) => loadConfigFile(json, scope));
+        if (read === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") return beside;
         const failure = error instanceof Error ? error.message : String(error);
         const message = [...(read?.rejections ?? []), failure].join("; ");
         const warning = `${path}: failed to load config: ${message}; using defaults for this file.`;
         return {
-            ...optOutsBeside(path, (beside) => loadConfigFile(beside, scope)),
+            path,
+            writtenText: "",
             tokensSubstituted: scope === "user",
             scope,
+            config: {},
+            ...optOutsBeside(beside),
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],

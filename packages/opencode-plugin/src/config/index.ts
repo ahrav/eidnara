@@ -22,6 +22,7 @@ import {
     constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    loadBeside,
     type MemoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -104,8 +105,10 @@ function failedLoad(
     outcome: LoadOutcome,
 ): LoadedConfigFileDetailed {
     return {
-        ...optOutsBeside(configPath, (beside) => loadConfigFileDetailed(beside, source)),
+        path: configPath,
+        writtenText: "",
         tokensSubstituted: source === "user",
+        config: {},
         warnings: [warning],
         outcome,
         source,
@@ -123,13 +126,15 @@ function loadConfigFileDetailed(
     try {
         ({ rawText, rejections: refusals } = readTierFile(configPath, source));
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-        return failedLoad(
+        const beside = loadBeside(configPath, (path) => loadConfigFileDetailed(path, source));
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return beside;
+        const failed = failedLoad(
             configPath,
             source,
             `${configPath}: failed to read config: ${error instanceof Error ? error.message : String(error)}`,
             "project-file-io-error",
         );
+        return { ...failed, ...optOutsBeside(beside) };
     }
     return loadConfigTextDetailed(configPath, rawText, source, refusals);
 }
@@ -384,12 +389,14 @@ function pluginConfigFromParse(
                               .join("."),
                       ],
             );
-            // A `disable` in a wrong form keeps the agent off. Pi's loader drops the agent's whole block.
-            const staysOff = key === "context_researcher" && prunedLeaves.includes("disable");
+            // A context_researcher whose `disable` has a wrong form stays off, as in Pi, whose loader drops its whole block. A history_summarizer with one keeps running in both.
+            const staysOff =
+                key === "context_researcher" &&
+                pruned.removed.some((path) => path?.length === 1 && path[0] === "disable");
             patched[key] = staysOff ? { ...pruned.block, disable: true } : pruned.block;
             const reason = customMessagesByKey.get(key);
             warnings.push(
-                `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${staysOff ? " The agent stays off." : ""}${reason ? ` ${reason}` : ""}`,
+                `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${staysOff ? " The agent stays off: its disable counts as true." : ""}${reason ? ` ${reason}` : ""}`,
             );
             continue;
         }
@@ -507,7 +514,9 @@ export function loadPluginConfigDetailed(directory: string): LoadResultDetailed 
 /**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
- * `directory` itself, so a file there that is not the root's still counts for them, and the first warning names it.
+ * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
+ * where it is refused the plugin withdraws its fold authority, as the daemon does. The files are compared by the
+ * physical path of their directory, since a link can lead to the root's. Two that have none compare as one.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = resolveProjectRootDirectory(directory);
@@ -515,10 +524,23 @@ export function loadSessionConfigDetailed(directory: string): LoadResultDetailed
     const left = findTierFile(eidnaraProjectConfigBasePath(directory));
     const [own, roots] = [directory, root].map((dir) => physicalIdentityPath(`${dir}/.eidnara`));
     if (left !== undefined && own !== roots) {
-        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one for the folds, the memory block and the capture of a session that starts there, and starts no new fold while it refuses the file.`;
-        loaded.config.configWarnings = [warning, ...(loaded.config.configWarnings ?? [])];
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
+        const admission = loadProjectTierAdmission(directory);
+        if (loaded.admission.status === "admitted") loaded.admission = admission;
+        const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
+        loaded.config.configWarnings = [
+            warning,
+            ...refused.map((w) => `[config] ${w}`),
+            ...(loaded.config.configWarnings ?? []),
+        ];
     }
     return loaded;
+}
+
+/** Whether the plugin refuses the file at the checkout's root or, where that holds, the daemon the one of `directory`. */
+export function loadSessionAdmission(directory: string): ConfigAdmission {
+    const admission = loadProjectTierAdmission(resolveProjectRootDirectory(directory));
+    return admission.status === "unresolved" ? admission : loadProjectTierAdmission(directory);
 }
 
 export function inspectPluginConfig(directory: string): LoadResultDetailed {

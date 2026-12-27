@@ -13,7 +13,6 @@ import { logConfiguration } from "./config/log-configuration";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
-import { resolveProjectRootDirectory } from "./features/context/project-identity";
 import { stopHandledCommand } from "./hooks/context/command-handler";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
@@ -185,7 +184,7 @@ const server: Plugin = async (ctx) => {
     const pluginConfig = loadedPluginConfig.config;
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
-        resolveProjectRootDirectory(ctx.directory),
+        ctx.directory,
         loadedPluginConfig,
         publishOnChange((warning, sessionId) => {
             if (warning) {

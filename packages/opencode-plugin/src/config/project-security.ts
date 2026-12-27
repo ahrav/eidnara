@@ -1,7 +1,6 @@
-import { existsSync } from "node:fs";
-
 import { modelKeyLookupOrder } from "../shared/prompt-surface";
 import {
+    type ConfigKeySource,
     DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
     dropRemovedConfigKeys,
     type EidnaraConfig,
@@ -690,6 +689,7 @@ export function keepMemorySwitchOptOuts(
     for (const leaf of [...PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES, "auto_capture"] as const) {
         if (config.memory[leaf] === false) continue;
         const sources = tiers
+            .filter(({ tier }) => leaf !== "auto_capture" || tier === "user")
             .filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false)
             .map(({ tier }) => tier);
         if (sources.length === 0) continue;
@@ -703,30 +703,41 @@ export function keepMemorySwitchOptOuts(
     return warnings;
 }
 
-type TierText = { path: string; writtenText: string; config: Record<string, unknown> };
+type TierText = ConfigKeySource & { config: Record<string, unknown> };
+
+/** Reads the `eidnara.json` beside an `eidnara.jsonc` at `path`. It is the tier's file where the other went between the look and the open. */
+export function loadBeside<T>(path: string, load: (beside: string) => T | null): T | null {
+    return path.endsWith(".jsonc") ? load(path.slice(0, -1)) : null;
+}
 
 /**
- * The settings of a tier whose file at `path` does not load. Where `path` is an `eidnara.jsonc` that cannot be looked
- * at, each literal `false` of `enabled` and below `memory` in the `eidnara.json` beside it, which `load` reads, still
- * holds, and so does `context_researcher.disable: true`, so that neither a plugin nor a project turns on what that file
- * turns off. The daemon keeps that of `memory.enabled` and then promotes nothing either (`read_discovered` in
+ * What a tier keeps where the read of its `eidnara.jsonc` fails, of the `eidnara.json` that stands beside it: each
+ * literal `false` of `enabled` and below `memory`, and the user's whole `pi` and `system_prompt_injection`, so that
+ * neither a plugin nor a project turns on or widens what that file turns off or restricts. A `context_researcher` that
+ * the user's file sets up in any way stays off. The daemon keeps the `false` of `memory.enabled` and then promotes nothing either (`read_discovered` in
  * `crates/daemon/src/config.rs`). A file with an unknown key comes back whole and under its own name, and the loader's
  * check of the keys refuses it.
  */
-export function optOutsBeside(path: string, load: (beside: string) => TierText | null): TierText {
-    const unread = { path, writtenText: "", config: {} };
-    const beside = path.endsWith(".jsonc") && !existsSync(path) ? load(path.slice(0, -1)) : null;
-    if (!beside) return unread;
-    const { config } = beside;
+export function optOutsBeside(beside: TierText | null): Partial<TierText> {
+    if (!beside) return {};
+    const { path, writtenText, config } = beside;
     dropRemovedConfigKeys(config);
-    if (unknownConfigKeyGroups(parseEidnaraConfig(config)).length > 0) return beside;
-    const { enabled, memory, context_researcher: agent } = config;
-    const off = JSON.parse(JSON.stringify({ enabled, memory }), (_key, value) =>
-        value === false || isPlainObject(value) ? value : undefined,
-    );
+    if (unknownConfigKeyGroups(parseEidnaraConfig(config)).length > 0)
+        return { path, writtenText, config };
+    const { enabled, memory } = config;
+    // An object goes too where it holds no `false` or stands in a switch's place, since it would lie over the other tier's value.
+    const isBlock = (key: string, value: unknown) =>
+        isPlainObject(value) && Object.keys(value).length > 0 && !/^(enabled|auto_[pc])/.test(key);
+    const kept = (key: string, value: unknown) =>
+        value === false || isBlock(key, value) ? value : undefined;
+    const off = JSON.parse(JSON.stringify({ enabled, memory }), kept) ?? {};
     if (off.memory?.enabled === false) off.memory.auto_promote = false;
-    if (isPlainObject(agent) && agent.disable === true) off.context_researcher = { disable: true };
-    return { ...unread, config: off };
+    // Tokens are replaced in the user's tier alone.
+    for (const key of ["context_researcher", "pi", "system_prompt_injection"])
+        if (beside.tokensSubstituted && Object.hasOwn(config, key)) off[key] = config[key];
+    // The file that cannot be read may turn the agent off, and a block without `disable` runs on the host's model.
+    if (off.context_researcher !== undefined) off.context_researcher = { disable: true };
+    return { config: off };
 }
 
 /**

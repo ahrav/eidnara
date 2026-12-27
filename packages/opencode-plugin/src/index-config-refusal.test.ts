@@ -194,7 +194,13 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         const started = await server({ directory: sub, client: fakeClient().client });
         try {
             expect(rpcStartSpy).toHaveBeenCalledTimes(1);
-            expect(authority.mock.results[0]?.value.readDisk().kind).toBe("native");
+            const { readDisk } = authority.mock.results[0]?.value ?? {};
+            // The daemon refuses the file of the session's own directory, and folds nothing new there.
+            expect(readDisk().reason).toContain(` in ${left}. `);
+            writeConfig(left, {});
+            expect(readDisk().kind).toBe("native");
+            writeConfig(atRoot, { future_feature_flag: true });
+            expect(readDisk().reason).toContain(` in ${atRoot}. `);
             expect(warned.mock.calls.map(([message]) => String(message))).toContainEqual(
                 expect.stringContaining(`${left} is not the project's file`),
             );

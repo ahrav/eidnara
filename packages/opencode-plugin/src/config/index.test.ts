@@ -21,6 +21,7 @@ import {
     loadPluginConfig,
     loadPluginConfigDetailed,
     loadProjectTierAdmission,
+    loadSessionAdmission,
     loadSessionConfigDetailed,
     loadUserTierConfigDetailed,
     loadUserTierConfigText,
@@ -335,6 +336,7 @@ describe("loadPluginConfig — secret redaction", () => {
         );
 
         expect(isHistorySummarizerRunnable(result)).toBe(true);
+        expect(normalizeSummarizerChain(result.history_summarizer)).toEqual(["a/b"]);
     });
 
     it("keeps the block of a context_researcher whose disable has a wrong form, turned off, and says so", () => {
@@ -344,7 +346,7 @@ describe("loadPluginConfig — secret redaction", () => {
 
         expect(result.context_researcher).toMatchObject({ model: "a/b", disable: true });
         expect(result.configWarnings).toEqual([
-            '[user config] "context_researcher": invalid nested field(s) "disable", using defaults for those. The agent stays off.',
+            '[user config] "context_researcher": invalid nested field(s) "disable", using defaults for those. The agent stays off: its disable counts as true.',
         ]);
     });
 
@@ -653,16 +655,23 @@ describe("loadPluginConfigDetailed — combined outcome", () => {
 });
 
 describe("loadPluginConfigDetailed — substituted text never reaches diagnostics", () => {
-    it("withholds a substituted key from substitutionFailures[].keyPath", () => {
+    it.each([
+        ["{env:EIDNARA_TEST_KEY_PATH_SECRET}", ""],
+        ["v1.{env:EIDNARA_TEST_KEY_PATH_SECRET}", "v1."],
+        ["{file:./value.txt}", ""],
+    ])("withholds a substituted key from substitutionFailures[].keyPath: %s", (key, ahead) => {
         expect(process.env.EIDNARA_TEST_UNSET_TEMPLATE).toBeUndefined();
-        const result = loadDetailedWithUserAndProjectConfig(
-            '{"command": {"{env:EIDNARA_TEST_KEY_PATH_SECRET}": {"template": "{env:EIDNARA_TEST_UNSET_TEMPLATE}"}}}',
-            "{}",
+        const result = loadDetailedWithTierFiles(
+            {
+                "eidnara.jsonc": `{"command": {"${key}": {"template": "{env:EIDNARA_TEST_UNSET_TEMPLATE}"}}}`,
+                "value.txt": "keypath-secret-that-must-not-leak",
+            },
+            { "eidnara.jsonc": "{}" },
             { EIDNARA_TEST_KEY_PATH_SECRET: "keypath-secret-that-must-not-leak" },
         );
 
         expect(Object.keys(result.config.command ?? {})).toEqual([
-            "keypath-secret-that-must-not-leak",
+            `${ahead}keypath-secret-that-must-not-leak`,
         ]);
         expect(
             result.substitutionFailures
@@ -1012,6 +1021,24 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
+    it("a text that gives no object is judged alone, whatever file stands beside its path", () => {
+        withTierDir((dir) => {
+            const path = join(dir, "eidnara.jsonc");
+            writeFileSync(
+                `${path.slice(0, -1)}`,
+                '{"memory": {"enabled": false}, "no_such_key": 1}',
+            );
+
+            const { config, admission } = loadUserTierConfigText(path, "[]");
+
+            expect(config.memory.enabled).toBe(true);
+            expect(admission).toEqual({
+                status: "unresolved",
+                reason: `${path}: failed to load config: config top level must be a JSON object, got array`,
+            });
+        });
+    });
+
     it("a session goes by the file at the checkout's root and names first a file that the session's own directory holds beside it", () => {
         withTierDir((home) => {
             const fs = require("node:fs") as typeof import("node:fs");
@@ -1048,6 +1075,25 @@ describe("tier readers name the refused file and key path", () => {
                 const { configWarnings } = loadSessionConfigDetailed(start).config;
                 expect({ start, configWarnings }).toEqual({ start, configWarnings: [ofTheRoot] });
             }
+
+            // The daemon folds no new session by a file that it refuses, so the plugin takes no fold either.
+            expect(loadSessionAdmission(join(root, "sub"))).toEqual({ status: "admitted" });
+            place("sub", "{");
+            const refused = loadSessionConfigDetailed(join(root, "sub"));
+            const reason = `${join(root, "sub", ".eidnara", "eidnara.jsonc")}: failed to load config: Invalid JSONC`;
+            expect(refused.admission).toEqual({ status: "unresolved", reason });
+            expect(refused.config.compaction.enabled).toBe(false);
+            expect(refused.config.configWarnings?.slice(1)).toEqual([
+                `[config] ${unresolvedConfigurationWarning(reason)}`,
+                ofTheRoot,
+            ]);
+            expect(loadSessionAdmission(join(root, "sub"))).toEqual({
+                status: "unresolved",
+                reason,
+            });
+            place(".", '{ "no_such_key": 1 }');
+            const atRoot = loadSessionAdmission(join(root, "bare"));
+            expect(atRoot.status === "unresolved" && atRoot.reason).toContain('"no_such_key"');
         });
     });
 });
