@@ -5402,13 +5402,24 @@ impl HandlerCore {
             .ok_or(BindingError::Unbound)
     }
 
+    /// Whether the store holds cache state of `session_id`, read on the caller's thread.
+    fn has_cache_state(&self, session_id: &str) -> bool {
+        self.store()
+            .is_some_and(|store| store.has_cache_state(session_id).unwrap_or(false))
+    }
+
+    #[cfg(test)]
+    fn module_knows_transform_session(&self, session_id: &str, resolved_root: &Path) -> bool {
+        self.process_proves_session(session_id, resolved_root, self.has_cache_state(session_id))
+    }
+
     /// Whether this process holds `session_id` proven on `resolved_root`: a root observation with
-    /// cache state or with a live transform route on that root. Root-scoped
+    /// cache state, which the caller read as `cached`, or with a live transform route on that root. Root-scoped
     /// counterpart of `session_has_transform_lineage`; both walk the same three sources and
     /// must change together when a lineage source is added or removed. The store's rows are
     /// `durable_lineage`'s to ask.
     /// `resolved_root` is in the form its bind resolved, as the root of every pass is recorded.
-    fn module_knows_transform_session(&self, session_id: &str, resolved_root: &Path) -> bool {
+    fn process_proves_session(&self, session_id: &str, resolved_root: &Path, cached: bool) -> bool {
         let root_observed = self
             .transform_session_roots
             .lock()
@@ -5418,10 +5429,7 @@ impl HandlerCore {
         if !root_observed {
             return false;
         }
-        if self
-            .store()
-            .is_some_and(|store| store.has_cache_state(session_id).unwrap_or(false))
-        {
+        if cached {
             return true;
         }
         self.transform_route_channels
@@ -5483,11 +5491,15 @@ impl HandlerCore {
 
     /// `stored_lineage`, asked again where a `session.delete` ran while the store was asked, [`LINEAGE_QUESTIONS`] times in
     /// all. Behind the last of them the store has no answer for now, and the call is refused as it is with no store.
-    /// The caller's thread looks at the session's cache state once, ahead of the first question, so that a session with
+    /// `cached` is the caller's look at the session's cache state ahead of the first question, so that a session with
     /// none asks nothing; each question looks again on the blocking pool, where a held connection holds no runtime thread.
-    async fn durable_lineage(&self, session: &str, root: &Path) -> Result<Option<bool>, ()> {
-        let cached = |store: Arc<MemoryStore>| store.has_cache_state(session).unwrap_or(false);
-        if !self.store().is_some_and(cached) {
+    async fn durable_lineage(
+        &self,
+        session: &str,
+        root: &Path,
+        cached: bool,
+    ) -> Result<Option<bool>, ()> {
+        if !cached {
             return Ok(None);
         }
         for _ in 0..LINEAGE_QUESTIONS {
@@ -5517,9 +5529,35 @@ impl HandlerCore {
             .any(|(session, root)| session == session_id && other(root))
     }
 
+    /// The rule for a route whose session can have its transform lineage on another root. The facade tools ask it, and
+    /// `bound_session` does. `Ok(true)`: the session is proven on `resolved_root`, also beside another root. `Ok(false)`:
+    /// it is not proven here and nothing refuses it, as with no lineage on any root. A session with lineage on another
+    /// root and none on this one is refused, and `store_unavailable` answers where deletes overtook each question to the
+    /// store. The caller reads the session's cache state, `cached`, on the thread of its choice.
+    async fn session_proven_on_root(
+        &self,
+        session_id: &str,
+        resolved_root: &Path,
+        cached: bool,
+    ) -> Result<bool, PreparedOutcome> {
+        if self.process_proves_session(session_id, resolved_root, cached) {
+            return Ok(true);
+        }
+        let durable = self
+            .durable_lineage(session_id, resolved_root, cached)
+            .await;
+        let durable = durable.map_err(|()| store_unavailable_error())?;
+        if durable == Some(false)
+            || durable.is_none() && self.session_lineage_on_another_root(session_id, resolved_root)
+        {
+            return Err(cross_root_lineage_error());
+        }
+        Ok(durable == Some(true))
+    }
+
     /// Whether any transform lineage exists for `session_id` under any root: an in-process root,
     /// durable cache state, or a live transform route. A session with lineage is proven only on
-    /// its own roots; `module_knows_transform_session` answers that root-scoped question over
+    /// its own roots; `process_proves_session` answers that root-scoped question over
     /// the same three sources.
     fn session_has_transform_lineage(&self, session_id: &str) -> bool {
         if self
@@ -5531,10 +5569,7 @@ impl HandlerCore {
         {
             return true;
         }
-        if self
-            .store()
-            .is_some_and(|store| store.has_cache_state(session_id).unwrap_or(false))
-        {
+        if self.has_cache_state(session_id) {
             return true;
         }
         self.transform_route_channels
@@ -7582,6 +7617,32 @@ impl HandlerCore {
         Ok((session_id.to_string(), binding))
     }
 
+    /// `management_binding`, and then the rule of `session_proven_on_root` on the root the route is bound to, under every
+    /// harness. The session's cache state is read on the blocking pool, where a held connection of the store holds no
+    /// runtime thread. `transform.boundary` asks `management_binding` alone: the plugins discover through it ahead of a
+    /// root's first transform, and a refusal there would keep the root from ever gaining lineage.
+    async fn bound_session(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        operation: &str,
+    ) -> Result<(String, SessionBinding), PreparedOutcome> {
+        let (session_id, binding) = self.management_binding(channel, request, operation)?;
+        let cached = match self.store() {
+            Some(store) => {
+                let session = session_id.clone();
+                kernel_routes::blocking(move || store.has_cache_state(&session).unwrap_or(false))
+                    .await
+                    .map_err(|_| store_unavailable_error())?
+            }
+            None => false,
+        };
+        let root = binding.kernel_project.root();
+        self.session_proven_on_root(&session_id, root, cached)
+            .await?;
+        Ok((session_id, binding))
+    }
+
     /// `transform.boundary` (Section 7.10.2 of the wire protocol): one read-only anchor page.
     fn handle_transform_boundary_value(
         &self,
@@ -7884,12 +7945,13 @@ impl HandlerCore {
     /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session:
+    /// - `session_unresolved` when the session has transform lineage under another project root and none on the route's own, before either step. Both stores are untouched, and a route of the session's own root deletes it.
     /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed, the command ledger and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
     /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched, and a retry continues from what is still live.
     /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched, and a retry meets the same fault until the Kernel is repaired.
     /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2. Also when both steps completed and that checkpoint failed, as behind another connection's open read of the store's file: the log may still hold the session's text. A retry deletes what the session wrote since and runs the checkpoint again, which can be held off again.
-    /// - `store_unavailable` when no store is open, before either step, or when the blocking work did not report back, after which either step may have committed and the checkpoint may not have run. A retry converges, unless an earlier panic poisoned a lock that stands ahead of the checkpoint: each retry then ends at that lock until the daemon restarts.
+    /// - `store_unavailable` when no store is open or the lineage check could not settle, as behind deletes that overtook each of its questions, before either step, or when the blocking work did not report back, after which either step may have committed and the checkpoint may not have run. A retry converges, unless an earlier panic poisoned a lock that stands ahead of the checkpoint: each retry then ends at that lock until the daemon restarts.
     ///
     /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture` is not taken while the gate keeps its id.
     async fn handle_session_delete_value(
@@ -7898,7 +7960,7 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let (session_id, binding) =
-            match self.management_binding(channel, request, "session.delete") {
+            match self.bound_session(channel, request, "session.delete").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
             };
@@ -8075,13 +8137,13 @@ impl HandlerCore {
         })
     }
 
-    fn handle_session_status_value(
+    async fn handle_session_status_value(
         &self,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
         let (session_id, binding) =
-            match self.management_binding(channel, request, "session.status") {
+            match self.bound_session(channel, request, "session.status").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
             };
@@ -13282,8 +13344,9 @@ impl HandlerCore {
             return Err(session_unresolved_error());
         }
 
-        // A transform accepted on this root proves the session, and a session with lineage
-        // under another root is refused here. A session without any transform lineage (one
+        // A transform accepted on this root proves the session, also beside another root. A session
+        // with lineage under another root and none on this one is refused, by the rule that
+        // `session.delete` and `session.status` ask too. A session without any transform lineage (one
         // before its first accepted transform, or one running compaction-off, has sent none)
         // has nothing to contradict the route-bound identity, and the plugins bind their
         // harness's own session id, so the bound session is the conversation. Lineage held only
@@ -13292,19 +13355,10 @@ impl HandlerCore {
         let harness_session_is_conversation = match binding.harness.as_str() {
             OPENCODE_HARNESS | PI_HARNESS => {
                 let resolved_root = binding.kernel_project.root();
-                if self.module_knows_transform_session(bound_session, resolved_root) {
-                    true
-                } else {
-                    let durable = self.durable_lineage(bound_session, resolved_root).await;
-                    let durable = durable.map_err(|()| store_unavailable_error())?;
-                    if durable == Some(false)
-                        || durable.is_none()
-                            && self.session_lineage_on_another_root(bound_session, resolved_root)
-                    {
-                        return Err(cross_root_lineage_error());
-                    }
-                    durable == Some(true) || !self.session_has_transform_lineage(bound_session)
-                }
+                let cached = self.has_cache_state(bound_session);
+                self.session_proven_on_root(bound_session, resolved_root, cached)
+                    .await?
+                    || !self.session_has_transform_lineage(bound_session)
             }
             _ => false,
         };
@@ -15793,7 +15847,7 @@ impl HandlerCore {
                 "todo_state.set" => self.handle_todo_state_set_value(channel, &request),
                 "session.flush" => self.handle_session_flush_value(channel, &request),
                 "session.recomp" => self.handle_session_recomp_value(channel, &request),
-                "session.status" => self.handle_session_status_value(channel, &request),
+                "session.status" => self.handle_session_status_value(channel, &request).await,
                 "session.delete" => {
                     entry
                         .core
@@ -37823,6 +37877,216 @@ mod tests {
         );
     }
 
+    /// What the wire document (Section 7.2) says a route is answered whose session has lineage under another root alone. Written out from the document, so that a changed constant shows.
+    const ANOTHER_ROOTS_SESSION: &str = "session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.";
+
+    /// A session `ses` with one accepted transform and two history segments at a first root, where route 7 is bound, and a route 8 under the same session id at a second root.
+    async fn session_routed_at_a_second_root()
+    -> (Handler, Arc<MemoryStore>, tempfile::TempDir, [PathBuf; 2]) {
+        let (handler, store, dir, first) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        let second = dir.path().join("other-project");
+        std::fs::create_dir_all(&second).unwrap();
+        bind_ses(&handler, 7, &first);
+        let pass = request(vec![ck("m1", 1, "a")]);
+        let passed = call_transform_request_on_channel(&handler, 7, pass).await;
+        assert_eq!(passed["committed"], json!(true), "{passed}");
+        let segments = [
+            stored_comp(1, 1, 2, "m2", "the first segment"),
+            stored_comp(2, 3, 4, "m4", "the second segment"),
+        ];
+        store.append_history_segments("ses", &segments).unwrap();
+        bind_ses(&handler, 8, &second);
+        (handler, store, dir, [first, second])
+    }
+
+    /// The daemon behind a restart: a handler with no memory of its own over the same store, and the two routes bound anew.
+    fn restarted(store: &Arc<MemoryStore>, roots: &[PathBuf; 2]) -> Handler {
+        let handler = Handler::with_producer_factory_config_resolver(
+            Arc::new(TestProducerFactory {
+                state: Arc::new(ProducerState::default()),
+            }),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        handler.install_store_for_test(Arc::clone(store));
+        handler.kernel.set_expected(false);
+        bind_ses(&handler, 7, &roots[0]);
+        bind_ses(&handler, 8, &roots[1]);
+        handler
+    }
+
+    /// The whole answer to a request on a route: its body, or its error's code and message.
+    async fn answer_on(handler: &Handler, channel: u16, request: Value) -> String {
+        match handler.dispatch_value(test_route(channel), request).await {
+            PreparedOutcome::Response(bytes) => String::from_utf8(bytes.to_vec()).unwrap(),
+            PreparedOutcome::Error { code, message } => format!("{code}: {message}"),
+            other => panic!("unexpected handler outcome: {other:?}"),
+        }
+    }
+
+    fn delete_ses() -> Value {
+        json!({ "method": "session.delete", "session_id": "ses" })
+    }
+
+    fn status_with_segments() -> Value {
+        json!({
+            "method": "session.status",
+            "session_id": "ses",
+            "include_history_segments_after_seq": -1,
+        })
+    }
+
+    async fn assert_served_both_segments(handler: &Handler, channel: u16) {
+        let answer = answer_on(handler, channel, status_with_segments()).await;
+        for content in ["the first segment", "the second segment"] {
+            assert!(answer.contains(content), "route {channel}: {answer}");
+        }
+    }
+
+    /// An accepted transform of `ses` on route 8. It shows the messages that end the stored segments, so the segments stand behind it.
+    async fn pass_at_the_second_root(handler: &Handler) {
+        let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
+        let pass = request(shown.collect());
+        let passed = call_transform_request_on_channel(handler, 8, pass).await;
+        assert_eq!(passed["committed"], json!(true), "{passed}");
+    }
+
+    /// Drops the session's lineage row of `root`, or its one row.
+    fn drop_lineage_rows(store: &MemoryStore, root: Option<&Path>) {
+        let root = root.map(|root| canonical_root(root).to_str().unwrap().to_string());
+        let dropped = store
+            .with_fenced_conn_for_test(|conn| {
+                conn.execute(
+                    "DELETE FROM transform_session_roots
+                     WHERE session_id = 'ses' AND project_root = coalesce(?1, project_root)",
+                    [&root],
+                )
+            })
+            .unwrap();
+        assert_eq!(dropped, 1);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_delete_on_a_root_without_the_sessions_lineage_deletes_nothing() {
+        let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
+        let first = canonical_root(&roots[0]);
+        let assert_rows_stand = || {
+            assert!(store.has_cache_state("ses").unwrap());
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), 2);
+            let lineage = store.knows_transform_session_root("ses", first.to_str().unwrap());
+            assert!(lineage.unwrap());
+        };
+        assert_rows_stand();
+        assert_eq!(
+            answer_on(&handler, 8, delete_ses()).await,
+            ANOTHER_ROOTS_SESSION
+        );
+        assert_rows_stand();
+        assert!(
+            handler.transform_session_roots.lock().unwrap()["ses"].contains(&first),
+            "a refused delete purges no state"
+        );
+        let note = call_facade_on_channel(&handler, 7, "eidnara_note", note_write()).await;
+        assert!(!tool_is_error(note), "the first root's facade still serves");
+
+        // Behind a restart the store's rows alone say whose the session is.
+        let handler = restarted(&store, &roots);
+        assert_eq!(
+            answer_on(&handler, 8, delete_ses()).await,
+            ANOTHER_ROOTS_SESSION
+        );
+        assert_rows_stand();
+        let own = call_dispatch_request_on_channel(&handler, 7, delete_ses()).await;
+        assert_eq!(own["ok"], json!(true), "the session's own root deletes it");
+        assert!(!store.has_history_segments("ses").unwrap());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_status_on_a_root_without_the_sessions_lineage_serves_no_segment() {
+        let (handler, _store, _dir, roots) = session_routed_at_a_second_root().await;
+        assert_served_both_segments(&handler, 7).await;
+        assert_eq!(
+            answer_on(&handler, 8, status_with_segments()).await,
+            ANOTHER_ROOTS_SESSION
+        );
+        // The harness is a client's claim: one that the facade's rule does not name is refused as well.
+        let second = roots[1].to_str().unwrap();
+        handler.bind_route(
+            test_route(9),
+            binding_with_harness(second, "another-harness", "ses"),
+        );
+        assert_eq!(
+            answer_on(&handler, 9, status_with_segments()).await,
+            ANOTHER_ROOTS_SESSION
+        );
+    }
+
+    /// The store prunes the lineage rows of an idle session and keeps its cache row. Behind a restart nothing says whose such a session is, and either root is served.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_whose_lineage_rows_were_pruned_is_served_status_and_delete_as_before() {
+        for deleting in [7, 8] {
+            let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
+            drop_lineage_rows(&store, None);
+            let handler = restarted(&store, &roots);
+            assert_served_both_segments(&handler, 7).await;
+            assert_served_both_segments(&handler, 8).await;
+            let deleted = call_dispatch_request_on_channel(&handler, deleting, delete_ses()).await;
+            assert_eq!(deleted["ok"], json!(true), "route {deleting}: {deleted}");
+            assert!(!store.has_cache_state("ses").unwrap());
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_with_lineage_on_two_roots_is_served_on_both() {
+        let (handler, _store, _dir, _roots) = session_routed_at_a_second_root().await;
+        pass_at_the_second_root(&handler).await;
+        assert_served_both_segments(&handler, 7).await;
+        assert_served_both_segments(&handler, 8).await;
+    }
+
+    /// A root whose accepted transform this process holds is served, also where the store's rows prove the other root alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_second_root_that_this_process_observed_is_served_where_the_rows_name_the_first() {
+        let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
+        pass_at_the_second_root(&handler).await;
+        drop_lineage_rows(&store, Some(&roots[1]));
+        assert_served_both_segments(&handler, 8).await;
+    }
+
+    /// Rows pruned while the daemon runs leave what this process holds: the first root's lineage still refuses the second.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_second_root_is_refused_while_this_process_holds_the_pruned_first() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        drop_lineage_rows(&store, None);
+        for request in [status_with_segments(), delete_ses()] {
+            assert_eq!(answer_on(&handler, 8, request).await, ANOTHER_ROOTS_SESSION);
+        }
+        assert_served_both_segments(&handler, 7).await;
+    }
+
+    /// With no store open and no lineage held, the rule refuses nothing and does not answer for the store: a method that reads none is to be served.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_lineage_rule_refuses_no_session_with_no_store_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let handler = Handler::with_producer_factory_config_resolver(
+            Arc::new(TestProducerFactory {
+                state: Arc::new(ProducerState::default()),
+            }),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        bind_ses(&handler, 7, dir.path());
+        assert!(handler.store().is_none());
+        let bound = handler
+            .bound_session(test_route(7), &delete_ses(), "session.delete")
+            .await;
+        assert_eq!(bound.map(|(session, _)| session).unwrap(), "ses");
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn opencode_live_transform_route_does_not_authorize_a_second_project_root() {
         // A route bound for transforms on root A is lineage even before a transform completes;
@@ -38777,18 +39041,22 @@ mod tests {
         store
             .append_history_segments("ses", &[stored_comp(1, 1, 2, "m2", "body")])
             .unwrap();
-        let page = || {
-            tool_body(handler.handle_session_status_value(
-                test_route(7),
-                &json!({
-                    "method": "session.status",
-                    "session_id": "ses",
-                    "include_history_segments_after_seq": -1,
-                }),
-            ))["history_segments"][0]
+        let page = async || {
+            tool_body(
+                handler
+                    .handle_session_status_value(
+                        test_route(7),
+                        &json!({
+                            "method": "session.status",
+                            "session_id": "ses",
+                            "include_history_segments_after_seq": -1,
+                        }),
+                    )
+                    .await,
+            )["history_segments"][0]
                 .clone()
         };
-        let mut expected = page();
+        let mut expected = page().await;
         let columns = ["title", "content", "p1", "p2", "p3", "episode_type"];
         for column in columns {
             store
@@ -38799,7 +39067,7 @@ mod tests {
                 .unwrap();
             expected[column] = json!(older(column).1);
         }
-        let shown = page();
+        let shown = page().await;
         assert_eq!(shown, expected);
         assert_eq!(shown["p4"], Value::Null);
         assert!(!shown.to_string().contains(&secret()));
@@ -44498,10 +44766,14 @@ mod tests {
         .await;
         assert!(stable_again.get("first_divergence").is_none());
 
-        let session_status = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({ "method": "session.status", "session_id": "ses" }),
-        ));
+        let session_status = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({ "method": "session.status", "session_id": "ses" }),
+                )
+                .await,
+        );
         assert!(session_status["pass_trace"]["first_divergence"].is_null());
         assert!(session_status["pass_trace"]["last_divergence"].is_string());
         assert!(session_status["tail_hygiene"]["u"].is_number());
@@ -44595,11 +44867,15 @@ mod tests {
             .cloned()
     }
 
-    fn session_tail_hygiene(handler: &Handler, session: &str) -> Value {
-        tool_body(handler.handle_session_status_value(
-            test_route(DERIVED_CHANNEL),
-            &json!({"method": "session.status", "session_id": session}),
-        ))["tail_hygiene"]
+    async fn session_tail_hygiene(handler: &Handler, session: &str) -> Value {
+        tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(DERIVED_CHANNEL),
+                    &json!({"method": "session.status", "session_id": session}),
+                )
+                .await,
+        )["tail_hygiene"]
             .clone()
     }
 
@@ -44618,7 +44894,7 @@ mod tests {
         );
         assert!(!first.served.is_empty());
         assert_eq!(
-            session_tail_hygiene(&handler, session)["evaluable"],
+            session_tail_hygiene(&handler, session).await["evaluable"],
             json!(true)
         );
 
@@ -44664,14 +44940,14 @@ mod tests {
         drop(store);
         let (restarted, _store) = restarted_handler(&dir, &project, session).await;
         assert_eq!(retained_derived(&restarted, session), None);
-        let tail_hygiene = session_tail_hygiene(&restarted, session);
+        let tail_hygiene = session_tail_hygiene(&restarted, session).await;
         assert_eq!(tail_hygiene["evaluable"], json!(false));
         assert_eq!(tail_hygiene["generation_invalidated"], json!(true));
         let response =
             call_transform_request_on_channel(&restarted, DERIVED_CHANNEL, request.clone()).await;
         assert_eq!(response["committed"], json!(false));
         assert_eq!(
-            session_tail_hygiene(&restarted, session)["evaluable"],
+            session_tail_hygiene(&restarted, session).await["evaluable"],
             json!(false),
             "a non-bust pass leaves the baseline invalid"
         );
@@ -44679,7 +44955,7 @@ mod tests {
         bust["render_config"] = json!("another-render-config");
         let response = call_transform_request_on_channel(&restarted, DERIVED_CHANNEL, bust).await;
         assert_eq!(response["action"], json!("HARD"), "{response}");
-        let tail_hygiene = session_tail_hygiene(&restarted, session);
+        let tail_hygiene = session_tail_hygiene(&restarted, session).await;
         assert_eq!(tail_hygiene["evaluable"], json!(true), "{tail_hygiene}");
     }
 
@@ -44711,7 +44987,7 @@ mod tests {
         let retained = retained_derived(&handler, session).expect("the refused pass promotes");
         assert_eq!(retained.baseline_parts, Some(parts));
         assert_eq!(
-            session_tail_hygiene(&handler, session)["evaluable"],
+            session_tail_hygiene(&handler, session).await["evaluable"],
             json!(true)
         );
     }
@@ -45189,8 +45465,8 @@ mod tests {
                 },
             );
         };
-        let validity = |handler: &Handler| {
-            let tail_hygiene = session_tail_hygiene(handler, session);
+        let validity = async |handler: &Handler| {
+            let tail_hygiene = session_tail_hygiene(handler, session).await;
             (
                 tail_hygiene["evaluable"].as_bool().unwrap(),
                 tail_hygiene["generation_invalidated"].as_bool().unwrap(),
@@ -45201,25 +45477,29 @@ mod tests {
             .lock()
             .unwrap()
             .remove_derived(session);
-        assert_eq!(validity(&handler), (false, true), "missing parts");
+        assert_eq!(validity(&handler).await, (false, true), "missing parts");
         promote(version, 2);
-        assert_eq!(validity(&handler), (true, false), "matching parts");
+        assert_eq!(validity(&handler).await, (true, false), "matching parts");
 
         meta.last_committed_pass_at_ms += 1;
         let core = store.load(session).unwrap().core;
         let diagnostics_only = store.commit(session, Some(version), &core, &meta).unwrap();
         assert!(diagnostics_only > version);
-        assert_eq!(validity(&handler), (true, false), "diagnostics-only commit");
+        assert_eq!(
+            validity(&handler).await,
+            (true, false),
+            "diagnostics-only commit"
+        );
 
         promote(diagnostics_only, 3);
-        assert_eq!(validity(&handler), (false, true), "wrong generation");
+        assert_eq!(validity(&handler).await, (false, true), "wrong generation");
         promote(diagnostics_only, 2);
-        assert_eq!(validity(&handler), (true, false));
+        assert_eq!(validity(&handler).await, (true, false));
 
         drop(handler);
         drop(store);
         let (restarted, _store) = restarted_handler(&dir, &project, session).await;
-        assert_eq!(validity(&restarted), (false, true), "after a restart");
+        assert_eq!(validity(&restarted).await, (false, true), "after a restart");
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -45235,15 +45515,19 @@ mod tests {
         let (handler, store, _dir, project) =
             handler_with_store(Arc::clone(&producer), configured("test/second"));
         call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
-        let failures = |handler: &Handler| {
-            tool_body(handler.handle_session_status_value(
-                test_route(7),
-                &json!({ "method": "session.status", "session_id": "ses" }),
-            ))["history_summarizer"]
+        let failures = async |handler: &Handler| {
+            tool_body(
+                handler
+                    .handle_session_status_value(
+                        test_route(7),
+                        &json!({ "method": "session.status", "session_id": "ses" }),
+                    )
+                    .await,
+            )["history_summarizer"]
                 .get("model_failures")
                 .cloned()
         };
-        assert_eq!(failures(&handler), None);
+        assert_eq!(failures(&handler).await, None);
 
         let loaded = store.load("ses").unwrap();
         let mut meta = loaded.meta;
@@ -45267,13 +45551,13 @@ mod tests {
             {"model": "test/second", "cause": "unavailable"},
         ]));
         assert_eq!(
-            failures(&handler),
+            failures(&handler).await,
             both,
             "a pass that waits out the backoff does not cover the failure"
         );
         call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
         assert_eq!(
-            failures(&handler),
+            failures(&handler).await,
             both,
             "a pass under the same chain keeps them"
         );
@@ -45292,7 +45576,7 @@ mod tests {
         handler.install_store_for_test(Arc::clone(&store));
         handler.bind_route(test_route(7), binding(project.to_str().unwrap(), "ses"));
         call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
-        assert_eq!(failures(&handler), None);
+        assert_eq!(failures(&handler).await, None);
         let state = store.load("ses").unwrap().meta.history_summarizer;
         assert_eq!(state.model_failures, None);
         assert!(
@@ -45443,17 +45727,21 @@ mod tests {
         let producer = Arc::new(ProducerState::default());
         let (handler, _store, _dir, _project) = handler_with_store(producer, default_test_config());
         call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
-        let status = |handler: &Handler| {
-            tool_body(handler.handle_session_status_value(
-                test_route(7),
-                &json!({ "method": "session.status", "session_id": "ses" }),
-            ))
+        let status = async |handler: &Handler| {
+            tool_body(
+                handler
+                    .handle_session_status_value(
+                        test_route(7),
+                        &json!({ "method": "session.status", "session_id": "ses" }),
+                    )
+                    .await,
+            )
         };
-        assert!(status(&handler).get("aws_credentials").is_none());
+        assert!(status(&handler).await.get("aws_credentials").is_none());
         let cell = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
         let handler = handler.with_source_health(cell.clone());
         assert_eq!(
-            status(&handler)["aws_credentials"],
+            status(&handler).await["aws_credentials"],
             json!({"kind": "profile", "state": "unknown", "consecutive_failures": 0})
         );
         tokio::time::pause();
@@ -45465,7 +45753,7 @@ mod tests {
         });
         tokio::time::advance(std::time::Duration::from_secs(10)).await;
         assert_eq!(
-            status(&handler)["aws_credentials"],
+            status(&handler).await["aws_credentials"],
             json!({
                 "kind": "profile", "state": "cooldown",
                 "next_retry_in_seconds": 20, "consecutive_failures": 2,
@@ -45511,13 +45799,17 @@ mod tests {
             },
         );
 
-        let status = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({
-                "method": "session.status",
-                "session_id": "ses",
-            }),
-        ));
+        let status = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({
+                        "method": "session.status",
+                        "session_id": "ses",
+                    }),
+                )
+                .await,
+        );
 
         assert_eq!(status["tail_hygiene"]["u"], json!(0));
         assert_eq!(status["tail_hygiene"]["t"], json!(0));
@@ -45862,10 +46154,14 @@ mod tests {
             !m0.contains("OLD"),
             "request budget must reach the HARD decay renderer: {m0}"
         );
-        let status = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({ "method": "session.status", "session_id": "ses" }),
-        ));
+        let status = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({ "method": "session.status", "session_id": "ses" }),
+                )
+                .await,
+        );
         let history = decay_render::extract_m0_block(&m0, "session-history").unwrap();
         assert_eq!(
             status["history_segment_tokens"],
@@ -45878,14 +46174,18 @@ mod tests {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        let status = || {
-            tool_body(handler.handle_session_status_value(
-                test_route(7),
-                &json!({ "method": "session.status", "session_id": "ses" }),
-            ))
+        let status = async || {
+            tool_body(
+                handler
+                    .handle_session_status_value(
+                        test_route(7),
+                        &json!({ "method": "session.status", "session_id": "ses" }),
+                    )
+                    .await,
+            )
         };
         call_transform(&handler, vec![ck("m1", 1, "hello")]).await;
-        let before = status();
+        let before = status().await;
         assert_eq!(before["history_summarizer"]["recent_firings"], json!([]));
         assert_eq!(before["history_summarizer"]["counters"]["firings"], 0);
 
@@ -45893,7 +46193,7 @@ mod tests {
         assert_eq!(fired["history_summarizer"]["fired"], true);
         wait_for_count(&producer.starts, 1).await;
         wait_for_idle(&store).await;
-        let after = status();
+        let after = status().await;
         let firing = &after["history_summarizer"]["recent_firings"][0];
         assert_eq!(firing["source"], "pressure_path");
         assert_eq!(firing["clock"], "daemon_wall_ms");
@@ -45938,10 +46238,12 @@ mod tests {
             .commit("ses", loaded.row_version, &loaded.core, &meta)
             .unwrap();
 
-        let session_status = handler.handle_session_status_value(
-            test_route(7),
-            &json!({ "method": "session.status", "session_id": "ses" }),
-        );
+        let session_status = handler
+            .handle_session_status_value(
+                test_route(7),
+                &json!({ "method": "session.status", "session_id": "ses" }),
+            )
+            .await;
         let status = handler.handle_status_value(&json!({
             "method": "status",
             "session_id": "ses",
@@ -45973,10 +46275,14 @@ mod tests {
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
             .unwrap();
-        let degraded = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({ "method": "session.status", "session_id": "ses" }),
-        ));
+        let degraded = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({ "method": "session.status", "session_id": "ses" }),
+                )
+                .await,
+        );
         assert_eq!(
             degraded["history_summarizer"]["consecutive_publish_failures"],
             3
@@ -45998,10 +46304,14 @@ mod tests {
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
             .unwrap();
-        let recovered = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({ "method": "session.status", "session_id": "ses" }),
-        ));
+        let recovered = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({ "method": "session.status", "session_id": "ses" }),
+                )
+                .await,
+        );
         assert_eq!(
             recovered["history_summarizer"]["consecutive_publish_failures"],
             0
@@ -46608,14 +46918,18 @@ mod tests {
                 .unwrap();
         }));
 
-        let body = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({
-                "method": "session.status",
-                "session_id": "ses",
-                "include_history_segments_after_seq": -1,
-            }),
-        ));
+        let body = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({
+                        "method": "session.status",
+                        "session_id": "ses",
+                        "include_history_segments_after_seq": -1,
+                    }),
+                )
+                .await,
+        );
         let history_segments = body["history_segments"].as_array().unwrap();
         assert_eq!(
             body["history_segment_count"],
@@ -46628,14 +46942,18 @@ mod tests {
         assert!(history_segments[0].get("start_date").is_none());
         assert!(history_segments[0].get("legacy").is_none());
 
-        let tail = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({
-                "method": "session.status",
-                "session_id": "ses",
-                "include_history_segments_after_seq": 50,
-            }),
-        ));
+        let tail = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({
+                        "method": "session.status",
+                        "session_id": "ses",
+                        "include_history_segments_after_seq": 50,
+                    }),
+                )
+                .await,
+        );
         assert_eq!(tail["history_segments"].as_array().unwrap().len(), 6);
         assert_eq!(tail["max_sequence"], json!(56));
     }
@@ -46714,14 +47032,18 @@ mod tests {
         assert_ne!(replay["action"], "HARD");
     }
 
-    #[test]
-    fn session_status_rejects_unbound_and_mismatched_routes() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_status_rejects_unbound_and_mismatched_routes() {
         let producer = Arc::new(ProducerState::default());
         let (handler, _store, _dir, _project) = handler_with_store(producer, default_test_config());
         let request = json!({ "method": "session.status", "session_id": "ses" });
 
         assert_eq!(
-            error_code(handler.handle_session_status_value(test_route(8), &request)),
+            error_code(
+                handler
+                    .handle_session_status_value(test_route(8), &request)
+                    .await
+            ),
             "route_unbound"
         );
         let mismatch = json!({
@@ -46729,7 +47051,11 @@ mod tests {
             "session_id": "other",
         });
         assert_eq!(
-            error_code(handler.handle_session_status_value(test_route(7), &mismatch)),
+            error_code(
+                handler
+                    .handle_session_status_value(test_route(7), &mismatch)
+                    .await
+            ),
             "session_mismatch"
         );
     }
@@ -46853,8 +47179,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn session_status_rereads_when_wrapup_latch_changes_during_snapshot() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_status_rereads_when_wrapup_latch_changes_during_snapshot() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
         let handler = Arc::new(handler);
@@ -46883,18 +47209,22 @@ mod tests {
                 );
         }));
 
-        let body = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({ "method": "session.status", "session_id": "ses" }),
-        ));
+        let body = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({ "method": "session.status", "session_id": "ses" }),
+                )
+                .await,
+        );
         assert_eq!(body["wrapup_active"], json!(true));
         assert_eq!(body["wrapup_rounds"], json!(3));
         assert_eq!(body["coverage_ordinal"], json!(7));
         assert_eq!(body["row_version"], json!(1));
     }
 
-    #[test]
-    fn session_status_sanitizes_controls_and_caps_summary() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_status_sanitizes_controls_and_caps_summary() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
         let loaded = store.load("ses").unwrap();
@@ -46904,10 +47234,14 @@ mod tests {
             .commit("ses", loaded.row_version, &loaded.core, &meta)
             .unwrap();
 
-        let body = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({ "method": "session.status", "session_id": "ses" }),
-        ));
+        let body = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({ "method": "session.status", "session_id": "ses" }),
+                )
+                .await,
+        );
         let summary = body["summary"].as_str().unwrap();
         assert!(!summary.chars().any(char::is_control));
         assert!(!summary.contains('\n'));
@@ -49850,11 +50184,15 @@ mod tests {
         let (handler, _store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
         let messages = big_messages();
-        let ring = || {
-            tool_body(handler.handle_session_status_value(
-                test_route(7),
-                &json!({ "method": "session.status", "session_id": "ses" }),
-            ))["pass_trace"]["scheduler_history"]
+        let ring = async || {
+            tool_body(
+                handler
+                    .handle_session_status_value(
+                        test_route(7),
+                        &json!({ "method": "session.status", "session_id": "ses" }),
+                    )
+                    .await,
+            )["pass_trace"]["scheduler_history"]
                 .as_array()
                 .unwrap()
                 .clone()
@@ -49862,7 +50200,7 @@ mod tests {
 
         let emergency = call_transform_with_usage(&handler, messages.clone(), 48_000, 50_000).await;
         assert_eq!(emergency["history_summarizer"]["fired"], true);
-        let runs = ring();
+        let runs = ring().await;
         let request_clock = &runs[0]["timestamp_ms"];
         assert_eq!(runs[0]["scheduler_decision"], "Emergency95");
         assert!(runs.len() >= 2, "the rerun records its own entry: {runs:?}");
@@ -49874,7 +50212,7 @@ mod tests {
 
         tokio::time::sleep(Duration::from_millis(5)).await;
         call_transform(&handler, messages).await;
-        let after = ring();
+        let after = ring().await;
         assert_eq!(after.len(), runs.len() + 1, "{after:?}");
         assert_ne!(&after[runs.len()]["timestamp_ms"], request_clock);
     }
@@ -50162,11 +50500,15 @@ mod tests {
         let producer = Arc::new(ProducerState::default());
         let (handler, _store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        let gave_way = || {
-            tool_body(handler.handle_session_status_value(
-                test_route(7),
-                &json!({ "method": "session.status", "session_id": "ses" }),
-            ))["history_summarizer"]
+        let gave_way = async || {
+            tool_body(
+                handler
+                    .handle_session_status_value(
+                        test_route(7),
+                        &json!({ "method": "session.status", "session_id": "ses" }),
+                    )
+                    .await,
+            )["history_summarizer"]
                 .get("gave_way")
                 .cloned()
         };
@@ -50177,7 +50519,7 @@ mod tests {
             assert_eq!(fires["history_summarizer"]["fired"], true, "{run}: {fires}");
             wait_for_count(&producer.connects, run).await;
             let before = (run > 1).then_some(json!(true));
-            assert_eq!(gave_way(), before, "{run}");
+            assert_eq!(gave_way().await, before, "{run}");
             // The passes are told apart by their clocks, which count milliseconds.
             tokio::time::sleep(TEST_WAIT_POLL).await;
             let ordinal = messages.len() as u64 + 1;
@@ -50195,7 +50537,7 @@ mod tests {
                 .expect("the run never ended");
             let asked = usize::from(run == 4);
             assert_eq!(producer.starts.load(Ordering::SeqCst), asked, "{run}");
-            assert_eq!(gave_way(), (run < 4).then_some(json!(true)), "{run}");
+            assert_eq!(gave_way().await, (run < 4).then_some(json!(true)), "{run}");
         }
     }
 

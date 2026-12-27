@@ -8858,7 +8858,7 @@ async fn a_failed_command_of_a_pi_request_is_recorded_and_a_deleted_session_writ
 
 /// The recorder's task limit and its delete fence follow the session id, as
 /// the transform lane does: one session id routed under two project roots
-/// has one task at a time, and a `session.delete` on a route of either root
+/// has one task at a time, and a `session.delete` served on a route of either root
 /// retires the handed-off task of the other. A later pass of that root
 /// judges the result, and its fact stands in that root's project.
 #[tokio::test]
