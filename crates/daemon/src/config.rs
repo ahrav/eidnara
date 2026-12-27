@@ -6441,8 +6441,11 @@ mod memory_switch {
     #[test]
     fn a_key_that_names_the_memory_switch_and_is_not_it_is_warned_of() {
         let cases = [
-            (r#"{ "memory.enabled": false }"#, "memory.enabled"),
-            (r#"{ "memory": { "enable": false } }"#, "enable"),
+            (r#"{ "memory.enabled": false }"#, r#""memory.enabled""#),
+            (
+                r#"{ "memory": { "enable": false } }"#,
+                r#""enable" in "memory""#,
+            ),
         ];
         for (text, key) in cases {
             let home = tempfile::tempdir().unwrap();
