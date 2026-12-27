@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
-use crate::decoded::decoded;
+use crate::decoded::{StandIn, decoded};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
@@ -585,7 +585,7 @@ impl BuildProvider {
     /// waits at most [`EXIT_PROBE`] and `wait`, as [`Gateway::answer`] says, and decodes the answer. A failure is the
     /// call's, an answer that does not decode among them, so the gateway leaves the case's set and its end is judged
     /// no second time.
-    fn call<T: Answer + Serialize>(
+    fn call<T: Answer + Serialize + StandIn>(
         &mut self,
         name: &str,
         restart_ended: bool,

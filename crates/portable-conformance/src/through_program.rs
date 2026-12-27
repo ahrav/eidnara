@@ -21,7 +21,7 @@ use portable_contract::{
 use serde::Serialize;
 
 use crate::build_provider::{running_ids, usable_root};
-use crate::decoded::decoded;
+use crate::decoded::{StandIn, decoded};
 use crate::provider::{
     Opened, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
@@ -399,7 +399,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     /// Writes `line` to the program of `gateway`, started at its first step, and waits at most `wait` for one
     /// answer line, which must decode and encode back to its own JSON value. Behind a step that fails, the program
     /// of the gateway is ended.
-    fn exchange<A: Answer + Serialize>(
+    fn exchange<A: Answer + Serialize + StandIn>(
         &mut self,
         gateway: &str,
         line: &[u8],
