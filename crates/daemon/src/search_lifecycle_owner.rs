@@ -1111,7 +1111,7 @@ impl SearchLifecycleOwner {
     ///
     /// # Errors
     ///
-    /// Returns [`BuildError::Invalid`] if `operator_id` or `reason` is empty after trimming or exceeds 512 bytes, and, with nothing released, if the record has no cleanup envelope, which a repeated disable gives it. Returns [`BuildError::Expired`] if acquiring the manager exhausts `budget`. Propagates the kernel's abandonment refusal. Returns [`BuildError::Mutation`] with [`ProjectionError::IdentityMismatch`], and nothing released, if the record names another kernel. An error can also follow the release and leave the record unmarked; a retry goes on from there, unless it finds the consumer registered again, which it refuses. A kernel restored ahead of the last reading of the call is refused as well, and a retry reads it anew.
+    /// Returns [`BuildError::Invalid`] if `operator_id` or `reason` is empty after trimming or exceeds 512 bytes, and, with nothing released, if the record has no cleanup envelope, which a repeated disable gives it. Returns [`BuildError::Expired`] if acquiring the manager exhausts `budget`. Propagates the kernel's abandonment refusal. Returns [`BuildError::Mutation`] with [`ProjectionError::IdentityMismatch`], and nothing released, if the record names another kernel. An error can also follow the release and leave the record unmarked; a retry goes on from there, unless it finds the consumer registered again, which it refuses. A kernel restored between the call's first and last reading is refused as well, and a retry reads it anew.
     pub fn abandon_disabled_consumer(
         &self,
         operator_id: &str,
@@ -1142,7 +1142,7 @@ impl SearchLifecycleOwner {
         if disabled.episodes.is_none() {
             return Err(BuildError::Invalid("missing cleanup envelope"));
         }
-        // Opening syncs the directory, so the record that authorizes the release is durable ahead of it.
+        // Opening syncs the directory, so the record that authorizes the release is durable ahead of it. A disable in flight does not hold the manager and may have changed the record since.
         let lifecycle = ProjectionLifecycle::open(&self.home)?;
         if lifecycle.read() != ControlState::Disabled(disabled.clone()) {
             return Err(IntentRefusal::Disabled.into());

@@ -7614,7 +7614,7 @@ async fn a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once(
     daemon.shutdown().await;
 }
 
-/// Nothing is released for a record of another kernel, for one with no cleanup envelope, or while the record cannot be made durable. A consumer registered again behind the abandonment that a retry replays is refused, and behind the envelope's end a record of another kernel stays unmarked also where this kernel holds no such consumer.
+/// Nothing is released for a record of another kernel, for one with no cleanup envelope, or while another holder has the record's directory locked. A consumer registered again behind the abandonment that a retry replays is refused inside the envelope and behind its end, and behind the envelope's end a record of another kernel stays unmarked also where this kernel holds no such consumer.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn an_abandonment_settles_no_record_whose_consumer_it_cannot_tell_released() {
     let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
@@ -7657,31 +7657,31 @@ async fn an_abandonment_settles_no_record_whose_consumer_it_cannot_tell_released
         .unwrap()
         .expect("an eligible record");
     assert!(first.settled.is_none(), "it ran inside the envelope");
-    let change =
-        |key: &str,
-         change: &dyn Fn(&mut kernel::Envelope<'_>) -> Result<(), kernel::KernelError>| {
-            let intent = daemon::kernel_route_fixtures::intent(key);
-            let changed = store.commit(intent, |envelope| change(envelope).map(|()| String::new()));
-            changed.unwrap();
-        };
-    change("register-again", &|envelope| {
-        envelope
-            .register_outbox_consumer(&consumer, now())
-            .map(drop)
+    let register = daemon::kernel_route_fixtures::intent("register-again");
+    let registered = store.commit(register, |envelope| {
+        envelope.register_outbox_consumer(&consumer, now())?;
+        Ok(String::new())
     });
+    registered.unwrap();
     let reason = refusal(&written).await;
     assert!(reason.contains("registered again"), "{reason}");
     assert!(envelope_end(&home) - now() > 1_500, "it ran inside");
-    change("release-again", &|envelope| {
+    envelope_ends(&home).await;
+    let reason = refusal(&written).await;
+    assert!(reason.contains("registered again"), "{reason}");
+
+    let release = daemon::kernel_route_fixtures::intent("release-again");
+    let released = store.commit(release, |envelope| {
         let abandonment = kernel::ConsumerAbandonment {
             operator_id: "test".to_owned(),
             reason: "test".to_owned(),
             abandoned_at: 1,
             barrier_id: None,
         };
-        envelope.abandon_outbox_consumer(&consumer, abandonment)
+        envelope.abandon_outbox_consumer(&consumer, abandonment)?;
+        Ok(String::new())
     });
-    envelope_ends(&home).await;
+    released.unwrap();
     assert_eq!(refusal(&foreign).await, another_kernel);
     daemon.shutdown().await;
 }

@@ -94,21 +94,19 @@ fn evidence_of(root: &Path, text: &str) -> String {
 
 /// Has the live decision `decision_id` cite the evidence.
 fn cite(store: &KernelStore, decision_id: &str, evidence: &str) {
-    let cite = store.commit(
-        intent(&format!("cite:{decision_id}:{evidence}")),
-        |envelope| {
-            let event = DecisionEventSpec {
-                event_kind: "support".to_string(),
-                payload: DecisionEventPayload {
-                    summary: "cited".to_string(),
-                },
-                evidence_id: Some(evidence.to_string()),
-                recorded_at: NOW,
-            };
-            envelope.append_decision_event(decision_id, event)?;
-            Ok(String::new())
-        },
-    );
+    let key = format!("cite:{decision_id}:{evidence}");
+    let cite = store.commit(intent(&key), |envelope| {
+        let event = DecisionEventSpec {
+            event_kind: "support".to_string(),
+            payload: DecisionEventPayload {
+                summary: "cited".to_string(),
+            },
+            evidence_id: Some(evidence.to_string()),
+            recorded_at: NOW,
+        };
+        envelope.append_decision_event(decision_id, event)?;
+        Ok(String::new())
+    });
     cite.unwrap();
 }
 
