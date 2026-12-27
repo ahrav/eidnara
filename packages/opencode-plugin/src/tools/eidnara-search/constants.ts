@@ -10,8 +10,7 @@ export const LIMIT_DESCRIPTION =
 export const LABELED_RESULT_NOTE = `A result tagged \`trust=[labeled]\` is kept for search and has no line of its own in \`<project-memory>\`: it was never approved for that block, or was later replaced, ended, disputed or marked stale. The tag does not say who wrote the result: a labeled result can hold the user's own words.`;
 
 /** What a row of the plugin's own scan says of its label. */
-export const LABELED_ROW_NOTE =
-    "(labeled: kept for search, since it was never approved for <project-memory> or was later replaced, ended, disputed or marked stale)";
+export const LABELED_ROW_NOTE = "(kept for search; no line of its own in <project-memory>)";
 
 export const EIDNARA_SEARCH_DESCRIPTION = `Your long-term recall for this project — search the project's durable memories and the summaries of this session, not just what's currently visible.
 

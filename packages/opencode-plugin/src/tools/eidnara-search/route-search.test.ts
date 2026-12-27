@@ -1156,27 +1156,22 @@ describe("eidnara_search through the fused route", () => {
                 objects.map(id),
             );
             const route = fallback ? "lexical" : "fused";
-            const headerLine = (object: number) =>
-                execution.text.split("\n").find((line) => line.includes(` id=${id(object)} `));
-            for (const object of objects) {
-                expect(headerLine(object)).toContain(` match=${route}`);
-                // The plugin's own scan says behind the fields what the label means, and the route's rows do not.
-                const isExplained = headerLine(object)?.endsWith(` ${LABELED_ROW_NOTE}`);
-                expect(isExplained).toBe(fallback && object !== 1 && object !== 8);
-            }
             const header = (object: number) =>
-                headerLine(object)?.replace(` ${LABELED_ROW_NOTE}`, "");
+                execution.text.split("\n").find((line) => line.includes(` id=${id(object)} `));
+            const tag = fallback ? ` trust=[labeled] ${LABELED_ROW_NOTE}` : " trust=[labeled]";
+            for (const object of objects) expect(header(object)).toContain(` match=${route}`);
             expect(header(1)).toMatch(/ lifetime=current_work state=live$/);
-            expect(header(1)).not.toContain("trust=[labeled]");
-            expect(header(2)).toMatch(/ trust=\[labeled\] lifetime=current_work state=ended$/);
-            expect(header(3)).toMatch(/ trust=\[labeled\] lifetime=current_work$/);
-            expect(header(4)).toMatch(/ trust=\[labeled\]$/);
-            expect(header(5)).toMatch(/ trust=\[labeled\] lifetime=current_work state=ended$/);
-            expect(header(6)).toMatch(/ trust=\[labeled\]$/);
-            expect(header(7)).toMatch(/ trust=\[labeled\] lifetime=current_work$/);
+            expect(header(1)).not.toContain("labeled");
+            expect(header(2)).toEndWith(`${tag} lifetime=current_work state=ended`);
+            expect(header(3)).toEndWith(`${tag} lifetime=current_work`);
+            expect(header(4)).toEndWith(tag);
+            expect(header(5)).toEndWith(`${tag} lifetime=current_work state=ended`);
+            expect(header(6)).toEndWith(tag);
+            expect(header(7)).toEndWith(`${tag} lifetime=current_work`);
             expect(header(8)).toMatch(/ lifetime=current_work state=live$/);
-            expect(header(9)).toMatch(/ trust=\[labeled\] lifetime=current_work$/);
-            expect(header(10)).toMatch(/ trust=\[labeled\] lifetime=current_work$/);
+            expect(header(8)).not.toContain("labeled");
+            expect(header(9)).toEndWith(`${tag} lifetime=current_work`);
+            expect(header(10)).toEndWith(`${tag} lifetime=current_work`);
             // The ending lines between a result's header and the next header.
             const lines = execution.text.split("\n");
             const endingOf = (object: number) => {

@@ -1527,7 +1527,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         for (const live of ["a", "b"]) expect(lineOf(live)).not.toContain("labeled");
         for (const labeled of ["c", "d"])
             expect(lineOf(labeled)).toEndWith(
-                " trust=[labeled] (labeled: kept for search, since it was never approved for <project-memory> or was later replaced, ended, disputed or marked stale)",
+                " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
             );
     });
 
@@ -1549,7 +1549,9 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             const lines = packSearchResults(query, hits).text.split("\n");
             const endOf = (id: string) =>
                 / status=.*/.exec(lines.find((line) => line.includes(` id=${id} `)) ?? "")?.[0];
-            expect(endOf(OBJECT_A)).toStartWith(" status=labeled (labeled: kept for search, since");
+            expect(endOf(OBJECT_A)).toBe(
+                " status=labeled (kept for search; no line of its own in <project-memory>)",
+            );
             expect(endOf(OBJECT_B)).toBe(" status=active");
         }
     });
