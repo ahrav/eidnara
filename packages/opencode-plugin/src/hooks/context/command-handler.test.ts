@@ -1451,6 +1451,41 @@ describe("createEidnaraCommandHandler", () => {
             });
         }
 
+        it.each([
+            [2, ["kernel.commit", "kernel.read"]],
+            [0, ["kernel.commit", "kernel.read", "kernel.read"]],
+        ])("reads no contesting memory for a mark once the session's routes go in reply %i", async (endsAt, methods) => {
+            const kernel = new FakeKernel();
+            const observed = `mem_${"b".repeat(32)}`;
+            for (const [object_id, contest] of [
+                [observed, {}],
+                [RULE, { contested_by: { memory: observed, stated_seq: 1 } }],
+            ] as const)
+                kernel.seedDecision({
+                    object_id,
+                    decision_kind: "PROJECT_RULES",
+                    summary: "User stated: The limit is 300.",
+                    labeled: false,
+                    rationale: JSON.stringify({
+                        source: "memory_capture",
+                        session: "s1",
+                        ...contest,
+                    }),
+                    source_id: "memory_capture",
+                });
+            const h = watched(kernel, (replies, end) => {
+                if (replies === endsAt) end();
+            });
+            const marking = h.run(COMMAND, "ses-mark", `mark_stale ${RULE}`);
+            if (endsAt === 0) {
+                expect(await answerOf(marking)).toContain("  block, contested: User stated: ");
+            } else {
+                await expectSentinel(marking, COMMAND);
+            }
+            expect(h.transport.methods()).toEqual(methods);
+            expect(kernel.receipts.size).toBe(0);
+        });
+
         it("previews a repeated mark once and answers nowhere when the session's routes go meanwhile", async () => {
             const kernel = new FakeKernel();
             kernel.seedDecision({

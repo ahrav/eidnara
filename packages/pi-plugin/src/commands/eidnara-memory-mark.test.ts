@@ -644,6 +644,40 @@ describe("Pi /eidnara-memory-mark", () => {
         });
     }
 
+    it.each([
+        [2, ["kernel.commit", "kernel.read"]],
+        [0, ["kernel.commit", "kernel.read", "kernel.read", "kernel.commit"]],
+    ])("reads no contesting memory and asks nothing for a mark once the routes go in reply %i", async (endsAt, methods) => {
+        const h = harness();
+        const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        for (const [object_id, contest] of [
+            [observed, {}],
+            [rule, { contested_by: { memory: observed, stated_seq: 1 } }],
+        ] as const)
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: The limit is 300.",
+                labeled: false,
+                rationale: JSON.stringify({
+                    source: "memory_capture",
+                    session: "s1",
+                    ...contest,
+                }),
+                source_id: "memory_capture",
+            });
+        const reply = h.transport.call.bind(h.transport);
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            if (h.transport.calls.length === endsAt) h.releaseRoutes();
+            return answer;
+        };
+        await h.run(`mark_stale ${rule}`);
+        expect(h.transport.methods()).toEqual(methods);
+        expect(h.confirmations).toHaveLength(endsAt === 0 ? 1 : 0);
+        expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
+    });
+
     it("commits nothing and answers nowhere when the routes go while the dialog is open", async () => {
         const h = harness();
         h.kernel.seedDecision({
