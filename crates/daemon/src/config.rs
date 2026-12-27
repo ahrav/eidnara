@@ -2664,9 +2664,9 @@ fn switch_keys(tier: &Value) -> impl Iterator<Item = (Option<&str>, &str, &Value
     })
 }
 
-/// `memory.auto_promote` written as one key at the top level of a tier. Its `false` turns promotion off.
+/// `memory.auto_promote` written as one key at the top level of a tier. Anything but a `true` turns promotion off.
 const AUTO_PROMOTE_AS_ONE_KEY: &str = "memory.auto_promote";
-/// `memory.auto_capture` written so. In a project's file its `false` turns capture off. In the user's own file it is a key
+/// `memory.auto_capture` written so. In a project's file anything but a `true` turns capture off. In the user's own file it is a key
 /// that the schema does not hold, which the look ahead of capture takes for a no and tells the user of.
 const AUTO_CAPTURE_AS_ONE_KEY: &str = "memory.auto_capture";
 
@@ -2693,11 +2693,11 @@ fn key_warning(tier: &Value, user_tier: bool, shown: &str) -> Option<String> {
             Some(off) => (off, "the switch is ", ConfigKey::MemoryEnabled.pointer()),
             None if (block, key) == (None, AUTO_PROMOTE_AS_ONE_KEY) => {
                 let pointer = ConfigKey::MemoryAutoPromote.pointer();
-                (value == false, "the switch is ", pointer)
+                (value != true, "the switch is ", pointer)
             }
             None if !user_tier && (block, key) == (None, AUTO_CAPTURE_AS_ONE_KEY) => {
                 let pointer = ConfigKey::MemoryAutoCapture.pointer();
-                (value == false, "the switch is ", pointer)
+                (value != true, "the switch is ", pointer)
             }
             None => {
                 if is_unknown(block, key) {
@@ -2799,7 +2799,7 @@ fn apply_key(
                 cfg.memory_auto_capture = enabled;
             }
             let one_key = tier.get(AUTO_CAPTURE_AS_ONE_KEY);
-            if tier_name == "project" && one_key.and_then(Value::as_bool) == Some(false) {
+            if tier_name == "project" && one_key.is_some_and(|value| value != true) {
                 cfg.memory_auto_capture = false;
             }
         }
@@ -2947,7 +2947,8 @@ fn apply_key(
             if let Some(enabled) = switch_at(tier, pointer) {
                 cfg.auto_promote = enabled;
             }
-            if tier.get(AUTO_PROMOTE_AS_ONE_KEY).and_then(Value::as_bool) == Some(false) {
+            let one_key = tier.get(AUTO_PROMOTE_AS_ONE_KEY);
+            if one_key.is_some_and(|value| value != true) {
                 cfg.auto_promote = false;
             }
         }
@@ -7055,8 +7056,14 @@ mod memory_switch {
             (
                 r#"{ "memory.auto_promote": "false" }"#,
                 true,
+                false,
+                PROMOTE_OFF.to_owned(),
+            ),
+            (
+                r#"{ "memory.auto_promote": null }"#,
                 true,
-                PROMOTE.to_owned(),
+                false,
+                PROMOTE_OFF.to_owned(),
             ),
             (
                 r#"{ "enabeld": false, "memory_enabled": false, "memory.budget_tokens": 1, "memory.auto_search.enabled": false }"#,
@@ -7301,7 +7308,7 @@ mod memory_switch {
         assert!(load(refused, 2_000));
     }
 
-    /// `memory.auto_capture` as one key at the top of a project's file, as our texts write the name, turns capture off with `false` and nothing on. In the user's file it stays a key that the schema does not hold, for the look at that file to tell the user of.
+    /// `memory.auto_capture` as one key at the top of a project's file, as our texts write the name, turns capture off with anything but a `true` and nothing on, in exactly these letters. A reader that takes a `false` alone fails here. In the user's file it stays a key that the schema does not hold, for the look at that file to tell the user of.
     #[test]
     fn a_projects_auto_capture_as_one_key_turns_capture_off() {
         const COUNTS: &str =
@@ -7321,7 +7328,19 @@ mod memory_switch {
                 false,
                 NOTHING,
             ),
-            (r#"{ "memory.auto_capture": "false" }"#, true, NOTHING),
+            (r#"{ "memory.auto_capture": "false" }"#, false, COUNTS),
+            (r#"{ "memory.auto_capture": null }"#, false, COUNTS),
+            (r#"{ "memory.auto_capture": 0 }"#, false, COUNTS),
+            (
+                r#"{ "memory.auto_capture": [true], "memory": { "auto_capture": true } }"#,
+                false,
+                COUNTS,
+            ),
+            (
+                r#"{ "Memory.auto_capture": false }"#,
+                true,
+                r#"the schema does not hold "Memory.auto_capture""#,
+            ),
         ] {
             let (config, warnings) = read_alone(false, text);
             assert_eq!(config.memory_auto_capture, on, "{text}");
@@ -8580,6 +8599,7 @@ mod memory_switch {
         const NO_CAPTURE: &str = r#"{ "memory": { "auto_capture": false } }"#;
         const NO_CAPTURE_AS_ONE_KEY: &str = r#"{ "memory.auto_capture": false }"#;
         const NO_CAPTURE_AS_A_STRING: &str = r#"{ "memory": { "auto_capture": "false" } }"#;
+        const NO_CAPTURE_AS_ONE_KEY_AND_A_STRING: &str = r#"{ "memory.auto_capture": "false" }"#;
         const NEITHER: &str = r#"{ "memory": { "enabled": false, "auto_capture": false } }"#;
         const EVERYTHING_ELSE: &str = r#"{ "memory": { "enabled": true, "auto_capture": true, "auto_promote": false, "auto_search": { "enabled": false } }, "temporal_awareness": false, "smart_drops": true, "execute_threshold_percentage": 80 }"#;
         for (at_the_root, below, told) in [
@@ -8598,6 +8618,11 @@ mod memory_switch {
             ),
             (
                 NO_CAPTURE_AS_A_STRING,
+                Some(ON),
+                Some(ROOT_TURNS_CAPTURE_OFF),
+            ),
+            (
+                NO_CAPTURE_AS_ONE_KEY_AND_A_STRING,
                 Some(ON),
                 Some(ROOT_TURNS_CAPTURE_OFF),
             ),
@@ -8625,6 +8650,7 @@ mod memory_switch {
                         NO_CAPTURE,
                         NO_CAPTURE_AS_ONE_KEY,
                         NO_CAPTURE_AS_A_STRING,
+                        NO_CAPTURE_AS_ONE_KEY_AND_A_STRING,
                         NEITHER,
                     ]
                     .contains(&at_the_root),
