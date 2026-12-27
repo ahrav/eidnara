@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { sep } from "node:path";
 import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
 import { BoundedSessionMap } from "./bounded-session-map";
+import { piModelRefToCanonical } from "./harness-provider-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
 import { NOT_MOVED } from "./host-client/provider-address-form";
 import type { ModelExecutionProvider, ProviderAddresses } from "./host-client/types";
@@ -217,14 +218,17 @@ export function listedInPi(
 
 /**
  * Of the models in Pi's list, those that `named` names, for each provider of the daemon's of which the list has all of
- * these, and else each one. Pi's list grows from the network as OpenCode's does ({@link configured}).
+ * these, and else each one. Pi's list grows from the network as OpenCode's does ({@link configured}). A name means the
+ * model under each spelling that Pi has of the provider, since the daemon asks Pi for them in turn.
  */
 function countedInPi(models: readonly unknown[], named: readonly string[]): readonly unknown[] {
-    const nameOf = (model: unknown) => `${member(model, "provider")}/${member(model, "id")}`;
+    const nameOf = (model: unknown) =>
+        piModelRefToCanonical(`${member(model, "provider")}/${member(model, "id")}`);
+    const names = named.map(piModelRefToCanonical);
     const listed = new Set(models.map(nameOf));
     return models.filter((model) => {
         const provider = ofPi(member(model, "provider"));
-        const asked = named.filter((name) => ofPi(name.split("/", 1)[0]) === provider);
+        const asked = names.filter((name) => ofPi(name.split("/", 1)[0]) === provider);
         const areThere = asked.length > 0 && asked.every((name) => listed.has(name));
         return !areThere || asked.includes(nameOf(model));
     });

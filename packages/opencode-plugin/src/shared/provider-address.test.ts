@@ -277,6 +277,21 @@ describe("the models in Pi's list that count", () => {
             expect(piAddresses(list, {}, named)).toEqual(moved);
     });
 
+    it("are those under each name that Pi has for the provider, since a call for one can go out under the other", () => {
+        const codex = { ...publicOf("openai-codex", "a"), baseUrl: GATEWAY };
+        const models = [publicOf("openai", "a"), codex];
+        for (const named of ["openai/a", "openai-codex/a"]) {
+            const source = {
+                current: () => piAddresses(models, {}, [named]),
+                listed: () => listedInPi(models, () => false),
+            };
+            expect(source.current()).toEqual({ openai: GATEWAY });
+            expect(statedAddresses("/a", source, source.current())).toEqual({});
+        }
+        // Another model at the gateway is none that the daemon is asked for.
+        expect(piAddresses([publicOf("openai", "a"), { ...codex, id: "b" }], {}, ["openai/a"])).toEqual({});
+    });
+
     it("have the one that the session holds where that is one of them, at the address it had", () => {
         const held = { ...publicOf("openai", "a"), baseUrl: GATEWAY };
         expect(piAddresses([...list, held], {}, ["openai/a"])).toEqual({ openai: GATEWAY });
