@@ -908,11 +908,11 @@ async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_wor
         crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT,
         crate::memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT,
     );
-    for (work, deletes) in [batch, reading, changes]
+    for (name, work, deletes) in [("batch", batch), ("reading", reading), ("changes", changes)]
         .into_iter()
-        .flat_map(|work| [(work, false), (work, true)])
+        .flat_map(|(name, work)| [(name, work, false), (name, work, true)])
     {
-        let case = format!("deletes {deletes}, {work:.60}");
+        let case = format!("{name}, deletes {deletes}");
         let (mut handler, store, _dir, project) = capturing().await;
         let mut binding = capture_binding(&project, "pi");
         binding.config.statement_reading = crate::config::StatementReadingConfig {
@@ -923,7 +923,7 @@ async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_wor
         handler.bind_route(test_route(7), binding);
         let (asks_last, asked_last) = std::sync::mpsc::channel();
         let (release, held) = std::sync::mpsc::channel::<()>();
-        let looks = Arc::new(Mutex::new(None::<u32>));
+        let looks = Arc::new(Mutex::new(None::<(std::thread::ThreadId, u32)>));
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
         let (file, leases) = (
             core.capture_consent.clone(),
@@ -932,8 +932,12 @@ async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_wor
         let (held, counted) = (Mutex::new(Some(held)), Arc::clone(&looks));
         core.capture_consent = crate::memory_capture::UserConsent::of(move || {
             let mut looks = counted.lock().unwrap();
-            // A claim asks at its begin, and once more ahead of the issue, which needs the leases that are taken here.
-            if let Some(looks) = looks.as_mut() {
+            // The claim asks at its begin, and once more ahead of the issue, which needs the leases that are taken
+            // here. The sorting of what the project holds, which an empty queue starts, asks as well, and is not
+            // counted.
+            if let Some((claim, looks)) = looks.as_mut()
+                && *claim == std::thread::current().id()
+            {
                 *looks += 1;
                 if *looks == 2 {
                     let leases = Arc::clone(&leases);
@@ -982,7 +986,11 @@ async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_wor
         let waiting = queued();
         assert_eq!(waiting, if work == batch { 2 } else { 1 }, "{case}");
 
-        *looks.lock().unwrap() = Some(0);
+        // The whole claim runs on the thread that gets it ready.
+        let gets_ready = move || {
+            *looks.lock().unwrap() = Some((std::thread::current().id(), 0));
+        };
+        handler.native_capture.lock().unwrap().preparing_for_test = Some(Arc::new(gets_ready));
         let handler = Arc::new(handler);
         let claim = {
             let handler = Arc::clone(&handler);
