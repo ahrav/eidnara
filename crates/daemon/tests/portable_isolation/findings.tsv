@@ -6,9 +6,8 @@
 # that lands a ruling that a sentence of the contract settles the answer keeps the assertion, reports the probe `same`
 # and removes its row.
 #
-# Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict, one of the three words that the
-# target's reader takes (`DIFFERS`; `host alone`, right only while every host, and every other process of the data
-# root's user, declines to send the request; `no way to say`, no member of Bind and no layout of data roots states the
+# Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict, one of the two words that the
+# target's reader takes (`DIFFERS`; `no way to say`, no member of Bind and no layout of data roots states the
 # case); its class (`unauthorized_disclosure`, `prohibited_retention`, `duplicate_effect` or `none`); the unit of issue
 # #1622 whose pull request removes the row; today's answer.
 # Sorted by case, then by the name's number as a number: 1.10 stands behind 1.9.

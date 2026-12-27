@@ -480,6 +480,7 @@ fn discard_during_apply_drops_the_retained_response_and_retains_none_afterwards(
     fn finish(pages: &mut TransformPageCoordinator, id: &str) {
         pages.finish_apply(
             "ses",
+            test_route(31),
             id.to_string(),
             1,
             1,
@@ -1491,8 +1492,8 @@ async fn waiting_unpaged_pass_is_refused_when_a_page_stream_started_meanwhile() 
     assert!(handler.transform_session_lanes.0.lock().unwrap().is_empty());
 }
 
-/// The notes in a retained answer are of the project of the root that it was made for. Another spelling of that root
-/// is the same kernel project and another notes project, so it is another root here as well.
+/// The notes in a retained answer are of the notes project of the route that it was made for. No other route gets it: not
+/// one at another root, not one at another spelling of that root, which is another notes project, and not one at the same.
 #[tokio::test(flavor = "current_thread")]
 async fn a_retained_answer_replays_to_no_route_of_another_root() {
     let (handler, store, dir, project) =
@@ -1517,15 +1518,13 @@ async fn a_retained_answer_replays_to_no_route_of_another_root() {
     let last = page_of_two(&tail, "series", 1);
     let applied = tool_body(call(31, last.clone()).await);
     assert!(applied.to_string().contains("alpha note"), "{applied}");
-    for route in [33, 34] {
+    for route in [32, 33, 34] {
         assert_eq!(
             error_code(call(route, last.clone()).await),
-            "authority_transform_page_digest_mismatch",
+            "authority_transform_page_attempt_mismatch",
             "route {route}"
         );
     }
-    for route in [31, 32] {
-        assert_eq!(tool_body(call(route, last.clone()).await), applied);
-    }
+    assert_eq!(tool_body(call(31, last).await), applied);
     runner.join_all().await;
 }

@@ -354,6 +354,9 @@ pub struct HostConfig {
     pub data_dir: Option<PathBuf>,
     /// The host publishes `daemon_ver` and echoes it in the authentication `ServerProof`.
     pub daemon_ver: String,
+    /// Tests set a different `wire_digest`, or `None`, to simulate another build's host.
+    #[cfg(feature = "test-support")]
+    pub wire_digest: Option<String>,
     /// `payload_manifest_digest` must contain 64 lowercase hex characters and defaults to `UNSTAGED_PAYLOAD_MANIFEST_DIGEST`.
     /// [`UNSTAGED_PAYLOAD_MANIFEST_DIGEST`].
     pub payload_manifest_digest: String,
@@ -369,6 +372,8 @@ impl Default for HostConfig {
         Self {
             data_dir: None,
             daemon_ver: format!("{DAEMON_VER_PREFIX}{}", env!("CARGO_PKG_VERSION")),
+            #[cfg(feature = "test-support")]
+            wire_digest: Some(crate::wire_digest().to_owned()),
             payload_manifest_digest: UNSTAGED_PAYLOAD_MANIFEST_DIGEST.to_owned(),
             init: HostInit::default(),
             limits: HostLimits::default(),
@@ -379,6 +384,15 @@ impl Default for HostConfig {
 }
 
 impl HostConfig {
+    /// The connection file and the `host.status` response share this `wire_digest`.
+    pub(crate) fn published_wire_digest(&self) -> Option<String> {
+        #[cfg(feature = "test-support")]
+        let word = self.wire_digest.clone();
+        #[cfg(not(feature = "test-support"))]
+        let word = Some(crate::wire_digest().to_owned());
+        word
+    }
+
     pub fn validate(&self) -> Result<(), ConfigError> {
         self.limits.validate()?;
         if self.daemon_ver.is_empty() {
@@ -403,6 +417,7 @@ impl HostConfig {
             daemon_id: [u8::MAX; DAEMON_ID_LEN],
             pid: u32::MAX,
             daemon_ver: self.daemon_ver.clone(),
+            wire_digest: self.published_wire_digest(),
         })
         .expect("fixed publication shape serializes")
         .len();

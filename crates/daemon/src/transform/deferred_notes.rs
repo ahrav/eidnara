@@ -4,7 +4,8 @@
 use memory_store::MemoryStore;
 
 use super::tests::{
-    canonical_read, comp, item, m1_bytes, pctx, req, served_bytes, store, switched, with_usage,
+    canonical_read, comp, item, m0_bytes, m1_bytes, pctx, req, served_bytes, store, switched,
+    with_usage,
 };
 use super::*;
 
@@ -264,7 +265,8 @@ fn a_native_deferred_pass_serves_no_note_of_another_spelling_of_its_directory() 
 }
 
 /// A revert that a switched request brings holds the pass back, whatever the context pressure and whatever changed,
-/// also for a route whose memory is off.
+/// also for a route whose memory is off: that one is served an m0 of its own and, of m1, the notes that are of its own
+/// notes project.
 #[test]
 fn a_deferral_forced_by_a_revert_serves_no_note_of_another_project_root() {
     for profile in PROFILES {
@@ -277,6 +279,7 @@ fn a_deferral_forced_by_a_revert_serves_no_note_of_another_project_root() {
             (&s.a, true, ALPHA_M1),
             (&s.b, true, M1_PLACEHOLDER),
             (&s.b, false, M1_PLACEHOLDER),
+            (&s.a, false, ALPHA_M1),
         ] {
             let mut ctx = s.ctx(root);
             ctx.memory_enabled = memory;
@@ -284,6 +287,9 @@ fn a_deferral_forced_by_a_revert_serves_no_note_of_another_project_root() {
             let deferred = s.deferred(&request, &ctx);
             assert!(deferred.reconcile_pending, "{profile:?}");
             assert_eq!(m1_bytes(&deferred), served, "{profile:?}: memory {memory}");
+            // The stored m0 is A's. With memory off the pass composes one, which holds the route's own document.
+            let composed = m0_bytes(&deferred).contains("beta-only document");
+            assert_eq!(composed, !memory && *root == s.b, "{profile:?}");
         }
     }
 }
@@ -426,13 +432,6 @@ fn a_failed_delivery_read_fails_the_pass() {
             matches!(answer, Err(TransformError::Store(_))),
             "{profile:?}"
         );
-        if folds {
-            let mut request = s.request(DEFER);
-            request.is_subagent = true;
-            let served = transform(&s.store, &request, &s.ctx(&s.b)).unwrap();
-            assert_eq!(served.action, "SOFT+", "{profile:?}");
-            assert!(!served_bytes(&served).contains("alpha-only note text"));
-        }
         let no_notes = since("<new-user-profile>\n- Speaks Danish.\n</new-user-profile>");
         s.store_m1(&no_notes);
         let served = transform(&s.store, &s.request(DEFER), &s.ctx(&s.b)).unwrap();
@@ -441,6 +440,17 @@ fn a_failed_delivery_read_fails_the_pass() {
             ("SOFT+", no_notes.as_str()),
             "{profile:?}"
         );
+        if folds {
+            // The history that the session got as the user's own goes first, and m1 with it.
+            s.store_m1(ALPHA_M1);
+            let mut request = s.request(DEFER);
+            request.is_subagent = true;
+            let refused = transform(&s.store, &request, &s.ctx(&s.b));
+            assert!(matches!(refused, Err(TransformError::BoundaryUnknown)));
+            let served = transform(&s.store, &request, &s.ctx(&s.b)).unwrap();
+            assert_eq!(served.action, "SOFT+", "{profile:?}");
+            assert!(!served_bytes(&served).contains("alpha-only note text"));
+        }
     }
 }
 

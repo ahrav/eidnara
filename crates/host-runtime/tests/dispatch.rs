@@ -1651,9 +1651,18 @@ async fn leave_an_answer_unread(
     client: &mut RawClient,
 ) -> (RawClient, (u16, u32)) {
     let route = open(client, "still").await;
+    let filled = host.handler.output_fill_count();
     for _ in 0..3 {
         hold_egress_budget(host, client, route).await;
         host.handler.release_completion();
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while host.handler.output_fill_count() < filled + 3 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the third answer was never filled"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
     (host.client().await, route)
 }
@@ -2222,6 +2231,7 @@ fn a_stall_retirement_writes_one_line_and_another_corrupt_close_writes_none() {
     let mut lines = Vec::new();
     for line in std::io::BufReader::new(child.stderr.take().unwrap()).lines() {
         let line = line.expect("the child's standard error reads to its last report");
+        let line = (line.split_once("Z ")).map_or(line.clone(), |(_, text)| text.to_owned());
         lines.push(line);
         if lines.last().is_some_and(|line| line == STALL_CHILD_END) {
             break;

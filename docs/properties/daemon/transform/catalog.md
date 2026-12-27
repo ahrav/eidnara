@@ -1,5 +1,7 @@
 # Part 4b property catalog: the transform pass engine and its cache-state transition
 
+<!-- line anchors: pinned -->
+
 Scope: the transform pass engine and the cache-state transition it drives, eight
 units totalling 10,124 lines. `src/transform.rs:1-7510` (7,510) holds the contract
 types, the untrusted `Deserialize`, the entry points, `apply_additive_only`,
@@ -172,7 +174,7 @@ the pass."
 
 **Two durable writes break that contract, and neither is rolled back.**
 `store.descend_lineage` (`:3312`) commits its own fenced transaction on a
-lineage-switch pass, copying history_segments, chunk transcripts, tags, temporal marks
+lineage-switch pass, copying history_segments, tags, temporal marks
 and user hints into the target session key and bumping that key's `row_version`.
 `store.truncate_history_segments_for_revert` (`:4646`) commits its own fenced
 transaction on the reconcile-rematerialize arm, deleting history_segments past the
@@ -495,7 +497,7 @@ Confidence: high - [evidence](evidence/lineage-descent-write-precedes-the-array-
 the straight-line order and confirmed `descend_lineage` commits its own fenced
 transaction.
 Existing check: none.
-Impact: HistorySegments, chunk transcripts and tags are copied into the target key and its
+Impact: HistorySegments and tags are copied into the target key and its
 `row_version` advanced, while the caller receives a hard error and the host serves the
 raw array. The copy is not idempotent-by-construction across a later retry with a valid
 array; it is protected only by `descend_lineage`'s own disposition logic.
@@ -736,7 +738,9 @@ closure, and the same value is handed to a history_summarizer firing the pass tr
 split one pass between a served block and a withheld record on either surface.
 Equality between `ModuleMeta.project_memory` and
 `HistorySummarizerDiagnostics.project_memory` in one response is not claimed:
-`meta.project_memory` is the served m0's record, rewritten only on a HARD,
+`meta.project_memory` is the stored m0's record, rewritten only on a HARD (a
+folding answer of a route whose memory is off omits it while the m0 rebuild is
+owed, `crates/daemon/src/transform.rs#memory_disable_due`),
 while the history_summarizer records the current pass's read, and the HARD trigger
 compares only the rendered-row digest (`canonical_memory.rs:50-66`,
 `m1_compose.rs:80-82`). A non-HARD pass whose read advanced `known_as_of` or

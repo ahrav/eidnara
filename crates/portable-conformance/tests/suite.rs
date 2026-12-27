@@ -10,9 +10,9 @@ use portable_conformance::{
     UNWRITTEN_KEY, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    Candidate, Capability, Coverage, FindBody, FindRequest, Freshness, Gap, MAX_LINE_BYTES,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES,
-    Operation, SourceReport,
+    Candidate, Capability, Coverage, FindBody, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
+    MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    NAME_BYTES, Operation, SourceReport,
 };
 use serde_json::{Map, Value};
 use stub::{BUILD, Fault, Stub, capability, memory_only};
@@ -2301,6 +2301,91 @@ fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory()
         find_of("g", r#"["notes"]"#, 5, r#""expect": {"count": 0}"#)
     ));
     assert_eq!(alone(&mut Stub::new(notes), &bare), CaseResult::Pass);
+}
+
+/// The case file of a retired memory passes on the stub, and fails, at the step beside it, on a stub that finds the
+/// retired memory at once, that forgets what it stored or brings the retired memory back at a close, and that does either
+/// at a restart of the store; and on one that comes back from a restart without the memory written last, or with its
+/// memories in the opposite order. The file writes the memory it reads behind the retired one, and another ahead of it,
+/// for these two: with the retired memory the last one written, a store that lost its latest writes would answer each
+/// step as before, and a Find of one memory shows no order.
+#[test]
+fn the_file_of_a_retired_memory_passes_on_the_stub_and_fails_each_wrong_provider() {
+    let file = fixtures_dir().join("retired-behind-a-restart.json");
+    let file = std::fs::read_to_string(file).expect("the case file");
+    let result = alone(&mut Stub::new(memory_only), &file);
+    assert_eq!(result, CaseResult::Pass);
+    for (fault, at) in [
+        (Fault::FindsRetired, 10),
+        (Fault::ForgetsOnClose, 14),
+        (Fault::RevivesOnClose, 15),
+        (Fault::ForgetsOnRestart, 20),
+        (Fault::RevivesOnRestart, 21),
+        (Fault::LosesTheLatestOnRestart, 20),
+        (Fault::ReordersOnRestart, 21),
+    ] {
+        let result = alone(&mut faulty(fault), &file);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(step), .. } if *step == at),
+            "{fault:?}: {result:?}"
+        );
+    }
+}
+
+/// Each case file of the host's own records passes on the stub that serves them, and fails, at the step beside it, on the
+/// stub that breaks one rule of a source that takes candidates: a provider that keeps a candidate an earlier Find
+/// carried, at once, for a gateway bound behind a close or across a restart of the store, or the text and revision it
+/// first had; one that ranks the
+/// weaker candidate first, an order the contract leaves open and these files do not; one that gives a result a revision
+/// ahead, another key or another source than its candidate's, or judges the capability wrong; and one that places a
+/// memory of another workspace or a hidden one.
+#[test]
+fn the_host_records_files_pass_on_the_stub_and_fail_each_wrong_provider() {
+    fn host_records(_bind: usize) -> Vec<Capability> {
+        let mut hosted = capability(HOST_RECORDS_SOURCE);
+        (hosted.operations, hosted.candidates) = (vec![Operation::Find], true);
+        vec![capability("memory"), capability(CAUTIONED_SOURCE), hosted]
+    }
+    let file = |name: &str| {
+        std::fs::read_to_string(fixtures_dir().join(format!("host-records-{name}.json")))
+            .expect("the case file")
+    };
+    let named = [
+        "withheld",
+        "beside-memory",
+        "beside-hidden",
+        "behind-a-restart",
+    ];
+    for name in named {
+        let result = alone(&mut Stub::new(host_records), &file(name));
+        assert_eq!(result, CaseResult::Pass, "{name}");
+    }
+    let of_any = [
+        Fault::CandidateAhead,
+        Fault::CandidateRekeyed,
+        Fault::CandidateOnMemory,
+        Fault::MisjudgesCandidates,
+    ];
+    let first_find = named.into_iter().zip([3, 4, 3, 2]);
+    let of_any = first_find.flat_map(|(name, step)| of_any.map(|fault| (name, fault, step)));
+    let of_one = [
+        ("withheld", Fault::KeepsCandidates, 5),
+        ("withheld", Fault::KeepsCandidatesPastAClose, 13),
+        ("withheld", Fault::ReusesAKey, 9),
+        ("withheld", Fault::Reversed, 7),
+        ("beside-memory", Fault::Leaky, 8),
+        ("beside-hidden", Fault::FindsRetired, 6),
+        ("behind-a-restart", Fault::KeepsCandidatesPastARestart, 7),
+    ];
+    for (name, fault, at) in of_any.chain(of_one) {
+        let mut wrong = Stub::new(host_records);
+        wrong.fault = Some(fault);
+        let result = alone(&mut wrong, &file(name));
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(step), .. } if *step == at),
+            "{name}, {fault:?}: {result:?}"
+        );
+    }
 }
 
 #[test]

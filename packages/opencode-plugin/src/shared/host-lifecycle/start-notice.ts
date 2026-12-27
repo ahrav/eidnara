@@ -162,6 +162,17 @@ export const KERNEL_UNAVAILABLE_NOTICE =
     `open failed\` line in ${DAEMON_LOG} has the cause; once that is ` +
     "repaired, run `eidnara daemon restart`.";
 
+/** For the daemon of a `host.connection_file`, which `eidnara daemon stop` does not end. */
+export const NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE =
+    "Eidnara is off in this process: the daemon that your host.connection_file names is of another build " +
+    "(incompatible_daemon). Stop it where it was started, start this install's there, and send your next message.";
+
+/** Shown once in a session whose pass the daemon refused with `session_state_unsupported`. */
+export const SESSION_STATE_UNSUPPORTED_NOTICE =
+    "Eidnara leaves this session's requests as they are: the daemon runs, but its build does not know this session's " +
+    "stored state, as a newer build writes it (session_state_unsupported), so the session goes on without Eidnara's " +
+    "passes. Run that build's daemon with its plugin, or begin a new session.";
+
 /** Why the daemon composed no project memory where the user can do something about its Kernel store. */
 export type KernelStoreRefusal = "store_unsupported" | "store_unavailable";
 
@@ -226,10 +237,8 @@ export function createStartRefusalAnnouncer(
     const countedAttempts = new WeakSet<object>();
     const pending: [string, string][] = [];
     let deliver: ((notice: string, logged: string) => void) | undefined;
-    let storageAnnounced = false;
     // Apart from the start's reasons, which are strings of the daemon's.
-    const kernelAnnounced = new Set<KernelStoreRefusal>();
-    let networkAnnounced = false;
+    const told = new Set<string>();
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
     const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
@@ -238,6 +247,11 @@ export function createStartRefusalAnnouncer(
     const emit = (notice: string, logged = notice): void => {
         if (deliver) hand(deliver, notice, logged);
         else pending.push([notice, logged]);
+    };
+    const once = (key: string, notice: string): void => {
+        if (told.has(key)) return;
+        told.add(key);
+        emit(notice);
     };
     return {
         /** Refusals that share an `attempt` came from one native start or probe and count once. */
@@ -269,21 +283,11 @@ export function createStartRefusalAnnouncer(
             const shown = obstacle && shownPlainText(obstacle, Number.POSITIVE_INFINITY);
             emit(notice(shown), notice());
         },
-        storageUnavailable(): void {
-            if (storageAnnounced) return;
-            storageAnnounced = true;
-            emit(STORAGE_UNAVAILABLE_NOTICE);
-        },
-        kernelRefused(refusal: KernelStoreRefusal): void {
-            if (kernelAnnounced.has(refusal)) return;
-            kernelAnnounced.add(refusal);
-            emit(KERNEL_NOTICES[refusal]);
-        },
-        network(notice: string): void {
-            if (networkAnnounced) return;
-            networkAnnounced = true;
-            emit(notice);
-        },
+        storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE),
+        foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE),
+        network: (notice: string) => once("network", notice),
+        kernelRefused: (refusal: KernelStoreRefusal) =>
+            once(`kernel ${refusal}`, KERNEL_NOTICES[refusal]),
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;
             for (const [notice, logged] of pending.splice(0)) hand(listener, notice, logged);

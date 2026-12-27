@@ -531,7 +531,7 @@ impl Walks<'_, '_> {
         loop {
             let SupersessionPredecessors::Read(mut predecessors) = self
                 .envelope
-                .supersession_predecessors(&current.0, current.1, &mut self.bounds.rows)?
+                .supersession_predecessors(&current.0, Some(current.1), &mut self.bounds.rows)?
             else {
                 return Err(Stop::Spent);
             };

@@ -81,7 +81,6 @@ const UNCLASSIFIED: &str = "unclassified";
 const CLASSES: &[(&str, &str)] = &[
     ("INSERT INTO history_segments", "append range validation"),
     ("COALESCE(MAX(sequence), 0) + 1", "append range validation"),
-    ("chunk_transcripts", "append range validation"),
     ("legacy <> 1", "m0 segments"),
     ("legacy = 1", "m0 segments"),
     (
@@ -554,7 +553,6 @@ fn summarizer_round(store: &MemoryStore, h: usize) -> Totals {
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: end as u64 + 3,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 1,

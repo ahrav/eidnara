@@ -1754,7 +1754,7 @@ fn the_predecessors_of_one_read_share_their_scope() {
         .preview(Instant::now() + Duration::from_secs(5), |preview| {
             let created = preview.supersession_row("m")?.unwrap().created_commit_seq;
             let mut rows = 10;
-            let read = preview.supersession_predecessors("m", created, &mut rows)?;
+            let read = preview.supersession_predecessors("m", Some(created), &mut rows)?;
             Ok((rows, read))
         })
         .unwrap()

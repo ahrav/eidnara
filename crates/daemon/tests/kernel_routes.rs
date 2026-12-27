@@ -167,8 +167,8 @@ async fn a_second_daemon_on_the_same_root_starts_until_the_first_releases_its_le
     second.shutdown().await.unwrap();
 }
 
-/// A kernel store whose file cannot be read is unavailable and no store that this build cannot use, in the state and
-/// on a route; the start behind the repair opens it.
+/// A kernel store whose file cannot be read through the open's window is unavailable and no store that this build
+/// cannot use, in the state and on a route; the start behind the repair opens it.
 #[tokio::test]
 async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsupported() {
     assert!(
@@ -185,6 +185,7 @@ async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsuppo
     };
     mode(0o000);
     let handler = Handler::new().without_user_tier_for_test();
+    handler.set_store_open_window_for_test(Duration::from_millis(60));
     let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
     assert_eq!(
         daemon.handler.kernel_unavailable_reason_for_test(),
@@ -292,6 +293,7 @@ fn sanitized_module_metrics(health: &host_runtime::HealthReport) -> serde_json::
         serde_json::from_slice(&host_runtime::host_status_response_json(
             &composite,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
     response["metrics"]["components"][daemon::DEFAULT_MODULE_ID]["metrics"].clone()
@@ -7153,7 +7155,11 @@ async fn a_plugin_route_cannot_write_rows_under_the_verifier_id_prefixes() {
     witness_object["spec"]["object_id"] = json!(ids.witness_object_id);
     let mut successor = decision_spec(6);
     successor["object_id"] = json!(ids.object_id);
+    // An erase retires the evidence it finds under the ids that a claim unit's key derives.
+    let mut evidence = observation_implementing(7, "decision-object-1");
+    evidence["spec"]["object_id"] = json!(format!("srcev-object:{}", "a".repeat(64)));
     let operations = [
+        ("evidence", evidence),
         (
             "object",
             json!({"op": "insert_decision", "spec": decision_object}),

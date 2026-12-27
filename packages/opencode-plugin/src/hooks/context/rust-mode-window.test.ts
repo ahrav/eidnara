@@ -1812,18 +1812,18 @@ describe("a host longer than the window cap by fold authority", () => {
         });
     }
 
-    for (const [when, learned] of [
-        ["behind the first answer", "answer"],
-        ["while it waits for a run", "wait"],
+    // The next pass asks once more by the count, but where a wait for the same prompt was in vain.
+    for (const [when, learned, asks] of [
+        ["behind the first answer", "answer", 2],
+        ["while it waits for a run", "wait", 1],
     ] as const) {
-        it(`says of the whole array that it is a subagent's where the parent is known ${when}, and asks once more by the count`, async () => {
+        it(`gives up a pass whose session is known as a subagent's ${when}, and says so of the whole array next`, async () => {
             const trusted = spyOn(eventResolvers, "resolveTrustedContextLimit");
             trusted.mockReturnValue(100_000);
             const geometry = spyOn(eventResolvers, "resolveContextWindowGeometry");
             geometry.mockReturnValue(undefined);
             const sessionId = `subagent-retry-${learned}-${Date.now()}`;
             let isSubagent = false;
-            const reads = mock(() => isSubagent);
             const { client, bodies } = fakeDaemon({
                 transform: (body, index) => {
                     if (learned === "answer") isSubagent = true;
@@ -1842,7 +1842,7 @@ describe("a host longer than the window cap by fold authority", () => {
             const transform = createRustModeTransform(
                 {
                     ...deps(false),
-                    isSubagentSession: reads,
+                    isSubagentSession: () => isSubagent,
                     terse_text_compressionTextCompression: { enabled: true, minChars: 500 },
                 },
                 { moduleClient: client },
@@ -1859,39 +1859,36 @@ describe("a host longer than the window cap by fold authority", () => {
             Object.assign(host.at(-1)?.info ?? {}, { model });
             host.at(-1)?.parts.push({ type: "text", text: "x y ".repeat(875) });
             const output = { messages: [...host] as unknown[] };
+            const sent: number[] = [];
             try {
-                expect((await transform.run(sessionId, output))?.kind).toBe("applied");
+                for (const kind of ["declined", "applied"]) {
+                    expect((await transform.run(sessionId, output))?.kind).toBe(kind);
+                    expect(output.messages).toEqual(host);
+                    sent.push(bodies.length);
+                }
             } finally {
                 trusted.mockRestore();
                 geometry.mockRestore();
             }
 
-            expect(bodies).toHaveLength(2);
-            const [first, last] = bodies as [Body, Body];
+            expect(sent).toEqual([1, 1 + asks]);
+            const [first, ...later] = bodies as [Body, ...Body[]];
             expect(first).toMatchObject({
                 suffix_follows: true,
                 is_subagent: false,
                 terse_text_compression_enabled: true,
             });
             expect(first.native_messages).toEqual(host.slice(0, CAP_BLOCKS));
-            expect(last).toMatchObject({
-                is_subagent: true,
-                terse_text_compression_enabled: false,
-            });
-            expect(last).not.toHaveProperty("suffix_follows");
-            expect(last.native_messages).toEqual(host);
-            const count = (last.usage as Record<string, number>).current_total_input_tokens;
-            expect(count).toBeGreaterThan(100_000);
-            // One look for each attempt, and all else that was prepared stays.
-            expect(reads).toHaveBeenCalledTimes(2);
-            const rest = ({ native_messages, base_revision, usage, ...body }: Body) => ({
-                ...body,
-                suffix_follows: undefined,
-                is_subagent: undefined,
-                terse_text_compression_enabled: undefined,
-            });
-            expect(rest(last)).toEqual(rest(first));
-            expect(output.messages).toEqual(host);
+            for (const body of later) {
+                expect(body).toMatchObject({
+                    is_subagent: true,
+                    terse_text_compression_enabled: false,
+                });
+                expect(body).not.toHaveProperty("suffix_follows");
+                expect(body.native_messages).toEqual(host);
+            }
+            const usage = later[1]?.usage as Record<string, number> | undefined;
+            if (asks === 2) expect(usage?.current_total_input_tokens).toBeGreaterThan(100_000);
         });
     }
 

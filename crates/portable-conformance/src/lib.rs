@@ -1,6 +1,6 @@
 //! The conformance suite of the portable contract.
 //!
-//! A case file states setup statements, Bind, Find and Read calls and the answers it expects, by case-local
+//! A case file states setup statements, Bind, `reach`, Find and Read calls and the answers it expects, by case-local
 //! names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
 //! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
 //! bound at once. The suite
@@ -16,9 +16,16 @@
 //! answer of the case classes it: the case is not served exactly when that answer's capabilities lack one it
 //! needs. A run fails when one of its Bind answers lists a capability that a case not served lacked. A case that
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
-//! does not list it is sent neither statement: the release set holds a hidden record (`hide.json`), and the release 1
-//! build does not serve that case. No case holds what a merged or folded key answers, since no statement merges or
+//! does not list it is sent neither statement: two files of the release set hold a hidden record (`hide.json` and
+//! `host-records-beside-hidden.json`), and the release 1 build serves neither. No case holds what a merged or folded key answers, since no statement merges or
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
+//!
+//! A case of version 2 of the contract sends `reach` ([`ReachCall`]) on a binding of that version, and names a memory of
+//! a workspace it mapped under the alias that reaches it. A build lists its capabilities for each version alone, so the
+//! run compares a Bind answer's list with those of its own version. No case of the release is one:
+//! [`ScriptedProvider::both_versions`] serves this crate's own, and a real build binds version 1 alone. They fail behind
+//! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and one of them ranks records by their count of
+//! terms, where the contract leaves scoring to the provider.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
 //! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped
@@ -32,13 +39,14 @@
 //!
 //! [`ThroughProgram`] asks the same of a client that is a program, in any language, that speaks the contract on
 //! both sides as the example `client_filter` does; the same program stands in a gateway's place on a real build,
-//! behind a launcher of [`BuildProvider`]. Its limits, in its documentation: Unix hosts (`sh`, `cat`, `mkfifo`,
+//! behind a launcher of [`BuildProvider`], whose calls [`Launch`] lists. The page of [`ThroughProgram`] has its rules
+//! and its limits: Unix hosts (`sh`, `cat`, `mkfifo`,
 //! `kill`); the lines the contract's decoding refuses are the program's own, so they reach no provider; nothing
 //! checks the request id it uses inside, or the lines it writes to its gateway, which [`ThroughClient`] lists for a
 //! client it holds; the wait for its gateway command is bounded; and in a gateway's place the
 //! build identity is the launcher's digest, and the program ends as a gateway ends, with 0 at the end of its input
 //! and 1 behind a lost daemon. Like [`ThroughClient`]'s client, the program's client measures each Find or Read
-//! deadline from relay hand-off, including the full duration of the wrapped provider's call.
+//! deadline from relay hand-off, so the time of the wrapped provider's call counts.
 
 #![forbid(unsafe_code)]
 
@@ -50,6 +58,8 @@ mod ancestry;
 #[cfg(unix)]
 mod build_provider;
 mod case;
+#[cfg(unix)]
+mod decoded;
 mod provider;
 mod scripted;
 mod suite;
@@ -65,7 +75,8 @@ pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     BindCall, BindExpect, CAUTIONED_SOURCE, Case, CaseError, CautionStatement, CloseCall,
     CorrectStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement,
-    ReadCall, ReadExpect, ReadWord, RetireStatement, Step, WorkspaceStatement, load_cases,
+    ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Step,
+    WorkspaceStatement, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState,
@@ -96,4 +107,14 @@ pub const REFERENCE_BIND_WAIT: Duration = Duration::from_secs(60);
 #[must_use]
 pub fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")
+}
+
+/// The directory of this crate's cases of version 2 of the contract, which no release names yet.
+/// [`ScriptedProvider::both_versions`] serves them, and no build of this repository binds version 2 yet. A repository
+/// that takes this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2.
+///
+/// The path is `fixtures-version-2/` of the crate's manifest directory, fixed and unchecked as [`fixtures_dir`]'s is.
+#[must_use]
+pub fn fixtures_version_2_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures-version-2")
 }

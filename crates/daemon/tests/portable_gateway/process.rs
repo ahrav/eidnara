@@ -1,8 +1,9 @@
 //! The `gateway` subcommand of `eidnara-host` as a process over the fixture daemon, which the process reaches
 //! through the data root variable alone: the answer lines and their request ids, the refusals that reach no daemon,
-//! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, on Linux the gateway's
-//! second run on small pages and the starts that have none, the usage text and the crates that depend on the internal
-//! client. The second run's tests and the refusals of the whole binary's arguments need no daemon.
+//! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, on Linux the kernel's
+//! flag that keeps a serving gateway on small pages and the launcher that runs without it, the usage text and the
+//! crates that depend on the internal client. The flag's tests and the refusals of the whole binary's arguments need
+//! no daemon.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -15,14 +16,16 @@ use serde_json::{Value, json};
 
 use super::Daemon;
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, gateway_command, handle_of, put, read, signals_child,
-    text,
+    GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read,
+    signals_child, text,
 };
+#[cfg(target_os = "linux")]
+use crate::support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
 /// Runs `eidnara-host gateway` with `args` to its end with `input` on standard input.
-fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
+pub(super) fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
     let mut child = gateway_command(data_root, args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -63,7 +66,7 @@ pub(super) fn place_marker(daemon: &Daemon) -> PathBuf {
 
 /// Writes `statement` through the seeding mode and returns what it printed. The daemon counts a closed connection
 /// for some milliseconds behind its close, so the run waits until only the test's own connection is held.
-async fn seeded(daemon: &Daemon, statement: &str) -> Value {
+pub(super) async fn seeded(daemon: &Daemon, statement: &str) -> Value {
     daemon.await_live_connections(1).await;
     let output = run(daemon.fixture.root(), &["--seed", statement], b"");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
@@ -75,9 +78,27 @@ async fn seeded(daemon: &Daemon, statement: &str) -> Value {
 }
 
 /// A gateway process on `daemon`, started once only the test's own connection is held.
-async fn started(daemon: &Daemon, args: &[&str]) -> Process {
+pub(super) async fn started(daemon: &Daemon, args: &[&str]) -> Process {
     daemon.await_live_connections(1).await;
     Process::start(daemon.fixture.root(), args)
+}
+
+/// The daemon's key in each form a log could hold it.
+pub(super) fn key_forms(daemon: &Daemon) -> [String; 5] {
+    let connection = host_runtime::read_connection_file(daemon.fixture.connection_file())
+        .expect("the connection file");
+    let hex: String = connection
+        .key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    [
+        hex.to_uppercase(),
+        hex,
+        base64::engine::general_purpose::STANDARD.encode(&connection.key),
+        serde_json::to_string(&connection.key).expect("the key as JSON"),
+        format!("{:?}", connection.key),
+    ]
 }
 
 /// A Find's answer with nothing found and `report` for the memory source.
@@ -176,20 +197,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
             ["input_ended", "", ""],
         ]
     );
-    let connection = host_runtime::read_connection_file(daemon.fixture.connection_file())
-        .expect("the connection file");
-    let hex: String = connection
-        .key
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    let daemon_key = [
-        hex.to_uppercase(),
-        hex,
-        base64::engine::general_purpose::STANDARD.encode(&connection.key),
-        serde_json::to_string(&connection.key).expect("the key as JSON"),
-        format!("{:?}", connection.key),
-    ];
+    let daemon_key = key_forms(&daemon);
     let logs = [
         String::from_utf8_lossy(&seeding.stderr).into_owned(),
         stderr,
@@ -447,21 +455,47 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         .path()
         .join("eidnara")
         .join("portable-seeding.marker");
+    // With no marker the refusal is the marker's, and no line speaks of a daemon, also where none runs.
+    let unmarked = run(elsewhere.path(), &["--seed", &statement], b"");
+    assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
+    let absent = absent.replace(
+        marker.to_str().expect("UTF-8"),
+        other_marker.to_str().expect("UTF-8"),
+    );
+    assert_eq!(String::from_utf8_lossy(&unmarked.stderr), absent);
     std::fs::write(other_marker, b"").expect("the other root's marker");
-    let foreign = |output: &Output| {
-        String::from_utf8_lossy(&output.stderr).contains("seeding_publication_foreign")
-    };
     let unpublished = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(unpublished.status.code(), Some(1), "{unpublished:?}");
     assert!(unpublished.stdout.is_empty(), "{unpublished:?}");
-    assert!(foreign(&unpublished), "{unpublished:?}");
-    quiet(&unpublished);
+    let word =
+        "eidnara-host gateway: seeding rejected (seeding_publication_foreign); nothing was written";
+    let told = String::from_utf8_lossy(&unpublished.stderr);
+    let [refused, cause] = told.lines().collect::<Vec<_>>()[..] else {
+        panic!("{told}");
+    };
+    let publication = runtime.join("connection.json");
+    assert_eq!(refused, word);
+    // The path is the test's own and can hold any word, so the statement's words are looked for ahead of it.
+    let cause = cause.strip_suffix(publication.to_str().expect("UTF-8"));
+    let cause = cause.expect("the path last");
+    assert!(cause.starts_with("eidnara-host gateway: no daemon runs"));
+    assert!(!cause.contains("amber") && !cause.contains("first") && !cause.contains(workspace));
+    // A word that the client gives ahead of any connect keeps its one line, also where no daemon runs.
+    let predecessor = json!({"object_id": "o", "revision": 9_007_199_254_740_991_u64});
+    let correct = json!({"workspace": workspace,
+        "write": {"correct": {"predecessor": predecessor, "memory": text("mended")}}});
+    let ranged = run(elsewhere.path(), &["--seed", &correct.to_string()], b"");
+    assert_eq!(
+        String::from_utf8_lossy(&ranged.stderr),
+        "eidnara-host gateway: seeding rejected (revision_out_of_range); nothing was written\n"
+    );
     copy_publication(&daemon, elsewhere.path());
     daemon.await_live_connections(1).await;
     let misplaced = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(misplaced.status.code(), Some(1), "{misplaced:?}");
     assert!(misplaced.stdout.is_empty(), "{misplaced:?}");
-    assert!(foreign(&misplaced), "{misplaced:?}");
+    let told = String::from_utf8_lossy(&misplaced.stderr);
+    assert_eq!(told, format!("{word}\n"), "a daemon runs");
     quiet(&misplaced);
     assert_eq!(
         daemon.tip().await,
@@ -712,7 +746,8 @@ async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -
     answer
 }
 
-/// The kilobytes of transparent huge pages in the anonymous memory of the process `pid`, as the kernel reports them.
+/// The kilobytes of transparent huge pages in the anonymous memory of the process `pid`, as the kernel reports them:
+/// the row counts huge pages of the size of a PMD, 2 MiB on x86-64, and no smaller folio.
 #[cfg(target_os = "linux")]
 fn anon_huge_pages(pid: u32) -> u64 {
     let rollup =
@@ -729,24 +764,43 @@ fn anon_huge_pages(pid: u32) -> u64 {
 #[cfg(target_os = "linux")]
 const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
 
-/// The value of that option in the environment that the process `pid` was last executed with. The entries are compared
-/// as bytes, since the path of a data root need not be UTF-8.
+/// The environment that the process `pid` was started with, each variable with every byte that is no printable ASCII
+/// escaped, since a name, a value and the path of a data root need not be text, and in the order of that text.
 #[cfg(target_os = "linux")]
-fn huge_page_option(pid: u32) -> Option<Vec<u8>> {
+fn environment(pid: u32) -> Vec<String> {
     let environment = std::fs::read(format!("/proc/{pid}/environ")).expect("the environment");
-    let entry = format!("{ALLOW_HUGE_PAGES}=");
-    environment.split(|byte| *byte == 0).find_map(|row| {
-        let value = row.strip_prefix(entry.as_bytes())?;
-        Some(value.to_vec())
-    })
+    let entries = environment.split(|byte| *byte == 0);
+    let mut entries: Vec<String> = entries
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| entry.escape_ascii().to_string())
+        .collect();
+    entries.sort_unstable();
+    entries
 }
 
-/// A started gateway holds no transparent huge page behind its first answered line, and its second run, which the
-/// environment shows, has what its host gave it: each argument, the first among them, each variable beside the option,
-/// and the working directory. A first argument, a name and a value of the host's are no text. A gateway whose
-/// environment tells the allocator to take huge pages keeps that setting and is the control. Where the control holds
-/// none, the run did not exercise the property: the test says so, and it fails where `CI` is set, so that no hosted
-/// run passes on an idle control.
+/// A gateway under `root` with `value` for the allocator's option under `name`, behind its first answer, which no
+/// daemon gives. A variable far longer than one read of the gateway's stands ahead of the option.
+#[cfg(target_os = "linux")]
+fn advised(root: &Path, name: &str, value: &str) -> Process {
+    let mut command = gateway_command(root, &[]);
+    command.env("A_HOSTS_OWN", "x".repeat(64 * 1024));
+    command.env(name, value);
+    let mut process = Process::spawn(command);
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-pages")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    process
+}
+
+/// A started gateway runs under the kernel's flag that turns transparent huge pages off, and holds none behind its
+/// first answered line. It is the process that its host started: it has the program's name, and its environment is
+/// its host's with no variable more, where a first argument, a name and a value of the host's are no text. Two of its
+/// variables are not the allocator's option: a name that only begins with the option's, and a value that holds it. A
+/// gateway whose environment tells the allocator to take huge pages runs as the test does, without the flag, and is
+/// the control. Where the control holds no huge page, the run did not exercise the property: the test says so, and it
+/// fails where `CI` is set, so that no hosted run passes on an idle control. The flag's row is read where the kernel
+/// gives one.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_started_gateway_holds_no_huge_page() {
@@ -755,262 +809,150 @@ fn a_started_gateway_holds_no_huge_page() {
     use std::os::unix::process::CommandExt as _;
 
     let root = tempfile::tempdir().expect("a data root");
-    let unreachable = json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
-    let mut advised = gateway_command(root.path(), &[]);
-    advised.env(ALLOW_HUGE_PAGES, "1");
-    let mut advised = Process::spawn(advised);
-    assert_eq!(advised.exchange(&bind("b-1", "ws-pages")), unreachable);
+    let own = huge_page_flag("self");
+    let control = advised(root.path(), ALLOW_HUGE_PAGES, "1");
     assert_eq!(
-        huge_page_option(advised.pid()).as_deref(),
-        Some(&b"1"[..]),
+        huge_page_flag(&control.pid().to_string()),
+        own,
         "the gateway overrode its host's setting"
     );
-    let control = anon_huge_pages(advised.pid());
-    let directory = tempfile::tempdir().expect("a working directory");
-    let mut command = gateway_command(root.path(), &["--scan-bound", "7"]);
-    let first = OsStr::from_bytes(b"the host's \xffgateway");
-    command.arg0(first).current_dir(directory.path());
-    let no_text = OsStr::from_bytes(b"\xffno text");
-    command.env(OsStr::from_bytes(b"a_Hosts\xffOwn"), no_text);
+    let control_pages = anon_huge_pages(control.pid());
+    let mut command = gateway_command(root.path(), &[]);
+    command.arg0(OsStr::from_bytes(b"the host's \xffgateway"));
+    // The value is longer than one read of the gateway's.
+    let no_text = [&b"\xffno text"[..], &[b'x'; 600]].concat();
+    command.env(
+        OsStr::from_bytes(b"a_Hosts\xffOwn"),
+        OsStr::from_bytes(&no_text),
+    );
+    command.env(format!("{ALLOW_HUGE_PAGES}S"), "1");
+    command.env("A_HOSTS_NOTE", format!("{ALLOW_HUGE_PAGES}=1"));
     let mut process = Process::spawn(command);
-    assert_eq!(process.exchange(&bind("b-1", "ws-pages")), unreachable);
     assert_eq!(
-        anon_huge_pages(process.pid()),
+        process.exchange(&bind("b-1", "ws-pages")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    let pid = process.pid();
+    assert_eq!(
+        anon_huge_pages(pid),
         0,
         "a started gateway holds huge pages"
     );
+    if own.is_some() {
+        assert_eq!(
+            huge_page_flag(&pid.to_string()).as_deref(),
+            Some("THP_enabled:\t0"),
+            "a started gateway runs without the flag"
+        );
+    }
+    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).expect("the process's name");
+    let program = Path::new(BIN).file_name().and_then(|name| name.to_str());
     assert_eq!(
-        huge_page_option(process.pid()).as_deref(),
-        Some(&b"0"[..]),
-        "the gateway did not run again"
+        Some(name.trim_end()),
+        program,
+        "the gateway runs under another name than its program's"
     );
-    // The arguments and the variables are compared with each byte that is no printable ASCII escaped.
-    let line = std::fs::read(format!("/proc/{}/cmdline", process.pid())).expect("the arguments");
-    let given = b"the host's \xffgateway\0gateway\0--scan-bound\x007\0";
-    assert_eq!(
-        line.escape_ascii().to_string(),
-        given.escape_ascii().to_string(),
-        "the second run has other arguments"
-    );
-    // The variables stand in the order of their escaped text: the second run may hold them in another order than the
-    // host gave them.
-    let environment = std::fs::read(format!("/proc/{}/environ", process.pid()));
-    let environment = environment.expect("the environment");
-    let entries = environment.split(|byte| *byte == 0);
-    let mut entries: Vec<String> = entries
-        .filter(|entry| !entry.is_empty())
-        .map(|entry| entry.escape_ascii().to_string())
-        .collect();
-    entries.sort_unstable();
     let data_root = root.path().as_os_str().as_bytes().escape_ascii();
     assert_eq!(
-        entries,
+        environment(pid),
         [
-            format!("{ALLOW_HUGE_PAGES}=0"),
+            format!("A_HOSTS_NOTE={ALLOW_HUGE_PAGES}=1"),
+            format!("{ALLOW_HUGE_PAGES}S=1"),
             format!("XDG_DATA_HOME={data_root}"),
-            r"a_Hosts\xffOwn=\xffno text".to_owned()
+            format!(r"a_Hosts\xffOwn={}", no_text.escape_ascii())
         ],
-        "the second run has other variables than its host's and the option"
+        "the gateway's environment is not the one its host gave it"
     );
-    let works_in = std::fs::read_link(format!("/proc/{}/cwd", process.pid()));
-    assert_eq!(
-        works_in.expect("the working directory"),
-        directory.path().canonicalize().expect("its path"),
-        "the second run works in another directory"
-    );
-    if control == 0 {
+    if control_pages == 0 {
         let mode = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled");
         let unexercised = format!(
-            "the gateway that takes huge pages held none, so this run shows nothing; this host's setting: {mode:?}"
+            "the gateway that takes huge pages held none and the test's own flag is {own:?}, so this run shows nothing; this host's setting: {mode:?}"
         );
         assert!(std::env::var_os("CI").is_none(), "{unexercised}");
         eprintln!("{unexercised}");
     }
 }
 
-/// mimalloc reads the name of its option in any case, and so does the gateway: a host's `0` under a lower-case name
-/// stands, the gateway does not run again, and the allocator takes no huge page.
+/// mimalloc reads the name of its option in any case, and so does the gateway: a host's setting under a name of mixed
+/// case stands. Under `0` the allocator takes no huge page and sets the kernel's flag itself; under `1` the gateway has
+/// the flag of the test itself. Either flag shows something where the test's own is on.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_hosts_huge_page_option_stands_in_any_case_of_its_name() {
+    require_own_huge_page_flag();
     let root = tempfile::tempdir().expect("a data root");
-    let mut command = gateway_command(root.path(), &[]);
-    command.env(ALLOW_HUGE_PAGES.to_lowercase(), "0");
-    let mut process = Process::spawn(command);
-    assert_eq!(
-        process.exchange(&bind("b-1", "ws-pages")),
-        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
-    );
-    let ran_again = huge_page_option(process.pid());
-    assert_eq!(ran_again, None, "the gateway ran again");
-    assert_eq!(anon_huge_pages(process.pid()), 0, "the option was not read");
-}
-
-/// A gateway that cannot run itself again serves as it started: it answers, and it still ignores `SIGPIPE`, which
-/// the failed `exec` had set to its default, so a closed output ends it with the status 3 and not by the signal. Its
-/// environment is filled until one more variable passes the system's limit for a program's start, so the second run,
-/// which adds one, is refused.
-#[cfg(target_os = "linux")]
-#[test]
-fn a_gateway_that_cannot_run_again_serves_as_it_started() {
-    use std::os::fd::AsRawFd as _;
-
-    /// One variable holds less than 128 KiB.
-    const PART: usize = 64 * 1024;
-    // A root that others can write would be refused, and the gateway's log would say so.
-    let root = private_dir();
-    // The program's path counts towards the limit too, so the first run is started by a short one.
-    let binary = std::fs::File::open(BIN).expect("the binary opens");
-    let program = format!("/proc/self/fd/{}", binary.as_raw_fd());
-    let filled = |bytes: usize| {
-        let mut command = Command::new(&program);
-        command.arg("gateway").env_clear();
-        command.env("XDG_DATA_HOME", root.path());
-        for part in 0..=bytes / PART {
-            let left = (bytes - part * PART).min(PART);
-            command.env(format!("FILL_{part:03}"), "x".repeat(left));
-        }
-        command
-    };
-    let starts = |bytes: usize| {
-        let mut command = filled(bytes);
-        command.stdin(Stdio::null()).stdout(Stdio::null());
-        match command.stderr(Stdio::null()).spawn() {
-            Ok(mut child) => {
-                let _ = child.kill();
-                child.wait().expect("the process ends");
-                true
-            }
-            Err(error) => {
-                assert_eq!(error.kind(), std::io::ErrorKind::ArgumentListTooLong);
-                false
-            }
-        }
-    };
-    // The system's limit is at most 6 MiB.
-    let (mut fits, mut refused) = (0, 8 * 1024 * 1024);
-    assert!(starts(fits) && !starts(refused));
-    while refused - fits > 1 {
-        let middle = (fits + refused) / 2;
-        if starts(middle) {
-            fits = middle;
-        } else {
-            refused = middle;
-        }
+    let name = "Mimalloc_Allow_Thp";
+    let off = advised(root.path(), name, "0");
+    assert_eq!(anon_huge_pages(off.pid()), 0, "the option was not read");
+    if huge_page_flag("self").is_some() {
+        assert_eq!(
+            huge_page_flag(&off.pid().to_string()).as_deref(),
+            Some("THP_enabled:\t0"),
+            "the allocator did not read the option"
+        );
     }
-    let mut process = Process::spawn(filled(fits));
-    let unreachable =
-        |request_id: &str| json!({"request_id": request_id, "refusal": "daemon_unreachable"});
+    let on = advised(root.path(), name, "1");
     assert_eq!(
-        process.exchange(&bind("b-1", "ws-full")),
-        unreachable("b-1")
+        huge_page_flag(&on.pid().to_string()),
+        huge_page_flag("self"),
+        "the gateway overrode its host's setting"
     );
-    let ran_again = huge_page_option(process.pid());
-    assert_eq!(ran_again, None, "the gateway ran again");
-    process.signal(rustix::process::Signal::PIPE);
-    assert_eq!(
-        process.exchange(&bind("b-2", "ws-full")),
-        unreachable("b-2")
-    );
-    // The log holds no word of the run that failed: the first answer's line is there, and each line is an answer's or
-    // the one for the input's end. The last lines can be missing, since the log's writer has 2 s at the exit.
-    let (status, _, log) = process.finish();
-    assert_eq!(status, 0, "{log}");
-    assert!(log.contains(r#""request_id":"b-1""#), "{log}");
-    let own = |line: &str| {
-        let note = serde_json::from_str::<Value>(line).unwrap_or_default();
-        note["event"] == "answered" || note["event"] == "input_ended"
-    };
-    assert!(log.lines().all(own), "the log holds other lines: {log}");
 }
 
-/// The second run executes the image that the first one runs, and not the file that its path names by then: a gateway
-/// started from an open file whose name is gone runs again too. The file is a copy in a private directory, written by a
-/// process of its own, so that no process started beside it holds the copy open for writing.
+/// `start` has its caller's huge-page flag, which the daemon it launches inherits: no function ahead of `main` sets
+/// the flag for it. `start` is held at a gate that is the first act of its arm of `real_main`, so each such function
+/// has run when the flag is read, and it is killed and reaped at the gate, ahead of any work on a daemon. The daemon of
+/// `start` and of `restart` is held by `full_dev_mode_lifecycle_roundtrip`, in debug builds for x86-64 glibc alone.
 #[cfg(target_os = "linux")]
 #[test]
-fn a_gateway_runs_its_own_image_again_when_its_name_is_gone() {
-    use std::os::fd::AsRawFd as _;
+fn a_launcher_runs_without_the_huge_page_flag() {
+    use crate::support::command_gate::{gate_in, hold_at};
 
+    require_own_huge_page_flag();
     let root = private_dir();
-    let staged = private_dir();
-    let copy = staged.path().join("eidnara-host");
-    let copied = Command::new("cp").arg(BIN).arg(&copy).status();
-    assert!(copied.expect("`cp` runs").success());
-    let binary = std::fs::File::open(&copy).expect("the copy opens");
-    std::fs::remove_file(&copy).expect("the copy's name is removed");
-    let mut command = Command::new(format!("/proc/self/fd/{}", binary.as_raw_fd()));
-    command.arg("gateway").env_clear();
+    let gate = gate_in(root.path());
+    let mut command = Command::new(BIN);
+    command.arg("start").env_clear();
     command.env("XDG_DATA_HOME", root.path());
-    let mut process = Process::spawn(command);
+    command.env("EIDNARA_START_GATE", &gate);
+    command.stdin(Stdio::null()).stdout(Stdio::piped());
+    let mut launcher = command.spawn().expect("`start` runs");
+    let held = hold_at(&gate, &mut launcher);
+    let flag = huge_page_flag(&launcher.id().to_string());
+    launcher.kill().expect("`start` is killed at its gate");
+    launcher.wait().expect("`start` is reaped");
+    drop(held);
     assert_eq!(
-        process.exchange(&bind("b-1", "ws-gone")),
-        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+        flag,
+        huge_page_flag("self"),
+        "`start` runs under another huge-page flag than its caller's"
     );
-    let ran_again = huge_page_option(process.pid());
-    assert_eq!(ran_again.as_deref(), Some(&b"0"[..]), "no second run");
-    assert_eq!(process.finish().0, 0);
 }
 
-/// A gateway that its host started through the dynamic loader serves in its first run: the image that runs is the
-/// loader, which ends with the status 127 where it is run again with the gateway's arguments.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-#[test]
-fn a_gateway_started_through_the_dynamic_loader_serves_as_it_started() {
-    let root = tempfile::tempdir().expect("a data root");
-    let mut command = Command::new("/lib64/ld-linux-x86-64.so.2");
-    command.arg(BIN).arg("gateway").env_clear();
-    command.env("XDG_DATA_HOME", root.path());
-    let mut process = Process::spawn(command);
-    assert_eq!(
-        process.exchange(&bind("b-1", "ws-loader")),
-        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
-    );
-    assert_eq!(process.finish().0, 0);
-}
-
-/// The serving gateway alone runs again. The allocator, asked for its options, prints them at each start of the
-/// program: twice in the serving gateway, the control, and once in the seeding mode, which lives for some milliseconds,
-/// in the credential helper's mode and in each other command that starts no daemon. `start`, `restart` and `serve` are
-/// held by `full_dev_mode_lifecycle_roundtrip`, since a daemon's log is not this process's.
+/// A serving gateway starts the program once. The allocator, asked for its options, prints them at each start of the
+/// program in which it starts: a second run that follows the allocator's start, as one from `main`, reads 2 here,
+/// though the gateway's name and environment do not show it; one started ahead of the allocator would read 1. The tool
+/// mode is started with a launch that does not bind.
 #[cfg(target_os = "linux")]
 #[test]
-fn only_a_serving_gateway_starts_the_program_twice() {
+fn a_serving_gateway_starts_the_program_once() {
     let root = private_dir();
-    let statement = put("ws-once", "lantern", "the lantern rests");
-    let starts = |args: &[&str]| {
-        let mut command = Command::new(BIN);
-        command.args(args).env_clear();
-        command.env("XDG_DATA_HOME", root.path());
+    let started = |args: &[&str]| {
+        let mut command = gateway_command(root.path(), args);
         command.env("MIMALLOC_VERBOSE", "1");
-        let (status, _, log) = Process::spawn(command).finish();
-        (log.matches("option 'allow_thp'").count(), status, log)
+        Process::spawn(command)
     };
-    let (seeding, _, log) = starts(&["gateway", "--seed", &statement]);
-    assert!(log.contains("seeding_marker_absent"), "{log}");
-    assert_eq!(seeding, 1, "the seeding run's starts: {log}");
-    let short_lived = [
-        &["--version"][..],
-        &["--help"],
-        &["release-info"],
-        &["input-lock-digest"],
-        &["build-profile"],
-        &["status"],
-        &["probe"],
-        &["stop"],
-        &["search", "status"],
-        &["install-search-admission", "absent", "absent"],
-        &["aws-credential-helper"],
-        &["gateway", "--help"],
-    ];
-    for command in short_lived {
-        let (once, status, log) = starts(command);
-        // The status 2 is the one of arguments that are no command, which never reach a command's own code.
-        assert_ne!(status, 2, "{command:?} is no command: {log}");
-        assert_eq!(once, 1, "the starts of {command:?}: {log}");
+    let mut plain = started(&[]);
+    assert_eq!(
+        plain.exchange(&bind("b-1", "ws-once")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    for (process, expected) in [(plain, 0), (started(&["--tools", "{}"]), 3)] {
+        let (status, _, log) = process.finish();
+        assert_eq!(status, expected, "{log}");
+        let starts = log.matches("option 'allow_thp'").count();
+        assert_eq!(starts, 1, "the serving gateway's starts: {log}");
     }
-    let (serving, _, log) = starts(&["gateway"]);
-    assert_eq!(serving, 2, "the serving gateway's starts: {log}");
 }
 
 /// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
@@ -1186,7 +1128,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         (&["--help", "extra"], "unexpected argument"),
         (
             &["gateway", "--help", "extra"],
-            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
+            "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
         ),
         (
             &["search", "--help"],
@@ -1295,13 +1237,6 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         .expect("the data root")
         .count();
     assert_eq!(entries, 0, "the process wrote under its data root");
-}
-
-/// A temporary directory that discovery accepts under any umask of the tests' caller.
-fn private_dir() -> tempfile::TempDir {
-    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
-    let made = tempfile::Builder::new().permissions(owner_only).tempdir();
-    made.expect("a private directory")
 }
 
 /// The `answered` lines of a gateway's log; each line of the log is JSON but a notice of the process's start.
@@ -1630,6 +1565,42 @@ fn a_process_under_a_refused_data_root_says_so_in_the_first_line_of_its_log() {
         [0, 0, 1, 0]
     );
     assert!(!long.exists());
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if !rustix::process::geteuid().is_root() {
+        let closed = parent.path().join("closed");
+        let root = closed.join("data");
+        std::fs::create_dir_all(&root).expect("a data root");
+        let set = |mode| {
+            let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+            std::fs::set_permissions(&closed, mode).expect("its mode");
+        };
+        set(0o000);
+        let mut gateway = Process::start(&root, &[]);
+        let answer = gateway.exchange(&bind("b-1", "ws-refused"));
+        let (status, _, log) = gateway.finish();
+        let left = std::fs::metadata(&closed).expect("metadata").permissions();
+        set(0o700);
+        assert_eq!(
+            answer,
+            json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+        );
+        assert_eq!(status, 0, "{log}");
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&left) & 0o7777, 0);
+        assert_eq!(entries(&root), 0);
+        let mut lines = log.lines();
+        assert_eq!(
+            lines.next(),
+            Some(&*format!(
+                "eidnara-host gateway: refused data directory (instance open_component failed for {}: \
+                 Permission denied (os error 13)), so Bind answers daemon_unreachable",
+                closed.display()
+            ))
+        );
+        let refusal: Value =
+            serde_json::from_str(lines.next().expect("the Bind's line")).expect("a JSON line");
+        assert_eq!(refusal["cause"], "discovery_failed", "{log}");
+    }
 }
 
 /// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start (or its log's
@@ -1763,6 +1734,7 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             daemon_id: [7; host_runtime::DAEMON_ID_LEN],
             pid: std::process::id(),
             daemon_ver: "eidnara-host/0.0.0".to_owned(),
+            wire_digest: Some(host_runtime::wire_digest().to_owned()),
         };
         publish(file, &serde_json::to_vec(&info).unwrap());
     };
@@ -1831,6 +1803,55 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             portable_contract::Refusal::DaemonUnreachable
         ))
     );
+}
+
+/// No line says that no daemon runs beside one that does: under a daemon whose connection file others may read, cannot
+/// be looked at or is gone, the statement is refused with the word alone. A killed daemon leaves its connection file, and
+/// the statement is `daemon_unreachable`.
+#[tokio::test]
+async fn a_statement_refused_beside_a_connection_file_does_not_say_that_no_daemon_runs() {
+    let mut daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let publication = daemon.fixture.connection_file();
+    let root = daemon.fixture.root().to_owned();
+    let statement = put("ws-beside", "n", "s");
+    let seed = || {
+        let output = run(&root, &["--seed", &statement], b"");
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        String::from_utf8(output.stderr).expect("UTF-8")
+    };
+    let told = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&publication, mode).expect("the publication's mode");
+        seed()
+    };
+    let word = "eidnara-host gateway: seeding rejected (seeding_publication_foreign); nothing was written\n";
+    assert_eq!(told(0o644), word);
+    let runtime = publication.parent().expect("the runtime directory");
+    let close = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(runtime, mode).expect("the runtime directory's mode");
+    };
+    if !rustix::process::geteuid().is_root() {
+        close(0o000);
+        let refused = seed();
+        close(0o700);
+        assert_eq!(refused, word, "closed");
+    }
+    let aside = root.join("aside");
+    std::fs::rename(&publication, &aside).expect("the publication goes");
+    let refused = seed();
+    // A runtime directory that its group may write gives the launcher's look no state of the root to read.
+    close(0o770);
+    let unread = seed();
+    close(0o700);
+    std::fs::rename(&aside, &publication).expect("the publication is back");
+    assert_eq!(refused, word, "gone");
+    assert_eq!(unread, word, "gone, and the root's state unread");
+    daemon.fixture.kill();
+    let killed = told(0o600);
+    assert!(killed.contains("daemon_unreachable"), "{killed}");
+    assert_eq!(killed.lines().count(), 1, "{killed}");
 }
 
 /// CF3, C2: the latch's check and the dial read one publication. A publication of the marked root replaced behind

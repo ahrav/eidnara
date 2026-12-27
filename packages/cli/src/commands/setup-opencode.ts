@@ -28,6 +28,10 @@ import {
     removeJsoncArrayEntries,
     setJsoncValue,
 } from "@eidnara/opencode/shared/jsonc-edit";
+import {
+    memoryExtractionNotice,
+    WAITING_MESSAGES_EXPIRE,
+} from "@eidnara/opencode/shared/memory-capture";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
@@ -559,7 +563,7 @@ export async function runSetup(
         user = takeUserConfig(eidnaraConfig);
     } catch (error) {
         log.error(error instanceof Error ? error.message : String(error));
-        io.outro("Setup stopped: fix the malformed config and rerun setup.");
+        io.outro("Setup stopped: put the user configuration right as said above and rerun setup.");
         return 1;
     }
 
@@ -731,6 +735,11 @@ export async function runSetup(
         log.error(`Setup edits no host setting because ${rejection}`);
         io.outro("Setup stopped — fix the Eidnara config and rerun setup.");
         return 1;
+    }
+    if (enabled && memoryExtractionNotice(proposed.config) !== undefined) {
+        log.warn(
+            `The proposed user configuration names no summarizer model. Until it names one, memory extraction waits. ${WAITING_MESSAGES_EXPIRE}`,
+        );
     }
     if (omoRepairReachable && !modes.enabled) {
         try {

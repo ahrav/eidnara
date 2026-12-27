@@ -1,0 +1,585 @@
+//! What the loader takes of a `reach` step and of the calls behind one. The words each `reach` may be answered with are
+//! written out from the contract's text, and a case that loads with the word the scripted provider answers passes there.
+
+use portable_conformance::{
+    Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
+};
+use portable_contract::{Client, Operation, ReachRequest, ReachSource};
+use serde_json::{Map, Value, json};
+
+/// Every word a `reach` step can expect.
+const WORDS: [&str; 9] = [
+    "reached",
+    "denied",
+    "malformed_request",
+    "already_bound",
+    "unsupported_version",
+    "directory_unresolved",
+    "reserved_path_present",
+    "daemon_unreachable",
+    "daemon_busy",
+];
+
+fn bind(gateway: &str, versions: &[u32], operations: &str, expect: Value) -> Value {
+    let operations: Vec<&str> = operations.split(' ').collect();
+    json!({"bind": {"gateway": gateway, "workspace": "a", "principal": "p", "host_session": "s", "versions": versions,
+        "sources": ["memory", "north", "south"], "operations": operations, "expect": expect}})
+}
+
+/// A `reach` on `g` of these entries, each written as `alias workspace`.
+fn reach(entries: &str, word: &str) -> Value {
+    let entries = entries
+        .split(", ")
+        .filter_map(|entry| entry.split_once(' '));
+    let entries = entries.map(|(source, of)| json!({"source": source, "workspace": of}));
+    let expect = match word {
+        "reached" | "denied" => json!(word),
+        refusal => json!({ "refused": refusal }),
+    };
+    json!({"reach": {"gateway": "g", "sources": entries.collect::<Vec<_>>(), "expect": expect}})
+}
+
+/// A Find on `g` of these sources, which expects what the text holds.
+fn find(sources: &str, expect: &str) -> Vec<Value> {
+    let sources: Vec<&str> = sources.split(' ').collect();
+    let expect: Value = serde_json::from_str(expect).expect("the expectation parses");
+    vec![
+        json!({"find": {"gateway": "g", "query": "delta", "sources": sources, "limit": 5, "deadline_ms": 1000, "expect": expect}}),
+    ]
+}
+
+/// A Read on `g` of a memory's latest pair, which expects this word and, where the word needs one, the memory.
+fn read(source: &str, memory: &str, word: &str) -> Vec<Value> {
+    let mut expect = json!({ "outcome": word });
+    if word == "content" {
+        expect["memory"] = memory.into();
+    }
+    vec![
+        json!({"read": {"gateway": "g", "source": source, "key": {"latest": memory}, "deadline_ms": 1000, "expect": expect}}),
+    ]
+}
+
+/// The steps ahead of a row's own: none, or a Bind on `g` and what follows it.
+fn ahead(of: &str) -> Vec<Value> {
+    let on = |versions, operations| vec![bind("g", versions, operations, json!({"bound": {}}))];
+    let mut bound = on(&[2], "find read reach");
+    let map = reach("north b, south c", "reached");
+    let lost = json!({"store": "unavailable"});
+    match of {
+        "nothing" => return Vec::new(),
+        "bound" => {}
+        "mapped" => bound.push(map),
+        "bound, lost" => bound.push(lost),
+        "mapped, lost" => bound.extend([map, lost]),
+        "no word" => return on(&[2], "find read"),
+        "version 1" => return on(&[1], "find read reach"),
+        "undecided" => return on(&[1, 2], "find read reach"),
+        "undecided, shown" => {
+            let shows = bind("h", &[2], "find", json!({"bound": {}}));
+            return [vec![shows], on(&[1, 2], "find read reach")].concat();
+        }
+        "2 of 3" => {
+            let refused = bind("h", &[3], "find", json!({"refused": "unsupported_version"}));
+            return [vec![refused], on(&[2, 3], "find read reach")].concat();
+        }
+        "version 1 of 2" => {
+            let bound = json!({"bound": {"version": 1}});
+            return vec![bind("g", &[1, 2], "find read reach", bound)];
+        }
+        _ => panic!("{of:?}"),
+    }
+    bound
+}
+
+/// A case of the workspaces `a`, `b` and `c`, each with one memory named for it, the existing project `p` under two
+/// names and one existing project whose directory does not resolve under two, and then `steps`.
+fn case(steps: Vec<Value>) -> Case {
+    let mut all = vec![
+        json!({"workspace": {"name": "p", "directory": "p", "existing_project": true}}),
+        json!({"workspace": {"name": "p-again", "directory": "p", "existing_project": true}}),
+        json!({"workspace": {"name": "gone", "directory": "gone", "existing_project": true, "unresolved": true}}),
+        json!({"workspace": {"name": "gone-too", "directory": "gone", "existing_project": true, "unresolved": true}}),
+    ];
+    for name in ["a", "b", "c"] {
+        all.push(json!({"workspace": {"name": name}}));
+        all.push(json!({"put": {"memory": format!("in-{name}"), "workspace": name, "category": "DECISION",
+            "summary": "delta", "rationale": "one memory", "writer": "assistant", "lineage": name}}));
+    }
+    all.extend(steps);
+    serde_json::from_value(json!({"name": "t", "steps": all})).expect("the case decodes")
+}
+
+fn passes(mut provider: ScriptedProvider, case: Case) -> bool {
+    run(&mut provider, &[case], "t").passed
+}
+
+/// Each row is the steps ahead of a `reach`, its entries, and the words some build may answer it with, the scripted
+/// provider's own first. The loader takes those and refuses every other.
+#[test]
+fn a_reach_expects_only_a_word_that_some_build_answers_it_with() {
+    let free = "reached reserved_path_present daemon_busy";
+    let one_memory = "malformed_request reserved_path_present daemon_busy";
+    let one_project = "malformed_request daemon_busy";
+    let unresolved = "directory_unresolved";
+    let lost = "daemon_unreachable reserved_path_present";
+    // A build that serves version 1 alone refuses the line that one of version 2 denies.
+    let either = "denied malformed_request";
+    let seventeen: Vec<String> = (0..17).map(|n| format!("s{n} b")).collect();
+    let rows = [
+        ("bound", "north b", free),
+        ("bound", "north p", "reached daemon_busy"),
+        ("bound", "north b, south b", one_memory),
+        ("bound", "north b, south a", one_memory),
+        ("bound", "north p, south p-again", one_project),
+        ("bound", "north gone", unresolved),
+        ("bound", "north gone, south gone-too", unresolved),
+        (
+            "bound",
+            "north gone, south p",
+            "directory_unresolved daemon_busy",
+        ),
+        ("bound, lost", "north gone", unresolved),
+        ("bound, lost", "north b", lost),
+        ("bound", "", "malformed_request"),
+        ("bound", &seventeen.join(", "), "malformed_request"),
+        ("bound", "memory b", "malformed_request"),
+        ("bound", "host_records b", "malformed_request"),
+        ("bound", "north b, north c", "malformed_request"),
+        ("nothing", "North b", "malformed_request"),
+        ("bound", "north b, west c", "denied"),
+        ("mapped", "south c", "denied"),
+        ("no word", "north b", "denied"),
+        ("nothing", "north b", either),
+        ("version 1", "north b", either),
+    ];
+    for (of, entries, words) in rows {
+        let words: Vec<&str> = words.split(' ').collect();
+        let mut own = Vec::new();
+        for word in WORDS {
+            let case = case([ahead(of), vec![reach(entries, word)]].concat());
+            let loaded = case.check();
+            let met = loaded.is_ok() == words.contains(&word);
+            assert!(met, "{of}, {entries}, {word}: {loaded:?}");
+            if loaded.is_ok() && passes(ScriptedProvider::both_versions(), case) {
+                own.push(word);
+            }
+        }
+        assert_eq!(own, words[..1], "{of}, {entries}: the provider's own word");
+    }
+    let refused = || vec![reach("north b", "malformed_request")];
+    for standing in [ScriptedProvider::new(), ScriptedProvider::memory_only()] {
+        assert!(passes(
+            standing,
+            case([ahead("version 1"), refused()].concat())
+        ));
+    }
+}
+
+/// One memory of two sources ranks equal under both, so the one place goes to the source the Find names first: a memory
+/// a case names is one of `memory`.
+#[test]
+fn at_limit_1_a_memory_of_two_sources_stands_under_the_one_the_find_names_first() {
+    let mut bind = ahead("version 1");
+    bind[0]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    let first = |sources, expect| {
+        let mut steps = find(sources, expect);
+        steps[0]["find"]["limit"] = 1.into();
+        steps
+    };
+    let own = first("memory derived", r#"{"count": 1, "includes": ["in-a"]}"#);
+    let copy = first("derived memory", r#"{"count": 1, "excludes": ["in-a"]}"#);
+    for provider in [ScriptedProvider::new(), ScriptedProvider::both_versions()] {
+        let case = case([bind.clone(), own.clone(), copy.clone()].concat());
+        assert!(passes(provider, case));
+    }
+}
+
+/// `host_records` is no alias: under version 2 it takes candidates with no `reach`, where an alias of the same Find is
+/// denied until a `reach` maps it, and never takes one itself. Rejects a loader, a judge or a provider that takes the name
+/// for an alias, and one that ranks or cuts the two sources apart.
+#[test]
+fn the_host_s_own_records_stand_beside_an_alias_each_under_its_own_rule() {
+    let carrying = |source: &str, limit: u32, expect: &str| {
+        let mut steps = find("host_records north", expect);
+        steps[0]["find"]["limit"] = limit.into();
+        steps[0]["find"]["candidates"] =
+            json!([{"source": source, "key": "k", "revision": 1, "fields": ["delta"]}]);
+        steps
+    };
+    let reports = |north: &str| {
+        format!(
+            r#""sources": [{{"source": "host_records", "outcome": "complete", "freshness": "current"}}, {north}]"#
+        )
+    };
+    let denied = reports(r#"{"source": "north", "outcome": "denied"}"#);
+    let searched = reports(r#"{"source": "north", "outcome": "complete", "freshness": "current"}"#);
+    let mut bound = ahead("bound");
+    bound[0]["bind"]["sources"] = json!(["north", "host_records"]);
+    let steps = [
+        bound,
+        carrying("host_records", 5, &format!(r#"{{"count": 1, {denied}}}"#)),
+        vec![reach("north b", "reached")],
+        carrying(
+            "host_records",
+            5,
+            &format!(r#"{{"count": 2, "includes": ["in-b"], {searched}}}"#),
+        ),
+        // This provider sets a memory ahead of a candidate that holds as many terms.
+        carrying(
+            "host_records",
+            1,
+            &format!(r#"{{"count": 1, "includes": ["in-b"], {searched}}}"#),
+        ),
+        carrying("north", 5, r#"{"refused": "malformed_request"}"#),
+        read("host_records", "in-b", "denied"),
+    ];
+    let case = case(steps.concat());
+    assert_eq!(case.check(), Ok(()));
+    let report = run(&mut ScriptedProvider::both_versions(), &[case], "t");
+    assert!(report.passed, "{report:?}");
+}
+
+/// A host may call an alias what the build calls its derived source, which a store state then puts behind.
+#[test]
+fn an_alias_of_the_derived_source_s_name_answers_from_the_records() {
+    let on = |gateway: &str, version| {
+        let mut bind = bind(gateway, &[version], "find reach", json!({"bound": {}}));
+        bind["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+        bind
+    };
+    let behind = json!({"store": {"behind": {"source": DERIVED_SOURCE}}});
+    let correct =
+        json!({"correct": {"memory": "in-b", "summary": "delta", "rationale": "corrected"}});
+    let expect = r#"{"includes": ["in-b"], "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]}"#;
+    let steps = vec![
+        on("h", 1),
+        on("g", 2),
+        reach("derived b", "reached"),
+        behind,
+        correct,
+    ];
+    let mut case = case([steps, find("derived", expect)].concat());
+    case.capability = Some(derived_find());
+    assert_eq!(case.check(), Ok(()));
+    assert!(passes(ScriptedProvider::both_versions(), case));
+}
+
+fn derived_find() -> Needed {
+    Needed {
+        source: DERIVED_SOURCE.into(),
+        operation: Operation::Find,
+    }
+}
+
+#[test]
+fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
+    let named = |mut steps: Vec<Value>| {
+        steps[0]["find"]["name"] = "f".into();
+        steps
+    };
+    let mut other = reach("north b", "denied");
+    other["reach"]["handle_of"] = "h".into();
+    let unserved = bind("h", &[2], "find", json!({"refused": "unsupported_version"}));
+    let both = r#"{"count": 2, "includes": ["in-b", "in-c"], "excludes": ["in-a"]}"#;
+    // Bind's words behind the choice of the version show that the build serves one of those offered.
+    let mut gone = bind(
+        "h",
+        &[2],
+        "find",
+        json!({"refused": "directory_unresolved"}),
+    );
+    gone["bind"]["workspace"] = "gone".into();
+    let shows = bind("h", &[2], "find", json!({"bound": {}}));
+    let mut with_candidate = find("memory north", r#"{"count": 1}"#);
+    with_candidate[0]["find"]["candidates"] =
+        json!([{"source": "north", "key": "k", "revision": 1, "fields": ["delta"]}]);
+    let searched =
+        r#"{"sources": [{"source": "north", "outcome": "complete", "freshness": "current"}]}"#;
+    let denied = r#"{"sources": [{"source": "north", "outcome": "denied"}]}"#;
+    let in_b = r#"{"includes": ["in-b"]}"#;
+    let equal = r#"{"equal_to": "f", "count": 1}"#;
+    let by_alias = Some("or the alias that reaches it");
+    let pooled = Some("passes the memories its pool holds");
+    let shut = Some("does not allow answers denied");
+    let found = |sources, expect| ("mapped", find(sources, expect));
+    let joined = |sources| [named(find(sources, "{}")), find(sources, equal)].concat();
+    let correct = |memory| json!({"correct": {"memory": memory, "summary": "delta", "rationale": "corrected"}});
+    let across = |memory| {
+        [
+            named(find("memory", "{}")),
+            vec![correct(memory)],
+            find("memory", equal),
+        ]
+        .concat()
+    };
+    let rows = [
+        (found("north south", both), None),
+        (found("south", in_b), by_alias),
+        (found("memory", in_b), by_alias),
+        (found("north", r#"{"count": 2}"#), pooled),
+        (
+            found("north", r#"{"count": 1, "excludes": ["in-b"]}"#),
+            pooled,
+        ),
+        (
+            (
+                "mapped",
+                [find("north", denied), find("south", both)].concat(),
+            ),
+            by_alias,
+        ),
+        (
+            (
+                "mapped",
+                [find("north", denied), find("north", in_b)].concat(),
+            ),
+            Some("its report is not denied"),
+        ),
+        (("mapped", joined("north")), Some("joins no other Find")),
+        (("mapped", joined("memory")), None),
+        (("mapped", across("in-b")), None),
+        (("mapped", across("in-a")), pooled),
+        (
+            ("mapped, lost", find("north", r#"{"count": 1}"#)),
+            Some("unavailable store finds no memory"),
+        ),
+        (
+            ("mapped, lost", find("north", searched)),
+            Some("behind the loss of the store"),
+        ),
+        (
+            ("mapped, lost", read("north", "in-b", "missing")),
+            Some("is not missing"),
+        ),
+        (("mapped, lost", read("north", "in-b", "unavailable")), None),
+        (("mapped", read("north", "in-b", "content")), None),
+        (("mapped", read("south", "in-b", "content")), by_alias),
+        (("mapped", read("south", "in-b", "missing")), None),
+        (
+            ("mapped", read("north", "in-b", "missing")),
+            Some("is not missing"),
+        ),
+        (("bound", find("north", denied)), None),
+        (("bound", find("north", searched)), shut),
+        (("bound", read("north", "in-b", "content")), shut),
+        (
+            ("bound", vec![reach("north z", "reached")]),
+            Some("\"z\" is not declared"),
+        ),
+        (("bound", vec![other]), Some("\"h\" is not declared")),
+        // The answer `reached` itself shows version 2, and a later Bind may show it for an earlier one.
+        (("undecided", vec![reach("north b", "reached")]), None),
+        (
+            ("undecided", vec![reach("north b", "malformed_request")]),
+            Some("states its version"),
+        ),
+        (
+            ("undecided", [find("north", searched), vec![shows]].concat()),
+            shut,
+        ),
+        (
+            ("mapped", with_candidate),
+            Some("asks aliases alone, is refused"),
+        ),
+        (
+            ("undecided, shown", vec![reach("north b", "reached")]),
+            None,
+        ),
+        (("undecided, shown", find("north", searched)), shut),
+        (("undecided, shown", read("north", "in-b", "content")), shut),
+        (("2 of 3", read("north", "in-b", "content")), shut),
+        (
+            (
+                "nothing",
+                vec![gone.clone(), reach("north b", "malformed_request")],
+            ),
+            Some("one set of versions"),
+        ),
+        (
+            ("nothing", vec![reach("north b", "malformed_request"), gone]),
+            Some("one set of versions"),
+        ),
+        (
+            ("version 1 of 2", vec![reach("north b", "denied")]),
+            Some("one set of versions"),
+        ),
+        (
+            ("nothing", vec![unserved, reach("north b", "denied")]),
+            Some("one set of versions"),
+        ),
+        (
+            (
+                "nothing",
+                [vec![reach("north b", "malformed_request")], ahead("bound")].concat(),
+            ),
+            Some("one set of versions"),
+        ),
+    ];
+    for (number, ((of, steps), refusal)) in rows.into_iter().enumerate() {
+        let case = case([ahead(of), steps].concat());
+        match (case.check(), refusal) {
+            (Ok(()), None) => {
+                let passed = passes(ScriptedProvider::both_versions(), case);
+                assert!(passed, "row {number}");
+            }
+            (Err(reason), Some(words)) if reason.contains(words) => {}
+            (loaded, _) => panic!("row {number}, {refusal:?}: {loaded:?}"),
+        }
+    }
+}
+
+/// Reads whose answers are equal, where a write or the loss of the store between them may part the answers: the rule
+/// holds for an alias as for `memory`, and for no source that a build derives, whose copy may stand as it was.
+#[test]
+fn joined_reads_are_held_to_the_records_of_their_source() {
+    let joined = |of: &str, one: &str, between: Value, other: &str| {
+        let mut calls = [read(one, "in-b", "content"), read(other, "in-b", "content")].concat();
+        calls[0]["read"]["name"] = "r".into();
+        calls[0]["read"]["expect"] = json!({});
+        calls[1]["read"]["expect"] = json!({"equal_to": "r"});
+        calls.insert(1, between);
+        let mut steps = ahead(of);
+        // Without `memory`: the rule asks each Read whether its own source is allowed.
+        steps[0]["bind"]["sources"] = json!(["north", "south"]);
+        if of == "version 1" {
+            steps[0]["bind"]["workspace"] = "b".into();
+            steps[0]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+        }
+        case([steps, calls].concat()).check()
+    };
+    let correct =
+        json!({"correct": {"memory": "in-b", "summary": "delta", "rationale": "corrected"}});
+    let lost = json!({"store": "unavailable"});
+    let refused = |loaded: Result<(), String>, words: &str| {
+        assert!(
+            loaded.as_ref().is_err_and(|reason| reason.contains(words)),
+            "{loaded:?}"
+        );
+    };
+    refused(
+        joined("mapped", "north", lost, "north"),
+        "behind the loss of the store",
+    );
+    refused(
+        joined("mapped", "north", correct.clone(), "north"),
+        "made before a write of it",
+    );
+    refused(
+        joined("version 1", "memory", correct.clone(), "memory"),
+        "made before a write of it",
+    );
+    assert_eq!(
+        joined("version 1", DERIVED_SOURCE, correct, "memory"),
+        Ok(())
+    );
+}
+
+/// A client in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
+#[test]
+fn a_reach_fails_its_case_on_a_provider_that_carries_none() {
+    let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
+    let case = case([ahead("version 1"), vec![reach("north b", "denied")]].concat());
+    let report = run(&mut provider, &[case], "t");
+    let result = &report.cases[0].result;
+    let carries = |reason: &str| reason.contains("carries no `reach`");
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(11), reason } if carries(reason)),
+        "{result:?}"
+    );
+}
+
+/// Bind answers list what the build serves by version, and a case that needs a source which the contract does not name
+/// cannot have a first Bind that may be of version 2.
+#[test]
+fn the_bind_answers_of_two_versions_may_list_other_capabilities() {
+    let on = |gateway: &str, versions: &[u32]| {
+        let mut bind = bind(gateway, versions, "find", json!({"bound": {}}));
+        bind["bind"]["sources"] = json!(["memory"]);
+        bind
+    };
+    let needing = |steps| {
+        let mut case = case(steps);
+        case.capability = Some(derived_find());
+        case
+    };
+    let three = case(vec![on("g", &[1]), on("h", &[2]), on("k", &[1])]);
+    assert!(passes(ScriptedProvider::both_versions(), three));
+    let mut open = on("g", &[1, 2]);
+    open["bind"]["sources"] = json!(["memory", "host_records"]);
+    assert_eq!(case(vec![open]).check(), Ok(()));
+    for first in [&[2][..], &[1, 2]] {
+        let loaded = needing(vec![on("g", first), on("k", &[1])]).check();
+        let refused = loaded.expect_err("version 2 lists no derived source");
+        assert!(
+            refused.contains("first accepted Bind may be of version 2"),
+            "{refused}"
+        );
+    }
+    let refused = reach("north b", "malformed_request");
+    let version_1_alone = needing(vec![on("g", &[1, 2]), refused]);
+    assert!(passes(ScriptedProvider::new(), version_1_alone));
+}
+
+/// The most entries a `reach` holds, on a Bind that lists as many aliases and not `memory`.
+#[test]
+fn a_reach_of_sixteen_entries_maps_each() {
+    let names: Vec<String> = (0..16).map(|n| format!("s{n}")).collect();
+    let mut steps = Vec::new();
+    for name in &names {
+        steps.push(json!({"workspace": {"name": name}}));
+        steps.push(json!({"put": {"memory": format!("of-{name}"), "workspace": name, "category": "DECISION",
+            "summary": "delta", "rationale": "one of sixteen", "writer": "assistant", "lineage": name}}));
+    }
+    let mut bind = ahead("bound");
+    bind[0]["bind"]["sources"] = json!(names);
+    let entries: Vec<String> = names.iter().map(|name| format!("{name} {name}")).collect();
+    let memories: Vec<String> = names.iter().map(|name| format!("of-{name}")).collect();
+    let mut all = find(
+        &names.join(" "),
+        &json!({"count": 16, "includes": memories}).to_string(),
+    );
+    all[0]["find"]["limit"] = 16.into();
+    let map = vec![reach(&entries.join(", "), "reached")];
+    let last = read("s15", "of-s15", "content");
+    let case = case([steps, bind, map, all, last].concat());
+    assert_eq!(case.check(), Ok(()));
+    assert!(passes(ScriptedProvider::both_versions(), case));
+}
+
+/// A `reach` step and each of its entries are closed, and a `reach` line holds the extra members of its request, none
+/// of which may share a name with a field.
+#[test]
+fn a_reach_step_is_closed_and_its_line_holds_each_extra_member() {
+    let step = reach("north b", "reached");
+    assert!(serde_json::from_value::<Step>(step.clone()).is_ok());
+    for place in ["/reach", "/reach/sources/0"] {
+        let mut open = step.clone();
+        open.pointer_mut(place).expect("the object")["extra"] = json!({});
+        assert!(serde_json::from_value::<Step>(open).is_err(), "{place}");
+    }
+    let line = |member: &str| {
+        let entry = ReachSource {
+            source: "north".into(),
+            workspace: "b".into(),
+            directory: None,
+            existing_project: false,
+        };
+        let request = ReachRequest {
+            request_id: "r".into(),
+            handle: "h".into(),
+            sources: vec![entry],
+        };
+        let extra = Map::from_iter([(member.to_owned(), json!(1))]);
+        std::panic::catch_unwind(|| Sent { request, extra }.line())
+    };
+    let held: Value =
+        serde_json::from_slice(&line("free").expect("a free member")).expect("a line");
+    let sources = json!([{"source": "north", "workspace": "b"}]);
+    assert_eq!(
+        held,
+        json!({"reach": {"request_id": "r", "handle": "h", "sources": sources, "free": 1}})
+    );
+    for member in ["request_id", "handle", "sources"] {
+        assert!(line(member).is_err(), "{member}");
+    }
+}

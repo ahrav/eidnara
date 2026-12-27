@@ -7,14 +7,16 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
+use std::time::Instant;
 
 use rusqlite::{TransactionBehavior, params};
 use rustix::fs::{self as rfs, AtFlags};
 
-use super::ingest::is_dot_entry;
+use super::ingest::{artifact_is_reclaiming, is_dot_entry};
 use super::is_artifact_digest;
-use crate::durable_fs::StorageError;
+use crate::durable_fs::{StorageError, sync_directory};
 use crate::envelope::check_fence;
+use crate::open::AcquireLimit;
 use crate::{KernelError, KernelStore};
 
 const HOUR_MS: i64 = 60 * 60 * 1_000;
@@ -94,6 +96,9 @@ impl From<ArtifactGcFault> for GcFaults {
 struct Candidate {
     digest: String,
     modified_at: Option<i64>,
+    /// Set where [`KernelStore::reclaim_artifact`] asked for this one digest: the two grace clocks are waived, and the
+    /// wait for the writer ends at this instant.
+    asked_until: Option<Instant>,
 }
 
 impl KernelStore {
@@ -239,13 +244,60 @@ impl KernelStore {
         Ok(result)
     }
 
+    /// Reclaims the artifact `digest` by the collector's own step and returns whether the store holds neither an object
+    /// file nor a temporary entry of it. It writes no tombstone, so the same bytes can be published again. Of what the
+    /// collector asks it waives the two grace clocks alone, that behind the last reference and that of an orphan. The
+    /// artifact stays, as in a collection, under a live reference, an active pin, a live reservation, a `retain_until`
+    /// ahead of `now`, a citing source descriptor that a registered consumer has yet to pass or that no consumer is
+    /// registered to pass, and a lost fence, which answers [`KernelError::FenceLost`]. It stays too where the writer
+    /// was not free by `deadline`. A temporary entry ends with its ingest or with the next open of the store.
+    ///
+    /// `now` is Unix epoch milliseconds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::InvalidInput`] for a malformed digest and [`KernelError::Io`] when the store or a
+    /// directory cannot be read or the removal failed; a removal that failed for another reason than the disk's space
+    /// refuses every later ingest until the store is opened again, as in a collection.
+    pub fn reclaim_artifact(
+        &self,
+        digest: &str,
+        now: i64,
+        deadline: Instant,
+    ) -> Result<bool, KernelError> {
+        if !is_artifact_digest(digest) {
+            return Err(KernelError::InvalidInput);
+        }
+        // A call that failed behind its unlink left the digest `Reclaiming`: the bytes are refused until that ends.
+        let owed = artifact_is_reclaiming(&*self.lock_reader()?, digest)?;
+        if owed || self.artifact_object_is_present(digest) {
+            let candidate = Candidate {
+                digest: digest.to_owned(),
+                modified_at: None,
+                asked_until: Some(deadline),
+            };
+            match self.reclaim_candidate(&candidate, now, GcFaults::default()) {
+                Err(KernelError::Deadline) if owed => return Ok(false),
+                Ok(_) | Err(KernelError::Deadline) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let staged = self
+            .digests_with_staging_temps()
+            .map_err(|_| KernelError::Io)?;
+        Ok(!staged.contains(digest) && !self.artifact_object_is_present(digest))
+    }
+
     fn reclaim_candidate(
         &self,
         candidate: &Candidate,
         now: i64,
         faults: GcFaults,
     ) -> Result<Reclaim, KernelError> {
-        let mut writer = self.lock_writer()?;
+        let mut writer = match candidate.asked_until {
+            Some(deadline) => self.lock_writer_within(&AcquireLimit::until(deadline))?,
+            None => self.lock_writer()?,
+        };
         let removed = self.remove_owed_reservations(&mut writer);
         let tx = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -370,6 +422,7 @@ impl KernelStore {
             let candidate = Candidate {
                 digest,
                 modified_at: None,
+                asked_until: None,
             };
             match self.reclaim_candidate(&candidate, now, GcFaults::default()) {
                 Ok(_) => {}
@@ -401,6 +454,7 @@ impl KernelStore {
             .map(|digest| Candidate {
                 digest,
                 modified_at: None,
+                asked_until: None,
             })
             .collect())
     }
@@ -458,7 +512,11 @@ impl KernelStore {
         };
         let stat = match rfs::statat(&shard, &digest[2..], AtFlags::SYMLINK_NOFOLLOW) {
             Ok(stat) => stat,
-            Err(rustix::io::Errno::NOENT) => return Ok((false, 0)),
+            Err(rustix::io::Errno::NOENT) => {
+                // An earlier call can have failed between the unlink and its sync.
+                sync_directory(&shard).map_err(|error| self.map_gc_storage_error(error))?;
+                return Ok((false, 0));
+            }
             Err(_) => return Err(self.latch_gc_failure()),
         };
         if !rfs::FileType::from_raw_mode(stat.st_mode).is_file() {
@@ -582,7 +640,11 @@ fn prepare_reclaim(
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .map_err(|_| KernelError::Io)?;
-    if invalidated_at.is_some() || pin_released_at.is_some() {
+    if candidate.asked_until.is_some() {
+        if retain_until.is_some_and(|deadline| now < deadline) {
+            return Ok(Some(Withheld::Retained));
+        }
+    } else if invalidated_at.is_some() || pin_released_at.is_some() {
         let mut deadline = retain_until;
         for timestamp in [invalidated_at, pin_released_at].into_iter().flatten() {
             let Some(grace_deadline) = timestamp.checked_add(REFERENCED_GRACE_MS) else {
@@ -716,6 +778,7 @@ fn scan_shard(shard: &File, prefix: &str, found: &mut Vec<Candidate>) {
             found.push(Candidate {
                 digest,
                 modified_at: stat_modified_ms(&stat),
+                asked_until: None,
             });
         }
     }

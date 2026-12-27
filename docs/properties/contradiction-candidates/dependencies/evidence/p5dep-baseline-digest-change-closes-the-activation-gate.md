@@ -7,7 +7,7 @@ HEAD `3a3b916b7`. Surface S5.
 Plan KTD3 and U3: the `contradiction_candidates` table is a memory-store
 baseline change; index D4 batches it into Batch M1. `crates/storage/AGENTS.md`:
 "Preserve single-baseline storage. Reject schema mismatches; do not add
-migrations or a version ledger." `docs/memory-reviewer-operations.md:104-106`,
+migrations or a version ledger." `docs/memory-reviewer-operations.md:163-165`,
 `:331-335` describe the operational consequence. Lenses: version
 compatibility; lifecycle transitions; C11.
 

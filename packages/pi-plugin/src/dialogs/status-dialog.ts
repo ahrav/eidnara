@@ -32,6 +32,8 @@ import {
     type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
+import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
     type AwsCredentialsView,
@@ -84,6 +86,11 @@ export interface StatusDialogDeps {
         [modelKey: string]: number | undefined;
     };
     memoryNotice?: string;
+    /** Whether this process hands in what is said in the session. */
+    offersCapture?: boolean;
+    /** See `DaemonSessionDeps`. */
+    unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
+    isNamedDaemon?: boolean | undefined;
 }
 
 interface StatusDialogDetail {
@@ -130,6 +137,7 @@ interface StatusDialogDetail {
     toolDefinitionTokens: number | null;
     tailHygiene?: TailHygieneStatus;
     memoryNotice?: string;
+    captureStatus?: string;
     newWorkTokens: number;
     totalInputTokens: number;
 }
@@ -252,8 +260,11 @@ class StatusDialogComponent implements Component {
                 memory,
                 this.daemonStatus,
             );
-            // Whether a summary runs is known from an answer of now alone.
-            if (!answer) this.detail.history_summarizerRunning = undefined;
+            // Whether a summary runs, and whether capture is on, is known from an answer of now alone.
+            if (!answer) {
+                this.detail.history_summarizerRunning = undefined;
+                this.detail.captureStatus = undefined;
+            }
             this.props.tui.requestRender();
         } catch {
             // On refresh failure, retain the previous detail.
@@ -387,7 +398,11 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             lines.push(theme.fg("warning", line));
         }
     }
-    if (s.memoryNotice) lines.push(theme.fg("warning", s.memoryNotice));
+    if (s.captureStatus) lines.push(...wrapTextWithAnsi(s.captureStatus, innerWidth));
+    if (s.memoryNotice) {
+        for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
+            lines.push(theme.fg("warning", line));
+    }
     lines.push("");
 
     lines.push(theme.fg("muted", "Context"));
@@ -479,7 +494,13 @@ export function buildPiStatusDetail(
     const pendingOpsCount = positiveNumber(daemonStatus?.pending_drop_count) ?? 0;
     const history_summarizerRunning = summarizerRunning(daemonStatus);
     const refusedModels = parseRefusedModels(daemonStatus?.refused_models);
-    const notice = summarizerNotice(daemonStatus?.history_summarizer, "Pi", refusedModels);
+    const notice = summarizerNotice(
+        daemonStatus?.history_summarizer,
+        "Pi",
+        refusedModels,
+        deps.unservedAddresses?.(),
+        deps.isNamedDaemon,
+    );
     const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
 
     const storedSystemPromptTokens = piSystemPromptStateFor(sessionId)?.systemPromptTokens;
@@ -539,6 +560,8 @@ export function buildPiStatusDetail(
         contextLimit > 0
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
+    const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
+    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
 
     return {
         sessionId,
@@ -580,7 +603,8 @@ export function buildPiStatusDetail(
         toolDefinitionTokens:
             toolDefinitionTokens === null ? null : calibrated.toolDefinitionTokens,
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
-        ...(deps.memoryNotice === undefined ? {} : { memoryNotice: deps.memoryNotice }),
+        ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
+        ...(captureText === undefined ? {} : { captureStatus: captureText }),
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

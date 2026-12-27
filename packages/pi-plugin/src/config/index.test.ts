@@ -102,6 +102,22 @@ describe("loadPiConfig", () => {
         throw new Error("loadPiConfigDetailed accepted the user config");
     }
 
+    it.each([
+        ["{}", "{}", false],
+        ['{ "allow_home_project": true }', "{}", false],
+        ['{ "allow_home_project": "false" }', "{}", false],
+        ['{ "allow_home_project": false', "{}", false],
+        ["{}", '{ "allow_home_project": false }', false],
+        ['{ "allow_home_project": false, } // no memory at home', "{}", true],
+    ])("reads of a user's file %s and a project's %s whether the user declines the home directory: %p", (user, project, isDeclined) => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, user);
+        writeProjectConfig(cwd, project);
+        expect(loadPiConfig({ cwd }).isHomeDeclined).toBe(isDeclined);
+    });
+
     it("withholds a user-tier key that {env:} substitution produced", () => {
         const { error, path } = userTierRefusal('{"{env:EIDNARA_TEST_PI_KEY_NAME}": 1}', {
             EIDNARA_TEST_PI_KEY_NAME: "pi-substituted-key-name",
@@ -223,16 +239,22 @@ describe("loadPiConfig", () => {
         );
         expect(isCompactionEnabled(config)).toBe(false);
 
-        // A link that names itself fails the look at its target, for root as well.
+        // A link that names itself fails the look at its target, for root as well. One without a target is no missing
+        // file either.
         rmSync(join(cwd, ".eidnara"));
         const linked = writeProjectConfig(cwd, "", "json");
-        rmSync(linked);
-        symlinkSync("eidnara.json", linked);
-        const looped = loadPiConfig({ cwd });
-        expect(looped.admission.status === "unresolved" && looped.admission.reason).toStartWith(
-            `${linked}: failed to load config: ELOOP`,
-        );
-        expect(isCompactionEnabled(looped.config)).toBe(false);
+        for (const [target, fault] of [
+            ["eidnara.json", "ELOOP"],
+            ["gone", "ENOENT"],
+        ] as const) {
+            rmSync(linked);
+            symlinkSync(target, linked);
+            const loaded = loadPiConfig({ cwd });
+            expect(loaded.admission.status === "unresolved" && loaded.admission.reason).toStartWith(
+                `${linked}: failed to load config: ${fault}`,
+            );
+            expect(isCompactionEnabled(loaded.config)).toBe(false);
+        }
     });
 
     it("counts a file that goes between the look and the open as a missing one", () => {
@@ -278,6 +300,24 @@ describe("loadPiConfig", () => {
         expect(result.config).toEqual(EidnaraConfigSchema.parse({}));
         expect(result.warnings).toEqual([]);
         expect(result.loadedFromPaths).toEqual([]);
+    });
+
+    it("tells of a key that stands more than once in the user's file, and takes the last one", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(
+            home,
+            '{ "memory": { "auto_capture": false }, "memory": { "pasted_text": { "enabled": true } } }',
+        );
+
+        const result = loadPiConfig({ cwd });
+
+        expect(result.config.memory.auto_capture).toBe(true);
+        expect(result.warnings).toHaveLength(1);
+        expect(result.warnings[0]).toContain(
+            ": memory stands more than once. Only the last one counts",
+        );
     });
 
     it("loads project config only", () => {

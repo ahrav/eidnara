@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { RING_FULL_MESSAGE } from "@eidnara/shm-native";
+import { WIRE_DIGEST } from "../host-lifecycle/compatibility";
 import {
     DAEMON_ID,
     FakeDaemon,
@@ -33,7 +34,7 @@ import type { ByteBudget } from "./frame-channel";
 import { FrameType } from "./protocol";
 import type { RouteHandle } from "./route-handle";
 import { serializedJsonText, serializeJsonBody } from "./serialized-json-body";
-import { sourceClaims } from "./source-claim";
+import { MOVED_CLAIM, sourceClaims } from "./source-claim";
 import { AdmissionClass, type BindIdentity } from "./types";
 
 async function waitUntil(check: () => boolean, timeoutMs = 3_000): Promise<void> {
@@ -300,6 +301,20 @@ describe("HostClient", () => {
         });
         expect(await second).toEqual({ ok: true });
         expect(client.cachedManagedRouteCount).toBe(1);
+    });
+
+    test("a route claims a provider that the harness calls elsewhere by no credential", async () => {
+        const credentialSource = { ANTHROPIC_API_KEY: "secret", OPENAI_API_KEY: "secret" };
+        const { client, daemon } = await connected({ credentialSource });
+        const target = { kind: "tool_provider", module_id: "mod" } as const;
+        const identity = { project_root: "/project", harness: "opencode", session: "s" };
+        const opening = client.routeOpen(target, identity, { moved: ["anthropic"] });
+        const opened = await daemon.acceptRouteOpen();
+        await opening;
+        const claims = (opened.identity as { credential_fingerprints?: Record<string, string> })
+            .credential_fingerprints;
+        const own = sourceClaims(KEY, "opencode", credentialSource, selectAwsSource({}));
+        expect(claims).toEqual({ anthropic: MOVED_CLAIM, openai: own.openai as string });
     });
 
     test("reopening after retirement derives credential_fingerprints from the current credential row", async () => {
@@ -622,7 +637,8 @@ describe("HostClient", () => {
 
         const missing = client.hostStatus();
         const first = await daemon.nextRequest();
-        daemon.respond(first.header, { op: "host.status", health: "ok", metrics: {} });
+        const own = { op: "host.status", wire_digest: WIRE_DIGEST };
+        daemon.respond(first.header, { ...own, health: "ok", metrics: {} });
         expect((await rejection(missing)).code).toBe("malformed_control_response");
 
         const present = client.hostStatus();
@@ -633,6 +649,44 @@ describe("HostClient", () => {
             metrics: { components: { storage_state: "ready" } },
         });
         expect((await present).metrics).toEqual({ components: { storage_state: "ready" } });
+    });
+
+    test("host.status names another build's host whatever form the rest of its answer has", async () => {
+        const { client, daemon } = await connected();
+        const foreign = "0".repeat(64);
+        for (const wire_digest of [foreign, undefined]) {
+            const status = client.hostStatus();
+            const request = await daemon.nextRequest();
+            daemon.respond(request.header, { op: "host.status", health: "fine", wire_digest });
+            expect(await status).toEqual({
+                health: "failing",
+                metrics: { components: {} },
+                ...(wire_digest && { wireDigest: wire_digest }),
+            });
+        }
+    });
+
+    test("host.status names the host's wire word, and none where it is absent or of another form", async () => {
+        const { client, daemon } = await connected();
+        const word = "0123456789abcdef".repeat(4);
+        for (const [wire_digest, wireDigest] of [
+            [word, word],
+            [undefined, undefined],
+            [word.toUpperCase(), undefined],
+            [word.slice(1), undefined],
+            [7, undefined],
+        ]) {
+            const status = client.hostStatus();
+            const request = await daemon.nextRequest();
+            const metrics = { components: {} };
+            daemon.respond(request.header, {
+                op: "host.status",
+                health: "ok",
+                wire_digest,
+                metrics,
+            });
+            expect((await status).wireDigest).toBe(wireDigest as string | undefined);
+        }
     });
 
     test("catalog.list requires the fixed host_ops and the ordered module list", async () => {

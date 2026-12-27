@@ -1,5 +1,7 @@
 # Existing checks: credential refresh qualification
 
+<!-- line anchors: pinned -->
+
 Every claim-bearing check the five records cite, with status `unaudited`.
 Adequacy verdicts belong to `/testing:invariant-test-review`; a listed check is
 a link, not a proof. Locations are verified against the #872 branch.
@@ -57,7 +59,7 @@ None found: a check that counts credential I/O across a health read.
 | --- | --- | --- | --- |
 | `passing_results_pass_and_each_gate_fires_alone_on_a_failing_case` | `crates/eval-core/src/qualification.rs:1185` | each `GateFailure` variant fires alone | unaudited |
 | `the_outage_judge_fires_on_each_failure` | `qualification.rs:1309` | each `OutageFailure` variant | unaudited |
-| `the_lineage_audit_fires_on_duplicates_overlaps_loss_and_gaps` | `qualification.rs:1399` | each `LineageViolation` kind | unaudited |
+| `the_lineage_audit_fires_on_duplicates_overlaps_added_texts_and_gaps` | `qualification.rs:1399` | each `LineageViolation` kind | unaudited |
 | `only_a_complete_passing_run_on_the_dedicated_runner_qualifies` | `qualification.rs:1572` | host shortfalls, cgroup constraint, pending witnesses | unaudited |
 | `warm_acquisition_p99_stays_within_one_millisecond` | `crates/host-runtime/tests/model_execution_supervisor.rs:1813` | warm-path p99, release only, `#[ignore]` | unaudited |
 

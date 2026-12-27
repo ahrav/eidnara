@@ -8,6 +8,8 @@ const SECOND: u16 = 22;
 const THIRD: u16 = 23;
 const SWITCHED_OFF: u16 = 24;
 const OTHER_PROJECT: u16 = 25;
+const CHILD: u16 = 26;
+const EARLY_CHILD: u16 = 27;
 
 const THURSDAY: &str = "Release branches are cut from main every Thursday.";
 const TUESDAY: &str = "We moved the release cut from Thursday to Tuesday.";
@@ -288,6 +290,10 @@ fn ids_containing(existing: &[Value], needle: &str) -> Vec<String> {
 }
 
 async fn serve(handler: &Handler, channel: u16, session: &str) -> Value {
+    serve_as(handler, channel, session, false).await
+}
+
+async fn serve_as(handler: &Handler, channel: u16, session: &str, is_subagent: bool) -> Value {
     let messages = vec![
         ck("00000001", 1, "Please tidy the README headings."),
         wire_with_role(
@@ -299,6 +305,7 @@ async fn serve(handler: &Handler, channel: u16, session: &str) -> Value {
     ];
     let mut request = request_with_usage(messages, 1_000, 200_000);
     request["session_id"] = json!(session);
+    request["is_subagent"] = json!(is_subagent);
     call_transform_request_on_channel(handler, channel, request).await
 }
 
@@ -419,6 +426,147 @@ async fn a_user_statement_reaches_the_next_session_and_a_correction_replaces_it(
         [stated(TUESDAY)],
         "the replaced statement's approval is retired with it"
     );
+}
+
+/// A subagent of a session that Eidnara folds starts with what its project holds, its parent's
+/// own statements among them. Its block is decided once: what another session states later
+/// changes no byte of it, and a child that started before anything was stored gets none later.
+#[tokio::test]
+async fn a_folding_subagent_starts_with_what_its_parent_stored() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    for (channel, session) in [(CHILD, "child"), (EARLY_CHILD, "early")] {
+        bind(&handler, channel, &project, session, capture_config());
+    }
+    let early = serve_as(&handler, EARLY_CHILD, "early", true).await;
+    assert_eq!(project_memory_block(&early), None, "{early}");
+
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    let first = serve_as(&handler, CHILD, "child", true).await;
+    let block = project_memory_block(&first).expect("the child starts with the block");
+    assert!(block.contains(&stated(THURSDAY)), "{block}");
+
+    capture(&handler, SECOND, "s2", &[("m2", "user", PNPM)], |_, _| {
+        vec![fact(PNPM)]
+    })
+    .await;
+    let primary = serve(&handler, THIRD, "s3").await;
+    let both = project_memory_block(&primary).expect("a primary session carries both");
+    assert!(both.contains(&stated(PNPM)), "{both}");
+    let second = serve_as(&handler, CHILD, "child", true).await;
+    assert_eq!(project_memory_block(&second), Some(block), "{second}");
+    let early = serve_as(&handler, EARLY_CHILD, "early", true).await;
+    assert_eq!(project_memory_block(&early), None, "{early}");
+}
+
+/// A statement that the user corrects, marks stale or rejects while a subagent is open is in no later
+/// request of that subagent. The statement beside it stays in its block.
+#[tokio::test]
+async fn an_open_subagent_loses_a_statement_that_the_user_withdrew() {
+    for event in [None, Some("mark_stale"), Some("explicit_reject")] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, CHILD, &project, "child", capture_config());
+        let thursday = [("m1", "user", THURSDAY)];
+        capture(&handler, FIRST, "s1", &thursday, |_, _| {
+            vec![fact(THURSDAY)]
+        })
+        .await;
+        let pnpm = [("m2", "user", PNPM)];
+        capture(&handler, SECOND, "s2", &pnpm, |_, _| vec![fact(PNPM)]).await;
+        let first = serve_as(&handler, CHILD, "child", true).await;
+        let block = project_memory_block(&first).expect("the child starts with the block");
+        assert!(block.contains(&stated(THURSDAY)), "{block}");
+        assert!(block.contains(&stated(PNPM)), "{block}");
+
+        if let Some(event) = event {
+            let id = memory_id(&handler, &project, &stated(THURSDAY));
+            let withdrawn = json!({"op": "disposition", "object_id": id, "event": event});
+            let mut request = kernel_route_fixtures::commit_request(
+                &project,
+                "s1",
+                "withdraw",
+                vec![withdrawn],
+                vec![],
+            );
+            request["source_kind"] = json!("user");
+            let answer = handler.dispatch_value_for_test(test_route(FIRST), request);
+            let answer = body(answer.await);
+            assert_eq!(answer["dispositions"][0]["denied"], false, "{answer}");
+        } else {
+            let tuesday = [("m3", "user", TUESDAY)];
+            capture(&handler, THIRD, "s3", &tuesday, |_, existing| {
+                vec![Extracted {
+                    quote: TUESDAY.to_string(),
+                    replaces: ids_containing(existing, "Thursday"),
+                    ..Extracted::default()
+                }]
+            })
+            .await;
+        }
+        let later = serve_as(&handler, CHILD, "child", true).await;
+        let block = project_memory_block(&later).expect("the other statement keeps its block");
+        assert!(!block.contains(&stated(THURSDAY)), "{event:?}: {block}");
+        assert!(block.contains(&stated(PNPM)), "{event:?}: {block}");
+        assert_eq!(
+            block.contains(&stated(TUESDAY)),
+            event.is_none(),
+            "{event:?}: {block}"
+        );
+    }
+}
+
+/// A read that its caps cut short does not reach each rule, so a rule that it lacks stays in the block of
+/// an open subagent, also one that was withdrawn meanwhile. The first read that reaches all of them
+/// takes that one out.
+#[tokio::test]
+async fn an_open_subagent_keeps_a_rule_that_a_capped_read_did_not_reach() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, CHILD, &project, "child", capture_config());
+    let thursday = [("m1", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &thursday, |_, _| {
+        vec![fact(THURSDAY)]
+    })
+    .await;
+    let first = serve_as(&handler, CHILD, "child", true).await;
+    let block = project_memory_block(&first).expect("the child starts with the block");
+    assert!(block.contains(&stated(THURSDAY)), "{block}");
+    // Two newer rules, so that a cap of one leaves a rule out with the first one and without it.
+    let newer = [("m2", "user", PNPM), ("m3", "user", HUGO)];
+    capture(&handler, SECOND, "s2", &newer, |text, _| vec![fact(text)]).await;
+
+    let bound = kernel_routes::ProjectBinding::new(&project);
+    canonical_memory::cap_reads_for_test(&bound, (1, 1 << 20));
+    let own = serve(&handler, THIRD, "s3").await;
+    let own = project_memory_block(&own).expect("another session has a block");
+    assert!(
+        !own.contains(&stated(THURSDAY)),
+        "the cap leaves it out: {own}"
+    );
+    let capped = serve_as(&handler, CHILD, "child", true).await;
+    assert_eq!(project_memory_block(&capped), Some(block.clone()));
+
+    let id = memory_id(&handler, &project, &stated(THURSDAY));
+    let stale = json!({"op": "disposition", "object_id": id, "event": "mark_stale"});
+    let mut request =
+        kernel_route_fixtures::commit_request(&project, "s1", "withdraw", vec![stale], vec![]);
+    request["source_kind"] = json!("user");
+    let answer = handler.dispatch_value_for_test(test_route(FIRST), request);
+    assert_eq!(body(answer.await)["dispositions"][0]["denied"], false);
+    let capped = serve_as(&handler, CHILD, "child", true).await;
+    assert_eq!(project_memory_block(&capped), Some(block));
+
+    canonical_memory::cap_reads_for_test(&bound, (100, 1 << 20));
+    let whole = serve_as(&handler, CHILD, "child", true).await;
+    let block = project_memory_block(&whole).expect("the other rules have its place");
+    assert!(!block.contains(&stated(THURSDAY)), "{block}");
+    assert!(block.contains(&stated(PNPM)), "{block}");
+    assert!(block.contains(&stated(HUGO)), "{block}");
 }
 
 fn live_statement_records(handler: &Handler, project: &Path) -> Vec<String> {
@@ -2144,7 +2292,7 @@ async fn state_pnpm(handler: &Handler, project: &Path) -> String {
 
 /// `event` on `object_id`, with a repository reference where the event takes
 /// evidence.
-fn disposition_of(object_id: &str, event: &str) -> Value {
+pub(super) fn disposition_of(object_id: &str, event: &str) -> Value {
     let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
     if matches!(event, "mark_disputed" | "contradict") {
         operation["evidence_ref"] = json!({"path": "a", "git_object_id": "0".repeat(40)});
@@ -4413,7 +4561,7 @@ fn waits(handler: &Handler, plan_commit_budget: Duration, commit_wait: Duration)
         crate::memory_capture::CaptureWaits {
             plan_commit_budget,
             commit_wait,
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
 }
@@ -4423,7 +4571,7 @@ fn production_waits(handler: &Handler) {
         .native_capture
         .lock()
         .unwrap()
-        .set_waits_for_test(crate::memory_capture::CaptureWaits::default());
+        .set_waits_for_test(crate::memory_capture::CaptureWaits::for_test());
 }
 
 /// Makes the one plan the queue holds what an earlier build froze for the
@@ -4610,7 +4758,7 @@ async fn a_plan_whose_record_scan_is_cut_completes_and_the_next_plan_runs() {
     handler.native_capture.lock().unwrap().set_waits_for_test(
         crate::memory_capture::CaptureWaits {
             statement_scan: Duration::ZERO,
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
     let digest = kernel_routes::ProjectBinding::new(&project)
@@ -4674,7 +4822,7 @@ async fn a_statement_whose_record_scan_is_cut_reaches_no_block_through_its_conte
     handler.native_capture.lock().unwrap().set_waits_for_test(
         crate::memory_capture::CaptureWaits {
             statement_scan: Duration::ZERO,
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
     capture(
@@ -9047,6 +9195,42 @@ async fn a_pass_hands_off_its_bound_of_the_last_results_that_its_memo_holds() {
     assert_eq!(handler.failure_memo.lock().unwrap().active_for_test(), 0);
 }
 
+/// A command that failed while the user had capture off leaves no record once
+/// it is on again, and no later pass judges it. The same holds for one that was
+/// called while capture was off, or at a time that nobody knows, and ended
+/// behind that.
+#[tokio::test]
+async fn a_command_that_failed_while_capture_was_off_leaves_no_record() {
+    let (handler, store, _dir, project) = delivery_handler(failure_config()).await;
+    let mark = memory_store::CaptureMark {
+        on_since_ms: Some(1_999),
+        ..Default::default()
+    };
+    store.keep_capture_mark(mark).unwrap();
+    let runs = [
+        failed_run("call-1", "cargo test -p api", 1_999),
+        failed_run("call-2", "cargo test -p web", 2_000),
+        failed_run("call-3", "make lint", 2_001),
+        failed_run("call-4", "npm run build", 2_002),
+    ];
+    let window = || {
+        let mut rows = command_rows(&runs);
+        let mut calls = rows
+            .iter_mut()
+            .filter(|row| row["message"]["role"] == "assistant");
+        calls.nth(2).unwrap()["message"]["timestamp"] = json!(1_999);
+        let untimed = calls.next().unwrap()["message"].as_object_mut().unwrap();
+        assert!(untimed.remove("timestamp").is_some());
+        native_window("s1", rows)
+    };
+    assert_eq!(record_window(&handler, &project, "s1", &window()).await, 1);
+    let rows = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].0.contains("1970-01-01T00:00:02.000Z"), "{rows:?}");
+    let binding = failure_binding(&project, "pi", "s1");
+    assert!(handler.failure_checkpoint(&binding, &window()).is_none());
+}
+
 /// A pass copies at most 8 MiB of command lines and marked outputs for its
 /// task. Marked results of 64 KiB each fill that after 127 of them, so the
 /// pass hands off those and leaves the later ones, a small one included,
@@ -9166,6 +9350,33 @@ async fn a_retired_record_gives_way_to_the_next_later_failure_of_its_command() {
             .await
             .is_empty()
     );
+}
+
+/// An erased record states no run, so the recorder reads it as none of its own: a later failure of the command and the
+/// erased one under another session's id write nothing, and no text of the erased run comes back. Another command of
+/// the project is recorded as before.
+#[tokio::test]
+async fn an_erased_record_ends_the_recording_of_its_command() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    let first = || failed_run("call-1", "cargo test -p api", 1_000);
+    assert_eq!(
+        record_failures(&handler, &project, "s1", &[first()]).await,
+        1
+    );
+    let row = served_memory_rows(&handler, (SECOND, "s2"), &project)
+        .await
+        .remove(0);
+    let erase = json!({
+        "op": "erase_decision", "object_id": row["object"]["object_id"], "operator_id": "operator"
+    });
+    let erased = commit_operation(&handler, &project, "erase", erase).await;
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
+    let later = [first(), failed_run("call-2", "cargo test -p api", 2_000)];
+    assert_eq!(record_failures(&handler, &project, "s3", &later).await, 0);
+    let served = served_memory_rows(&handler, (SECOND, "s2"), &project).await;
+    assert!(served.is_empty(), "{served:?}");
+    let other = [failed_run("call-3", "cargo build", 3_000)];
+    assert_eq!(record_failures(&handler, &project, "s3", &other).await, 1);
 }
 
 /// A disposition that rejects a command's record hides it from explicit
@@ -21116,8 +21327,10 @@ async fn what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_sess
                 .handle_native_capture_next(test_route(channel), &next)
                 .await,
         );
-        let state = if gets.is_some() { "work" } else { "pending" };
+        // Nothing waits for this session where the one source goes to another, and the count still names it.
+        let state = if gets.is_some() { "work" } else { "ready" };
         assert_eq!(taken["state"], state, "{case}: {taken}");
+        assert!(gets.is_some() || taken["pending"] == 1, "{case}: {taken}");
         let prompt = taken["prompt"].as_str().unwrap_or_default();
         if let Some(text) = gets {
             assert!(prompt.contains(text), "{case}: {prompt}");
@@ -21125,11 +21338,103 @@ async fn what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_sess
         if difference == lacks && session != "s1" {
             assert!(!prompt.contains(PNPM), "{case}: {prompt}");
         }
+        let binding = handler.bindings.lock().unwrap().by_route[&test_route(channel)]
+            .binding
+            .clone();
+        let waiting = handler
+            .waiting_messages(&store, &binding)
+            .expect("both wait still");
+        let others = (difference == lacks && session != "s1").then_some(1);
+        assert_eq!(
+            waiting.get("in_other_sessions"),
+            others.map(Value::from).as_ref(),
+            "{case}"
+        );
         assert_eq!(
             queue_counts(&store, &project).0,
             1 + i64::from(later),
             "{case}"
         );
+    }
+}
+
+/// Binds `session` of Pi on `channel` with a key that the daemon was started without, so of what waited at the start it
+/// gets its own messages alone.
+fn bind_with_a_key_of_its_own(handler: &Handler, project: &Path, channel: u16, session: &str) {
+    const ASKED: &str = "anthropic";
+    let config = DaemonConfig {
+        model_chain: vec![format!("{ASKED}/claude-sonnet-5")],
+        ..capture_config()
+    };
+    let lacks = (ASKED, host_runtime::CredentialDifference::AbsentOnHost);
+    handler.bind_session(
+        test_route(channel),
+        kernel_route_fixtures::route_identity(project, "pi", session),
+        Some(&[lacks].into_iter().collect()),
+        (
+            Arc::new(config),
+            kernel_routes::ProjectBinding::new(project),
+        ),
+    );
+}
+
+/// The answer of a session to its request for work.
+async fn next_work(handler: &Handler, channel: u16, session: &str) -> Value {
+    let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    body(
+        handler
+            .handle_native_capture_next(test_route(channel), &next)
+            .await,
+    )
+}
+
+/// A session that gets its own messages alone has nothing to come back for where one of another session of Pi and one of
+/// OpenCode wait. One of its own that is not due is such a thing. The count beside the state is the project's.
+#[tokio::test]
+async fn a_session_is_ready_where_other_sessions_and_the_other_harness_have_what_waits() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    for source in [("pi", "s1", "m1"), ("opencode", "o1", "m2")] {
+        enqueue_ago(&store, &project, source, PNPM, 1_000);
+    }
+    store.restart_memory_capture_for_test();
+    bind_with_a_key_of_its_own(&handler, &project, SECOND, "s2");
+    let state = async || {
+        let answer = next_work(&handler, SECOND, "s2").await;
+        (answer["state"].clone(), answer["pending"].clone())
+    };
+    assert_eq!(state().await, (json!("ready"), json!(2)));
+    enqueue_ago(&store, &project, ("pi", "s2", "m3"), THURSDAY, 1_000);
+    let not_due = format!(
+        "UPDATE memory_capture_jobs SET retry_at_ms={}",
+        now_ms() + 60_000
+    );
+    store.execute_tag_sql_for_test(&not_due).unwrap();
+    assert_eq!(state().await, (json!("pending"), json!(3)));
+}
+
+/// A message waits for its own session, which is not opened again, and expires. One answer names it by both numbers, and
+/// the next has neither.
+#[tokio::test]
+async fn one_answer_says_how_many_were_given_up_and_how_many_of_them_for_their_session() {
+    const HOUR_MS: i64 = 3_600_000;
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    enqueue_ago(&store, &project, ("pi", "s1", "m1"), PNPM, 8 * DAY_MS);
+    store.restart_memory_capture_for_test();
+    bind_with_a_key_of_its_own(&handler, &project, SECOND, "s2");
+    let asked = next_work(&handler, SECOND, "s2").await;
+    assert_eq!(asked["state"], "ready", "{asked}");
+    assert_eq!(asked.get("given_up"), None, "{asked}");
+
+    // The first of these keeps the time, and the second, more than an hour later, drops what is too old.
+    for (message, ago_ms) in [("m2", 3 * HOUR_MS), ("m3", 3 * HOUR_MS / 2)] {
+        enqueue_ago(&store, &project, ("pi", "s3", message), THURSDAY, ago_ms);
+    }
+    let told = next_work(&handler, SECOND, "s2").await;
+    let numbers = (&told["given_up"], &told["given_up_unopened"]);
+    assert_eq!(numbers, (&json!(1), &json!(1)), "{told}");
+    let later = next_work(&handler, SECOND, "s2").await;
+    for name in ["given_up", "given_up_unopened"] {
+        assert_eq!(later.get(name), None, "{later}");
     }
 }
 
@@ -21268,7 +21573,13 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             1,
             &metered_decode::unbounded_reserve(),
         );
-        assert_eq!(checkpoint.is_none(), apart, "{case}");
+        // The look at the user's file says no to the one of a session that is held, and stores nothing of it.
+        let stored = match checkpoint {
+            Some(checkpoint) => checkpoint.run().await,
+            None => 0,
+        };
+        assert_eq!(stored == 0, apart, "{case}");
+        assert_eq!(queue_counts(&store, &project).0 > queued, !apart, "{case}");
         let failed = command_window("s2", &[failed_run("call-1", "cargo test -p api", 1_000)]);
         let failure = handler.failure_checkpoint(&binding, &failed);
         assert_eq!(failure.is_none(), apart, "{case}");
@@ -21297,6 +21608,90 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             let (_, binding) = bindings.review_roots()[project.as_path()];
             assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
         }
+    }
+}
+
+/// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the
+/// file decide then and not those of the bind: nothing of the session waits for a model of that provider that is named
+/// later, and a session that was held for one is taken again once the file names none. Capture that the user had off as
+/// the session was opened stays off for it.
+#[tokio::test]
+async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
+    use host_runtime::CredentialDifference::Differs;
+    const MOVED: &str = "openai";
+    const OWN: &str = "anthropic";
+    for (at_bind, now, on, taken) in [
+        (OWN, MOVED, true, false),
+        (OWN, OWN, true, true),
+        (MOVED, OWN, true, true),
+        (MOVED, MOVED, true, false),
+        (MOVED, OWN, false, false),
+    ] {
+        let case = format!("{at_bind} at the bind, {now} now, capture on: {on}");
+        let config = DaemonConfig {
+            model_chain: vec![format!("{at_bind}/test")],
+            memory_auto_capture: on,
+            ..capture_config()
+        };
+        let (handler, store, _dir, project) = delivery_handler(config.clone()).await;
+        handler.bind_session(
+            test_route(SECOND),
+            kernel_route_fixtures::route_identity(&project, "pi", "s2"),
+            Some(&std::collections::BTreeMap::from([(MOVED, Differs)])),
+            (
+                Arc::new(config),
+                kernel_routes::ProjectBinding::new(&project),
+            ),
+        );
+        let named = crate::config::CaptureModels::Named {
+            chain: [format!("{now}/test")].into(),
+            reader: None,
+            reviewers: Vec::new(),
+        };
+        *handler.named_models.lock().unwrap() = [named].into();
+
+        let offer = json!({
+            "method": "memory.capture",
+            "session_id": "s2",
+            "messages": [{"id": "m2", "role": "user", "text": THURSDAY}],
+        });
+        let offered = body(
+            handler
+                .handle_memory_capture(test_route(SECOND), &offer)
+                .await,
+        );
+        let state = if taken { "accepted" } else { "disabled" };
+        assert_eq!(offered["state"], state, "{case}");
+        let queued = queue_counts(&store, &project).0;
+        assert_eq!(queued > 0, taken, "{case}");
+
+        let binding = handler.bindings.lock().unwrap().by_route[&test_route(SECOND)]
+            .binding
+            .clone();
+        let said = [capture_ingress("m3", "assistant", ASSISTANT_NOTE, 1)];
+        let checkpoint = handler.capture_checkpoint(
+            Arc::clone(&store),
+            &binding,
+            &capture_transform_request(&said),
+            1,
+            &metered_decode::unbounded_reserve(),
+        );
+        if let Some(checkpoint) = checkpoint {
+            assert_eq!(checkpoint.run().await > 0, taken, "{case}");
+        }
+        assert_eq!(queue_counts(&store, &project).0 > queued, taken, "{case}");
+
+        let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+        let lease = body(
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await,
+        );
+        assert_eq!(lease["state"] != "disabled", taken, "{case}: {lease}");
+
+        let looked = Some(handler.capture_consent.word());
+        let says = HandlerCore::capture_says(looked, &store, &binding);
+        assert_eq!(says, taken.then_some("on"), "{case}");
     }
 }
 
