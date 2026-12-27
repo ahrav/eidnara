@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { KernelClient, renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
+import { checkoutTree } from "@eidnara/opencode/testing/checkout-tree";
 import { EIDNARA_SEARCH_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-search/constants";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { createEidnaraSearchTool } from "./eidnara-search";
@@ -189,6 +190,33 @@ describe("createEidnaraSearchTool", () => {
         expect(result.isError).toBe(true);
         expect(textOf(result)).toBe(`Error: ${renderToolStateText({ kind: "disabled" })}`);
         expect(fake.transport.calls).toHaveLength(0);
+    });
+
+    it("a miss names the root of the checkout, and from below it no second root, since Pi has one", async () => {
+        const fake = fakeKernelResolver();
+        const tree = checkoutTree();
+        const tool = createEidnaraSearchTool({
+            kernelClient: fake.kernelClient,
+            resolveProjectPath: () => "git:test",
+        });
+        try {
+            for (const cwd of [tree.first, tree.below]) {
+                const result = await tool.execute(
+                    "call-miss",
+                    { query: "unrelated", sources: ["memory"] } as never,
+                    new AbortController().signal,
+                    undefined,
+                    fakeContext("ses-search", cwd) as never,
+                );
+                const [, miss] = textOf(result).split("\n\n");
+                expect(miss).toBe(
+                    `No results found for "unrelated" in the memories of ${tree.first}.`,
+                );
+                expect(textOf(result)).not.toContain("Start OpenCode");
+            }
+        } finally {
+            tree.remove();
+        }
     });
 
     it("renders the unavailable state when the daemon is absent", async () => {

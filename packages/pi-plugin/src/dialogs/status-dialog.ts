@@ -7,6 +7,7 @@ import {
     visibleWidth,
     wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     MAX_EXECUTE_THRESHOLD,
@@ -33,6 +34,7 @@ import {
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { ownProjectLines } from "@eidnara/opencode/shared/memory-project";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
@@ -105,6 +107,8 @@ interface StatusDialogDetail {
     memoryTruncated?: boolean;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
+    /** The root that the read behind `memoryCount` goes by; absent for a session without a project. */
+    memoryRoot?: string;
     pendingOpsCount: number;
     /** Absent where the last read failed. The counts are then those of the read before it. */
     history_summarizerRunning?: boolean;
@@ -323,6 +327,17 @@ class StatusDialogComponent implements Component {
     }
 }
 
+/** A path too long for the row keeps its end, by which two checkouts of one repository differ. */
+function memoryRootRow(root: string, innerWidth: number): string {
+    const label = "Memory of ";
+    const room = Math.max(1, innerWidth - label.length);
+    let shown = shownFilePath(root);
+    for (let limit = room; limit > 0 && visibleWidth(shown) > room; limit--) {
+        shown = shownFilePath(root, limit);
+    }
+    return `${label}${shown}`;
+}
+
 function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): string[] {
     const pctColor =
         s.usagePercentage >= 80 ? "error" : s.usagePercentage >= 65 ? "warning" : "accent";
@@ -375,6 +390,12 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     lines.push(
         `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
     );
+    if (s.memoryRoot !== undefined) {
+        lines.push(memoryRootRow(s.memoryRoot, innerWidth));
+        for (const line of ownProjectLines(s.memoryRoot)) {
+            lines.push(...wrapTextWithAnsi(line, innerWidth));
+        }
+    }
     lines.push(
         `HistorySummarizer: ${
             s.history_summarizerRunning === undefined
@@ -573,6 +594,7 @@ export function buildPiStatusDetail(
         memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now())).length,
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
+        ...(deps.projectIdentity ? { memoryRoot: resolveProjectRootDirectory(ctx.cwd) } : {}),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),

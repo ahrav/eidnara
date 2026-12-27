@@ -1,10 +1,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -132,6 +134,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         `- Reclaimable / eligible: ${formatTailHygiene(tailHygiene)}`,
                         "- Reasoning is excluded from both terms.",
                     );
+                }
+                if (dialogDeps.projectIdentity) {
+                    const root = resolveProjectRootDirectory(ctx.cwd);
+                    lines.push("", ...statusProjectLines(root));
                 }
                 const memory = [
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),

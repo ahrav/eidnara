@@ -15,6 +15,7 @@ import {
     type ReadRow,
     renderToolStateText,
 } from "../../shared/kernel-client";
+import { searchProjectLines } from "../../shared/memory-project";
 import { estimateTokens } from "../../shared/token-estimator";
 import {
     boundDynamicField,
@@ -107,6 +108,7 @@ function invalidSourcesError(sources: unknown): string | null {
 
 export interface EidnaraSearchCallContext {
     sessionID: string;
+    /** The root that the session's block, capture and list go by. The search itself goes by the root of its checkout. */
     directory: string;
     /** The host tool call's abort signal, forwarded into the kernel read. */
     abort?: AbortSignal;
@@ -207,11 +209,15 @@ export async function executeEidnaraSearch(
         memoryNote?: string,
     ): Promise<EidnaraSearchExecution> => {
         const found = await summaries;
+        const notes = [
+            ...searchProjectLines(directory),
+            ...(memoryNote === undefined ? [] : [memoryNote]),
+        ].join("\n");
         let packed: PackedSearchResults;
         try {
             const kept = leastTokens(found);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
-            packed = packSearchResults(query, results, memoryNote, budget);
+            packed = packSearchResults(query, results, projectRoot, notes, budget);
         } catch (error) {
             return tokenCountingUnavailable(error);
         }

@@ -50,6 +50,10 @@ export interface SidebarSnapshot {
     memoryTruncated?: boolean;
     /** The kernel's state key for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: string | null;
+    /** The end of the root that the read behind `memoryCount` goes by, as a row shows it; absent where memory is off. */
+    memoryRoot?: string;
+    /** The same of the root that the session's block goes by, where it is another one. */
+    blockRoot?: string;
     pendingOpsCount: number;
     /** Every answer of the server says it. It is absent where the terminal shows an earlier answer in place of a failed read. */
     history_summarizerRunning?: boolean;

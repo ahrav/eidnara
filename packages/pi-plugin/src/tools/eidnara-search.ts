@@ -1,4 +1,5 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     EIDNARA_SEARCH_DESCRIPTION,
     LIMIT_DESCRIPTION,
@@ -55,7 +56,8 @@ export function createEidnaraSearchTool(
             params = normalizeEidnaraSearchArgs(params);
             const execution = await executeEidnaraSearch(deps, params, {
                 sessionID: ctx.sessionManager.getSessionId(),
-                directory: ctx.cwd,
+                // Every memory surface of Pi goes by the root of the checkout, the block, capture and list too.
+                directory: resolveProjectRootDirectory(ctx.cwd),
                 ...(signal ? { abort: signal } : {}),
             });
             return {

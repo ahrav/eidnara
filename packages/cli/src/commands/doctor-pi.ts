@@ -12,7 +12,11 @@ import {
     normalizeSummarizerChain,
     readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import {
+    resolveProjectIdentityForSession,
+    resolveProjectRootDirectory,
+} from "@eidnara/opencode/features/context/project-identity";
+import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -414,6 +418,11 @@ async function runHealthChecks(options: {
         }
     } else {
         add(results, "pass", "Pi Eidnara config loads successfully");
+    }
+
+    const allowsHome = loadedConfig?.config.allow_home_project;
+    if (resolveProjectIdentityForSession(options.cwd, allowsHome) !== undefined) {
+        for (const line of doctorProjectLines(options.cwd)) add(results, "info", line);
     }
 
     const history_summarizerModel = loadedConfig?.config.history_summarizer?.model?.trim() ?? "";

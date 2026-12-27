@@ -23,6 +23,7 @@ import type { EidnaraRpcServer } from "../shared/rpc-server";
 import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
+import { checkoutTree } from "../testing/checkout-tree";
 import {
     BoundedTtlCache,
     buildSidebarSnapshot,
@@ -1397,6 +1398,62 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         });
         expect(absent.memoryCount).toBe(0);
         expect(absent.memoryState).toBe("unavailable:daemon_absent");
+    });
+
+    test("names the root of the count, and the block's below the root of a checkout, whose memories are not counted", async () => {
+        const tree = checkoutTree();
+        const kernels = new Map([
+            [tree.first, new FakeKernel()],
+            [tree.below, new FakeKernel()],
+        ]);
+        // Two under the checkout's root, and one under the directory that the block goes by.
+        for (const [root, kernel] of kernels) {
+            const ids = root === tree.first ? ["a", "b"] : ["c"];
+            for (const id of ids) {
+                kernel.seedDecision({
+                    object_id: `mem_${id.repeat(32)}`,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `Rule ${id}.`,
+                });
+            }
+        }
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernels.get(request.projectRoot)?.reply(request),
+        );
+        const read = async (method: string, directory: string, memory = {}) => {
+            const config = { host: { connection_file: import.meta.path }, memory };
+            const live = createLiveSessionState();
+            const at = [undefined, undefined, directory] as const;
+            const { handlers } = register(config, DAEMON_STATUS, live, ...at);
+            const sessionId = `ses-memory-root-${method}-${directory}`;
+            const answer = await handlers.get(method)?.({ sessionId });
+            const { memoryCount, memoryRoot, blockRoot } = answer as unknown as SidebarSnapshot;
+            clearSessionPollCaches(sessionId);
+            return { memoryCount, memoryRoot, blockRoot };
+        };
+        const isEndOf = (shown: string | undefined, root: string) => {
+            expect(shown?.length).toBe(25);
+            expect(shown).toStartWith("…");
+            expect(root).toEndWith(shown?.slice(1) ?? "");
+        };
+        try {
+            for (const method of ["sidebar-snapshot", "status-detail"]) {
+                const below = await read(method, tree.below);
+                expect(below.memoryCount).toBe(2);
+                isEndOf(below.memoryRoot, tree.first);
+                isEndOf(below.blockRoot, tree.below);
+                const atRoot = await read(method, tree.first);
+                expect(atRoot).toEqual({ ...below, blockRoot: undefined });
+                expect(await read(method, tree.below, { enabled: false })).toEqual({
+                    memoryCount: 0,
+                    memoryRoot: undefined,
+                    blockRoot: undefined,
+                });
+            }
+        } finally {
+            call.mockRestore();
+            tree.remove();
+        }
     });
 
     test("an expired anti-memory stays out of the memory count", () => {

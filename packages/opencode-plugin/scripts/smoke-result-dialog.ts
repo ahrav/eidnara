@@ -216,6 +216,8 @@ const status = {
     memoryTokens: 900,
     memoryCount: 12,
     memoryState: "available",
+    memoryRoot: "…orktrees/the-first-repo",
+    blockRoot: "…he-first-repo/services",
     conversationTokens: 5_200,
     toolCallTokens: 3_900,
     toolDefinitionTokens: 5_200,
@@ -285,6 +287,8 @@ const narrow = await scrollStatus(40);
 for (const [label, row] of [
     ["Protected tags", /^Protected tags +20$/],
     ["HistorySegments", /^HistorySegments +4$/],
+    ["Count of", /^Count of +\W?orktrees\/the-first-repo$/],
+    ["Block of", /^Block of +\W?he-first-repo\/services$/],
 ] as const) {
     check(`40 columns show "${label}" with its value`, shows(narrow, row), printed(narrow));
 }

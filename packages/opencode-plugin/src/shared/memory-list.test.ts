@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "../testing/checkout-tree";
 import { KernelClient } from "./kernel-client";
 import { renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
@@ -97,6 +98,29 @@ describe("renderMemoryList", () => {
                 "/eidnara-memory-mark mark_stale ID",
             ].join("\n"),
         );
+    });
+
+    test("calls a root whose .git entry is a file a project of its own, first behind the rows of a page", async () => {
+        const h = harness();
+        const tree = checkoutTree();
+        const at = (projectRoot: string, args = "") => h.list(args, undefined, { projectRoot });
+        try {
+            // Without a row the answer stays as it is.
+            expect(await at(tree.linked)).not.toContain("a project of its own");
+            h.capture(1, "User stated: Always run clippy.", false);
+            const page = (await at(tree.linked)).split("\n");
+            expect(page[0]).toBe(`1 memory of ${tree.linked}, page 1 of 1.`);
+            const row = page.indexOf("  block: User stated: Always run clippy.");
+            expect(page.slice(row + 1, row + 3)).toEqual(["", OWN_PROJECT_SENTENCE]);
+            expect(await at(tree.linked, "list tabs")).toBe(
+                `No memory of ${tree.linked} has "tabs". A rejected memory is not listed.`,
+            );
+            for (const root of [tree.first, tree.below, tree.plain]) {
+                expect(await at(root)).not.toContain("a project of its own");
+            }
+        } finally {
+            tree.remove();
+        }
     });
 
     test("counts as block kinds the ones the daemon renders, and says so on their lines", async () => {

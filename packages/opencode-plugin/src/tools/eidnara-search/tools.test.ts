@@ -4,6 +4,7 @@ import { KernelClient, MAX_READ_OBJECT_IDS } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
+import { checkoutTree } from "../../testing/checkout-tree";
 import type { KernelClientResolver } from "../eidnara-memory/types";
 import {
     MAX_QUERY_BYTES,
@@ -66,6 +67,43 @@ function seedMany(kernel: FakeKernel, count: number, text: (index: number) => st
         });
     }
 }
+
+describe("the root that a search of the memories goes by", () => {
+    const UNAVAILABLE = `${LEGACY_NOTE}\n\n`;
+
+    it("a miss of the search names the root it searched, and with two roots both stand ahead of a hit and a miss", async () => {
+        const tree = checkoutTree();
+        const harness = kernelHarness();
+        const roots: string[] = [];
+        const deps: EidnaraSearchToolDeps = {
+            ...harness.deps,
+            kernelClient: (scope) => {
+                roots.push(scope.projectRoot);
+                return harness.kernelClient(scope);
+            },
+        };
+        seed(harness.kernel, OBJECT_A, "The staging import runs nightly.");
+        const search = async (directory: string, query: string) =>
+            (await executeEidnaraSearch(deps, { query }, { sessionID: "ses-search", directory }))
+                .text;
+        const two = [
+            `Memory search and the memory tool go by the memories of ${tree.first}; this session's block, capture and list go by ${tree.below}.`,
+            `An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${tree.first} to list and change its memories.`,
+            "",
+        ].join("\n");
+        const miss = `${UNAVAILABLE}No results found for "unrelated" in the memories of ${tree.first}.`;
+        const hit = `${UNAVAILABLE}Found 1 result for "staging import":`;
+        try {
+            expect(await search(tree.first, "unrelated")).toBe(miss);
+            expect(await search(tree.first, "staging import")).toStartWith(hit);
+            expect(await search(tree.below, "unrelated")).toBe(`${two}${miss}`);
+            expect(await search(tree.below, "staging import")).toStartWith(`${two}${hit}`);
+            expect(roots).toEqual(Array(4).fill(tree.first));
+        } finally {
+            tree.remove();
+        }
+    });
+});
 
 describe("createEidnaraSearchTools", () => {
     it("routes a pinned session independently of the tool context directory", async () => {

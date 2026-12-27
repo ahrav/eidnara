@@ -1126,15 +1126,15 @@ export function shownPlainText(text: string, limit: number): string {
 
 /**
  * The display form of a config file path: display-escaped, and a long path keeps its tail, which
- * holds the file name. Escaping covers the last `MAX_SHOWN_FILE_PATH_CHARS + 1` UTF-16 units only.
+ * holds the file name, in `limit` UTF-16 units behind a `…`. Escaping covers the last `limit + 1` units only.
  * An escape never renders shorter than its code point, so those units decide whether the tail is
  * clipped, and a pair the slice splits leaves its lone half outside the shown tail.
  */
-export function shownFilePath(path: string): string {
-    const pieces = Array.from(path.slice(-(MAX_SHOWN_FILE_PATH_CHARS + 1)), displayCodePoint);
+export function shownFilePath(path: string, limit = MAX_SHOWN_FILE_PATH_CHARS): string {
+    const pieces = Array.from(path.slice(-(limit + 1)), displayCodePoint);
     let length = 0;
     let start = pieces.length;
-    while (start > 0 && length + (pieces[start - 1]?.length ?? 0) <= MAX_SHOWN_FILE_PATH_CHARS) {
+    while (start > 0 && length + (pieces[start - 1]?.length ?? 0) <= limit) {
         start--;
         length += pieces[start]?.length ?? 0;
     }

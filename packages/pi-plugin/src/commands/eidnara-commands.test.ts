@@ -4,6 +4,7 @@ import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable"
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { COMPACTION_OFF_COMMAND_UNAVAILABLE } from "./daemon-session-routes";
@@ -208,6 +209,28 @@ describe("Pi /eidnara-status", () => {
         const named = (await runThird("eidnara-status")).at(-1)?.text;
         expect(named).toContain("your host.connection_file names again where it was started");
         expect(named).not.toContain("daemon stop");
+    });
+
+    it("says in the text whose memory the session has, and nothing for a session without a project", async () => {
+        const tree = checkoutTree();
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        const textAt = async (cwd: string, projectIdentity = "proj") => {
+            const { pi, run } = harness();
+            const resolveProjectSettings = () => ({ projectIdentity });
+            registerCtxStatusCommand(pi, { ...statusDeps(module.client), resolveProjectSettings });
+            const [entry] = await run("eidnara-status", "", { cwd });
+            return entry?.text ?? "";
+        };
+        try {
+            // Of the two directories Pi reads the root of the checkout alone.
+            expect(await textAt(tree.below)).toEndWith(`\n\n### Memory Project\n- ${tree.first}`);
+            expect(await textAt(tree.belowLinked)).toEndWith(
+                `\n\n### Memory Project\n- ${tree.linked}\n${OWN_PROJECT_SENTENCE}`,
+            );
+            expect(await textAt(tree.linked, "")).not.toMatch(/Memory Project|of its own/);
+        } finally {
+            tree.remove();
+        }
     });
 
     it("says in the text how many messages wait for a model", async () => {

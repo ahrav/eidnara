@@ -203,7 +203,7 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                     const found = await toolResult(h, "eidnara_search", query);
                     expect(found).toBe(
                         "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\n\n" +
-                            'No results found for "Pi message" in project memories.',
+                            `No results found for "Pi message" in the memories of ${project}.`,
                     );
                 } finally {
                     await h.dispose();

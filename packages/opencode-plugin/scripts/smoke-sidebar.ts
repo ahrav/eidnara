@@ -63,6 +63,9 @@ async function shows(row: RegExp, withinMs: number): Promise<boolean> {
 }
 
 const NOTICE = { short: "Last summary failed: a reason", text: "not here", first: "not here" };
+/** As long as the server cuts one. */
+const ROOT = `…${"/worktrees/the-first-repo".slice(-24)}`;
+const BLOCK_ROOT = `…${"/the-first-repo/services/api".slice(-24)}`;
 /** Longer than the sidebar waits between two looks. */
 const ONE_MORE_LOOK_MS = 6_000;
 
@@ -94,6 +97,8 @@ server.handle("sidebar-snapshot", async () => {
               history_summarizerRunning: running,
               memoryCount: 12,
               memoryState: "available",
+              memoryRoot: ROOT,
+              blockRoot: BLOCK_ROOT,
               ...(noSummary ? { summarizerNotice: NOTICE } : {}),
               // A limit without its percentage: the row that shows both throws.
               ...(undrawable ? { contextLimit: 2_000 } : {}),
@@ -104,6 +109,11 @@ initRpcClient(directory);
 // No event: the first look found no server and left nothing to show, and the sidebar asks again by itself.
 check("the sidebar finds a server that came later", await shows(/comparting/, 10_000), shown);
 check("the sidebar counts what the server counted", /Memories +12/.test(shown), shown);
+check(
+    "under the count stand its root and the block's, each whole on a row of its own",
+    new RegExp(`Memories +12\\W+Count of +${ROOT}\\W+Block of +${BLOCK_ROOT}`).test(shown),
+    shown,
+);
 const notes = shown.replace(/[^\x20-\x7e]|\s/g, "").match(/hygieneexcludes/gi) ?? [];
 check("the note at the star stands in the sidebar once", notes.length === 1, shown);
 failing = true;

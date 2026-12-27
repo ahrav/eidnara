@@ -127,7 +127,7 @@ function getErrorStderr(error: unknown): string {
     return "";
 }
 
-function physicalIdentityPath(directory: string): string | undefined {
+export function physicalIdentityPath(directory: string): string | undefined {
     const resolved = path.resolve(directory);
     try {
         return realpathSync.native(resolved);
@@ -573,6 +573,15 @@ export function resolveProjectRootDirectory(directory: string): string {
         return gitRootInAncestorChain(resolved) ?? resolved;
     }
     return nearestGitAncestor(canonical) ?? canonical;
+}
+
+/** What `root` holds as `.git`: a file in a linked worktree and in a submodule, a directory in a first checkout and in a clone. `undefined` where it holds none, or none that can be read. */
+export function readGitEntry(root: string): { isFile: boolean } | undefined {
+    try {
+        return { isFile: statSync(path.join(root, ".git")).isFile() };
+    } catch {
+        return undefined;
+    }
 }
 
 export function resolveProjectIdentityForSession(

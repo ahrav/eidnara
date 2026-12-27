@@ -1,4 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
@@ -8,6 +10,7 @@ import {
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
 
@@ -669,5 +672,54 @@ describe("Pi status dialog", () => {
             fake.kernel.snapshot("explicit_search"),
         );
         expect(detail.memoryCount).toBe(2);
+    });
+
+    describe("the project of the count", () => {
+        let tree: ReturnType<typeof checkoutTree>;
+        beforeEach(() => {
+            tree = checkoutTree();
+        });
+        afterEach(() => tree.remove());
+
+        /** The rows of a dialog of `width`, without its border, for a session in `cwd`; each fits the dialog. */
+        async function rowsAt(cwd: string, width: number, projectIdentity = "git:one") {
+            const { ctx, rows } = renderingContext("ses-status-project", width);
+            const read = { ...deps(), projectIdentity };
+            await showStatusDialog(fakePi, { ...ctx, cwd } as never, read);
+            for (const row of rows()) expect(visibleWidth(row)).toBe(width);
+            return rows().map((row) => row.replace(/^│ |\s*│$/g, ""));
+        }
+
+        it("the status names the root the count is read under", async () => {
+            for (const cwd of [tree.first, tree.below]) {
+                const rows = await rowsAt(cwd, 200);
+                const count = rows.findIndex((row) => row.startsWith("Counts: "));
+                expect(rows[count + 1]).toBe(`Memory of ${tree.first}`);
+                expect(rows.join("\n")).not.toContain("a project of its own");
+            }
+            const linked = await rowsAt(tree.belowLinked, 200);
+            const root = linked.indexOf(`Memory of ${tree.linked}`);
+            expect(linked[root + 1]).toBe(OWN_PROJECT_SENTENCE);
+        });
+
+        it("a long path keeps its end", async () => {
+            for (const name of ["a-long-name-of-a-directory", "長い名前のディレクトリ"]) {
+                const root = join(tree.base, name.repeat(3), "repo");
+                mkdirSync(join(root, ".git"), { recursive: true });
+                const row = (await rowsAt(root, 60)).find((line) => line.startsWith("Memory of "));
+                expect(row).toStartWith("Memory of …");
+                const shown = row?.slice("Memory of …".length) ?? "";
+                expect(shown).toEndWith(`${name}/repo`.slice(-16));
+                expect(root).toEndWith(shown);
+                // One column of a wide letter can stay free, and no more.
+                expect(visibleWidth(row ?? "")).toBeGreaterThanOrEqual(55);
+            }
+        });
+
+        it("a session without a project has no row", async () => {
+            const rows = await rowsAt(tree.linked, 200, "");
+            expect(rows.some((row) => row.startsWith("Counts: "))).toBe(true);
+            expect(rows.join("\n")).not.toMatch(/Memory of|a project of its own/);
+        });
     });
 });

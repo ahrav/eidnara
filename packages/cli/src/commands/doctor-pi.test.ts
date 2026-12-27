@@ -7,6 +7,7 @@ import {
     mkdtempSync,
     readFileSync,
     readlinkSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -16,8 +17,13 @@ import { join } from "node:path";
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
+import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+} from "@eidnara/opencode/features/context/project-identity";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
@@ -515,6 +521,38 @@ describe("Pi doctor", () => {
         expect((await said({ ...off, memory }, {}, repository)).join("\n")).toContain(
             `${none}doctor found no entry in Pi's user settings that loads Eidnara.`,
         );
+    });
+
+    it("names the project of a session at the root of the checkout, and none for one that has none", async () => {
+        const root = makeTempRoot();
+        const tree = checkoutTree();
+        tempRoots.push(tree.base);
+        setEnv(root, tree.first);
+        const named = async (cwd: string) => {
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            const lines = prompts.messages.map((message) => message.replace(/^\w+:INFO /, ""));
+            const at = lines.findIndex((line) => line.startsWith("Project: "));
+            return at < 0 ? [] : lines.slice(at, at + 2);
+        };
+        const line = (project: string) =>
+            `Project: ${project}. Memory is kept under this path; another worktree or clone has its own.`;
+        for (const cwd of [tree.first, tree.below]) {
+            const [project, next] = await named(cwd);
+            expect(project).toBe(line(tree.first));
+            expect(next).not.toMatch(/of its own|A session's memory/);
+        }
+        expect(await named(tree.belowLinked)).toEqual([line(tree.linked), OWN_PROJECT_SENTENCE]);
+        // A session in the home directory has no project until the user's file allows one.
+        __setProjectIdentityTestHooks({ homeDirectory: () => root });
+        try {
+            expect(await named(root)).toEqual([]);
+            const file = join(root, ".config", "eidnara", "eidnara.jsonc");
+            writeFileSync(file, JSON.stringify({ allow_home_project: true }));
+            expect((await named(root))[0]).toBe(line(realpathSync(root)));
+        } finally {
+            __resetProjectIdentityForTests();
+        }
     });
 
     it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {

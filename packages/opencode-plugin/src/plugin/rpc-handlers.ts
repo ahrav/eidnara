@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
-import type { EidnaraConfig } from "../config/schema/eidnara";
+import { type EidnaraConfig, shownFilePath } from "../config/schema/eidnara";
 import {
     resolveProjectIdentity,
     resolveProjectRootDirectory,
@@ -67,6 +67,7 @@ import {
     memoryExtractionNotice,
     memoryStatusText,
 } from "../shared/memory-capture";
+import { memoryRoots } from "../shared/memory-project";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -455,6 +456,17 @@ export interface CompactionOwnership {
 
 const EIDNARA_COMPACTION: CompactionOwnership = { enabled: true };
 
+/** Our rows have 35 of the 42 columns of OpenCode's sidebar. A label of 8, two blanks and the mark of the cut leave this. */
+const MAX_ROW_PATH_CHARS = 24;
+
+function shownMemoryRoots(directory: string): Pick<SidebarSnapshot, "memoryRoot" | "blockRoot"> {
+    const { own, checkout } = memoryRoots(directory);
+    const end = (root: string) => shownFilePath(root, MAX_ROW_PATH_CHARS);
+    return checkout === undefined
+        ? { memoryRoot: end(own) }
+        : { memoryRoot: end(checkout), blockRoot: end(own) };
+}
+
 export function buildSidebarSnapshot(
     sessionId: string,
     directory: string,
@@ -621,6 +633,7 @@ export function buildSidebarSnapshot(
             memoryCount,
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
+            ...(memory && memory.state.kind !== "disabled" ? shownMemoryRoots(directory) : {}),
             pendingOpsCount,
             history_summarizerRunning: summarizing,
             ...(notice === undefined ? {} : { summarizerNotice: notice }),

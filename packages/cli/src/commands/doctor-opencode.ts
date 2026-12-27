@@ -27,6 +27,7 @@ import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
+import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -572,6 +573,8 @@ export async function runDoctor(
             );
         }
     }
+
+    for (const line of doctorProjectLines(cwd)) log.info(line);
 
     // OpenCode merges the project's `opencode.json(c)` over the user config, so a plugin
     // registered only there is loaded as well; setup honors the same layout.

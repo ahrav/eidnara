@@ -20,6 +20,7 @@ import {
 } from "@eidnara/opencode/shared/fold-authority-status";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -580,6 +581,38 @@ describe("doctor OpenCode conflict repair", () => {
             }
         } finally {
             warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("names the project of a session in its working directory, and below a checkout's root the other root too", async () => {
+        installIsolatedHome();
+        const tree = checkoutTree();
+        tempDirs.push(tree.base);
+        const infos: string[] = [];
+        const { restore } = captureDoctorLog();
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const named = async (cwd: string) => {
+            infos.length = 0;
+            await runDoctor({ cwd });
+            const at = infos.findIndex((message) => message.startsWith("Project: "));
+            return infos.slice(at, at + 2);
+        };
+        const line = (project: string) =>
+            `Project: ${project}. Memory is kept under this path; another worktree or clone has its own.`;
+        try {
+            const [project, next] = await named(tree.first);
+            expect(project).toBe(line(tree.first));
+            expect(next).not.toMatch(/of its own|A session's memory/);
+            expect(await named(tree.below)).toEqual([
+                line(tree.below),
+                `A session's memory search, memory tool and count go by ${tree.first}.`,
+            ]);
+            expect(await named(tree.linked)).toEqual([line(tree.linked), OWN_PROJECT_SENTENCE]);
+        } finally {
+            infoSpy.mockRestore();
             restore();
         }
     });
