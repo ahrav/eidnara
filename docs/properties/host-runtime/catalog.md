@@ -3733,7 +3733,7 @@ the generation root created in `prepare` (`:227-228`) for every connection.
 `frame_deadline` (`config.rs:165`, 30 seconds) ships with a default.
 Status: active
 Exercised: partial - `budget_wait_observes_read_cancellation`
-(`ring_transport.rs:4370-4429`) covers cancellation observed *inside* the
+(`ring_transport.rs:4371-4430`) covers cancellation observed *inside* the
 ingress-charge wait, which is the one path that does not need an empty
 observation, and the post-#131 test
 `finish_wakes_after_read_cancellation_with_unread_peer_data` (`:809-846`)
@@ -3831,7 +3831,7 @@ are undeadlined. What I did not verify is the exact behaviour of `read_loop` und
 cancellation, so I cannot state whether the host reliably stops draining and
 closes the inbound channel promptly; that is why this is medium and not high,
 and it is the first open question below.
-Existing check: `ring_transport.rs:4370-4429`
+Existing check: `ring_transport.rs:4371-4430`
 `budget_wait_observes_read_cancellation` covers the charge-wait path, and
 `:809-846` `finish_wakes_after_read_cancellation_with_unread_peer_data` covers
 the empty-ring report plus the post-cancellation finishing wake. `host-runtime`
@@ -10283,7 +10283,7 @@ Open questions: None.
 ### credential-fingerprint-derives-from-the-product-domain
 
 Type: safety
-Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs#new_with_credentials`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1667-1669`, `:1677-1685`), and its first test caller is `crates/host-runtime/tests/model_execution_protocol.rs:461`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs#new`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:487-499`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:4877-4882`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
+Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs#new_with_credentials`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1666-1668`, `:1676-1684`), and its first test caller is `crates/host-runtime/tests/model_execution_protocol.rs:461`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs#new`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:487-499`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:4877-4882`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
 Status: active
 Exercised: yes - the committed vector is asserted, an independent HMAC oracle reproduced it, and a campaign over generated keys, every harness-and-provider pair including both Pi aliases, and value shapes including a multibyte value and two non-UTF-8 byte values agrees with an in-test implementation of the documented derivation and yields distinct fingerprints for distinct rows; field-boundary pairs, including an empty name and an empty harness, are encoded apart by the pure encoder.
 Guarantee: The credential fingerprint is `HMAC(derive(connection_key, "eidnara-model-execution-credential-v3"), canonical_row)` where the canonical row is length-prefixed fields under canonicalization `harness-provider-name-length-value/1`; the committed vector for the documented inputs is `ecac831b...7e80`.
@@ -10361,7 +10361,7 @@ Open questions:
 ### model_execution-child-environment-carries-only-the-provider-row
 
 Type: safety
-Reachability: test-only - the daemon's host binary calls `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs#capture_from`) on the credentials of its startup envelope, and `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs#new_with_credentials`) when that envelope carries credentials or an AWS source; it builds its backends with `OpenCodeBackend::new` and `PiBackend::new` (`crates/daemon/src/bin/eidnara_host/serve.rs:1887`, `:1680`, `:1591`, `:1610`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together.
+Reachability: test-only - the daemon's host binary calls `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs#capture_from`) on the credentials of its startup envelope, and `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs#new_with_credentials`) when that envelope carries credentials or an AWS source; it builds its backends with `OpenCodeBackend::new` and `PiBackend::new` (`crates/daemon/src/bin/eidnara_host/serve.rs:1889`, `:1679`, `:1591`, `:1610`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together.
 Status: active
 Exercised: partial - launch-identity stripping, per-entry overhead, ambient-credential exclusion, and the size caps are covered; the OpenCode and Pi argv contracts are covered by fixture executables.
 Guarantee: A snapshot admitted through `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs#capture_from`) has the launch identity stripped and is charged per entry and in aggregate, and the harness child spawned from it receives only the selected provider credential row plus adapter-owned variables.
