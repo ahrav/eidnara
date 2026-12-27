@@ -30,8 +30,11 @@ export type StatusProjectSettings = Omit<
 
 export type RegisterCtxStatusDeps = DaemonSessionDeps &
     Pick<StatusDialogDeps, "kernelClient"> & {
-        /** Resolves the invoking context's project settings; the daemon request and the dialog then describe the same project. */
-        resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings;
+        /**
+         * Resolves the invoking context's project settings; the daemon request and the dialog then describe the same project.
+         * A text is why Eidnara is off in that project, and the whole answer.
+         */
+        resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings | string;
         /** Why the chain was empty at the start; without it `compactionOff` comes from the switch. */
         compactionOffCause?: string;
     };
@@ -49,11 +52,20 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 });
                 return;
             }
+            const settings = deps.resolveProjectSettings(ctx);
+            if (typeof settings === "string") {
+                sendCtxStatusMessage(pi, {
+                    title: "/eidnara-status",
+                    text: `## Eidnara Status\n\n${settings}`,
+                    level: "error",
+                });
+                return;
+            }
             const dialogDeps: StatusDialogDeps = {
                 kernelClient: deps.kernelClient,
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
-                ...deps.resolveProjectSettings(ctx),
+                ...settings,
             };
             const root = resolveProjectRootDirectory(ctx.cwd);
 
