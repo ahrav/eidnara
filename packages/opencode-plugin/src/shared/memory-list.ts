@@ -174,7 +174,8 @@ export async function renderMemoryList(input: MemoryListInput): Promise<MemoryLi
  */
 async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<string | undefined> {
     const { client, request, pageRows = PAGE_ROWS } = input;
-    const lifetime = input.signal ? { signal: input.signal } : {};
+    // As in `listedMemory`, the read of a contesting memory keeps no token.
+    const lifetime = { cacheTokens: false, signal: input.signal } as const;
     const now = Date.now();
     const stored = read.rows.filter((row) => isServedMemoryDecisionRow(row, now));
     const project = shownFilePath(input.projectRoot);

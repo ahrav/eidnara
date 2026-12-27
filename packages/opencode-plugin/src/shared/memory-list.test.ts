@@ -340,6 +340,8 @@ describe("renderMemoryList", () => {
                 [undefined, null],
                 [[id(1)], snapshot],
             ]);
+            // The list keeps no token, of its rows or of what contests one.
+            expect(h.client.tokens.size(PROJECT)).toBe(0);
         });
     }
 
