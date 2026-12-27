@@ -5588,7 +5588,7 @@ fn a_start_stages_a_damaged_payload_anew() {
     )
     .expect("the record's lock");
     refused("start", "stopped");
-    drop(control);
+    rustix::fs::flock(&control, rustix::fs::FlockOperation::Unlock).expect("the lock ends");
 
     start_and_stop(&mut janitor, &start);
     assert_eq!(std::fs::read(&notices).expect("staged notices"), intact);
