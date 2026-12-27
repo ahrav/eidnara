@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import * as adapters from "../adapters";
 import type { HarnessAdapter } from "../adapters/types";
+import { dispatchCli } from "../dispatch";
 import * as prompts from "../lib/prompts";
 import { runSetup, unknownSetupArguments } from "./setup";
 import * as openCodeSetup from "./setup-opencode";
@@ -84,15 +85,58 @@ function setHomes(home: string | undefined, configHome: string | undefined): voi
     }
 }
 
-describe.if(process.platform !== "win32")("setup without a terminal", () => {
+describe.if(process.platform !== "win32")("setup with a terminal and without one", () => {
     const ownHomes = [process.env.HOME, process.env.XDG_CONFIG_HOME] as const;
+    const commandLines = [
+        "--harness opencode",
+        "--harness opencode --dry-run",
+        "--harness pi",
+        "--harness pi --dry-run",
+        "--dry-run",
+        "",
+    ];
+    const both = [adapters.getAdapter("opencode"), adapters.getAdapter("pi")];
+    const cancelled = new prompts.PromptCancelledError();
     // Each entry is the call's kind and then what it was given: a note carries its title behind its text.
     const screen: unknown[][] = [];
     const titled = (argv: string[]) => [
         "intro",
         argv.includes("--dry-run") ? "Eidnara setup (dry run)" : "Eidnara setup",
     ];
+    // In a terminal: the line ahead of a harness's part, and what stands behind a part that went well.
+    const steps = {
+        opencode: "Configuring OpenCode (@eidnara/opencode)…",
+        pi: "Configuring Pi (@eidnara/pi)…",
+    };
+    const nextSteps = {
+        opencode:
+            "Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.\n" +
+            "Verify with: eidnara doctor",
+        pi:
+            "Restart your Pi session so the extension registers.\n" +
+            "Verify with: eidnara doctor --harness pi",
+    };
+    const done = (kind: "opencode" | "pi", argv: string[]) =>
+        argv.includes("--dry-run")
+            ? [["outro", "Dry run done — no changes were made."]]
+            : [
+                  ["note", nextSteps[kind], "Next steps"],
+                  ["outro", "Done."],
+              ];
     let home = "";
+
+    /** Replaces both harness parts, the look for installed harnesses and the question for one. */
+    const replaced = () => ({
+        parts: {
+            opencode: spyOn(openCodeSetup, "runSetup").mockResolvedValue(0),
+            pi: spyOn(piSetup, "runSetup").mockResolvedValue(0),
+        },
+        installed: spyOn(adapters, "getInstalledAdapters").mockReturnValue(both),
+        choice: spyOn(prompts, "selectOne").mockResolvedValue("pi"),
+    });
+    /** Runs the command from its entry, which answers a cancellation with status 0. */
+    const inTerminal = (argv: string[]) =>
+        withStdinTTY(true, () => dispatchCli(["setup", ...argv]));
 
     beforeEach(() => {
         // The message shows a line feed in the path by its escape.
@@ -117,32 +161,18 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
         rmSync(home, { recursive: true, force: true });
     });
 
-    it.each([
-        "--harness opencode",
-        "--harness opencode --dry-run",
-        "--harness pi",
-        "--harness pi --dry-run",
-        "--dry-run",
-        "",
-    ])("setup_without_a_terminal_stops_ahead_of_every_question: eidnara setup %s", async (line) => {
+    it.each(
+        commandLines,
+    )("setup_without_a_terminal_stops_ahead_of_every_question: eidnara setup %s", async (line) => {
         const argv = line.split(" ").filter(Boolean);
-        let ends: number | Error = 0;
-        const part = async () => {
-            if (typeof ends !== "number") throw ends;
-            return ends;
-        };
-        const openCode = spyOn(openCodeSetup, "runSetup").mockImplementation(part);
-        const pi = spyOn(piSetup, "runSetup").mockImplementation(part);
-        const piAlone = [adapters.getAdapter("pi")];
-        const both = [adapters.getAdapter("opencode"), ...piAlone];
-        const installed = spyOn(adapters, "getInstalledAdapters");
-        const choice = spyOn(prompts, "selectOne").mockResolvedValue("pi");
+        const { parts, installed, choice } = replaced();
 
         // The loaders prefer `XDG_CONFIG_HOME` over `HOME`, and an existing `eidnara.json` over a new `eidnara.jsonc`.
-        // The file holds a model, which the message shows in no form, and an old date, which a write would move.
+        // The file holds a model, which the message shows in no form, the switch that outweighs it, and an old date,
+        // which a write would move.
         const configHome = join(home, "config");
         const chosen = join(configHome, "eidnara", "eidnara.json");
-        const kept = '{ "history_summarizer": { "model": "a-provider/a-model" } }';
+        const kept = '{ "history_summarizer": { "model": "a-provider/a-model", "disable": true } }';
         const written = new Date("2020-02-02T00:00:00Z");
         mkdirSync(dirname(chosen), { recursive: true });
         writeFileSync(chosen, kept);
@@ -155,7 +185,7 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
         const acts =
             "Run it in a terminal. " +
             "To set the summarizer model without one, write history_summarizer.model into ";
-        // The stop reads no file, so it says on a condition that the user's own switch outweighs the model.
+        // The stop reads no file, so this is a condition: it stands for the file that holds the switch and for no file.
         const unlessOff =
             " Where history_summarizer.disable is true in that file, " +
             "the summarizer stays off until you take that key out or set it to false.";
@@ -164,7 +194,7 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
             " OpenCode reads the same Eidnara config, and where its own compaction is on, " +
             "Eidnara stays off in OpenCode with a summarizer in that config: " +
             "for OpenCode, run `eidnara setup --harness opencode` in a terminal.";
-        // With no absolute home there is no file to name. The message gives that cause in the words of both setups.
+        // With no absolute home there is no file to name, and the message gives that cause.
         const noHome =
             "No user configuration directory: " +
             "set HOME (or XDG_CONFIG_HOME) to an absolute path so eidnara.jsonc has a location.";
@@ -174,7 +204,7 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
         const forms: [string | undefined, string | undefined, string, HarnessAdapter[]][] = [
             [home, undefined, `${acts}${unset}.${unlessOff}${forOpenCode}`, both],
             [home, configHome, `${acts}${shownFilePath(chosen)}.${unlessOff}${forOpenCode}`, []],
-            [undefined, undefined, noHome, piAlone],
+            [undefined, undefined, noHome, [adapters.getAdapter("pi")]],
             ["home", "config", noHome, both],
         ];
         for (const [atHome, atConfigHome, next, found] of forms) {
@@ -188,94 +218,122 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
                 ["outro", "Setup stopped."],
             ]);
         }
-        for (const spy of [openCode, pi, choice]) expect(spy).not.toHaveBeenCalled();
+        // The next test is the control: with the same replacements it sees the calls that this one rules out.
+        for (const spy of [parts.opencode, parts.pi, choice]) expect(spy).not.toHaveBeenCalled();
         expect(readdirSync(home, { recursive: true })).toEqual(files);
         expect(readFileSync(chosen, "utf8")).toBe(kept);
         expect(statSync(chosen).mtime).toEqual(written);
-
-        // The control: in a terminal the same command line asks for the harness where none is named, runs its part
-        // and shows what the starting head showed, whichever way the part ends.
-        installed.mockReturnValue(both);
-        const named = argv.includes("--harness");
-        const [called, other] = argv.includes("opencode") ? [openCode, pi] : [pi, openCode];
-        const dryRun = argv.includes("--dry-run");
-        const given: unknown[] = called === pi ? [{ dryRun }] : [dryRun];
-        const [step, ...next] =
-            called === pi
-                ? [
-                      "Configuring Pi (@eidnara/pi)…",
-                      "Restart your Pi session so the extension registers.",
-                      "Verify with: eidnara doctor --harness pi",
-                  ]
-                : [
-                      "Configuring OpenCode (@eidnara/opencode)…",
-                      "Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.",
-                      "Verify with: eidnara doctor",
-                  ];
-        const done = dryRun
-            ? [["outro", "Dry run done — no changes were made."]]
-            : [
-                  ["note", next.join("\n"), "Next steps"],
-                  ["outro", "Done."],
-              ];
-        const failed = ["outro", "Setup finished with warnings — see above."];
-        const cancelled = new prompts.PromptCancelledError();
-        const inTerminal = () =>
-            withStdinTTY(true, () => runSetup(argv)).catch((thrown: unknown) => thrown);
-        // How the part ends, what setup answers, and what it shows behind its title and the part's line.
-        const runs: [number | Error, unknown, unknown[][]][] = [
-            [0, 0, done],
-            [1, 1, [failed]],
-            [new Error("the part's own words"), 1, [["error", "the part's own words"], failed]],
-            // The entry answers a cancellation with status 0.
-            [cancelled, cancelled, [["outro", "Setup cancelled — nothing further was changed."]]],
-        ];
-        for (const [end, answer, shown] of runs) {
-            ends = end;
-            screen.length = 0;
-            expect(await inTerminal()).toBe(answer);
-            expect(screen).toEqual([titled(argv), ["step", step], ...shown]);
-        }
-        expect(called.mock.calls as unknown[][]).toEqual(runs.map(() => given));
-        expect(other).not.toHaveBeenCalled();
-        expect(choice).toHaveBeenCalledTimes(named ? 0 : runs.length);
-        if (named) return;
-
-        // A cancelled choice of the harness leaves as a cancellation too, and no part runs behind it.
-        choice.mockRejectedValueOnce(cancelled);
-        screen.length = 0;
-        expect(await inTerminal()).toBe(cancelled);
-        expect(screen).toEqual([titled(argv)]);
-
-        // The selection's other two roads: it takes the one harness it finds, and it asks where it finds none.
-        const roads: [HarnessAdapter[], unknown[]][] = [
-            [piAlone, ["info", "Detected Pi — using it for setup."]],
-            [[], ["warn", "No supported harness was detected on PATH (opencode, pi)."]],
-        ];
-        ends = 0;
-        for (const [found, says] of roads) {
-            installed.mockReturnValue(found);
-            screen.length = 0;
-            expect(await inTerminal()).toBe(0);
-            expect(screen).toEqual([titled(argv), says, ["step", step], ...done]);
-        }
-        expect(called).toHaveBeenCalledTimes(runs.length + roads.length);
-        const amongSeveral = "Multiple harnesses detected — which one to setup?";
-        expect(choice.mock.calls.map(([question]) => question)).toEqual([
-            ...runs.map(() => amongSeveral),
-            amongSeveral,
-            "Which harness do you want to setup?",
-        ]);
     });
 
+    it.each(
+        commandLines,
+    )("setup_in_a_terminal_runs_one_part_and_shows_how_it_ends: eidnara setup %s", async (line) => {
+        const argv = line.split(" ").filter(Boolean);
+        const { parts, installed, choice } = replaced();
+        const [kind, other] = argv.includes("opencode")
+            ? (["opencode", "pi"] as const)
+            : (["pi", "opencode"] as const);
+        const named = argv.includes("--harness");
+        // A harness that is named goes ahead of what is installed: both at first, and then the other one alone.
+        if (named)
+            installed.mockReturnValueOnce(both).mockReturnValue([adapters.getAdapter(other)]);
+        const dryRun = argv.includes("--dry-run");
+        const given: unknown[] = kind === "pi" ? [{ dryRun }] : [dryRun];
+        const failed = ["outro", "Setup finished with warnings — see above."];
+        // How the part ends, the status, and what setup shows behind its title and the part's line.
+        const runs: [number | Error, number, unknown[][]][] = [
+            [0, 0, done(kind, argv)],
+            [1, 1, [failed]],
+            [new Error("the part's own words"), 1, [["error", "the part's own words"], failed]],
+            [cancelled, 0, [["outro", "Setup cancelled — nothing further was changed."]]],
+        ];
+        for (const [end, status, shown] of runs) {
+            if (typeof end === "number") parts[kind].mockResolvedValueOnce(end);
+            else parts[kind].mockRejectedValueOnce(end);
+            screen.length = 0;
+            expect(await inTerminal(argv)).toBe(status);
+            expect(screen).toEqual([titled(argv), ["step", steps[kind]], ...shown]);
+        }
+        expect(parts[kind].mock.calls as unknown[][]).toEqual(runs.map(() => given));
+        expect(parts[other]).not.toHaveBeenCalled();
+        expect(choice).toHaveBeenCalledTimes(named ? 0 : runs.length);
+    });
+
+    it.each([
+        "--dry-run",
+        "",
+    ])("setup_in_a_terminal_sets_up_the_harness_that_is_picked_or_found: eidnara setup %s", async (line) => {
+        const argv = line.split(" ").filter(Boolean);
+        const { parts, installed, choice } = replaced();
+        const amongSeveral = [
+            { label: "OpenCode", value: "opencode" },
+            { label: "Pi", value: "pi" },
+        ];
+        const withPackages = [
+            { label: "OpenCode", value: "opencode", hint: "@eidnara/opencode" },
+            { label: "Pi", value: "pi", hint: "@eidnara/pi" },
+        ];
+        for (const [kind, name, other] of [
+            ["opencode", "OpenCode", "pi"],
+            ["pi", "Pi", "opencode"],
+        ] as const) {
+            // What is installed, the question that is asked with its options, and what setup says ahead of it.
+            const roads: [HarnessAdapter[], unknown[][], unknown[][]][] = [
+                [both, [["Multiple harnesses detected — which one to setup?", amongSeveral]], []],
+                [
+                    [],
+                    [["Which harness do you want to setup?", withPackages]],
+                    [["warn", "No supported harness was detected on PATH (opencode, pi)."]],
+                ],
+                [
+                    [adapters.getAdapter(kind)],
+                    [],
+                    [["info", `Detected ${name} — using it for setup.`]],
+                ],
+            ];
+            // The user goes by the name that the question shows.
+            choice.mockImplementation(async (_question, options) =>
+                String(options.find(({ label }) => label === name)?.value),
+            );
+            for (const [found, questions, says] of roads) {
+                installed.mockReturnValue(found);
+                for (const spy of [choice, parts.opencode, parts.pi]) spy.mockClear();
+                screen.length = 0;
+                const status = await inTerminal(argv);
+                // The options come first: with a wrong label the pick finds no harness, and the status alone would not say why.
+                expect(choice.mock.calls as unknown[][]).toEqual(questions);
+                expect(screen).toEqual([
+                    titled(argv),
+                    ...says,
+                    ["step", steps[kind]],
+                    ...done(kind, argv),
+                ]);
+                expect(status).toBe(0);
+                expect(parts[kind]).toHaveBeenCalledTimes(1);
+                expect(parts[other]).not.toHaveBeenCalled();
+            }
+        }
+    });
+
+    it.each([
+        "--dry-run",
+        "",
+    ])("setup_in_a_terminal_runs_no_part_behind_a_cancelled_choice: eidnara setup %s", async (line) => {
+        const argv = line.split(" ").filter(Boolean);
+        const { parts, choice } = replaced();
+        choice.mockRejectedValueOnce(cancelled);
+        expect(await inTerminal(argv)).toBe(0);
+        expect(screen).toEqual([titled(argv)]);
+        for (const spy of [parts.opencode, parts.pi]) expect(spy).not.toHaveBeenCalled();
+    });
+
+    const misspelled: [string, string][] = [
+        ["error", "Unknown option: --dryrun"],
+        ["message", "Supported options: --dry-run, --harness <opencode|pi>"],
+    ];
     it.each<[string, [string, string][]]>([
-        [
-            "--harness --dryrun",
-            [
-                ["error", "Unknown option: --dryrun"],
-                ["message", "Supported options: --dry-run, --harness <opencode|pi>"],
-            ],
-        ],
+        ["--dryrun", misspelled],
+        ["--harness --dryrun", misspelled],
         ["--harness", [["error", "Missing value for --harness (expected opencode or pi)"]]],
         ["--harness omp", [["error", "Invalid --harness value: omp (expected opencode or pi)"]]],
         // The flag need not stand first for the selection to refuse its value ahead of the stop.
@@ -283,14 +341,18 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
             "--dry-run --harness omp",
             [["error", "Invalid --harness value: omp (expected opencode or pi)"]],
         ],
-    ])("refuses %s in its own words", async (line, said) => {
+    ])("refuses %s in its own words, in a terminal and without one", async (line, said) => {
         const argv = line.split(" ");
-        expect(await withStdinTTY(undefined, () => runSetup(argv))).toBe(1);
-        expect(screen).toEqual([
-            titled(argv),
-            ...said,
-            ["outro", "Setup stopped — correct the command arguments and try again."],
-        ]);
+        replaced();
+        for (const isTTY of [undefined, true] as const) {
+            screen.length = 0;
+            expect(await withStdinTTY(isTTY, () => runSetup(argv))).toBe(1);
+            expect(screen).toEqual([
+                titled(argv),
+                ...said,
+                ["outro", "Setup stopped — correct the command arguments and try again."],
+            ]);
+        }
     });
 });
 
