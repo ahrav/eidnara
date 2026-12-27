@@ -1945,12 +1945,16 @@ repository, on the evaluation host.
   again.
 - Known limits: a refused summary does not go on to the next model of the chain, so a first model behind a gateway
   leaves the session without summaries though the second could give them. Messages that an earlier version queued stay
-  in the queue. A daemon of an earlier release that runs on without a key beside this plugin can take the zeros for a
-  first claim, until it is started anew. Where `models.json` cannot be read, Pi itself calls the providers' own
-  addresses and says so, and Eidnara goes by that. Of Bedrock's address by a variable the host alone is compared, since
-  the daemon tells no more of its own. Not seen are a plugin of OpenCode's that puts its own `fetch` in the place of the
-  provider's, `endpoint_url` in the AWS config file, an address that Pi gets with a sign-in, and a gateway that only the
-  name server or the network knows.
+  in the queue. Work of capture or of the classifier that is handed out when the address changes was claimed for the one
+  that stood, and goes on; the next is asked for anew. While no summarizer model is named, nobody knows which provider
+  will read what waits (D51). So any provider that is called elsewhere keeps the session's messages out of the queue,
+  also one that nobody uses. No notice says so: the status says that nothing is learned until a model is named. Once one
+  of another provider is named, a session that goes on has its last 48 hours read. A daemon of an earlier release that
+  runs on without a key beside this plugin can take the zeros for a first claim, until it is started anew. Where
+  `models.json` cannot be read, Pi itself calls the providers' own addresses and says so, and Eidnara goes by that. Of
+  Bedrock's address by a variable the host alone is compared, since the daemon tells no more of its own. Not seen are a
+  plugin of OpenCode's that puts its own `fetch` in the place of the provider's, `endpoint_url` in the AWS config file,
+  an address that Pi gets with a sign-in, and a gateway that only the name server or the network knows.
 - Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
   credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
 - Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what

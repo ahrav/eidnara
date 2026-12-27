@@ -87,7 +87,7 @@ describe("credential notices", () => {
         );
         setHarness("pi");
         expect(moved(anthropic, gateway, "differs")).toBe(
-            `Y${where}, and ${UNSAVED}. ${name}, and Pi compacts by itself unless its own \`compaction.enabled\` is false.`,
+            `Y${where}, and ${UNSAVED}. ${name}, and Pi compacts by itself unless you turned that off in its own settings.`,
         );
         _resetHarnessForTesting();
 

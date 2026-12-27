@@ -73,5 +73,5 @@ export function movedRemedy(provider: string, isPi: boolean): string {
             ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, close every harness, run " +
               "`eidnara daemon stop`, and start again"
             : "";
-    return `${name}, and Pi compacts by itself unless its own \`compaction.enabled\` is false${variable}`;
+    return `${name}, and Pi compacts by itself unless you turned that off in its own settings${variable}`;
 }

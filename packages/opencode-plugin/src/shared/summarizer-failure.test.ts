@@ -170,7 +170,7 @@ describe("summarizerNotice", () => {
         })?.text;
         expect(pi).toContain("so it does not call `openai-codex/gpt-6`. Name a summarizer model");
         expect(pi).toEndWith(
-            "or none, and Pi compacts by itself unless its own `compaction.enabled` is false.",
+            "or none, and Pi compacts by itself unless you turned that off in its own settings.",
         );
         expect(pi).not.toContain("Eidnara tries again by itself");
     });
