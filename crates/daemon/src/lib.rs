@@ -5489,8 +5489,8 @@ impl HandlerCore {
         stands.then_some(proven)
     }
 
-    /// `stored_lineage`, asked again where a `session.delete` ran while the store was asked: until `until` where the caller
-    /// names one, and else [`LINEAGE_QUESTIONS`] times in all. Behind the last question the store has no answer for now, and
+    /// `stored_lineage`, asked again where a `session.delete` ran while the store was asked: [`LINEAGE_QUESTIONS`] times,
+    /// and where the caller names `until`, further until then. Behind the last question the store has no answer for now, and
     /// the call is refused as it is with no store. The caller looks at the session's cache state once, ahead of the first
     /// question, so that a session with none asks nothing; each question looks again on the blocking pool, where a held
     /// connection holds no runtime thread.
@@ -5506,11 +5506,8 @@ impl HandlerCore {
                 return Ok(lineage);
             }
             asked += 1;
-            let again = match until {
-                Some(until) => tokio::time::Instant::now() < until,
-                None => asked < LINEAGE_QUESTIONS,
-            };
-            if !again {
+            let ended = until.is_none_or(|until| tokio::time::Instant::now() >= until);
+            if asked >= LINEAGE_QUESTIONS && ended {
                 return Err(());
             }
         }
@@ -7631,7 +7628,7 @@ impl HandlerCore {
     /// `management_binding`, and then the rule of `session_proven_on_root` on the root the route is bound to, under every
     /// harness. The session's cache state is read on the blocking pool, where a held connection of the store holds no
     /// runtime thread. Behind a delete of another session the store is asked again until [`LINEAGE_WAIT`] has passed, so a
-    /// burst of deletes is served whole. `transform.boundary` asks `management_binding` alone: the plugins discover through it ahead of a
+    /// burst of deletes that settles within it is served whole. `transform.boundary` asks `management_binding` alone: the plugins discover through it ahead of a
     /// root's first transform, and a refusal there would keep the root from ever gaining lineage. The answer holds as of
     /// the question, and `Ok` does not say that a store is open: a handler that needs one answers for it itself.
     async fn bound_session(
@@ -18003,7 +18000,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
 /// How often one facade call asks the store for a session's lineage: once, and again behind each of two deletes.
 const LINEAGE_QUESTIONS: usize = 3;
 
-/// How long `bound_session` asks again behind deletes. The handlers see no deadline of their call, so this is the store's busy timeout, the time that a statement of theirs waits for another connection.
+/// How long `bound_session` asks again behind deletes. `session.delete` and `session.status` see no deadline of their call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of theirs waits for another connection.
 const LINEAGE_WAIT: Duration = Duration::from_secs(5);
 
 fn store_unavailable_error() -> PreparedOutcome {
@@ -37287,21 +37284,25 @@ mod tests {
         runtime_with_a_small_pool().block_on(async {
             let (handler, store, _dir, project) = handler_with_a_stored_proof().await;
             bind_ses(&handler, 8, &project);
-            let mut call = Box::pin(answer_on(&handler, 8, delete_ses()));
-            let wakes = Arc::new(Wakes(Default::default()));
-            // The read of the session's cache state is the first hop, ahead of the questions.
-            for hop in 0..=2 * LINEAGE_QUESTIONS {
-                let polled = poll_behind_a_held_pool(&mut call, &wakes);
-                assert!(polled.is_pending(), "hop {hop} waits for the store");
-                handler.source_capture.invalidate_sessions();
-            }
             tokio::time::pause();
-            tokio::time::advance(LINEAGE_WAIT).await;
-            let std::task::Poll::Ready(ended) = poll_behind_a_held_pool(&mut call, &wakes) else {
-                panic!("the call asks the store a further time");
-            };
-            assert!(ended.starts_with("store_unavailable: "), "{ended}");
-            assert!(store.has_cache_state("ses").unwrap());
+            // The hops that wait for the pool: the read of the session's cache state and then the questions, with `step` between two of them. The five seconds begin behind the read. At 750 ms the seventh question is the last that starts within them; at five seconds each, the first question ends behind them and two more follow, as for a facade call.
+            for (step, hops) in [(750, 1 + 7), (5_000, 1 + 3)] {
+                let mut call = Box::pin(answer_on(&handler, 8, delete_ses()));
+                let wakes = Arc::new(Wakes(Default::default()));
+                let mut waited = 0;
+                let ended = loop {
+                    match poll_behind_a_held_pool(&mut call, &wakes) {
+                        std::task::Poll::Ready(ended) => break ended,
+                        std::task::Poll::Pending => waited += 1,
+                    }
+                    assert!(waited <= hops, "{step} ms: the call asks a further time");
+                    handler.source_capture.invalidate_sessions();
+                    tokio::time::advance(Duration::from_millis(step)).await;
+                };
+                assert_eq!(waited, hops, "{step} ms: {ended}");
+                assert!(ended.starts_with("store_unavailable: "), "{ended}");
+                assert!(store.has_cache_state("ses").unwrap());
+            }
         });
     }
 
@@ -38183,6 +38184,10 @@ mod tests {
             .bound_session(test_route(7), &delete_ses(), "session.delete")
             .await;
         assert_eq!(bound.map(|(session, _)| session).unwrap(), "ses");
+        for request in [status_with_segments(), delete_ses()] {
+            let answer = answer_on(&handler, 7, request).await;
+            assert!(answer.starts_with("store_unavailable: "), "{answer}");
+        }
 
         let other = canonical_root(dir.path()).join("other-project");
         handler
