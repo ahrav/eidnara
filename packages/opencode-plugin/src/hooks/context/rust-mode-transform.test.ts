@@ -121,6 +121,9 @@ function makeDeps(): RustModeTransformDeps {
 
 let recipeOutputCounter = 0;
 
+/** What an answer says beside its recipe where the daemon leaves the folding to OpenCode. */
+const LEFT_TO_OPENCODE = { history_summarizer: { no_fire: "native_authority" } };
+
 /**
  * A daemon answer that inserts `output` whole, bound to the request's base revision. Tests that
  * exercise `previous` keeps build their operations by hand.
@@ -310,6 +313,7 @@ describe("Rust mode transform request", () => {
             emergency_recovery_armed: false,
             emergency_recovery_no_head_escape: false,
             prompt_surface_preset: "full",
+            memory_enabled: true,
             history_budget_tokens: 42_000,
             terse_text_compression_enabled: true,
             terse_text_compression_min_chars: 240,
@@ -406,6 +410,44 @@ describe("Rust mode transform request", () => {
         }
     });
 
+    it("hands on the configured models that the daemon says Pi does not have", async () => {
+        const sessionId = `rust-refused-models-${Date.now()}`;
+        installRawRows(sessionId, rawRows(1));
+        const told = { named: "openai/gpt-6", taken: "openai/gpt-6.3-astra" };
+        const reports: [unknown, unknown][] = [
+            [
+                { models: [told], summarizer_stopped: true },
+                { models: [told], summarizerStopped: true },
+            ],
+            [
+                { models: [{ named: "openai/gpt-6" }, told, null], summarizer_stopped: false },
+                { models: [told], summarizerStopped: false },
+            ],
+            [{ models: [], summarizer_stopped: true }, undefined],
+            ["openai/gpt-6", undefined],
+            [undefined, undefined],
+        ];
+        const { client } = recordingClient((request, index) => {
+            const report = reports[index]?.[0];
+            return recipeResponse(request, makeMessages(sessionId), {
+                history_summarizer: {
+                    fired: false,
+                    ...(report === undefined ? {} : { refused_models: report }),
+                },
+            });
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        for (const [index, [, expected]] of reports.entries()) {
+            const outcome = await transform.run(sessionId, {
+                messages: [...makeMessages(sessionId)],
+            });
+            expect(outcome?.kind, `report ${index}`).toBe("applied");
+            expect(outcome?.kind === "applied" && outcome.refusedModels, `report ${index}`).toEqual(
+                expected as never,
+            );
+        }
+    });
+
     it("says of an applied pass alone why the daemon did not serve its Kernel store", async () => {
         const sessionId = `rust-kernel-refused-${Date.now()}`;
         installRawRows(sessionId, rawRows(1));
@@ -490,7 +532,8 @@ describe("Rust mode transform request", () => {
         const { client, bodies, calls } = recordingClient((request) =>
             recipeResponse(request, native),
         );
-        const transform = createRustModeTransform(makeDeps(), {
+        const deps = { ...makeDeps(), memoryEnabled: false };
+        const transform = createRustModeTransform(deps, {
             moduleClient: client,
         });
         const messages = makeMessages(sessionId);
@@ -503,6 +546,7 @@ describe("Rust mode transform request", () => {
             tool_present: true,
             todo_tool_present: true,
             cache_ttl: "5m",
+            memory_enabled: false,
             auto_search_enabled: true,
             auto_search_score_threshold: 0.6,
             auto_search_min_prompt_chars: 20,
@@ -606,6 +650,98 @@ describe("Rust mode transform request", () => {
             },
             prompt_surface_guidance_override: "## Eidnara\n\nTrusted user guidance.",
         });
+    });
+
+    it.each([
+        "subtask",
+        "anchored",
+        "lookback edge",
+        "outside lookback",
+        "switch",
+        "tie",
+        "assistant",
+        "compactor",
+    ] as const)("uses the model of the OpenCode invocation (%s)", async (scenario) => {
+        const sessionId = `invocation-model-${scenario}`;
+        installAvailabilityDb(sessionId, {});
+        const parent = { providerID: "fixture-parent", modelID: "context" };
+        const worker = { providerID: "fixture-worker", modelID: "context" };
+        const key = (model: typeof parent) => `${model.providerID}/${model.modelID}`;
+        const user = (id: string, created: number, model?: typeof parent) => ({
+            info: { id, role: "user", sessionID: sessionId, time: { created }, model },
+            parts: [{ type: "text", text: "Continue the review." }],
+        });
+        const switched = scenario === "switch" || scenario === "tie";
+        const users = switched
+            ? [
+                  // Timestamp wins even over a higher ID; at equal time the higher ID wins.
+                  user(
+                      scenario === "switch" ? "m-1" : "m-2",
+                      scenario === "switch" ? 30 : 20,
+                      worker,
+                  ),
+                  user(scenario === "switch" ? "m-2" : "m-1", 20, parent),
+              ]
+            : [user("m-1", 20, scenario === "assistant" ? undefined : parent)];
+        const intervening =
+            scenario === "lookback edge" ? 63 : scenario === "outside lookback" ? 64 : 0;
+        const messages = [
+            ...users,
+            ...Array.from({ length: intervening }, (_, index) => ({
+                info: { id: `older-tool-${index}`, role: "assistant", sessionID: sessionId },
+                parts: [],
+            })),
+            {
+                info: {
+                    id: "m-3",
+                    role: "assistant",
+                    sessionID: sessionId,
+                    ...(switched ? parent : worker),
+                    time: { created: 40, completed: 40 },
+                    finish: "tool-calls",
+                    tokens: { input: 0, output: 0 },
+                },
+                parts: [{ type: "text", text: "Subtask completed." }],
+            },
+        ];
+        const anchored = scenario === "anchored" || intervening > 0;
+        const { client, bodies } = recordingClient(
+            (request) =>
+                recipeResponse(request, [], scenario === "compactor" ? LEFT_TO_OPENCODE : {}),
+            undefined,
+            () => ({ anchors: anchored ? [{ mid: "m-3", sequence: 1 }] : [] }),
+        );
+        const deps = makeDeps();
+        const limits = createModelLimits();
+        limits.table = new Map([
+            [key(parent), { inputLimit: 128_000 }],
+            [key(worker), { inputLimit: 48_000 }],
+        ]);
+        deps.modelLimits = limits;
+        deps.executeThresholdTokens = { [key(parent)]: 64_000, [key(worker)]: 36_000 };
+        const transform = createRustModeTransform(deps, { moduleClient: client });
+        if (scenario === "compactor") {
+            await transform.run(sessionId, { messages: makeMessages(sessionId) });
+            bodies.length = 0;
+            transform.compacting(sessionId);
+        }
+        // Model selection must work without a live usage sample, even when the pass uses transcript usage.
+        expect(deps.contextUsageMap.get(sessionId)).toBeUndefined();
+        await transform.run(sessionId, { messages: [...messages] });
+
+        const usesParent =
+            scenario === "subtask" || scenario === "anchored" || scenario === "lookback edge";
+        const expected = usesParent ? parent : worker;
+        const window = usesParent ? 128_000 : 48_000;
+        expect(bodies).toHaveLength(1);
+        expect(bodies[0]).toMatchObject({
+            model_key: key(expected),
+            provider_id: expected.providerID,
+            geometry: { usable_soft: window, usable_hard: window },
+            effective_execute_threshold: usesParent ? 50 : 75,
+            native_messages: anchored ? messages.slice(-1) : messages,
+        });
+        expect(bodies[0]?.render_config).toContain(`model:${key(expected)}`);
     });
 
     it("sends fail-closed tool verdicts while availability remains provisional", async () => {
@@ -729,7 +865,7 @@ describe("Rust mode transform request", () => {
             } = {},
         ) => {
             const { client, bodies } = recordingClient(
-                (request) => recipeResponse(request, []),
+                (request) => recipeResponse(request, [], compacting ? LEFT_TO_OPENCODE : {}),
                 undefined,
                 () => ({ anchors: isAhead ? anchors : [] }),
             );
@@ -746,7 +882,11 @@ describe("Rust mode transform request", () => {
                 })),
                 { info: { ...user, id: "m-9", model }, parts: [{ type: "text", text: "next" }] },
             ];
-            if (compacting) transform.compacting(sessionId);
+            if (compacting) {
+                await transform.run(sessionId, { messages: makeMessages(sessionId) });
+                bodies.length = 0;
+                transform.compacting(sessionId);
+            }
             if (hidesFirst) Object.defineProperty(messages, 0, unread);
             if (isAhead)
                 for (const row of messages.slice(1, -1))
@@ -1009,6 +1149,92 @@ describe("Rust mode transform request", () => {
         expect(counts).toEqual([128_291, 128_291, 31_000]);
     });
 
+    it("counts nothing against a request that went out past its pass, with an array that no pass had", async () => {
+        const sessionId = `rust-past-its-pass-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const trusted = spyOn(eventResolvers, "resolveTrustedContextLimit");
+        trusted.mockReturnValue(200_000);
+        const geometry = spyOn(eventResolvers, "resolveContextWindowGeometry");
+        geometry.mockReturnValue(undefined);
+        const model = { providerID: "eidnara-test", modelID: "model-a" };
+        const row = (id: string, text: string, input?: number) => ({
+            info: {
+                id,
+                sessionID: sessionId,
+                ...(input === undefined
+                    ? { role: "user", model }
+                    : {
+                          role: "assistant",
+                          ...model,
+                          time: { created: 1, completed: 2 },
+                          finish: "stop",
+                          tokens: { input },
+                      }),
+            },
+            parts: [{ type: "text", text }],
+        });
+        const first = [row("m-10", "first"), row("m-20", "an answer", 1_000), row("m-30", "next")];
+        const answered = [...first, row("m-40", "an answer", 150_000)];
+        // The user stops the turn of `m-50`, takes it back, and types another prompt.
+        const takenBack = [...answered, row("m-50", "no")];
+        const another = [...answered, row("m-60", "yes")];
+        const last = [
+            ...another,
+            row("m-70", "an answer", 199_800),
+            row("m-80", "x y ".repeat(875)),
+        ];
+        const lead = { info: { id: "eidnara:synthetic:m0", role: "user" }, parts: [] };
+        try {
+            for (const [way, asks] of [
+                ["finds no room among the other sessions", 1],
+                ["has an array that takes no output", 1],
+                // The same arrays, and each of them has its pass.
+                ["has its pass", 2],
+            ] as const) {
+                const { client, bodies } = recordingClient((request) => {
+                    const count = (request.native_messages as unknown[]).length - 1;
+                    return {
+                        ...recipeResponse(request, [], { boundary: { mid: "m-10", sequence: 1 } }),
+                        operations: [
+                            { op: "insert", values: [lead] },
+                            { op: "keep", source: "input", start: 1, count },
+                        ],
+                    };
+                });
+                const admission = new TransformCaptureAdmission({
+                    maxPasses: 1,
+                    maxBytes: 64 * 1024 * 1024,
+                });
+                const transform = createRustModeTransform(makeDeps(), {
+                    moduleClient: client,
+                    captureAdmission: admission,
+                });
+                const run = (rows: unknown[], isFrozen = false) => {
+                    const messages = structuredClone(rows);
+                    if (isFrozen) Object.freeze(messages);
+                    return transform.run(sessionId, { messages });
+                };
+                expect((await run(first))?.kind).toBe("applied");
+                await run(takenBack);
+                transform.turnOver(sessionId);
+                const other =
+                    way === "finds no room among the other sessions"
+                        ? admission.admit("another session")
+                        : undefined;
+                const outcome = await run(another, way === "has an array that takes no output");
+                expect([way, outcome?.kind]).toEqual([way, asks === 1 ? undefined : "applied"]);
+                if (other && "lease" in other) other.lease.release();
+                const before = bodies.length;
+                expect((await run(last))?.kind).toBe("applied");
+                expect([way, bodies.length - before]).toEqual([way, asks]);
+            }
+        } finally {
+            trusted.mockRestore();
+            geometry.mockRestore();
+        }
+    });
+
     it("serves the prompt behind a stopped one whose pass the daemon has not answered yet", async () => {
         const sessionId = `rust-stopped-turn-${crypto.randomUUID()}`;
         installAvailabilityDb(sessionId, {});
@@ -1099,11 +1325,14 @@ describe("Rust mode transform request", () => {
         installAvailabilityDb(sessionId, {});
         installRawRows(sessionId, rawRows(1));
         const read = Promise.withResolvers<{ data: { directory: string } }>();
-        const { client } = recordingClient((request) => recipeResponse(request, []));
+        const { client } = recordingClient((request) =>
+            recipeResponse(request, [], LEFT_TO_OPENCODE),
+        );
         const deps = makeDeps();
-        Object.assign(deps.client.session, { get: () => read.promise });
         const transform = createRustModeTransform(deps, { moduleClient: client });
-        // Behind a start OpenCode has reported the message that asks for the summary, and nothing before it.
+        await transform.run(sessionId, { messages: makeMessages(sessionId) });
+        Object.assign(deps.client.session, { get: () => read.promise });
+        // OpenCode has reported the message that asks for the summary, and nothing before it.
         transform.promptShown(sessionId, "m-asks");
         transform.compacting(sessionId);
         const stopped = transform.run(sessionId, { messages: makeMessages(sessionId) });
@@ -1112,6 +1341,67 @@ describe("Rust mode transform request", () => {
         read.resolve({ data: { directory: "/project" } });
         expect((await next)?.kind).toBe("applied");
         expect((await stopped)?.kind).toBe("declined");
+    });
+
+    it("leaves OpenCode the array of its own summary call as it cut it, but where the daemon leaves the folding to OpenCode", async () => {
+        const pair = { mid: "m-3", sequence: 1 };
+        for (const [compactionOff, answered, begins] of [
+            [false, {}, false],
+            // The settings leave the folding to OpenCode, and the daemon has not come to it yet.
+            [true, {}, false],
+            [true, LEFT_TO_OPENCODE, true],
+            [false, LEFT_TO_OPENCODE, true],
+            // Nothing was answered since OpenCode started.
+            [true, undefined, false],
+            [false, undefined, false],
+        ] as const) {
+            const sessionId = `rust-own-summary-${crypto.randomUUID()}`;
+            installAvailabilityDb(sessionId, {});
+            installRawRows(sessionId, rawRows(5));
+            const front = {
+                info: { role: "user", sessionID: sessionId },
+                parts: [{ type: "text", text: "a fold", synthetic: true }],
+            };
+            const isFolded = answered !== LEFT_TO_OPENCODE;
+            const { client, bodies, discoveries } = recordingClient(
+                (request) => {
+                    const window = request.native_messages as MessageLike[];
+                    const end = isFolded
+                        ? window.findIndex(({ info }) => info?.id === pair.mid)
+                        : -1;
+                    return recipeResponse(request, [front, ...window.slice(end + 1)], {
+                        ...(isFolded ? { boundary: pair, boundary_id: "m-3#0" } : {}),
+                        ...answered,
+                    });
+                },
+                undefined,
+                () => ({ anchors: [] }),
+            );
+            const transform = createRustModeTransform(
+                { ...makeDeps(), compactionOff },
+                { moduleClient: client },
+            );
+            const rows = rowMessages(sessionId, rawRows(5));
+            if (answered) await transform.run(sessionId, { messages: [...rows] });
+            const before = { sent: bodies.length, asked: discoveries.length };
+
+            transform.compacting(sessionId);
+            const cut = { messages: rows.slice(0, 2) as unknown[] };
+            const outcome = await transform.run(sessionId, cut);
+            const label = JSON.stringify({ compactionOff, answered });
+            expect(outcome?.kind, label).toBe(begins ? "applied" : undefined);
+            expect(bodies.length - before.sent, label).toBe(begins ? 1 : 0);
+            if (begins) continue;
+            expect(discoveries, label).toHaveLength(before.asked);
+            expect(cut.messages, label).toHaveLength(2);
+            for (const [index, message] of cut.messages.entries())
+                expect(message, label).toBe(rows[index]);
+
+            // The mark was for that array alone, and the next request goes on from the fold in use.
+            const next = { messages: [...rows] as unknown[] };
+            expect((await transform.run(sessionId, next))?.kind, label).toBe("applied");
+            expect(bodies.at(-1)?.boundary, label).toEqual(answered ? pair : null);
+        }
     });
 
     it("serves a prompt that waits behind a stopped one where the stop is reported once more", async () => {
@@ -1479,6 +1769,86 @@ describe("Rust mode transform request", () => {
             limitSpy.mockRestore();
         }
         expect(target.messages).toEqual([front, ...messages]);
+    });
+
+    it("keeps the answered input count when the selected model has no known limit", async () => {
+        const sessionId = `rust-usage-model-switch-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(5));
+        const previous = { providerID: "fixture-provider", modelID: "large-window" };
+        const selected = { ...previous, modelID: "unlisted-window" };
+        const deps = makeDeps();
+        const limits = createModelLimits();
+        limits.table = new Map([["fixture-provider/large-window", { inputLimit: 1_000_000 }]]);
+        deps.modelLimits = limits;
+        deps.historyBudgetPercentage = 0.15;
+        deps.executeThresholdTokens = { default: 300_000 };
+        deps.contextUsageMap.set(sessionId, {
+            usage: { percentage: 15, inputTokens: 150_000 },
+            updatedAt: Date.now(),
+            hasUsageTokens: true,
+            model: previous,
+        });
+        const { client, bodies } = recordingClient((request) => recipeResponse(request, []));
+        const transform = createRustModeTransform(deps, { moduleClient: client });
+        const prompt = (id: string, created: number, model: typeof previous) => ({
+            info: { id, role: "user", sessionID: sessionId, time: { created }, model },
+            parts: [{ type: "text", text: "Continue." }],
+        });
+        const answered = [
+            prompt("m-1", 1, previous),
+            {
+                info: { id: "m-2", role: "assistant", sessionID: sessionId, ...previous },
+                parts: [{ type: "text", text: "Here is the answer." }],
+            },
+        ];
+        const switched = [...answered, prompt("m-3", 3, selected)];
+        const retry = [
+            ...switched,
+            {
+                info: {
+                    id: "m-4",
+                    role: "assistant",
+                    sessionID: sessionId,
+                    ...selected,
+                    time: { created: 4, completed: 5 },
+                    error: { name: "ContextOverflowError", data: { message: "too long" } },
+                },
+                parts: [],
+            },
+            prompt("m-5", 6, selected),
+        ];
+        await transform.run(sessionId, { messages: [...answered] });
+        await transform.run(sessionId, { messages: [...switched] });
+        expect((await transform.run(sessionId, { messages: [...retry] }))?.kind).toBe("applied");
+        await transform.run(sessionId, { messages: [...retry] });
+
+        expect(bodies).toHaveLength(4);
+        expect(bodies[0]).toMatchObject({
+            model_key: "fixture-provider/large-window",
+            usage: { current_total_input_tokens: 150_000, context_limit_tokens: 1_000_000 },
+            effective_execute_threshold: 30,
+            history_budget_tokens: 45_000,
+        });
+        for (const body of bodies.slice(1)) {
+            expect(body).toMatchObject({
+                model_key: "fixture-provider/unlisted-window",
+                effective_execute_threshold: 65,
+            });
+            expect(body.geometry).toBeUndefined();
+            expect(body.history_budget_tokens).toBeUndefined();
+        }
+        expect(bodies[1]?.usage).toEqual({
+            current_total_input_tokens: 150_000,
+            context_limit_tokens: 0,
+        });
+        expect(bodies[2]?.usage).toMatchObject({ context_limit_tokens: DEFAULT_CONTEXT_LIMIT });
+        const recovery = bodies[2]?.usage as { current_total_input_tokens: number } | undefined;
+        expect(recovery?.current_total_input_tokens).toBeGreaterThan(DEFAULT_CONTEXT_LIMIT);
+        expect(recovery?.current_total_input_tokens).toBeLessThanOrEqual(
+            DEFAULT_CONTEXT_LIMIT + 1_000,
+        );
+        expect(bodies[3]?.usage).toEqual(bodies[1]?.usage);
     });
 
     it("gates nothing for a model models.dev cannot name, although its usage sample inverts to the 128k default", async () => {
@@ -4552,7 +4922,7 @@ describe("capture verified against the retained prefix", () => {
             expect(bodies[1]?.previous_output_revision).toBeDefined();
             expect(output.messages).toEqual(history);
             expect(sessionLogs(debugSpy, sessionId)).toContain(
-                `rust session ${sessionId} pass declined: source_changed (publish)`,
+                `rust session ${sessionId} pass declined: source_changed (apply)`,
             );
         } finally {
             debugSpy.mockRestore();
@@ -4587,7 +4957,7 @@ describe("capture verified against the retained prefix", () => {
             expect(tapedFlags(debugSpy, sessionId)).toEqual([false, true]);
             expect(output.messages).toEqual(history);
             expect(sessionLogs(debugSpy, sessionId)).toContain(
-                `rust session ${sessionId} pass declined: source_changed (publish)`,
+                `rust session ${sessionId} pass declined: source_changed (apply)`,
             );
             expect(reads).toBe(0);
         } finally {

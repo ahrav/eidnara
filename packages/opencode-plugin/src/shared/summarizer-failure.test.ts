@@ -3,6 +3,7 @@ import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
 import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
 import {
     parseFailedRuns,
+    refusedModelNotices,
     type SummarizerHost,
     summarizerDoctorText,
     summarizerNotice,
@@ -69,6 +70,21 @@ describe("summarizerNotice", () => {
                 "Set `ANTHROPIC_API_KEY` in the environment that OpenCode starts from, close every harness, run " +
                 "`eidnara daemon stop`, and start again. Or choose another model with `eidnara setup`.",
         );
+    });
+
+    it("leaves out a model that Pi does not have, of which another notice tells", () => {
+        const refused = {
+            models: [{ named: "openai/gpt-6", taken: "openai/gpt-6.3-astra" }],
+            summarizerStopped: false,
+        };
+        const both = failed(["openai/gpt-6", "refused"], ["anthropic/b", "unavailable"]);
+        expect(summarizerNotice(both, "Pi", refused)).toEqual(
+            summarizerNotice(failed(["anthropic/b", "unavailable"]), "Pi"),
+        );
+        expect(summarizerNotice(both, "Pi")?.text).toContain("`openai/gpt-6`");
+        expect(
+            summarizerNotice(failed(["openai/gpt-6", "refused"]), "Pi", refused),
+        ).toBeUndefined();
     });
 
     it("sends no user of a ChatGPT login to a key that is right", () => {
@@ -270,5 +286,49 @@ describe("summarizerNotice", () => {
         const notice = summarizerNotice(failed(["openai/a`\n\u001b[31mb", "refused"]), "OpenCode");
         expect(notice?.short).toBe("Last summary failed: the call to openai/a   [31mb was refused");
         expect(notice?.text).toContain("The call to `openai/a   [31mb` was refused");
+    });
+});
+
+describe("refusedModelNotices", () => {
+    const gpt = { named: "openai/gpt-6", taken: "openai/gpt-6.3-astra" };
+    const opus = {
+        named: "amazon-bedrock/claude-opus-5",
+        taken: "amazon-bedrock/us.anthropic.claude-opus-5-6",
+    };
+
+    it("gives the whole id of the model Pi would have used, for the user to copy", () => {
+        expect(refusedModelNotices({ models: [gpt, opus], summarizerStopped: false })).toEqual([
+            {
+                named: "openai/gpt-6",
+                text:
+                    "Pi has no model `openai/gpt-6`. It would use `openai/gpt-6.3-astra` instead, " +
+                    "which is another model, so Eidnara did not send your text to it. To use that " +
+                    "one, write the whole name in eidnara.jsonc. `eidnara setup` shows the models " +
+                    "Pi has and changes the summarizer's.",
+            },
+            {
+                named: "amazon-bedrock/claude-opus-5",
+                text: expect.stringContaining("`amazon-bedrock/us.anthropic.claude-opus-5-6`"),
+            },
+        ]);
+    });
+
+    it("takes out of a name what would end its backticks or the line, and keeps the name as it is told apart", () => {
+        const named = "openai/gpt-6`\u001b[31m";
+        const [notice] = refusedModelNotices({
+            models: [{ named, taken: "openai/gpt\n-6.3" }],
+            summarizerStopped: false,
+        });
+        expect(notice?.text).toStartWith(
+            "Pi has no model `openai/gpt-6  [31m`. It would use `openai/gpt -6.3` instead,",
+        );
+        expect(notice?.named).toBe(named);
+    });
+
+    it("says that no summaries come while the summarizer has no other model", () => {
+        const [stopped] = refusedModelNotices({ models: [gpt], summarizerStopped: true });
+        expect(stopped?.text).toEndWith("Until then this session gets no new summaries.");
+        const [other] = refusedModelNotices({ models: [gpt], summarizerStopped: false });
+        expect(other?.text).not.toContain("no new summaries");
     });
 });

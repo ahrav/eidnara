@@ -295,9 +295,10 @@ A refused answer:
 
 A Bind answer line that holds a string `refusal` is a refusal, whatever else it holds: a client reads it from its
 `request_id`, its `refusal` and its `versions` alone, and `versions` that do not decode read as absent: a value that
-is no list, or a list with one entry that is no whole number from 0 to 2^32-1, gives no version at all, since a client
-drops no single entry. Those three are the line's defined members, and their own rules answer first: one of them that
-appears twice, a `request_id` that is not a string, or a `refusal` that is not a string makes the line undecodable.
+is no list, a list with no entry or with more than 16, or a list with one entry that is no whole number from 0 to
+2^32-1, gives no version at all, since a client drops no single entry. Those three are the line's defined members, and
+their own rules answer first: one of them that appears twice, a `request_id` that is not a string, or a `refusal` that
+is not a string makes the line undecodable.
 Every other member of such a line is passed over as an unknown member is, also where it appears twice or its value has
 not the form its field asks for. Its name is still read as text: a name that holds a `\u` escape of a surrogate
 outside a pair makes the line undecodable.
@@ -323,7 +324,10 @@ gateway process that issued it and nowhere else. A provider draws a handle's 256
 random source, independent of Bind's inputs.
 
 Bind carries no deadline, and the contract promises no bound on its time. A client bounds its own wait for Bind's
-answer, and at that bound it ends the gateway and starts a new one.
+answer, and at that bound it ends the gateway and starts a new one. For the release 1 pinned build, allow for up to
+37.06 s of staged waits as described in [What a build of release 1 serves](#what-a-build-of-release-1-serves), plus the
+time for the gateway's two identity resolutions where needed. This is not an end-to-end bound; the reference client
+waits 60 s.
 
 ```json
 {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-7","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}
@@ -728,6 +732,13 @@ A client keeps these rules whatever the provider does:
 
 - It discards an answer whose request id is not pending, and the pending request runs on. An answer with no
   request id is never pending.
+- It holds an answer to the request whose id it carries. A found answer fits where it holds at most `limit` results,
+  its reports name the request's sources, each once and in the request's order, each result names one of those
+  sources, no two results name one source and key, and no result names a source whose report holds the word `denied`
+  or `unavailable`; an outcome that reads as `unavailable` by its fallback alone forbids no result. `content` fits at
+  the revision asked for, and `changed` where it names another key or another revision than the request. Every other
+  answer of a Find or a Read that decodes fits. An answer that does not fit is undecodable for that request: the
+  client discards it, and the pending request runs on.
 - It reads the gateway's output a line at a time and keeps at most the line bound of one line: it discards an
   answer line over the bound up to its line feed, and a line that is not UTF-8 or that it cannot decode, and
   every pending request runs on.
@@ -782,8 +793,9 @@ Requests are closed and answers are open.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
-  operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. A word
-  is a JSON string: an `outcome` that is not a string reads as `unavailable`, an entry of a capability's
+  operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. It drops
+  an unknown operation word from the capability's `operations` and keeps the capability, also where no word is left.
+  A word is a JSON string: an `outcome` that is not a string reads as `unavailable`, an entry of a capability's
   `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string,
   `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a
   `label` of a found answer's result or of a `content` answer's provenance, the line is undecodable and the client
@@ -793,15 +805,22 @@ Requests are closed and answers are open.
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
   another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks `source`
   or `operations`, or that holds a defined member with no value of its type is dropped, and the line reads as it does
-  without that entry; elsewhere the line is undecodable where the answer needs the field. A string the contract
+  without that entry; elsewhere the line is undecodable where the answer needs the field. The rules on a member that
+  appears twice and on text hold inside such an entry too. A string the contract
   defines, an entry of a capability's `operations` among them, or a member name of an object the client reads, that
   holds a `\u` escape of a surrogate outside a pair makes the line undecodable; inside the value of an unknown member
   such an escape is passed over. A string where the contract defines a number, a boolean, an object or a list is no
-  value of its field, whatever the string holds. An answer object that holds a member the contract defines twice is
+  value of its field, whatever the string holds. A value of the right JSON type outside a size, numeric or name-form
+  bound stated for the field, directly or by reference, is no value of that field and reads as a value of the wrong
+  type would, without changing the fallbacks for unknown words. The two strings of a binding's `scope` have the bounds
+  that Bind's request gives them. The client rules hold an answer to the bounds that rest on its request. An answer
+  object that holds a member the contract defines twice is
   undecodable, and so is one whose `request_id` is present and is not a string, and one that holds neither
   `request_id` nor `refusal`. A line with no `refusal` may hold a member that the contract defines for another outcome
   of the same answer, such as a `gap` beside `complete` or a `key` beside `missing`: the client does not weigh its
-  value, and the rules on a member that appears twice and on text still hold for it. Every other member of such a
+  value, and the rules on a member that appears twice and on text still hold for it and, where its value is the object
+  that the contract defines for it, inside that object as they do under the outcome that carries it; a value of
+  another type is passed over whatever it holds. Every other member of such a
   line, `versions` among them, is an unknown member. A line that holds `refusal` reads as a refusal, on an answer of
   any operation, from `request_id`, `refusal` and `versions` alone: those are its defined members, and every other
   member is passed over as an unknown member is, also where it appears twice or its value has not the form its field
@@ -1176,8 +1195,28 @@ Release 1 pins one build of this product. That build's gateway serves:
 - A daemon whose store did not open when it started answers `unavailable` to each Find and Read that reads the store,
   until it is started again; while it waits on a lease of the store that another process holds, it answers the same
   and may still open the store. Bind still binds such a daemon, and a request that reads no record, such as a Find
-  with no term, does not show the failure. An operator sees a store that did not open today as a line of the
-  daemon's log that says the store's open failed.
+  with no term, does not show the failure. The daemon keeps two stores: it opens the one that Find and Read are
+  served from only once the other is open. Where the first of them to be opened did not open, an operator sees it as
+  the failing check `readiness.storage` of the host's `status` command, whose reason is `storage_unavailable`, and as
+  a line of the daemon's log that holds the words `store open failed`; where that store is of another baseline, the
+  line names its file. Where only the second did not open because this build cannot use it, `status` shows the failing
+  check `readiness.kernel`, whose reason is `kernel_unavailable`; for every cause the daemon's log has a line that
+  holds the words `kernel store open failed`. The daemon can lose a line of its log; neither a missing line nor the
+  lack of a failing check shows that a store opened.
+- A daemon that starts behind one that ended with no teardown inspects on a private copy the store that it opens first
+  and each of its search databases, where the ended daemon held that store or database open, before it opens it, and
+  removes the copy when the inspection ends; it reads the store that Find and Read are served from in place and makes
+  no copy of it. Such a start needs free room in the own directory of each store or database so inspected for one more
+  copy of its database file and of the files that stand beside it under its name, its write-ahead log among them;
+  where the copy is refused for lack of that room, the store or database does not open, and does not open at a further
+  start until the room is there, and the line of the daemon's log that says the store's open failed names the store's
+  file and the bytes the copy needed. A start that is cut off inside the inspection, or that cannot remove the copy,
+  leaves it beside the store or database; a later start that opens that store or database tries to remove it.
+- The host command's `start` copies the files of the build it is to start only where the copy it keeps is missing,
+  damaged or of another build. A start that copies, run under a limit on file size below the size of one of those
+  files, answers the state `stopped`, the reason `native_payload_invalid` and the remediation `reinstall_eidnara`,
+  though the installed files are whole: the limit refused the copy of that file. What helps is to raise or lift the
+  limit where the command is run; a reinstall changes nothing while the limit stands.
 - Its memory is the daemon's: a workspace mapped to an existing project reaches the memory of the project that
   Bind selects, under that project's identity: the memory that the product's explicit memory tools use for a
   session started in that directory. Memory that an integration captured under another root is not reached, as
