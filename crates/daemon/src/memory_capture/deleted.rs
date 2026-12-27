@@ -13,8 +13,10 @@ pub(super) const RETAINED_BYTES_BOUND: u64 =
 
 /// The capture commit gate. `session.delete` holds it while it deletes the session's rows, and
 /// every writer of a session's text or facts holds it while it writes, so that no deletion runs
-/// between two writes of one hold. A `memory.capture` request asks what the gate guards whether its
-/// session is gone; the other writers ask fences of their own.
+/// between two writes of one hold. A `memory.capture` request and the checkpoint of a transform ask what
+/// the gate guards whether their session is gone; the other writers ask fences of their own.
+/// A publication or a deletion can hold it for long, and `memory.capture.next` hands out what waits meanwhile. What
+/// keeps a source in the queue for that step is [`memory_store::MemoryStore::hold_unread_captures`].
 ///
 /// Every holder takes a poisoned gate's guard and leaves the poison as it is, so the gate's own poison ends no
 /// later holder. The ids stay whole, since [`DeletedSessions::insert`] is their one change and does not panic

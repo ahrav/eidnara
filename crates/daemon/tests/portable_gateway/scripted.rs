@@ -4808,11 +4808,11 @@ fn find_call(id: u64, at: Instant) -> std::io::Result<Arrival> {
 }
 
 /// Serves `arrivals` on `fixture` in the tool mode, each call under a deadline of one second: how the serving ended,
-/// each reply's id with its contract answer, and the log.
-async fn tool_session(
+/// the replies, and the log.
+async fn tool_replies(
     fixture: &mut Fixture,
     arrivals: impl IntoIterator<Item = std::io::Result<Arrival>>,
-) -> (Option<Served>, Vec<(Value, Value)>, Vec<Value>) {
+) -> (Option<Served>, Vec<Value>, Vec<Value>) {
     let bind = Request::Bind(bind_request("b-1", &[1], "ws-alpha", "p-1"));
     let bind = serde_json::to_value(bind).unwrap()["bind"].to_string();
     let launch = ToolLaunch::new(bind, 1000).unwrap();
@@ -4825,11 +4825,20 @@ async fn tool_session(
         &mut log,
     )
     .await;
-    let answers = json_lines(output).into_iter().map(|mut reply| {
+    (served.unwrap(), json_lines(output), json_lines(log))
+}
+
+/// [`tool_replies`], with each reply as its id and its contract answer.
+async fn tool_session(
+    fixture: &mut Fixture,
+    arrivals: impl IntoIterator<Item = std::io::Result<Arrival>>,
+) -> (Option<Served>, Vec<(Value, Value)>, Vec<Value>) {
+    let (served, replies, log) = tool_replies(fixture, arrivals).await;
+    let answers = replies.into_iter().map(|mut reply| {
         let answer = reply["result"]["structuredContent"].take();
         (reply["id"].take(), answer)
     });
-    (served.unwrap(), answers.collect(), json_lines(log))
+    (served, answers.collect(), log)
 }
 
 /// The launch's line of the log: the Bind's `answered` line, and what the answer says of the build.
@@ -4969,6 +4978,50 @@ async fn a_daemon_lost_while_a_tool_call_is_worked_is_answered_once() {
         ]
     );
     assert_eq!(arrivals.count(), 1, "a lost server took a call");
+}
+
+/// A Read's content whose two texts each stand at the contract's bound is whole in both copies of a tool result:
+/// `structuredContent` and the JSON of the first text block are each the answer, with the texts as the daemon's row
+/// holds them. The summary is of characters that JSON escapes, of more than one byte and outside the basic plane, and
+/// the rationale of the character JSON writes longest, so the answer's line passes three million characters. A result
+/// whose text block is cut short of that, or holds another character for one outside ASCII, differs.
+#[tokio::test]
+async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
+    // The first unit is of 16 bytes, so a text of whole units stands exactly at the bound.
+    let units = ["é\"\\\n\u{1}\u{2028}𝄞 <>", "\u{1}"];
+    let [summary, rationale] = units.map(|unit| {
+        let text = unit.repeat(MAX_TEXT_FIELD_BYTES / unit.len());
+        assert_eq!(text.len(), MAX_TEXT_FIELD_BYTES);
+        text
+    });
+    let mut held = with_rationale(head("h-1", 3), &rationale);
+    held["decision"]["payload"]["summary"] = json!(summary);
+    let mut fixture = Fixture::new();
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "current", 3, true)),
+        head_rows(vec![held]),
+    ]);
+    let arguments = json!({"source": "memory", "key": "current", "revision": 3});
+    let read = tool_call(1, "memory_read", arguments, fixture.double.clock.now());
+    let (served, replies, _) = tool_replies(&mut fixture, [read]).await;
+    assert_eq!(served, Some(Served::Ended));
+    let answer = json!({
+        "request_id": "call-1",
+        "outcome": "content",
+        "revision": 3,
+        "content": {"category": "PATTERN", "summary": summary, "rationale": rationale},
+        "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
+    });
+    assert_eq!(replies.len(), 1);
+    let result = &replies[0]["result"];
+    // A copy that differs is not printed: each holds more than a megabyte.
+    assert!(
+        result["structuredContent"] == answer,
+        "the structured copy differs"
+    );
+    let block = result["content"][0]["text"].as_str().expect("a text");
+    let block: Value = serde_json::from_str(block).expect("the first block is JSON");
+    assert!(block == answer, "the first block differs");
 }
 
 /// The tool mode's log names the daemon's other build as a plain gateway's does: once, behind the first call whose

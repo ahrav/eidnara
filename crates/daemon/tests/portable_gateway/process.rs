@@ -455,21 +455,47 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         .path()
         .join("eidnara")
         .join("portable-seeding.marker");
+    // With no marker the refusal is the marker's, and no line speaks of a daemon, also where none runs.
+    let unmarked = run(elsewhere.path(), &["--seed", &statement], b"");
+    assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
+    let absent = absent.replace(
+        marker.to_str().expect("UTF-8"),
+        other_marker.to_str().expect("UTF-8"),
+    );
+    assert_eq!(String::from_utf8_lossy(&unmarked.stderr), absent);
     std::fs::write(other_marker, b"").expect("the other root's marker");
-    let foreign = |output: &Output| {
-        String::from_utf8_lossy(&output.stderr).contains("seeding_publication_foreign")
-    };
     let unpublished = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(unpublished.status.code(), Some(1), "{unpublished:?}");
     assert!(unpublished.stdout.is_empty(), "{unpublished:?}");
-    assert!(foreign(&unpublished), "{unpublished:?}");
-    quiet(&unpublished);
+    let word =
+        "eidnara-host gateway: seeding rejected (seeding_publication_foreign); nothing was written";
+    let told = String::from_utf8_lossy(&unpublished.stderr);
+    let [refused, cause] = told.lines().collect::<Vec<_>>()[..] else {
+        panic!("{told}");
+    };
+    let publication = runtime.join("connection.json");
+    assert_eq!(refused, word);
+    // The path is the test's own and can hold any word, so the statement's words are looked for ahead of it.
+    let cause = cause.strip_suffix(publication.to_str().expect("UTF-8"));
+    let cause = cause.expect("the path last");
+    assert!(cause.starts_with("eidnara-host gateway: no daemon runs"));
+    assert!(!cause.contains("amber") && !cause.contains("first") && !cause.contains(workspace));
+    // A word that the client gives ahead of any connect keeps its one line, also where no daemon runs.
+    let predecessor = json!({"object_id": "o", "revision": 9_007_199_254_740_991_u64});
+    let correct = json!({"workspace": workspace,
+        "write": {"correct": {"predecessor": predecessor, "memory": text("mended")}}});
+    let ranged = run(elsewhere.path(), &["--seed", &correct.to_string()], b"");
+    assert_eq!(
+        String::from_utf8_lossy(&ranged.stderr),
+        "eidnara-host gateway: seeding rejected (revision_out_of_range); nothing was written\n"
+    );
     copy_publication(&daemon, elsewhere.path());
     daemon.await_live_connections(1).await;
     let misplaced = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(misplaced.status.code(), Some(1), "{misplaced:?}");
     assert!(misplaced.stdout.is_empty(), "{misplaced:?}");
-    assert!(foreign(&misplaced), "{misplaced:?}");
+    let told = String::from_utf8_lossy(&misplaced.stderr);
+    assert_eq!(told, format!("{word}\n"), "a daemon runs");
     quiet(&misplaced);
     assert_eq!(
         daemon.tip().await,
@@ -1539,6 +1565,42 @@ fn a_process_under_a_refused_data_root_says_so_in_the_first_line_of_its_log() {
         [0, 0, 1, 0]
     );
     assert!(!long.exists());
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if !rustix::process::geteuid().is_root() {
+        let closed = parent.path().join("closed");
+        let root = closed.join("data");
+        std::fs::create_dir_all(&root).expect("a data root");
+        let set = |mode| {
+            let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+            std::fs::set_permissions(&closed, mode).expect("its mode");
+        };
+        set(0o000);
+        let mut gateway = Process::start(&root, &[]);
+        let answer = gateway.exchange(&bind("b-1", "ws-refused"));
+        let (status, _, log) = gateway.finish();
+        let left = std::fs::metadata(&closed).expect("metadata").permissions();
+        set(0o700);
+        assert_eq!(
+            answer,
+            json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+        );
+        assert_eq!(status, 0, "{log}");
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&left) & 0o7777, 0);
+        assert_eq!(entries(&root), 0);
+        let mut lines = log.lines();
+        assert_eq!(
+            lines.next(),
+            Some(&*format!(
+                "eidnara-host gateway: refused data directory (instance open_component failed for {}: \
+                 Permission denied (os error 13)), so Bind answers daemon_unreachable",
+                closed.display()
+            ))
+        );
+        let refusal: Value =
+            serde_json::from_str(lines.next().expect("the Bind's line")).expect("a JSON line");
+        assert_eq!(refusal["cause"], "discovery_failed", "{log}");
+    }
 }
 
 /// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start (or its log's
@@ -1741,6 +1803,55 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             portable_contract::Refusal::DaemonUnreachable
         ))
     );
+}
+
+/// No line says that no daemon runs beside one that does: under a daemon whose connection file others may read, cannot
+/// be looked at or is gone, the statement is refused with the word alone. A killed daemon leaves its connection file, and
+/// the statement is `daemon_unreachable`.
+#[tokio::test]
+async fn a_statement_refused_beside_a_connection_file_does_not_say_that_no_daemon_runs() {
+    let mut daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let publication = daemon.fixture.connection_file();
+    let root = daemon.fixture.root().to_owned();
+    let statement = put("ws-beside", "n", "s");
+    let seed = || {
+        let output = run(&root, &["--seed", &statement], b"");
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        String::from_utf8(output.stderr).expect("UTF-8")
+    };
+    let told = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&publication, mode).expect("the publication's mode");
+        seed()
+    };
+    let word = "eidnara-host gateway: seeding rejected (seeding_publication_foreign); nothing was written\n";
+    assert_eq!(told(0o644), word);
+    let runtime = publication.parent().expect("the runtime directory");
+    let close = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(runtime, mode).expect("the runtime directory's mode");
+    };
+    if !rustix::process::geteuid().is_root() {
+        close(0o000);
+        let refused = seed();
+        close(0o700);
+        assert_eq!(refused, word, "closed");
+    }
+    let aside = root.join("aside");
+    std::fs::rename(&publication, &aside).expect("the publication goes");
+    let refused = seed();
+    // A runtime directory that its group may write gives the launcher's look no state of the root to read.
+    close(0o770);
+    let unread = seed();
+    close(0o700);
+    std::fs::rename(&aside, &publication).expect("the publication is back");
+    assert_eq!(refused, word, "gone");
+    assert_eq!(unread, word, "gone, and the root's state unread");
+    daemon.fixture.kill();
+    let killed = told(0o600);
+    assert!(killed.contains("daemon_unreachable"), "{killed}");
+    assert_eq!(killed.lines().count(), 1, "{killed}");
 }
 
 /// CF3, C2: the latch's check and the dial read one publication. A publication of the marked root replaced behind

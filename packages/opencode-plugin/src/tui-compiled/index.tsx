@@ -288,7 +288,10 @@ export const StatusDialog = props => {
   }] : []), ...authorityLines().filter(isWarning).map(line => ({
     text: line.replace(/^- /, ""),
     fg: t().warning
-  })), ...(s().memoryNotice ? [{
+  })), ...(s().captureStatus ? [{
+    text: s().captureStatus,
+    fg: t().text
+  }] : []), ...(s().memoryNotice ? [{
     text: s().memoryNotice,
     fg: t().warning
   }] : [])];

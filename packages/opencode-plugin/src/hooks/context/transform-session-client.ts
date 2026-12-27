@@ -83,6 +83,8 @@ export interface RustModeModuleClient {
     deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
     closeSession?(sessionId: string): void;
     hasSessionRoute?(sessionId: string): boolean;
+    /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
+    generation?(): number;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
     endBackoff?(): void;
 }

@@ -66,6 +66,7 @@ import {
 } from "../lib/prompts";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
+import { waitingExtractionWarning } from "../lib/waiting-extraction";
 import { type DaemonStorageObservation, harnessStorageCheck, observeDaemonStorage } from "./daemon";
 import {
     OPENCODE_MINIMUM_VERSION,
@@ -713,6 +714,8 @@ export async function runDoctor(
             ? "a conflict named above turns Eidnara off"
             : undefined;
     log.info(describePastedText(loaded, inOpenCode));
+    const waiting = waitingExtractionWarning(loaded, inOpenCode);
+    if (waiting !== undefined) warn(waiting);
 
     if (userPathsAvailable && paths.tuiConfigFormat === "none") {
         fail(

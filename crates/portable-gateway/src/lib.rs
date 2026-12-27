@@ -178,7 +178,8 @@ pub use route::{
     Wire,
 };
 pub use seed::{
-    NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
+    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement,
+    Written, seed,
 };
 pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
 pub use tools::{ToolLaunch, serve_tools};
@@ -572,17 +573,17 @@ impl<D: Daemon> Gateway<D> {
             .ok_or(Denied)
     }
 
+    /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.
+    pub(crate) fn take_another_build(&mut self) -> bool {
+        *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
+    }
+
     /// The instant a request is taken up: on the gateway's clock, and as wall time.
     pub(crate) fn received(&self) -> Received {
         Received {
             at: (self.clock)(),
             ..Received::now()
         }
-    }
-
-    /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.
-    pub(crate) fn take_another_build(&mut self) -> bool {
-        *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
     }
 
     /// A Find or Read marks the daemon lost when it detects a closed connection.

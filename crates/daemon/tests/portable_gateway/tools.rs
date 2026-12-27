@@ -176,10 +176,13 @@ async fn a_call_of_any_other_name_reaches_no_decoder() {
 /// ID6: a call that names an authority, or any member its tool does not define, is refused with `malformed_request` as
 /// an error of the result, and so is one that writes a number with a fraction or gives a member twice. The log names the
 /// rule that each broke, so none is refused for another's reason: a list of `candidates` in a Find by the mode itself,
-/// also one whose entry the decoder would refuse. The Find beside it answers byte for byte as it does beside a good
-/// call. The other workspace holds a memory of the query's word, and the deadline and the request id would show in an
-/// answer. A type that passes over unknown members, a merge in which the caller's member wins, and a mode that parses
-/// the arguments and writes them anew each serve one of these calls.
+/// also one whose entry the decoder would refuse, one that is no list, and one whose name stands with an escape or with
+/// a space behind it, which a mode that looked for the name in the arguments' text would hand on. A caller's
+/// `request_id`, `handle` or `deadline_ms` is a member given twice whatever it holds, since the mode's own stands ahead
+/// of it in the line. The Find beside it answers byte for byte as it does beside a good call. The other workspace holds
+/// a memory of the query's word, and the deadline and the request id would show in an answer. A type that passes over
+/// unknown members, a merge in which the caller's member wins, and a mode that parses the arguments and writes them anew
+/// each serve one of these calls.
 #[tokio::test]
 async fn a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it() {
     let daemon = Daemon::start().await;
@@ -205,9 +208,15 @@ async fn a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
         (r#""harness":"other""#, unknown, unknown),
         (r#""versions":[1]"#, unknown, unknown),
         (r#""request_id":"mine""#, repeated, repeated),
+        (r#""request_id":5"#, repeated, repeated),
+        (r#""handle":5"#, repeated, repeated),
+        (r#""deadline_ms":"1""#, repeated, repeated),
         (r#""deadline_ms":1"#, repeated, repeated),
         (r#""candidates":[]"#, unserved, unknown),
         (r#""candidates":[1]"#, unserved, unknown),
+        (r#""c\u0061ndidates":[1]"#, unserved, unknown),
+        (r#""candidates" : [1]"#, unserved, unknown),
+        (r#""candidates":{}"#, unserved, unknown),
         (r#""candidates":null"#, "wrong_type", unknown),
         (r#""candidates":[{"source":"memory","key":"k","revision":1,"fields":["lantern"]}]"#, unserved, unknown),
         (r#""undefined":true"#, unknown, unknown),
@@ -839,8 +848,8 @@ fn action(word: &str) -> &'static str {
 }
 
 /// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `denied` and
-/// `unavailable` the row less what a host does, and for `malformed_request` less what it says of a `reach`, written by
-/// hand here and held to the row's words.
+/// `unavailable` the row less what a host does, and of `malformed_request` the row less what it says of a `reach`, written
+/// by hand here and held to the row's words.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
@@ -856,6 +865,11 @@ fn sentence(word: &str) -> String {
             );
             kept.to_owned()
         }
+        "malformed_request" => {
+            let kept = "Fix the request; the same line is refused again.";
+            assert!(row.starts_with(&format!("{kept} For a `reach`")), "{row}");
+            kept.to_owned()
+        }
         "unavailable" => {
             let (kept, host) = row
                 .split_once(" After the gateway's output ends, ")
@@ -867,11 +881,6 @@ fn sentence(word: &str) -> String {
             let without = kept.replace(" or on a new gateway,", ",");
             assert_ne!(kept, without);
             without
-        }
-        "malformed_request" => {
-            let kept = "Fix the request; the same line is refused again.";
-            assert!(row.starts_with(&format!("{kept} For a `reach`")), "{row}");
-            kept.to_owned()
         }
         _ => row.to_owned(),
     }
@@ -1018,45 +1027,49 @@ async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
 
 /// Two calls that stand in the input together are answered in their order, each under its own id, and each answer's
 /// `request_id` is the one of its line in the log, which is held whole. No call has the launch's own id: a launch that
-/// takes `call-1` leaves it to the launch. The first call carries the protocol's own `_meta`, which is no argument.
+/// takes `call-1` leaves it to the launch, and so does one that takes `call-2`, where a mode that gave way to the first
+/// of its ids alone would give the launch's to the second call. The first call carries the protocol's own `_meta`,
+/// which is no argument.
 /// `scripted.rs` holds that the calls are worked one behind the other.
 #[tokio::test]
 async fn two_calls_sent_together_are_answered_in_order_under_their_ids() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
     let kept = seeded(&daemon, &put("ws-two", "one", "a lantern stands")).await;
-    let taken = bind("call-1", "ws-two")["bind"].to_string();
-    let mut server = started(&daemon, &["--tools", &taken]).await;
-    let meta = r#""params":{"_meta":{"progressToken":1},"#;
-    let first = find_call(7, "lantern").replace(r#""params":{"#, meta);
-    let pair = format!("{first}\n{}", read_call(3, &kept["object_id"], 1));
-    server.send(pair.as_bytes());
-    let (first, second) = (server.answer(), server.answer());
-    assert_eq!((&first["id"], &second["id"]), (&json!(7), &json!(3)));
-    let found = &first["result"]["structuredContent"]["results"][0]["key"];
-    assert_eq!(found, &kept["object_id"], "{first}");
-    let read = &second["result"]["structuredContent"]["outcome"];
-    assert_eq!(read, "content", "{second}");
-    let (status, left, log) = server.finish();
-    assert_eq!((status, left), (0, Vec::<String>::new()));
-    let id = |reply: &Value| reply["result"]["structuredContent"]["request_id"].clone();
-    let ids = [json!("call-1"), id(&first), id(&second)];
-    assert!(
-        ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2],
-        "{ids:?}"
-    );
-    let lines: Vec<Value> = notes(&log)
-        .iter()
-        .map(|note| json!([note["event"], note["request_id"], note["outcome"]]))
-        .collect();
-    let answered = |call: usize, word: &str| json!(["answered", ids[call], word]);
-    let calls = [
-        answered(0, "bound"),
-        answered(1, "complete"),
-        answered(2, "content"),
-    ];
-    assert_eq!(lines[..3], calls, "{log}");
-    assert_eq!(lines[3..], [json!(["input_ended", null, null])], "{log}");
+    for launched in ["call-1", "call-2"] {
+        let taken = bind(launched, "ws-two")["bind"].to_string();
+        let mut server = started(&daemon, &["--tools", &taken]).await;
+        let meta = r#""params":{"_meta":{"progressToken":1},"#;
+        let first = find_call(7, "lantern").replace(r#""params":{"#, meta);
+        let pair = format!("{first}\n{}", read_call(3, &kept["object_id"], 1));
+        server.send(pair.as_bytes());
+        let (first, second) = (server.answer(), server.answer());
+        assert_eq!((&first["id"], &second["id"]), (&json!(7), &json!(3)));
+        let found = &first["result"]["structuredContent"]["results"][0]["key"];
+        assert_eq!(found, &kept["object_id"], "{first}");
+        let read = &second["result"]["structuredContent"]["outcome"];
+        assert_eq!(read, "content", "{second}");
+        let (status, left, log) = server.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()));
+        let id = |reply: &Value| reply["result"]["structuredContent"]["request_id"].clone();
+        let ids = [json!(launched), id(&first), id(&second)];
+        assert!(
+            ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2],
+            "{ids:?}"
+        );
+        let lines: Vec<Value> = notes(&log)
+            .iter()
+            .map(|note| json!([note["event"], note["request_id"], note["outcome"]]))
+            .collect();
+        let answered = |call: usize, word: &str| json!(["answered", ids[call], word]);
+        let calls = [
+            answered(0, "bound"),
+            answered(1, "complete"),
+            answered(2, "content"),
+        ];
+        assert_eq!(lines[..3], calls, "{log}");
+        assert_eq!(lines[3..], [json!(["input_ended", null, null])], "{log}");
+    }
 }
 
 /// ID6: a launch that withholds an operation or the source from its binding has every call of it `denied`, on a memory

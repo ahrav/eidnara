@@ -17,6 +17,7 @@ import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
@@ -514,6 +515,27 @@ describe("Pi doctor", () => {
         expect((await said({ ...off, memory }, {}, repository)).join("\n")).toContain(
             `${none}doctor found no entry in Pi's user settings that loads Eidnara.`,
         );
+    });
+
+    it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const warned = async () => {
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.some((message) =>
+                message.includes(
+                    `WARN By the files that doctor reads: ${MEMORY_EXTRACTION_WAITS_NOTICE}`,
+                ),
+            );
+        };
+        expect(await warned()).toBe(true);
+        writeFileSync(
+            join(root, ".config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }),
+        );
+        expect(await warned()).toBe(false);
     });
 
     it("fails on a project configuration that does not load, and goes on, from the root and below it", async () => {

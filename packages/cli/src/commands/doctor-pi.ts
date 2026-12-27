@@ -49,6 +49,7 @@ import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts"
 import { standaloneVersion } from "../lib/semver";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
+import { waitingExtractionWarning } from "../lib/waiting-extraction";
 import {
     type DaemonStorageCheck,
     type DaemonStorageObservation,
@@ -448,6 +449,8 @@ async function runHealthChecks(options: {
             ? "doctor found no entry in Pi's user settings that loads Eidnara"
             : undefined;
     add(results, "info", describePastedText(loadedConfig, inPi));
+    const waiting = waitingExtractionWarning(loadedConfig, inPi);
+    if (waiting !== undefined) add(results, "warn", waiting);
     if (loading.length > 1) {
         add(
             results,

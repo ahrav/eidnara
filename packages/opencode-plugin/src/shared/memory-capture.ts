@@ -5,6 +5,7 @@ import { shownFilePath } from "../config/schema/eidnara";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
+import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -190,8 +191,115 @@ export function memoryAutoCaptureEnabled(config: {
     );
 }
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE =
-    "Memory extraction waits for a summarizer model. To configure one, run: eidnara setup";
+const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
+/** The daemon clears a queued text that no model has read in seven days, at a later turn (`CAPTURE_UNPREPARED_MAX_AGE_MS`). */
+export const WAITING_MESSAGES_EXPIRE =
+    "Messages that wait can expire after seven days; memories already saved are unaffected.";
+
+/** For a footer, which has one line and cuts what is longer. */
+export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To configure one, run: eidnara setup`;
+
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} To configure a model, run: eidnara setup`;
+
+/** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
+export function countsParts(count: number): string {
+    return count === 1 ? " It can be a part of a longer one." : " A long one counts as several.";
+}
+
+/** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
+const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
+
+/**
+ * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
+ * `session.status`, how many of them this session does not get, and then `notice`, whose command stands last.
+ * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
+ * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
+ * matter. What the store of sources and the reviews do goes by switches of their own, of which this says nothing.
+ */
+export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
+    const {
+        count,
+        oldest_at_ms: oldest,
+        in_other_sessions: others,
+    } = record(record(status)?.waiting_messages) ?? {};
+    const isOff = record(status)?.capture === "off";
+    const off = "Automatic capture is off: it takes nothing from what you say in this session now.";
+    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") {
+        return isOff ? off : notice;
+    }
+    const since = new Date(oldest).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+    });
+    const elsewhere =
+        typeof others === "number" && others > 0
+            ? ` ${others} of ${count} ${others === 1 ? "waits for its" : "wait for their"} own session, since this one ${OTHER_KEY}.`
+            : "";
+    if (isOff) {
+        const [messages, them] = count === 1 ? ["message is", "it"] : ["messages are", "them"];
+        return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
+    }
+    const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
+    return notice === undefined ? waiting : `${waiting} ${notice}`;
+}
+
+/**
+ * What a status says of capture that is on, or of which nobody could tell: `capture` of `session.status`. `offers` is
+ * whether this process hands in what is said in the session, which it does not for a subagent, nor where it was started
+ * with capture off. `undefined` where one of the two says nothing, and where capture is off, which
+ * {@link memoryStatusText} tells.
+ */
+export function captureStatusText(status: unknown, offers: boolean): string | undefined {
+    if (!offers) return undefined;
+    const capture = record(status)?.capture;
+    if (capture === "on")
+        return "Capture is on: Eidnara takes in what you say in this session for memory.";
+    if (capture === "unanswered")
+        return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    return undefined;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Three days are left then, and a weekend alone is no reason to speak. */
+const UNREAD_DAYS_BEFORE_NOTICE = 4;
+/** `/reload` of Pi evaluates this module anew, and each directory of OpenCode has its own instance of the plugin. */
+const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+
+/** Text that waits and that no model has read. `model` is the one that gave no answer; without it none is configured. */
+export interface UnreadText {
+    oldestAtMs: number;
+    model?: string;
+}
+
+/**
+ * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
+ * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
+ */
+export function noticeUnreadText(
+    { oldestAtMs, model }: UnreadText,
+    show: (notice: string) => boolean | Promise<boolean>,
+): void {
+    const shown = globalThis as Record<symbol, unknown>;
+    const days = Math.floor((Date.now() - oldestAtMs) / DAY_MS);
+    if (days < UNREAD_DAYS_BEFORE_NOTICE || shown[UNREAD_NOTICE_SHOWN] === true) return;
+    // One message alone can be without an answer, where the provider refuses it each time, while all others are read.
+    const why =
+        model === undefined
+            ? "Eidnara cannot make memories of what you say yet, because no model is set for that."
+            : `Eidnara gets no answer from ${model} about what it should make memories of.`;
+    const ways =
+        model === undefined
+            ? "If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To set a model, run: eidnara setup"
+            : "Check your key or sign-in for that model. To set another one, run: eidnara setup";
+    const settle = (isShown: boolean) => {
+        shown[UNREAD_NOTICE_SHOWN] = isShown;
+    };
+    const isShown = show(
+        `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`,
+    );
+    settle(isShown !== false);
+    if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+}
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */
 export function memoryExtractionNotice(config: {
@@ -664,20 +772,42 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
     }
 }
 
+/** What the user is told of messages that the daemon gave up. The count takes a part of a long
+ * message for one, and can hold messages of another project. `unopened` of them waited for their own session, which the
+ * daemon did not see ask for them. It does not see each one, so the notice says nothing of what the user opened. */
+export function givenUpNotice(count: number, unopened = 0): string {
+    const waited =
+        unopened > 0
+            ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `
+            : "";
+    return (
+        `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
+        "saving memories from them failed nine times, or they waited for more than seven days. " +
+        waited +
+        "Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them."
+    );
+}
+
 /** Native auth/model execution stays in the harness. Only bounded proposals go
  * back to the daemon; its confirmed receipts, not model success, finish capture.
- * An aborted `signal` stops before the next batch and cancels the batch in flight. */
+ * An aborted `signal` stops before the next batch and cancels the batch in flight.
+ * `onGivenUp` gets each count of given-up messages that an answer carries: the
+ * daemon names each message in one answer alone. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
     input: { sessionId: string; projectRoot: string; model?: string },
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
+    onUnread?: (unread: UnreadText) => void,
+    onGivenUp?: (count: number, unopened: number) => void,
 ): Promise<MemoryCaptureFlushResult> {
-    const call = (
+    // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
+    let hasToldOfLoss = false;
+    const call = async (
         method: "memory.capture.next" | "memory.capture.submit",
         extra: Record<string, unknown> = {},
-    ) =>
-        client.call({
+    ): Promise<unknown> => {
+        const answer: unknown = await client.call({
             sessionId: input.sessionId,
             projectRoot: input.projectRoot,
             method,
@@ -689,19 +819,32 @@ export async function flushMemoryCapture(
                 ...extra,
             },
         });
+        const givenUp = record(answer)?.given_up;
+        if (boundedInteger(givenUp, Number.MAX_SAFE_INTEGER)) {
+            hasToldOfLoss = true;
+            const unopened = record(answer)?.given_up_unopened;
+            onGivenUp?.(givenUp, boundedInteger(unopened, givenUp) ? unopened : 0);
+        }
+        return answer;
+    };
     const unfinished = () =>
         new Error("Memory capture has unfinished work; durable facts are not yet confirmed saved.");
+    const tellUnread = (answer: unknown, model?: string) => {
+        const oldest = record(answer)?.oldest_unread_at_ms;
+        if (typeof oldest === "number" && !hasToldOfLoss) onUnread?.({ oldestAtMs: oldest, model });
+    };
     // Losing this notification leaves an expiring lease, not a successful capture. The result is
-    // the state the daemon answered, or `undefined` when the notification was lost.
+    // the daemon's answer, or `undefined` when the notification was lost.
     const release = (lease: string, code: NativeCaptureError["code"]) =>
         withTimeout(
             call("memory.capture.submit", { lease, error: code }),
             HOST_SDK_READ_TIMEOUT_MS,
             "capture failure notification timed out",
-        ).then(stateOf, () => undefined);
+        ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
         const response = await call("memory.capture.next", { model: input.model });
+        tellUnread(response);
         const outcome = flushOutcome(stateOf(response));
         if (outcome === "failed") throw unfinished();
         if (outcome !== "work") return outcome;
@@ -746,7 +889,8 @@ export async function flushMemoryCapture(
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
-            if (settled === "processed" && !signal?.aborted) continue;
+            if (stateOf(settled) === "processed" && !signal?.aborted) continue;
+            tellUnread(settled, work.model);
             throw new NativeCaptureError(code);
         } finally {
             signal?.removeEventListener("abort", cancel);
@@ -774,8 +918,13 @@ export interface MemoryCaptureScope {
 export interface MemoryCaptureDrainHooks {
     /** Receives every settled pass, including quiet `"pending"` outcomes. */
     onSettled(scope: MemoryCaptureScope, result: MemoryCaptureFlushResult): void;
-    /** Receives only failures thrown by `flushMemoryCapture`. */
-    onFailed(scope: MemoryCaptureScope, error: unknown): void;
+    /** Receives only failures thrown by `flushMemoryCapture`, and whether the same pass has called `onGivenUp`. */
+    onFailed(scope: MemoryCaptureScope, error: unknown, isLossTold: boolean): void;
+    /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
+    onUnread?(scope: MemoryCaptureScope, unread: UnreadText): void;
+    /** Receives how many messages the daemon gave up, of any project, while the pass still runs. The daemon says each
+     * number once, so one that arrives during a close is received as well. */
+    onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -786,7 +935,7 @@ export interface MemoryCaptureDrain {
     /** Settles once every project is idle, including drains scheduled while waiting. */
     settle(): Promise<void>;
     /** Cancels the batch in flight, refuses later schedules, and settles once every drain has
-     * stopped. Hooks are not notified for drains a close interrupted. */
+     * stopped. Of a drain that a close interrupted no hook hears but `onGivenUp`. */
     close(): Promise<void>;
 }
 
@@ -802,23 +951,36 @@ export function createMemoryCaptureDrain(
     }
     const running = new Map<string, Running>();
     const closing = new AbortController();
-    function notify(report: () => void): void {
-        if (closing.signal.aborted) return;
+    function guarded(report: () => void): void {
         try {
             report();
         } catch {
             // A failing hook must not stop the queued rerun.
         }
     }
+    function notify(report: () => void): void {
+        if (!closing.signal.aborted) guarded(report);
+    }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
         let scope = first;
         try {
             for (;;) {
                 let result: MemoryCaptureFlushResult | undefined;
+                let isLossTold = false;
                 try {
-                    result = await flushMemoryCapture(client, scope, execute, closing.signal);
+                    result = await flushMemoryCapture(
+                        client,
+                        scope,
+                        execute,
+                        closing.signal,
+                        (unread) => notify(() => hooks.onUnread?.(scope, unread)),
+                        (count, unopened) => {
+                            isLossTold = true;
+                            guarded(() => hooks.onGivenUp(scope, count, unopened));
+                        },
+                    );
                 } catch (error) {
-                    notify(() => hooks.onFailed(scope, error));
+                    notify(() => hooks.onFailed(scope, error, isLossTold));
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
                 const next = entry.rerun;

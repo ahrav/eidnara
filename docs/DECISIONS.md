@@ -1893,7 +1893,58 @@ repository, on the evaluation host.
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the
   daemon in both orders `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.
 
-### D89. A gateway serves Find and Read as two tools by a mode of its own, written by hand
+### D98. The store keeps no second copy of what was said
+
+- State: in force from 2026-12-27.
+- Choice: a publication stores its summaries alone. It used to store the text that they stand for beside them, redacted
+  and compressed, up to 8 MiB for a session.
+- Reason: nothing of the product reads that text, and the harness has its own transcript. Each rule for secrets had to
+  hold for the copy as well. And it lost summaries: where one message is longer than the 512 KiB of a stored field, as a
+  log that was pasted whole, the store refused the summary once the model had answered, and each new try was paid and
+  refused again.
+- What stays in the schema: the table `chunk_transcripts` with its triggers and its sums. Without it the baseline
+  would be another one, and an earlier release would refuse the store. The row of a publication that waits keeps the
+  member for the text, always empty, since an earlier release cannot read the row without it.
+- What an earlier release stored goes without being asked, also where no new summary is made: the daemon's own pass
+  over its stores, which runs every 30 seconds, and after 5 while it has work, deletes eight of those texts, of whatever
+  session. Nobody was asked either when they were stored, no one can reach them, and Pi tells Eidnara of no deleted
+  session, so its users could not be rid of them but with everything. By rows and not by sessions, since the store zeroes
+  what it frees and a session can have 8 MiB. A session that goes on under another key takes none along. Where a
+  publication from before the update still waits, its text goes when that publication ends.
+- Rejected: to delete with each publication. The store has one connection, and a request can wait for the summary that
+  is just being published. To keep the text for a search in all that was said: such a search needs an index and bounds
+  of its own, and the copy had neither: over its 8 MiB it lost the oldest.
+- Evidence: `handler_reattach_stores_the_summary_and_no_text_of_its_messages` in `crates/daemon/src/lib.rs`,
+  `a_pass_deletes_some_of_the_texts_that_an_earlier_release_stored` in
+  `crates/daemon/src/memory_reviewer/lifecycle.rs`,
+  `the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication` and
+  `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
+  and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.
+
+### D99. Version 2 of the portable contract was stated one landing ahead of its cases, once
+
+`AGENTS.md` asks that a change to the names, literals or shapes of `docs/portable-contract.md` lands in one PR with
+the contract crate and the case files. Version 2 (`reach`) broke that rule once. #1845 landed the document's sentences
+and the crate's types. The suite's `reach` step, the provider of both versions and version 2's cases landed in the
+next landing, #1887. A reviewer's finding on #1845 named the breach, and it was right. Two panels of three judges read
+it; in each, two judges held that #1845 may land so and one held that it may not, for the missing cases alone. Taking
+the two as one landing meant staging six finished pull requests anew, so the order was ruled: #1845 first, #1887
+directly behind it, and no release cut between.
+
+What held between the two landings: no build bound version 2, since the served versions were version 1 alone and the
+gateway refused a `reach` line as the contract says of such a build; release 1 kept its manifest, its cases and its
+pinned build byte for byte; no tag stands on a commit between the two.
+
+What #1887 does about it: version 2's cases stand in `crates/portable-conformance/fixtures-version-2`, which the crate
+names by `fixtures_version_2_dir()`; `AGENTS.md` names where each version's cases stand and keeps "in one PR" for
+every later change; the contract says, in the section on the default branch's build, that its gateway serves version 1
+alone.
+
+What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
+version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
+exception and no precedent.
+
+### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
 - State: in force from 2026-12-26, in a build from source. The pinned build of release 1 lacks the mode.
 - Choice: `eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read`
@@ -1922,34 +1973,6 @@ repository, on the evaluation host.
   ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
   refused one, does not show the loss.
 - Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
-  files through the mode, 29 of the 40, 6 of them not served by any build of release 1, in
+  files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.
-
-### D98. The store keeps no second copy of what was said
-
-- State: in force from 2026-12-27.
-- Choice: a publication stores its summaries alone. It used to store the text that they stand for beside them, redacted
-  and compressed, up to 8 MiB for a session.
-- Reason: nothing of the product reads that text, and the harness has its own transcript. Each rule for secrets had to
-  hold for the copy as well. And it lost summaries: where one message is longer than the 512 KiB of a stored field, as a
-  log that was pasted whole, the store refused the summary once the model had answered, and each new try was paid and
-  refused again.
-- What stays in the schema: the table `chunk_transcripts` with its triggers and its sums. Without it the baseline
-  would be another one, and an earlier release would refuse the store. The row of a publication that waits keeps the
-  member for the text, always empty, since an earlier release cannot read the row without it.
-- What an earlier release stored goes without being asked, also where no new summary is made: the daemon's own pass
-  over its stores, which runs every 30 seconds, and after 5 while it has work, deletes eight of those texts, of whatever
-  session. Nobody was asked either when they were stored, no one can reach them, and Pi tells Eidnara of no deleted
-  session, so its users could not be rid of them but with everything. By rows and not by sessions, since the store zeroes
-  what it frees and a session can have 8 MiB. A session that goes on under another key takes none along. Where a
-  publication from before the update still waits, its text goes when that publication ends.
-- Rejected: to delete with each publication. The store has one connection, and a request can wait for the summary that
-  is just being published. To keep the text for a search in all that was said: such a search needs an index and bounds
-  of its own, and the copy had neither: over its 8 MiB it lost the oldest.
-- Evidence: `handler_reattach_stores_the_summary_and_no_text_of_its_messages` in `crates/daemon/src/lib.rs`,
-  `a_pass_deletes_some_of_the_texts_that_an_earlier_release_stored` in
-  `crates/daemon/src/memory_reviewer/lifecycle.rs`,
-  `the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication` and
-  `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
-  and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.

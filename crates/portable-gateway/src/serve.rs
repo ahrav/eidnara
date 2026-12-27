@@ -156,7 +156,8 @@ async fn respond<D: Daemon>(
     Ok(())
 }
 
-/// Names the daemon's other build in the log behind the first `answered` line that meets it, and never again.
+/// Writes the log's one `another_build` event where the request just answered is the first to meet a daemon of another
+/// build.
 pub(crate) fn note_another_build<D: Daemon>(gateway: &mut Gateway<D>, log: &mut impl Write) {
     if gateway.take_another_build() {
         let message = Some(ANOTHER_BUILD);

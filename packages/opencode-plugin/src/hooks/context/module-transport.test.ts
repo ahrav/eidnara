@@ -3520,12 +3520,12 @@ describe("capture work has a lane of its own", () => {
         } as unknown as HostClient;
         transport.client = client;
         transport.ensureConnected = async () => over(transport, client);
-        const call = (method: ModuleMethod) => {
+        const call = (method: ModuleMethod, fields = {}) => {
             const calling = transport.call({
                 sessionId: "s",
                 projectRoot: tmpdir(),
                 method,
-                body: { method },
+                body: { method, ...fields },
             });
             // A call that fails ahead of its assertion is not an unhandled rejection.
             calling.catch(() => undefined);
@@ -3592,6 +3592,38 @@ describe("capture work has a lane of its own", () => {
     });
 
     test.each([
+        ["session.status", { looks: true }],
+        ["memory.capture.drop", { all: false, preview: true }],
+    ] as const)("no prompt waits for a %s that the user asked for, and a drop waits for its count", async (held, fields) => {
+        const { call, sent, open, answer } = capturing(held);
+        const first = call(held, fields);
+        open();
+        await Bun.sleep(0);
+        const second = call("memory.capture.drop", { all: false, preview: false });
+        for (const method of ["transform.boundary", "transform"] as const)
+            await expect(call(method)).resolves.toEqual({ method });
+        expect(sent).toEqual([held, "transform.boundary", "transform"]);
+        answer("first");
+        await expect(first).resolves.toBe("first");
+        await Bun.sleep(0);
+        expect(sent.slice(3)).toEqual(["memory.capture.drop"]);
+        answer("second");
+        await second;
+        // A status that nobody asked for looks at no file, and keeps its order among the other calls.
+        const polled = capturing("session.status");
+        const status = polled.call("session.status");
+        polled.open();
+        await Bun.sleep(0);
+        const prompt = polled.call("transform");
+        await Bun.sleep(0);
+        expect(polled.sent).toEqual(["session.status"]);
+        polled.answer("status");
+        await status;
+        await expect(prompt).resolves.toEqual({ method: "transform" });
+    });
+
+    test.each([
+        ["memory.capture.drop", "memory.capture.drop"],
         ["memory.capture.submit", "memory.capture.next"],
         ["memory.capture", "memory.capture"],
     ] as const)("a close of the session ends the %s behind which a %s waits, and none is sent behind it", async (held, waiting) => {
