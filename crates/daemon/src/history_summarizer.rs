@@ -4898,6 +4898,8 @@ mod tests {
             ("pending_rewrite", NoFireReason::PendingRewrite),
             ("trigger_false{eligible~3k}", NoFireReason::TriggerFalse),
             ("no_models", NoFireReason::NoModels),
+            ("compaction_off", NoFireReason::Other),
+            ("config_unread", NoFireReason::Other),
             ("missing_boundary", NoFireReason::MissingBoundary),
             ("backoff", NoFireReason::Backoff),
             ("assemble:EmptyChunk", NoFireReason::AssembleNoFire),

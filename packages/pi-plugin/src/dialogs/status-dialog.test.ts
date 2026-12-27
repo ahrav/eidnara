@@ -47,6 +47,7 @@ function reservedWindowContext(sessionId: string) {
 /** A Pi UI whose `custom` renders the dialog once at `width` and records the lines. */
 function renderingContext(sessionId: string, width: number, keepOpen = false) {
     const rendered: string[][] = [];
+    const warnings: string[] = [];
     let component: { render: (width: number) => string[]; dispose?: () => void } | undefined;
     const ctx = {
         ...fakeContext(sessionId),
@@ -63,7 +64,13 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
                 ) => { render: (width: number) => string[]; dispose?: () => void };
                 component = makeComponent(
                     { requestRender: () => undefined },
-                    { fg: (_name, text) => text, bold: (text) => text },
+                    {
+                        fg: (name, text) => {
+                            if (name === "warning") warnings.push(text);
+                            return text;
+                        },
+                        bold: (text) => text,
+                    },
                     undefined,
                     () => undefined,
                 );
@@ -84,6 +91,7 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
         ctx,
         text: () => rendered.flat().join("\n"),
         rows: () => rendered.flat(),
+        warnings: () => warnings.join(" "),
         reset: () => (rendered.length = 0),
         refresh,
         dispose: () => component?.dispose?.(),
@@ -389,6 +397,26 @@ describe("Pi status dialog", () => {
                 expect(text.includes(notice)).toBe(memoryNotice !== undefined);
                 expect(text).toContain("AWS credentials:");
             }
+        }
+    });
+
+    it("renders which settings file is not read as rows under the memory notice, and without one", async () => {
+        const file = "/r/api/.eidnara/eidnara.jsonc";
+        const unreadFileNotice = `${file} is not read: a Pi session takes a project's settings from /r/.eidnara/eidnara.jsonc. Put the setting there.`;
+        for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
+            const { ctx, rows, warnings } = renderingContext("ses-status-unread-file", 60);
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), memoryNotice, unreadFileNotice },
+                daemonSource(DAEMON_STATUS),
+            );
+            const lines = rows().map((row) => row.replace(/^│ | *│$/g, ""));
+            expect(lines.some((line) => line.startsWith(`${file} is not read`))).toBe(true);
+            expect(lines.join(" ")).toContain(
+                memoryNotice ? `${memoryNotice} ${unreadFileNotice}` : unreadFileNotice,
+            );
+            expect(warnings()).toEndWith(unreadFileNotice);
         }
     });
 

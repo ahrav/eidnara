@@ -8,6 +8,7 @@ import {
 } from "@eidnara/opencode/config/config-paths";
 import { findTierFile } from "@eidnara/opencode/config/fold-authority";
 import type { LoadPiConfigOptions, LoadPiConfigResultDetailed } from "../index";
+import * as pi from "../index";
 
 function loadPiConfigDetailed({
     cwd = process.cwd(),
@@ -26,6 +27,7 @@ function loadPiConfigDetailed({
 }
 
 mock.module(Bun.resolveSync("../index", import.meta.dir), () => ({
+    ...pi,
     loadPiConfigDetailed,
     loadPiConfig: loadPiConfigDetailed,
 }));

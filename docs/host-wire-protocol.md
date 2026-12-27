@@ -582,9 +582,25 @@ component starts, the snapshot is as old as the health interval allows, so
 `idle` may still be reported for that long behind the begin of a load.
 
 A runtime that does not load and a bundle that fails its certification are
-reported as `degraded` behind the first need. The check of the generation's
-files is another one and comes ahead of every state here: a start uses no staged
-file that differs from its manifest entry, whether the lane is needed or not.
+reported as `degraded` after the first need. A Linux start from stopped may use
+a recorded full check that matches the selected generation's manifest and
+directory identity. That start checks the generation's layout and the type,
+ownership, link count, mode and size of its files. It hashes every file except
+the ONNX weights (`model.onnx`) and the runtime library (`libonnxruntime.so`).
+The launcher is verified before execution. On a miss, on another platform, or
+on a restart, both the launcher and the daemon do a full check before
+publication. Joining a running daemon checks the recorded source manifest
+identity, not the contents of the running generation again.
+
+A passing `artifact.current_generation` check covers the checks required by
+that launch; neither `pass` nor `idle` means the two deferred files have been
+hashed on a stamped start. The first need verifies their bytes before loading
+or using them. An asset refusal degrades the lane and attempts to remove only
+its recorded check. A rejected full startup check also attempts to remove the
+record. Without the record a retained-only start rejects the damage; a stopped
+start with an intact source package can restage the generation if it is not
+protected. Failure to save a check does not prevent a healthy generation from
+starting.
 
 `unsupported` says that the host ships no local embeddings: none for its platform, or none in this generation, whose manifest lists neither the model bundle's manifest nor the ONNX Runtime library. On a platform that has them, a generation whose manifest lists only one of the two is damaged and is reported as `degraded` from the start, ahead of any need.
 
@@ -2139,10 +2155,11 @@ that batch's answer, behind the record of its dispatch, of the judging that a dr
 request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no version that the
 daemon admitted earlier. No file is a yes; one that gives no JSON object is a no, and so is one that holds one of the
 four as anything but a literal `true`, also where the daemon rejects it for another key, and one that holds a key at
-its top or in its `memory` that the plugins' schema does not name, which can be a misspelled no, and one that does not
-answer within two seconds. The operation then answers `disabled`, and a transform stores nothing for capture. Where
-the no comes from a file that gives no JSON object, or from such a key alone, that answer of `memory.capture`,
-`next` or `submit` has `"unread": true` beside it, since such a file says nothing of what the user wants. A client
+its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not name, which can be a
+misspelled no, and one that does not answer within two seconds. The operation then answers `disabled`, and a transform
+stores nothing for capture. Where the no comes from a file that gives no JSON object, or from such a key alone, that
+answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says nothing of what
+the user wants. A client
 tells the user of it once, and once more where an answer in between shows that the file was read, which a `disabled`
 without the member does not. One that does not know the member takes the answer for the user's own no. Where the last
 look of `next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the
@@ -4140,7 +4157,7 @@ No response member carries a message ordinal.
 
 The host's own lines. For `opencode-aisdk` the reconstructed array holds each `user` message of the request's `native_messages` whose parts are all synthetic text, such as the line that says the user ran a command, although the daemon's own messages leave it out. It stands once, as `native_messages` holds it, before the message that follows it there, and only while the array holds that message, since the line speaks of it. A compaction summary message (Section 7.10.3) and a message whose parts are all synthetic are passed over in finding that message, unless the array holds them. Lines at the end of `native_messages` stand behind the last of its messages that the array holds, and behind the daemon's own todo row, the assistant message whose tool part holds `syntheticTodoMarker: true`, where that follows it. A message whose `info` has no string id, or one with the prefix `eidnara_`, is no such line. The lines carry no ordinal, no tag and no coverage, and the measures that plan a fold do not count them.
 
-The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3). They also name a run of the History Summarizer: `"fired": true` one that the pass began, but for `"started": false`, and `no_fire` with `"busy"`, `"reattaching"` or `"recovering"` one that the daemon follows already. `session.status`, a call of the same route that begins no pass, answers with the member `history_summarizer.run_alive`, `true` while the daemon's process follows a run of the session whose summary can still be stored, be it one that a pass began or one that a later pass has taken up. A run ends with the daemon's process: behind a restart the member is `true` only for the moment in which the daemon looks for the earlier one, and the daemon begins it once more, a minute later. The summary of a run that `session.wrapup` began in this process is stored only while no later pass has begun: such a pass ends that run. Where it begins none in its place, it answers `no_fire` with `"superseded"`, which names no run to wait for, and `run_alive` is `false` until a later pass begins one. A consumer that holds a request back for a summary asks by that call, and begins another pass for that request only behind the answer `false`. An absent member, or a call that fails, says nothing of the run. For a `pi` session the diagnostics hold `refused_models` while its configuration names a model that Pi does not have and a model call of the daemon has ended on that: `{"models": [{"named", "taken"}], "summarizer_stopped"}`, where `named` is the configured `provider/model`, `taken` the listed model that Pi would have used in its place, and `summarizer_stopped` says that the summarizer has no other model. A consumer tells its user once for each name and session. `session.status` carries the same member at its top level.
+The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3). They also name a run of the History Summarizer: `"fired": true` one that the pass began, but for `"started": false`, and `no_fire` with `"busy"`, `"reattaching"` or `"recovering"` one that the daemon follows already. `session.status`, a call of the same route that begins no pass, answers with the member `history_summarizer.run_alive`, `true` while the daemon's process follows a run of the session whose summary can still be stored, be it one that a pass began or one that a later pass has taken up. A run ends with the daemon's process: behind a restart the member is `true` only for the moment in which the daemon looks for the earlier one, and the daemon begins it once more, a minute later. The summary of a run that `session.wrapup` began in this process is stored only while no later pass has begun: such a pass ends that run. Where it begins none in its place, it answers `no_fire` with `"superseded"`, which names no run to wait for, and `run_alive` is `false` until a later pass begins one. `"no_models"`, `"compaction_off"` and `"config_unread"` name no run either: the daemon makes no new summary until the user's file names a model, turns none off, can be read, and holds no key at its top, in `memory`, in `history_summarizer` or in `compaction` that the schema does not name. A consumer that holds a request back for a summary asks by that call, and begins another pass for that request only behind the answer `false`. An absent member, or a call that fails, says nothing of the run. For a `pi` session the diagnostics hold `refused_models` while its configuration names a model that Pi does not have and a model call of the daemon has ended on that: `{"models": [{"named", "taken"}], "summarizer_stopped"}`, where `named` is the configured `provider/model`, `taken` the listed model that Pi would have used in its place, and `summarizer_stopped` says that the summarizer has no other model. A consumer tells its user once for each name and session. `session.status` carries the same member at its top level.
 
 `project_memory_epoch` is `"held"` on the pass that keeps m0 as composed across a changed
 project-memory revision or a pending state-sync epoch (Section 7.9) and is absent otherwise. It

@@ -3858,6 +3858,7 @@ const CLIENT_MODULES = [
     "shared/redaction.ts",
     "shared/regular-file.ts",
     "shared/safe-ancestor.ts",
+    "shared/setup-answers.ts",
     "shared/shell-quote.ts",
     "shared/source-health.ts",
     "shared/stable-json.ts",

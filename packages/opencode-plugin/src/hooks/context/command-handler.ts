@@ -535,6 +535,8 @@ async function executeMemoryList(
 interface CommandHandlerDeps extends ReplyDeps {
     /** Command paths use boot-resolved mode and must not reread configuration. */
     compactionOff?: boolean;
+    /** Why the chain was empty at the start; without it `compactionOff` comes from the switch. */
+    compactionOffCause?: string;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;
     /** This instance's model limits; without them the status names no window. */
@@ -755,7 +757,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false) at plugin startup — the Fold Authority section shows the authority the daemon applies.`,
+                        `**Compaction:** disabled (${deps.compactionOffCause ?? `${COMPACTION_ENABLED_PATH}: false`}) at plugin startup — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }
                 if (rustStatus) {
