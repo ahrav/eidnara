@@ -30,38 +30,45 @@ per-run 0700 directory through `PrivateDir::write_private_async`
 (`crates/host-runtime/src/model_execution/pi.rs:462-465`;
 `crates/host-runtime/src/model_execution/subprocess.rs#write_private_at`, where `create_new` refuses an existing path or symlink), so
 no installed hook can be swapped under the daemon. The argv disables
-extension discovery with `--no-approve --no-extensions`
-(`crates/host-runtime/src/model_execution/pi.rs:533-535`),
-pushes each trusted closure extension (`:537-540`), and pushes the hook last
-(`:541-542`). The admitted bound reaches the child as
-`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS` (`:566-569`).
+extension discovery with `--no-approve --no-extensions`,
+pushes each trusted closure extension, and pushes the hook last
+(`crates/host-runtime/src/model_execution/pi.rs:533-542`). The admitted bound reaches the child as
+`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`
+(`crates/host-runtime/src/model_execution/pi.rs:566-569`).
 
-The hook. Every refusal writes a reason to standard error and ends the process
+The hook. Every refusal writes a reason to standard error and ends the process,
+also where that write fails
 (`crates/host-runtime/assets/pi-model_execution-extension.mjs#refuse`), with
 status 86 for another model than the named one and 1 for every other reason,
-and so does an exception inside the handler (`:278-284`). `requiredNumber`
+and so does an exception inside the handler
+(`crates/host-runtime/assets/pi-model_execution-extension.mjs:278-284`). `requiredNumber`
 (`crates/host-runtime/assets/pi-model_execution-extension.mjs#requiredNumber`) refuses a variable that
-is absent, empty, or not finite, and the bound is always required (`:239`).
-The handler refuses a non-object payload (`:240-242`), collects every place of
-`GENERATION_PLACES` that the payload carries (`:244-246`), refuses a nested
-generation object that is not an object (`:249-253`), and refuses a payload without
-the place that the request's model API reads (`:258-262`). It rewrites every
-collected place with the bound and preserves the other keys (`:263-276`). It neither
+is absent, empty, or not finite.
+The handler (`crates/host-runtime/assets/pi-model_execution-extension.mjs#ownGeneration`)
+always requires the bound, refuses a non-object payload, collects every place of
+`GENERATION_PLACES` that the payload carries, refuses a nested
+generation object that is not an object, and refuses a payload without
+the place that the request's model API reads. A generation object is a place also
+without a bound in it. The handler rewrites every
+collected place with the bound and preserves the other keys. It neither
 writes nor removes a `temperature` field, so an earlier handler's value or the
 provider default survives.
 
 The log. Where the child ended with a failing status, `run_pi` reads the
-hook's last line in the child's bounded standard error through
+last line with the hook's prefix in the child's bounded standard error through
 `crates/host-runtime/src/model_execution/pi.rs#hook_refusal` and reports
 `eidnara-host: run <run id>: the Pi payload hook refused the request: <reason>`.
 The reason is an entry of
 `crates/host-runtime/src/model_execution/pi.rs#HOOK_REFUSALS`, or
 `another model` without the id. A line whose reason the host does not know
-reports nothing, so this report holds no byte of the child's output.
+reports nothing, so this report holds no byte of the child's output. The line is
+known by its text alone, so the report does not prove that the hook wrote it.
 
-Pi's own Responses requests. Pi 1.10.0 and 1.11.0 name a bound in a request of
-the `openai` provider, except at the provider's own address under a credential
-that does not begin with `sk-`. Pi takes that one for a Sign in with ChatGPT
+Pi's own Responses requests. For the `openai` models that they list, Pi 1.10.0
+and 1.11.0 name a bound, except at the provider's own address under a credential
+that does not begin with `sk-`; a model whose settings hold
+`supportsMaxOutputTokens: false` gets none under any credential. Pi takes the
+credential without `sk-` for a Sign in with ChatGPT
 token, for which, by a comment in its source, the provider rejects the field.
 In runs of both releases behind a local stand-in on 2026-12-27 the hook
 refused the request under such a credential, and with an `sk-` key the request
@@ -95,7 +102,7 @@ fields; the Gemini-style payload carries the rewritten `config` with
 `max_tokens` has both rewritten. It then
 drops the tampering handler: an OpenAI-style, a Bedrock-style, and a Google-style
 payload without a temperature come back with the rewritten bound and none
-(`crates/host-runtime/tests/model_execution_subprocess.rs:2559-2578`). The binary is `harness = false`.
+(`crates/host-runtime/tests/model_execution_subprocess.rs:2557-2576`). The binary is `harness = false`.
 
 `crates/host-runtime/tests/model_execution_subprocess.rs#pi_model_execution_hook_refuses_before_any_request`
 drives each refusal under a driver that catches a handler's throw as Pi's
@@ -104,7 +111,7 @@ standard error, nothing is sent, and `hook_refusal` names the reason, so a
 driven reason that the host's list lacks fails there; a new one needs a case.
 `crates/host-runtime/tests/model_execution_subprocess.rs#pi_run_that_the_hook_refused_leaves_the_reason_in_the_log`
 reads the whole standard error of a process that makes five runs with a
-fixture child: a missing bound, among other lines, and another model leave
+fixture child, and each run's error: a missing bound, among other lines, and another model leave
 their lines, and a
 secret-shaped text, alone and behind the hook's prefix, and a refusal's line
 behind a clean exit leave none.
@@ -148,7 +155,7 @@ an entry only a Pi retry reads.
 A check in the hook throws instead of ending the process: the output-token
 variable is missing, empty, or not finite, the payload is not an
 object, a generation object is present but not an object,
-or the payload lacks the field that its request's model API reads. Pi's runner
+or the payload lacks the place that its request's model API reads. Pi's runner
 catches the throw, reports it, and sends the payload it had
 (`emitBeforeProviderRequest` in Pi 1.10.0's
 `dist/core/extensions/runner.js`), so the request runs
@@ -161,9 +168,11 @@ need a provider payload in a shape the hook does not recognize, such as Pi's
 Responses request at the provider's own address under a credential that does
 not begin with `sk-`.
 
-A refusal's reason stays on the child's standard error. The run then fails
+A refusal's reason stays on the child's standard error. That child then fails
 with an exit status alone, and the log to which the status sends a person holds
-no reason. A new reason of the hook that the host's list lacks has that effect.
+no reason. A new reason of the hook that the host's list lacks has that effect,
+and so has a line that never reaches the host: the hook exits right behind its
+write, so a write that fails, or that Node still holds behind a full pipe, is lost.
 
 ## Timing windows and dependencies
 
@@ -180,7 +189,8 @@ run.
 ## What a test must construct
 
 - Present: a tampering handler ahead of the hook; OpenAI-style, Gemini-style,
-  Bedrock-style, and two-spelling payloads; one unrecognized shape; a
+  Bedrock-style, and two-spelling payloads; one unrecognized shape; a bound in a
+  place that the request's API does not read; a
   non-object `inferenceConfig`, `generationConfig`, and `config`; a payload that carries a `temperature` and one
   that carries none in each
   owned place; user messages and system prompts that carry a cache marker in
@@ -188,10 +198,13 @@ run.
   user block that carries a marker beside other members; a driver that catches a
   handler's throw and sends the payload it had, as Pi's runner does; the hook
   inside a real Pi process at a moved provider address; a child's standard
-  error with a refusal, another model's id, and a text that the host does not
-  know.
-- Missing: an empty and a non-numeric environment value; a real Pi process at the
-  provider's own address.
+  error with a refusal behind another one and among other lines, another model's
+  id, and a text that the host does not know; a refusal's line behind a clean
+  exit.
+- Missing: an empty and a non-numeric environment value; in the repository's
+  tests, a real Pi process that sends an OpenAI Responses request to OpenAI's own
+  address, with the bound under an `sk-` key and the refusal under another
+  credential.
 
 ## Investigation log
 
@@ -217,7 +230,7 @@ run.
   process rather than defaulting when it is absent or
   present but not finite, so no request goes out.
 - Missing evidence: no test drives the empty or the non-numeric path.
-- Conclusion: resolved; a missing or non-finite value fails the run.
+- Conclusion: resolved; under a missing or non-finite value no request leaves.
 
 ### Q: Does a request carry a temperature that the model's API refuses?
 

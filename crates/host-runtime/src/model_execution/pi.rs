@@ -681,7 +681,7 @@ const HOOK_REFUSALS: [&str; 15] = [
     "the provider payload could not be checked or rewritten",
 ];
 
-/// The host's own words for the reason in the payload hook's last line in `stderr`, or `None` where that line holds none the host knows. A caller can log the answer: no byte of it comes from the child.
+/// The host selects the last `stderr` line that begins with the payload hook's prefix and returns its own constant for that reason, or `None`. The text match classifies the reason; the line's author remains unknown.
 pub fn hook_refusal(stderr: &[u8]) -> Option<&'static str> {
     let reason = stderr
         .rsplit(|byte| *byte == b'\n')
