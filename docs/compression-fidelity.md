@@ -181,9 +181,41 @@ shows a larger one through two excerpts.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
-not in the chunk. The summary's whitespace runs collapse to single spaces,
-as normalized message text does, so a description or argument holding a
-newline stays on the summary's transcript line.
+not among the messages that the build reads. A call with neither a description
+nor a key argument shows its `command`, or else its `cmd`, up to 140
+characters. A path in which the scan for secrets finds something is no key
+argument, since the end that is shown can be the rest of a masked value. Pi's `bash` and the shell calls recorded from OpenCode 1.19.0 have
+no description, so without the command a summary cannot say what was run. A
+command is shown up to its first `<<`, since the text of a heredoc can be a
+secret without a name or a form, and up to its first web address that is not
+plain (`crates/daemon/src/plain_address.rs#plain_end`): one that holds more
+than a host, a port, and a path, or one with a quote ahead of it that is not
+the one around it. A login, a query, and a fragment can be a key that the scan
+for secrets does not know. A description, a file path, a pattern, a query, and
+a symbol end at such an address too. The scan reads a command with the lines
+joined that a backslash joins. It takes the end of a line for the end of a
+value, so where it finds anything in such a command as it was typed, the
+command is not shown. A shell joins no lines inside of single quotes, in a
+comment, or ahead of a carriage return, so the shown text ends with `…` at such
+a line, and at each one behind a single quote. The `url` of a fetched page is shown in the place of a
+command, with its scheme, host, port, and path
+(`crates/daemon/src/plain_address.rs#plain_address`), and without the path
+where the scan of the whole address finds something in it. Where a part of the
+path is not shown, a `…` stands behind it. One that does not read as a web
+address, or holds an `@`, as it is or as `%40`, also encoded again, is not
+shown. A command or a `url` that is longer than a scan reads is not shown
+either, and a longer description is one mark. A call's summary on a message
+without the result shows neither, since the digest that follows does; a call
+that no result ever answers has no digest, and shows neither anywhere. Where
+the text of a chunk is over the budget of its prompt with commands and
+addresses, `presented_chunk` renders it without them before
+`presented_input` cuts it. `stored_chunk_transcript` does the same where the
+transcript is over the bound of a stored field, which the store checks only
+once the model has answered. Each of the two decides for its own text, so a
+stored transcript can show commands that the prompt left out. The
+summary's whitespace runs collapse to single spaces, as normalized message text
+does, so a description or argument holding a newline stays on the summary's
+transcript line.
 `crates/daemon/src/tool_outcome.rs` reads the result's
 status and text from its wire block with `from_output`, and `outcome_digest`
 and `digest` render the rest:
@@ -208,8 +240,9 @@ and `digest` render the rest:
   run that ran into its time limit, halves its
   budget, down to a sixteenth (500 tokens for the smallest chunk), and one
   message may hold several results; when a message's parts outgrow the
-  firing budget, `presented_input` cuts the text and withdraws every alias
-  the cut reaches, as it does for any oversized message.
+  firing budget, `presented_chunk` leaves commands and addresses out, and
+  where that is not enough `presented_input` cuts the text and withdraws every
+  alias the cut reaches, as it does for any oversized message.
   The limit reads the smallest budget, so a result's digest is the same
   under every summarizer configuration and the boundary's per-block digest
   cache stays valid when the configuration changes.
@@ -234,7 +267,8 @@ and `digest` render the rest:
   the kernel writes durable text and where evaluator cassettes record a
   frame.
 - The transcript the store keeps for a chunk is the chunk's text with each
-  tool result rendered by `stored_output_outcome`
+  tool result rendered by `stored_output_outcome`, and without commands and
+  addresses where it is over the bound of a stored field with them
   (`stored_chunk_transcript`). The durable secret scan reads the output as
   the tool printed it, and the digest renders the scanned text with the
   printed output's `bytes` and its whole or excerpt form. The scan runs
@@ -392,7 +426,7 @@ publishes.
   the parser's fallback.
 - The first m1 request pins the capability surface
   (`src/compression-fidelity/capabilities.ts`): the four Eidnara tools,
-  `eidnara_search` sources `["memory"]`, no exact-expansion tool, and
+  `eidnara_search` sources `["memory", "session"]`, no exact-expansion tool, and
   `PI_TRANSFORM_AVAILABLE`. Its unit test shows an added expansion tool, a
   widened source enum, a missing tool, and a disabled Pi transform each
   report drift.
@@ -570,12 +604,14 @@ history summarizer system prompt states once that the primary agent's
 tells the summarizer: "Do not assume it can search summarized history or
 restore the original transcript." Its importance rubric and P4 guidance make
 no search-recovery promise: P4 detail survives only in the tier text the
-summarizer writes. Separately, the current OpenCode registry exposes only the
-project-memory source through `eidnara_search`; `advertises only the memory
-source in both the full and light descriptions` in
-`packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts` pins that
-scope. A tool contract that exposes other sources changes the second fact and
-leaves the prompt's wording correct.
+summarizer writes. Separately, the tool that the OpenCode and Pi plugins
+register has two sources: the project's memories, and the summaries that the
+daemon stores of the session, for which it sends the daemon's `eidnara_search`
+facade a request by words. A project in which Eidnara does not fold has none of
+the second kind. `names the memory and the session source in both the full and light descriptions` in
+`packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts` pins what the
+descriptions say. A summary is what a model wrote and not the original
+transcript, so the prompt's wording stays correct.
 `the_summarizer_prompt_keeps_its_recovery_limit_and_the_removed_search_promises_out` in
 `history_summarizer_prompt.rs` keeps the limit and rejects the removed phrases.
 
@@ -651,8 +687,9 @@ runs the whole loop through OpenCode against an in-process provider double.
 ## What is unsupported
 
 - **Consumer exact expansion.** No registered tool returns native source
-  bytes. `eidnara_search` searches project memory; it can surface a decision
-  or rationale but not exact transcript bytes. C6's exact read is an internal
+  bytes. `eidnara_search` searches project memory and the session's summaries;
+  it can surface a decision or rationale but not exact transcript bytes. C6's
+  exact read is an internal
   daemon witness, and the consumer disposition for exact bytes is
   `unavailable` in every C6 scenario.
 - **Pi decay tiers.** The Pi delivery test covers C1 at P1 in m1 and m0. No

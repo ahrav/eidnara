@@ -1579,6 +1579,7 @@ async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
         kernel_incarnation: "",
         memstore_incarnation: "",
         walk: Walk::PRODUCTION,
+        before_dispute_for_test: None,
     };
     let named = || later_memory_citing(&kernel, &scope, &earlier, &[&claim]).unwrap();
     assert_eq!(named().as_ref(), Some(&later));
@@ -1858,7 +1859,7 @@ async fn a_callers_row_that_reads_as_a_typed_lines_statement_is_no_users_word() 
 
 /// Records the disposition `event` on the memory `object_id` through the memory route, as the user's own command sends it. On the default branch since `e70b311e0` the route refuses a model's disposition on a statement the user made; the user's own is applied with that refusal and without it.
 async fn dispose(rig: &Rig, object_id: &str, event: &str) {
-    let operations = vec![json!({ "op": "disposition", "object_id": object_id, "event": event })];
+    let operations = vec![memory_auto_delivery_tests::disposition_of(object_id, event)];
     let key = format!("{event} {object_id}");
     let mut request =
         kernel_route_fixtures::commit_request(&rig.project, "s3", &key, operations, Vec::new());
@@ -4159,6 +4160,153 @@ async fn contest_moves_a_contradicted_statement_from_the_block_to_labeled_search
             (stated(LINTER), "visible".to_string()),
         ]
     );
+}
+
+/// An actionable retirement must not dispute a memory marked after its proposal and target were read. The drop also frees the proposal's hold.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() {
+    use crate::memory_reviewer::review_cycle::{Applied, ApplyScope, apply_proposal};
+    use crate::memory_reviewer::settlement::read_selected_proposal;
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    for (mark, kept, restated) in [
+        (None, "disputed", "active"),
+        (Some("quarantine"), "quarantined", "rejected"),
+        (Some("explicit_reject"), "rejected", "rejected"),
+        (Some("contradict"), "contradicted", "active"),
+    ] {
+        let rig = reviewed(ReviewApply::Propose).await;
+        assert_eq!(rig.active_review_holds(), 1);
+        let summary = stated(THURSDAY);
+        let id = memory_id(&rig, &summary).await;
+        let root = rig.project.to_string_lossy();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        assert_eq!(outcomes.outcomes.len(), 1);
+        let job = &outcomes.outcomes[0].causal_identity;
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let project = kernel_routes::ProjectBinding::new(&rig.project);
+        let budget = kernel::applicability::EvalBudget::new(
+            Some(std::time::Instant::now() + Duration::from_secs(5)),
+            Arc::default(),
+        );
+        let kernel_incarnation = kernel
+            .database_incarnation_id_within_budget(&budget)
+            .unwrap();
+        let memstore_incarnation = rig.store.memory_reviewer_store_incarnation().unwrap();
+        let selected = read_selected_proposal(&kernel, &rig.store, &root, job, crate::now_ms())
+            .expect("a validated, still actionable retirement");
+        assert_eq!(selected.proposal.action, kernel::ProposalAction::Retire);
+        assert!(
+            matches!(&selected.proposal.target, kernel::ProposalTarget::Memory(target) if target.object_id == id)
+        );
+        let later = [selected.proposal.contradictions[0].evidence_id.clone()];
+        let admission = || {
+            kernel
+                .preview(
+                    std::time::Instant::now() + Duration::from_secs(5),
+                    |preview| preview.subject_admission(&id).map(Option::unwrap),
+                )
+                .unwrap()
+                .1
+        };
+        let (own, approval) = admission();
+        assert_eq!(own.disposition, kernel::Disposition::Active);
+        let approval = approval.expect("the rule has its own statement approval");
+        let marked_tip = AtomicI64::new(0);
+        let write_mark = |event: &str| {
+            tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(dispose(&rig, &id, event))
+            });
+            marked_tip.store(kernel.tip().unwrap(), Ordering::Relaxed);
+        };
+        let before_dispute = || {
+            if let Some(mark) = mark {
+                write_mark(mark);
+                let (own, still_approved) = admission();
+                assert_eq!(own.disposition.as_str(), kept);
+                assert_eq!(still_approved.as_deref(), Some(approval.as_str()));
+            }
+        };
+        let scope = ApplyScope {
+            ledger_project: &root,
+            project_root: &rig.project,
+            project_digest: project.digest(),
+            kernel_incarnation: &kernel_incarnation,
+            memstore_incarnation: &memstore_incarnation,
+            walk: Walk::PRODUCTION,
+            before_dispute_for_test: Some(&before_dispute),
+        };
+        let apply = |scope: &ApplyScope<'_>| {
+            apply_proposal(
+                &kernel,
+                &rig.store,
+                scope,
+                job,
+                ReviewApply::Contest,
+                Some(&later),
+                crate::now_ms(),
+            )
+        };
+        let applied = apply(&scope);
+        assert_eq!(admission().0.disposition.as_str(), kept, "{mark:?}");
+        if mark.is_none() {
+            assert_eq!(
+                applied,
+                Applied::Disputed {
+                    disposition: "disputed".into()
+                }
+            );
+            assert_eq!(rig.active_review_holds(), 1);
+            assert!(rig.search().await.contains(&(summary, "labeled".into())));
+            let during_replay = || write_mark("quarantine");
+            let replay_scope = ApplyScope {
+                before_dispute_for_test: Some(&during_replay),
+                ..scope
+            };
+            assert_eq!(
+                apply(&replay_scope),
+                applied,
+                "replay returns the committed dispute"
+            );
+            assert_eq!(admission().0.disposition, kernel::Disposition::Quarantined);
+            assert_eq!(kernel.tip().unwrap(), marked_tip.load(Ordering::Relaxed));
+            continue;
+        }
+
+        assert_eq!(applied, Applied::Dropped);
+        assert_eq!(
+            kernel.tip().unwrap(),
+            marked_tip.load(Ordering::Relaxed),
+            "no dispute commit"
+        );
+        assert_eq!(
+            rig.active_review_holds(),
+            0,
+            "the dropped proposal released its hold"
+        );
+        assert_eq!(rig.search().await, [(stated(LINTER), "visible".into())]);
+        memory_auto_delivery_tests::capture(
+            &rig.handler,
+            THIRD,
+            "s3",
+            &[("repeat", "user", THURSDAY)],
+            |text, _| vec![memory_auto_delivery_tests::classed(text, "lasting")],
+        )
+        .await;
+        let stored_repeat: String = rusqlite::Connection::open_with_flags(
+            kernel.db_path_for_test(), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ).unwrap().query_row(
+            "SELECT a.disposition FROM admission_decisions a JOIN decisions d ON d.object_id = a.subject_object_id
+             WHERE d.object_id GLOB 'mem_*' AND d.object_id <> ?1 AND json_extract(CAST(d.decision_payload AS TEXT), '$.summary') = ?2
+             ORDER BY a.commit_seq DESC, a.admission_decision_id DESC LIMIT 1",
+            rusqlite::params![&id, &summary], |row| row.get(0),
+        ).expect("the fresh unlinked restatement was recorded");
+        assert_eq!(stored_repeat, restated, "{mark:?}");
+        if mark == Some("quarantine") {
+            dispose(&rig, &id, "mark_stale").await;
+            assert_eq!(admission().0.disposition, kernel::Disposition::Stale);
+        }
+    }
 }
 
 /// A proposal whose target `contest` disputed stays acceptable: the dispute is recorded as an admission of its own, the statement's last change is the one the proposal names, and the Kernel acceptance `review.accept` runs retires the statement.

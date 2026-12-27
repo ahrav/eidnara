@@ -575,18 +575,59 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                 "after the boundary",
             ]);
 
-            // m30 precedes the rendered boundary, so the boundary leaves the branch: the first
-            // pass reconciles and still serves the new prompt, and the next folds from m30.
+            // m30 precedes the rendered boundary, so the boundary leaves the branch: the pass that
+            // sees it folds from m30.
             await harness.session.navigateTree("m30");
             await harness.session.prompt("before the boundary");
-            const reconciling = (harness.requests.at(-1)?.messages ?? []).map(textOf);
-            // The deferring pass keeps the rendered m0 until the next pass truncates and refolds.
-            expect(segmentRanges(reconciling[0] as string)).toEqual(allRanges);
-            expect(reconciling.slice(2).map(untagged)).toEqual(["before the boundary"]);
-            await harness.session.prompt("again");
             const refolded = (harness.requests.at(-1)?.messages ?? []).map(textOf);
             expect(segmentRanges(refolded[0] as string)).toEqual(allRanges.slice(0, 15));
-            expect(refolded.slice(2).map(untagged)).toEqual(["before the boundary", "ok", "again"]);
+            expect(refolded.slice(2).map(untagged)).toEqual(["before the boundary"]);
+            await harness.session.prompt("again");
+            const steady = (harness.requests.at(-1)?.messages ?? []).map(textOf);
+            expect(segmentRanges(steady[0] as string)).toEqual(allRanges.slice(0, 15));
+            expect(steady.slice(2).map(untagged)).toEqual(["before the boundary", "ok", "again"]);
+        } finally {
+            await run.close();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    it("gives the agent a summary of its own session through eidnara_search", async () => {
+        const f = await startFixture(["pi-looks-up"]);
+        const project = join(f.root, "pi-looks-up");
+        const tools = ["eidnara_search"];
+        const run = await openPiSession(
+            f.root,
+            f.stack,
+            "pi-looks-up",
+            project,
+            undefined,
+            undefined,
+            MESSAGES,
+            tools,
+        );
+        const harness = run.harness as unknown as {
+            session: { prompt(text: string): Promise<void> };
+            requests: { messages: { role: string }[] }[];
+            respond(steps: unknown[]): void;
+        };
+        try {
+            await harness.session.prompt("first");
+            const history = harness.requests[0]?.messages.map(textOf)[0] ?? "";
+            const title = /^## 1-2 · (?:.* · )?(.+)$/m.exec(history)?.[1];
+            expect(title).toBeDefined();
+            const call = {
+                type: "toolCall",
+                id: "call-1",
+                name: "eidnara_search",
+                arguments: { query: title, sources: ["session"] },
+            };
+            harness.respond([{ role: "assistant", content: [call], stopReason: "toolUse" }]);
+            await harness.session.prompt("What did we begin with?");
+            const sent = harness.requests.at(-1)?.messages ?? [];
+            const text = textOf(sent.filter(({ role }) => role === "toolResult").at(-1));
+            expect(text).toStartWith("A model wrote these summaries. A later message");
+            expect(text).toContain(`[messages 1-2] ${title}\n`);
         } finally {
             await run.close();
             await f.stack.stop();

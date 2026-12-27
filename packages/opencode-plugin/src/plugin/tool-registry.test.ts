@@ -284,7 +284,7 @@ describe("A1 prompt-surface golden", () => {
             tool.schema.object(search?.args ?? {}),
         ) as JsonSchemaNode;
         const searchSources = searchSchema.properties?.sources?.items?.enum;
-        expect(searchSources).toEqual(["memory"]);
+        expect(searchSources).toEqual(["memory", "session"]);
 
         for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
             const guidance = readFileSync(

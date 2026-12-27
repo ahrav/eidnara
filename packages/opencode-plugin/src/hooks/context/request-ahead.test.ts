@@ -80,6 +80,46 @@ describe("the count of a request ahead of its answer", () => {
             expect(textBytes(call)).toBe(call.type.length + inArguments);
     });
 
+    it("counts what an interrupted tool of OpenCode had put out in the place of its error, once", () => {
+        const state = (members: object) => ({
+            type: "tool",
+            state: { status: "error", error: "aborted", ...members },
+        });
+        const said = (...words: string[]) => Buffer.byteLength(["tool", ...words].join(""));
+        for (const [value, bytes] of [
+            [state({ metadata: { interrupted: true, output: "héllo" } }), said("error", "héllo")],
+            // An empty output takes the place of the error too.
+            [state({ metadata: { interrupted: true, output: "" } }), said("error")],
+            [state({ metadata: { interrupted: true } }), said("error", "aborted")],
+            [state({ metadata: { interrupted: "yes", output: "x" } }), said("error", "aborted")],
+            [state({ metadata: { output: "x" } }), said("error", "aborted")],
+            [
+                state({
+                    status: "completed",
+                    error: undefined,
+                    output: "body",
+                    metadata: { interrupted: true, output: "body" },
+                }),
+                said("completed", "body"),
+            ],
+            // The same members in the arguments of a call are the model's own, and each is sent.
+            [
+                {
+                    type: "tool",
+                    state: {
+                        input: {
+                            status: "error",
+                            error: "aborted",
+                            metadata: { interrupted: true, output: "one" },
+                        },
+                    },
+                },
+                said("error", "aborted", "one"),
+            ],
+        ] as const)
+            expect({ value, bytes: textBytes(value) }).toEqual({ value, bytes });
+    });
+
     it("sees a run to wait for where the daemon began one or follows one", () => {
         for (const [summarizer, isNamed] of [
             [{ fired: false, no_fire: "busy" }, true],

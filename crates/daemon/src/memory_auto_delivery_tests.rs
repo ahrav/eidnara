@@ -2144,7 +2144,7 @@ async fn state_pnpm(handler: &Handler, project: &Path) -> String {
 
 /// `event` on `object_id`, with a repository reference where the event takes
 /// evidence.
-fn disposition_of(object_id: &str, event: &str) -> Value {
+pub(super) fn disposition_of(object_id: &str, event: &str) -> Value {
     let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
     if matches!(event, "mark_disputed" | "contradict") {
         operation["evidence_ref"] = json!({"path": "a", "git_object_id": "0".repeat(40)});
@@ -2518,6 +2518,17 @@ async fn fridays_served(
 /// approval, so the same mark on its id is denied.
 #[tokio::test]
 async fn a_rejected_rule_marked_stale_is_delivered_when_the_user_states_it_again() {
+    way_back_from("explicit_reject", "rejected").await;
+}
+
+/// A quarantine is the stronger word for the same, so the rule stays out when it is stated again, and the way back is the
+/// same.
+#[tokio::test]
+async fn a_quarantined_rule_stays_out_when_it_is_stated_again_until_it_is_marked_stale() {
+    way_back_from("quarantine", "quarantined").await;
+}
+
+async fn way_back_from(event: &str, marked: &str) {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     let given = async |channel: u16, session: &str| {
         fridays_served(&handler, &project, channel, session).await
@@ -2529,15 +2540,15 @@ async fn a_rejected_rule_marked_stale_is_delivered_when_the_user_states_it_again
     let first = state_fridays(&handler, &project, 31, "states-1").await;
     assert_eq!(given(41, "reads-1").await, (true, vec!["visible".into()]));
     assert_eq!(
-        mark(&handler, &project, &first, "explicit_reject").await,
-        verdict("active", "rejected", false)
+        mark(&handler, &project, &first, event).await,
+        verdict("active", marked, false)
     );
     assert_eq!(given(42, "reads-2").await, nothing);
 
     let repeated = state_fridays(&handler, &project, 32, "states-2").await;
     assert_eq!(
         own_dispositions(&handler, &[&first, &repeated]),
-        ["rejected", "rejected"]
+        [marked, "rejected"]
     );
     assert_eq!(given(43, "reads-3").await, nothing);
     assert_eq!(
@@ -2548,7 +2559,7 @@ async fn a_rejected_rule_marked_stale_is_delivered_when_the_user_states_it_again
 
     assert_eq!(
         mark(&handler, &project, &first, "mark_stale").await,
-        verdict("rejected", "stale", false)
+        verdict(marked, "stale", false)
     );
     assert_eq!(
         given(44, "reads-4").await,

@@ -2049,9 +2049,9 @@ pub enum TransformError {
     ReductionConflict,
     #[error("{0}")]
     CoverageGap(String),
-    /// More rows landed above the folded sequence mid-pass than m1 reads, or one that ends outside the window, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
+    /// More rows landed above the folded sequence mid-pass than m1 reads, or one that ends outside the window, or the pass removed folds that do not stand in its window any more or have a message that was edited; retried like a CAS conflict.
     #[error(
-        "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window"
+        "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window or had a message edited"
     )]
     HistorySegmentSetMoved,
     #[error("search: {0}")]
@@ -2062,10 +2062,6 @@ pub enum TransformError {
     DuplicateBlockId(String),
     #[error("synthetic todo anchor mid {0} is missing from the live tail")]
     SyntheticTodoAnchorMissing(String),
-    #[error("frozen reduction target vanished while its message is live: {0}")]
-    FrozenRedTargetVanish(String),
-    #[error("block identity changed for mid {0}, which a frozen unit targets")]
-    FrozenTargetDrift(String),
     #[error("minted boundary not present: {0}")]
     BoundaryNotPresent(String),
     /// The submitted window is not admissible: the answer is `invalid_params`.
@@ -2436,6 +2432,9 @@ fn apply_once_with_estimator(
             return Err(TransformError::BoundaryUnknown);
         }
         if authority.eidnara_folds && !req.lineage_switched && resolution == Some(NO_SURVIVOR) {
+            // A window that is refused removes nothing.
+            let ingress = normalize_synthetic_todo_ingress(&attempt_req);
+            check_window_form(&ingress, &ingress.projection.project()?)?;
             let cause = "revert before the first anchor";
             // A committed reset leaves no coverage, so it does not consume a retry. Only another
             // writer's segments bring a second no-survivor resolution; the pass fails on it.
@@ -2445,6 +2444,7 @@ fn apply_once_with_estimator(
                     found: coverage_row_version.unwrap_or_default(),
                 }));
             }
+            require_ordered_history_for_removal(store, &req.session_id)?;
             match reset_coverage(store, &req.session_id, coverage_row_version, cause) {
                 Ok(row_version) => {
                     reset_row_version = Some(row_version);
@@ -2532,6 +2532,44 @@ const NO_SURVIVOR: crate::window_coverage::Resolution =
         keep_through_seq: None,
     };
 
+/// A transform block id has a bounded mid, a separator, and at most 20 index digits.
+pub(crate) const MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES: usize = crate::wire::MAX_MID_BYTES + 21;
+
+fn remember_deferred_cut(
+    meta: &mut ModuleMeta,
+    survivor: Option<&memory_store::HistorySegmentEdge>,
+) {
+    // A stored edge can come from an import. If its proof does not fit, discover from null.
+    let survivor = survivor.filter(|edge| {
+        edge.start_message_id.len() <= MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES
+            && edge.end_message_id.len() <= MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES
+    });
+    let proposed = survivor.map(|edge| edge.sequence);
+    // A further deferred read can tighten the cap, not widen it without a valid recheck.
+    let already_as_strict = meta.deferred_coverage_cut.as_ref().is_some_and(|prior| {
+        prior.revert_epoch == meta.revert_epoch
+            && prior.survivor.as_ref().map(|edge| edge.sequence) <= proposed
+    });
+    if !already_as_strict {
+        meta.deferred_coverage_cut = Some(memory_store::DeferredCoverageCut {
+            revert_epoch: meta.revert_epoch,
+            survivor: survivor.cloned(),
+        });
+    }
+}
+
+/// Check the current rows before an automatic destructive cut. Its subsequent CAS must still
+/// match the loaded session version. An explicit `session.recomp` does not require this proof.
+fn require_ordered_history_for_removal(
+    store: &MemoryStore,
+    session_id: &str,
+) -> Result<(), TransformError> {
+    match store.history_segment_order_violation(session_id)? {
+        Some(violation) => Err(TransformError::CoverageGap(violation)),
+        None => Ok(()),
+    }
+}
+
 /// A `null` window that matches no segment while the session holds coverage is a revert before
 /// the first anchor (spec D10): the `session.recomp` reset, after which the same request
 /// resolves again as a first pass. The host already removed the segments' end messages, or its own
@@ -2548,7 +2586,7 @@ fn reset_coverage(
     row_version: Option<u64>,
     cause: &str,
 ) -> Result<u64, TransformError> {
-    // The reset's CAS fails if a writer moved the row after this read, so the range is exact.
+    // The caller of a no-survivor cut checked the ranges under the version this reset uses.
     let range = removed_sequence_range(store.history_segment_ends(session_id)?);
     #[cfg(test)]
     run_transform_attempt_hook(session_id);
@@ -2560,10 +2598,37 @@ fn reset_coverage(
     Ok(reset.row_version)
 }
 
-/// Whether the pass would have to take a message for gone that can stand behind its window, where a
-/// suffix follows: the end of the rendered fold on a revert, or the end of the newest stored one.
-/// A window that goes to the end of the array shows whether the message is there, so the consumer
-/// is asked for that one.
+/// What each pass asks of the form of its window, behind the projection and ahead of every removal.
+fn check_window_form(
+    req: &TransformIngress<'_>,
+    projection: &FlatProjection,
+) -> Result<(), TransformError> {
+    if let Some(id) = duplicate_ids(&projection.blocks) {
+        return Err(TransformError::DuplicateBlockId(id));
+    }
+    let mut live = projection.blocks.iter().filter(|block| !block.synthetic());
+    if live.any(|block| block.id().starts_with(RESERVED_ID_PREFIX)) {
+        return Err(TransformError::ReservedId);
+    }
+    let mut prev: Option<u64> = None;
+    for msg in req.projection.live_messages() {
+        if let Some(p) = prev
+            && msg.ordinal <= p
+        {
+            return Err(TransformError::OrdinalViolation);
+        }
+        if i64::try_from(msg.ordinal).is_err() {
+            return Err(TransformError::OrdinalOutOfRange);
+        }
+        prev = Some(msg.ordinal);
+    }
+    Ok(())
+}
+
+/// Whether a suffix behind the window leaves open if a stored fold stands: its last number lies behind
+/// the window, and nothing in the window speaks against it. A window that goes to the end of the array
+/// shows whether the message is there, so the consumer is asked for that one. Where the rendered fold is
+/// disproved by what the window shows, the later ones go with it and nothing is asked about them.
 fn leaves_absence_open(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -2575,20 +2640,45 @@ fn leaves_absence_open(
         coverage.resolved.resolution,
         crate::window_coverage::Resolution::Revert { .. }
     ) {
-        return Ok(true);
+        return Ok(coverage.resolved.leaves_open);
     }
-    let Some((_, newest)) = store.history_segment_ends(&req.session_id)? else {
-        return Ok(false);
-    };
-    let Some((end_mid, _)) = wire::split_block_id(&newest.end_message_id) else {
-        return Ok(false);
-    };
-    let mut window = coverage.cut_prefix.iter().chain(&req.messages);
-    Ok(!window.any(|message| message.mid == end_mid))
+    Ok(later_folds(store, req)? == LaterFolds::Open)
+}
+
+/// The sequence of the last fold that stays where `req`'s window disproves a stored one, `None` inside where
+/// none stays; nothing where each fold stands, and for a request that says that its session was switched,
+/// whose array can be another conversation's.
+///
+/// Stored ranges out of order fail the pass in place of a removal by sequence: a fold that goes could be the
+/// only one that tells of messages ahead of the one that stays.
+fn disproved_folds(
+    store: &MemoryStore,
+    req: &TransformRequest,
+) -> Result<Option<Option<i64>>, TransformError> {
+    if req.lineage_switched {
+        return Ok(None);
+    }
+    let resolution = req
+        .coverage
+        .as_deref()
+        .map(|coverage| coverage.resolved.resolution);
+    if let Some(crate::window_coverage::Resolution::Revert {
+        keep_through_seq: Some(keep),
+    }) = resolution
+    {
+        require_ordered_history_for_removal(store, &req.session_id)?;
+        return Ok(Some(Some(keep)));
+    }
+    Ok(match later_folds(store, req)? {
+        LaterFolds::Moved(keep) => Some(keep),
+        LaterFolds::Stand | LaterFolds::Open | LaterFolds::Disordered => None,
+    })
 }
 
 /// Removes the folds behind `keep`, or each one where nothing is left to keep, for which the session
-/// has no fold in use. A write that the pass has not seen refuses it, as it refuses a commit.
+/// has no fold in use. A write that the pass has not seen refuses it, as it refuses a commit. Where the
+/// fold in use goes, the same write leaves a reconcile pending, so the pass that begins anew, or the
+/// next one where this one ends here, folds from what is left.
 fn remove_moved_folds(
     store: &MemoryStore,
     session_id: &str,
@@ -2610,39 +2700,50 @@ fn remove_moved_folds(
     Ok(())
 }
 
-/// Which of the stored folds that no pass has rendered do not stand in this window any more: `None`
-/// where each stands, else the sequence of the last fold ahead of the first that does not. That is
-/// the rendered one where no later fold is left, and nothing where none is rendered either.
+/// Whether the stored folds that no pass has rendered stand in a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LaterFolds {
+    /// Each of them does, or there is none.
+    Stand,
+    /// The first that does not goes with each one behind it. This is the sequence of the last fold that
+    /// stays: the rendered one where no later fold does, and nothing where none is rendered either.
+    Moved(Option<i64>),
+    /// Nothing in the window speaks against them, but one ends behind it, where messages follow.
+    Open,
+    /// One does not, and the stored ranges are out of order, so none goes and nothing starts behind them.
+    Disordered,
+}
+
+/// Asks whether the stored folds that no pass has rendered still stand in `req`'s window.
 ///
-/// A fold is found by the id of its last message and covers by number, so in use it takes the
-/// messages of this window that have its numbers. Each message that a fold names, up to the newest
-/// fold whose end is here, therefore has to stand in the window under the fold's number. The numbers
-/// go on from the rendered fold; without one they begin at the window's first message, or go on from
-/// the conversation that it continues, whose folds end below its first number and say nothing here.
+/// A fold covers by number: in use it takes the messages of this window that have its numbers. So a
+/// fold stands where the messages that it starts and ends on are under their own numbers, where none up
+/// to its end is one that the session has never held, since no run has read that one, and where no
+/// message stands between it and the fold ahead of it. The numbers go on from the rendered fold;
+/// without one they begin at the window's first message, or go on from the conversation that it
+/// continues, whose folds end below its first number and say nothing here.
 ///
-/// What moves a fold is an edit of the array: a message that is left out, or a compaction of the
-/// host, which can put as many messages in front as it takes away. The first of its own, in OpenCode,
-/// has no text, so a fold that starts on it names no message there. The store then has no identity of
-/// the summary, which no pass has seen. A message that left a fold while another came into it moves
-/// neither of the two that the fold names, and is not seen here.
+/// What moves a fold is an edit of the array: a message that is left out or comes in, or a compaction of
+/// the host, which can put as many messages in front as it takes away. The first of its own, in OpenCode,
+/// has no text, so a fold that starts on it names no message there, and it is never taken for unknown.
+/// A message that the session has held and that took the place of a covered one is not seen here.
+///
+/// A number inside the window is shown, whatever follows the window. One behind it is not: a window that
+/// goes to the end of the array shows then that the message is gone, and any other leaves it open.
 ///
 /// It is asked once in each pass, behind the checks of its window, so that a window which is refused
 /// removes nothing. Where a fold goes, the pass begins anew: every road that puts a fold to use reads
-/// the folds that this leaves. The recut on a revert keeps a fold by its id alone, and that one is the
-/// fold that the consumer found and declared, from whose stored number the window counts. A run that
-/// began earlier can still publish behind the question, so it is asked once more ahead of the start of
-/// the next one.
+/// the folds that this leaves. A run that began earlier can still publish behind the question, so it is
+/// asked once more ahead of the start of the next one and of a wrapup.
 ///
-/// Stored ranges out of order are for the fold to refuse, wherever they stand, and nothing goes then.
+/// Stored ranges out of order are for the fold to refuse, wherever they stand, and nothing goes then
+/// ([`LaterFolds::Disordered`]).
 /// A session of Claude Code with none rendered is not asked. Its folds can be numbered from 0, or
 /// without the system message that heads the window.
-pub(crate) fn folds_that_moved(
+pub(crate) fn later_folds(
     store: &MemoryStore,
     req: &TransformRequest,
-) -> Result<Option<Option<i64>>, TransformError> {
-    fn mid_of(block_id: &str) -> Option<&str> {
-        wire::split_block_id(block_id).map(|(mid, _)| mid)
-    }
+) -> Result<LaterFolds, TransformError> {
     let resolved = req.coverage.as_deref().map(|coverage| &coverage.resolved);
     let is_revert = resolved.is_some_and(|resolved| {
         matches!(
@@ -2651,98 +2752,167 @@ pub(crate) fn folds_that_moved(
         )
     });
     if req.lineage_switched || is_revert {
-        return Ok(None);
+        return Ok(LaterFolds::Stand);
     }
-    // A window without a boundary can start at an older fold than the rendered one, which stays in use.
-    let anchor = resolved.and_then(|resolved| resolved.anchor.clone());
-    let is_sliced = resolved.is_some_and(|resolved| {
-        matches!(
-            resolved.resolution,
-            crate::window_coverage::Resolution::StaleSlice { .. }
-        )
-    });
-    let rendered = if is_sliced {
-        let snapshot = store.coverage_snapshot(&req.session_id, None, &[])?;
-        snapshot.rendered.or(anchor)
-    } else {
-        anchor
-    };
-    let is_claude_code = SerializerProfile::parse(&req.serializer_profile)
-        == Some(SerializerProfile::ClaudeCodeAnthropic);
-    let first = match &rendered {
+    let rendered = resolved.and_then(|resolved| resolved.anchor.as_ref());
+    let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
+    let numbered: Vec<(i64, &IngressMessage)> = req
+        .messages
+        .iter()
+        .filter(|message| shows_a_number(message))
+        .filter_map(|message| Some((i64::try_from(message.ordinal).ok()?, &**message)))
+        .collect();
+    let first = match rendered {
         Some(rendered) => Some(rendered.end_message.saturating_add(1)),
-        None if is_claude_code => None,
-        None => req
-            .messages
-            .iter()
-            .find(|message| !message.ck.meta.synthetic && !carries_synthetic_todo(message))
-            .and_then(|message| i64::try_from(message.ordinal).ok()),
+        None if serializer_profile == Some(SerializerProfile::ClaudeCodeAnthropic) => None,
+        None => numbered.first().map(|(number, _)| *number),
     };
     let Some(first) = first else {
-        return Ok(None);
+        return Ok(LaterFolds::Stand);
     };
-    let limit = req.messages.len() + 1;
+    // Each fold holds a message at least, so the last of these ends behind the window.
+    let limit = req.messages.len().saturating_add(1);
     let folds = store.history_segment_edges(&req.session_id, first, limit)?;
     let are_in_order = folds.windows(2).all(|pair| {
         pair[0].sequence < pair[1].sequence && pair[0].end_message < pair[1].start_message
     });
-    if folds.is_empty() || !are_in_order {
-        return Ok(None);
+    if folds.is_empty() {
+        return Ok(LaterFolds::Stand);
     }
-    let rendered = rendered.map(|rendered| rendered.sequence);
-    let is_ordered = || -> Result<bool, TransformError> {
-        let violation = store.history_segment_order_violation(&req.session_id)?;
-        Ok(violation.is_none())
-    };
-    // Each fold holds a message at least, so one of these holds none of the window.
-    if folds.len() == limit {
-        return Ok(is_ordered()?.then_some(rendered));
+    if !are_in_order {
+        return Ok(LaterFolds::Disordered);
     }
-    let ordinals: HashMap<&str, i64> = req
-        .messages
+    let numbered = &numbered[numbered.partition_point(|(number, _)| *number < first)..];
+    let asked: Vec<(i64, memory_store::WindowMid<'_>)> = numbered
         .iter()
-        .filter_map(|message| Some((message.mid.as_str(), i64::try_from(message.ordinal).ok()?)))
-        .collect();
-    let ends_here = |fold: &memory_store::HistorySegmentEdge| {
-        mid_of(&fold.end_message_id).is_some_and(|mid| ordinals.contains_key(mid))
-    };
-    // With no end here, the pass drops them all by itself.
-    let Some(last) = folds.iter().rposition(ends_here) else {
-        return Ok(None);
-    };
-    let folds = &folds[..=last];
-    let stands = |block_id: &str, ordinal: i64| {
-        ordinal < first || mid_of(block_id).is_none_or(|mid| ordinals.get(mid) == Some(&ordinal))
-    };
-    let moved = folds.iter().position(|fold| {
-        !stands(&fold.start_message_id, fold.start_message)
-            || !stands(&fold.end_message_id, fold.end_message)
-    });
-    let summaries: Vec<(&str, i64)> = req
-        .messages
-        .iter()
-        .filter(|message| message.ck.meta.summary)
-        .filter_map(|message| {
-            let mid = message.mid.as_str();
-            Some((mid, *ordinals.get(mid)?))
+        .map(|(ordinal, message)| {
+            (
+                *ordinal,
+                memory_store::WindowMid {
+                    mid: &message.mid,
+                    has_block: has_visible_block(message, serializer_profile),
+                },
+            )
         })
-        .filter(|(_, ordinal)| (first..=folds[last].end_message).contains(ordinal))
         .collect();
-    let mut unseen = None;
-    if !summaries.is_empty() {
-        let mids: Vec<&str> = summaries.iter().map(|(mid, _)| *mid).collect();
-        let known = store.load_block_identities(&req.session_id, &mids)?;
-        unseen = summaries
-            .iter()
-            .find(|(mid, _)| !known.contains_key(*mid))
-            .and_then(|(_, ordinal)| folds.iter().position(|fold| *ordinal <= fold.end_message));
+    let unknown: Vec<i64> = store
+        .unknown_messages(&req.session_id, &asked)?
+        .into_iter()
+        .map(|at| numbered[at].0)
+        .collect();
+    let last = numbered.last().map_or(first - 1, |(number, _)| *number);
+    // A message that stands under another number is shown, wherever its own lies.
+    let stands_at = |block_id: &str, number: i64| {
+        let Some((mid, _)) = wire::split_block_id(block_id) else {
+            return true;
+        };
+        if number < first {
+            return true;
+        }
+        if number > last {
+            return !numbered.iter().any(|(_, message)| message.mid == mid);
+        }
+        numbered
+            .get(numbered.partition_point(|(other, _)| *other < number))
+            .is_some_and(|(other, message)| *other == number && message.mid == mid)
+    };
+    // The store flags missing identities only inside proved ranges. A matching end proves that
+    // slot alone; it does not excuse an earlier missing identity in the same fold.
+    let holds_unread = |fold: &memory_store::HistorySegmentEdge| {
+        let start = unknown.partition_point(|&number| number < fold.start_message);
+        unknown
+            .get(start)
+            .is_some_and(|&number| number < fold.end_message)
+    };
+    let mut covered_to = first - 1;
+    let mut kept = rendered.map(|rendered| rendered.sequence);
+    let mut moved = false;
+    // Behind the fold ahead: each message of the window is looked at once, whatever the number of folds. Only
+    // the last fold that is asked can lie behind the window, where `stands_at` reads the whole of it.
+    let mut rest = numbered;
+    for fold in &folds {
+        rest = &rest[rest.partition_point(|(number, _)| *number <= covered_to)..];
+        let between = &rest[..rest.partition_point(|(number, _)| *number < fold.start_message)];
+        let is_shown_to_stand = stands_at(&fold.start_message_id, fold.start_message)
+            && stands_at(&fold.end_message_id, fold.end_message)
+            && !holds_unread(fold)
+            && !between
+                .iter()
+                .any(|(_, message)| has_visible_block(message, serializer_profile));
+        let ends_behind = fold.end_message > last;
+        if is_shown_to_stand && ends_behind && req.suffix_follows {
+            return Ok(LaterFolds::Open);
+        }
+        if !is_shown_to_stand || ends_behind {
+            moved = true;
+            break;
+        }
+        covered_to = fold.end_message;
+        kept = Some(fold.sequence);
     }
-    let Some(first_moved) = moved.into_iter().chain(unseen).min() else {
+    Ok(if !moved {
+        LaterFolds::Stand
+    } else if store
+        .history_segment_order_violation(&req.session_id)?
+        .is_none()
+    {
+        LaterFolds::Moved(kept)
+    } else {
+        LaterFolds::Disordered
+    })
+}
+
+/// Whether `message` counts in the numbers of its window, which no synthetic one does.
+fn shows_a_number(message: &IngressMessage) -> bool {
+    !message.ck.meta.synthetic && !carries_synthetic_todo(message)
+}
+
+/// Whether this block counts as content for coverage, not whether its row takes an ordinal.
+/// OpenCode keeps step markers in the native array but sends neither kind to the provider.
+fn block_counts_for_coverage(block: &WireBlock, profile: Option<SerializerProfile>) -> bool {
+    profile != Some(SerializerProfile::OpencodeAiSdk)
+        || !matches!(block.kind(), wire::BlockKind::Opaque(opaque)
+            if matches!(opaque.kind.as_str(), "step-start" | "step-finish"))
+}
+
+/// Whether the model sees any block of `message`. System messages are covered apart from the folds.
+fn has_visible_block(message: &IngressMessage, profile: Option<SerializerProfile>) -> bool {
+    message.ck.role != "system"
+        && message
+            .ck
+            .content()
+            .iter()
+            .any(|block| block_counts_for_coverage(block, profile))
+}
+
+/// The sequence to keep the folds of a session through, where a message was edited behind the making
+/// of a fold that no request has held yet. In use such a fold would tell of the old text and hide the
+/// new one, so it goes with the ones behind it, and the messages are summarized again.
+///
+/// The store holds the identity that the fold was made of until a pass adopts another: a publication
+/// compares the two in its transaction. So the pass that sees an edit first is the one that finds
+/// it here, whether it folds or not, and it adopts the new identity only behind the removal. An edit
+/// under a fold in use is not seen, since the message stands ahead of the window then. A fold is in use
+/// from the answer that rendered it, also where that answer was lost on its way and no request held it.
+fn newest_fold_below_an_edit(
+    store: &MemoryStore,
+    session_id: &str,
+    served_seq: i64,
+    ordinals: &[i64],
+) -> Result<Option<i64>, TransformError> {
+    let Some(first) = ordinals.iter().min() else {
         return Ok(None);
     };
-    let kept = first_moved.checked_sub(1);
-    let keep = kept.map(|kept| folds[kept].sequence).or(rendered);
-    Ok(is_ordered()?.then_some(keep))
+    let folds = store.history_segment_edges(session_id, *first, usize::MAX)?;
+    Ok(folds
+        .iter()
+        .filter(|fold| fold.sequence > served_seq)
+        .find(|fold| {
+            ordinals
+                .iter()
+                .any(|ordinal| (fold.start_message..=fold.end_message).contains(ordinal))
+        })
+        .map(|fold| fold.sequence - 1))
 }
 
 /// The logged `history_segments` sequence range a reset deletes.
@@ -2838,14 +3008,7 @@ fn resolve_coverage(
     cut_prefix: &[Arc<IngressMessage>],
 ) -> Result<(Option<u64>, crate::window_coverage::Resolved), TransformError> {
     use crate::window_coverage::{self as coverage, DeclaredAnchor, Resolution, WindowMessage};
-    let window: Vec<WindowMessage<'_>> = cut_prefix
-        .iter()
-        .chain(req.messages.iter())
-        .map(|message| WindowMessage {
-            mid: &message.mid,
-            synthetic: message.ck.meta.synthetic || carries_synthetic_todo(message),
-        })
-        .collect();
+    let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
     let declared = req
         .boundary
         .as_ref()
@@ -2854,6 +3017,21 @@ fn resolve_coverage(
             mid: &anchor.mid,
             sequence: anchor.sequence,
         });
+    let window: Vec<WindowMessage<'_>> = cut_prefix
+        .iter()
+        .chain(req.messages.iter())
+        .enumerate()
+        .map(|(at, message)| {
+            // The declared row names the original head, not its first live neighbor.
+            let declared_head = at == 0 && declared.is_some_and(|row| row.mid == message.mid);
+            let numbered = shows_a_number(message);
+            WindowMessage {
+                mid: &message.mid,
+                synthetic: !numbered && !declared_head,
+                has_block: numbered && has_visible_block(message, serializer_profile),
+            }
+        })
+        .collect();
     let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window)?;
     let resolved =
         coverage::resolve(&snapshot, declared, &window).map_err(TransformError::InvalidWindow)?;
@@ -2880,14 +3058,15 @@ fn apply_resolution(req: &mut TransformRequest, resolved: crate::window_coverage
     }));
 }
 
-/// The rendered coverage boundary the response names (spec D5): the segment whose end block
-/// is the core boundary id.
+/// The boundary the response may name: the rendered end, or the surviving earlier end during a
+/// deferred cut. Discovery and declaration validation use the same durable cap.
 fn rendered_boundary(
     store: &MemoryStore,
     session_id: &str,
 ) -> Result<Option<BoundaryAnchor>, TransformError> {
-    let rendered = store.coverage_snapshot(session_id, None, &[])?.rendered;
-    Ok(rendered.and_then(|row| {
+    let snapshot = store.coverage_snapshot(session_id, None, &[])?;
+    let safe_boundary = snapshot.deferred_boundary.unwrap_or(snapshot.rendered);
+    Ok(safe_boundary.and_then(|row| {
         let (mid, _) = split_block_id(&row.end_message_id)?;
         Some(BoundaryAnchor {
             mid: mid.to_string(),
@@ -2992,6 +3171,16 @@ pub(crate) fn window_projection(request: &TransformRequest) -> wire::MessageProj
     }
 }
 
+/// A resolved anchor's exact end is present if the processed head still names it at its own
+/// number. That coverage proof does not make a synthetic head live or adopt its content.
+fn resolved_head_end(req: &TransformRequest) -> Option<&str> {
+    let anchor = req.coverage.as_ref()?.resolved.anchor.as_ref()?;
+    let head = req.messages.first()?;
+    let (mid, _) = split_block_id(&anchor.end_message_id)?;
+    (head.mid == mid && i64::try_from(head.ordinal) == Ok(anchor.end_message))
+        .then_some(anchor.end_message_id.as_str())
+}
+
 /// Whether the window holds the block `id` that a fold ends on, or the message of it. The coverage of a window goes by
 /// that message ([`crate::window_coverage::resolve`]). An edit can take the block out of the message, which the fold covers
 /// by its number then as before. A fold that asked for the block would never find its end again.
@@ -3001,7 +3190,8 @@ fn holds_fold_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> 
             .live_messages()
             .any(|message| message.mid == mid)
     };
-    live.iter().any(|block| block.id() == id)
+    resolved_head_end(req) == Some(id)
+        || live.iter().any(|block| block.id() == id)
         || wire::split_block_id(id).is_some_and(|(mid, _)| holds_message(mid))
 }
 
@@ -3044,8 +3234,10 @@ fn newest_live_segment_sequence(
     let live_ids: HashSet<&str> = live.iter().map(|block| block.id()).collect();
     let messages = req.projection.live_messages();
     let mids: HashSet<&str> = messages.map(|message| message.mid.as_str()).collect();
+    let resolved_end = resolved_head_end(req);
     let is_held = |end: &str| {
-        live_ids.contains(end)
+        resolved_end == Some(end)
+            || live_ids.contains(end)
             || wire::split_block_id(end).is_some_and(|(mid, _)| mids.contains(mid))
     };
     Ok(store
@@ -3319,6 +3511,7 @@ fn compose_additive_m0(
             user_profile: &user_profile,
             covered_system_messages: &[],
             history_segments: &[],
+            names_left_out: false,
             history_budget_tokens: 0.0,
             decay_pressure_multiplier: 1.0,
         },
@@ -4072,31 +4265,12 @@ fn apply_once(
         initial_projection
     };
     timings.projection_blocks = projection.blocks.len();
-    if let Some(id) = duplicate_ids(&projection.blocks) {
-        return Err(TransformError::DuplicateBlockId(id));
-    }
+    check_window_form(req, &projection)?;
     let live: Vec<&FlatBlock> = projection
         .blocks
         .iter()
         .filter(|i| !i.synthetic())
         .collect();
-    for item in &live {
-        if item.id().starts_with(RESERVED_ID_PREFIX) {
-            return Err(TransformError::ReservedId);
-        }
-    }
-    let mut prev: Option<u64> = None;
-    for msg in req.projection.live_messages() {
-        if let Some(p) = prev
-            && msg.ordinal <= p
-        {
-            return Err(TransformError::OrdinalViolation);
-        }
-        if i64::try_from(msg.ordinal).is_err() {
-            return Err(TransformError::OrdinalOutOfRange);
-        }
-        prev = Some(msg.ordinal);
-    }
 
     let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
     // The message that the turn is still writing stands behind a window that a suffix follows.
@@ -4263,9 +4437,18 @@ fn apply_once(
     };
 
     // A revert through no anchor reaches this pass only with `lineage_switched`; every other
-    // one was reset before the pass ran (spec D10).
-    let boundary_present =
-        !loaded.core.boundary_id.is_empty() && holds_fold_end(req, &live, &loaded.core.boundary_id);
+    // one was reset before the pass ran (spec D10). One through an older fold is cut below, but for a
+    // session that was switched or whose lineage anchor fails its check.
+    // Where a removal took the fold in use and this pass is the first behind it, the window is counted
+    // from the fold that stayed, while the core still names the one that went. The message that one
+    // ended on can be in the window all the same, and it covers nothing any more.
+    let is_counted_from_core = coverage.resolved.anchor.as_ref().is_none_or(|anchor| {
+        anchor.end_message_id == loaded.core.boundary_id
+            && u64::try_from(anchor.end_message).ok() == loaded.meta.coverage_ordinal
+    });
+    let boundary_present = is_counted_from_core
+        && !loaded.core.boundary_id.is_empty()
+        && holds_fold_end(req, &live, &loaded.core.boundary_id);
     let boundary_token = if boundary_present {
         loaded.core.boundary_id.clone()
     } else {
@@ -4276,7 +4459,11 @@ fn apply_once(
 
     if pending_rewrite_absent_shape && loaded.meta.anchor_block_id.is_none() {
         let fingerprint = absent_shape_fingerprint(&live);
-        if loaded.meta.pending_rewrite.is_some() {
+        let mut meta = loaded.meta.clone();
+        remember_deferred_cut(&mut meta, None);
+        if meta.pending_rewrite.is_some()
+            && meta.deferred_coverage_cut == loaded.meta.deferred_coverage_cut
+        {
             reportln!(
                 "daemon: pending_rewrite raw pass-through for {} fingerprint {fingerprint}",
                 req.session_id
@@ -4337,27 +4524,28 @@ fn apply_once(
         }
 
         let core = loaded.core.clone();
-        let mut meta = loaded.meta.clone();
-        let mut trip_count = meta.pending_rewrite_trip_count;
-        if trip_count > 0 {
-            trip_count = trip_count.saturating_add(1);
+        if meta.pending_rewrite.is_none() {
+            let mut trip_count = meta.pending_rewrite_trip_count;
+            if trip_count > 0 {
+                trip_count = trip_count.saturating_add(1);
+            }
+            let ambiguous = meta.pending_rewrite_ambiguous
+                || trip_count >= PENDING_REWRITE_AMBIGUOUS_EDGE_THRESHOLD;
+            meta.pending_rewrite = Some(PendingRewriteState {
+                armed_at_ms: ctx.now_ms,
+                absent_shape_fingerprint: fingerprint.clone(),
+                absent_request_count: 1,
+                last_present_at_ms: (meta.last_committed_pass_at_ms > 0)
+                    .then_some(meta.last_committed_pass_at_ms),
+            });
+            meta.pending_rewrite_trip_count = trip_count;
+            meta.pending_rewrite_ambiguous = ambiguous;
+            meta.pending_rewrite_last_failure = Some(pending_rewrite_detail(
+                &req.session_id,
+                &fingerprint,
+                ambiguous,
+            ));
         }
-        let ambiguous = meta.pending_rewrite_ambiguous
-            || trip_count >= PENDING_REWRITE_AMBIGUOUS_EDGE_THRESHOLD;
-        meta.pending_rewrite = Some(PendingRewriteState {
-            armed_at_ms: ctx.now_ms,
-            absent_shape_fingerprint: fingerprint.clone(),
-            absent_request_count: 1,
-            last_present_at_ms: (meta.last_committed_pass_at_ms > 0)
-                .then_some(meta.last_committed_pass_at_ms),
-        });
-        meta.pending_rewrite_trip_count = trip_count;
-        meta.pending_rewrite_ambiguous = ambiguous;
-        meta.pending_rewrite_last_failure = Some(pending_rewrite_detail(
-            &req.session_id,
-            &fingerprint,
-            ambiguous,
-        ));
         meta.last_committed_pass_at_ms = ctx.now_ms;
         let passthrough_overlay = tagging_active.then(|| {
             tag_overlay_state(
@@ -4409,8 +4597,9 @@ fn apply_once(
             );
         }
         reportln!(
-            "daemon: armed pending_rewrite for {} fingerprint {fingerprint} ambiguous={ambiguous}",
-            req.session_id
+            "daemon: armed pending_rewrite for {} fingerprint {fingerprint} ambiguous={}",
+            req.session_id,
+            meta.pending_rewrite_ambiguous
         );
         return Ok(pending_passthrough_result(PendingPassthroughArgs {
             projection,
@@ -4446,13 +4635,68 @@ fn apply_once(
         &loaded.core,
         provisional_tail_mid,
         lineage_anchor_mid,
-    )?;
+    );
     timings.identity_enforce = elapsed_ms(identity_enforce_started_at);
+    // An edited message is found under a fold by its number, so the folds that moved go first. A lineage
+    // whose anchor fails its check waits for the anchor, and nothing is asked of its folds.
+    let may_remove_folds = !req.lineage_switched && !lineage_anchor_failure;
     if authority.eidnara_folds
-        && let Some(keep) = folds_that_moved(store, req)?
+        && may_remove_folds
+        && let Some(keep) = disproved_folds(store, req)?
     {
         remove_moved_folds(store, &req.session_id, keep, coverage_row_version)?;
         return Err(TransformError::HistorySegmentSetMoved);
+    }
+    // Ahead of the plan, so that the pass composes, compares and commits as if they had never been frozen.
+    let outdated_units = &identity_enforcement.outdated_units;
+    (loaded.core.frozen_units).retain(|unit| !outdated_units.contains(&unit.key));
+    let edited = identity_enforcement.edited();
+    let edited_messages: Vec<(i64, &str)> = if edited.is_empty() {
+        Vec::new()
+    } else {
+        req.projection
+            .live_messages()
+            .filter(|message| edited.contains(message.mid.as_str()))
+            .filter_map(|message| {
+                Some((i64::try_from(message.ordinal).ok()?, message.mid.as_str()))
+            })
+            .collect()
+    };
+    let edited_ordinals: Vec<i64> = edited_messages
+        .iter()
+        .map(|&(ordinal, _)| ordinal)
+        .collect();
+    let edit_keep = newest_fold_below_an_edit(
+        store,
+        &req.session_id,
+        loaded.meta.served_history_segment_seq(),
+        &edited_ordinals,
+    )?;
+    if may_remove_folds && let Some(keep_through_seq) = edit_keep {
+        require_ordered_history_for_removal(store, &req.session_id)?;
+        let cut = store.truncate_history_segments_for_revert(
+            &req.session_id,
+            keep_through_seq,
+            loaded.row_version,
+        )?;
+        reportln!(
+            "daemon: a message of {} was edited under a summary that no request has held; removed the history_segments above sequence {keep_through_seq}; epoch {}",
+            req.session_id,
+            cut.revert_epoch
+        );
+        return Err(TransformError::HistorySegmentSetMoved);
+    }
+    let mut held_edits = BTreeSet::new();
+    if !may_remove_folds && edit_keep.is_some() {
+        let uncovered: BTreeSet<_> = store
+            .uncovered_ordinals(&req.session_id, &edited_ordinals)?
+            .into_iter()
+            .collect();
+        held_edits.extend(
+            edited_messages
+                .into_iter()
+                .filter_map(|(ordinal, mid)| (!uncovered.contains(&ordinal)).then_some(mid)),
+        );
     }
     let mut pending_overlays = PendingOverlayDecisions::default();
     let terse_text_compression_tagging_requested =
@@ -4682,14 +4926,7 @@ fn apply_once(
     } else {
         PassClass::Defer
     };
-    let tag_tokens_by_block: HashMap<&str, usize> = tag_rows
-        .iter()
-        .filter_map(|row| {
-            usize::try_from(row.token_count)
-                .ok()
-                .map(|tokens| (row.block_id.as_str(), tokens))
-        })
-        .collect();
+    let tag_tokens_by_block = tag_tokens_by_block(&projection, &tag_rows);
     let tail_for_selection =
         tail_sel_items(&live, loaded.meta.coverage_ordinal, &tag_tokens_by_block);
     // The newest to-do list, and the anchor of a frozen pair, can stand behind the window.
@@ -4941,6 +5178,28 @@ fn apply_once(
         }
     }
     let ingress_meta_started_at = Instant::now();
+    if let Some(mid) = provisional_tail_mid {
+        let ordinal = req
+            .projection
+            .live_messages()
+            .find(|message| message.mid == mid)
+            .and_then(|message| i64::try_from(message.ordinal).ok());
+        let covered = match ordinal {
+            Some(ordinal) if window_identities.stored.contains_key(mid) => store
+                .uncovered_ordinals(&req.session_id, &[ordinal])?
+                .is_empty(),
+            _ => false,
+        };
+        if !covered {
+            window_identities.remove(mid);
+        }
+        // A prior identity can still prove membership of a stored fold, not authorize a new
+        // publication of this provisional message.
+        withdraw_firing_member(&mut meta, mid);
+    }
+    for mid in &held_edits {
+        withdraw_firing_member(&mut meta, mid);
+    }
     apply_ingress_identities(
         &mut meta,
         &mut window_identities,
@@ -4948,7 +5207,22 @@ fn apply_once(
         provisional_tail_mid,
         lineage_anchor_mid,
         &identity_enforcement,
+        &held_edits,
     );
+    // A pass that asks nothing of the folds leaves a new message under their numbers unknown, so the next one
+    // that asks still sees that no run has read it.
+    if authority.eidnara_folds
+        && !may_remove_folds
+        && let Some((_, newest)) = store.history_segment_ends(&req.session_id)?
+    {
+        let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
+        for message in req.projection.live_messages() {
+            if message.ordinal <= newest_end && !window_identities.stored.contains_key(&message.mid)
+            {
+                window_identities.remove(&message.mid);
+            }
+        }
+    }
     apply_ingress_scalars(&mut meta, req, &projection);
     timings.ingress_meta = elapsed_ms(ingress_meta_started_at);
     meta.cc_u1_active = cc_u1_active;
@@ -4959,11 +5233,27 @@ fn apply_once(
     apply_scheduler_meta(&mut meta, &scheduler_outcome);
     follow_withheld_read(&mut meta, ctx);
 
-    let revert_unreconciled = matches!(
+    // A blocked revert must keep asking from where its disproof remains visible, including on
+    // repeated switched requests. An interrupted *committed* removal can finish its own fold.
+    let saw_revert = matches!(
         coverage.resolved.resolution,
         crate::window_coverage::Resolution::Revert { .. }
-    ) && !loaded.core.reconcile_pending;
-    if lineage_anchor_failure || revert_unreconciled {
+    );
+    if saw_revert && !may_remove_folds {
+        remember_deferred_cut(&mut meta, coverage.resolved.anchor.as_ref());
+    } else if may_remove_folds
+        && matches!(
+            coverage.resolved.resolution,
+            crate::window_coverage::Resolution::StaleSlice { .. }
+                | crate::window_coverage::Resolution::FirstPass
+        )
+    {
+        // An eligible prefix recheck found the rendered fold standing again, or found no rendered
+        // fold to revalidate. A prior pending flag is not evidence for removal.
+        meta.deferred_coverage_cut = None;
+    }
+    let revert_unreconciled = saw_revert && (!loaded.core.reconcile_pending || !may_remove_folds);
+    if lineage_anchor_failure || revert_unreconciled || !held_edits.is_empty() {
         core.reconcile_pending = true;
         plan = PassPlan::Defer;
         materialize_reason =
@@ -5061,7 +5351,7 @@ fn apply_once(
     } else {
         loaded.meta.terse_text_compression_age_basis_tag
     };
-    let new_terse_text_compression_units = new_terse_text_compression_units(
+    let mut new_terse_text_compression_units = new_terse_text_compression_units(
         &loaded.core,
         req,
         &tag_rows,
@@ -5070,6 +5360,13 @@ fn apply_once(
         is_bust_pass,
         terse_text_compression_age_basis_tag,
     );
+    // This pass serves an edited text as it is, so a later one shortens it anew.
+    new_terse_text_compression_units.retain(|unit| {
+        let target = frozen_key_target(&unit.key);
+        let mut let_go =
+            (identity_enforcement.outdated_units.iter()).filter_map(|key| frozen_key_target(key));
+        !let_go.any(|of| target.is_some_and(|(mid, block)| of == (mid, block) || of == (mid, None)))
+    });
     timings.terse_text_compression = elapsed_ms(terse_text_compression_started_at);
     if loaded.meta.soft_refresh_pending && is_bust_pass {
         meta.soft_refresh_pending = false;
@@ -5171,6 +5468,7 @@ fn apply_once(
                         &req.session_id,
                         &live,
                         comp.coverage_ordinal,
+                        serializer_profile,
                     )?
                 {
                     return Err(TransformError::CoverageGap(format!(
@@ -5196,7 +5494,8 @@ fn apply_once(
                             && names_evicted_end(req, &live, minted))
                         .then(|| newest_live_segment_sequence(store, req, &live))
                         .transpose()?;
-                        if !req.suffix_follows
+                        if may_remove_folds
+                            && !req.suffix_follows
                             && (loaded.core.reconcile_pending || evicted_keep_through.is_some())
                         {
                             // A revert keeps history through the effective anchor; with none
@@ -5213,9 +5512,13 @@ fn apply_once(
                             let kept = store
                                 .history_segment_at_sequence(&req.session_id, keep_through_seq)?;
                             let kept_end = kept.and_then(|row| u64::try_from(row.end_message).ok());
-                            if let Some(stray) =
-                                first_uncovered_live_block(store, &req.session_id, &live, kept_end)?
-                            {
+                            if let Some(stray) = first_uncovered_live_block(
+                                store,
+                                &req.session_id,
+                                &live,
+                                kept_end,
+                                serializer_profile,
+                            )? {
                                 return Err(TransformError::CoverageGap(format!(
                                     "coverage gap ahead of the re-cut: live item {} (ordinal {}) is below the end {:?} of what it keeps but uncovered",
                                     stray.id(),
@@ -5223,16 +5526,22 @@ fn apply_once(
                                     kept_end
                                 )));
                             }
+                            require_ordered_history_for_removal(store, &req.session_id)?;
                             let outcome = store.truncate_history_segments_for_revert(
                                 &req.session_id,
                                 keep_through_seq,
                                 commit_expected,
                             )?;
+                            let did_cut = commit_expected != Some(outcome.row_version);
                             commit_expected = Some(outcome.row_version);
                             meta.revert_epoch = outcome.revert_epoch;
                             meta.last_recut = outcome.last_recut;
                             meta.history_summarizer = outcome.history_summarizer;
                             meta.archive_fold_seq = outcome.archive_fold_seq;
+                            if did_cut {
+                                meta.deferred_coverage_cut = None;
+                            }
+                            meta.trim_history_identity_runs(keep_through_seq);
                             if outcome.lineage_reset {
                                 meta.forget_lineage_continuation();
                             }
@@ -5290,6 +5599,7 @@ fn apply_once(
                                 &req.session_id,
                                 &live,
                                 comp.coverage_ordinal,
+                                serializer_profile,
                             )? {
                                 return Err(TransformError::CoverageGap(format!(
                                     "coverage gap after re-cut: live item {} (ordinal {}) is below coverage end {:?} but uncovered",
@@ -5319,6 +5629,12 @@ fn apply_once(
                             return Err(absent_fold_end(store, req, loaded.row_version, fault));
                         }
                     }
+                }
+                if !is_counted_from_core {
+                    // The first fold behind a removal: the numbers behind the one that stayed begin anew.
+                    meta.last_execute_ordinal = meta
+                        .last_execute_ordinal
+                        .min(comp.coverage_ordinal.unwrap_or(0));
                 }
 
                 let effective = effective_reductions(
@@ -5482,6 +5798,7 @@ fn apply_once(
                         &req.session_id,
                         &live,
                         comp.coverage_ordinal,
+                        serializer_profile,
                     )? {
                         return Err(TransformError::CoverageGap(format!(
                             "coverage gap: live item {} (ordinal {}) sits at or below coverage end {:?} \
@@ -5586,6 +5903,7 @@ fn apply_once(
                             &req.session_id,
                             &live,
                             Some(*coverage_end),
+                            serializer_profile,
                         )?
                     {
                         return Err(TransformError::CoverageGap(format!(
@@ -6055,6 +6373,7 @@ fn apply_once(
     let state_changed = core != loaded.core
         || meta != loaded.meta
         || !window_identities.delta.is_empty()
+        || !identity_enforcement.outdated_units.is_empty()
         || !covered_system_delta.is_empty();
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
@@ -6119,6 +6438,13 @@ fn apply_once(
             "daemon: identity re-adopted for tail mid {} old_hash={} new_hash={}",
             re_adoption.mid, re_adoption.old_hash_prefix, re_adoption.new_hash_prefix
         }
+    }
+    if !identity_enforcement.outdated_units.is_empty() {
+        reportln!(
+            "daemon: let go of {} frozen units of edited messages of {}",
+            identity_enforcement.outdated_units.len(),
+            req.session_id
+        );
     }
     if let Some(first_divergence) = &first_divergence {
         let detail = serde_json::to_string(first_divergence).expect("divergence is serializable");
@@ -6206,8 +6532,8 @@ fn provisional_tail_mid<'a>(
 }
 
 /// The number of the message that the turn can still be writing: the newest assistant message of a
-/// window whose turn is under way. A pass keeps no identity of it, and a summary is stored only while
-/// each message that it was made of has the identity that it had then. So no run may select it, also
+/// window whose turn is under way. A prior identity can prove membership of a stored fold but not
+/// the content of this message. So no run may select it, also
 /// where it is complete and a long message of the user stands behind it.
 pub(crate) fn provisional_tail_ordinal(req: &TransformRequest) -> Option<u64> {
     let ingress = normalize_synthetic_todo_ingress(req);
@@ -6221,6 +6547,9 @@ pub(crate) fn provisional_tail_ordinal(req: &TransformRequest) -> Option<u64> {
 #[derive(Debug, Clone)]
 struct TailIdentityReAdoption {
     mid: String,
+    /// `false` where the message reads the same: but for a trailing blank that a frozen decision strips, or for parts
+    /// that no run of the summarizer reads ([`reads_the_same`]).
+    is_edit: bool,
     old_hash_prefix: String,
     new_hash_prefix: String,
 }
@@ -6228,8 +6557,25 @@ struct TailIdentityReAdoption {
 #[derive(Debug, Default)]
 struct IdentityEnforcement {
     tail_re_adoptions: Vec<TailIdentityReAdoption>,
+    /// The newest assistant message of a turn under way, where it reads other than the one whose identity is stored.
+    /// Nothing is adopted for it.
+    edited_provisional: Option<String>,
     /// `None` when enforcement did not run, so the stored basis stamp is left alone.
     basis_re_adoptions: Option<Vec<String>>,
+    /// The keys of the frozen units that were made of what a message held before it was edited.
+    outdated_units: HashSet<String>,
+}
+
+impl IdentityEnforcement {
+    /// The messages that a fold which no request has held yet would hide the new content of.
+    fn edited(&self) -> BTreeSet<&str> {
+        let re_adopted = self.tail_re_adoptions.iter().filter(|one| one.is_edit);
+        let provisional = self.edited_provisional.as_deref();
+        re_adopted
+            .map(|one| one.mid.as_str())
+            .chain(provisional)
+            .collect()
+    }
 }
 
 /// A fingerprint basis change never alters a vector's length or block tags.
@@ -6239,6 +6585,17 @@ fn same_block_tags(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> bool {
             .iter()
             .zip(vector)
             .all(|(stored, vector)| stored.kind_tag == vector.kind_tag)
+}
+
+/// Whether what a run of the summarizer reads of the message is the same in both: its texts, its media and its tools. It
+/// reads no reasoning, and nothing of what a harness keeps in parts of its own, such as the numbers of a step. The data
+/// beside a text is in the fingerprint of the text, so a change of it alone counts as one of the text.
+fn reads_the_same(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> bool {
+    fn read(blocks: &[BlockIdentity]) -> impl Iterator<Item = &BlockIdentity> {
+        const UNREAD: [&str; 3] = ["opaque", "reasoning", "redacted_reasoning"];
+        (blocks.iter()).filter(|block| !UNREAD.contains(&block.kind_tag.as_str()))
+    }
+    read(stored).eq(read(vector))
 }
 
 fn trailing_blank_identity_replays_stored(
@@ -6308,6 +6665,9 @@ impl WindowIdentities {
     }
 }
 
+/// Refuses the summary of a run under way where the window shows that it cannot stand: a message that the
+/// run reads is gone, or one that it does not read stands under a number that it covers. The run reads each
+/// message of its range, so such a one came in there since, and the fold would cover it by its number.
 fn withdraw_selection_outside_window(
     meta: &mut ModuleMeta,
     req: &TransformRequest,
@@ -6329,34 +6689,66 @@ fn withdraw_selection_outside_window(
         return;
     }
     let cut_prefix = coverage.map_or(&[][..], |coverage| &coverage.cut_prefix[..]);
-    let mut absent: BTreeSet<&str> = firing
-        .selected_range_identities
+    let selected = &firing.selected_range_identities;
+    let mut absent: BTreeSet<&str> = selected
         .iter()
         .map(|selected| selected.mid.as_str())
         .collect();
-    for message in cut_prefix.iter().chain(&req.messages) {
-        absent.remove(message.mid.as_str());
-        if absent.is_empty() {
-            return;
-        }
-    }
-    let selected = &firing.selected_range_identities;
-    let is_absent = |mid: &str| absent.contains(mid);
-    // Where a suffix follows, only a message ahead of the last one found here is known to be gone;
-    // the others can stand behind the window, all of them where none is found.
-    let known = if req.suffix_follows {
+    let first_absent = |absent: &BTreeSet<&str>, among: usize| {
         selected
             .iter()
-            .rposition(|selected| !is_absent(&selected.mid))
+            .take(among)
+            .find(|selected| absent.contains(selected.mid.as_str()))
+            .map(|selected| selected.mid.clone())
+    };
+    let range = firing
+        .chunk_range
+        .as_ref()
+        .map(|range| range.from_ordinal..=range.to_ordinal);
+    let is_covered = |message: &IngressMessage| {
+        range
+            .as_ref()
+            .is_some_and(|range| range.contains(&message.ordinal))
+    };
+    // A message that turned synthetic has no number any more, and is not there for the run.
+    for message in cut_prefix.iter().filter(|message| shows_a_number(message)) {
+        absent.remove(message.mid.as_str());
+    }
+    let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
+    let mut displaced = None;
+    for message in req
+        .messages
+        .iter()
+        .filter(|message| shows_a_number(message))
+    {
+        if !absent.remove(message.mid.as_str())
+            && displaced.is_none()
+            && is_covered(message)
+            && has_visible_block(message, serializer_profile)
+        {
+            // The first message of the run that this one stands ahead of.
+            displaced = first_absent(&absent, selected.len());
+        }
+    }
+    // Where a suffix follows and the range goes on behind the window, only a message ahead of the last one
+    // found here is known to be gone; the others can stand there, all of them where none is found.
+    let last_number = req
+        .messages
+        .iter()
+        .rfind(|message| shows_a_number(message))
+        .map(|message| message.ordinal);
+    let shows_the_range = range
+        .as_ref()
+        .is_some_and(|range| last_number.is_some_and(|last| last >= *range.end()));
+    let known = if req.suffix_follows && !shows_the_range {
+        selected
+            .iter()
+            .rposition(|selected| !absent.contains(selected.mid.as_str()))
             .unwrap_or(0)
     } else {
         selected.len()
     };
-    let withdrawn = selected
-        .iter()
-        .take(known)
-        .find(|selected| is_absent(&selected.mid))
-        .map(|selected| selected.mid.clone());
+    let withdrawn = first_absent(&absent, known).or(displaced);
     meta.history_summarizer.withdrawn_selected_mid = withdrawn;
 }
 
@@ -6368,14 +6760,20 @@ fn enforce_block_identity(
     core: &CoreState,
     provisional_tail_mid: Option<&str>,
     lineage_anchor_mid: Option<&str>,
-) -> Result<IdentityEnforcement, TransformError> {
+) -> IdentityEnforcement {
+    let mut outdated_units = HashSet::new();
     let mut re_adoptions = Vec::new();
     let mut basis_re_adoptions = Vec::new();
     let replay_basis = meta.block_identity_basis == BlockIdentityBasis::Replay;
+    let mut edited_provisional = None;
     for (mid, vector) in &projection.identity_by_mid {
-        if provisional_tail_mid == Some(mid.as_str()) || lineage_anchor_mid == Some(mid.as_str()) {
+        if lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }
+        // No pass keeps the identity of the message that the turn can still be writing. One that is stored is of a pass
+        // that took the message as settled, so a fold or a frozen unit can have been made of it. This pass is the last
+        // that can compare the two: it takes the identity away.
+        let is_provisional = provisional_tail_mid == Some(mid.as_str());
         let Some(stored) = stored_identities.get(mid) else {
             continue;
         };
@@ -6383,12 +6781,15 @@ fn enforce_block_identity(
             continue;
         }
         if trailing_blank_identity_replays_stored(req, core, mid, stored) {
-            if latest_assistant_reasoning_mutation_exempt_mid(&req.projection) == Some(mid.as_str())
+            if !is_provisional
+                && latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
+                    == Some(mid.as_str())
                 && frozen_trailing_blank_decision(core, mid)
                     == Some(FrozenTrailingBlankDecision::Strip)
             {
                 re_adoptions.push(TailIdentityReAdoption {
                     mid: mid.clone(),
+                    is_edit: false,
                     old_hash_prefix: block_identity_hash_prefix(stored),
                     new_hash_prefix: block_identity_hash_prefix(vector),
                 });
@@ -6396,18 +6797,37 @@ fn enforce_block_identity(
             continue;
         }
         // Replay and typed fingerprints can differ for identical block bytes.
-        // Matching tags on replay-basis rows indicate a basis change, not identity drift.
+        // Matching tags on replay-basis rows indicate a basis change, not identity drift. An edit that changes the
+        // text of such a row alone looks the same, so it is not seen.
         if replay_basis && same_block_tags(stored, vector) {
-            basis_re_adoptions.push(mid.clone());
+            if !is_provisional {
+                basis_re_adoptions.push(mid.clone());
+            }
             continue;
         }
         // A frozen payload is derived from its target's earlier content; rendering it over the
-        // changed message would serve that earlier content.
-        if frozen_unit_targets_mid(core, mid) && is_tail_mid(meta, req, mid) {
-            return Err(TransformError::FrozenTargetDrift(mid.clone()));
+        // changed target would serve that earlier content. The target goes out as it is now, and
+        // a later pass decides about it anew. A block that is the same still keeps what was made of
+        // it: OpenCode holds a call and its output in one message, and an edit of the output is none
+        // of the call.
+        if is_tail_mid(meta, req, mid) {
+            let is_outdated = |unit: &&FrozenUnit| {
+                frozen_key_target(&unit.key).is_some_and(|(unit_mid, block)| {
+                    unit_mid == mid
+                        && block.is_none_or(|index| stored.get(index) != vector.get(index))
+                })
+            };
+            let outdated = core.frozen_units.iter().filter(is_outdated);
+            outdated_units.extend(outdated.map(|unit| unit.key.clone()));
+        }
+        let is_edit = !reads_the_same(stored, vector);
+        if is_provisional {
+            edited_provisional = is_edit.then(|| mid.clone());
+            continue;
         }
         re_adoptions.push(TailIdentityReAdoption {
             mid: mid.clone(),
+            is_edit,
             old_hash_prefix: block_identity_hash_prefix(stored),
             new_hash_prefix: block_identity_hash_prefix(vector),
         });
@@ -6431,14 +6851,17 @@ fn enforce_block_identity(
         if provisional_tail_mid == Some(mid) || lineage_anchor_mid == Some(mid) {
             continue;
         }
+        // The block that this unit reduced is gone from its message, so nothing is left to reduce.
         if live_mids.contains(mid) && !live_ids.contains(target.as_str()) {
-            return Err(TransformError::FrozenRedTargetVanish(target));
+            outdated_units.insert(format!("{RED_KEY_PREFIX}{target}"));
         }
     }
-    Ok(IdentityEnforcement {
+    IdentityEnforcement {
         tail_re_adoptions: re_adoptions,
+        edited_provisional,
         basis_re_adoptions: Some(basis_re_adoptions),
-    })
+        outdated_units,
+    }
 }
 
 fn is_tail_mid(meta: &ModuleMeta, req: &TransformIngress<'_>, mid: &str) -> bool {
@@ -6448,21 +6871,15 @@ fn is_tail_mid(meta: &ModuleMeta, req: &TransformIngress<'_>, mid: &str) -> bool
         .is_some_and(|message| is_tail(message.ordinal, meta.coverage_ordinal))
 }
 
-fn frozen_unit_targets_mid(core: &CoreState, mid: &str) -> bool {
-    let strip_suffix = format!(":{mid}");
-    core.frozen_units.iter().any(|unit| {
-        let target = unit
-            .key
-            .strip_prefix(RED_KEY_PREFIX)
-            .or_else(|| unit.key.strip_prefix(CAV_KEY_PREFIX));
-        if target.is_some_and(|target| {
-            split_block_id(target).is_some_and(|(unit_mid, _)| unit_mid == mid)
-        }) {
-            return true;
-        }
-        unit.key
-            .strip_prefix("strip:")
-            .is_some_and(|key| key.ends_with(&strip_suffix))
+/// The message that the frozen unit of `key` reduces, compresses or strips, and the index of the block where it is one block of it.
+fn frozen_key_target(key: &str) -> Option<(&str, Option<usize>)> {
+    let strip = || key.strip_prefix("strip:")?.split_once(':');
+    let target = (key.strip_prefix(RED_KEY_PREFIX))
+        .or_else(|| key.strip_prefix(CAV_KEY_PREFIX))
+        .or_else(|| strip().map(|(_, target)| target))?;
+    Some(match split_block_id(target) {
+        Some((mid, index)) => (mid, Some(index)),
+        None => (target, None),
     })
 }
 
@@ -6501,6 +6918,18 @@ fn apply_ingress_scalars(
     }
 }
 
+fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
+    let firing = &mut meta.history_summarizer;
+    if firing.withdrawn_selected_mid.is_none()
+        && firing
+            .selected_range_identities
+            .iter()
+            .any(|selected| selected.mid == mid)
+    {
+        firing.withdrawn_selected_mid = Some(mid.to_string());
+    }
+}
+
 /// Identity adoption belongs to the folding path: only folds read stored identities, so a
 /// native-folds session keeps its identity map empty.
 fn apply_ingress_identities(
@@ -6510,10 +6939,8 @@ fn apply_ingress_identities(
     provisional_tail_mid: Option<&str>,
     lineage_anchor_mid: Option<&str>,
     enforcement: &IdentityEnforcement,
+    held_edits: &BTreeSet<&str>,
 ) {
-    if let Some(mid) = provisional_tail_mid {
-        identities.remove(mid);
-    }
     let projected_vector = |mid: &str| {
         projection
             .identity_by_mid
@@ -6521,13 +6948,19 @@ fn apply_ingress_identities(
             .cloned()
             .expect("identity enforcement only re-adopts projected messages")
     };
+    let mut adopted = 0;
+    // A guarded fold still needs its old identity so the next eligible pass can see the edit.
     for re_adoption in &enforcement.tail_re_adoptions {
-        identities.insert(re_adoption.mid.clone(), projected_vector(&re_adoption.mid));
+        if !held_edits.contains(re_adoption.mid.as_str()) {
+            identities.insert(re_adoption.mid.clone(), projected_vector(&re_adoption.mid));
+            adopted += 1;
+        }
     }
     let retry = meta.history_summarizer.chunk_retry.as_ref();
     let mut ordinals = projection.blocks.iter().map(|block| block.ordinal);
     let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
     // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
+    // So does another message in the place of the one that the count began with, also one that the session has held before: a user can go back to another branch.
     // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, so that one says nothing here.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
@@ -6538,18 +6971,24 @@ fn apply_ingress_identities(
                     .iter()
                     .any(|re_adoption| re_adoption.mid == block.mid)
                     || (!block.synthetic
+                        && block.ordinal == retry.chunk_start
+                        && retry
+                            .chunk_head
+                            .as_ref()
+                            .is_some_and(|counted| *counted != block.mid))
+                    || (!block.synthetic
                         && provisional_tail_mid != Some(block.mid.as_str())
                         && identities.get(&block.mid).is_none()))
         })
     {
         meta.history_summarizer.chunk_retry = None;
     }
-    meta.tail_identity_re_adopt_count = meta
-        .tail_identity_re_adopt_count
-        .saturating_add(enforcement.tail_re_adoptions.len() as u64);
+    meta.tail_identity_re_adopt_count = meta.tail_identity_re_adopt_count.saturating_add(adopted);
     if let Some(basis_re_adoptions) = &enforcement.basis_re_adoptions {
         for mid in basis_re_adoptions {
-            identities.insert(mid.clone(), projected_vector(mid));
+            if !held_edits.contains(mid.as_str()) {
+                identities.insert(mid.clone(), projected_vector(mid));
+            }
         }
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
@@ -6886,12 +7325,13 @@ fn apply_scheduler_meta(meta: &mut ModuleMeta, outcome: &scheduler::SchedulerOut
         .unwrap_or(0);
 }
 
-/// Behind a window that a suffix follows the newest assistant message is not in the window, and the
-/// consumer says whether its turn waits for a tool.
+/// Behind a window that a suffix follows the newest assistant message is not in the window. A call of
+/// it that waits for its result goes out as the harness made it, whatever the pass does to the window,
+/// so it holds no pass back. `mid_turn` says only that a turn is under way.
 fn scheduler_tail_state(req: &TransformRequest, live: &[&FlatBlock]) -> TailState {
     if req.suffix_follows {
         return TailState {
-            mid_tool_use: req.mid_turn,
+            mid_tool_use: false,
         };
     }
     tail_state_from_live(live)
@@ -7064,6 +7504,9 @@ fn new_terse_text_compression_units(
         .map(|row| (row.block_id.as_str(), row))
         .collect::<HashMap<_, _>>();
     let frozen_red = frozen_red_targets(core);
+    let min_chars = req.terse_text_compression_min_chars;
+    // The setting counts characters. No text has more of them than bytes, so most go by the number of these.
+    let is_long = |text: &str| text.len() >= min_chars && utf16_len(text) >= min_chars;
     let mut candidates = live
         .iter()
         .filter_map(|block| {
@@ -7071,21 +7514,19 @@ fn new_terse_text_compression_units(
                 || !is_tail(block.ordinal, coverage)
                 || frozen_red.contains(&block.id)
                 || !matches!(block.role.as_str(), "user" | "assistant")
-                || !matches!(block.wire.kind(), wire::BlockKind::Text { .. })
             {
                 return None;
             }
+            // The row gives the number alone. It keeps the text that the block had when it got it.
+            let wire::BlockKind::Text { text: source } = block.wire.kind() else {
+                return None;
+            };
             let row = tags_by_block.get(block.id.as_str())?;
             let tag_number = u64::try_from(row.tag_number).ok()?;
-            if tag_number > protected_cutoff
-                || row.source_bytes.len() < req.terse_text_compression_min_chars
-            {
+            if tag_number > protected_cutoff || source.is_empty() || !is_long(source) {
                 return None;
             }
-            let source = String::from_utf8(row.source_bytes.clone()).ok()?;
-            // The setting counts characters. No text has more of them than bytes, so most go by the length above.
-            (!source.is_empty() && utf16_len(&source) >= req.terse_text_compression_min_chars)
-                .then_some((tag_number, block.id.clone(), source))
+            Some((tag_number, block.id.clone(), source))
         })
         .collect::<Vec<_>>();
     candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
@@ -7104,15 +7545,17 @@ fn new_terse_text_compression_units(
         }
         let level = terse_text_compression_level(target_depth)
             .expect("nonzero terse_text_compression depth has a level");
+        // The unit is stored, and the shortening can take away the words that show a secret for one. A text that
+        // cannot be scanned stays as it is.
+        let Some(source) = served_text::served_or_none(source) else {
+            continue;
+        };
         let compressed = crate::terse_text_compression::compress(&source, level);
         if compressed.is_empty() {
             continue;
         }
         let payload = if let Some(existing) = existing {
-            assert!(
-                compressed.len() <= existing.frozen_payload.len(),
-                "terse_text_compression deeper tier grew frozen payload for {block_id}"
-            );
+            // The frozen payload is the shorter one where an earlier build masked less of the text.
             if compressed.len() < existing.frozen_payload.len() {
                 compressed.as_str()
             } else {
@@ -7216,24 +7659,27 @@ fn frozen_units_matched_to_tail(
         .count()
 }
 
-/// A revert serves every window message after the declared anchor: until the HARD that
-/// truncates the reverted rows commits, `coverage_ordinal` still counts messages the branch no
-/// longer holds, and the ordinals after the anchor reuse those numbers (spec D10, D11). A revert
-/// whose truncate committed before its fold resolves against the surviving row instead, and the
-/// HARD that `reconcile_pending` forces there recomputes the coverage.
+/// A revert that waits, as of a session that was switched, serves every window message after the anchor that
+/// stays: `coverage_ordinal` still counts messages that the branch no longer holds, and the ordinals after
+/// the anchor reuse those numbers (spec D10, D11).
 fn revert_output_coverage(coverage: Option<u64>, req: &TransformIngress<'_>) -> Option<u64> {
-    let anchor_end = req
-        .coverage
-        .as_deref()
-        .filter(|window| {
-            matches!(
-                window.resolved.resolution,
-                crate::window_coverage::Resolution::Revert { .. }
-            )
-        })
-        .and_then(|window| window.resolved.anchor.as_ref())
+    let Some(window) = req.coverage.as_deref().filter(|window| {
+        matches!(
+            window.resolved.resolution,
+            crate::window_coverage::Resolution::Revert { .. }
+        )
+    }) else {
+        return coverage;
+    };
+    let anchor_end = window
+        .resolved
+        .anchor
+        .as_ref()
         .and_then(|anchor| u64::try_from(anchor.end_message).ok());
-    coverage.map(|coverage| anchor_end.map_or(coverage, |end| coverage.min(end)))
+    // A revert with no survivor serves the raw window, even while removal is held.
+    coverage
+        .zip(anchor_end)
+        .map(|(coverage, end)| coverage.min(end))
 }
 
 fn is_tail(ordinal: u64, coverage: Option<u64>) -> bool {
@@ -7740,6 +8186,29 @@ fn sel_item_from_flat<'a>(
     }
 }
 
+/// The size of each block that has a number. Its row keeps the text and the size that the block had when it got the
+/// number, and an edit does not reach them, so a block with another text is counted anew.
+fn tag_tokens_by_block<'a>(
+    projection: &FlatProjection,
+    tag_rows: &'a [Arc<TagRow>],
+) -> HashMap<&'a str, usize> {
+    let sources: HashMap<&str, &str> = (projection.blocks.iter())
+        .filter_map(|block| Some((block.id.as_str(), taggable_source(block)?.1)))
+        .collect();
+    tag_rows
+        .iter()
+        .filter_map(|row| {
+            let tokens = match sources.get(row.block_id.as_str()) {
+                Some(source) if row.source_bytes != source.as_bytes() => {
+                    crate::token_cache::cached_estimate_tokens(source)
+                }
+                _ => usize::try_from(row.token_count).ok()?,
+            };
+            Some((row.block_id.as_str(), tokens))
+        })
+        .collect()
+}
+
 fn tail_sel_items<'a>(
     live: &[&'a FlatBlock],
     coverage: Option<u64>,
@@ -7790,22 +8259,25 @@ fn coverage_shrank(old: Option<u64>, new: Option<u64>) -> bool {
     }
 }
 
-/// The lowest live non-system item at or below `coverage` that no history_segment covers.
+/// The lowest visible non-system item at or below `coverage` that no history_segment covers.
 /// Reads one index seek per such item, so the work follows the live items, not the history.
 fn first_uncovered_live_block<'a>(
     store: &MemoryStore,
     session_id: &str,
     live: &[&'a FlatBlock],
     coverage: Option<u64>,
+    profile: Option<SerializerProfile>,
 ) -> Result<Option<&'a FlatBlock>, TransformError> {
     let Some(coverage) = coverage else {
         return Ok(None);
     };
     let key = |block: &FlatBlock| i64::try_from(block.ordinal()).unwrap_or(i64::MAX);
     let candidates = || {
-        live.iter()
-            .copied()
-            .filter(move |block| block.role != "system" && block.ordinal() <= coverage)
+        live.iter().copied().filter(move |block| {
+            block.role != "system"
+                && block.ordinal() <= coverage
+                && block_counts_for_coverage(&block.wire, profile)
+        })
     };
     let ordinals = candidates().map(key).collect::<Vec<_>>();
     if ordinals.is_empty() {
@@ -9033,7 +9505,10 @@ fn compute_active_overlay_decisions(
         .iter()
         .map(|row| row.block_id.clone())
         .collect::<HashSet<_>>();
-    let authored_tail = eligible_authored_user_tail(req);
+    // The prompt that the pause ran up to stands behind a window that a suffix follows.
+    let authored_tail = (!req.suffix_follows)
+        .then(|| eligible_authored_user_tail(req))
+        .flatten();
     let mut previous_new_user_mint = None;
     let mut temporal_marks = Vec::new();
     for message in req.projection.live_messages().filter(|message| {
@@ -9232,6 +9707,19 @@ const USER_HINT_STOPWORDS: &[&str] = &[
     "with", "you", "your",
 ];
 
+fn is_lexical_token(token: &str) -> bool {
+    token.chars().count() >= 3 && !USER_HINT_STOPWORDS.contains(&token)
+}
+
+/// Each token that [`lexical_tokens`] takes, without its cap.
+pub(crate) fn all_lexical_tokens(text: &str) -> BTreeSet<String> {
+    text.to_lowercase()
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|token| is_lexical_token(token))
+        .map(str::to_string)
+        .collect()
+}
+
 fn lexical_tokens(text: &str) -> BTreeSet<String> {
     // The hint gate does not apply Unicode normalization.
     let lowered = text.to_lowercase();
@@ -9245,7 +9733,7 @@ fn lexical_tokens(text: &str) -> BTreeSet<String> {
         {
             continue;
         }
-        if token.chars().count() < 3 || USER_HINT_STOPWORDS.contains(&token) {
+        if !is_lexical_token(token) {
             continue;
         }
         if smallest.insert(token) && smallest.len() > USER_HINT_TOKEN_CAP {
@@ -9396,15 +9884,17 @@ fn run_user_hint_lexical_search(
 
 /// Puts the texts of `row` as this build gives them out in the place of the stored ones. They are judged as the parts of
 /// the hint body too, and one that cannot be judged is left out of it. A part that looks like the one ahead of it, as `p1`
-/// like the content, is judged with it as one: the end of the one would else tell a secret at the start of the other.
+/// like the content, is judged with it as one: the end of the one would else tell a secret at the start of the other. The
+/// title is the one that the history shows, and no text has the blanks around it, as there.
 fn serve_candidate(row: &mut memory_store::StoredHistorySegmentSearchRow) {
+    row.title = crate::decay_render::single_line_title(&row.title).into_owned();
     let tiers = [&mut row.p1, &mut row.p2, &mut row.p3, &mut row.p4];
     let mut texts: Vec<&mut String> = [&mut row.title, &mut row.content]
         .into_iter()
         .chain(tiers.into_iter().flatten())
         .filter(|text| !text.trim().is_empty())
         .collect();
-    let stored: Vec<&str> = texts.iter().map(|text| text.as_str()).collect();
+    let stored: Vec<&str> = texts.iter().map(|text| text.trim()).collect();
     let alone: Vec<_> = stored
         .iter()
         .map(|text| served_text::served_or_none(text))
@@ -14114,17 +14604,40 @@ pub(crate) mod tests {
     /// ahead of another selected message of the window is known to be gone.
     #[test]
     fn a_selected_message_that_can_stand_behind_the_window_is_not_withdrawn() {
-        for (window, whole, followed) in [
-            (&["m1", "m2", "m3"][..], None, None),
-            (&["m1", "m2"][..], Some("m3"), None),
-            (&["m1", "m3"][..], Some("m2"), Some("m2")),
-            (&["m3"][..], Some("m1"), Some("m1")),
-            (&["x"][..], Some("m1"), None),
+        let ranged = Some(memory_store::HistorySummarizerChunkRange {
+            from_ordinal: 1,
+            to_ordinal: 3,
+        });
+        for (window, range, whole, followed) in [
+            (&["m1", "m2", "m3"][..], None, None, None),
+            (&["m1", "m2"][..], None, Some("m3"), None),
+            (&["m1", "m3"][..], None, Some("m2"), Some("m2")),
+            (&["m3"][..], None, Some("m1"), Some("m1")),
+            (&["x"][..], None, Some("m1"), None),
+            // The window goes on to the last number of the run, and another message stands under it.
+            (&["m1", "m2"][..], ranged.clone(), Some("m3"), None),
+            (
+                &["m1", "m2", "x"][..],
+                ranged.clone(),
+                Some("m3"),
+                Some("m3"),
+            ),
+            // m3 is synthetic now and has no number, so another message has the one that it had.
+            (
+                &["m1", "m2", "~m3", "x"][..],
+                ranged.clone(),
+                Some("m3"),
+                Some("m3"),
+            ),
+            // A row without a block stands under the last number of the run, as the mark of a compaction by the host does. It
+            // takes the place of no message, but the window shows the run to its end.
+            (&["m1", "m2", "_x"][..], ranged, Some("m3"), Some("m3")),
         ] {
             for (suffix_follows, withdrawn) in [(false, whole), (true, followed)] {
                 let mut meta = ModuleMeta::default();
                 meta.history_summarizer.state =
                     memory_store::HistorySummarizerPhase::AwaitingProducer;
+                meta.history_summarizer.chunk_range = range.clone();
                 meta.history_summarizer.selected_range_identities = ["m1", "m2", "m3"]
                     .map(
                         |mid| memory_store::HistorySummarizerSelectedMessageIdentity {
@@ -14133,10 +14646,25 @@ pub(crate) mod tests {
                         },
                     )
                     .to_vec();
+                let mut last = 0;
                 let messages = window
                     .iter()
-                    .zip(1..)
-                    .map(|(mid, ordinal)| item(mid, ordinal, "text"))
+                    .map(|name| {
+                        let mid = name.trim_start_matches(['~', '_']);
+                        last += u64::from(!name.starts_with('~'));
+                        let mut message = item(mid, last, "text");
+                        message.ck.meta.synthetic = name.starts_with('~');
+                        if name.starts_with('_') {
+                            message.ck = WireMessage::from_parts(
+                                "user",
+                                Vec::new(),
+                                None,
+                                wire::ProviderExtras::new(),
+                                message.ck.meta.clone(),
+                            );
+                        }
+                        message
+                    })
                     .collect();
                 let mut request = req("ses", "cfg", messages);
                 request.suffix_follows = suffix_follows;
@@ -15464,6 +15992,46 @@ pub(crate) mod tests {
             .find(|unit| unit.key == TRANSITION_CONSUMED_KEY)
             .expect("renderer transition marker must be durable");
         serde_json::from_str(&marker.frozen_payload).unwrap()
+    }
+
+    /// A turn is under way behind each prompt and each tool result, and only a call without its result
+    /// holds an ordinary pass back. Behind a window that a suffix follows no such call is touched.
+    #[test]
+    fn a_turn_under_way_holds_no_pass_back_whose_calls_are_answered_or_behind_the_window() {
+        let answered = || {
+            vec![
+                item("m1", 1, "a prompt"),
+                assistant_tool_call("m2", 2, "call"),
+                tool_result("m3", 3, "call", "output"),
+                item("m4", 4, "the next prompt"),
+            ]
+        };
+        for (case, suffix_follows) in [("whole", false), ("a suffix follows", true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut context = pctx("git:proj", "/nonexistent-docs", 101);
+            context.cache_ttl = "never".to_string();
+            for used in [10, 70] {
+                let mut request = with_usage(req("held-back", "cfg0", answered()), used, 100);
+                request.mid_turn = true;
+                request.suffix_follows = suffix_follows;
+                transform(&store, &request, &context).unwrap();
+                context.now_ms += 1;
+            }
+            let trace = store.load_pass_trace("held-back").unwrap().unwrap();
+            let last = trace.scheduler_history.last().unwrap();
+            assert_eq!(last.scheduler_decision, "Execute", "{case}");
+        }
+
+        // A test build refuses to serve a call without its result, so the tail itself is asked.
+        let mut open = req("held-back", "cfg0", answered()[..2].to_vec());
+        open.mid_turn = true;
+        let projection = project_messages(&open.messages).unwrap();
+        let live = projection.blocks.iter().collect::<Vec<_>>();
+        for (suffix_follows, holds) in [(false, true), (true, false)] {
+            open.suffix_follows = suffix_follows;
+            assert_eq!(scheduler_tail_state(&open, &live).mid_tool_use, holds);
+        }
     }
 
     #[test]
@@ -16982,8 +17550,7 @@ pub(crate) mod tests {
             &before.core,
             None,
             None,
-        )
-        .unwrap();
+        );
         let mut speculative_meta = before.meta.clone();
         apply_ingress_identities(
             &mut speculative_meta,
@@ -16992,6 +17559,7 @@ pub(crate) mod tests {
             None,
             None,
             &enforcement,
+            &BTreeSet::new(),
         );
         assert_eq!(speculative_meta.tail_identity_re_adopt_count, 1);
         assert_eq!(
@@ -17067,13 +17635,13 @@ pub(crate) mod tests {
             &before.core,
             None,
             None,
-        )
-        .unwrap();
+        );
         assert_eq!(enforcement.tail_re_adoptions.len(), 1);
         let retry = |chunk_start, chunk_end| {
             Some(memory_store::HistorySummarizerChunkRetry {
                 chunk_start,
                 chunk_end,
+                chunk_head: None,
                 failures: 8,
                 overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(&[
@@ -17092,6 +17660,7 @@ pub(crate) mod tests {
             None,
             None,
             &enforcement,
+            &BTreeSet::new(),
         );
         assert_eq!(changed.history_summarizer.chunk_retry, None);
 
@@ -17105,6 +17674,7 @@ pub(crate) mod tests {
             None,
             None,
             &enforcement,
+            &BTreeSet::new(),
         );
         assert_eq!(ended_before.history_summarizer.chunk_retry, retry(1, 1));
 
@@ -17117,6 +17687,7 @@ pub(crate) mod tests {
             None,
             None,
             &enforcement,
+            &BTreeSet::new(),
         );
         assert_eq!(unchanged.history_summarizer.chunk_retry, retry(3, 5));
 
@@ -17126,7 +17697,15 @@ pub(crate) mod tests {
         let compacted = [item("new", 1, "summary"), item("tail", 2, "after")];
         let compacted = project_messages(&compacted.map(Arc::new)).unwrap();
         let none = IdentityEnforcement::default();
-        apply_ingress_identities(&mut replaced, &mut window(), &compacted, None, None, &none);
+        apply_ingress_identities(
+            &mut replaced,
+            &mut window(),
+            &compacted,
+            None,
+            None,
+            &none,
+            &BTreeSet::new(),
+        );
         assert_eq!(replaced.history_summarizer.chunk_retry, None);
 
         let longer = [
@@ -17135,16 +17714,55 @@ pub(crate) mod tests {
             item("later", 3, "later"),
         ];
         let longer = project_messages(&longer.map(Arc::new)).unwrap();
-        apply_ingress_identities(&mut appended, &mut window(), &longer, None, None, &none);
+        apply_ingress_identities(
+            &mut appended,
+            &mut window(),
+            &longer,
+            None,
+            None,
+            &none,
+            &BTreeSet::new(),
+        );
         assert_eq!(appended.history_summarizer.chunk_retry, retry(1, 2));
 
-        // No pass of a turn under way keeps an identity of the message it can still be writing.
+        // Both messages have been held before, so the name alone tells that the count is another one's.
+        for (counted, is_kept) in [("covered", true), ("in its place before", false)] {
+            let mut named = before.meta.clone();
+            let count = retry(1, 2).map(|retry| memory_store::HistorySummarizerChunkRetry {
+                chunk_head: Some(counted.to_string()),
+                ..retry
+            });
+            named.history_summarizer.chunk_retry = count.clone();
+            apply_ingress_identities(
+                &mut named,
+                &mut window(),
+                &longer,
+                None,
+                None,
+                &none,
+                &BTreeSet::new(),
+            );
+            let kept = count.filter(|_| is_kept);
+            assert_eq!(named.history_summarizer.chunk_retry, kept, "{counted}");
+        }
+
+        // A pass takes away the identity of the message that a turn under way can still be writing, unless a fold covers
+        // it, and adopts none for it. A message without one says nothing of the chunk then.
         let mut mid_turn = before.meta.clone();
         mid_turn.history_summarizer.chunk_retry = retry(1, 2);
         let mut held = window();
         for _ in 0..2 {
             let tail = Some("tail");
-            apply_ingress_identities(&mut mid_turn, &mut held, &longer, tail, None, &none);
+            held.remove("tail");
+            apply_ingress_identities(
+                &mut mid_turn,
+                &mut held,
+                &longer,
+                tail,
+                None,
+                &none,
+                &BTreeSet::new(),
+            );
             assert!(held.get("tail").is_none());
             assert_eq!(mid_turn.history_summarizer.chunk_retry, retry(1, 2));
         }
@@ -17159,7 +17777,15 @@ pub(crate) mod tests {
             item("tail", 3, "before"),
         ];
         let with_note = project_messages(&with_note.map(Arc::new)).unwrap();
-        apply_ingress_identities(&mut noted, &mut window(), &with_note, None, None, &none);
+        apply_ingress_identities(
+            &mut noted,
+            &mut window(),
+            &with_note,
+            None,
+            None,
+            &none,
+            &BTreeSet::new(),
+        );
         assert_eq!(noted.history_summarizer.chunk_retry, retry(1, 3));
 
         let blockless = || {
@@ -17175,7 +17801,15 @@ pub(crate) mod tests {
             counted.history_summarizer.chunk_retry = retry(1, 1);
             let pair = [blockless(), item(mid, 2, "before")];
             let pair = project_messages(&pair.map(Arc::new)).unwrap();
-            apply_ingress_identities(&mut counted, &mut window(), &pair, None, None, &none);
+            apply_ingress_identities(
+                &mut counted,
+                &mut window(),
+                &pair,
+                None,
+                None,
+                &none,
+                &BTreeSet::new(),
+            );
             assert_eq!(counted.history_summarizer.chunk_retry, kept, "{mid}");
         }
     }
@@ -17293,7 +17927,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn enforcement_rejects_duplicates_and_vanished_reduction_targets() {
+    fn enforcement_rejects_duplicates_and_lets_go_of_a_vanished_reduction_target() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         let dup = transform(
@@ -17332,47 +17966,35 @@ pub(crate) mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
-        let one_block = vec![item("live", 1, "only block")];
-        let projection = project_messages(
-            &one_block
-                .clone()
-                .into_iter()
-                .collect::<wire::IngressMessages>(),
-        )
-        .unwrap();
-        let core = CoreState {
-            frozen_units: vec![
-                synth_region("m0", "BASE".into()),
-                synth_region("m1", M1_PLACEHOLDER.into()),
-                red_unit("live#1", "drop", "[dropped 1]"),
-            ],
-            ..CoreState::empty()
+        let served = || {
+            let window = vec![
+                item("live", 1, "only block"),
+                item("reduced", 2, "what was dropped"),
+                item("next", 3, "what comes next"),
+            ];
+            let response = run(&s, &req("vanish", "cfg0", window), &spine());
+            assert_eq!(tail_bytes(&response, "live"), "only block");
+            let text = serde_json::to_string(&response.messages).unwrap();
+            let loaded = s.load("vanish").unwrap();
+            (text.contains("what was dropped"), loaded)
         };
-        let meta = ModuleMeta {
-            initialized: true,
-            ..Default::default()
-        };
-        s.commit_with_block_identities_for_test(
-            "vanish",
-            None,
-            &core,
-            &meta,
-            &BlockIdentityDelta {
-                upserts: projection.identity_by_mid,
-                ..BlockIdentityDelta::default()
-            },
-        )
-        .unwrap();
-        let vanished = transform(
-            &s,
-            &req("vanish", "cfg0", one_block),
-            &pctx("git:proj", "/nonexistent-docs", 0),
-        )
-        .unwrap_err();
-        assert!(matches!(
-            vanished,
-            TransformError::FrozenRedTargetVanish(id) if id == "live#1"
-        ));
+        let (_, first) = served();
+        let (_, again) = served();
+        assert_eq!(
+            again.row_version, first.row_version,
+            "enabling state: the same window again rebuilds and commits nothing"
+        );
+        // The first unit reduced a second block, which its message does not hold any more. Nothing that is served shows
+        // it, so it has to leave the row by itself. The other one stays as it is.
+        let units = ["live#1", "reduced#0"].map(|block| red_unit(block, "drop", "[dropped]"));
+        append_historical_frozen_reductions(&s, "vanish", &units);
+        let (is_whole, after) = served();
+        assert!(!is_whole, "enabling state: the pass keeps what was frozen");
+        let keys: Vec<_> = (after.core.frozen_units.iter())
+            .filter_map(|unit| unit.key.strip_prefix(RED_KEY_PREFIX))
+            .collect();
+        assert_eq!(keys, ["reduced#0"]);
+        assert_eq!(served().1.row_version, after.row_version);
     }
 
     #[test]
@@ -17708,25 +18330,28 @@ pub(crate) mod tests {
         .unwrap();
         let folded = ring(&s, "drift").len();
         assert!(folded > before);
-        // A frozen reduction whose target block is gone from a live message refuses the pass.
+        // A reduction that comes again with other bytes than the frozen ones refuses the pass.
         let loaded = s.load("drift").unwrap();
         let mut core = loaded.core.clone();
         core.frozen_units
-            .push(red_unit("tail#1", "drop", "[dropped]"));
+            .push(red_unit("tail#0", "drop", "[dropped]"));
         s.commit("drift", loaded.row_version, &core, &loaded.meta)
             .unwrap();
+        let mut conflicting = pctx("git:proj", "/nonexistent-docs", 0);
+        conflicting.injected_reductions =
+            with_reductions(vec![reduce("tail", "drop", "[dropped DIFFERENT]")]);
         let rejected = transform(
             &s,
             &req(
                 "drift",
                 "cfg0",
-                vec![item("anchor", 1, "stable"), item("tail", 2, "two")],
+                vec![item("anchor", 1, "stable"), item("tail", 2, "one")],
             ),
-            &ctx,
+            &conflicting,
         )
         .unwrap_err();
         assert!(
-            matches!(rejected, TransformError::FrozenRedTargetVanish(_)),
+            matches!(rejected, TransformError::ReductionConflict),
             "{rejected:?}"
         );
         assert_eq!(
@@ -17789,8 +18414,10 @@ pub(crate) mod tests {
         assert_eq!(after.meta.revert_epoch, before.meta.revert_epoch);
     }
 
+    /// A frozen unit holds what was made of a message. Where that message was edited since, the unit would hide the new
+    /// text, so the message goes out as it is now, on this pass and on each later one.
     #[test]
-    fn an_edited_tail_message_that_a_frozen_unit_targets_refuses_the_pass() {
+    fn an_edited_message_goes_out_as_it_is_and_not_as_a_frozen_unit_had_it() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         let ctx = pctx("git:proj", "/nonexistent-docs", 0);
@@ -17801,14 +18428,19 @@ pub(crate) mod tests {
                 terse_text_compression_unit("tail#0", 1, "compressed"),
             ),
             ("strip", strip_unit("placeholder", "tail", "[dropped]")),
+            (
+                "block-strip",
+                strip_unit("system_injected_block", "tail#0", "cleaned"),
+            ),
         ] {
-            let session = format!("frozen-tail-drift-{name}");
+            let session = format!("frozen-tail-edit-{name}");
             let request = |tail: &str| {
-                let mut request = req(
-                    &session,
-                    "cfg0",
-                    vec![item("anchor", 1, "stable"), item("tail", 2, tail)],
-                );
+                let window = vec![
+                    item("anchor", 1, "stable"),
+                    item("tail", 2, tail),
+                    item("next", 3, "what comes next"),
+                ];
+                let mut request = req(&session, "cfg0", window);
                 request.terse_text_compression_enabled = true;
                 request
             };
@@ -17822,37 +18454,125 @@ pub(crate) mod tests {
                 Some(1),
                 "enabling state: {name}"
             );
-            assert!(
-                s.all_block_identities_for_test(&session)
-                    .contains_key("tail"),
-                "enabling state: {name}"
-            );
-            let payload = frozen_unit.frozen_payload.clone();
+            let (key, payload) = (frozen_unit.key.clone(), frozen_unit.frozen_payload.clone());
             let mut core = loaded.core.clone();
             core.frozen_units.push(frozen_unit);
             s.commit(&session, loaded.row_version, &core, &loaded.meta)
                 .unwrap();
-            let committed = s.load(&session).unwrap();
 
-            let edited = transform(&s, &request("after the edit"), &ctx);
-            if let Ok(served) = &edited {
-                let texts: Vec<&str> = served
-                    .messages()
-                    .iter()
+            let served = |tail: &str| {
+                let response = transform(&s, &request(tail), &ctx).unwrap();
+                let texts = response.messages().iter();
+                let texts: Vec<_> = texts
                     .filter_map(|message| wire::text_from_message(message))
                     .collect();
-                assert!(
-                    !texts.contains(&payload.as_str()),
-                    "{name}: the frozen payload replaced the edited tail: {texts:?}"
-                );
+                texts.join("\n")
+            };
+            let is_frozen = || {
+                let units = s.load(&session).unwrap().core.frozen_units;
+                units.iter().any(|unit| unit.key == key)
+            };
+            let unedited = served("before the edit");
+            assert!(!unedited.contains("before the edit"), "{name}: {unedited}");
+            assert!(is_frozen(), "{name}");
+            for _ in 0..2 {
+                let edited = served("after the edit");
+                assert!(edited.contains("after the edit"), "{name}: {edited}");
+                assert!(!edited.contains(&payload), "{name}: {edited}");
+                assert!(!is_frozen(), "{name}");
             }
-            assert!(
-                matches!(edited, Err(TransformError::FrozenTargetDrift(ref mid)) if mid == "tail"),
-                "{name}: {edited:?}"
-            );
-            let after = s.load(&session).unwrap();
-            assert_eq!(after.row_version, committed.row_version, "{name}");
-            assert_eq!(after.core, committed.core, "{name}");
+        }
+    }
+
+    /// OpenCode keeps a call and its output in one message. What was frozen of a block goes where that block was edited
+    /// and stays where another block of the message was. The two of a call go out together, or neither does.
+    #[test]
+    fn an_edit_lets_go_of_what_was_made_of_the_edited_block_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let answer = |(note, path, output): (&str, &str, &str)| {
+            let state =
+                json!({ "status": "completed", "input": { "path": path }, "output": output });
+            let native = json!({
+                "info": { "id": "answer", "role": "assistant" },
+                "parts": [
+                    { "type": "text", "text": note },
+                    { "type": "tool", "tool": "read", "callID": "call-1", "state": state },
+                ],
+            });
+            let decoded = crate::codec::decode_opencode(&[native]);
+            let mut message = decoded.messages.into_iter().next().unwrap();
+            message.ordinal = 2;
+            message
+        };
+        let before = ("a note", "old.txt", "old output");
+        for (after, kept, is_served) in [
+            (before, vec![1, 2], false),
+            (("another note", "old.txt", "old output"), vec![1, 2], false),
+            (("a note", "old.txt", "new output"), vec![1], false),
+            (("a note", "new.txt", "old output"), vec![2], false),
+            (("a note", "new.txt", "new output"), vec![], true),
+        ] {
+            let session = [after.0, after.1, after.2].join("-");
+            let request = |parts| {
+                let window = vec![
+                    item("ask", 1, "read it"),
+                    answer(parts),
+                    item("next", 3, "what comes next"),
+                ];
+                req(&session, "cfg0", window)
+            };
+            run(&s, &request(before), &spine());
+            let units =
+                [1, 2].map(|block| red_unit(&format!("answer#{block}"), "drop", "[dropped]"));
+            append_historical_frozen_reductions(&s, &session, &units);
+            for _ in 0..2 {
+                let response = run(&s, &request(after), &spine());
+                let served = serde_json::to_string(&response.messages).unwrap();
+                assert!(served.contains(after.0), "{after:?}: {served}");
+                for part in ["call-1", after.1, after.2] {
+                    assert_eq!(served.contains(part), is_served, "{after:?}: {served}");
+                }
+                let stored = s.load(&session).unwrap().core.frozen_units;
+                let has = |block: &usize| {
+                    let key = format!("red:answer#{block}");
+                    stored.iter().any(|unit| unit.key == key)
+                };
+                let left: Vec<usize> = [1, 2].into_iter().filter(has).collect();
+                assert_eq!(left, kept, "{after:?}");
+            }
+        }
+    }
+
+    /// A text that was cleaned of what a tool put into it stays cleaned where the text beside it was edited, since a pass
+    /// that rebuilds nothing would not clean it again. An edit of the text itself goes out.
+    #[test]
+    fn an_edit_beside_a_cleaned_text_leaves_that_one_cleaned() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        for (first, beside, is_cleaned) in [
+            ("a reminder", "before", true),
+            ("a reminder", "after", true),
+            ("an edit", "before", false),
+        ] {
+            let session = format!("cleaned-{first}-{beside}");
+            let request = |first: &str, beside: &str| {
+                let window = vec![
+                    wire_item("user", "tail", 1, &[first, beside]),
+                    item("next", 2, "what comes next"),
+                ];
+                req(&session, "cfg0", window)
+            };
+            run(&s, &request("a reminder", "before"), &spine());
+            let unit = strip_unit("system_injected_block", "tail#0", "cleaned");
+            append_historical_frozen_reductions(&s, &session, &[unit]);
+            for _ in 0..2 {
+                let response = run(&s, &request(first, beside), &spine());
+                let served = serde_json::to_string(&response.messages).unwrap();
+                assert!(served.contains(beside), "{first} {beside}: {served}");
+                assert_eq!(served.contains("cleaned"), is_cleaned, "{served}");
+                assert_eq!(served.contains(first), !is_cleaned, "{served}");
+            }
         }
     }
 
@@ -20544,6 +21264,32 @@ pub(crate) mod tests {
             Some(FrozenTrailingBlankDecision::Strip)
         );
 
+        // The blank that comes late is no edit of the message, and new words in it are one.
+        let mut edited = assistant("target", 2, true);
+        let words = wire::BlockKind::Text {
+            text: "new words".to_string(),
+        };
+        edited.ck.content_mut().insert(0, WireBlock::bare(words));
+        for (target, is_edit) in [(assistant("target", 2, true), false), (edited, true)] {
+            let window = vec![item("user-0", 1, "start"), target, result("target", 3)];
+            let changed = request(newest_session, window);
+            let loaded = newest_store.load(newest_session).unwrap();
+            let stored = newest_store.all_block_identities_for_test(newest_session);
+            let enforcement = enforce_block_identity(
+                &loaded.meta,
+                &WindowIdentities::new(stored),
+                &normalize_synthetic_todo_ingress(&changed),
+                &project_messages(&changed.messages).unwrap(),
+                &loaded.core,
+                None,
+                None,
+            );
+            let found: Vec<_> = (enforcement.tail_re_adoptions.iter())
+                .map(|re_adoption| (re_adoption.mid.as_str(), re_adoption.is_edit))
+                .collect();
+            assert_eq!(found, [("target", is_edit)]);
+        }
+
         let still_newest = run(
             &newest_store,
             &request(
@@ -22731,6 +23477,268 @@ pub(crate) mod tests {
         assert_eq!(s.load_history_segments("ses").unwrap().len(), 1);
     }
 
+    /// The second fold is published and in no request yet when a message is edited under its id. One that it covers
+    /// stays in the request with the new text, and the fold goes. An edit under the first fold takes that away only
+    /// while it is not in use either. An edit behind both takes nothing.
+    #[test]
+    fn a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request() {
+        const ALL: [&str; 5] = ["a", "b", "c", "d", "e"];
+        let live = |edited: Option<&str>| -> Vec<IngressMessage> {
+            let text = |mid| {
+                if edited == Some(mid) {
+                    "edited"
+                } else {
+                    "as sent"
+                }
+            };
+            (1..)
+                .zip(ALL)
+                .map(|(ordinal, mid)| item(mid, ordinal, text(mid)))
+                .collect()
+        };
+        let folds = [comp(1, 1, 1, "a", "S1"), comp(2, 2, 3, "c", "S2")];
+        for profile in [
+            SerializerProfile::Pi,
+            SerializerProfile::OpencodeAiSdk,
+            SerializerProfile::ClaudeCodeAnthropic,
+        ] {
+            for (in_use, defers, refolds) in [
+                (false, false, false),
+                (true, false, false),
+                (true, true, false),
+                (true, false, true),
+                (true, true, true),
+            ] {
+                for (edited, kept) in [
+                    (None, 2),
+                    (Some("a"), if in_use { 2 } else { 0 }),
+                    (Some("b"), 1),
+                    (Some("c"), 1),
+                    (Some("d"), 2),
+                ] {
+                    let label = format!("{profile:?} {in_use} {defers} {refolds} {edited:?}");
+                    let dir = tempfile::tempdir().unwrap();
+                    let s = store(dir.path());
+                    let pass = |cfg: &str, edited| {
+                        run(
+                            &s,
+                            &profile_req(profile, "ses", cfg, live(edited)),
+                            &spine(),
+                        )
+                    };
+                    if in_use {
+                        s.replace_history_segments("ses", &folds[..1]).unwrap();
+                    }
+                    let boot = pass("cfg0", None);
+                    assert_eq!(boot.boundary_id, if in_use { "a#0" } else { "" }, "{label}");
+                    let above = &folds[usize::from(in_use)..];
+                    s.append_history_segments("ses", above).unwrap();
+
+                    if defers {
+                        assert_eq!(pass("cfg0", edited).action, "SOFT+", "{label}");
+                        assert_eq!(
+                            s.load_history_segments("ses").unwrap().len(),
+                            kept,
+                            "{label}"
+                        );
+                    }
+                    if !refolds {
+                        s.arm_soft_refresh("ses").unwrap();
+                    }
+                    let served = pass(if refolds { "cfg1" } else { "cfg0" }, edited);
+
+                    let (boundary, covered) = [("", 0), ("a#0", 1), ("c#0", 3)][kept];
+                    assert_eq!(served.boundary_id, boundary, "{label}");
+                    assert_eq!(tail_ids(&served), ALL[covered..], "{label}");
+                    assert_eq!(
+                        s.load_history_segments("ses").unwrap().len(),
+                        kept,
+                        "{label}"
+                    );
+                    let is_told = served.messages().iter().any(|m| {
+                        !m.meta.synthetic
+                            && String::from_utf8_lossy(m.canonical_bytes()).contains("edited")
+                    });
+                    let is_live = edited.is_some_and(|mid| ALL[covered..].contains(&mid));
+                    assert_eq!(is_told, is_live, "{label}");
+                }
+            }
+        }
+    }
+
+    /// A pass keeps no identity of the newest answer of a turn under way. Where an earlier pass took it as settled, the
+    /// one of then is still there, and the first pass that finds it newest compares the two: a fold in no request yet
+    /// and what was frozen of the answer go where it was edited, and stay where it was not.
+    #[test]
+    fn the_newest_answer_is_compared_with_what_an_earlier_pass_took_for_settled() {
+        for answer in ["as sent", "edited"] {
+            for (has_fold, refreshes) in [(true, false), (true, true), (false, false)] {
+                let label = format!("{answer} {has_fold} {refreshes}");
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let window = |answer: &str| {
+                    vec![
+                        item("ask", 1, "a question"),
+                        wire_item("assistant", "answer", 2, &[answer]),
+                    ]
+                };
+                run(&s, &req("ses", "cfg0", window("as sent")), &spine());
+                let identities = s.all_block_identities_for_test("ses");
+                assert!(identities.contains_key("answer"), "enabling state: {label}");
+                if has_fold {
+                    s.append_history_segments("ses", &[comp(1, 1, 2, "answer", "S1")])
+                        .unwrap();
+                } else {
+                    let unit = red_unit("answer#0", "drop", "[dropped]");
+                    append_historical_frozen_reductions(&s, "ses", &[unit]);
+                }
+                if refreshes {
+                    s.arm_soft_refresh("ses").unwrap();
+                }
+
+                let mut messages = window(answer);
+                messages.push(item("next", 3, "what comes next"));
+                let mut request = req("ses", "cfg0", messages);
+                request.mid_turn = true;
+                let served = run(&s, &request, &spine());
+                let served = serde_json::to_string(&served.messages).unwrap();
+                let is_edited = answer == "edited";
+                assert_eq!(served.contains("edited"), is_edited, "{label}: {served}");
+                let is_left = if has_fold {
+                    !s.load_history_segments("ses").unwrap().is_empty()
+                } else {
+                    let units = s.load("ses").unwrap().core.frozen_units;
+                    units.iter().any(|unit| unit.key == "red:answer#0")
+                };
+                assert_eq!(is_left, !is_edited, "{label}");
+                if is_edited {
+                    let identities = s.all_block_identities_for_test("ses");
+                    assert!(!identities.contains_key("answer"), "{label}");
+                }
+            }
+        }
+    }
+
+    /// OpenCode keeps the numbers of a step in a part of its own beside the answer. No run of the summarizer reads it, so
+    /// a fold that no request has held yet stays where these alone are others, and goes where the text is.
+    #[test]
+    fn a_fold_stays_where_only_the_numbers_of_a_step_change() {
+        for (text, tokens, stays) in [
+            ("as sent", 1, true),
+            ("as sent", 2, true),
+            ("edited", 1, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let window = |text: &str, tokens: u64| {
+                let native = json!({
+                    "info": { "id": "answer", "role": "assistant" },
+                    "parts": [
+                        { "type": "text", "text": text },
+                        { "type": "step-finish", "reason": "stop", "tokens": { "input": tokens } },
+                    ],
+                });
+                let decoded = crate::codec::decode_opencode(&[native]);
+                let mut answer = decoded.messages.into_iter().next().unwrap();
+                answer.ordinal = 2;
+                vec![
+                    item("ask", 1, "a question"),
+                    answer,
+                    item("next", 3, "what comes next"),
+                ]
+            };
+            run(&s, &req("ses", "cfg0", window("as sent", 1)), &spine());
+            let before = s.all_block_identities_for_test("ses");
+            s.append_history_segments("ses", &[comp(1, 1, 2, "answer", "S1")])
+                .unwrap();
+            let request = req("ses", "cfg0", window(text, tokens));
+            run(&s, &request, &spine());
+            let is_other = s.all_block_identities_for_test("ses") != before;
+            assert_eq!(is_other, (text, tokens) != ("as sent", 1), "enabling state");
+            assert_eq!(
+                !s.load_history_segments("ses").unwrap().is_empty(),
+                stays,
+                "{text} {tokens}"
+            );
+            s.arm_soft_refresh("ses").unwrap();
+            let served = run(&s, &request, &spine());
+            assert_eq!(
+                served.boundary_id,
+                if stays { "answer#0" } else { "" },
+                "{text} {tokens}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_message_reads_the_same_where_only_unread_blocks_differ() {
+        let blocks = |kinds: &[(&str, &str)]| -> Vec<BlockIdentity> {
+            let block = |&(kind, bytes): &(&str, &str)| BlockIdentity {
+                kind_tag: kind.to_string(),
+                byte_fingerprint: bytes.to_string(),
+            };
+            kinds.iter().map(block).collect()
+        };
+        let stored = blocks(&[("reasoning", "r"), ("text", "t"), ("opaque", "o")]);
+        for (now, same) in [
+            (
+                &[("reasoning", "r2"), ("text", "t"), ("opaque", "o2")][..],
+                true,
+            ),
+            (&[("text", "t"), ("redacted_reasoning", "d")][..], true),
+            (
+                &[("reasoning", "r"), ("text", "t2"), ("opaque", "o")][..],
+                false,
+            ),
+            // An ignored text is an opaque block.
+            (
+                &[("reasoning", "r"), ("opaque", "t"), ("opaque", "o")][..],
+                false,
+            ),
+            (&[("text", "t"), ("tool_call", "c")][..], false),
+        ] {
+            assert_eq!(reads_the_same(&stored, &blocks(now)), same, "{now:?}");
+        }
+    }
+
+    /// Two changes of a stored identity are no edits: a late blank that a frozen decision strips, and another basis of
+    /// the same bytes.
+    #[test]
+    fn a_fold_stays_where_only_the_stored_identity_of_its_message_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let request = req(
+            "ses",
+            "cfg0",
+            vec![item("a", 1, "raw"), item("b", 2, "tail")],
+        );
+        run(&s, &request, &spine());
+        s.replace_history_segments("ses", &[comp(1, 1, 1, "a", "S1")])
+            .unwrap();
+        let keeps_through = |is_edit| {
+            let enforcement = IdentityEnforcement {
+                tail_re_adoptions: vec![TailIdentityReAdoption {
+                    mid: "a".to_string(),
+                    is_edit,
+                    old_hash_prefix: String::new(),
+                    new_hash_prefix: String::new(),
+                }],
+                edited_provisional: None,
+                basis_re_adoptions: Some(vec!["a".to_string()]),
+                outdated_units: HashSet::new(),
+            };
+            let edited = enforcement.edited();
+            let ordinals: Vec<i64> = window_projection(&request)
+                .live_messages()
+                .filter(|message| edited.contains(message.mid.as_str()))
+                .map(|message| i64::try_from(message.ordinal).unwrap())
+                .collect();
+            newest_fold_below_an_edit(&s, "ses", 0, &ordinals).unwrap()
+        };
+        assert_eq!(keeps_through(false), None);
+        assert_eq!(keeps_through(true), Some(0));
+    }
+
     #[test]
     fn a_soft_pass_over_a_segment_ending_on_an_evicted_message_folds_from_the_live_one() {
         let dir = tempfile::tempdir().unwrap();
@@ -22782,8 +23790,9 @@ pub(crate) mod tests {
             usable_hard: 1_024,
             derivation: "test".to_string(),
         });
+        // The segment goes ahead of the plan, so the pass extends the coverage by the others.
         let served = run(&s, &request, &spine());
-        assert_eq!(served.action, "HARD");
+        assert_eq!(served.action, "SOFT");
         assert_eq!(served.boundary_id, "e#0");
         assert_eq!(tail_ids(&served), vec!["k6", "tail"]);
         assert_eq!(s.load_history_segments("ses").unwrap().len(), 5);
@@ -22847,18 +23856,13 @@ pub(crate) mod tests {
         assert_eq!(boot.boundary_id, "t2#0");
 
         let live_reverted = vec![item("a", 1, "raw"), item("t4", 2, "new turn")];
-        let revert = run(&s, &req("ses", "cfg0", live_reverted.clone()), &spine());
-        assert_eq!(revert.action, "SOFT+", "revert never busts on sight");
-        assert!(revert.reconcile_pending);
-
-        s.replace_history_segments("ses", &[comp(0, 1, 1, "a", "S0")])
-            .unwrap();
         let remat = run(&s, &req("ses", "cfg0", live_reverted), &spine());
         assert_eq!(
             remat.action, "HARD",
             "reconcile rematerializes without tripping the mint guard"
         );
         assert_eq!(remat.boundary_id, "a#0", "re-minted from the re-cut store");
+        assert_eq!(s.load_history_segments("ses").unwrap().len(), 1);
         assert!(!remat.reconcile_pending);
         assert_eq!(tail_ids(&remat), vec!["t4"]);
     }
@@ -22882,9 +23886,6 @@ pub(crate) mod tests {
         assert_eq!(boot.boundary_id, "t2#0");
 
         let live_reverted = vec![item("a", 1, "raw"), item("t4", 2, "new turn")];
-        let revert = run(&s, &req("ses", "cfg0", live_reverted.clone()), &spine());
-        assert_eq!(revert.action, "SOFT+", "revert never busts on sight");
-        assert!(revert.reconcile_pending);
         let loaded = s.load("ses").unwrap();
         let mut meta = loaded.meta.clone();
         meta.last_execute_ordinal = 99;
@@ -22949,8 +23950,6 @@ pub(crate) mod tests {
             .unwrap();
 
         let live_reverted = vec![item("a", 1, "raw"), item("t4", 2, "new turn")];
-        let observing = run(&s, &req("ses", "cfg0", live_reverted.clone()), &spine());
-        assert!(observing.reconcile_pending);
         let remat = run(&s, &req("ses", "cfg0", live_reverted), &spine());
         assert_eq!(remat.action, "HARD");
         let loaded = s.load("ses").unwrap();
@@ -22995,7 +23994,6 @@ pub(crate) mod tests {
             .unwrap();
 
         let live_reverted = vec![item("a", 1, "raw"), item("t4", 2, "new turn")];
-        run(&s, &req("ses", "cfg0", live_reverted.clone()), &spine());
         run(&s, &req("ses", "cfg0", live_reverted), &spine());
         let loaded = s.load("ses").unwrap();
         assert_eq!(loaded.meta.revert_epoch, 1);
@@ -23193,7 +24191,7 @@ pub(crate) mod tests {
 
     /// WP-P06 publish first: the publication commits between the transform's reads and its
     /// CAS. The transform reloads and re-resolves; the result equals the serial run (publish,
-    /// then transform), and the publication stays.
+    /// then transform). The window shows that m6 is gone, so the published segment goes in either.
     #[test]
     fn a_publication_that_commits_first_makes_the_transform_reload_and_match_the_serial_run() {
         let session = "prune-race-publish-first";
@@ -23210,7 +24208,7 @@ pub(crate) mod tests {
         });
         let raced = run(&s, &window, &spine());
         assert!(barrier.load(std::sync::atomic::Ordering::SeqCst));
-        assert_eq!(s.load_history_segments(session).unwrap().len(), 3);
+        assert_eq!(s.load_history_segments(session).unwrap().len(), 2);
 
         let serial_dir = tempfile::tempdir().unwrap();
         let serial_store = store(serial_dir.path());
@@ -23539,34 +24537,24 @@ pub(crate) mod tests {
         assert_eq!(s.load("ses").unwrap().row_version, None);
     }
 
+    /// A live message ahead of the first covered ordinal is in no fold, and coverage by number would take
+    /// it out of the request. The fold goes, and every message is served.
     #[test]
-    fn first_fold_error_leaves_state_unchanged_and_the_hard_retries_visibly() {
-        // If the first-fold HARD fires and the fold errors, transform returns Err without committing, leaving the boundary empty and the history_segment present.
-        // The next pass re-evaluates the first-fold guard.
-        // The next pass returns the same fold error after the first-fold guard fires again.
-        // A persistent fold failure returns a transform error on every pass instead of deferring the history_segment.
-        //
-        // Compose rejects a history_segment when a live item's ordinal precedes the first covered ordinal because dropping that item would lose unaccounted live context.
+    fn a_first_fold_that_leaves_an_earlier_message_out_is_removed() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
-        s.replace_history_segments("ses", &[comp(0, 5, 5, "m5", "S")])
-            .unwrap();
         let live = vec![
             item("early", 1, "before coverage"),
-            item("m5", 5, "covered"),
+            item("m5", 5, "not covered"),
         ];
-
-        let ctx = pctx("git:proj", "/nonexistent-docs", 0);
-        let first = transform(&s, &req("ses", "cfg0", live.clone()), &ctx);
-        assert!(
-            matches!(first, Err(TransformError::CoverageGap(_))),
-            "a leading gap must fail loud instead of silently dropping the early live item: {first:?}"
-        );
-        let retry = transform(&s, &req("ses", "cfg0", live), &ctx);
-        assert!(
-            matches!(retry, Err(TransformError::CoverageGap(_))),
-            "state unchanged after the failed fold → the HARD retries and stays visible: {retry:?}"
-        );
+        run(&s, &req("ses", "cfg0", live.clone()), &spine());
+        s.replace_history_segments("ses", &[comp(0, 5, 5, "m5", "S")])
+            .unwrap();
+        let served = run(&s, &req("ses", "cfg0", live), &spine());
+        assert_eq!(served.boundary_id, "");
+        let tail = tail_ids(&served);
+        assert!(tail.contains(&"early") && tail.contains(&"m5"), "{tail:?}");
+        assert!(s.load_history_segments("ses").unwrap().is_empty());
     }
 
     #[test]
@@ -23600,15 +24588,11 @@ pub(crate) mod tests {
         );
     }
 
+    /// A live message between two folds is in neither. The later one goes, and the message is served.
     #[test]
-    fn interior_live_coverage_gap_fails_loud_not_silent_drop() {
+    fn a_later_fold_that_leaves_a_message_out_is_removed() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
-        s.replace_history_segments(
-            "ses",
-            &[comp(1, 1, 2, "m2", "S1"), comp(2, 6, 7, "m7", "S2")],
-        )
-        .unwrap();
         let items = vec![
             item("m1", 1, "covered one"),
             item("m2", 2, "covered two"),
@@ -23617,17 +24601,19 @@ pub(crate) mod tests {
             item("m7", 7, "covered seven"),
             item("t8", 8, "tail"),
         ];
-        let err = transform(
-            &s,
-            &req("ses", "cfg0", items),
-            &pctx("git:proj", "/nonexistent-docs", 0),
+        run(&s, &req("ses", "cfg0", items.clone()), &spine());
+        s.replace_history_segments(
+            "ses",
+            &[comp(1, 1, 2, "m2", "S1"), comp(2, 6, 7, "m7", "S2")],
         )
-        .unwrap_err();
-        assert!(matches!(err, TransformError::CoverageGap(_)));
-        assert!(
-            err.to_string().contains("m3#0"),
-            "the uncovered live message should be named in the loud failure: {err:?}"
-        );
+        .unwrap();
+        let served = run(&s, &req("ses", "cfg0", items), &spine());
+        assert_eq!(served.boundary_id, "m2#0");
+        let tail = tail_ids(&served);
+        for mid in ["m3", "m6", "m7", "t8"] {
+            assert!(tail.contains(&mid), "{mid}: {tail:?}");
+        }
+        assert_eq!(s.load_history_segments("ses").unwrap().len(), 1);
     }
 
     /// Stored ranges `1..=3`, `4..=100`, and `6..=7` overlap: coverage from the end rows
@@ -25647,6 +26633,35 @@ pub(crate) mod tests {
         });
     }
 
+    /// The message that ends a window which a suffix follows is not the prompt of this request.
+    #[test]
+    fn temporal_gap_marks_no_message_at_the_end_of_a_window_that_a_suffix_follows() {
+        run_active_surface_test(|| {
+            for (suffix_follows, served) in [
+                (false, "<!-- +12m -->\n§3§ question"),
+                (true, "§3§ question"),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let context = |now_ms| pctx("git:proj", "/nonexistent-docs", now_ms);
+                let mut messages = vec![
+                    wire_item("user", "m1", 1, &["start"]),
+                    wire_item("assistant", "m2", 2, &["answer"]),
+                ];
+                let before = active_cc_req("temporal-cut", "cfg0", messages.clone());
+                transform(&s, &before, &context(1_000)).unwrap();
+                transform(&s, &before, &context(10_000)).unwrap();
+                messages.push(wire_item("user", "m3", 3, &["question"]));
+                let mut request = active_cc_req("temporal-cut", "cfg0", messages);
+                request.prev_response_completed_at_ms = Some(10_000);
+                request.request_observed_at_ms = Some(730_000);
+                request.suffix_follows = suffix_follows;
+                let response = transform(&s, &request, &context(7_930_000)).unwrap();
+                assert_eq!(tail_bytes(&response, "m3"), served);
+            }
+        });
+    }
+
     #[test]
     fn temporal_gap_trailing_transport_reminders_keep_authored_user_eligible() {
         run_active_surface_test(|| {
@@ -25938,6 +26953,42 @@ pub(crate) mod tests {
             serve_candidate(&mut row);
             assert_eq!(row.title, title);
             assert_eq!([Some(&*row.content), row.p1.as_deref()], [Some(shown); 2]);
+        }
+    }
+
+    /// The second title tells the secret at the start of the text, behind a control character.
+    #[test]
+    fn a_row_is_judged_for_a_hint_as_the_history_shows_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        s.replace_history_segments("ses", &[comp(1, 1, 1, "m1", "a body")])
+            .unwrap();
+        let (secret, mark) = ("\"gentle winter pier\"", "\"<REDACTED:token>\"");
+        let (told, body) = (format!("the session token\u{1}= {secret}"), "a body");
+        let behind = format!("\u{85}{secret} at nine");
+        for (title, text, shown) in [
+            (
+                &*told,
+                body,
+                [&*format!("the session token = {mark}"), body],
+            ),
+            (
+                "the session token =",
+                &*behind,
+                ["the session token =", &*format!("{mark} at nine")],
+            ),
+        ] {
+            s.execute_tag_sql_for_test(&format!(
+                "UPDATE history_segments SET title='{title}', content='{text}', p1='{text}'"
+            ))
+            .unwrap();
+            let mut row = s
+                .load_history_segment_candidates("ses", 1)
+                .unwrap()
+                .remove(0);
+            serve_candidate(&mut row);
+            assert_eq!([&*row.title, &*row.content], shown);
+            assert_eq!(row.p1.as_deref(), Some(shown[1]));
         }
     }
 
@@ -26253,21 +27304,24 @@ pub(crate) mod tests {
             let mut frozen_core = loaded.core.clone();
             frozen_core
                 .frozen_units
-                .push(red_unit("m1#1", "drop", "[dropped]"));
+                .push(red_unit("m1#0", "drop", "[dropped]"));
             store_c
                 .commit("reject", loaded.row_version, &frozen_core, &loaded.meta)
                 .unwrap();
+            let mut conflicting = pctx("git:proj", "/nonexistent-docs", 0);
+            conflicting.injected_reductions =
+                with_reductions(vec![reduce("m1", "drop", "[dropped DIFFERENT]")]);
             let err = transform(
                 &store_c,
                 &active_cc_req(
                     "reject",
                     "cfg0",
-                    vec![item("m1", 1, "changed identity"), item("m2", 2, "new")],
+                    vec![item("m1", 1, "old"), item("m2", 2, "new")],
                 ),
-                &pctx("git:proj", "/nonexistent-docs", 0),
+                &conflicting,
             )
             .unwrap_err();
-            assert!(matches!(err, TransformError::FrozenTargetDrift(ref mid) if mid == "m1"));
+            assert!(matches!(err, TransformError::ReductionConflict));
             let tags = store_c.load_tags_for_session("reject").unwrap();
             assert_eq!(
                 tags.iter()
@@ -26531,17 +27585,17 @@ pub(crate) mod tests {
         );
         let projection = project_messages(&request.messages).unwrap();
         let live = projection.blocks.iter().collect::<Vec<_>>();
-        let stray = first_uncovered_live_block(&s, "gap", &live, Some(6))
+        let stray = first_uncovered_live_block(&s, "gap", &live, Some(6), None)
             .unwrap()
             .unwrap();
         assert_eq!((stray.ordinal(), stray.block_index), (3, 0));
         assert!(
-            first_uncovered_live_block(&s, "gap", &live, Some(2))
+            first_uncovered_live_block(&s, "gap", &live, Some(2), None)
                 .unwrap()
                 .is_none()
         );
         assert!(
-            first_uncovered_live_block(&s, "gap", &live, None)
+            first_uncovered_live_block(&s, "gap", &live, None, None)
                 .unwrap()
                 .is_none()
         );
@@ -28068,10 +29122,6 @@ pub(crate) mod tests {
         assert_eq!(tail_bytes(&soft, "t3"), "[dropped 1]");
 
         let reverted = vec![item("a", 1, "raw a"), item("z", 9, "other")];
-        let revert = run(&s, &req("ses", "cfg0", reverted.clone()), &spine());
-        assert_eq!(revert.action, "SOFT+");
-        assert!(revert.reconcile_pending);
-
         let remat = run(&s, &req("ses", "cfg0", reverted), &spine());
         assert_eq!(remat.action, "HARD");
         assert_eq!(remat.boundary_id, "a#0");
@@ -28783,6 +29833,133 @@ pub(crate) mod tests {
             other => panic!("unexpected replay block: {other:?}"),
         };
         assert_eq!(replayed, &core.frozen_units[2].frozen_payload);
+    }
+
+    /// A row of the tags keeps the text that a block had when it got its number. An edit does not reach it, so what is
+    /// shortened behind the edit is the text of the request, and a text that is short by then is left alone. The pass that
+    /// lets go of the old unit serves the edit as it is, also where it freezes others.
+    #[test]
+    fn an_edited_text_is_shortened_anew_from_what_it_says_now() {
+        let long = terse_text_compression_test_source("the new words");
+        for (name, edit, on_a_bust) in [
+            ("quiet", long.as_str(), false),
+            ("bust", long.as_str(), true),
+            ("quiet-short", "the new words", false),
+            ("bust-short", "the new words", true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let session = format!("shortened-anew-{name}");
+            store
+                .replace_history_segments(&session, &[comp(1, 1, 1, "anchor", "covered")])
+                .unwrap();
+            let request = |edited: Option<&str>| {
+                let mut messages = vec![item("anchor", 1, "covered")];
+                messages.extend((2..=6).map(|ordinal| {
+                    let old = terse_text_compression_test_source(&format!("old-{ordinal}"));
+                    let text = edited.filter(|_| ordinal == 2).unwrap_or(&old);
+                    item(&format!("m{ordinal}"), ordinal, text)
+                }));
+                let mut request = req(&session, "cfg", messages);
+                request.terse_text_compression_enabled = true;
+                request.terse_text_compression_min_chars = 100;
+                request.protected_tags = 0;
+                request
+            };
+            let unit = || {
+                let units = stored_terse_text_compression_units(&store, &session);
+                units.into_iter().find(|unit| unit.key == "cav:m2#0")
+            };
+            run(&store, &request(None), &spine());
+            store.arm_soft_refresh(&session).unwrap();
+            let bust = run(&store, &request(None), &spine());
+            let old = unit().expect("enabling state: the old text is shortened");
+            assert_eq!(tail_bytes(&bust, "m2"), old.frozen_payload, "{name}");
+
+            if on_a_bust {
+                store.arm_soft_refresh(&session).unwrap();
+            }
+            for _ in 0..2 {
+                let response = run(&store, &request(Some(edit)), &spine());
+                assert_eq!(tail_bytes(&response, "m2"), edit, "{name}");
+                assert_eq!(unit(), None, "{name}");
+            }
+            store.arm_soft_refresh(&session).unwrap();
+            let later = run(&store, &request(Some(edit)), &spine());
+            let anew = (edit == long).then(|| {
+                let level = crate::terse_text_compression::TerseTextCompressionLevel::Ultra;
+                crate::terse_text_compression::compress(edit, level)
+            });
+            assert_eq!(unit().map(|unit| unit.frozen_payload), anew, "{name}");
+            assert_eq!(
+                tail_bytes(&later, "m2"),
+                anew.as_deref().unwrap_or(edit),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_edited_block_counts_by_the_size_that_it_has_now() {
+        let grown = terse_text_compression_test_source("a tool that says more now");
+        let window = vec![
+            assistant_tool_call("first", 1, "call-1"),
+            tool_result("same", 2, "call-1", "as it was"),
+            assistant_tool_call("second", 3, "call-2"),
+            tool_result("grown", 4, "call-2", &grown),
+        ];
+        let projection = project_messages(&req("sizes", "cfg", window).messages).unwrap();
+        let row = |(block_id, source): (&str, &str)| {
+            Arc::new(TagRow {
+                tag_number: 1,
+                block_id: block_id.to_string(),
+                kind: "tool_result".to_string(),
+                token_count: 7,
+                created_at_ms: 0,
+                source_bytes: source.as_bytes().to_vec(),
+            })
+        };
+        let rows = [
+            ("same#0", "as it was"),
+            ("grown#0", "as it was"),
+            ("gone#0", "as it was"),
+        ]
+        .map(row);
+        let now = tokenizer::estimate_tokens(&grown);
+        assert!(now > 7);
+        let expected = HashMap::from([("same#0", 7), ("grown#0", now), ("gone#0", 7)]);
+        assert_eq!(tag_tokens_by_block(&projection, &rows), expected);
+    }
+
+    /// What is shortened is stored. So the text is masked ahead of it, and one that no scan can judge is left alone.
+    #[test]
+    fn a_text_is_shortened_without_its_secrets() {
+        let (text, shown) = served_text::tests::older("the deployment");
+        let long = terse_text_compression_test_source("it");
+        let level = crate::terse_text_compression::TerseTextCompressionLevel::Ultra;
+        let masked = crate::terse_text_compression::compress(&format!("{long}{shown}"), level);
+        for (source, payload) in [
+            (format!("{long}{text}"), Some(masked)),
+            (served_text::tests::unscannable(), None),
+        ] {
+            let mut request = req("shortened-secret", "cfg", vec![item("m1", 1, &source)]);
+            request.terse_text_compression_enabled = true;
+            request.protected_tags = 0;
+            let projection = project_messages(&request.messages).unwrap();
+            let live = projection.blocks.iter().collect::<Vec<_>>();
+            let tags = [Arc::new(TagRow {
+                tag_number: 1,
+                block_id: "m1#0".to_string(),
+                kind: "message".to_string(),
+                token_count: 10,
+                created_at_ms: 0,
+                source_bytes: source.as_bytes().to_vec(),
+            })];
+            let core = CoreState::empty();
+            let mut units =
+                new_terse_text_compression_units(&core, &request, &tags, &live, None, true, 1);
+            assert_eq!(units.pop().map(|unit| unit.frozen_payload), payload);
+        }
     }
 
     /// A Cyrillic letter is one character and two bytes.
@@ -29892,6 +31069,55 @@ pub(crate) mod tests {
             // The additive engine folds no history.
             assert_eq!(freezing.contains("SUMMARY"), eidnara_folds, "{freezing}");
             assert!(!freezing.contains("plain filler line"));
+        }
+    }
+
+    /// A quoted value of a document whose closing mark is missing runs on to the next mark, the first one of the history or
+    /// of the memories. The model loses the rest of that document by it, and nothing behind it.
+    #[test]
+    fn a_document_with_an_open_quotation_mark_hides_nothing_of_the_sections_behind_it() {
+        let value = "the mark behind this is missing";
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            std::fs::write(
+                dir.path().join("ARCHITECTURE.md"),
+                assigned("# Setup\n\ntoken", &format!("\"{value}\n\nMore.\n")),
+            )
+            .unwrap();
+            if eidnara_folds {
+                store
+                    .replace_history_segments(
+                        "ses",
+                        &[comp(1, 1, 1, "a", "SUMMARY of the \"first\" task")],
+                    )
+                    .unwrap();
+            }
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory = canonical_read(
+                42,
+                &[("mem_rule", "PROJECT_RULES", "Keep the \"public\" contract.")],
+            );
+            let request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            );
+            let freezing = transform(&store, &request, &ctx).unwrap();
+            let m0 = m0_bytes(&freezing);
+            assert!(m0.contains("# Setup\n\ntoken=\"<REDACTED:"), "{m0}");
+            assert!(m0.contains(">\"\n</file>\n</project-docs>\n\n"), "{m0}");
+            assert!(!m0.contains(value) && !m0.contains("More."), "{m0}");
+            // The additive engine folds no history.
+            let summary = "\nSUMMARY of the \"first\" task\n";
+            assert_eq!(m0.contains(summary), eidnara_folds, "{m0}");
+            assert!(
+                m0.contains("mem_rule: Keep the \"public\" contract."),
+                "{m0}"
+            );
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(served_bytes(&replay), served_bytes(&freezing));
         }
     }
 
@@ -32848,11 +34074,20 @@ pub(crate) mod tests {
         let mut deleted = request.clone();
         deleted.render_config = "anchor-deleted".to_string();
         deleted.messages.remove(0);
-        let deferred = run(&store, &deleted, &spine());
-        assert_eq!(deferred.action, "SOFT+");
-        assert!(deferred.reconcile_pending);
-        assert_eq!(store.load_history_segments("B").unwrap().len(), 3);
-        let deleted_response = run(&store, &deleted, &spine());
+        // The switch still makes the window ineligible to cut, even on a repeat.
+        let before = store.load_history_segments("B").unwrap();
+        assert_eq!(before.len(), 3);
+        for _ in 0..2 {
+            let deferred = run(&store, &deleted, &spine());
+            assert_eq!(deferred.action, "SOFT+");
+            assert!(deferred.reconcile_pending);
+            assert_eq!(store.load_history_segments("B").unwrap(), before);
+        }
+        let after_switch = TransformRequest {
+            messages: deleted.messages,
+            ..req("B", "anchor-deleted", Vec::new())
+        };
+        let deleted_response = run(&store, &after_switch, &spine());
         assert_eq!(deleted_response.action, "HARD", "{deleted_response:?}");
         assert_ne!(
             deleted_response.materialize_reason.as_deref(),
@@ -32999,8 +34234,9 @@ pub(crate) mod tests {
         );
         run(&store, &descent, &spine());
         store
-            .append_history_segments("B", &[comp(4, 12, 14, "successor-14", "successor work")])
+            .append_history_segments("B", &[comp(4, 12, 14, "succ-14", "successor work")])
             .unwrap();
+        let stored = || store.load_history_segments("B").unwrap().len();
 
         let follow_up_messages = vec![
             wire_item(
@@ -33048,6 +34284,17 @@ pub(crate) mod tests {
             mutated.messages.len(),
             "a mutated continuation anchor must fail closed without trimming live input"
         );
+
+        // A message left from under the later fold. While the anchor fails its check nothing is removed.
+        for (request, left) in [(&mutated, 4), (&follow_up, 3)] {
+            let mut shorter = request.clone();
+            shorter.messages.truncate(2);
+            shorter
+                .messages
+                .push(item("succ-14", 13, "successor turn fourteen"));
+            run(&store, &shorter, &spine());
+            assert_eq!(stored(), left);
+        }
     }
 
     #[test]

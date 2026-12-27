@@ -64,6 +64,10 @@ pub const CONTRACT_VERSION: u32 = 1;
 /// The versions a provider built on this crate serves.
 pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION];
 
+/// The source of the records a host sends in a Find's `candidates`, one fixed name for every host. A build serves it
+/// only where its capabilities list it.
+pub const HOST_RECORDS_SOURCE: &str = "host_records";
+
 /// A line holds fewer bytes than this before its line feed, and a last line with no line feed the same.
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 

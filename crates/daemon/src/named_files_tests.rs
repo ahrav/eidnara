@@ -512,10 +512,19 @@ async fn a_call_uses_a_file_the_last_typed_message_names() {
     messages.extend(read("a1", 2, NOTES));
     messages.push(ck("s4-u1", 3, "Thanks."));
     assert_eq!(pass(&handler, &fork, &window("s4", &messages)), 0);
+
+    // The window can also end ahead of the message typed in the fork, which then follows it. The
+    // same rows as the whole session are its own turn.
+    messages.pop();
+    let mut request = window("s4", &messages);
+    request.suffix_follows = true;
+    assert_eq!(pass(&handler, &fork, &request), 0);
     assert_eq!(
         stored_paths(&handler, &project),
         ["docs/plan.md", "docs/plan.md"]
     );
+    request.suffix_follows = false;
+    assert_eq!(pass(&handler, &fork, &request), 1);
 }
 
 /// A session records files while its working directory is the project root, where the

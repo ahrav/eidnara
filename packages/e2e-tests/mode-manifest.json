@@ -453,6 +453,14 @@
             ]
         },
         {
+            "path": "tests/summary-behind-a-lost-answer.test.ts",
+            "tier": "rust-only",
+            "rationale": "a pass whose answer was lost is sent again while the daemon writes a summary: over a real daemon with every call of the summarizer's model written down, the run keeps its summary and no second one begins for the same messages; where the daemon was started anew in between, the run is gone with it and is begun once more, once alone, behind the pause of a minute",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/whole-history.test.ts",
             "tier": "pi-rust",
             "rationale": "a message that the model had before is in the request behind it or under a summary: every request of long OpenCode and Pi conversations is searched for messages that it tells neither themselves nor under a summary, while they grow to a thousand messages over restarts, where Eidnara meets them in the middle, and behind a recomp, an undo, an edit of the first prompt, a compaction of the harness's own and a change of hands",
