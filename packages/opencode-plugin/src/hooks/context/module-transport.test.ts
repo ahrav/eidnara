@@ -3374,6 +3374,35 @@ describe("a provider whose address the harness moved", () => {
             stop();
         }
     });
+
+    test("are for a session those of its own instance, also over the transport that serves several", async () => {
+        const root = realpathSync(tmpdir());
+        const plain: AddressSource = { current: () => ({}) };
+        const behind: AddressSource = { current: () => ({ anthropic: GATEWAY }) };
+        const stop = watchAddresses(root, plain);
+        const stopNested = watchAddresses(join(root, "service"), behind);
+        try {
+            const shared = claiming(undefined as unknown as AddressSource);
+            // The sidebar can ask ahead of the session's first message. Nobody knows then whose session it is.
+            await shared.open();
+            expect(shared.moved).toEqual(["anthropic"]);
+            // The daemon takes the newest route of a session for its keys, so this one must not say another thing than
+            // the session's own.
+            await claiming(plain).open();
+            await shared.open();
+            expect(shared.moved).toEqual(["anthropic", ""]);
+            await claiming(behind).open();
+            await shared.open();
+            expect(shared.moved).toEqual(["anthropic", "", "anthropic"]);
+            // Its instance has ended, so the session goes by those that are left.
+            stopNested();
+            await shared.open();
+            expect(shared.moved).toEqual(["anthropic", "", "anthropic", ""]);
+        } finally {
+            stop();
+            stopNested();
+        }
+    });
 });
 
 describe("route opening observes the caller's abort", () => {

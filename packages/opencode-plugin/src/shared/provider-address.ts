@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { sep } from "node:path";
 import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
+import { BoundedSessionMap } from "./bounded-session-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
 import type { ModelExecutionProvider } from "./host-client/types";
 import { type MovedAddresses, urlOf } from "./moved-address";
@@ -211,15 +212,38 @@ export function watchAddresses(directory: string, source: AddressSource): () => 
     };
 }
 
+/** A session whose entry has gone goes by the directory again until its instance calls once more. */
+const MAX_KNOWN_SESSIONS = 1_024;
+const ofSession = new BoundedSessionMap<AddressSource>(MAX_KNOWN_SESSIONS);
+
+/**
+ * The source for a call of `session`: `own`, that of a transport which serves one instance. A transport that serves
+ * several has none, and goes by the instance whose own transport had the session last. `undefined` where none had it
+ * yet, or where that instance has ended.
+ */
+export function sourceFor(
+    session: string,
+    own: AddressSource | undefined,
+): AddressSource | undefined {
+    if (own) {
+        ofSession.set(session, own);
+        return own;
+    }
+    const source = ofSession.get(session);
+    return source && [...watched.values()].includes(source) ? source : undefined;
+}
+
 /** All test files share one process, and an instance that a test does not end stays registered. */
 export function _resetAddressesForTesting(): void {
     watched.clear();
+    ofSession.clear();
 }
 
 /**
  * The sources of sessions in `directory`, a resolved path: `own`, or else those of the directory and of each one below it,
  * or else all of them. A transport that serves several instances names the root of the repository, whichever of them asks,
- * and one can work in a directory below the root, behind a gateway of its own.
+ * and one can work in a directory below the root, behind a gateway of its own. So where nobody knows yet whose session it
+ * is ({@link sourceFor}), a provider that one of them moved counts as moved.
  */
 function sourcesFor(directory: string, own: AddressSource | undefined): AddressSource[] {
     if (own) return [own];

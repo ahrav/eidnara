@@ -1936,7 +1936,9 @@ repository, on the evaluation host.
   harness counts as one that has not answered, so an entry that forgets it does not send text past a gateway.
 - A plugin instance asks for its own transport, whatever directory a session has, since its harness makes the calls.
   The transports of the memory tools serve every instance of a process and name the root of the repository. They go by
-  every instance that works there or in a directory below it, so a provider that one of them moved is moved in all.
+  the instance whose own transport had the session last. Until one had it they go by every instance that works at the
+  root or below it, and a provider that one of them moved counts as moved. The daemon lends the keys of a session to a
+  review by its newest route, so a claim that is wider than the session's own would end the reviews there.
 - Reason: who has a gateway has it so that no text goes past it. The daemon's children read neither harness's
   configuration, so summaries and the sorting of statements went to the provider's public address, with the user's own
   key.

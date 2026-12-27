@@ -71,6 +71,7 @@ import {
     askAddresses,
     bedrockByVariable,
     movedAddresses,
+    sourceFor,
     startedWith,
 } from "../../shared/provider-address";
 import { isRecord } from "../../shared/record-type-guard";
@@ -1551,7 +1552,8 @@ export class HostModuleTransport {
         // One identity may legitimately have multiple filesystem routes, such as worktrees. Reusing a route across roots would bind a session to the wrong tree.
         const routeKey = `${sessionId}\0${projectRoot}`;
         // The harness is asked while the connection comes, and a connection that is refused is the reason that counts.
-        const asked = askAddresses(projectRoot, this.addresses);
+        const source = sourceFor(sessionId, this.addresses);
+        const asked = askAddresses(projectRoot, source);
         // The cache reads a route only after connection settlement, and its generation must match the current connection.
         const connection = await this.ensureConnected(
             deadline,
@@ -1568,8 +1570,7 @@ export class HostModuleTransport {
                 "learning where the harness sends its calls",
                 () => detached("while the harness was asked where it sends its calls"),
             );
-        const started =
-            getHarness() === "pi" ? startedWith(projectRoot, this.addresses) : undefined;
+        const started = getHarness() === "pi" ? startedWith(projectRoot, source) : undefined;
         const byVariable =
             started && calledEndpoint(started) !== undefined
                 ? await untilAborted(
@@ -1583,7 +1584,7 @@ export class HostModuleTransport {
                   )
                 : {};
         const addressesNow = (): MovedAddresses | undefined => {
-            const named = movedAddresses(projectRoot, this.addresses);
+            const named = movedAddresses(projectRoot, source);
             return named && { ...byVariable, ...named };
         };
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
