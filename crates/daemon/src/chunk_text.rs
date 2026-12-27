@@ -368,6 +368,11 @@ fn injected_reminder_tag_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(?i-u)</?system-reminder>").unwrap())
 }
 
+fn blank_line_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"\r?\n[ \t]*\r?\n").unwrap())
+}
+
 /// Whether `block`, a text block whose native text is `text`, holds text someone typed to the
 /// assistant. Two forms of text are left out, for every harness: the text the Pi codec gives a
 /// bash execution, which holds a command and its output and which memory capture leaves out
@@ -452,6 +457,66 @@ fn reminder_closes(text: &str) -> bool {
     })
 }
 
+/// What opens a directive of any plugin.
+const DIRECTIVE_MARKER: &str = "[SYSTEM DIRECTIVE:";
+
+/// Where a plugin's notices and directives stand in `text`, in order, by the rule of the OpenCode plugin's
+/// `removeInjectedBlocks`: from a marker that opens a line to the next blank line, and of a directive also the lists
+/// behind one. The initiator's comment is none, and the words beside it are the user's.
+fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+    // The plugin takes the reminders out first. White space in their place keeps each byte where it is.
+    let text = system_reminder_regex().replace_all(text, |found: &regex::Captures<'_>| {
+        " ".repeat(found[0].len())
+    });
+    let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+    // Whether the last range ends by a directive's rule. Asked once for each range, so a long one is not read anew for
+    // each directive in it.
+    let mut is_directive = false;
+    let mut line_start = 0;
+    for line in text.split('\n') {
+        let opening = line.trim_start_matches([' ', '\t']);
+        let start = line_start + line.len() - opening.len();
+        line_start += line.len() + 1;
+        let opens_directive = opening.starts_with(DIRECTIVE_MARKER);
+        match ranges.last_mut().filter(|notice| start < notice.end) {
+            // The plugin takes the directives out first, so one inside of a notice takes its list along.
+            Some(notice) if opens_directive && !is_directive => {
+                notice.end = notice_end(&text, start);
+                is_directive = true;
+            }
+            Some(_) => {}
+            None if !opening.starts_with(OMO_INTERNAL_INITIATOR_MARKER)
+                && crate::transform::opens_with_injection_marker(opening) =>
+            {
+                ranges.push(start..notice_end(&text, start));
+                is_directive = opens_directive;
+            }
+            None => {}
+        }
+    }
+    ranges
+}
+
+/// Where the notice that opens at `start` ends.
+fn notice_end(text: &str, start: usize) -> usize {
+    let is_directive = text[start..].starts_with(DIRECTIVE_MARKER);
+    let mut from = start;
+    if is_directive {
+        let Some(close) = text[start..].find(']') else {
+            return text.len();
+        };
+        from += close;
+    }
+    while let Some(blank) = blank_line_regex().find_at(text, from) {
+        let behind = text[blank.end()..].trim_start();
+        if !is_directive || !behind.starts_with(['-', '*']) {
+            return blank.start();
+        }
+        from = text.len() - behind.len();
+    }
+    text.len()
+}
+
 fn is_user_written(text: &str) -> bool {
     !is_system_directive(text) && !system_reminder_tag_regex().is_match(text)
 }
@@ -501,7 +566,8 @@ pub(crate) fn user_text_ranges(
 /// Where the user's prose in the first `typed_bytes` of `native`
 /// ([`crate::memory_capture::Prose::user_prose`]) stands in `part`, the presented bytes that
 /// [`clean_user_text`], [`normalize_text`] and the marker escape leave of `native`. One pass drops
-/// what they drop, a marker as it stands once the reminders are out.
+/// what they drop, a marker as it stands once the reminders are out. What a plugin's notice holds is counted and in no
+/// range ([`injected_notice_ranges`]).
 /// Were its count of the bytes another than theirs, the text would have no range.
 fn presented_prose(
     native: &str,
@@ -511,6 +577,9 @@ fn presented_prose(
     use crate::history_summarizer_chunk::{ALIAS_CLOSE, ALIAS_ESCAPE, ALIAS_OPEN};
     let prose = crate::memory_capture::Prose::of(&native[..typed_bytes]);
     let mut prose = prose.user_prose().peekable();
+    let mut notices = injected_notice_ranges(&native[..typed_bytes])
+        .into_iter()
+        .peekable();
     let mut reminders = system_reminder_regex().find_iter(native).peekable();
     let text = system_reminder_regex().replace_all(native, "");
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
@@ -541,7 +610,9 @@ fn presented_prose(
         };
         end = start + width;
         while prose.next_if(|&(_, last)| last <= at).is_some() {}
-        if prose.peek().is_some_and(|&(first, _)| first <= at) {
+        while notices.next_if(|notice| notice.end <= at).is_some() {}
+        let is_noticed = notices.peek().is_some_and(|notice| notice.start <= at);
+        if !is_noticed && prose.peek().is_some_and(|&(first, _)| first <= at) {
             match ranges.last_mut().filter(|range| range.end == before) {
                 Some(range) => range.end = end,
                 None => ranges.push(start..end),
@@ -556,8 +627,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        MAX_COMMITS_PER_BLOCK, clean_user_text, holds_injected_block, is_user_written,
-        merge_commit_hashes, normalize_text, user_text_ranges,
+        MAX_COMMITS_PER_BLOCK, clean_user_text, holds_injected_block, injected_notice_ranges,
+        is_user_written, merge_commit_hashes, normalize_text, user_text_ranges,
     };
     use crate::history_summarizer_chunk::escape_markers;
 
@@ -579,6 +650,36 @@ mod tests {
                 case["name"]
             );
         }
+    }
+
+    /// Where the fixture's texts hold neither a reminder nor the initiator's comment, the ranges are what the plugin
+    /// takes out, white space aside.
+    #[test]
+    fn a_notice_ends_where_the_plugin_ends_it() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/injected-blocks.json")).unwrap();
+        let words =
+            |text: &str| -> Vec<String> { text.split_whitespace().map(String::from).collect() };
+        let mut notices = 0;
+        for case in fixture["cases"].as_array().unwrap() {
+            let text = case["text"].as_str().unwrap();
+            if text.to_ascii_lowercase().contains("system-reminder>") || text.contains("<!--") {
+                continue;
+            }
+            let ranges = injected_notice_ranges(text);
+            notices += ranges.len();
+            let mut kept = text.to_owned();
+            for range in ranges.into_iter().rev() {
+                kept.replace_range(range, "\n");
+            }
+            assert_eq!(
+                words(&kept),
+                words(case["kept"].as_str().unwrap()),
+                "{}",
+                case["name"]
+            );
+        }
+        assert!(notices > 4);
     }
 
     fn hashes(prefix: &str, count: usize) -> Vec<String> {
@@ -632,7 +733,7 @@ mod tests {
     /// the rest of the block as well.
     #[test]
     fn the_users_words_are_the_prose_outside_the_layouts_filled_runs() {
-        let cases: [(&str, &[&str]); 19] = [
+        let cases: [(&str, &[&str]); 26] = [
             ("Lift it.\n```\nlift\n```\nGo on.", &["Lift it.", "Go on."]),
             ("Lift it.\n```\nlift\nGo on.", &["Lift it."]),
             ("Lift `it`.\nGo on.", &["Lift `it`. Go on."]),
@@ -677,6 +778,35 @@ mod tests {
             (
                 "a <!-- OMO_INTERNAL_INITIATOR -->b\n```\ny\n```\nc",
                 &["a b", "c"],
+            ),
+            // A notice that a plugin put behind the user's words, up to the blank line that ends it, and a directive with
+            // its list.
+            (
+                "Go on.\n\n[task CALL FAILED] lift it\nwith its body\n\nUse tabs.",
+                &["Go on.", "Use tabs."],
+            ),
+            (
+                "Go on.\r\n \t[Category+Skill Reminder] lift it\r\n \t\r\nUse tabs.",
+                &["Go on.", "Use tabs."],
+            ),
+            (
+                "Go on.\n[SYSTEM DIRECTIVE: X]\n\n- lift it\n\nUse tabs.",
+                &["Go on.", "Use tabs."],
+            ),
+            ("Go on.\n[SYSTEM DIRECTIVE: lift it", &["Go on."]),
+            // The initiator's comment is no notice: the words beside it are the user's here.
+            (
+                "Go on.\n<!-- OMO_INTERNAL_INITIATOR --> Lift it.",
+                &["Go on. Lift it."],
+            ),
+            // Of a sentence that quotes a marker nothing is left out, and a notice inside of a reminder goes with it.
+            (
+                "When you see [task CALL FAILED in the log, lift it.",
+                &["When you see [task CALL FAILED in the log, lift it."],
+            ),
+            (
+                "<system-reminder>\n[Category+Skill Reminder] y\n</system-reminder>\nLift it.",
+                &["Lift it."],
             ),
             // A removed reminder joins the halves of a marker, which the cleaning then removes.
             (
@@ -754,7 +884,7 @@ mod tests {
         /// and none of a filled run, whatever white space, reminders and brackets stand between.
         #[test]
         fn the_ranges_hold_each_word_of_the_prose_and_no_other(
-            pieces in proptest::collection::vec((0usize..6, 0usize..4), 0..24),
+            pieces in proptest::collection::vec((0usize..7, 0usize..4), 0..24),
         ) {
             let (mut native, mut prose) = (String::new(), String::new());
             for (at, (piece, space)) in pieces.into_iter().enumerate() {
@@ -766,6 +896,7 @@ mod tests {
                     2 => format!("<n>set{at}</n>"),
                     3 => format!("<system-reminder>set{at}</system-reminder>"),
                     4 => format!("\u{ab}said{at}\u{bb}"),
+                    6 => format!("\n[Category+Skill Reminder] set{at}\n"),
                     _ => format!("said{at} \u{e9}<!-- OMO_INTERNAL_INITIATOR -->"),
                 });
                 native.push('\n');

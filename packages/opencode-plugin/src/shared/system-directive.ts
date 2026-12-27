@@ -158,9 +158,10 @@ function directiveBlockEnd(text: string, start: number): number {
     for (;;) {
         const blank = findBlankLine(text, searchFrom);
         if (blank === null) return text.length;
-        const next = text.slice(blank.end).trimStart()[0];
-        if (next !== "-" && next !== "*") return blank.start;
-        searchFrom = blank.end;
+        const behind = text.slice(blank.end).trimStart();
+        if (behind[0] !== "-" && behind[0] !== "*") return blank.start;
+        // Behind the white space, so that a long run of blank lines is read once.
+        searchFrom = text.length - behind.length;
     }
 }
 
