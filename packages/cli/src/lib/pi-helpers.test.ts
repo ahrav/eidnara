@@ -8,6 +8,7 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -217,9 +218,12 @@ describe.if(isPosix)("getPiVersion", () => {
 
 describe.if(isPosix)("getPiNodeVersion", () => {
     const originalPath = process.env.PATH;
+    const originalDataHome = process.env.XDG_DATA_HOME;
     afterEach(() => {
         if (originalPath === undefined) delete process.env.PATH;
         else process.env.PATH = originalPath;
+        if (originalDataHome === undefined) delete process.env.XDG_DATA_HOME;
+        else process.env.XDG_DATA_HOME = originalDataHome;
     });
 
     /** A program in `directory` that tells `version`. */
@@ -246,6 +250,35 @@ describe.if(isPosix)("getPiNodeVersion", () => {
         expect(getPiNodeVersion(pi)).toBeNull();
         program(process.env.PATH ?? "", "node", "v99.3.4");
         expect(getPiNodeVersion(pi)).toBe("99.3.4");
+    });
+
+    it("asks behind Pi's own installer the node of the release that is current, and first the one that the installer brought", () => {
+        const pi = piBeginning("#!/usr/bin/env node");
+        const agent = mkdtempSync(join(tmpdir(), "eidnara-pi-agent-"));
+        tempDirs.push(agent);
+        const launcher = join(agent, "bin", "pi");
+        const linked = join(agent, "install", "releases", "1.2.3", "node_modules", ".bin", "pi");
+        for (const file of [launcher, linked]) mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(launcher, "#!/bin/sh\n");
+        symlinkSync(pi, linked);
+        process.env.XDG_DATA_HOME = join(agent, "data");
+        program(process.env.PATH ?? "", "node", "v99.3.4");
+        const current = join(agent, "install", "current-version");
+        expect(getPiNodeVersion(launcher)).toBeNull();
+        for (const [release, told] of [
+            ["1.2.3\n", "99.3.4"],
+            ["1.2.4\n", null],
+            ["..\n", null],
+            ["../releases/1.2.3\n", null],
+        ] as const) {
+            writeFileSync(current, release);
+            expect(getPiNodeVersion(launcher)).toBe(told);
+        }
+        writeFileSync(current, "1.2.3\n");
+        const brought = join(agent, "data", "pi-node", "current", "bin");
+        mkdirSync(brought, { recursive: true });
+        program(brought, "node", "v99.5.6");
+        expect(getPiNodeVersion(launcher)).toBe("99.5.6");
     });
 
     it("asks the node that the launcher names by its path, whatever PATH finds", () => {

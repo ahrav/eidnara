@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 
-import { basename, join, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import {
@@ -185,13 +185,56 @@ function scriptInterpreter(path: string): string[] {
 }
 
 /**
+ * What the launcher of Pi's own installer runs. That is a shell script at `bin/pi` of Pi's directory: it takes the release
+ * that `install/current-version` names. `brought` is the directory of the Node.js that the installer brought, where there
+ * is one: the script puts it ahead of the user's PATH. `undefined` where `piPath` is another launcher.
+ */
+function managedPi(piPath: string): { script: string; brought: string | undefined } | undefined {
+    try {
+        const install = join(dirname(dirname(realpathSync(piPath))), "install");
+        const release = readRegularFileSync(join(install, "current-version"), 256).trim();
+        if (!/^(?!\.\.?$)[\w.+-]+$/.test(release)) return undefined;
+        const bin = join(install, "releases", release, "node_modules", ".bin");
+        const script = realpathSync(join(bin, "pi"));
+        const data = process.env.XDG_DATA_HOME || join(absoluteHomeDir() ?? "/", ".local", "share");
+        const brought = join(data, "pi-node", "current", "bin");
+        return { script, brought: isExecutableFile(join(brought, "node")) ? brought : undefined };
+    } catch {
+        return undefined;
+    }
+}
+
+/** Whether Pi's own installer brought the Node.js that runs the Pi at `piPath`. No PATH of the user puts another ahead of it. */
+export function piBroughtItsNode(piPath: string): boolean {
+    return managedPi(piPath)?.brought !== undefined;
+}
+
+/** The file that the launcher at `piPath` hands to Node.js, or `undefined` where nobody can look. */
+export function piEntrypoint(piPath: string): string | undefined {
+    try {
+        return managedPi(piPath)?.script ?? realpathSync(piPath);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * The version of the Node.js that runs the Pi at `piPath` for a user who starts it, or `null` where its first line runs
  * no `node` or that one tells no version. `node` counts as the interpreter itself or as the program that `env` runs, and
- * is asked without the words behind it. It gets the user's environment as it is, unlike the Pi of `getPiVersion`.
+ * is asked without the words behind it. It gets the user's environment as it is, unlike the Pi of `getPiVersion`, and
+ * a Node.js that Pi's own installer brought comes first.
  */
 export function getPiNodeVersion(piPath: string, timeout = 10_000): string | null {
     try {
-        const words = scriptInterpreter(piPath);
+        const managed = managedPi(piPath);
+        const words = scriptInterpreter(managed?.script ?? piPath);
+        const env =
+            managed?.brought === undefined
+                ? process.env
+                : {
+                      ...process.env,
+                      PATH: `${managed.brought}${delimiter}${process.env.PATH ?? ""}`,
+                  };
         // The program that `env` runs stands behind the options and assignments of `env`.
         const at =
             basename(words[0] ?? "") === "env"
@@ -202,7 +245,7 @@ export function getPiNodeVersion(piPath: string, timeout = 10_000): string | nul
             encoding: "utf-8",
             timeout,
             killSignal: "SIGKILL",
-            env: process.env,
+            env,
         });
         return result.error || result.status !== 0 ? null : standaloneVersion(result.stdout);
     } catch {

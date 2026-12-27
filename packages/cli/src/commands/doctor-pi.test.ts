@@ -13,7 +13,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
@@ -23,6 +23,7 @@ import {
 } from "@eidnara/opencode/features/context/project-identity";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
@@ -2019,6 +2020,114 @@ describe("Pi doctor", () => {
         );
         expect(untold.output).not.toContain(lost);
     });
+
+    it.if(process.platform !== "win32")(
+        "says whether the files of this Pi are there that the daemon's own Pi calls need",
+        async () => {
+            const root = makeTempRoot();
+            const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+            writeHealthyFiles(setEnv(root, cwd), cwd);
+            const { version, closure } = productionInputs.harnesses.pi;
+            const releases = pinnedReleases(productionInputs.harnesses.pi);
+            const pinnedNode = productionInputs.harness_runtimes.node;
+            const { packages, source_path } = closure.anchors["pi-install"];
+            const own = "node_modules/@earendil-works/pi-coding-agent";
+            const run = (pi: string, of = version, node: string = pinnedNode) => {
+                const prompts = new MockPrompts();
+                const options = baseOptions(root, cwd, prompts);
+                return runCapturing({
+                    ...options,
+                    prompts,
+                    deps: {
+                        ...options.deps,
+                        detectPiBinary: () => ({ path: pi, source: "path" }),
+                        getPiVersion: () => of,
+                        getPiNodeVersion: () => node,
+                    },
+                    daemonStorage: observeDaemonStorage(async () =>
+                        storageResult("pass", "healthy", null),
+                    ),
+                });
+            };
+            /** An install of Pi with its packages under it or beside it, and the file that runs. */
+            const lay = (install: string, place: "under" | "beside") => {
+                for (const [pinnedAt, release] of Object.entries(packages)) {
+                    const beside = place === "beside" && pinnedAt !== own;
+                    const at = beside ? pinnedAt.slice(`${own}/`.length) : pinnedAt;
+                    mkdirSync(join(install, at), { recursive: true });
+                    const name = at.slice(at.lastIndexOf("node_modules/") + "node_modules/".length);
+                    const manifest = JSON.stringify({ name, version: release });
+                    writeFileSync(join(install, at, "package.json"), manifest);
+                }
+                mkdirSync(dirname(join(install, source_path)), { recursive: true });
+                writeFileSync(join(install, source_path), "#!/usr/bin/env node\n");
+                return join(install, source_path);
+            };
+            const has = `PASS Pi ${version} has the files that the daemon's own Pi calls need`;
+            const lost = "Without a copy from before the daemon folds no history of Pi sessions.";
+            const step = (release: string | undefined) =>
+                `Run \`npm install -g @earendil-works/pi-coding-agent@${release}\` (where PATH finds another Pi, put that one first), and open Pi again.\n`;
+
+            const npm = join(root, "npm", "bin", "pi");
+            mkdirSync(dirname(npm), { recursive: true });
+            symlinkSync(lay(join(root, "npm", "lib"), "under"), npm);
+            const under = await run(npm);
+            expect(under.output).toContain(has);
+
+            // Pi's own installer: a shell script that runs the release that a file names.
+            const agent = join(root, "managed", "agent");
+            const release = join(agent, "install", "releases", version);
+            const launcher = join(agent, "bin", "pi");
+            const linked = join(release, "node_modules", ".bin", "pi");
+            for (const file of [launcher, linked]) mkdirSync(dirname(file), { recursive: true });
+            writeFileSync(launcher, "#!/bin/sh\n");
+            writeFileSync(join(agent, "install", "current-version"), `${version}\n`);
+            symlinkSync(lay(release, "beside"), linked);
+            const onPath = join(root, "managed", "pi");
+            symlinkSync(launcher, onPath);
+            const beside = await run(onPath);
+            expect(beside.output).toContain(has);
+            expect(beside.code).toBe(under.code);
+
+            // The Node.js that the installer brought stands ahead of PATH, so an order on PATH is no way out there.
+            const byPath =
+                "(where it finds node on PATH, put that one first), and open Pi again.\n";
+            expect((await run(onPath, version, "22.19.0")).output).toContain(byPath);
+            const brought = join(root, ".local", "share", "pi-node", "current", "bin", "node");
+            mkdirSync(dirname(brought), { recursive: true });
+            writeFileSync(brought, "#!/bin/sh\n", { mode: 0o755 });
+            const itsOwn = await run(onPath, version, "22.19.0");
+            expect(itsOwn.output).toContain(
+                `${lost} Pi's own installer brought that Node.js and puts it ahead of PATH. So run ` +
+                    `\`npm install -g @earendil-works/pi-coding-agent@${version}\` with Node.js ${pinnedNode}, ` +
+                    "put that Pi first on PATH, and open Pi again.\n",
+            );
+            expect(itsOwn.output).not.toContain(byPath);
+            expect((await run(npm, version, "22.19.0")).output).toContain(byPath);
+
+            rmSync(join(release, "node_modules", "jiti"), { recursive: true });
+            const neither = await run(onPath);
+            expect(neither.output).toContain(
+                `WARN The daemon's own Pi calls need files of Pi ${version} that are not where npm or Pi's own installer ` +
+                    `lays them: ${own}/node_modules/jiti is missing or linked. ${lost} ${step(version)}`,
+            );
+            expect(neither.output).not.toContain(has);
+            expect(neither.code).toBe(under.code);
+
+            // A launcher that does not show where Pi lies: nothing is said.
+            const shim = join(root, "shim");
+            writeFileSync(shim, "#!/bin/sh\n");
+            const untold = await run(shim);
+            expect(untold.output).not.toContain("has the files that");
+            expect(untold.output).not.toContain(lost);
+
+            const other = await run(npm, "1.99.0");
+            expect(other.output).toContain(
+                `WARN The daemon's own Pi calls need Pi ${releases.join(" or ")}, and this is Pi 1.99.0. ${lost} ${step(releases.at(-1))}`,
+            );
+            expect(other.code).toBe(under.code);
+        },
+    );
 
     it.if(process.platform !== "win32")(
         "asks the Node.js that Pi's launcher names for its version",

@@ -29,6 +29,12 @@ const PINNED_NODE =
     `Pi's launcher run Node.js ${harness_runtimes.node} from nodejs.org ` +
     "(where it finds node on PATH, put that one first)";
 
+/** The way out where no order on PATH gives Pi the pinned Node.js. */
+const NODE_OF_THE_INSTALLER =
+    "Pi's own installer brought its Node.js, and its Pi runs on that one whatever your PATH says. " +
+    `Run \`npm install -g @earendil-works/pi-coding-agent@${PI.at(-1)}\` with Node.js ` +
+    `${harness_runtimes.node} from nodejs.org, and put that Pi first on PATH`;
+
 /** `byItself` is what a user sets so that the harness compacts and Eidnara does not. */
 const RUNNERS: Readonly<
     Record<HarnessId, { name: string; release: string; install: string; byItself: string }>
@@ -58,8 +64,11 @@ const MAX_SHOWN_REASON_CHARS = 200;
 /** Why an installation has no files of a pinned release to bring. */
 export interface Withheld {
     readonly reason: string;
-    /** Set where the release is a pinned one, and another Node.js than the pinned one runs it. */
-    readonly otherNode?: true;
+    /**
+     * Set where the release is a pinned one, and another Node.js than the pinned one runs it. Pi's own installer can
+     * have `brought` that one, and its launcher puts it ahead of PATH.
+     */
+    readonly otherNode?: true | "brought";
 }
 
 /** Why a start brought the daemon no runner though the installation has one, by the reason of its `artifact.harness_copy`. */
@@ -108,9 +117,10 @@ export function runnerNotice(
         withheld === undefined
             ? ""
             : ` (${shownPlainText(withheld.reason, MAX_SHOWN_REASON_CHARS)})`;
+    const node = withheld?.otherNode === "brought" ? NODE_OF_THE_INSTALLER : `Let ${PINNED_NODE}`;
     const { gets, step } = LEFT_OUT[leftOut ?? ""] ?? {
         gets: ` and gets none from this installation${why}`,
-        step: withheld?.otherNode ? `Let ${PINNED_NODE}` : install,
+        step: withheld?.otherNode ? node : install,
     };
     return {
         cause: `${alone}. It has no copy to run${gets}, ${lost}`,

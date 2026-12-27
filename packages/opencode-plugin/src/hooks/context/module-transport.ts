@@ -370,7 +370,7 @@ function closureCandidate(
     interpreterVersion: string,
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
-    | { withheld: string; otherRelease?: true; otherNode?: true } {
+    | { withheld: string; otherRelease?: true; otherNode?: Withheld["otherNode"] } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
@@ -386,7 +386,8 @@ function closureCandidate(
         ) {
             return {
                 withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
-                otherNode: true,
+                // Pi's own installer lays the Node.js that it brings there.
+                otherNode: executable.includes("/pi-node/") ? "brought" : true,
             };
         }
         const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
@@ -458,7 +459,7 @@ function runnerOffer(
     return {
         withheld: {
             reason: result.withheld,
-            ...("otherNode" in result ? { otherNode: true } : {}),
+            ...("otherNode" in result ? { otherNode: result.otherNode } : {}),
         },
         ...(named === undefined
             ? {}

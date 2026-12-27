@@ -4899,6 +4899,15 @@ describe("managed startup envelope harness closures", () => {
                 `Node 24.20.0 is not the pinned Node ${productionInputs.harness_runtimes.node}`,
                 "24.20.0",
             );
+            // Pi's own installer brings a Node.js where the user has none, and its launcher takes that one.
+            const brought = __moduleTransportTest.runnerOffer(
+                piClosures,
+                "/home/user/.local/share/pi-node/v22.19.0/bin/node",
+                `${fit.root}/${install.source_path}`,
+                (path) => path,
+                "22.19.0",
+            );
+            expect(brought.withheld?.otherNode).toBe("brought");
             const defaults: string[] = [];
             buildManagedStartupEnvelope(
                 "@eidnara/pi",

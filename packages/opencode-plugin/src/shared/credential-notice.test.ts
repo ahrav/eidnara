@@ -675,6 +675,22 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         );
     });
 
+    test("a Pi that runs on the Node.js of its own installer is not sent to PATH for another one", () => {
+        setHarness("pi");
+        const notice = of(anthropic, absent, {
+            reason: "Node 22.19.0 is not the pinned Node",
+            otherNode: "brought",
+        });
+        expect(notice).toContain(
+            " for this session. Pi's own installer brought its Node.js, and its Pi runs on that one whatever your " +
+                `PATH says. Run \`npm install -g @earendil-works/pi-coding-agent@${NEWEST_PI}\` with Node.js `,
+        );
+        expect(notice).toContain(
+            " from nodejs.org, and put that Pi first on PATH, or let Pi compact by itself: ",
+        );
+        expect(notice).not.toContain(NODE_STEP);
+    });
+
     test("a Pi of another release, or one without a reason, is told to install it and of the Node.js", () => {
         setHarness("pi");
         for (const withheld of [{ reason: "the installed release is not 1.11.0" }, undefined])
