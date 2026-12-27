@@ -10,7 +10,7 @@ use super::envelope::{
 use super::object_write;
 use super::redaction::{identity, record, redact};
 use super::scope::Dimension;
-use super::slice::{APPROVAL_REVOKE_KIND, DecisionSpec, DecisionWriteOutcome};
+use super::slice::{APPROVAL_REVOKE_KIND, DecisionAttribution, DecisionSpec, DecisionWriteOutcome};
 use super::{KernelError, KernelStore, Sensitivity, map_sqlite};
 use crate::CachedSql;
 use crate::current_time_ms;
@@ -1482,13 +1482,30 @@ impl Envelope<'_> {
         replaced_object_id: &str,
         replacement: DecisionSpec,
     ) -> Result<DecisionWriteOutcome, KernelError> {
-        self.guarded(|envelope| envelope.supersede_decision_inner(replaced_object_id, replacement))
+        self.supersede_attributed_decision(
+            replaced_object_id,
+            replacement,
+            DecisionAttribution::default(),
+        )
+    }
+
+    /// [`Self::supersede_decision`] whose replacement carries `attribution`; a fold keeps the survivor's own.
+    pub fn supersede_attributed_decision(
+        &mut self,
+        replaced_object_id: &str,
+        replacement: DecisionSpec,
+        attribution: DecisionAttribution,
+    ) -> Result<DecisionWriteOutcome, KernelError> {
+        self.guarded(|envelope| {
+            envelope.supersede_decision_inner(replaced_object_id, replacement, attribution)
+        })
     }
 
     fn supersede_decision_inner(
         &mut self,
         replaced_object_id: &str,
         replacement: DecisionSpec,
+        attribution: DecisionAttribution,
     ) -> Result<DecisionWriteOutcome, KernelError> {
         let facts = load_subject_facts(self, replaced_object_id)?;
         self.refuse_barred_lineage(&facts)?;
@@ -1500,7 +1517,7 @@ impl Envelope<'_> {
             let survivor = load_subject_facts(self, &replacement.object_id)?;
             self.refuse_barred_lineage(&survivor)?;
         }
-        self.correct_decision(replaced_object_id, replacement)
+        self.correct_attributed_decision(replaced_object_id, replacement, attribution)
     }
 
     /// A lineage barred by its latest admission decision cannot be corrected or folded.

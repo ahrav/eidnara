@@ -82,6 +82,13 @@ impl ProjectScope {
         })
     }
 
+    /// The scope of a reader that also resolves the `entity` dimension to `value`: it names the scopes the project alone names and those whose exact `entity` term is `value`.
+    #[must_use = "returns a new scope; the receiver is consumed"]
+    pub fn with_entity(mut self, value: &str) -> Self {
+        self.context = self.context.with_value(Dimension::Entity, value);
+        self
+    }
+
     /// The digest the scope was made from: the value of the project term it names.
     pub fn digest(&self) -> &str {
         self.context

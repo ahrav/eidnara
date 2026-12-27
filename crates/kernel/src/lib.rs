@@ -169,11 +169,11 @@ pub use scope::{
 pub use slice::{
     ALIGNMENT_DEPENDENCY_KIND, APPROVAL_REVOKE_KIND, AlignmentRebuild, AlignmentRow,
     AlignmentSnapshot, DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_EVENT_APPEND_KIND,
-    DECISION_INSERT_KIND, DECISION_RETIRE_KIND, DecisionEventOutcome, DecisionEventPayload,
-    DecisionEventSpec, DecisionPage, DecisionPayload, DecisionRow, DecisionSpec,
-    DecisionWriteOutcome, LINKED_EVENT_WINDOW, LinkedEvidence, ObservationDependencySpec,
-    ObservationPayload, ObservationRow, ObservationSpec, ObservationWriteOutcome, PagedDecision,
-    PayloadScan, RetirementOutcome, SliceSnapshot,
+    DECISION_INSERT_KIND, DECISION_RETIRE_KIND, DecisionAttribution, DecisionEventOutcome,
+    DecisionEventPayload, DecisionEventSpec, DecisionPage, DecisionPayload, DecisionRow,
+    DecisionSpec, DecisionWriteOutcome, LINKED_EVENT_WINDOW, LinkedEvidence,
+    ObservationDependencySpec, ObservationPayload, ObservationRow, ObservationSpec,
+    ObservationWriteOutcome, PagedDecision, PayloadScan, RetirementOutcome, SliceSnapshot,
 };
 pub use snapshot_read::SnapshotRead;
 pub use source_descriptor::{

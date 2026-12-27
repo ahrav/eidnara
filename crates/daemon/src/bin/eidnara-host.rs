@@ -540,6 +540,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
                                 project_root,
                                 harness: "cli".to_owned(),
                                 session: SEARCH_OPERATOR_SESSION.to_owned(),
+                                principal: None,
                                 consumer_module_id: None,
                                 consumer_launch_nonce: None,
                                 consumer_capabilities: Vec::new(),

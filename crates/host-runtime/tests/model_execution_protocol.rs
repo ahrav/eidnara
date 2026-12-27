@@ -677,6 +677,7 @@ async fn bind_requires_absolute_root_nonempty_session_and_supported_harness() {
         project_root: root.into(),
         harness: harness.to_owned(),
         session: session.to_owned(),
+        principal: None,
         consumer_module_id: None,
         consumer_launch_nonce: None,
         consumer_capabilities: Vec::new(),

@@ -1632,6 +1632,7 @@ function routeOpenBody(
         project_root: identity.project_root,
         harness: identity.harness,
         session: identity.session,
+        ...(identity.principal === undefined ? {} : { principal: identity.principal }),
         ...(identity.credential_fingerprints === undefined
             ? {}
             : { credential_fingerprints: identity.credential_fingerprints }),
@@ -1941,6 +1942,7 @@ function routeCacheKey(
         identity.project_root,
         identity.harness,
         identity.session,
+        identity.principal ?? null,
         credentialFingerprintKey(identity),
         consumerIdentity ? [consumerIdentity.module_id, consumerIdentity.launch_nonce] : null,
     ]);

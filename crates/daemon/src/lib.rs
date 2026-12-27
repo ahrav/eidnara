@@ -272,6 +272,8 @@ pub struct SessionBinding {
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
+    /// The principal that the route names, where it names one: a claim that grants nothing and selects which records `reader` names. Background work never takes it.
+    pub principal: Option<String>,
     pub model_key: Option<String>,
     pub config: DaemonConfig,
     /// The binding freezes the fallback history budget in tokens at bind.
@@ -283,6 +285,13 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes and the delivery of a pass read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
+        self.kernel_project
+            .clone()
+            .read_by(self.principal.as_deref())
+    }
+
     /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
@@ -5007,6 +5016,7 @@ impl HandlerCore {
                 project_root: identity.project_root,
                 harness: identity.harness,
                 session: identity.session,
+                principal: identity.principal,
                 model_key: None,
                 config,
                 history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
@@ -6364,7 +6374,7 @@ impl HandlerCore {
         cfg.memory_enabled.then(|| {
             canonical_memory::read_project_memory_with(
                 &self.kernel,
-                &binding.kernel_project,
+                &binding.reader(),
                 session_id,
                 cfg.memory_budget_tokens,
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
@@ -6383,7 +6393,7 @@ impl HandlerCore {
         cfg.memory_enabled.then(|| {
             canonical_memory::read_project_facts(
                 &self.kernel,
-                &binding.kernel_project,
+                &binding.reader(),
                 session_id,
                 cfg.memory_budget_tokens,
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
@@ -15266,6 +15276,7 @@ pub mod kernel_route_fixtures {
             project_root: project_root.to_path_buf(),
             harness: harness.to_owned(),
             session: session.to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: Vec::new(),
@@ -23028,6 +23039,7 @@ mod tests {
             kernel_project: kernel_routes::ProjectBinding::new(Path::new(root)),
             harness: harness.to_string(),
             session: session.to_string(),
+            principal: None,
             model_key: None,
             config: default_test_config(),
             history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,

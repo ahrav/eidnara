@@ -7,9 +7,9 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use serde::Serialize;
 
 use super::{
-    DecisionEventOutcome, DecisionEventPayload, DecisionEventSpec, DecisionSpec,
-    DecisionWriteOutcome, ObservationDependencySpec, ObservationSpec, ObservationWriteOutcome,
-    RetirementOutcome,
+    DecisionAttribution, DecisionEventOutcome, DecisionEventPayload, DecisionEventSpec,
+    DecisionSpec, DecisionWriteOutcome, ObservationDependencySpec, ObservationSpec,
+    ObservationWriteOutcome, RetirementOutcome,
 };
 use crate::CachedSql;
 use crate::envelope::{Envelope, ObjectRow, PendingChange};
@@ -82,12 +82,18 @@ struct RedactedDecision {
 struct RedactedDecisionPayload {
     summary: RedactedField,
     rationale: RedactedField,
+    author: Option<RedactedField>,
+    applies_to: Option<RedactedField>,
 }
 
 #[derive(Serialize)]
 struct StoredDecisionPayload<'a> {
     summary: &'a str,
     rationale: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    author: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    applies_to: Option<&'a str>,
 }
 
 struct RedactedObservation {
@@ -151,14 +157,26 @@ impl Envelope<'_> {
         &mut self,
         spec: DecisionSpec,
     ) -> Result<DecisionWriteOutcome, KernelError> {
-        self.guarded(|envelope| envelope.insert_decision_inner(spec))
+        self.insert_attributed_decision(spec, DecisionAttribution::default())
+    }
+
+    /// [`Self::insert_decision`] of a decision that names its author, the one principal it applies to, or both.
+    /// A name in which the secret scan finds a secret is refused as `InvalidInput`, as an identity is: a mask would
+    /// give two authors one name.
+    pub fn insert_attributed_decision(
+        &mut self,
+        spec: DecisionSpec,
+        attribution: DecisionAttribution,
+    ) -> Result<DecisionWriteOutcome, KernelError> {
+        self.guarded(|envelope| envelope.insert_decision_inner(spec, attribution))
     }
 
     fn insert_decision_inner(
         &mut self,
         spec: DecisionSpec,
+        attribution: DecisionAttribution,
     ) -> Result<DecisionWriteOutcome, KernelError> {
-        let mut spec = RedactedDecision::new(spec)?;
+        let mut spec = RedactedDecision::new(spec, attribution)?;
         spec.sensitivity =
             fold_cited_evidence_class(self.tx, spec.evidence_id.as_ref(), spec.sensitivity)?;
         insert_decision(self.tx, self.commit_seq, &spec)?;
@@ -358,7 +376,7 @@ impl Envelope<'_> {
         Ok(())
     }
 
-    /// Replaces a live decision while preserving domain and source identity.
+    /// Replaces a live decision while preserving domain, source identity and scope.
     ///
     /// Source revision must increase. The old object is invalidated before the replacement and
     /// linked to its successor in the same transaction. Lost authority demotes dependents. The
@@ -369,18 +387,36 @@ impl Envelope<'_> {
         replaced_object_id: &str,
         replacement: DecisionSpec,
     ) -> Result<DecisionWriteOutcome, KernelError> {
-        self.guarded(|envelope| envelope.correct_decision_inner(replaced_object_id, replacement))
+        self.correct_attributed_decision(
+            replaced_object_id,
+            replacement,
+            DecisionAttribution::default(),
+        )
+    }
+
+    /// [`Self::correct_decision`] whose replacement carries `attribution`; a fold keeps the survivor's own.
+    pub(crate) fn correct_attributed_decision(
+        &mut self,
+        replaced_object_id: &str,
+        replacement: DecisionSpec,
+        attribution: DecisionAttribution,
+    ) -> Result<DecisionWriteOutcome, KernelError> {
+        self.guarded(|envelope| {
+            envelope.correct_decision_inner(replaced_object_id, replacement, attribution)
+        })
     }
 
     fn correct_decision_inner(
         &mut self,
         replaced_object_id: &str,
         replacement: DecisionSpec,
+        attribution: DecisionAttribution,
     ) -> Result<DecisionWriteOutcome, KernelError> {
         let replaced_object_id = identity_field(replaced_object_id)?;
         let old = load_live_typed_object(self.tx, &replaced_object_id.text, "decision")?;
+        let old_scope = stored_scope(self.tx, "decisions", &old.object_id)?;
         let granted_before = self.subject_grants_authority(Some(&replaced_object_id.text))?;
-        let mut replacement = RedactedDecision::new(replacement)?;
+        let mut replacement = RedactedDecision::new(replacement, attribution)?;
         // Succession carries the predecessor's classification forward: a
         // correction cannot relabel content below the class it was admitted
         // under, so the replacement is at least as classified as what it
@@ -404,8 +440,10 @@ impl Envelope<'_> {
             {
                 return Err(KernelError::InvalidInput);
             }
+            let survivor_scope = stored_scope(self.tx, "decisions", &survivor.object_id)?;
             validate_successor(
                 &old,
+                [old_scope.as_deref(), survivor_scope.as_deref()],
                 &survivor.domain_id,
                 &survivor.source_kind,
                 &survivor.source_id,
@@ -414,6 +452,7 @@ impl Envelope<'_> {
         } else {
             validate_successor(
                 &old,
+                [old_scope.as_deref(), optional_text(&replacement.scope_id)],
                 &replacement.domain_id.text,
                 &replacement.source_kind.text,
                 &replacement.source_id.text,
@@ -467,7 +506,7 @@ impl Envelope<'_> {
         Ok(outcome)
     }
 
-    /// Replaces a live observation while preserving domain and source identity.
+    /// Replaces a live observation while preserving domain, source identity and scope.
     ///
     /// Source revision must increase. The old object invalidation, replacement insertion, and
     /// successor link share the envelope transaction.
@@ -519,8 +558,10 @@ impl Envelope<'_> {
             replacement.evidence_id.as_ref(),
             replacement.sensitivity.restrictive(old.sensitivity),
         )?;
+        let old_scope = stored_scope(self.tx, "observations", &old.object_id)?;
         validate_successor(
             &old,
+            [old_scope.as_deref(), optional_text(&replacement.scope_id)],
             &replacement.domain_id.text,
             &replacement.source_kind.text,
             &replacement.source_id.text,
@@ -690,7 +731,7 @@ pub(crate) struct SliceRetirement {
 }
 
 impl RedactedDecision {
-    fn new(spec: DecisionSpec) -> Result<Self, KernelError> {
+    fn new(spec: DecisionSpec, attribution: DecisionAttribution) -> Result<Self, KernelError> {
         require_spec_fields(
             &[
                 &spec.decision_id,
@@ -728,6 +769,16 @@ impl RedactedDecision {
             payload: RedactedDecisionPayload {
                 summary: redact(&spec.payload.summary)?,
                 rationale: redact(&spec.payload.rationale)?,
+                author: attribution
+                    .author
+                    .as_deref()
+                    .map(identity_field)
+                    .transpose()?,
+                applies_to: attribution
+                    .applies_to
+                    .as_deref()
+                    .map(identity_field)
+                    .transpose()?,
             },
             source_kind: identity_field(&spec.source_kind)?,
             source_id: identity_field(&spec.source_id)?,
@@ -962,6 +1013,8 @@ fn insert_decision(
     let payload = serde_json::to_vec(&StoredDecisionPayload {
         summary: &spec.payload.summary.text,
         rationale: &spec.payload.rationale.text,
+        author: optional_text(&spec.payload.author),
+        applies_to: optional_text(&spec.payload.applies_to),
     })
     .map_err(|_| KernelError::InvalidInput)?;
     tx.execute_cached(
@@ -1287,14 +1340,32 @@ fn row_to_object(row: &rusqlite::Row<'_>) -> rusqlite::Result<ObjectRow> {
     })
 }
 
+/// The scope that the live row of `object_id` in `table` stands under.
+fn stored_scope(
+    tx: &Transaction<'_>,
+    table: &str,
+    object_id: &str,
+) -> Result<Option<String>, KernelError> {
+    let sql = format!("SELECT scope_id FROM {table} WHERE object_id=?1");
+    tx.query_row_cached(&sql, [object_id], |row| row.get(0))
+        .map_err(map_sqlite)
+}
+
+/// Whether a successor of `old` keeps its lineage, stands under its scope and advances its revision. The scopes are
+/// compared as the ids of the scope objects, so no correction and no fold widens who can read a row.
 fn validate_successor(
     old: &ObjectRow,
+    [old_scope, scope]: [Option<&str>; 2],
     domain_id: &str,
     source_kind: &str,
     source_id: &str,
     source_revision: i64,
 ) -> Result<(), KernelError> {
-    if old.domain_id != domain_id || old.source_kind != source_kind || old.source_id != source_id {
+    if old_scope != scope
+        || old.domain_id != domain_id
+        || old.source_kind != source_kind
+        || old.source_id != source_id
+    {
         return Err(KernelError::InvalidInput);
     }
     if source_revision <= old.source_revision {

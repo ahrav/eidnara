@@ -79,6 +79,8 @@ pub enum ClaimExclusion {
     NegativeCategory,
     /// A decision without a project scope serves no project; publishing it would retain bytes and queue work no read can reach.
     Unscoped,
+    /// One principal alone reads the decision. The projection is shared by every reader of the project, so the decision publishes nothing into it: a filter behind the projection's scan would leave its text there and let it spend a lane's bound.
+    OnePrincipal,
     /// The object id is not a well-formed source-identity value, so the kernel refuses every descriptor keyed by it; none exists to publish or retire.
     MalformedIdentity,
     /// The publisher refused the representation for a reason no retry of the same decision revision can clear, such as an oversized field or a payload the secret scan rejects, so the representation has no descriptor.
@@ -134,8 +136,12 @@ pub fn claim_units(
         out.exclusions.push(ClaimExclusion::MalformedIdentity);
         return Ok(out);
     }
-    if decision.scope_id.is_none() {
+    let Some(scope_id) = &decision.scope_id else {
         out.exclusions.push(ClaimExclusion::Unscoped);
+        return Ok(out);
+    };
+    if crate::kernel_routes::project::is_principal_scope(scope_id) {
+        out.exclusions.push(ClaimExclusion::OnePrincipal);
         return Ok(out);
     }
     // A statement record approves one captured memory and repeats its text.

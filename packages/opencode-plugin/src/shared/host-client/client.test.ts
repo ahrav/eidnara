@@ -477,6 +477,30 @@ describe("HostClient", () => {
         expect(daemon.drain()).toBeNull();
     });
 
+    test("a principal is sent only where one is named, and no managed route is shared between two", async () => {
+        const { client, daemon } = await connected();
+        const principals = [undefined, "alice", "bob"];
+        for (const [index, principal] of principals.entries()) {
+            const identity = principal === undefined ? IDENTITY : { ...IDENTITY, principal };
+            const call = client.call("mod", "ping", undefined, { identity });
+            const open = await daemon.nextRequest();
+            expect(open.json.op).toBe("route.open");
+            const sent = open.json.identity as Record<string, unknown>;
+            expect("principal" in sent).toBe(principal !== undefined);
+            expect(sent.principal).toBe(principal);
+            daemon.respond(open.header, {
+                op: "route.open",
+                route_channel: 7 + index,
+                route_epoch: 1,
+            });
+            const routed = await daemon.nextRequest();
+            expect(routed.header.channel).toBe(7 + index);
+            daemon.respond(routed.header, { ok: true });
+            await call;
+        }
+        expect(client.cachedManagedRouteCount).toBe(principals.length);
+    });
+
     test("managed route cache keys cannot collide on delimiter bytes inside identity fields", async () => {
         const { client, daemon } = await connected();
 

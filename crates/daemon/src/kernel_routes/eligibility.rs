@@ -96,7 +96,7 @@ struct CacheKey {
     source_revision: i64,
     artifact_digest: Option<String>,
     destination: ArtifactDestination,
-    project_scope_id: String,
+    reader_id: String,
 }
 
 #[derive(Debug, Default)]
@@ -158,7 +158,7 @@ fn cache_keys(
 ) -> Option<Vec<CacheKey>> {
     let generation = snapshot.classification_generation?;
     let lease_epoch = store.lease_epoch();
-    let project_scope_id = project.scope_id();
+    let reader_id = project.reader_id();
     Some(
         candidates
             .iter()
@@ -170,7 +170,7 @@ fn cache_keys(
                 source_revision: candidate.source_revision,
                 artifact_digest: candidate.artifact_digest.clone(),
                 destination,
-                project_scope_id: project_scope_id.clone(),
+                reader_id: reader_id.clone(),
             })
             .collect(),
     )
@@ -395,7 +395,7 @@ mod tests {
             source_revision: 1,
             artifact_digest: None,
             destination: ArtifactDestination::Local,
-            project_scope_id: "project:x".to_string(),
+            reader_id: "project:x".to_string(),
         }
     }
 

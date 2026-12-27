@@ -27,6 +27,17 @@ pub struct DecisionPayload {
     pub rationale: String,
 }
 
+/// Who a decision was written for: two optional members of its stored payload beside those of [`DecisionPayload`],
+/// each absent where none was named and on every row written before the members existed. Who can read the decision
+/// is neither of them: its scope says that.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct DecisionAttribution {
+    /// The principal in whose name this revision was written.
+    pub author: Option<String>,
+    /// The one principal the decision applies to; absent where it applies to its whole project.
+    pub applies_to: Option<String>,
+}
+
 /// Complete input for inserting a versioned decision and its object identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecisionSpec {

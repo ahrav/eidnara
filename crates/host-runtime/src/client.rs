@@ -3335,7 +3335,7 @@ fn check_route_identity(target: &RouteTarget, identity: &RouteIdentity) -> Resul
     use crate::control::{
         MAX_ADMISSION_FACTS_BYTES, MAX_ADMISSION_FACTS_DEPTH, MAX_CAPABILITIES, MAX_CAPABILITY_LEN,
         MAX_CREDENTIAL_FINGERPRINTS, MAX_HARNESS_LEN, MAX_LAUNCH_NONCE_LEN, MAX_MODULE_ID_LEN,
-        MAX_PROJECT_ROOT_LEN, MAX_SESSION_LEN, check_string,
+        MAX_PRINCIPAL_LEN, MAX_PROJECT_ROOT_LEN, MAX_SESSION_LEN, check_string,
     };
     let invalid = |_: String| {
         CallError::local(
@@ -3363,6 +3363,9 @@ fn check_route_identity(target: &RouteTarget, identity: &RouteIdentity) -> Resul
     }
     check_string("harness", &identity.harness, MAX_HARNESS_LEN, true).map_err(invalid)?;
     check_string("session", &identity.session, MAX_SESSION_LEN, true).map_err(invalid)?;
+    if let Some(principal) = &identity.principal {
+        check_string("identity.principal", principal, MAX_PRINCIPAL_LEN, true).map_err(invalid)?;
+    }
     // Present optional strings must be nonempty, as the host requires.
     if let Some(module) = &identity.consumer_module_id {
         check_string(
@@ -3511,6 +3514,9 @@ fn route_open_body(target: &RouteTarget, identity: &RouteIdentity) -> Result<Vec
         },
         "consumer_capabilities": identity.consumer_capabilities
     });
+    if let Some(principal) = &identity.principal {
+        request["identity"]["principal"] = serde_json::json!(principal);
+    }
     // `bind` reads a present `null` as no facts, so a caller-supplied `Some(Null)` cannot be
     // transmitted as a value; it is refused here rather than silently dropped.
     if let Some(facts) = identity.admission_facts.as_ref() {
@@ -6239,6 +6245,29 @@ mod tests {
         );
     }
 
+    /// A route that names no principal sends no such member; one that names it sends the name as given.
+    #[test]
+    fn a_principal_is_sent_only_where_one_is_named() {
+        let target = RouteTarget {
+            kind: TargetKind::ToolProvider,
+            module_id: "context".to_owned(),
+        };
+        let mut identity = identity_fixture();
+        let sent = |identity: &RouteIdentity| {
+            let body = route_open_body(&target, identity).expect("body encodes");
+            let body: Value = serde_json::from_slice(&body).expect("valid JSON");
+            body["identity"].get("principal").cloned()
+        };
+        assert_eq!(sent(&identity), None);
+        identity.principal = Some("al\u{ed}ce \"a\"".to_owned());
+        assert_eq!(sent(&identity), Some(serde_json::json!("al\u{ed}ce \"a\"")));
+        for refused in [String::new(), "p".repeat(257), "al\0ice".to_owned()] {
+            identity.principal = Some(refused);
+            let error = route_open_body(&target, &identity).expect_err("outside the bounds");
+            assert_eq!(error.code(), "invalid_identity");
+        }
+    }
+
     #[test]
     fn absent_admission_facts_are_omitted_rather_than_sent_as_null() {
         // The host reads every present member as `Some(..)`.
@@ -6654,6 +6683,7 @@ mod tests {
             project_root: std::path::PathBuf::from("/tmp/project"),
             harness: "opencode".to_owned(),
             session: "session".to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: Vec::new(),
