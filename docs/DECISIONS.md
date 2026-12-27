@@ -1944,7 +1944,7 @@ What binds from here: each release that holds version 2's words holds its cases,
 version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
 exception and no precedent.
 
-### D89. A gateway serves Find and Read as two tools by a mode of its own, written by hand
+### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
 - State: in force from 2026-12-26, in a build from source. The pinned build of release 1 lacks the mode.
 - Choice: `eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read`
@@ -1973,6 +1973,6 @@ exception and no precedent.
   ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
   refused one, does not show the loss.
 - Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
-  files through the mode, 29 of the 40, 6 of them not served by any build of release 1, in
+  files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.
