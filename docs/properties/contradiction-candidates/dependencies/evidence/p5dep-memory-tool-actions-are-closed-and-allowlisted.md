@@ -50,26 +50,27 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
 - `packages/opencode-plugin/src/plugin/tool-registry.ts:58`: `allowedActions:
   [...EIDNARA_MEMORY_DEFAULT_ACTIONS]` at registration, so `dispute` is off by
   default.
-- `packages/pi-plugin/src/tools/eidnara-memory.ts:119-131` `paramsSchema`: the
+- `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`: the
   `action` enum lists the admitted actions and the dispute fields appear only
   when `dispute` is admitted (`:127`); `:156-157` `allowedActions` defaults to
   `EIDNARA_MEMORY_DEFAULT_ACTIONS`; `:180-194` approve/enforce and allowlist
   checks; `:206-210` mutation identity check. No agent check: pi excludes the
   context_researcher by registration.
-- `packages/pi-plugin/src/tools/index.ts:30-32` `memoryToolEnabled` doc: "The
+- `packages/pi-plugin/src/tools/index.ts:32-33` `memoryToolEnabled` doc: "The
   context_researcher needs read-only `eidnara_search`; the main agent keeps
   `eidnara_memory`"; `:69-75` `if (opts.memoryToolEnabled !== false)`
   registers it with no `allowedActions`, so the default applies;
   `packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`;
-  `packages/pi-plugin/src/index.ts:475` `memoryToolEnabled: true`.
-- Tests (opencode, `tools.test.ts`): `:1149-1160` approve, enforce, and
-  `delete` refusals; `:1162-1234` allowlist suite (`:1185` empty list refuses
-  every action with zero transport calls; `:1197` omitted list refuses
-  `dispute`; `:1213` omitted list admits `get`; `:1223` partial list);
-  `:1338-1354` `dispute` without a tool-call id, from the context-researcher
+  `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime` `memoryToolEnabled: true`.
+- Tests (opencode, `tools.test.ts`):
+  `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1227-1236` approve, enforce, and
+  `delete` refusals; `:1239-1317` allowlist suite (`:1262` empty list refuses
+  every action with zero transport calls; `:1274` omitted list refuses
+  `dispute`; `:1296` omitted list admits `get`; `:1306` partial list);
+  `:1423-1439` `dispute` without a tool-call id, from the context-researcher
   agent, and under a `["get"]` allowlist, all with zero transport calls, and
   `EIDNARA_MEMORY_DEFAULT_ACTIONS` excludes `dispute`.
-- Tests (pi): `packages/pi-plugin/src/tools/eidnara-memory.test.ts:303-326`
+- Tests (pi): `packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`
   `list`, `approve`, `enforce`, and a malformed create refused with zero
   transport calls; `:422-431` the default schema omits `dispute` and the
   default allowlist refuses it; `packages/pi-plugin/src/tools/index.test.ts:40-70`
@@ -106,7 +107,8 @@ None; synchronous guards before any network call.
 
 ### Q: D7. Should the pi tool gain `allowedActions`?
 
-- Sources examined: `eidnara-memory.ts:156-233`, `index.ts:30-32`, `:69-75`,
+- Sources examined:
+  `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`, `index.ts:30-32`, `:69-75`,
   `types.ts:18-20`.
 - Findings: at `3a3b916b7` pi gated by registration only. #1161 added
   `allowedActions` to the pi tool with the opencode default
