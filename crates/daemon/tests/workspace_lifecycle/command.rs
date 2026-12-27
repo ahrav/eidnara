@@ -578,6 +578,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         (state("unavailable", "Zebrine: zebrine-key"), unknown("unavailable: reason_withheld")),
         (state("invalid", "internal"), unknown("invalid: internal")),
         (state("invalid", "zebrine-key"), nothing("erase rejected (invalid: reason_withheld)")),
+        (state("invalid", "zebrine-workspace"), nothing("erase rejected (invalid: reason_withheld)")),
         (rejected("receipt", json!({"commit_seq": 7})), unknown("invalid: not_found")),
         (rejected("erase", done()), unknown("invalid: not_found")),
         (Err("handler_failed"), unknown("host.handler_failed: reason_withheld")),
