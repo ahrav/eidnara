@@ -23,12 +23,15 @@ const QUERY: &str = "plugin";
 const TOOL_ON: &str = "memory reads are served";
 pub(super) const TOOL_OFF: &str = "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file).";
 
-/// The configuration files of these tests: memory on, memory off, and two more that the daemon reads as off. One
-/// holds the switch as a string, and the daemon refuses the other for its key of `compaction` that no reader knows.
+/// The configuration files of these tests: memory on, memory off, and four more that the daemon reads as off. One
+/// holds the switch as a string, the daemon refuses the second for its key of `compaction` that no reader knows, and
+/// the last two write the product's own switch and the memory switch in another spelling.
 pub(super) const ON: &str = r#"{"memory": {"enabled": true}}"#;
 const OFF: &str = r#"{"memory": {"enabled": false}}"#;
 const OFF_AS_A_STRING: &str = r#"{"memory": {"enabled": "false"}}"#;
 const OFF_IN_A_REFUSED_FILE: &str = r#"{"memory": {"enabled": false}, "compaction": {"modle": 1}}"#;
+const PRODUCT_OFF: &str = r#"{"enabled": false}"#;
+const OFF_IN_OTHER_LETTERS: &str = r#"{"memory": {"Enabled": false}}"#;
 
 /// The daemon's memory tool, as a plugin's session started at `root` reaches it behind a new route.
 pub(super) async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
@@ -175,6 +178,24 @@ async fn a_mapped_bind_serves_nothing_of_a_project_whose_own_config_holds_the_sw
 #[tokio::test]
 async fn a_mapped_bind_serves_nothing_of_a_project_once_a_refused_user_file_turns_memory_off() {
     a_project_that_turns_memory_off_is_served_no_more(user_tier, OFF_IN_A_REFUSED_FILE).await;
+}
+
+/// The product's own switch, which the plugins follow in the user's file. A daemon that leaves it to them serves the
+/// memory here, and one that refuses the Bind tells the host of it.
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off() {
+    a_project_that_turns_memory_off_is_served_no_more(user_tier, PRODUCT_OFF).await;
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_the_product_off() {
+    a_project_that_turns_memory_off_is_served_no_more(project_tier, PRODUCT_OFF).await;
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters()
+ {
+    a_project_that_turns_memory_off_is_served_no_more(user_tier, OFF_IN_OTHER_LETTERS).await;
 }
 
 /// No answer tells whether a project whose memory is off holds memory: once the user turned memory off, a project
