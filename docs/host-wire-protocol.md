@@ -2320,22 +2320,24 @@ is admitted as untrusted repository text, that part alone. A part of a `user` me
 `eidnara-attachment` in its `metadata`, the plugin's record that an editor attached it (section 7.9), is admitted as
 untrusted repository text, that part alone; nothing else tells the daemon that an editor is the client. A typed answer
 of a completed `question` part is a `user` text of its own, under its capture id (section 7.9) at block 0 and with
-`state.time.end` as its revision; the daemon asks for the same proof as the plugin and applies no age limit. A line
-comment is one too, under its capture id at block 0 and with its message's revision, and it is admitted under the
-message's record as the message's own blocks are. Where one of those parts of a `user` message holds, under the key
-`eidnara-typed-at` of its `metadata`, an integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that
-time stands for `time.created` in the message's source units (any other value is none). Source capture admits the text
-of a Pi `user` message as the user's own words unless its `native_messages` row carries the plugin's
-`"userTyped": false`, when every text block of the message is admitted as untrusted repository text in the same way, and
-a block published before the daemon read the member keeps the class it was admitted under; a row whose `userTyped` holds
-another value, or stands beside a message that is not a `user` message, and a row whose `typedLine` is no nonempty
-string or stands beside no `"userTyped": false`, contributes no source and is counted as an adapter refusal (section
-7.10.3). Source capture runs only when `source_capture.enabled` and `memory.enabled` both permit it, and a session
-marked `is_subagent` never captures. The configured repository documents are the user-only `project_docs.files` list
-(default `["ARCHITECTURE.md", "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the prompt
-block and, under `source_capture.enabled`, retains it; an empty list reads no documents. A project-tier list is ignored
-with a warning, and each plugin strips it from the project tier. `memory.auto_capture` and `memory.auto_promote` gate
-three kinds of fact: model-extracted facts from redacted text, the pasted-block memories above, which also need
+`state.time.end` as its revision; the daemon asks for the same proof as the plugin. A line comment is one too, under its
+capture id at block 0 and with its message's revision, and it is admitted under the message's record as the message's
+own blocks are. A pass takes no answer and no comment whose revision lies more than 48 hours back, as the plugin offers
+none; what an earlier pass took stays, and the message's own text has no age limit. No counter tells of one that is
+passed over. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an
+integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the
+message's source units (any other value is none). Source capture admits the text of a Pi `user` message as the user's
+own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the
+message is admitted as untrusted repository text in the same way, and a block published before the daemon read the
+member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message
+that is not a `user` message, and a row whose `typedLine` is no nonempty string or stands beside no
+`"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3). Source capture runs
+only when `source_capture.enabled` and `memory.enabled` both permit it, and a session marked `is_subagent` never
+captures. The configured repository documents are the user-only `project_docs.files` list (default
+`["ARCHITECTURE.md", "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the prompt block and,
+under `source_capture.enabled`, retains it; an empty list reads no documents. A project-tier list is ignored with a
+warning, and each plugin strips it from the project tier. `memory.auto_capture` and `memory.auto_promote` gate three
+kinds of fact: model-extracted facts from redacted text, the pasted-block memories above, which also need
 `memory.pasted_text.enabled`, and the failed-command facts this section specifies below. A failed-command fact holds a
 command's name and lines of its tool output, so it also needs `source_capture.enabled`, the consent under which the
 daemon retains tool output: with that key at its default no such fact is written. For a Pi session the two keys also

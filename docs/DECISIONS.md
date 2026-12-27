@@ -654,7 +654,9 @@ repository.
   plugin offers an answer as the call completes, where it waits for the session's name as a prompt does (D40), and again
   from the transcript, read back to the question whose answer the daemon did not take, or whole where there are several;
   the daemon's source capture publishes the same text under the same id, so that a memory cites it and a review dates it
-  by the reply. The comparison shows that the stored answers and the text the agent read agree. It proves no author:
+  by the reply. Both take what is at most 48 hours old. No release before this one took these texts for the user's, so
+  without that bound the update itself would do so with all that stands in the window of an old session that goes on, and
+  a session review would send it to its model. The comparison shows that the stored answers and the text the agent read agree. It proves no author:
   OpenCode's store, the user's plugins and the clients of their server are trusted here, as they are for a prompt and
   its flags.
 - Reason: OpenCode returns the answer as a tool's output and the comment in a synthetic part, and capture leaves both
@@ -674,7 +676,9 @@ repository.
   both readers answer alike and four of which were recorded from OpenCode 1.19.6 (its 2.5.0 writes the same sentence, by
   a read of the binary); `answers to OpenCode's question tool` in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`; and
-  `an_answer_and_a_line_comment_are_cited_by_the_ids_the_plugin_offers` in `crates/daemon/src/source_capture_tests.rs`.
+  `an_answer_and_a_line_comment_are_cited_by_the_ids_the_plugin_offers` and
+  `an_answer_and_a_line_comment_of_more_than_48_hours_ago_are_not_retained` in
+  `crates/daemon/src/source_capture_tests.rs`.
   No development data holds a question or a line comment, so what this adds to memory is not measured.
 
 ### D38. A configuration file that gives no object turns memory off

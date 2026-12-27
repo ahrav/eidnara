@@ -476,11 +476,11 @@ pub fn opencode_units(
     session: &SessionIdentity,
     message: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    opencode_units_within(session, message, &mut |_| true)
+    opencode_units_within(session, message, i64::MIN, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`.
+/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer whose revision lies before `not_before` contributes nothing; every other unit is taken at any age.
 ///
 /// # Errors
 ///
@@ -488,6 +488,7 @@ pub fn opencode_units(
 pub fn opencode_units_within(
     session: &SessionIdentity,
     message: &Value,
+    not_before: i64,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
     if session.harness != Harness::OpenCode {
@@ -519,6 +520,7 @@ pub fn opencode_units_within(
     let message_revision = typed_revision(message_revision, opencode_typed_at(role, parts));
     let mut kept = Kept::new(admit);
     let not_typed = opencode_not_typed(role, parts);
+    let is_young = |revision: &str| revision.parse::<i64>().is_ok_and(|at| at >= not_before);
     for (index, part) in parts.iter().enumerate() {
         if role == "user"
             && let Some(comment) = line_comment(part)
@@ -526,6 +528,8 @@ pub fn opencode_units_within(
             if let Some(id) = part.get("id").and_then(Value::as_str)
                 && !is_blank(comment)
                 && !has_marker_kind(part.get("metadata"))
+                && !comment.trim().is_empty()
+                && is_young(&message_revision)
                 && !kept.keep(session.message_unit(
                     &format!("opencode-line-comment#{}", part_key(id)),
                     0,
@@ -594,7 +598,7 @@ pub fn opencode_units_within(
                 if !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
                 }
-                if role == "assistant" {
+                if role == "assistant" && is_young(&tool.result_revision) {
                     let answers = question_answers(&session.session_id, message_id, part, state);
                     for (id, answer) in answers.into_iter().flatten() {
                         let revision = &tool.result_revision;

@@ -341,7 +341,9 @@ the command answers `harness_unavailable` and the old daemon runs on.
 Behind an update from `eidnara-2026.12.27.2` or an older release, Eidnara also reads for memory what you typed in
 OpenCode as an answer to the agent's question and as a comment on a line, and of a session that goes on what you typed
 so in the last 48 hours. If you do not want that, set `memory.auto_capture` to `false` in your own file before the first
-start behind the update. When you turn it on again, what was said before is not read.
+start behind the update. When you turn it on again, what was said before is not read. Where you turned
+`source_capture.enabled` or `memory_reviewer.enabled` on, these texts of the last 48 hours are stored for it as well,
+whatever `memory.auto_capture` says: turn both off too, since each of them stores alone.
 
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
 Once you go on with a session, or with a fork of it in Pi, it can read for memory what was said there while

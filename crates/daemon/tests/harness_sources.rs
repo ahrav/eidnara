@@ -11,7 +11,7 @@ use daemon::embedding_dispatch::{DispatchBounds, DispatchEvent, EmbeddingDispatc
 use daemon::harness_sources::{
     AdapterRefusal, Harness, MAX_SOURCE_BATCH_BYTES, MAX_SOURCE_BATCH_UNITS, MAX_SOURCE_UNIT_BYTES,
     PublishError, Representation, SessionIdentity, SourcePublisher, SourceUnit, UnitDisposition,
-    opencode_units, pi_units, publish_screened,
+    opencode_units, opencode_units_within, pi_units, publish_screened,
 };
 use daemon::search_projection::SearchProjection;
 use host_runtime::local_embeddings::inference::InferenceError;
@@ -3650,6 +3650,55 @@ fn repository_documents_publish_untrusted_supersede_and_project() {
         )
         .unwrap();
     assert_eq!(dense, 0, "repository documents stay lexical-only");
+}
+
+/// A line comment and a typed answer from before the caller's bound contribute nothing. The bound goes by the kind of the part and not by the look of an id: a message's own text and a tool's output are taken at any age, also those of a message whose id begins like the ids of the two.
+#[test]
+fn only_answers_and_comments_are_bound_by_their_age() {
+    let at = 1_700_000_000_000u64;
+    let (own_comment, own_answer) = (
+        "opencode-line-comment#msg",
+        "opencode-question-answer#msg#0#0",
+    );
+    let mut commented = opencode_user(own_comment, "see below", at);
+    commented["parts"].as_array_mut().unwrap().push(json!({
+        "id": "prt_c", "type": "text", "synthetic": true, "text": "The user commented on line 12.",
+        "metadata": { "opencodeComment": { "comment": "Retry it." } },
+    }));
+    let asked = json!({
+        "info": { "id": own_answer, "sessionID": SESSION, "role": "assistant",
+                  "time": { "created": at - 10, "completed": at - 5 } },
+        "parts": [
+            { "type": "text", "text": "One question." },
+            { "id": "prt_q", "sessionID": SESSION, "messageID": own_answer,
+              "type": "tool", "callID": "call_q", "tool": "question",
+              "state": {
+                  "status": "completed",
+                  "input": { "questions": [{ "question": "Which port?", "options": [] }] },
+                  "output": "User has answered your questions: \"Which port?\"=\"4321\". You can now continue with the user's answers in mind.",
+                  "metadata": { "answers": [["4321"]] },
+                  "time": { "start": at - 8, "end": at },
+              } },
+        ],
+    });
+    for (message, own, aside, tools) in [
+        (&commented, own_comment, "opencode-line-comment#prt_c", 0),
+        (&asked, own_answer, "opencode-question-answer#prt_q#0#0", 1),
+    ] {
+        for (not_before, expected) in [(at, vec![own, aside]), (at + 1, vec![own])] {
+            let not_before = i64::try_from(not_before).unwrap();
+            let units =
+                opencode_units_within(&opencode_session(), message, not_before, &mut |_| true)
+                    .unwrap()
+                    .unwrap();
+            let (texts, tool_units): (Vec<_>, Vec<_>) = units
+                .iter()
+                .partition(|unit| unit.class == OccurrenceClass::Messages);
+            let ids: Vec<&str> = texts.iter().map(|unit| identity_of(unit)[3].1).collect();
+            assert_eq!(ids, expected, "{own} {not_before}");
+            assert_eq!(tool_units.len(), tools, "{own} {not_before}");
+        }
+    }
 }
 
 /// The shared fixture holds OpenCode records with the user words the plugin offers beside a message's own text: typed answers of the question tool and line comments. The adapter yields the same ids and texts as typed user texts at block 0, dated by the reply or the message. Every tool part keeps its own unit, also one that offers no answer.
