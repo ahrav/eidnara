@@ -1162,6 +1162,7 @@ async fn judging_ends_where_the_user_turned_capture_off_or_took_the_model_out() 
     let named_to_read = || CaptureModels::Named {
         chain: Arc::from([]),
         reader: Some("test/model".into()),
+        reviewers: Vec::new(),
     };
     let on = usize::MAX;
     // How many looks find a yes, how many of these find the model in the chain, the requests that go out and the marks kept.

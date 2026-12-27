@@ -49,6 +49,7 @@ import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
 import { dropWaitingAnswers, notifySession } from "../../shared/rpc-notifications";
+import { resendDeletions } from "../../shared/session-deletions";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler } from "./command-handler";
@@ -1118,6 +1119,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return model ? `${model.providerID}/${model.modelID}` : undefined;
         },
         refusedForLength: refusals.isRefused,
+        unservedAddresses: () => deps.liveSessionState?.unservedAddresses,
         modelLimits,
         // /eidnara-flush signals history rebuild, system-prompt adjuncts, and forced materialization.
         onFlush: (sessionId) => {
@@ -1153,7 +1155,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const eventHook = createEventHook({
         eventHandler,
-        checkpointMemory,
+        checkpointMemory: async (sessionId) => {
+            // Ahead of the checkpoint, whose drain could read messages of a session that the user
+            // has deleted, and also where capture is off. It goes on behind two seconds in any case.
+            await resendDeletions(moduleClient);
+            await checkpointMemory(sessionId);
+        },
         contextUsageMap,
         liveModelBySession,
         variantBySession,

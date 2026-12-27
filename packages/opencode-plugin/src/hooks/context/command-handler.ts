@@ -39,6 +39,7 @@ import {
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
 import type { ModelLimits } from "../../shared/models-dev-cache";
+import type { UnservedAddresses } from "../../shared/moved-address";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
@@ -295,7 +296,10 @@ function plural(count: number, noun: string): string {
 
 const MAX_STATUS_REJECT_ERROR_CHARS = 160;
 
-function formatRustStatusText(value: Record<string, unknown>): string {
+function formatRustStatusText(
+    value: Record<string, unknown>,
+    unserved: UnservedAddresses | undefined,
+): string {
     const usage = statusUsage(value);
     const tokens = statusInputTokens(value);
     const limit = typeof usage.context_limit_tokens === "number" ? usage.context_limit_tokens : 0;
@@ -318,7 +322,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
         history_summarizer.publish_health_degraded === true
             ? `degraded (${publishFailures} consecutive publish failures)`
             : `ok (${plural(publishFailures, "consecutive publish failure")})`;
-    const notice = summarizerNotice(history_summarizer, "OpenCode");
+    const notice = summarizerNotice(history_summarizer, "OpenCode", undefined, unserved);
     const passTrace = statusObject(value, "pass_trace");
     const rejectError =
         typeof passTrace.last_reject_error === "string" && passTrace.last_reject_error !== ""
@@ -540,6 +544,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     onFlush?: (sessionId: string) => void;
     /** Whether the provider refused a request of the session as too long and has answered none since. */
     refusedForLength?: (sessionId: string) => boolean;
+    /** What the daemon does not call for this instance's sessions, by its answer to their latest route. */
+    unservedAddresses?: () => UnservedAddresses | undefined;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
@@ -741,7 +747,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     );
                 }
                 if (rustStatus) {
-                    lines.push("", formatRustStatusText(rustStatus));
+                    lines.push("", formatRustStatusText(rustStatus, deps.unservedAddresses?.()));
                     if (deps.foldAuthority) {
                         lines.push(
                             "",

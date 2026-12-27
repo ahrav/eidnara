@@ -787,10 +787,12 @@ async fn an_open_session_gives_no_message_to_a_model_that_the_user_has_taken_out
     let named = |models: &[&str]| config::CaptureModels::Named {
         chain: models.iter().map(|model| (*model).into()).collect(),
         reader: None,
+        reviewers: Vec::new(),
     };
     let to_read = config::CaptureModels::Named {
         chain: ["new/d".to_owned()].into(),
         reader: Some("gone/a".into()),
+        reviewers: Vec::new(),
     };
     for (looks, model) in [
         (vec![named(&["kept/b", "new/d"])], Some("kept/b")),
@@ -1102,6 +1104,7 @@ async fn a_statement_reading_whose_model_is_taken_out_is_asked_of_the_chain() {
         let named = config::CaptureModels::Named {
             chain: ["test/model".to_owned()].into(),
             reader: Some(reader.into()),
+            reviewers: Vec::new(),
         };
         *handler.named_models.lock().unwrap() = [named].into();
         let next = answer(&handler, "memory.capture.next", json!({})).await;

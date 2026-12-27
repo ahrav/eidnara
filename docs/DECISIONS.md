@@ -1218,8 +1218,10 @@ repository, on the evaluation host.
   `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`. It reads them from the environment
   its process was started with, `/proc/self/environ`, and `AWS_BEDROCK_FORCE_HTTP1` beside them. Both go to the daemon
   with the credentials, on standard input, and from it to a Pi child that calls Bedrock. The status and the doctors show
-  scheme, host and port of the address. A Pi session whose environment names another host is told once, in the notice of
-  D48, with both hosts.
+  scheme, host and port of the address. For a Pi session whose environment names another host the daemon makes no
+  Bedrock call (D89). For one that names none it goes on, to its own address: the user gave it that one, so no text goes
+  where the user has named nothing, and a Pi that is started without the shell's variables keeps its summaries. Each is
+  told once, in the notice of D48, with both hosts and what follows.
 - Reason: a Pi child starts with an empty environment, so for a user with a gateway the harness called the gateway and
   the daemon sent their history to the public address. Pi speaks HTTP/2 to Bedrock unless `AWS_BEDROCK_FORCE_HTTP1` is
   `1`, so without that one a gateway of HTTP/1.1 alone would still fail for the daemon.
@@ -1233,12 +1235,12 @@ repository, on the evaluation host.
   lose and is restarted.
 - Not for OpenCode: its Bedrock client asks none of these variables. That was read in the program of OpenCode
   1.19.0, not in a run.
-- Known limits: `endpoint_url` and `services` in the AWS config file, which the SDK in Pi asks last, are not read. With
-  keys in the environment such a user has to set a variable, and so does one whose gateway stands as the `baseUrl` of a
-  provider in Pi's `models.json` alone, which is not read either; with `AWS_PROFILE` the admission of the profile
-  refuses both options and the daemon does not start. The status does not tell the HTTP version or the path, so the
-  notice, a doctor and a restart do not see that these differ. The notice does not ask whether a Bedrock model folds the
-  session.
+- Known limits: `endpoint_url` and `services` in the AWS config file, which the SDK in Pi asks last, are not read.
+  With keys in the environment such a user has to set a variable; with `AWS_PROFILE` the admission of the profile
+  refuses both options and the daemon does not start. A `baseUrl` for Bedrock in Pi's `models.json` that no variable
+  names is an address that the daemon does not use (D89). The status does not tell the HTTP version or the path, so the
+  claim, the notice, a doctor and a restart do not see that these differ. The notice does not ask whether a Bedrock
+  model folds the session.
 - Evidence: Pi 1.10.0's `dist/bundle/chunks/bedrock-converse-stream.js`, whose digest the closure manifest pins;
   `the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone` in
   `crates/host-runtime/tests/model_execution_subprocess.rs`,
@@ -1893,41 +1895,100 @@ repository, on the evaluation host.
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the
   daemon in both orders `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.
 
-### D89. A memory switch in another spelling turns memory off at the daemon
+### D89. The daemon makes no call for a session whose harness sends that provider's calls elsewhere
 
-- State: in force from the pull request that lands this entry.
-- Choice: the daemon reads as `memory.enabled` set to `false` a value that is `false` or no boolean under `enabled` at
-  the top level, under `memory.enabled` written as one key there, and under `enabled` inside `memory`. The names are
-  compared without letter case, and `enabled` with or without its last letter. The user's file does so for every route
-  opened afterwards, a project's file for that project. A `true` under another spelling sets nothing, but a top-level
-  `memory` in other letters that holds anything but an object, `true` among them, turns memory off in the same way. A
-  top-level `memory.auto_promote` that is `false` turns promotion off. Every other key at the top level or inside
-  `memory` that the schema does not hold gets a warning and changes nothing, but in the user's own file can turn capture
-  off. A Bind behind any of them is bound and not refused.
-- Reason: a mistaken off costs statements that can be said again, and memory that has gone out cannot be taken back
-  (D38).
-- Not taken: a warning alone. The file `{ "memory": { "enable": false } }` would stay served to every gateway, behind a
-  log line that nobody has a reason to open. Every unknown key inside `memory` as off: a daemon with that rule that
-  reads a newer product's file would lose memory at the first new key. A refused Bind: it would tell a host of the
-  user's switch.
-- Bound on the schema: a revision that has this rule names no other key that the rule would read as the switch or as the
-  block `memory`, and a test named under Evidence fails where `assets/eidnara.schema.json` holds one. Such a key would
-  turn memory off in each older build that has the rule.
-- Known limits: `enabeld`, `memory_enabled` and any other spelling do not turn memory off. A plugin runs on a
-  user's `enabled` that is no boolean and on a project's `enabled` that is not `true`, while the daemon withholds
-  memory. The pinned build of the portable contract's release 1 follows `memory.enabled` alone.
-- Evidence: `a_switch_in_another_spelling_turns_memory_off_and_never_on`,
-  `the_other_keys_that_the_schema_does_not_hold_are_named_and_change_no_more_than_the_rule_says`,
-  `the_products_switch_turns_memory_off_for_the_projects_its_file_covers_and_nothing_on`,
-  `a_refused_file_keeps_an_opt_out_in_another_spelling`,
-  `a_key_that_names_the_memory_switch_and_is_not_it_is_warned_of` and, for the bound on the schema,
-  `the_schema_holds_no_other_key_that_the_rule_reads_as_a_memory_switch` in `crates/daemon/src/config.rs`;
-  `the_record_is_what_the_loader_reads_of_every_state` there, over `memory-switch-cases.json`; and
-  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off`,
-  `a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_the_product_off`,
-  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters` and, for the
-  daemon's log, `the_daemons_log_names_the_key_that_turned_a_routes_memory_off` in
-  `crates/daemon/tests/portable_gateway/memory_off.rs`.
+- State: in force with the pull request that lands owner-queue row 584.
+- Choice: for Anthropic, OpenAI, Google and Bedrock the plugin asks its harness where it sends the calls. Where that
+  is not a host of the provider's own, the session claims the provider by 64 zeros in place of its credential, also
+  where it has none. No HMAC gives that value, so it is no credential's, and the daemon, which calls the provider
+  itself, answers `differs` to it whether it has a key or not. It never takes it for the first claim of a harness (D51).
+  So the session counts as one with another key: no summary by that provider, nothing of what is typed in the queue of
+  messages to learn from, nothing taken from that queue, and no source for a review. The memory tool, the notes and the
+  search go on. Which models count is asked anew, at each message, of the user's file: a session is held once a model of
+  such a provider is named there, and taken again once none is. A notice says which address it is, what is missing and
+  what helps, and the status says the same in the place of the last try's failure. `eidnara doctor` cannot ask the
+  harness, so it names a moved address as a possible cause and points to that status. In OpenCode both, and the notice
+  of another key, say to type `/compact` when the conversation is too long for the model.
+- Where the address comes from: in OpenCode from `config.providers()` for the instance's directory, which has what
+  every configuration of the user, a project or a plugin set. OpenCode 1.19.6 goes by the first that is named:
+  `baseURL`, for Bedrock `endpoint`, the address of the model in its list, and `ANTHROPIC_BASE_URL` or
+  `OPENAI_BASE_URL`, which its client asks and that answer does not show. The variables are read at each call, since a
+  plugin can set one behind the answer. A provider that a variable moved once stays moved, as OpenCode keeps the client
+  that it has made. In Pi from the `baseUrl` of the models in its registry, its classifiers among them, which has what
+  `models.json` and the extensions set, and from the model that the session holds, which keeps its address when the
+  registry is read anew. The models that the daemon can be asked for decide: the summarizer chain, the reader of
+  statements and the reviewer. Where the harness has all of these that are of one provider, their addresses alone count,
+  since both harnesses get their lists from the network, and a new model on a host that nobody knows yet is nothing that
+  the user moved. Where none of a provider is named, or the harness lacks one, each of its models counts. So it is while
+  no summarizer model is named, where the reviewer derives its small model from the other one, at a daemon that
+  `host.connection_file` names, which reads a file of its own, and once the user's file is another one than as the
+  harness started, since the daemon goes by its models at once (above). One model that counts and has another address
+  moves its provider. So does one that OpenCode calls by another client library than the provider's own, as
+  `@ai-sdk/gateway` for Anthropic, where no address is named: the library brings one that nobody here knows. A `region`
+  for Bedrock in OpenCode's configuration other than that of the environment is another address too, since the daemon
+  calls the latter. Pi's list names one region for Bedrock and its client passes over it, so no region is compared
+  there. A variable that names Bedrock's address where Pi started, or in its environment as it is now, since an
+  extension can set one, counts where the daemon does not call that host, which the plugin asks the daemon itself once
+  (D67). A daemon that has not told it yet counts as one that does not, and so does one whose address cannot be shown,
+  with an `@` behind the host: a session at the same gateway goes without the daemon's Bedrock calls then too.
+  `AWS_USE_FIPS_ENDPOINT` at `true` counts as the FIPS host. The public address of the session's own region, written out
+  in that variable, is the public one; the FIPS host or another region's is another address. A `baseUrl` in
+  `models.json` that is the same as the variable's goes by that answer. A model of Pi's under `google-antigravity`
+  counts for Google, whom the daemon calls for it, and each host of `googleapis.com` is its own.
+- The provider's own address, written out, is no other one: https, one of its hosts, no port and no login. OpenCode's
+  list has Bedrock addresses with `${AWS_REGION}` in them, which are the provider's as well. Bedrock's FIPS hosts are
+  others: the daemon does not call them.
+- While the harness has not answered, each of the four counts as called elsewhere. The first call of an instance waits
+  two seconds for the answer. OpenCode is asked again with each call behind that, and an answer counts however late it
+  comes. A route is opened with what is known as it is opened, and one that the answer overtakes is closed ahead of its
+  first use. Meanwhile the status says what the session goes without, and there is no notice. A process that names no
+  harness counts as one that has not answered, so an entry that forgets it does not send text past a gateway.
+- A plugin instance asks for its own transport, whatever directory a session has, since its harness makes the calls.
+  The transports of the memory tools serve every instance of a process and name the root of the repository. They go by
+  the instance whose own transport had the session last. Until one had it they go by every instance that works at the
+  root or below it, and a provider that one of them moved counts as moved. The daemon lends the keys of a session to a
+  review by its newest route, so a claim that is wider than the session's own would end the reviews there.
+- Reason: who has a gateway has it so that no text goes past it. The daemon's children read neither harness's
+  configuration, so summaries and the sorting of statements went to the provider's public address, with the user's own
+  key.
+- Rejected: to claim the key and the address together, as the first form of this did. A daemon without a key took that
+  for the first claim of the harness, kept the session's text and turned the sessions with the key alone away. To leave
+  the claim of such a provider out: the daemon refuses the summaries then as well, but a session without a claim still
+  leaves its text in the queue, where the harness of another session takes it. To follow the address: it needs the
+  address, its headers and its key in the daemon, for each project by itself, and is a piece of its own.
+- Cost: a session behind a gateway saves no memories by itself, although the harness reads its messages through the
+  gateway. The statements that came of it would be sorted by the daemon. Where `eidnara setup` turned OpenCode's own
+  compaction off, only `/compact` compacts such a session until the user names another model, or none and runs setup
+  again.
+- Known limits: a refused summary does not go on to the next model of the chain, so a first model behind a gateway
+  leaves the session without summaries though the second could give them. Messages that an earlier version queued, or
+  that were queued before the user named a model of such a provider, stay in the queue, and another session of the
+  project can send them. Work of capture or of the classifier that is handed out when the address changes was claimed
+  for the one that stood, and goes on; the next is asked for anew. The sources of a review, and whose keys it runs
+  under, go by the models at the opening of the session. While no summarizer model is named, nobody knows which provider
+  will read what waits (D51). So any provider that is called elsewhere keeps the session's messages out of the queue,
+  also one that nobody uses. No notice says so: the status says that nothing is learned until a model is named. Once one
+  of another provider is named, a session that goes on has its last 48 hours read. Where `models.json` cannot be read,
+  Pi itself calls the providers' own addresses and says so, and Eidnara goes by that. Of Bedrock's address by a variable
+  the host alone is compared, since the daemon tells no more of its own. Not seen are a plugin of OpenCode's that puts
+  its own `fetch` in the place of the provider's, `endpoint_url` and `use_fips_endpoint` in the AWS config file, a
+  client library in the place of the provider's own that passes over the address that is named, an extension of Pi's
+  that makes the calls itself, an address that Pi gets with a sign-in, and a gateway that only the name server or the
+  network knows.
+- Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
+  credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
+- Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what
+  `config.providers()` answers. For a user with keys who changed nothing it answers one library with no address for each
+  provider, its own, by the catalog of the program and by that from the network on 2026-12-27; Bedrock's models of
+  `@ai-sdk/amazon-bedrock/mantle` carry the provider's address. With a sign-in in place of a key it was not measured. A
+  test turns red once the release pins another OpenCode, and the comment of `OPENCODE_CLIENTS` says how the list is
+  measured anew. The tests of `packages/opencode-plugin/src/shared/provider-address.test.ts`, "claims what the instance
+  calls elsewhere, and opens anew once that is another provider" in
+  `packages/opencode-plugin/src/hooks/context/module-transport.test.ts`,
+  `a_host_without_a_credential_tells_two_claims_of_one_harness_apart` and
+  `credential_snapshot_must_match_before_backend_spawn` in `crates/host-runtime/tests/model_execution_protocol.rs`, and
+  with Pi "keeps nothing of a session that calls the model's provider elsewhere, also not as a first one" in
+  `packages/e2e-tests/tests/typed-capture-pi.test.ts`.
 
 ### D98. The store keeps no second copy of what was said
 
@@ -2012,3 +2073,39 @@ exception and no precedent.
   files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.
+
+### D101. A memory switch in another spelling turns memory off at the daemon
+
+- State: in force from the pull request that lands this entry.
+- Choice: the daemon reads as `memory.enabled` set to `false` a value that is `false` or no boolean under `enabled` at
+  the top level, under `memory.enabled` written as one key there, and under `enabled` inside `memory`. The names are
+  compared without letter case, and `enabled` with or without its last letter. The user's file does so for every route
+  opened afterwards, a project's file for that project. A `true` under another spelling sets nothing, but a top-level
+  `memory` in other letters that holds anything but an object, `true` among them, turns memory off in the same way. A
+  top-level `memory.auto_promote` that is `false` turns promotion off. Every other key at the top level or inside
+  `memory` that the schema does not hold gets a warning and changes nothing, but in the user's own file can turn capture
+  off. A Bind behind any of them is bound and not refused.
+- Reason: a mistaken off costs statements that can be said again, and memory that has gone out cannot be taken back
+  (D38).
+- Not taken: a warning alone. The file `{ "memory": { "enable": false } }` would stay served to every gateway, behind a
+  log line that nobody has a reason to open. Every unknown key inside `memory` as off: a daemon with that rule that
+  reads a newer product's file would lose memory at the first new key. A refused Bind: it would tell a host of the
+  user's switch.
+- Bound on the schema: a revision that has this rule names no other key that the rule would read as the switch or as the
+  block `memory`, and a test named under Evidence fails where `assets/eidnara.schema.json` holds one. Such a key would
+  turn memory off in each older build that has the rule.
+- Known limits: `enabeld`, `memory_enabled` and any other spelling do not turn memory off. A plugin runs on a
+  user's `enabled` that is no boolean and on a project's `enabled` that is not `true`, while the daemon withholds
+  memory. The pinned build of the portable contract's release 1 follows `memory.enabled` alone.
+- Evidence: `a_switch_in_another_spelling_turns_memory_off_and_never_on`,
+  `the_other_keys_that_the_schema_does_not_hold_are_named_and_change_no_more_than_the_rule_says`,
+  `the_products_switch_turns_memory_off_for_the_projects_its_file_covers_and_nothing_on`,
+  `a_refused_file_keeps_an_opt_out_in_another_spelling`,
+  `a_key_that_names_the_memory_switch_and_is_not_it_is_warned_of` and, for the bound on the schema,
+  `the_schema_holds_no_other_key_that_the_rule_reads_as_a_memory_switch` in `crates/daemon/src/config.rs`;
+  `the_record_is_what_the_loader_reads_of_every_state` there, over `memory-switch-cases.json`; and
+  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off`,
+  `a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_the_product_off`,
+  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters` and, for the
+  daemon's log, `the_daemons_log_names_the_key_that_turned_a_routes_memory_off` in
+  `crates/daemon/tests/portable_gateway/memory_off.rs`.
