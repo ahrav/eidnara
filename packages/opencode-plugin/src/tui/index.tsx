@@ -761,11 +761,11 @@ async function showStatusDialog(
     const detail = await loadStatusDetail(sessionId, directory, modelKey);
     if (getSessionId(api) !== sessionId) return false;
     if (answer && api.ui.dialog.open) return false;
-    if (detail) {
+    if (typeof detail === "object") {
         api.ui.dialog.replace(() => <StatusDialog api={api} s={detail} />);
     } else {
         const { title, message } = answer ?? STATUS_UNREAD;
-        showResultDialog(api, title, message);
+        showResultDialog(api, title, answer ? message : (detail ?? message));
     }
     return true;
 }
