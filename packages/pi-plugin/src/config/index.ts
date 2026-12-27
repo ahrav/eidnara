@@ -575,16 +575,18 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
 
 /**
  * Names the project settings file in `directory` that Pi does not read, since it reads the one at the checkout's root, or
- * `undefined` where `directory` is that root or holds no such file. No file is opened.
+ * `undefined` where `directory` is that root or holds none, and where a link there leads to the root's own. No file is opened.
  */
 export function unreadProjectFileNotice(directory: string): string | undefined {
     const unread = findTierFile(eidnaraProjectConfigBasePath(directory));
     if (unread === undefined) return undefined;
     const root = resolveProjectRootDirectory(directory);
+    const read = resolveEidnaraProjectConfigPath(root);
     // The root is a physical path, or a spelled one where `directory` cannot be looked up.
-    const own = existsSync(directory) ? realpathSync.native(directory) : resolve(directory);
-    if (own === root) return undefined;
-    return `${shownFilePath(unread)} is not read: a Pi session takes a project's settings from ${shownFilePath(resolveEidnaraProjectConfigPath(root))}. Put the setting there.`;
+    const physical = (path: string) =>
+        existsSync(path) ? realpathSync.native(path) : resolve(path);
+    if (physical(directory) === root || physical(unread) === physical(read)) return undefined;
+    return `${shownFilePath(unread)} is not read: a Pi session takes a project's settings from ${shownFilePath(read)}. Put the setting there.`;
 }
 
 function admissionOf(loadedFiles: readonly LoadedConfigFile[]): ConfigAdmission {

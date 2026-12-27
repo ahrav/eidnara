@@ -2001,12 +2001,33 @@ describe("a project settings file that Pi does not read", () => {
         );
     });
 
+    it("no_line_where_a_link_leads_to_the_root's_own_file", () => {
+        const { root, below } = checkout();
+        const read = writeProjectConfig(root, MEMORY_OFF);
+        const elsewhere = writeProjectConfig(join(root, "docs"), MEMORY_OFF);
+        const own = join(below, ".eidnara");
+        symlinkSync(join(root, ".eidnara"), own);
+        expect(unreadProjectFileNotice(below)).toBeUndefined();
+        rmSync(own);
+        mkdirSync(own);
+        symlinkSync(read, join(own, "eidnara.jsonc"));
+        expect(unreadProjectFileNotice(below)).toBeUndefined();
+        for (const target of [elsewhere, "nowhere"]) {
+            rmSync(join(own, "eidnara.jsonc"));
+            symlinkSync(target, join(own, "eidnara.jsonc"));
+            expect(unreadProjectFileNotice(below)).toContain(" is not read: ");
+        }
+    });
+
     it("no_line_at_the_root", () => {
         const { root } = checkout();
-        writeProjectConfig(root, MEMORY_OFF);
+        const file = writeProjectConfig(root, MEMORY_OFF);
         const alias = join(makeTempRoot("eidnara-pi-unread-alias-"), "link");
         symlinkSync(root, alias);
         expect(unreadProjectFileNotice(root)).toBeUndefined();
+        expect(unreadProjectFileNotice(alias)).toBeUndefined();
+        rmSync(file);
+        symlinkSync("nowhere", file);
         expect(unreadProjectFileNotice(alias)).toBeUndefined();
     });
 
