@@ -1573,6 +1573,54 @@ describe("eidnara hook", () => {
                 .map(withoutTime);
         }
 
+        it.each([
+            ["once", undefined, 1],
+            ["again where OpenCode refused the notice", { error: { name: "BadRequest" } }, 2],
+        ])("tells %s of a configuration file that the daemon cannot read, and raises no other alarm", async (_, first, times) => {
+            useTempDataHome("capture-unread-configuration-");
+            const fake = createFakeModuleClient(() => ({ state: "disabled", unread: true }));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            if (first) client.tui.showToast = toastRefusedOnce(first);
+            const logged = spyOn(logger, "log");
+            for (let turn = 0; turn < 3; turn++) {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            }
+            const methods = new Set(fake.calls.map((call) => call.method));
+            expect(methods).toContain("memory.capture");
+            expect(methods).toContain("memory.capture.next");
+            const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
+            expect(showToast).toHaveBeenCalledTimes(times);
+            for (const [{ body }] of showToast.mock.calls)
+                expect(body.message).toContain("cannot read your configuration");
+            const lines = logged.mock.calls.filter(([line]) =>
+                String(line).includes("cannot read"),
+            );
+            expect(lines).toHaveLength(1);
+        });
+
+        it("warns of an incomplete capture again where OpenCode refused the warning", async () => {
+            useTempDataHome("capture-incomplete-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture" ? "accepted" : "store_failed",
+            }));
+            const { hook, client } = createCaptureHook(fake, [plainMessage("typed")]);
+            const showToast = toastRefusedOnce({ error: { name: "BadRequest" } });
+            client.tui.showToast = showToast;
+            for (let turn = 0; turn < 3; turn++) {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+            }
+            expect(showToast).toHaveBeenCalledTimes(2);
+        });
+
         it("offers a command's typed line, not its body, when a new hook reads the stored transcript", async () => {
             useTempDataHome("capture-command-record-");
             const body = "Cut the release branch from main on Tuesday.";
@@ -1671,6 +1719,11 @@ describe("eidnara hook", () => {
             expect(offered.map(({ text }) => text)).not.toContain(body);
             expect(offered).toContainEqual({ id: "native-plain", role: "user", text: "Plain." });
         });
+
+        function toastRefusedOnce(refusal: object) {
+            const answers: object[] = [refusal];
+            return mock(async () => answers.shift() ?? { data: true }) as never;
+        }
 
         /** Transcripts that answer a read of `limit` with their last `limit` messages, as the
          * server does, and count each session's reads of its whole transcript. A session with no

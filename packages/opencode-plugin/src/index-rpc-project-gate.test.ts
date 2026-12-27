@@ -106,7 +106,7 @@ describe("RPC server project gate in the plugin entry", () => {
             directory: string,
             messages: number,
             showToast = mock(async (_options: unknown) => ({ data: true })),
-            aheadOf: (message: number) => void = () => {},
+            aheadOf: (message: number) => unknown = () => {},
         ) {
             const hooks = await server({
                 directory,
@@ -119,7 +119,7 @@ describe("RPC server project gate in the plugin entry", () => {
                 ) => Promise<void>;
                 expect(showToast).not.toHaveBeenCalled();
                 for (let sent = 0; sent < messages; sent += 1) {
-                    aheadOf(sent);
+                    await aheadOf(sent);
                     await chatMessage(
                         { sessionID: "ses_home" },
                         { message: { id: `msg_${sent}`, role: "user" }, parts: [] },
@@ -175,13 +175,14 @@ describe("RPC server project gate in the plugin entry", () => {
             expect(rpcStartSpy).not.toHaveBeenCalled();
         });
 
-        test("leaves the message alone when OpenCode refuses the toast", async () => {
+        test("leaves the message alone when OpenCode refuses the toast, and asks again at the next one", async () => {
             __setProjectIdentityTestHooks({ homeDirectory: () => directory });
             const refusing = mock((_options: unknown): never => {
                 throw new Error("client disposed");
             });
-            await prompt(await freshPluginServer(), directory, 1, refusing as never);
-            expect(refusing).toHaveBeenCalledTimes(1);
+            const settled = () => Bun.sleep(0);
+            await prompt(await freshPluginServer(), directory, 2, refusing as never, settled);
+            expect(refusing).toHaveBeenCalledTimes(2);
         });
 
         test.each([

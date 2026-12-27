@@ -84,6 +84,7 @@ import {
     piTypedRecord,
     piTypedRecordData,
     TYPED_RECORD,
+    tellingOfUnreadConfiguration,
 } from "@eidnara/opencode/shared/memory-capture";
 import {
     createReviewClassifierPump,
@@ -1183,8 +1184,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (typing.lost !== undefined && typing.lost.seq < started) typing.lost = undefined;
     });
 
-    const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
+    /** The context of the latest call of capture, for what an answer of the daemon says to the user. */
+    let captureContext: ExtensionContext | undefined;
+    const captureClient = tellingOfUnreadConfiguration(
+        moduleClient,
+        config.host?.connection_file,
+        (notice, isFirst) => {
+            if (isFirst) warn(notice);
+            if (!captureContext?.hasUI) return false;
+            captureContext.ui.notify(notice, "warning");
+            return true;
+        },
+    );
+    const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
+        captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
         if (!sessionId) return undefined;
         const deps = resolveCurrentProjectDeps(ctx);
@@ -1654,7 +1668,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function createProjectCapture(first: ExtensionContext): ProjectCapture {
         const latest = { ctx: first };
         const drain = createMemoryCaptureDrain(
-            moduleClient,
+            captureClient,
             (work, signal) => piMemoryCaptureExecutor(latest.ctx)(work, signal),
             {
                 onSettled: (scope, result: MemoryCaptureFlushResult) =>

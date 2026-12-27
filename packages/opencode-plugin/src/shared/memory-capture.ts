@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import { normalizeSummarizerChain } from "../config/fold-authority";
+import { shownFilePath } from "../config/schema/eidnara";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
@@ -561,6 +563,73 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
             maxOutputTokens: value.max_output_tokens,
             maxOutputBytes: value.max_output_bytes,
             maxDurationMs: value.max_duration_ms,
+        },
+    };
+}
+
+/** What the user is told of a configuration file that the daemon cannot read. It is the daemon's own file, which another
+ * user's can be where the settings name a daemon by its `connectionFile`. */
+export function unreadConfigurationNotice(connectionFile: string | undefined): string {
+    const [file, doctor] =
+        connectionFile === undefined
+            ? [
+                  `your configuration file (most likely ${likelyUserFile()})`,
+                  "Run `eidnara doctor` to see what is wrong with the file. A daemon that was started with another " +
+                      "`XDG_CONFIG_HOME` or `HOME` reads the file there.",
+              ]
+            : [
+                  "the configuration file of the daemon that `host.connection_file` names",
+                  "To see what is wrong with the file, run `eidnara doctor` with the `XDG_CONFIG_HOME` and `HOME` of " +
+                      "that daemon.",
+              ];
+    return (
+        `Eidnara cannot read ${file} or does not know a key in it, so it takes nothing of what you say into memory ` +
+        "until that file is right. " +
+        `What you say until then is not read later either. ${doctor}`
+    );
+}
+
+/** The daemon's answer names no file. This process looks where its own daemon does, unless the two were started with
+ * other bases. */
+function likelyUserFile(): string {
+    const own = resolveEidnaraUserConfigPath();
+    return own === undefined ? "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc" : shownFilePath(own);
+}
+
+/** The states behind which the daemon has read the file. `pending` can come ahead of the question, and `disabled` from
+ * a session that was opened with capture off or a file that did not answer in time. */
+const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
+
+/** `client` for the calls of capture, which gives `show` the notice of a file that the daemon cannot read. The daemon
+ * answers `disabled` then as behind the user's own no, and `unread` tells the two apart. The notice comes once, and once
+ * more where the file was read in between. One that `show` fails on, or answers `false` for since nobody was shown it,
+ * comes again with the next answer, and `isFirst` is false then. No call waits for it. */
+export function tellingOfUnreadConfiguration(
+    client: Pick<RustModeModuleClient, "call">,
+    connectionFile: string | undefined,
+    show: (notice: string, isFirst: boolean) => boolean | Promise<boolean>,
+): Pick<RustModeModuleClient, "call"> {
+    let stretch: { isTold: boolean } | undefined;
+    const tell = async (told: { isTold: boolean }, isFirst: boolean) => {
+        told.isTold = true;
+        try {
+            told.isTold = await show(unreadConfigurationNotice(connectionFile), isFirst);
+        } catch {
+            // An interface that is gone stops no capture.
+            told.isTold = false;
+        }
+    };
+    return {
+        call: async (request) => {
+            const answer = await client.call(request);
+            if (record(answer)?.unread !== true) {
+                if (FILE_WAS_READ.has(stateOf(answer) ?? "")) stretch = undefined;
+            } else if (!stretch?.isTold) {
+                const isFirst = stretch === undefined;
+                stretch ??= { isTold: false };
+                void tell(stretch, isFirst);
+            }
+            return answer;
         },
     };
 }

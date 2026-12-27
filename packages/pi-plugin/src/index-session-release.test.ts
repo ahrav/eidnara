@@ -802,6 +802,37 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it.each([
+        true,
+        false,
+    ])("tells once of a configuration file that the daemon cannot read, with an interface: %s", async (hasUI) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "disabled",
+            unread: true,
+        }));
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const model = { provider: "openai", id: "test" };
+            const ctx = { ...captureContext({ model }), hasUI };
+            for (let turn = 0; turn < 2; turn++) {
+                await agentEnd({}, ctx);
+                await __test.settleMemoryCapture();
+            }
+            expect(call.mock.calls.length).toBeGreaterThan(2);
+            const times = () =>
+                JSON.stringify(ctx.ui.notify.mock.calls).split("cannot read your configuration")
+                    .length - 1;
+            expect(times()).toBe(hasUI ? 1 : 0);
+            // Nobody was shown it so far without an interface.
+            ctx.hasUI = true;
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(times()).toBe(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("returns from agent_end while the drain is still waiting on the daemon", async () => {
         const next = Promise.withResolvers<unknown>();
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { shownFilePath } from "../config/schema/eidnara";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -14,6 +17,7 @@ import {
     openCodeMessagesSince,
     piCaptureMessages,
     piUserOffer,
+    tellingOfUnreadConfiguration,
 } from "./memory-capture";
 
 const message: CaptureMessage = {
@@ -31,6 +35,103 @@ describe("memory auto-capture gate", () => {
         expect(memoryAutoCaptureEnabled({ memory: { enabled: false } })).toBe(false);
         expect(memoryAutoCaptureEnabled({ memory: { auto_promote: false } })).toBe(false);
         expect(memoryAutoCaptureEnabled({ memory: { auto_capture: false } })).toBe(false);
+    });
+});
+
+describe("a configuration file that the daemon cannot read", () => {
+    const unread = { state: "disabled", unread: true };
+    const request = {
+        sessionId: "session",
+        projectRoot: "/project",
+        method: "memory.capture",
+        body: {},
+    } as const;
+    /** How many notices were shown behind each of `answers`, what they said, and which of the tries was a first one.
+     * `tries` says what comes of the first of them. */
+    async function told(
+        answers: unknown[],
+        connectionFile?: string,
+        tries: (() => boolean | Promise<boolean>)[] = [],
+    ) {
+        const shown: string[] = [];
+        const firsts: boolean[] = [];
+        const queue = [...answers];
+        const client = tellingOfUnreadConfiguration(
+            { call: async () => queue.shift() },
+            connectionFile,
+            async (notice, isFirst) => {
+                firsts.push(isFirst);
+                const isShown = (await tries.shift()?.()) ?? true;
+                if (isShown) shown.push(notice);
+                return isShown;
+            },
+        );
+        const counts: number[] = [];
+        for (const answer of answers) {
+            expect(await client.call(request)).toBe(answer);
+            await Bun.sleep(0);
+            counts.push(shown.length);
+        }
+        return { counts, shown, firsts };
+    }
+
+    it("is told once, and once more where the file was read in between", async () => {
+        const { counts, shown } = await told([
+            { state: "disabled" },
+            unread,
+            unread,
+            { state: "pending" },
+            unread,
+            { state: "accepted" },
+            unread,
+            { state: "disabled" },
+            unread,
+        ]);
+        // The last `disabled` does not say that the file was read.
+        expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
+        expect(shown[0]).toContain("Run `eidnara doctor`");
+    });
+
+    it("names the likely file, and says where another one can be", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(tmpdir(), "a\u0007b");
+        try {
+            const { shown } = await told([unread]);
+            const file = shownFilePath(join(tmpdir(), "a\u0007b", "eidnara", "eidnara.jsonc"));
+            expect(file).not.toContain("\u0007");
+            expect(shown[0]).toContain(`your configuration file (most likely ${file})`);
+            expect(shown[0]).toContain("another `XDG_CONFIG_HOME` or `HOME`");
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+        }
+    });
+
+    it("is told behind the next answer where nobody was shown it, and is another daemon's own", async () => {
+        const gone = () => {
+            throw new Error("the interface is gone");
+        };
+        const answers = [unread, unread, unread, unread];
+        const { counts, shown, firsts } = await told(answers, "/run/host.json", [
+            gone,
+            () => false,
+        ]);
+        expect(counts).toEqual([0, 0, 1, 1]);
+        expect(firsts).toEqual([true, false, false]);
+        expect(shown[0]).toContain("of the daemon that `host.connection_file` names");
+        expect(shown[0]).toContain("`HOME` of that daemon");
+        expect(shown[0]).not.toContain("your configuration file");
+    });
+
+    it("is not told twice at a time, and an answer to an earlier one takes nothing from a later one", async () => {
+        const slow = Promise.withResolvers<boolean>();
+        const answers = [unread, unread, { state: "ready" }, unread, unread];
+        const settling = told(answers, undefined, [() => slow.promise]);
+        const { counts, firsts } = await settling;
+        expect(counts).toEqual([0, 0, 0, 1, 1]);
+        slow.resolve(false);
+        await Bun.sleep(0);
+        expect(firsts).toEqual([true, true]);
     });
 });
 

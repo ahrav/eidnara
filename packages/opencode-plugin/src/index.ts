@@ -368,7 +368,9 @@ const server: Plugin = async (ctx) => {
         homeNoticeShown = true;
         const toast = homeDirectoryToast("To end this notice, set it to false. ");
         log.warn(`[eidnara] ${toast.message}`);
-        void showHostToast(ctx.client, toast);
+        void showHostToast(ctx.client, toast).then((isShown) => {
+            homeNoticeShown = isShown;
+        });
     };
 
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
