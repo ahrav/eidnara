@@ -394,7 +394,7 @@ function pluginConfigFromParse(
                               .join("."),
                       ],
             );
-            // A context_researcher whose `disable` has a wrong form stays off, as in Pi, whose loader drops its whole block. A history_summarizer with one keeps running in both.
+            // A context_researcher whose `disable` has a wrong form stays off, as in Pi, whose loader drops its whole block. A history_summarizer with one leaves the configuration unresolved, and the daemon asks no model of its chain.
             const staysOff =
                 key === "context_researcher" &&
                 pruned.removed.some((path) => path?.length === 1 && path[0] === "disable");
@@ -545,7 +545,7 @@ export function loadSessionConfigDetailed(directory: string): LoadResultDetailed
         (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
     );
     if (left !== undefined && own !== roots) {
-        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
         if (loaded.admission.status === "admitted") loaded.admission = admission;
         const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
@@ -741,6 +741,21 @@ export function loadUserTierConfigDetailed(configPath: string | undefined): User
 /** Runs `text` through the user-tier pipeline as if it were the file at `configPath`. */
 export function loadUserTierConfigText(configPath: string, text: string): UserTierLoad {
     return parseUserTier(loadConfigTextDetailed(configPath, text, "user"));
+}
+
+/** Why the user's file is refused as it stands now, where a key that the schema does not know is the reason. */
+export function unknownUserKeyRefusal(): string | undefined {
+    const base = eidnaraUserConfigBasePath();
+    const path = base === undefined ? undefined : findTierFile(base);
+    const loaded = path === undefined ? null : loadConfigFileDetailed(path, "user");
+    if (loaded === null) return undefined;
+    try {
+        dropRemovedConfigKeys(loaded.config);
+        assertKnownConfigKeys(loaded.config, loaded);
+    } catch (error) {
+        if (error instanceof UnknownConfigKeyError) return error.message;
+    }
+    return undefined;
 }
 
 /** The project tier's verdict alone; an unknown key leaves it unresolved with the refusal message as the reason. */

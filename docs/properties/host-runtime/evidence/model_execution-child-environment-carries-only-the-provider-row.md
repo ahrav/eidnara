@@ -64,8 +64,8 @@ Existing checks, verified. Three are unit-level against `EnvSnapshot`:
 - `env_snapshot_admission_charges_per_entry_overhead`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#env_snapshot_admission_charges_per_entry_overhead`): 16,384
   one-byte variables are under the cap on string bytes alone
-  (`crates/host-runtime/tests/model_execution_subprocess.rs:4682-4692`)
-  yet rejected (`:4693-4697`); 100 ordinary variables admit (`:4699-4703`).
+  (`crates/host-runtime/tests/model_execution_subprocess.rs:4894-4904`)
+  yet rejected (`:4905-4909`); 100 ordinary variables admit (`:4911-4915`).
 - `provider_rows_exclude_ambient_credentials_and_enforce_caps`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#provider_rows_exclude_ambient_credentials_and_enforce_caps`): from a snapshot holding two credentials plus `AWS`, proxy,
   `PATH`, and `LD_PRELOAD` entries, the OpenCode anthropic row is exactly one

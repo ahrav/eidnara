@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shownFilePath } from "../config/schema/eidnara";
@@ -15,6 +16,7 @@ import {
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryExtractionStatus,
     memoryStatusText,
     noticeUnreadText,
     openCodeCaptureMessages,
@@ -56,7 +58,7 @@ describe("a configuration file that the daemon cannot read", () => {
      * `tries` says what comes of the first of them. */
     async function told(
         answers: unknown[],
-        connectionFile?: string,
+        config: Parameters<typeof tellingOfUnreadConfiguration>[1] = {},
         tries: (() => boolean | Promise<boolean>)[] = [],
     ) {
         const shown: string[] = [];
@@ -64,7 +66,7 @@ describe("a configuration file that the daemon cannot read", () => {
         const queue = [...answers];
         const client = tellingOfUnreadConfiguration(
             { call: async () => queue.shift() },
-            connectionFile,
+            config,
             async (notice, isFirst) => {
                 firsts.push(isFirst);
                 const isShown = (await tries.shift()?.()) ?? true;
@@ -98,6 +100,78 @@ describe("a configuration file that the daemon cannot read", () => {
         expect(shown[0]).toContain("Run `eidnara doctor`");
     });
 
+    it("names the key that nobody knows, by the file as it stands", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        const home = mkdtempSync(join(tmpdir(), "eidnara-unknown-key-"));
+        process.env.XDG_CONFIG_HOME = home;
+        mkdirSync(join(home, "eidnara"));
+        const file = join(home, "eidnara", "eidnara.jsonc");
+        const ends =
+            "Until then Eidnara takes nothing of what you say into memory and makes no new summary. " +
+            "What you say until then is not read later either.";
+        const dot = 'A name with a dot is no key: write "block": { "key": … } for "block.key".';
+        try {
+            for (const [text, named, hasDot] of [
+                ['{ "history_summarizer": { "modle": "a/b" } }', "history_summarizer.modle", false],
+                ['{ "history_summarizer.disable": true }', "history_summarizer.disable", true],
+                ['{ "transform_mode": "rust", "autoCapture": false }', "autoCapture", false],
+            ] as const) {
+                writeFileSync(file, text);
+                const { shown } = await told([unread]);
+                expect(shown[0]).toStartWith(
+                    `Unknown Eidnara configuration key "${named}" in ${shownFilePath(file)}.`,
+                );
+                expect(shown[0]).toEndWith(ends);
+                expect([named, shown[0]?.includes(dot)]).toEqual([named, hasDot]);
+            }
+            for (const text of ["{", "{}"]) {
+                writeFileSync(file, text);
+                const { shown } = await told([unread]);
+                expect(shown[0]).toStartWith("Eidnara cannot read your configuration file");
+            }
+            // A daemon that the settings name reads a file of its own.
+            writeFileSync(file, '{ "autoCapture": false }');
+            const elsewhere = { host: { connection_file: "/run/other.json" } };
+            expect((await told([unread], elsewhere)).shown[0]).not.toContain("autoCapture");
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+            rmSync(home, { recursive: true, force: true });
+        }
+    });
+
+    it("says that no memory is reviewed, where this process was started with a review on", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        const home = mkdtempSync(join(tmpdir(), "eidnara-review-rests-"));
+        process.env.XDG_CONFIG_HOME = home;
+        mkdirSync(join(home, "eidnara"));
+        const memory_reviewer = { enabled: true, model: "a/b" };
+        const rests = ", makes no new summary and reviews no memory";
+        try {
+            for (const text of ['{ "memory": { "autoCapture": false } }', "{"]) {
+                writeFileSync(join(home, "eidnara", "eidnara.jsonc"), text);
+                for (const [config, isNamed] of [
+                    [{ memory_reviewer }, true],
+                    [{ memory_reviewer: { ...memory_reviewer, enabled: false } }, false],
+                    [{ memory_reviewer, history_summarizer: { disable: true } }, false],
+                    // Another daemon goes by another file, of which nobody here knows what it had on.
+                    [{ memory_reviewer, host: { connection_file: "/run/host.json" } }, false],
+                    [{}, false],
+                ] as const) {
+                    const [notice = ""] = (await told([unread], config)).shown;
+                    const seen = [notice.includes(rests), notice.includes("Capture passes over")];
+                    expect([text, config, ...seen]).toEqual([text, config, isNamed, isNamed]);
+                    expect(notice).toContain("takes nothing of what you say into memory");
+                    expect(notice).toMatch(/what you say until then/i);
+                }
+            }
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+            rmSync(home, { recursive: true, force: true });
+        }
+    });
+
     it("names the likely file, and says where another one can be", async () => {
         const was = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = join(tmpdir(), "a\u0007b");
@@ -118,10 +192,11 @@ describe("a configuration file that the daemon cannot read", () => {
             throw new Error("the interface is gone");
         };
         const answers = [unread, unread, unread, unread];
-        const { counts, shown, firsts } = await told(answers, "/run/host.json", [
-            gone,
-            () => false,
-        ]);
+        const { counts, shown, firsts } = await told(
+            answers,
+            { host: { connection_file: "/run/host.json" } },
+            [gone, () => false],
+        );
         expect(counts).toEqual([0, 0, 1, 1]);
         expect(firsts).toEqual([true, false, false]);
         expect(shown[0]).toContain("of the daemon that `host.connection_file` names");
@@ -145,8 +220,11 @@ describe("memory extraction notice", () => {
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, MEMORY_EXTRACTION_WAITS_STATUS]) {
             expect(text).toStartWith("Memory extraction waits for a summarizer model. ");
-            expect(text).toEndWith(" run: eidnara setup");
         }
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(
+            "Run `eidnara setup` and answer `Choose a summarizer model`.",
+        );
+        expect(MEMORY_EXTRACTION_WAITS_STATUS).toEndWith("To choose one, run: eidnara setup");
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
         expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
         // A footer shows one line of 80 columns or so.
@@ -155,6 +233,25 @@ describe("memory extraction notice", () => {
             expect(memoryExtractionNotice({ history_summarizer })).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,
             );
+            expect(memoryExtractionStatus({ history_summarizer })).toBe(
+                MEMORY_EXTRACTION_WAITS_STATUS,
+            );
+        }
+    });
+
+    it("names the key where history_summarizer.disable is true, whatever models stand beside it", () => {
+        for (const models of [{}, { model: "provider/summarizer" }, { module_model: "a/b" }]) {
+            const history_summarizer = { ...models, disable: true };
+            expect(memoryExtractionNotice({ history_summarizer })).toBe(
+                "history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.",
+            );
+            // A footer names the key too, and not the setup that would write a model.
+            expect(memoryExtractionStatus({ history_summarizer })).toBe(
+                "history_summarizer.disable is true: no memory is taken from new messages",
+            );
+            const memory = { auto_capture: false };
+            expect(memoryExtractionNotice({ history_summarizer, memory })).toBeUndefined();
+            expect(memoryExtractionStatus({ history_summarizer, memory })).toBeUndefined();
         }
     });
 
@@ -194,7 +291,9 @@ describe("the notice of text that no model reads", () => {
             "The oldest message has waited 5 days; after seven it is not kept.",
         );
         expect(notices[0]).toContain("set memory.auto_capture to false in eidnara.jsonc");
-        expect(notices[0]).toEndWith(" run: eidnara setup");
+        expect(notices[0]).toEndWith(
+            " run `eidnara setup` and answer `Choose a summarizer model`.",
+        );
     });
 
     it("names the model that gives no answer, and the way to another one", () => {
@@ -208,7 +307,20 @@ describe("the notice of text that no model reads", () => {
             "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days; after seven it is not kept. ",
         );
         expect(notices[0]).not.toContain("no model is set");
-        expect(notices[0]).toEndWith("To set another one, run: eidnara setup");
+        expect(notices[0]).toEndWith(
+            "For another one, run `eidnara setup` and answer `Choose a summarizer model`.",
+        );
+    });
+
+    it("names the key where the user has turned the summarizer off", () => {
+        const notices: string[] = [];
+        noticeUnreadText(
+            { oldestAtMs: Date.now() - 5 * DAY_MS, isTurnedOff: true },
+            (notice) => notices.push(notice) > 0,
+        );
+        expect(notices).toEqual([
+            "Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.",
+        ]);
     });
 
     it("comes again where the user could not see it", () => {

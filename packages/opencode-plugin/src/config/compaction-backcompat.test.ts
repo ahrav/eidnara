@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isCompactionEnabled } from "./agent-disable";
+import { compactionOffCause, isCompactionEnabled } from "./agent-disable";
 import { EidnaraConfigSchema } from "./schema/eidnara";
 
 describe("compaction config back-compat (issue #266 S1)", () => {
@@ -20,7 +20,28 @@ describe("compaction config back-compat (issue #266 S1)", () => {
                 history_summarizer: { model: "anthropic/claude-haiku-4-5" },
             });
             expect([title, isCompactionEnabled(withModel)]).toEqual([title, enabled]);
+            const turnedOff = EidnaraConfigSchema.parse({
+                ...raw,
+                history_summarizer: { model: "anthropic/claude-haiku-4-5", disable: true },
+            });
+            expect([title, isCompactionEnabled(turnedOff)]).toEqual([title, false]);
         }
+    });
+
+    it("names the one cause that nothing folds", () => {
+        const history_summarizer = { model: "anthropic/claude-haiku-4-5" };
+        const off = { enabled: false };
+        expect(compactionOffCause({ history_summarizer })).toBeUndefined();
+        expect(compactionOffCause({})).toBe("no summarizer model is configured");
+        expect(compactionOffCause({ history_summarizer, compaction: off })).toBe(
+            "compaction.enabled is false",
+        );
+        expect(
+            compactionOffCause({
+                history_summarizer: { ...history_summarizer, disable: true },
+                compaction: off,
+            }),
+        ).toBe("history_summarizer.disable is true");
     });
 
     it("absent block is byte-identical to default block for compaction (no behavior gated yet)", () => {

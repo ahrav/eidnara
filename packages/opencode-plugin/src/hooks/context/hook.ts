@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { isCompactionEnabled, isContextResearcherRunnable } from "../../config/agent-disable";
+import { emptyChainCause } from "../../config/fold-authority";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
@@ -31,6 +32,7 @@ import {
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     givenUpNotice,
+    isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
     markOpenCodeUntypedParts,
@@ -305,7 +307,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const moduleClient = deps.rustModeModuleClient;
     const captureClient = tellingOfUnreadConfiguration(
         moduleClient,
-        deps.config.host?.connection_file,
+        deps.config,
         (message, isFirst) => {
             if (isFirst) log(message);
             return showHostToast(deps.client, {
@@ -402,22 +404,25 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             void showCaptureWarning(notice, 20_000);
         },
         onUnread: (scope, unread) =>
-            noticeUnreadText(unread, async (message) => {
-                log.warn(`[eidnara] ${message}`);
-                // It says more than the warning of the third failure, which would take its place on the screen.
-                const failures = failedExtractions.get(scope.projectRoot) ?? 0;
-                failedExtractions.set(scope.projectRoot, FAILED_EXTRACTIONS_TOLD);
-                const isShown = await showHostToast(deps.client, {
-                    title: "Eidnara memory",
-                    message,
-                    variant: "warning",
-                    duration: 20_000,
-                });
-                // One that was not shown leaves the warning its turn.
-                if (!isShown && failedExtractions.has(scope.projectRoot))
-                    failedExtractions.set(scope.projectRoot, failures);
-                return isShown;
-            }),
+            noticeUnreadText(
+                { ...unread, isTurnedOff: isSummarizerTurnedOff(deps.config) },
+                async (message) => {
+                    log.warn(`[eidnara] ${message}`);
+                    // It says more than the warning of the third failure, which would take its place on the screen.
+                    const failures = failedExtractions.get(scope.projectRoot) ?? 0;
+                    failedExtractions.set(scope.projectRoot, FAILED_EXTRACTIONS_TOLD);
+                    const isShown = await showHostToast(deps.client, {
+                        title: "Eidnara memory",
+                        message,
+                        variant: "warning",
+                        duration: 20_000,
+                    });
+                    // One that was not shown leaves the warning its turn.
+                    if (!isShown && failedExtractions.has(scope.projectRoot))
+                        failedExtractions.set(scope.projectRoot, failures);
+                    return isShown;
+                },
+            ),
     });
     const liveModelKey = (sessionId: string): string | undefined => {
         const model = resolveLiveModel(sessionId);
@@ -938,7 +943,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (refusalNoticed.has(sessionId)) return;
         refusalNoticed.set(sessionId, true);
         const toast = { title: "Eidnara", variant: "warning", duration: 20_000 } as const;
-        const [here, elsewhere] = deps.liveSessionState?.foldsNothing
+        const [here, elsewhere] = deps.liveSessionState?.foldsNothing?.()
             ? [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]
             : [REFUSED_FOR_LENGTH_NOTICE, REFUSED_ELSEWHERE_NOTICE];
         if (notifySession("toast", { ...toast, message: here }, sessionId)) return;
@@ -1109,6 +1114,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         moduleClient,
         kernelClient: kernelClientResolver(deps.config, deps.lifetime),
         compactionOff,
+        compactionOffCause: emptyChainCause(deps.config.history_summarizer),
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config),
         offersCapture: () => !captureDisabled(),
@@ -1125,7 +1131,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         refusedForLength: refusals.isRefused,
         unservedAddresses: () => deps.liveSessionState?.unservedAddresses?.(),
         isNamedDaemon: () => deps.liveSessionState?.isNamedDaemon === true,
-        foldsNothing: () => deps.liveSessionState?.foldsNothing === true,
+        foldsNothing: () => deps.liveSessionState?.foldsNothing?.() === true,
         modelLimits,
         // /eidnara-flush signals history rebuild, system-prompt adjuncts, and forced materialization.
         onFlush: (sessionId) => {

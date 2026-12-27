@@ -614,28 +614,42 @@ repository, on the evaluation host.
 - State: in force from the pull request that lands this entry.
 - Choice: a user or project file that is there and gives no JSON object turns `memory.enabled` and
   `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
-  earlier version stands in for the file, with the switches as that object had them. A load that found no file stands
-  in for nothing. It holds for every way to give none: text that does not parse, bytes that are no UTF-8, a file over
-  the limit, one that cannot be opened, a project's link, which the daemon does not follow, and a link without a target,
-  at the file or at a directory above it. The daemon asks nothing of what a project's link leads to, which can be a disk
-  that does not answer, and an `eidnara.json` beside it that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory
-  stays on.
+  earlier version stands in for the file, with the switches as that object had them, but not for the file at a
+  checkout's root above the route's root. From that file a route below takes the no of `memory.enabled` and of
+  `memory.auto_capture` alone. A load that found no file stands in for nothing. It holds for every way to give none:
+  text that does not parse, bytes that are no UTF-8, a file over the limit, one that cannot be opened, a project's link,
+  which the daemon does not follow, and a link without a target, at the file or at a directory above it. The daemon asks
+  nothing of what a project's link leads to, which can be a disk that does not answer, and an `eidnara.json` beside it
+  that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory stays on.
   Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a
   harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`,
   `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a
-  file that gives no object says no, and so does one that holds one of the four as anything but `true`, rejected or
-  not. A file with a key at its top or in its `memory` that the plugins do not know says no more than one that gives no
-  object: `"memory.auto_capture": false`, as our own texts write the name, is a no that nobody would hear otherwise. The
-  plugins refuse such a file for each session that starts then, and an open one is not told. A file that does not answer within two seconds is a no. Workers ask, and no transform waits for it; an offer of
-  the harness and its call for a batch do. The answer to these two says where its no comes from a file that gives no
-  object, and the harness tells the user: a typing error is nobody's wish, and what is said meanwhile is lost to memory.
-  The same look says which models may read, so no version of the file that names a model lends it to another one that
-  says yes. The queue is one for the sessions of a project, so a session that was opened with a provider that the user
-  has taken out since would send it what the others leave there. Ahead of each batch the daemon leaves such a model out
-  of the chain, and out of the statement reading, and it asks once more behind the record of the dispatch. A name holds
-  for what the user wrote it for: a model that stands for the statement reading alone gets no extraction and no judging.
-  The judging of stored statements (D2) runs in the daemon for some minutes behind an empty queue. It asks for the
-  consent and for its model ahead of each request, and for the consent ahead of the marks it keeps.
+  file that gives no object says no, and so does one that holds one of the four as anything but `true`, rejected or not.
+  A file with a key at its top, in its `memory` or in its `history_summarizer` that the plugins do not know says no more
+  than one that gives no object: `"memory.auto_capture": false`, as our own texts write the name, is a no that nobody
+  would hear otherwise. The plugins refuse such a file for each session that starts then, and an open one is not told. A
+  file that does not answer within two seconds is a no. Workers ask, and so does a pass that would begin a summary; no
+  other transform waits for it. An offer of the harness and its call for a batch do. The answer to these two says where
+  its no comes from a file that gives no object, and the harness tells the user: a typing error is nobody's wish, and
+  what is said meanwhile is lost to memory. The same look says which models may read, so no version of the file that
+  names a model lends it to another one that says yes. The queue is one for the sessions of a project, so a session that
+  was opened with a provider that the user has taken out since would send it what the others leave there. Ahead of each
+  batch the daemon leaves such a model out of the chain, and out of the statement reading, and it asks once more behind
+  the record of the dispatch. A name holds for what the user wrote it for: a model that stands for the statement reading
+  alone gets no extraction and no judging. A statement reading that the user turns off while a session is open is asked of
+  nobody from then on. Its model counted as one that was taken out before, and the summarizer's first model was asked in
+  its place. The judging of stored statements (D2) runs in the daemon for some minutes
+  behind an empty queue. It asks for the consent and for its model ahead of each request, and for the consent ahead of
+  the marks it keeps.
+  A new summary of a session that Eidnara folds goes by the same look, and none is made while that file gives no object,
+  does not answer in time, holds such an unknown key or one in its `compaction`, or holds `history_summarizer.disable`
+  as anything but `false` or `compaction.enabled` as anything but `true`, rejected or not.
+  `"history_summarizer.disable": true` at the top and `enabled: false` in the block are what somebody writes who means
+  it. The price is that another slip, such as `modle`, lets summaries and memory rest until it is mended; the status and
+  a notice say so. An earlier version stood in for a rejected file there, so whoever wrote `disable` beside a mistake
+  went on to have the session sent and to pay for it. A request that does not fit its window waits for no such summary,
+  and a later one that finds the file right begins it. The session keeps the summaries that it has: with them gone for a
+  misspelled key, a long one would stand over the model's limit at once.
   What is said while capture is off by the user's file is not read later either. The file is one, so there is one answer
   and one time for every session, each fork and each session that begins later. The daemon's store holds it as one mark,
   in a row of its own, so a restart knows it and an earlier release reads the store as before. A no is seen at a time of
@@ -666,8 +680,10 @@ repository, on the evaluation host.
   nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with another
   harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes memory for
   on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client that opens its
-  route with `cli` still commits there, and the daemon checks nothing but that claim. A project's file that turned
-  memory off leaves no mark. A plugin reads `enabled` as it starts, so an open session goes on with its folds and its
+  route with `cli` still commits there, and the daemon checks nothing but that claim. A no of a project's file
+  leaves no mark, so capture can read what was said under it once it is out. The review of whole sessions sends none of
+  that project's messages while the no stands, and takes each session that it meets then for read.
+  A plugin reads `enabled` as it starts, so an open session goes on with its folds and its
   tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing, so
   no look need fall into that time, and then what was said in it can be read later. Source capture has a switch of its
   own and keeps no such mark: turned on in a session, it retains what the window still holds. An answer that began while
@@ -693,7 +709,9 @@ repository, on the evaluation host.
   hooks of earlier plugins are over, and any other command from its message, which OpenCode makes behind that. A line
   that was typed just ahead of capture coming on can so be read.
 - Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in`,
-  `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back` and
+  `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back`,
+  `a_no_at_the_root_of_a_checkout_holds_for_a_project_below_it`,
+  `the_nearest_entry_of_git_ends_the_reach_of_a_no_above_it` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
   `crates/daemon/tests/transform_canonical_memory.rs`; for capture `consent_to_capture_is_what_the_users_file_says_now`,
@@ -1139,8 +1157,9 @@ repository, on the evaluation host.
   unloaded when nothing needs it any more; a fault that disables the lane lets go of it until the next start.
 - Reason: a standard installation holds no admission records, so nobody there searches by meaning. The daemon still
   loaded a model of about 600 MB behind each start and held it for its life.
-- Not changed: a start still hashes every file of its generation, the model's too, once in the launcher and once in the
-  daemon. A projection that is disabled while its records stay installed still loads the model.
+- Not changed at the time: a start still hashed every file of its generation, the model's too, in both processes.
+  D109 supersedes that part for a Linux start with a matching check. A projection that is disabled while its records
+  stay installed still loads the model.
 - Cost: an index's owner waits for the load from the first slice on instead of from the start. `idle` can be shown for
   one health interval, 30 seconds, after a load has begun. The tarball smoke installs the records of the test-only
   generator, since a stock installation no longer proves that the shipped ONNX Runtime works on the machine.
@@ -2097,9 +2116,11 @@ exception and no precedent.
   compared without letter case, and `enabled` with or without its last letter. The user's file does so for every route
   opened afterwards, a project's file for that project. A `true` under another spelling sets nothing, but a top-level
   `memory` in other letters that holds anything but an object, `true` among them, turns memory off in the same way. A
-  top-level `memory.auto_promote` that is `false` turns promotion off. Every other key at the top level or inside
-  `memory` that the schema does not hold gets a warning and changes nothing, but in the user's own file can turn capture
-  off. A Bind behind any of them is bound and not refused.
+  top-level `memory.auto_promote` that is `false` turns promotion off, and in a project's file a `memory.auto_capture`
+  turns capture off so. Every other key at the top level or inside `memory` that the schema does not hold gets a warning
+  and changes nothing, but in the user's own file it turns capture and new summaries off (D38). A file that is refused
+  for another of its settings keeps its own no to memory, to promotion and to capture. A Bind behind any of them is
+  bound and not refused.
 - Reason: a mistaken off costs statements that can be said again, and memory that has gone out cannot be taken back
   (D38).
 - Not taken: a warning alone. The file `{ "memory": { "enable": false } }` would stay served to every gateway, behind a
@@ -2115,7 +2136,8 @@ exception and no precedent.
 - Evidence: `a_switch_in_another_spelling_turns_memory_off_and_never_on`,
   `the_other_keys_that_the_schema_does_not_hold_are_named_and_change_no_more_than_the_rule_says`,
   `the_products_switch_turns_memory_off_for_the_projects_its_file_covers_and_nothing_on`,
-  `a_refused_file_keeps_an_opt_out_in_another_spelling`,
+  `a_refused_file_keeps_an_opt_out_in_another_spelling`, `a_refused_file_keeps_its_no_to_promotion_and_to_capture`,
+  `a_projects_auto_capture_as_one_key_turns_capture_off`,
   `a_key_that_names_the_memory_switch_and_is_not_it_is_warned_of` and, for the bound on the schema,
   `the_schema_holds_no_other_key_that_the_rule_reads_as_a_memory_switch` in `crates/daemon/src/config.rs`;
   `the_record_is_what_the_loader_reads_of_every_state` there, over `memory-switch-cases.json`; and
@@ -2149,3 +2171,21 @@ exception and no precedent.
   host gets ours alone` in `packages/opencode-plugin/src/index-rpc-project-gate.test.ts`, each of which fails with the
   key left in; and the cases of `project memory switches` in the first file and in
   `packages/pi-plugin/src/config/index.test.ts` that hold a project's `command` of a wrong form.
+
+### D109. A stopped Linux start can reuse a full generation check
+
+- Choice: keep an advisory record of a completed full check beside the generation, keyed by the manifest digest
+  and the directory's device and inode. An ordinary Linux start with a matching record checks every file's shape
+  but defers only the two embedding asset hashes to first use. Restarts and misses still hash all files in both
+  processes. No record authorizes a file to execute or load without verification. A rejection retires only the
+  record, so a later full check can reject the same damage or repair it from an intact source if nothing protects
+  the generation.
+- Reason: the weights and runtime library dominate repeated reads at startup; older releases reject unlisted files
+  in the generation itself, so the record is a sidecar they need not read.
+- Evidence: ten paired stopped starts on one quiet x86-64 host, `74acda15f` against `c09df50c6`, with the two staged
+  files' page residency checked before each start. The cold median went from 4.09 s to 0.53 s; the warm median
+  went from 1.35 s to 0.53 s, with no slower warm start in those pairs.
+- Cost: the first load still pays for the checks; a cold stamped start no longer warms those files for it.
+  Same-size asset damage can now be reported at first use instead of at start. `idle` and a passing generation
+  check do not promise that either deferred file was read on that start. The wire rule is in
+  `docs/host-wire-protocol.md`, Section 7.6.

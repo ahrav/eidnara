@@ -16,7 +16,7 @@ import { computeEffectiveOrder, DEFAULT_SLOT_ORDER, PLUGIN_KEY, queueTuiPreferen
 import { badgeTextColor } from "../badge-contrast";
 import { nativeCompactionContextLabel, nativeContextLimit } from "../compaction-off";
 import { loadSidebarSnapshot } from "../data/session-rpc";
-import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, sidebarValues, summarizerState } from "../sidebar-values";
+import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, memoryRootRows, sidebarValues, summarizerState } from "../sidebar-values";
 const SINGLE_BORDER = {
   type: "single"
 };
@@ -374,6 +374,17 @@ const SidebarContent = props => {
   }));
   const s = createMemo(() => snapshot());
   const values = createMemo(() => sidebarValues(snapshot()));
+  const rootRows = () => memoryRootRows(s()).map(({
+    label,
+    root
+  }) => _$createComponent(StatRow, {
+    get theme() {
+      return props.theme;
+    },
+    label: label,
+    value: root,
+    dim: true
+  }));
   const compactionOff = () => s()?.compaction_enabled === false;
   const summarizerColor = () => {
     const shown = s();
@@ -602,7 +613,7 @@ const SidebarContent = props => {
               t: undefined
             });
             return _el$51;
-          })(), (() => {
+          })(), _$memo(rootRows), (() => {
             var _el$55 = _$createElement("box"),
               _el$56 = _$createElement("text"),
               _el$58 = _$createElement("text");
@@ -625,7 +636,11 @@ const SidebarContent = props => {
             });
             return _el$55;
           })()];
-        })());
+        })(), null);
+        _$insert(_el$46, (() => {
+          var _c$10 = _$memo(() => !!compactionOff());
+          return () => _c$10() && rootRows();
+        })(), null);
         return _el$46;
       })();
     })(), null);
@@ -678,7 +693,7 @@ const SidebarContent = props => {
           return values().memories;
         },
         accent: true
-      })]), _$memo(() => _$memo(() => !!(sections().status && !compactionOff() && (s()?.pendingOpsCount ?? 0) > 0))() && [_$createComponent(SectionHeader, {
+      }), _$memo(rootRows)]), _$memo(() => _$memo(() => !!(sections().status && !compactionOff() && (s()?.pendingOpsCount ?? 0) > 0))() && [_$createComponent(SectionHeader, {
         get theme() {
           return props.theme;
         },

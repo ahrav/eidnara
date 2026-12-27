@@ -3,6 +3,7 @@
 // reads it as off, and held aside by a save while the first prompt runs, where the two read it the other way round.
 // The setup follows pi-rust-delivery.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -203,7 +204,7 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                     const found = await toolResult(h, "eidnara_search", query);
                     expect(found).toBe(
                         "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\n\n" +
-                            'No results found for "Pi message" in project memories.',
+                            `No results found for "Pi message" in the memories of ${project}.`,
                     );
                 } finally {
                     await h.dispose();
@@ -224,6 +225,19 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                 )) as { rows: { object: { object_id: string } }[] };
                 const held = page.rows.map((row) => row.object.object_id);
                 expect(held.sort()).toEqual([anchor, id].sort());
+                // Memory is kept by the path: a checkout made where this project stood has its statements, and one
+                // beside it has none.
+                rmSync(project, { recursive: true });
+                const beside = join(root, "beside");
+                for (const made of [project, beside]) {
+                    expect(spawnSync("git", ["init", "-q", made]).status).toBe(0);
+                }
+                expect(await callTool(open, "eidnara_search", query)).toContain(RULE.text);
+                const openBeside = (options: Record<string, unknown>) =>
+                    open({ ...options, cwd: beside });
+                expect(await callTool(openBeside, "eidnara_search", query)).toEndWith(
+                    `No results found for "Pi message" in the memories of ${beside}.`,
+                );
             } finally {
                 if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
                 else process.env.XDG_CONFIG_HOME = saved;

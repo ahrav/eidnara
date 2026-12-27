@@ -147,7 +147,7 @@ describe("summarizerNotice", () => {
         expect(shown?.text).toBe(
             "The last try to summarize this session failed. Your configuration sends the calls to anthropic to " +
                 "gateway.example, and Eidnara's daemon does not use that address, so it does not call `anthropic/claude-a`. " +
-                "Name no summarizer model and run `eidnara setup` again, or only models of providers that you call at their " +
+                "In `eidnara setup --harness opencode` answer `No summarizer`, or name only models of providers that you call at their " +
                 "own address, which get the text. When the conversation is too long for the model, type /compact.",
         );
         expect(shown?.short).toBe(
@@ -159,7 +159,7 @@ describe("summarizerNotice", () => {
         expect(library?.text).toBe(
             "The last try to summarize this session failed. OpenCode calls anthropic through another client library than " +
                 "the provider's own, and Eidnara's daemon does not use that library, so it does not call " +
-                "`anthropic/claude-a`. Name no summarizer model and run `eidnara setup` again, or only models of providers " +
+                "`anthropic/claude-a`. In `eidnara setup --harness opencode` answer `No summarizer`, or name only models of providers " +
                 "called by their own library, which get the text. When the conversation is too long for the model, type " +
                 "/compact.",
         );
@@ -182,7 +182,9 @@ describe("summarizerNotice", () => {
             anthropic: gateway,
             openai: gateway,
         })?.text;
-        expect(pi).toContain("so it does not call `openai-codex/gpt-6`. Name no summarizer model");
+        expect(pi).toContain(
+            "so it does not call `openai-codex/gpt-6`. In `eidnara setup --harness pi` answer `No summarizer`",
+        );
         expect(pi).toEndWith(
             "unless you turned that off in its own settings. Or name only models of providers that you call at their own address, which get the text.",
         );
@@ -397,7 +399,7 @@ describe("refusedModelNotices", () => {
                     "Pi has no model `openai/gpt-6`. It would use `openai/gpt-6.3-astra` instead, " +
                     "which is another model, so Eidnara did not send your text to it. To use that " +
                     "one, write the whole name in eidnara.jsonc. `eidnara setup` shows the models " +
-                    "Pi has and changes the summarizer's.",
+                    "Pi has behind `Choose a summarizer model`.",
             },
             {
                 named: "amazon-bedrock/claude-opus-5",

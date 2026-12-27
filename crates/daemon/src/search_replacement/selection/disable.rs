@@ -300,14 +300,13 @@ impl SearchSelection {
             ));
         }
         let consumer = handoff.consumer.consumer_id.clone();
-        if kernel.database_incarnation_id_within_budget(budget)? != handoff.kernel_incarnation_id {
+        let observed = kernel.capture_consumer_tip_within_budget(budget, &consumer)?;
+        if observed.database_incarnation_id != handoff.kernel_incarnation_id {
             return Err(ProjectionError::IdentityMismatch.into());
         }
         // The history this attempt observed the consumer in; a validated family narrows it to the one its prefix was read from.
-        let mut history = kernel
-            .capture_commit_read_target_within_budget(budget)?
-            .incarnation;
-        let checkpoint = kernel.outbox_consumer_checkpoint_within_budget(budget, &consumer)?;
+        let mut history = observed.target.incarnation;
+        let checkpoint = observed.consumer_checkpoint;
         // A restore keeps the durable identity but can renumber history; a prefix read under one incarnation is acknowledged and deregistered only under the same one.
         let settled = |disabled: &DisabledIntent, history: CommitReadIncarnation| {
             self.cleanup_admission(gate, spec, budget, disabled)?;

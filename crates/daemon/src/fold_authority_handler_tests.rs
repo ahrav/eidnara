@@ -1175,6 +1175,89 @@ async fn session_status_names_a_stalled_eidnara_summarizer_in_the_authority_pref
     );
 }
 
+/// The user's own file decides over each new summary of a session that Eidnara folds, whatever the daemon went by before.
+/// A request at the wall waits for no summary that is not made. The session keeps Eidnara's folding, the status and a
+/// wrapup say why, and a later request that finds the file right begins one.
+#[tokio::test(flavor = "current_thread")]
+async fn a_folded_session_gets_no_new_summary_that_the_users_file_does_not_allow() {
+    for (document, no_fire, stalled, said) in [
+        (
+            "{",
+            "config_unread",
+            "configuration unread",
+            "cannot be read",
+        ),
+        (
+            r#"{"enabled":false}"#,
+            "eidnara_off",
+            "Eidnara off",
+            "; enabled is off",
+        ),
+        (
+            r#"{"compaction":{"enabled":false}}"#,
+            "compaction_off",
+            "compaction off",
+            "compaction.enabled is off",
+        ),
+        (
+            r#"{"history_summarizer":{"disable":"true"}}"#,
+            "no_models",
+            "no models",
+            "history_summarizer.disable turns the summarizer off",
+        ),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (mut handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, document).unwrap();
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let base = home.path().to_str().map(str::to_owned);
+        core.summary_consent = crate::memory_capture::UserConsent::of_user_file(
+            move || (base.clone(), None),
+            &core.capture_switch,
+        )
+        .of_summaries();
+        bind_with(&handler, &project, 7, default_test_config());
+        let _ = quiet_transform(&handler, big_messages()).await;
+        assert_eq!(stored_authority(&store), Some(true), "{document}");
+
+        let at_the_wall = request_with_usage(big_messages(), 48_000, 50_000);
+        let response = call_transform_request(&handler, at_the_wall).await;
+
+        let diagnostics = &response["history_summarizer"];
+        assert_eq!(diagnostics["no_fire"], json!(no_fire), "{response}");
+        assert_eq!(response["timings"]["emergency_wait"], json!(0.0));
+        assert_eq!(stored_authority(&store), Some(true), "the folds stay");
+        let status = status_summary(&handler, 7).await;
+        let stall = format!("eidnara, summarizer stalled ({stalled} at the last pass)");
+        assert!(status.contains(&stall), "{status}");
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        let request = json!({
+            "method": "session.wrapup",
+            "session_id": "ses",
+            "command_id": "no-summary"
+        });
+        let wrapup = tool_body(handler.dispatch_value(test_route(7), request).await);
+        assert!(
+            wrapup["summary"].as_str().unwrap().contains(said),
+            "{wrapup}"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0, "{document}");
+        assert_eq!(producer.connects.load(Ordering::SeqCst), 0, "{document}");
+
+        std::fs::write(&file, "{}").unwrap();
+        let response = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            response["history_summarizer"]["fired"],
+            json!(true),
+            "{response}"
+        );
+    }
+}
+
 #[test]
 fn status_paths_are_percent_encoded_for_the_summary() {
     assert_eq!(

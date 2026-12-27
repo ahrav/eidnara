@@ -1134,25 +1134,29 @@ describe("constrainProjectThresholdOverrides", () => {
 });
 
 describe("keepMemorySwitchOptOuts", () => {
-    const config = (enabled: boolean, auto_promote: boolean) => ({
+    const config = (enabled: boolean, auto_promote: boolean, auto_capture: boolean) => ({
         enabled: true,
-        memory: { ...EidnaraConfigSchema.parse({}).memory, enabled, auto_promote },
+        memory: { ...EidnaraConfigSchema.parse({}).memory, enabled, auto_promote, auto_capture },
     });
 
     it("names every tier that holds the restored false and only ever writes false", () => {
-        const both = config(true, true);
+        const both = config(true, true, true);
         expect(
             keepMemorySwitchOptOuts(both, [
                 { tier: "user", raw: { memory: { enabled: false } } },
-                { tier: "project", raw: { memory: { enabled: false, auto_promote: false } } },
+                {
+                    tier: "project",
+                    raw: { memory: { enabled: false, auto_promote: false, auto_capture: false } },
+                },
             ]),
         ).toEqual([
             "Config recovery kept memory.enabled false because the user and project configs set it to false.",
             "Config recovery kept memory.auto_promote false because the project config sets it to false.",
+            "Config recovery kept memory.auto_capture false because the project config sets it to false.",
         ]);
-        expect(both).toEqual(config(false, false));
+        expect(both).toEqual(config(false, false, false));
 
-        const untouched = config(true, false);
+        const untouched = config(true, false, true);
         expect(
             keepMemorySwitchOptOuts(untouched, [
                 {
@@ -1160,9 +1164,9 @@ describe("keepMemorySwitchOptOuts", () => {
                     raw: { enabled: "false", memory: { enabled: "false", auto_promote: true } },
                 },
                 { tier: "project", raw: { enabled: false, memory: false } },
-                { tier: "project", raw: { memory: { auto_capture: false } } },
+                { tier: "project", raw: { memory: { auto_capture: true } } },
             ]),
         ).toEqual([]);
-        expect(untouched).toEqual(config(true, false));
+        expect(untouched).toEqual(config(true, false, true));
     });
 });
