@@ -294,6 +294,11 @@ describe("the README's lines", () => {
         expect(readmeCommands(values, `\`0.0.0\` stands ahead\n${README}`).version).toBe(VERSION);
     });
 
+    it("name the harness in one row, with tool access alone", () => {
+        const rows = README.split("\n").filter((line) => line.startsWith("| Claude Code"));
+        expect(rows).toEqual([expect.stringMatching(/ \| tool access alone: Find and Read \|$/)]);
+    });
+
     it.each([
         ["no registration line", /^claude mcp add .*$/m, ""],
         ["a second run line", /^claude -p .*$/m, "$&\n$&"],
@@ -350,6 +355,7 @@ describe("the script, run whole in a scripted world", () => {
     const sound = {
         npm: 'mkdir -p "$prefix/bin" && cp claude "$prefix/bin/claude"',
         version: VERSION,
+        turn: "cat stream",
         seed: "cat receipt",
         stop: `echo '{"ok":true}'`,
         servers: [server] as unknown,
@@ -379,7 +385,10 @@ describe("the script, run whole in a scripted world", () => {
      * and what the script left in its temporary directory.
      */
     const run = (changes: Partial<typeof sound> = {}) => {
-        const { npm, version, seed, stop, servers, harness, reference } = { ...sound, ...changes };
+        const { npm, version, turn, seed, stop, servers, harness, reference } = {
+            ...sound,
+            ...changes,
+        };
         const world = mkdtempSync(join(realpathSync(tmpdir()), "tw-"));
         const temporary = join(world, "t");
         const managed = relative("/", managedSubtreePath("/"));
@@ -423,12 +432,13 @@ ${npm}`,
 case "$HOME" in '${temporary}'/*) ;; *) exit 1 ;; esac
 case "$1" in
 --version) echo '${version} (Claude Code)' ;;
--p) logs="$HOME/.cache/harness/mcp-logs-eidnara"; mkdir -p "$logs" && cp log "$logs/a.jsonl" && cat stream ;;
+-p) logs="$HOME/.cache/harness/mcp-logs-eidnara"; mkdir -p "$logs" && cp log "$logs/a.jsonl" && ${turn} ;;
 esac`,
             );
             program("client", 'echo "client $*" >> starts; cat answers');
             const env = {
                 PATH: `${join(world, "bin")}:${process.env.PATH}`,
+                HOME: world,
                 TMPDIR: temporary,
                 EIDNARA_E2E_PAYLOAD_DIR: join(world, "payload"),
                 EIDNARA_E2E_REFERENCE_CLIENT_BIN: join(world, "client"),
@@ -486,7 +496,15 @@ esac`,
     };
     const built = "echo >> payload/payload-manifest.json; cat receipt";
     const stopped = WHOLE.at(-1);
-    it.each([
+    type Fault = [string, Partial<typeof sound>, string, typeof WHOLE, string[]];
+    const signalled = (signal: string): Fault => [
+        `SIG${signal} during the seeding, behind which the daemon is stopped`,
+        { seed: `kill -${signal} $PPID; exec sleep 5` },
+        `ended by SIG${signal}`,
+        [...WHOLE.slice(0, 4), stopped],
+        [],
+    ];
+    it.each<Fault>([
         [
             "a Read of another revision in the harness",
             other,
@@ -529,7 +547,15 @@ esac`,
             WHOLE.slice(0, 1),
             [],
         ],
+        [
+            "a run of the harness that fails, which is started once",
+            { turn: "exit 1" },
+            "ended with 1",
+            [...WHOLE.slice(0, 6), stopped],
+            [],
+        ],
         ["a payload built anew during the run", { seed: built }, "built anew", WHOLE, []],
+        ...["INT", "TERM", "HUP"].map(signalled),
         [
             "a stop that fails, behind which the data root is kept and named",
             { stop: "exit 1" },
