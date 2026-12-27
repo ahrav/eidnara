@@ -1032,18 +1032,26 @@ const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
  *   user, which this client says then.
  *
  * A notice that `show` fails on, or answers `false` for since nobody was shown it, comes again with the next answer, and
- * `isFirst` is false then. No call waits for it. */
+ * `isFirst` is false then. A `show` that takes its time asks `holds` first: the file can be mended meanwhile, and capture
+ * can be off again, and nobody is to take the words for what is so now. No call waits for it. */
 export function tellingOfTheSwitch(
     client: Pick<RustModeModuleClient, "call">,
     config: UserFileConfig,
-    show: (notice: string, isFirst: boolean) => boolean | Promise<boolean>,
+    show: (notice: string, isFirst: boolean, holds: () => boolean) => boolean | Promise<boolean>,
 ): Pick<RustModeModuleClient, "call"> {
     let stretch: { isTold: boolean } | undefined;
     let cameOn: { isTold: boolean; atMs: number } | undefined;
-    const tell = async (told: { isTold: boolean }, notice: string, isFirst: boolean) => {
+    /** Whether the latest answer said that capture is off. */
+    let isOff = false;
+    const tell = async (
+        told: { isTold: boolean },
+        notice: string,
+        isFirst: boolean,
+        holds: () => boolean,
+    ) => {
         told.isTold = true;
         try {
-            told.isTold = await show(notice, isFirst);
+            told.isTold = await show(notice, isFirst, holds);
         } catch {
             // An interface that is gone stops no capture.
             told.isTold = false;
@@ -1058,7 +1066,9 @@ export function tellingOfTheSwitch(
         if (isFirst) cameOn = { isTold: false, atMs };
         const told = cameOn;
         if (told === undefined || told.isTold) return;
-        if (!(await tell(told, captureCameOnNotice(config.host?.connection_file), isFirst))) return;
+        const holds = () => cameOn === told && !isOff;
+        if (!(await tell(told, captureCameOnNotice(config.host?.connection_file), isFirst, holds)))
+            return;
         const method = "memory.capture";
         const body = { method, session_id: sessionId, project_root: projectRoot, told_ms: atMs };
         try {
@@ -1070,6 +1080,7 @@ export function tellingOfTheSwitch(
     return {
         call: async (request) => {
             const answer = await client.call(request);
+            isOff = stateOf(answer) === "disabled";
             const cameOnMs = record(answer)?.came_on_ms;
             if (typeof cameOnMs === "number") void tellCameOn(request, cameOnMs);
             if (record(answer)?.unread !== true) {
@@ -1077,7 +1088,9 @@ export function tellingOfTheSwitch(
             } else if (!stretch?.isTold) {
                 const isFirst = stretch === undefined;
                 stretch ??= { isTold: false };
-                void tell(stretch, unreadConfigurationNotice(config), isFirst);
+                const told = stretch;
+                const holds = () => stretch === told;
+                void tell(told, unreadConfigurationNotice(config), isFirst, holds);
             }
             return answer;
         },

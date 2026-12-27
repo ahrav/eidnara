@@ -1,0 +1,95 @@
+import { setTimeout as delay } from "node:timers/promises";
+
+/** OpenCode's own time for a toast that names none. */
+const HOST_TOAST_MS = 5_000;
+/** The longest that a notice has the screen. Tests shorten it. */
+export const __longestTurnForTest = { ms: Number.POSITIVE_INFINITY };
+
+/** How a notice that comes once waits. */
+export interface Turn {
+    /** One that says where text goes, or that nothing is kept, goes ahead of the others that wait. */
+    isAhead: boolean;
+    /** Whether the notice is still true. It is asked when the turn has come, and one that is not is dropped, untold. */
+    holds: () => boolean;
+}
+
+interface WaitingTurn extends Turn {
+    show: () => boolean | Promise<boolean>;
+    settle: (isShown: boolean) => void;
+}
+
+/** What the terminals of one instance show, by the client that reaches them. */
+interface Screen {
+    /** Until when, by `performance.now()`, the newest notice has it. */
+    until: number;
+    waiting: WaitingTurn[];
+    isServed: boolean;
+    isEnded: boolean;
+}
+
+const screens = new WeakMap<object, Screen>();
+
+function screenOf(client: object): Screen {
+    const screen = screens.get(client) ?? {
+        until: 0,
+        waiting: [],
+        isServed: false,
+        isEnded: false,
+    };
+    screens.set(client, screen);
+    return screen;
+}
+
+/**
+ * Notes that a notice has just come on the screen, for `forMs`. One of no time is not shown, so it takes none from the
+ * notice that stands. True, for the end of a condition.
+ */
+export function holdScreen(client: object, forMs = HOST_TOAST_MS): true {
+    if (forMs > 0)
+        screenOf(client).until = performance.now() + Math.min(forMs, __longestTurnForTest.ms);
+    return true;
+}
+
+/**
+ * Runs `show` for a notice that comes once, when the notice before it has had its time: OpenCode shows one at a time, and
+ * a newer one takes its place. `show` holds the screen, and answers whether the notice was shown. So does the promise,
+ * and the end of the process finds a notice that waits untold. The answer to a command and the word on a request that
+ * runs do not wait.
+ */
+export function inTurn(client: object, turn: Turn, show: WaitingTurn["show"]): Promise<boolean> {
+    const screen = screenOf(client);
+    if (screen.isEnded) return Promise.resolve(false);
+    return new Promise((settle) => {
+        screen.waiting.push({ ...turn, show, settle });
+        if (!screen.isServed) void serve(screen);
+    });
+}
+
+/**
+ * Leaves what waits untold, now and from here on, since the instance of `client` ends. A later call through it could
+ * begin an instance anew, and the instance in its place has a queue of its own for the same terminal.
+ */
+export function endTurns(client: object): void {
+    const screen = screenOf(client);
+    screen.isEnded = true;
+    for (const { settle } of screen.waiting.splice(0)) settle(false);
+}
+
+async function serve(screen: Screen): Promise<void> {
+    screen.isServed = true;
+    while (screen.waiting.length > 0) {
+        const left = screen.until - performance.now();
+        if (left > 0) {
+            await delay(left, undefined, { ref: false });
+            continue;
+        }
+        const ahead = screen.waiting.findIndex(({ isAhead }) => isAhead);
+        const [next] = screen.waiting.splice(Math.max(ahead, 0), 1);
+        try {
+            next?.settle(next.holds() && (await next.show()));
+        } catch {
+            next?.settle(false);
+        }
+    }
+    screen.isServed = false;
+}

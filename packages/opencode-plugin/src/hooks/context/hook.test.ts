@@ -33,6 +33,7 @@ import {
     openCodeCaptureMessages,
     rejectedRepeatNotice,
 } from "../../shared/memory-capture";
+import { __longestTurnForTest, holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -56,7 +57,7 @@ import {
     REFUSED_UNFOLDED_NOTICE,
 } from "./event-handler";
 import * as eventResolvers from "./event-resolvers";
-import { __lossToastForTest, __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
+import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
     createKernelClient,
     resetKernelClientsForTest,
@@ -143,10 +144,13 @@ const NAME_WAIT = { ...__nameWaitForTest };
 const withoutTime = ({ id, role, text }: CaptureMessage) => ({ id, role, text });
 beforeEach(() => {
     __nameWaitForTest.forMs = 0;
+    // A test of the turns gives them a time of its own.
+    __longestTurnForTest.ms = 0;
 });
 
 afterEach(() => {
     Object.assign(__nameWaitForTest, NAME_WAIT);
+    __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
     __sessionDirectoryTest.reset();
     expect(defaultTransformCaptureAdmission.activePasses).toBe(0);
     expect(defaultTransformCaptureAdmission.chargedBytes).toBe(0);
@@ -254,6 +258,25 @@ function createClientMock(promptMock = mock(() => undefined), sessionDirectory?:
 
 const NO_SUMMARIZER_CAUSE =
     "no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart";
+
+const HELD_MS = 250;
+
+/** Its turn comes behind that of each notice that waits by then. */
+const LAST: Turn = { isAhead: false, holds: () => true };
+
+/** Puts another notice on the screen of `client`, and answers how long that one had it when the next one came. */
+function screenHeld(client: EidnaraDeps["client"]): Promise<number> {
+    __longestTurnForTest.ms = HELD_MS;
+    const since = performance.now();
+    holdScreen(client);
+    return new Promise((resolve) => {
+        client.tui.showToast = mock(async () => {
+            resolve(performance.now() - since);
+            return { data: true };
+        }) as never;
+    });
+}
+
 const FOLDING_SUMMARIZER = { model: "anthropic/claude-haiku-4-5", disallowed_tools: [] };
 
 function createDeps(overrides: Partial<EidnaraDeps> = {}): EidnaraDeps {
@@ -2877,19 +2900,14 @@ describe("eidnara hook", () => {
                 shown.push({ message: body.message, at: performance.now() });
                 return { data: true };
             }) as never;
-            const { forMs } = __lossToastForTest;
-            __lossToastForTest.forMs = 400;
-            try {
-                await hook.event({
-                    event: { type: "session.idle", properties: { sessionID: SESSION } },
-                });
-                await hook.memoryCaptureDrain.settle();
-                // A slow host makes the second one later still, so no time but the least one is asked for.
-                const until = performance.now() + 20_000;
-                while (shown.length < 2 && performance.now() < until) await Bun.sleep(5);
-            } finally {
-                __lossToastForTest.forMs = forMs;
-            }
+            __longestTurnForTest.ms = 400;
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            // A slow host makes the second one later still, so no time but the least one is asked for.
+            const until = performance.now() + 20_000;
+            while (shown.length < 2 && performance.now() < until) await Bun.sleep(5);
             expect(shown.map(({ message }) => message)).toEqual([
                 expect.stringContaining("Eidnara gave up on 1 message"),
                 expect.stringContaining("had taken out of memory"),
@@ -2898,6 +2916,192 @@ describe("eidnara hook", () => {
             expect((repeat?.at ?? 0) - (loss?.at ?? 0)).toBeGreaterThan(300);
             __resetNotificationStateForTests();
         }, 30_000);
+
+        const nextOf = (next: unknown) => (method: string) =>
+            method === "memory.capture.next" ? next : { state: "accepted" };
+        const otherFolder = (method: string) => ({
+            state: method === "memory.capture.next" ? "ready" : "project_mismatch",
+        });
+        it.each([
+            ["a file that cannot be read", () => ({ state: "disabled", unread: true })],
+            ["capture that came on again", () => ({ state: "accepted", came_on_ms: 1 })],
+            ["an incomplete capture", () => ({ state: "store_failed" })],
+            ["messages given up", nextOf({ state: "ready", given_up: 1 })],
+            ["text that no model reads", nextOf({ state: "pending", oldest_unread_at_ms: 1 })],
+            ["a session of another folder", otherFolder],
+            [
+                "a rejected rule",
+                nextOf({ state: "ready", rejected_repeats: [`mem_${"e".repeat(32)}`] }),
+            ],
+        ])("tells of %s when the notice before it has had its time", async (_, answer) => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-turn-");
+            const shown = globalThis as Record<symbol, unknown>;
+            const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+            delete shown[UNREAD_NOTICE_SHOWN];
+            const fake = createFakeModuleClient(({ method }) => answer(method));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const had = screenHeld(client);
+            try {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                expect(await had).toBeGreaterThanOrEqual(HELD_MS - 1);
+            } finally {
+                delete shown[UNREAD_NOTICE_SHOWN];
+                __resetNotificationStateForTests();
+            }
+        });
+
+        it.each([
+            ["a session of another folder", otherFolder],
+            [
+                "a rejected rule",
+                nextOf({ state: "ready", rejected_repeats: [`mem_${"e".repeat(32)}`] }),
+            ],
+        ])("tells the session's own terminal of %s in its turn, and leaves it there for its time", async (_, answer) => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-turn-own-");
+            const { hook, client } = createCaptureHook(
+                createFakeModuleClient(({ method }) => answer(method)),
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+            );
+            __longestTurnForTest.ms = HELD_MS;
+            const since = performance.now();
+            holdScreen(client);
+            const shown = Promise.withResolvers<number>();
+            const disconnect = registerNotificationSink({
+                sessionId: SESSION,
+                protocol: 2,
+                send: () => shown.resolve(performance.now()),
+            });
+            try {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                const next = inTurn(client, LAST, () => true);
+                const at = await shown.promise;
+                expect(at - since).toBeGreaterThanOrEqual(HELD_MS - 1);
+                await next;
+                expect(performance.now() - at).toBeGreaterThanOrEqual(HELD_MS - 1);
+                expect(client.tui.showToast).not.toHaveBeenCalled();
+            } finally {
+                disconnect();
+                __resetNotificationStateForTests();
+            }
+        });
+
+        const unread = () => ({ state: "disabled", unread: true });
+        const cameOn = (method: string) => ({
+            ...(nextOf({ state: "ready" })(method) as object),
+            came_on_ms: 1,
+        });
+        const read = nextOf({ state: "ready" });
+        const fails = (method: string) =>
+            method === "memory.capture.next"
+                ? extractionWork
+                : { state: method === "memory.capture.submit" ? "pending" : "accepted" };
+        it.each([
+            ["a file that cannot be read, which is mended", [unread, read], 0],
+            ["a file that is broken twice within the wait, once", [unread, read, unread], 1],
+            [
+                "capture that came on again, which is off once more",
+                [cameOn, () => ({ state: "disabled" })],
+                0,
+            ],
+            ["an incomplete capture that ended", [() => ({ state: "store_failed" }), read], 0],
+            [
+                "text that no model reads, which one has read",
+                [nextOf({ state: "pending", oldest_unread_at_ms: 1 }), read],
+                0,
+            ],
+            [
+                "three failed extractions, behind which one went well",
+                [fails, fails, fails, read],
+                0,
+            ],
+        ])("tells at its turn, of %s, what is still so", async (_, answers, times) => {
+            useTempDataHome("capture-turn-over-");
+            const shown = globalThis as Record<symbol, unknown>;
+            const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+            delete shown[UNREAD_NOTICE_SHOWN];
+            let answer: (method: string) => unknown = read;
+            const fake = createFakeModuleClient(({ method }) => answer(method));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const turn = async () => {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            };
+            void screenHeld(client);
+            try {
+                for (answer of answers) await turn();
+                // The last one has its turn, so each that waited had come to its own by then.
+                expect(await inTurn(client, LAST, () => true)).toBe(true);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(times);
+                // One that was dropped is untold, so it comes where it is so again. The daemon hears of none before.
+                expect(JSON.stringify(fake.calls)).not.toContain("told_ms");
+                __longestTurnForTest.ms = 0;
+                holdScreen(client);
+                for (answer of answers.slice(0, -1)) await turn();
+                await inTurn(client, LAST, () => true);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            } finally {
+                delete shown[UNREAD_NOTICE_SHOWN];
+            }
+        });
+
+        it("leaves the toasts of a command their time on the session's own terminal", async () => {
+            __resetNotificationStateForTests();
+            useTempDataHome("command-turn-");
+            const wrapup = Promise.withResolvers<unknown>();
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "session.wrapup" ? wrapup.promise : { state: "accepted" },
+            );
+            const { hook, client } = createCaptureHook(fake, []);
+            const received: unknown[] = [];
+            const disconnect = registerNotificationSink({
+                sessionId: SESSION,
+                protocol: 2,
+                send: ({ payload }) => received.push(payload.message),
+            });
+            const waits = async () => {
+                const once = mock(() => true);
+                const told = inTurn(client, LAST, once);
+                await Bun.sleep(0);
+                const isWaiting = once.mock.calls.length === 0;
+                return [isWaiting, told] as const;
+            };
+            try {
+                __longestTurnForTest.ms = HELD_MS;
+                const answer = answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-wrapup", sessionID: SESSION, arguments: "" },
+                        { parts: [] } as never,
+                    ),
+                );
+                while (received.length < 1) await Bun.sleep(0);
+                const [behindStart, first] = await waits();
+                expect(behindStart).toBe(true);
+                await first;
+                wrapup.resolve({ disposition: "completed", summary: "Done.", rounds: 1 });
+                await answer;
+                expect(received).toHaveLength(2);
+                const [behindAnswer] = await waits();
+                expect(behindAnswer).toBe(true);
+                expect(client.tui.showToast).not.toHaveBeenCalled();
+            } finally {
+                disconnect();
+                __resetNotificationStateForTests();
+            }
+        });
 
         it("tells of no rejected rule in a session deleted while its drain was out", async () => {
             __resetNotificationStateForTests();
@@ -4197,8 +4401,24 @@ describe("eidnara hook", () => {
             }
             await declines("ses-over-limit", 1 + MAX_LIVE_USAGE_SESSIONS);
             expect(client.tui.showToast).toHaveBeenLastCalledWith({
-                body: { title: "Eidnara memory", message: OVER_LIMIT_NOTICE, variant: "warning" },
+                body: {
+                    title: "Eidnara memory",
+                    message: OVER_LIMIT_NOTICE,
+                    variant: "warning",
+                    duration: 20_000,
+                },
             });
+            const had = screenHeld(client);
+            await declines("ses-over-limit-held", 0);
+            expect(await had).toBeGreaterThanOrEqual(HELD_MS - 1);
+            // A request that goes out with all of it, ahead of the notice's turn, leaves nothing to say.
+            void screenHeld(client);
+            await declines("ses-over-limit-over", 0);
+            limit.mockReturnValue(200_000);
+            const messages = installOneRawMessage("ses-over-limit-over");
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await inTurn(client, LAST, () => true);
+            expect(client.tui.showToast).not.toHaveBeenCalled();
         } finally {
             limit.mockRestore();
         }
@@ -4246,7 +4466,12 @@ describe("eidnara hook", () => {
             }
         }
         expect(client.tui.showToast).toHaveBeenLastCalledWith({
-            body: { title: "Eidnara memory", message: BARE_NOTICE, variant: "warning" },
+            body: {
+                title: "Eidnara memory",
+                message: BARE_NOTICE,
+                variant: "warning",
+                duration: 20_000,
+            },
         });
     });
 
@@ -4409,6 +4634,17 @@ describe("eidnara hook", () => {
                     } as never);
                 expect([await send(messages), said()]).toEqual([isWhole, times]);
             }
+            // One that waits for its turn is dropped where the history is back by then.
+            history = lost;
+            await send(long.slice(0, 1));
+            void screenHeld(client);
+            await send(long);
+            await send(long.slice(0, 1));
+            await inTurn(client, LAST, () => true);
+            expect(client.tui.showToast).not.toHaveBeenCalled();
+            const had = screenHeld(client);
+            await send(long);
+            expect(await had).toBeGreaterThanOrEqual(HELD_MS - 1);
         } finally {
             limit.mockRestore();
         }
@@ -4481,6 +4717,9 @@ describe("eidnara hook", () => {
                     });
                 });
                 const client = createClientMock();
+                // The word on a request that runs waits for no other notice.
+                __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
+                holdScreen(client, 60_000);
                 const hook = requireHook(
                     createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
                 );
@@ -4714,6 +4953,7 @@ describe("eidnara hook", () => {
                     info: { id, role: "assistant", sessionID, ...fields },
                 });
             return {
+                client,
                 toasts: client.tui.showToast,
                 /** The host toasts that tell of a refusal: a command's answer and a failed capture bring their own. */
                 notices: () =>
@@ -4833,7 +5073,9 @@ describe("eidnara hook", () => {
         });
 
         it("is told to the terminals that show the session, and to all where none does", async () => {
-            const { toasts, refuse } = refusing();
+            // Each comes at once, also where the one before it has the screen.
+            __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
+            const { client, toasts, refuse } = refusing();
             const received: unknown[] = [];
             const disconnects = ["ses-refused-shown", "ses-beside"].map((sessionId) =>
                 registerNotificationSink({
@@ -4847,6 +5089,9 @@ describe("eidnara hook", () => {
                 const own = { ...TOAST.body, message: REFUSED_FOR_LENGTH_NOTICE };
                 expect(received).toEqual([["ses-refused-shown", "toast", own]]);
                 expect(toasts).not.toHaveBeenCalled();
+                const once = mock(() => true);
+                void inTurn(client, LAST, once);
+                expect(once).not.toHaveBeenCalled();
                 await refuse("ses-refused-hidden", "m-1");
                 expect(received).toHaveLength(1);
                 expect(toasts.mock.calls).toEqual([[TOAST]]);
@@ -6427,6 +6672,13 @@ describe("eidnara hook", () => {
         expect(await pass()).toBe(5);
         // Nothing is asked of the daemon for it.
         expect(fake.calls.map((call) => call.method)).toEqual(Array(10).fill("transform"));
+        const other = createClientMock();
+        const had = screenHeld(other);
+        const { "experimental.chat.messages.transform": transform } = requireHook(
+            createEidnaraHook(createDeps({ client: other, rustModeModuleClient: fake.client })),
+        );
+        await transform({}, { messages: installOneRawMessage(sessionId) });
+        expect(await had).toBeGreaterThanOrEqual(HELD_MS - 1);
     });
 
     it("shows one toast in each session whose stored state the daemon does not know, and none for another failure", async () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import {
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
@@ -29,6 +30,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
 import { certificatesNotice, networkNotice } from "./shared/network-report";
+import { __longestTurnForTest, inTurn } from "./shared/notice-turn";
 import {
     __resetNotificationStateForTests,
     drainNotifications,
@@ -218,10 +220,13 @@ describe("automatic startup notices", () => {
         logWarnSpy = spyOn(logger.log, "warn");
         logErrorSpy = spyOn(logger.log, "error");
         __ignoredNotificationTest.setMidTurnDetector(() => false);
+        // A test of the turns gives them a time of its own.
+        __longestTurnForTest.ms = 0;
     });
 
     afterEach(() => {
         jest.useRealTimers();
+        __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
         for (const ws of sockets.splice(0)) ws.close();
         rpcStartSpy.mockRestore();
         lazyStartSpy.mockRestore();
@@ -774,6 +779,93 @@ describe("automatic startup notices", () => {
         } finally {
             clientSpy.mockRestore();
             await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a notice of a route waits for the one before it, and a refused start does not", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "anthropic/claude-test" },
+                compaction: { enabled: false },
+            }),
+        );
+        const shown: { title: string; at: number }[] = [];
+        const send = ({ payload }: RpcNotification) =>
+            shown.push({ title: String(payload.title), at: performance.now() }) > 0;
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const handoffSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "setHelloHandoff");
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        __longestTurnForTest.ms = 250;
+        const [route, off] = ["⚠️ Eidnara's daemon does less for this session", REFUSAL_TITLE];
+        const come = async (titles: string[]) => {
+            await waitFor(() => shown.length >= titles.length, "the notices");
+            expect(shown.map(({ title }) => title)).toEqual(titles);
+            const [before, last] = shown.slice(-2);
+            expect((last?.at ?? 0) - (before?.at ?? 0)).toBeGreaterThanOrEqual(249);
+        };
+        try {
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            const handoff = handoffSpy.mock.calls.at(-1)?.[0];
+            if (!answered || !handoff) throw new Error("the plugin listens to no route answer");
+            // Both are held for the first terminal, which says hello.
+            answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(1));
+            refuseStart("internal_error", "report_bug");
+            handoff(send);
+            await come([route, off]);
+
+            registerNotificationSink({ sessionId: SESSION_ID, protocol: 2, send });
+            refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
+            expect(shown.map(({ title }) => title)).toEqual([route, off, off]);
+            answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
+            await come([route, off, off, route]);
+        } finally {
+            clientSpy.mockRestore();
+            handoffSpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("the word that the summarizer is off counts as told when its turn has come, and not before", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "openai/gpt-6", disable: true } }),
+        );
+        const titles: string[] = [];
+        registerNotificationSink({
+            sessionId: SESSION_ID,
+            protocol: 2,
+            send: ({ payload }) => titles.push(String(payload.title)) > 0,
+        });
+        const server = await freshPluginServer();
+        const { client } = titledSessionClient();
+        const hooks = await server({ directory, client });
+        const file = join(getEidnaraStorageDir(), "notices", "summarizer-off-opencode");
+        try {
+            __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
+            refuseStart("internal_error", "report_bug");
+            await chatMessage(hooks, SESSION_ID);
+            await Bun.sleep(20);
+            // It waits for twenty seconds here, and the next start would find it untold.
+            expect([titles, existsSync(file)]).toEqual([[REFUSAL_TITLE], false]);
+            const last = inTurn(client, { isAhead: false, holds: () => true }, () => true);
+            await disposeInstance(hooks, directory);
+            expect(await last).toBe(false);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+        __longestTurnForTest.ms = 0;
+        const next = await (await freshPluginServer())({
+            directory,
+            client: titledSessionClient().client,
+        });
+        try {
+            await chatMessage(next, SESSION_ID);
+            expect(titles.at(-1)).toBe("Eidnara: the summarizer is off");
+            expect(existsSync(file)).toBe(true);
+        } finally {
+            await disposeInstance(next, directory);
         }
     });
 

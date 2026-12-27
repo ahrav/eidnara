@@ -2378,6 +2378,35 @@ exception and no precedent.
 - Evidence: `work_in_one_project_leaves_what_waits_in_another_for_thirty_days` and the two tests behind it in
   `crates/memory-store/src/memory_capture.rs`.
 
+### D114. A notice of OpenCode's that comes once waits until the one before it has had its time
+
+- State: in force with the pull request that adds this entry.
+- Choice: a notice that comes once goes through `inTurn` (`packages/opencode-plugin/src/shared/notice-turn.ts`). It
+  waits until the notice before it has had its time, and counts as told only when it was shown. Each has to say how it
+  knows whether it still holds, and is asked at its turn: a user who reads that nothing is kept, while capture is on
+  again, takes their words for safe. One that says where text goes, or that nothing is kept, goes ahead of the others
+  that wait. Each directory that OpenCode serves has a queue of its own, which ends with the plugin's instance there and
+  leaves what waits untold.
+- What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
+  that the provider refused as too long, and a daemon that did not start. Each is about what the user does at that
+  moment, or replaces an earlier word of its kind. The next notice in the queue leaves it its time.
+- Reason: OpenCode's terminal shows one notice at a time, and a newer one takes the place of the one before it with no
+  word to the sender. Several of Eidnara's can come within the first seconds of a session, and it noted each as told. In
+  a model with two notices within ten seconds and OpenCode open for ten minutes on the mean, 49 percent of them stood
+  for the twelve seconds that a reader needs, and 98 percent do in turn; with five it was 19 and is 91. With OpenCode
+  open for 30 seconds on the mean two notices go from 30 to 50 percent, and most of the others come at the next start.
+  The queues of the model are made, so the numbers say which rule is better and not how often a user meets it.
+- Rejected: twelve seconds in place of twenty while another one waits. It loses more of them than it brings forward.
+- Known limits: Eidnara asks nothing anew at a notice's turn and goes by the daemon's latest answer. A file that was
+  mended with no request behind it is still said to be broken. A notice that does not wait still takes the place of one
+  that stands, and so do OpenCode's own errors, which nobody tells Eidnara of. A warning about the configuration that
+  the terminal's own plugin shows at its start, and the warnings that go into a session where no terminal takes them,
+  know nothing of the queue. The fifth of five notices comes after 80 seconds. Pi writes each warning below the one
+  before it, so it has no queue.
+- Evidence: `packages/opencode-plugin/src/shared/notice-turn.test.ts`, and the tests of the turns in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
+  `packages/opencode-plugin/src/index-startup-notices.test.ts`.
+
 ### D113. Beside reasoning alone a tool call stays and its output goes
 
 - State: in force with the pull request that adds this entry.

@@ -3,6 +3,7 @@ import { getErrorMessage } from "../../shared/error-message";
 import { KERNEL_NOTICES, type KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import { log, sessionLog } from "../../shared/logger";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
+import { holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
 import {
     broadcastLiveNotification,
     isTuiConnected,
@@ -91,12 +92,14 @@ export interface TuiToast {
 /**
  * Shows `toast` through OpenCode's own API, which also reaches the TUI of a directory that has no
  * Eidnara RPC server. Answers `false` when the host refused it, and never rejects. A call that
- * takes too long can still show its toast, so it counts as taken.
+ * takes too long can still show its toast, so it counts as taken. With a `turn` it comes once and waits for it.
  */
 export async function showHostToast(
     client: PluginContext["client"],
     toast: TuiToast,
+    turn?: Turn,
 ): Promise<boolean> {
+    if (turn !== undefined) return inTurn(client, turn, () => showHostToast(client, toast));
     try {
         // `.then` turns a synchronous throw from a disposed client into a rejection.
         const answer = await withTimeout(
@@ -104,9 +107,9 @@ export async function showHostToast(
             HOST_SDK_READ_TIMEOUT_MS,
             "host toast timed out",
         );
-        return resolvedSdkError(answer) === undefined;
+        return resolvedSdkError(answer) === undefined && holdScreen(client, toast.duration);
     } catch (error) {
-        return error instanceof TimeoutError;
+        return error instanceof TimeoutError && holdScreen(client, toast.duration);
     }
 }
 
@@ -117,12 +120,14 @@ export function showKernelRefusal(
 ): Promise<boolean> {
     const message = KERNEL_NOTICES[refusal];
     log.error(`[eidnara] ${message}`);
-    return showHostToast(client, {
+    const toast: TuiToast = {
         title: "Eidnara memory",
         message,
         variant: "warning",
         duration: 20_000,
-    });
+    };
+    // It says what a request was given, and that stays so.
+    return showHostToast(client, toast, { isAhead: true, holds: () => true });
 }
 
 /** With no `sessionId` the toast reaches only the TUIs connected at the call, through `broadcastLiveNotification`. */

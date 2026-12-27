@@ -219,6 +219,25 @@ describe("a configuration file that the daemon cannot read", () => {
         await Bun.sleep(0);
         expect(firsts).toEqual([true, true]);
     });
+
+    it("holds until the daemon has read the file", async () => {
+        const holds: (() => boolean)[] = [];
+        const queue = [unread, { state: "pending" }, unread, { state: "ready" }, unread];
+        const client = tellingOfTheSwitch(
+            { call: async () => queue.shift() },
+            {},
+            async (_, __, isSo) => {
+                holds.push(isSo);
+                return new Promise(() => undefined);
+            },
+        );
+        const seen: boolean[][] = [];
+        while (queue.length > 0) {
+            await client.call(request);
+            seen.push(holds.map((isSo) => isSo()));
+        }
+        expect(seen).toEqual([[true], [true], [true], [false], [false, true]]);
+    });
 });
 
 describe("capture that came on again behind the user's no", () => {
@@ -274,6 +293,26 @@ describe("capture that came on again behind the user's no", () => {
             { ...body, told_ms: 5 },
             { ...body, told_ms: 9 },
         ]);
+    });
+
+    it("holds until capture is off again, or came on once more", async () => {
+        const holds: (() => boolean)[] = [];
+        const off = { state: "disabled" };
+        const queue = [accepted(5), off, accepted(5), accepted(), accepted(9)];
+        const client = tellingOfTheSwitch(
+            { call: async () => queue.shift() },
+            {},
+            async (_, __, isSo) => {
+                holds.push(isSo);
+                return new Promise(() => undefined);
+            },
+        );
+        const seen: boolean[][] = [];
+        while (queue.length > 0) {
+            await client.call(request);
+            seen.push(holds.map((isSo) => isSo()));
+        }
+        expect(seen).toEqual([[true], [false], [true], [true], [false, true]]);
     });
 
     it("names the file that turns it off no longer, and says so where none is there", () => {
