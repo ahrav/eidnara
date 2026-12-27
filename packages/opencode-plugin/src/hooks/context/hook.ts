@@ -375,8 +375,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             captureWarned.delete(scope.projectRoot);
             failedExtractions.delete(scope.projectRoot);
         },
-        onFailed: (scope, error) => {
+        onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
+            // A toast takes the place of the one before it, and the loss is told in one alone. Nothing is noted as told
+            // or counted here then, so a later failure is told as if it were this one.
+            if (isLossTold) return;
             if (!(error instanceof NativeCaptureError)) {
                 warnCaptureIncomplete(scope.projectRoot);
                 return;

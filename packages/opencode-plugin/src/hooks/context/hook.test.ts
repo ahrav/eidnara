@@ -2505,6 +2505,57 @@ describe("eidnara hook", () => {
             ]);
         });
 
+        it("leaves a loss on the screen, and tells of the failure of its pass by a later one", async () => {
+            useTempDataHome("capture-loss-beside-failure-");
+            const loss = "Eidnara gave up on 1 message or part of a long one";
+            const failing = "Memory extraction keeps failing";
+            const incomplete = "Capture incomplete.";
+            const lost = { given_up: 1 };
+            for (const [name, turns] of [
+                [
+                    "the third failure of an extraction",
+                    [
+                        [extractionWork, {}, undefined],
+                        [extractionWork, {}, undefined],
+                        [extractionWork, lost, loss],
+                        [extractionWork, {}, failing],
+                    ],
+                ],
+                [
+                    "a store that failed",
+                    [
+                        [{ state: "store_failed", ...lost }, {}, loss],
+                        [{ state: "store_failed" }, {}, incomplete],
+                    ],
+                ],
+            ] as const) {
+                let [next, submitted]: [unknown, object] = [undefined, {}];
+                const fake = createFakeModuleClient(({ method }) => {
+                    if (method === "memory.capture.next") return next;
+                    if (method === "memory.capture.submit")
+                        return { state: "pending", ...submitted };
+                    return { state: "accepted" };
+                });
+                const { hook, client } = createCaptureHook(fake, [
+                    assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+                ]);
+                const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+                for (const [turn, [asked, answered, expected]] of turns.entries()) {
+                    [next, submitted] = [asked, answered];
+                    showToast.mockClear();
+                    await hook.event({
+                        event: { type: "session.idle", properties: { sessionID: SESSION } },
+                    });
+                    await hook.memoryCaptureDrain.settle();
+                    const messages = showToast.mock.calls.map(
+                        ([toast]) => (toast as { body: { message: string } }).body.message,
+                    );
+                    const shown = expected === undefined ? [] : [expect.stringContaining(expected)];
+                    expect([name, turn, messages]).toEqual([name, turn, shown]);
+                }
+            }
+        });
+
         it("counts failed extractions for each project alone", async () => {
             useTempDataHome("capture-failed-extractions-per-project-");
             const fake = createFakeModuleClient(({ method }) => {

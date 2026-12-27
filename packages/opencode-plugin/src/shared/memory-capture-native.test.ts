@@ -699,6 +699,40 @@ describe("memory capture drain", () => {
         expect(told).toEqual(["/project 1798000000000 custom/model", "provider_unavailable"]);
     });
 
+    it("reports what was given up also where the answer comes behind a close, and nothing else then", async () => {
+        const told: string[] = [];
+        const next = Promise.withResolvers<unknown>();
+        const submitted: unknown[] = [];
+        const drain = createMemoryCaptureDrain(
+            {
+                call: async ({ method, body }) => {
+                    if (method === "memory.capture.next") return await next.promise;
+                    submitted.push((body as { error?: unknown }).error);
+                    return { state: "pending", given_up: 1 };
+                },
+            },
+            async () => {
+                told.push("a model was asked");
+                throw new NativeCaptureError("cancelled");
+            },
+            {
+                onSettled: (_scope, result) => told.push(result),
+                onFailed: () => told.push("failed"),
+                onUnread: () => told.push("waits"),
+                onGivenUp: (_scope, count, unopened) => {
+                    told.push(`${count} given up, ${unopened} unopened`);
+                    throw new Error("the context has ended");
+                },
+            },
+        );
+        drain.schedule(scope);
+        const closed = drain.close();
+        next.resolve({ ...work, given_up: 2, given_up_unopened: 1 });
+        await closed;
+        expect(told).toEqual(["2 given up, 1 unopened", "1 given up, 0 unopened"]);
+        expect(submitted).toEqual(["cancelled"]);
+    });
+
     it("tells what was given up alone, and what waits by a later pass", async () => {
         const waiting = { state: "pending", oldest_unread_at_ms: 1_798_000_000_000 };
         const replies = [{ ...waiting, given_up: 2, given_up_unopened: 1 }, waiting];

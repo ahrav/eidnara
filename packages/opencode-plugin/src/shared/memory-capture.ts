@@ -918,11 +918,12 @@ export interface MemoryCaptureScope {
 export interface MemoryCaptureDrainHooks {
     /** Receives every settled pass, including quiet `"pending"` outcomes. */
     onSettled(scope: MemoryCaptureScope, result: MemoryCaptureFlushResult): void;
-    /** Receives only failures thrown by `flushMemoryCapture`. */
-    onFailed(scope: MemoryCaptureScope, error: unknown): void;
+    /** Receives only failures thrown by `flushMemoryCapture`, and whether the same pass has called `onGivenUp`. */
+    onFailed(scope: MemoryCaptureScope, error: unknown, isLossTold: boolean): void;
     /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
     onUnread?(scope: MemoryCaptureScope, unread: UnreadText): void;
-    /** Receives how many messages the daemon gave up, of any project, while the pass still runs. */
+    /** Receives how many messages the daemon gave up, of any project, while the pass still runs. The daemon says each
+     * number once, so one that arrives during a close is received as well. */
     onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number): void;
 }
 
@@ -934,7 +935,7 @@ export interface MemoryCaptureDrain {
     /** Settles once every project is idle, including drains scheduled while waiting. */
     settle(): Promise<void>;
     /** Cancels the batch in flight, refuses later schedules, and settles once every drain has
-     * stopped. Hooks are not notified for drains a close interrupted. */
+     * stopped. Of a drain that a close interrupted no hook hears but `onGivenUp`. */
     close(): Promise<void>;
 }
 
@@ -950,19 +951,22 @@ export function createMemoryCaptureDrain(
     }
     const running = new Map<string, Running>();
     const closing = new AbortController();
-    function notify(report: () => void): void {
-        if (closing.signal.aborted) return;
+    function guarded(report: () => void): void {
         try {
             report();
         } catch {
             // A failing hook must not stop the queued rerun.
         }
     }
+    function notify(report: () => void): void {
+        if (!closing.signal.aborted) guarded(report);
+    }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
         let scope = first;
         try {
             for (;;) {
                 let result: MemoryCaptureFlushResult | undefined;
+                let isLossTold = false;
                 try {
                     result = await flushMemoryCapture(
                         client,
@@ -970,10 +974,13 @@ export function createMemoryCaptureDrain(
                         execute,
                         closing.signal,
                         (unread) => notify(() => hooks.onUnread?.(scope, unread)),
-                        (count, unopened) => notify(() => hooks.onGivenUp(scope, count, unopened)),
+                        (count, unopened) => {
+                            isLossTold = true;
+                            guarded(() => hooks.onGivenUp(scope, count, unopened));
+                        },
                     );
                 } catch (error) {
-                    notify(() => hooks.onFailed(scope, error));
+                    notify(() => hooks.onFailed(scope, error, isLossTold));
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
                 const next = entry.rerun;
