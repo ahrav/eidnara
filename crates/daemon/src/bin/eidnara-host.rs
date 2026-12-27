@@ -75,10 +75,13 @@ const CLOSE_GRACE: Duration = Duration::from_millis(500);
 /// The bound on the one `host.status` query `status` makes of a running daemon: its connect, authentication and call.
 /// The close after the call takes up to [`CLOSE_GRACE`] more.
 const STATUS_QUERY_BOUND: Duration = Duration::from_secs(2);
+/// A `start` that is still at work after this time ends, and its lock with it. The plugin answers for it at [`OUTER_AGGREGATE`] and lets it go on, since a first copy of the daemon's files that is cut off begins from nothing at the next start.
+/// `LATE_START_MS` in `native-launcher.ts` is the same time, for as long as the harness runs.
+const LATE_START_SECONDS: u32 = 600;
 /// `start` stops waiting for the transaction lock while this much of the aggregate remains.
 /// The reserve keeps the settle and spawn/publication/auth budgets available after a late acquisition.
-/// The launcher anchors its own aggregate before it spawns this process and kills the process at that deadline.
-/// A lock wait that ran to `outer` would therefore be killed and reported as `startup_timeout` instead of `lifecycle_busy`.
+/// The plugin anchors its own aggregate before it spawns this process and answers for it at that deadline.
+/// A lock wait that ran to `outer` would therefore be reported as `startup_timeout` instead of `lifecycle_busy`.
 const TRANSACTION_LOCK_RESERVE: Duration = TRANSITION_SETTLE.saturating_add(SPAWN_PUBLICATION_AUTH);
 
 /// The override can lengthen only the spawn/publication/auth and teardown caps.
@@ -90,6 +93,23 @@ const PHASE_CAP_ENV: &str = "EIDNARA_HOST_TEST_PHASE_CAP_MS";
 /// Release builds ignore the variable, like the other `EIDNARA_HOST_TEST_*` overrides.
 #[cfg(debug_assertions)]
 const LOCK_WAIT_ENV: &str = "EIDNARA_HOST_TEST_LOCK_WAIT_MS";
+
+/// Seconds in the place of [`LATE_START_SECONDS`], for a test. Release builds ignore the variable.
+#[cfg(debug_assertions)]
+const LATE_START_ENV: &str = "EIDNARA_HOST_TEST_LATE_START_SECONDS";
+
+#[cfg(debug_assertions)]
+fn late_start_seconds() -> u32 {
+    let raw = std::env::var(LATE_START_ENV).ok();
+    raw.and_then(|value| value.parse::<u32>().ok())
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(LATE_START_SECONDS)
+}
+
+#[cfg(not(debug_assertions))]
+fn late_start_seconds() -> u32 {
+    LATE_START_SECONDS
+}
 
 #[cfg(debug_assertions)]
 fn phase_cap(default: Duration) -> Duration {
@@ -1762,6 +1782,13 @@ fn probed() -> (DaemonResult, Option<String>) {
     if observed.state == LifecycleState::Wedged {
         bounded_line(wedged_line(&observed));
     }
+    // A start leaves no trace of a daemon while it copies the files, and on a slow disk that takes minutes.
+    if observed.state == LifecycleState::Stopped && a_start_copies() {
+        return (
+            DaemonResult::new(command, false, "starting", "starting"),
+            None,
+        );
+    }
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
     result
@@ -1771,6 +1798,12 @@ fn probed() -> (DaemonResult, Option<String>) {
         result.versions.wire = None;
     }
     (result, observed.publication.map(|judged| judged.daemon_id))
+}
+
+/// Whether a start copies the daemon's files at this moment.
+fn a_start_copies() -> bool {
+    GenerationStore::open_probe(None)
+        .is_ok_and(|store| store.is_some_and(|store| store.holds_live_staging()))
 }
 
 fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
@@ -1910,6 +1943,30 @@ enum SuccessorGeneration<'a> {
     Preflighted(ResolvedGeneration),
 }
 
+/// Ends the daemon that this command has spawned, where it is not to stand. A child still initializing could publish after the result is emitted, so it is ended first and the state is the one observed afterward.
+fn no_daemon_in_time(child: spawn::SpawnedChild) -> StartOutcome {
+    child.terminate(phase_cap(STOP_TEARDOWN));
+    // A child that exits before publishing leaves a coherent `stopped` observation.
+    // Reporting a pre-publication child exit as `wedged` would falsely claim fence incoherence.
+    let state = match probe().map(|observed| observed.state) {
+        Ok(LifecycleState::Starting) => "starting",
+        Ok(LifecycleState::Stopped) => "stopped",
+        _ => "wedged",
+    };
+    // The daemon and this command each write down the harness that it was started with, and a stop takes that away.
+    if state == "stopped" {
+        let _ = serve::clear_active_selection();
+    }
+    StartOutcome {
+        ok: false,
+        start_committed: false,
+        state,
+        reason: "startup_timeout",
+        daemon: None,
+        generation_check: Some(("pass", "healthy")),
+    }
+}
+
 fn start_phase(
     runtime: &Runtime,
     generation: SuccessorGeneration<'_>,
@@ -1968,11 +2025,12 @@ fn start_phase(
     // Generation resolution can outlast `outer` on slow storage.
     // Spawning after `outer` expires would return `startup_timeout` while allowing a daemon to start later.
     // Refusing the spawn prevents a daemon from starting after `startup_timeout` is returned.
+    // The plugin's minute began ahead of `outer`, so its answer can be out already.
     //
     // After a committed stop, spawning is the only path that restores service.
     // After a committed stop, `outer` may expire without preventing the successor spawn.
     // After a committed stop, the aggregate may overrun `outer` to restore service.
-    if !stop_committed && Instant::now() >= outer {
+    if !stop_committed && (Instant::now() >= outer || spawn::was_answered_for()) {
         return resolved_but_failed("stopped", "startup_timeout");
     }
 
@@ -2119,6 +2177,12 @@ fn start_phase(
                     },
                 };
             }
+            #[cfg(feature = "test-support")]
+            test_gate("EIDNARA_START_SELECTED_GATE");
+            // Asked last of all, so that it does not matter when the child was forked, what it has proved and how long the selection took to be written. A daemon that serves while the disk holds that write is ended behind it. What is left is to print the answer, and the caller still listens for that.
+            if spawn::was_answered_for() {
+                return no_daemon_in_time(child);
+            }
             return StartOutcome {
                 ok: true,
                 start_committed: true,
@@ -2133,24 +2197,8 @@ fn start_phase(
             child.has_exited()
                 && probe().is_ok_and(|observed| observed.state == LifecycleState::Stopped)
         };
-        if Instant::now() >= deadline || ended() {
-            // A child still initializing past the cap could publish after this result is emitted, so `startup_timeout` terminates it first and reports the state observed afterward.
-            child.terminate(phase_cap(STOP_TEARDOWN));
-            // A child that exits before publishing leaves a coherent `stopped` observation.
-            // Reporting a pre-publication child exit as `wedged` would falsely claim fence incoherence.
-            let state = match probe().map(|observed| observed.state) {
-                Ok(LifecycleState::Starting) => "starting",
-                Ok(LifecycleState::Stopped) => "stopped",
-                _ => "wedged",
-            };
-            return StartOutcome {
-                ok: false,
-                start_committed: false,
-                state,
-                reason: "startup_timeout",
-                daemon: None,
-                generation_check: Some(("pass", "healthy")),
-            };
+        if Instant::now() >= deadline || spawn::was_answered_for() || ended() {
+            return no_daemon_in_time(child);
         }
         std::thread::sleep(REPROBE_INTERVAL);
     }
@@ -3603,10 +3651,12 @@ fn real_main() -> i32 {
             payload_dir,
             payload_manifest_digest,
         } => {
+            spawn::hear_of_the_answer();
             // A test holds `start` here, behind each function that runs ahead of `main`.
             #[cfg(feature = "test-support")]
             test_gate("EIDNARA_START_GATE");
             spawn::ignore_sigpipe();
+            spawn::end_after(late_start_seconds());
             if let Some(refused) = refused_root("start") {
                 return emit(refused);
             }

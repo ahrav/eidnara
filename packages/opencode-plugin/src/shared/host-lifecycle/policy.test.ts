@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import {
     chmodSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
     openSync,
@@ -3334,6 +3335,70 @@ describe("native result labeling and indeterminate effects", () => {
                 expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
             }
         } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+});
+
+describe("a start whose copy is not done at its minute", () => {
+    test("goes on behind its answer, and who waited or came beside it is told so", async () => {
+        const root = tempDir("eidnara-policy-late-copy-");
+        const store = path.join(root, "eidnara", "lifecycle", "generations");
+        const [copy, whole] = [path.join(store, "tmp-0123456789abcdef"), path.join(store, "whole")];
+        mkdirSync(store, { recursive: true, mode: 0o700 });
+        chmodSync(path.join(root, "eidnara"), 0o700);
+        const busy = { state: "stopped", reason: "lifecycle_busy", remediation: "wait_and_retry" };
+        const binary = path.join(root, "copying-host.sh");
+        writeFileSync(
+            binary,
+            "#!/bin/sh\ntrap '' USR1\n" +
+                `if [ -e ${copy} ]; then echo '${JSON.stringify({ ...JSON.parse(missingPayloadResultJson()), ...busy })}'; exit 1; fi\n` +
+                `mkdir ${copy}\nsleep 0.8\nmv ${copy} ${whole}\n`,
+        );
+        chmodSync(binary, 0o700);
+        const policy = (outerAggregateMs: number) =>
+            policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                outerAggregateMs,
+            });
+        const copies = "A copy of the daemon's files is not finished.";
+        const warned = spyOn(log, "warn").mockImplementation(() => undefined);
+        try {
+            const first = policy(300);
+            const late = await first.demandStart({
+                origin: "managed-default",
+                capability: "context",
+            });
+            expect(late.result.reason).toBe("startup_timeout");
+            while (first.inflightStartCount > 0) await Bun.sleep(5);
+            const second = policy(5_000);
+            const refused = await second.start();
+            expect(refused.reason).toBe("lifecycle_busy");
+            for (const [asked, result] of [
+                [first, late.result],
+                [second, refused],
+            ] as const)
+                expect(asked.obstacle(result)).toStartWith(copies);
+            expect(warned.mock.calls).toEqual([
+                [
+                    expect.stringContaining(
+                        `[managed-start] a start of the daemon failed: startup_timeout. ${copies}`,
+                    ),
+                ],
+            ]);
+
+            while (!existsSync(whole)) await Bun.sleep(10);
+            // A name that no launcher gives says nothing.
+            mkdirSync(path.join(store, "tmp-0123"));
+            expect(second.obstacle(refused)).toBeUndefined();
+            rmSync(whole, { recursive: true });
+            // A restart has stopped a daemon or will, so none runs on behind its answer.
+            expect((await policy(300).restart()).reason).toBe("startup_timeout");
+            await Bun.sleep(900);
+            expect(existsSync(whole)).toBe(false);
+        } finally {
+            warned.mockRestore();
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);

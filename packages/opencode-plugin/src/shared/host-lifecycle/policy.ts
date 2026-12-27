@@ -62,6 +62,7 @@ import {
     remediationForReason,
 } from "./contract";
 import {
+    LATE_START_MS,
     NativeLaunchError,
     type NativeLaunchTarget,
     type NativeLifecycleCommand,
@@ -75,6 +76,7 @@ import {
     admitLifecycleFilesystem,
     coordinationDirPath,
     type DataRootResolution,
+    holdsUnfinishedCopy,
     lifecycleDirPath,
     resolveLifecycleDataRoot,
     rootFaultOf,
@@ -413,9 +415,28 @@ export interface DemandStartRequest {
     startupEnvelope?: NativeStartupEnvelope;
 }
 
+/** Said of a start that got no daemon where a copy of its files is not done. One that was cut off lies there as well. */
+const UNFINISHED_COPY =
+    "A copy of the daemon's files is not finished. On a slow disk that takes minutes. A start that still writes it goes on, and a later start finds the files or copies them again.";
+/** The reasons that a start or a look has while such a copy is written. */
+const REASONS_BESIDE_A_COPY: ReadonlySet<string> = new Set([
+    "startup_timeout",
+    "lifecycle_busy",
+    "starting",
+]);
+
+function copyBeside(reason: string, dataRoot: string): string | undefined {
+    return REASONS_BESIDE_A_COPY.has(reason) && holdsUnfinishedCopy(dataRoot)
+        ? UNFINISHED_COPY
+        : undefined;
+}
+
 /** Writes the failure of a start to the plugin's log. A caller that has gone hears of it nowhere else. */
-function logFailedStart(reason: DaemonReason): void {
-    log.warn(`[managed-start] a start of the daemon failed: ${reason}`);
+function logFailedStart(reason: DaemonReason, dataRoot?: string): void {
+    const copy = dataRoot === undefined ? undefined : copyBeside(reason, dataRoot);
+    log.warn(
+        `[managed-start] a start of the daemon failed: ${reason}${copy === undefined ? "" : `. ${copy}`}`,
+    );
 }
 
 export interface DemandStartOutcome {
@@ -669,6 +690,8 @@ export class HostLifecyclePolicy {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (result.ok) return undefined;
         if (!data.ok) return refusedRootObstacle(data);
+        const copy = copyBeside(result.reason, data.root);
+        if (copy !== undefined) return copy;
         return startObstacle(
             result.reason,
             data.root,
@@ -745,7 +768,11 @@ export class HostLifecyclePolicy {
             shared = this.start(startupEnvelope);
             void shared.then(
                 (settled) => {
-                    if (!settled.ok) logFailedStart(settled.reason);
+                    if (!settled.ok)
+                        logFailedStart(
+                            settled.reason,
+                            rootResolution.ok ? rootResolution.root : undefined,
+                        );
                 },
                 () => logFailedStart("internal_error"),
             );
@@ -1122,6 +1149,7 @@ export class HostLifecyclePolicy {
                 return runNativeLifecycle(target, {
                     command: command as NativeLifecycleCommand,
                     deadlineMs,
+                    ...(command === "start" ? { killAfterMs: LATE_START_MS } : {}),
                     dataRoot: preflight.root,
                     env: configLocationEnv(this.env, this.startedEnvironment()),
                     ...(payloadDir !== undefined && command !== "stop" ? { payloadDir } : {}),

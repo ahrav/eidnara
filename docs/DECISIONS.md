@@ -2163,6 +2163,44 @@ repository, on the evaluation host.
   `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
   and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.
 
+### D105. A first start that is late finishes its copy
+
+- State: in force from 2026-12-27.
+- Choice: a start is answered for after a minute, as before, and its launcher goes on for up to ten. It copies the
+  daemon's files, checks them and makes them the current ones, and the next start finds them. A quarter of a second
+  ahead of the answer the plugin tells the launcher by `SIGUSR1`. The launcher asks for that ahead of the spawn, while
+  it waits, and last of all ahead of its own answer, and ends the daemon that it has spawned. One that it had let stand
+  just before is told in that quarter of a second. Behind the answer a daemon may still run for as long as one write to
+  the disk takes and the time that it is given to stop. Then none stands. Another session can join it meanwhile. What
+  that one has asked is cut off with it, as by any stop, and its next request starts a daemon.
+- Reason: the launcher was killed at the minute, and a copy that is cut off is removed by the next start, which begins
+  from nothing. So on a disk that takes less than some 14 MB each second no start ever came to its end, and a second
+  harness made it worse: it waited for the lock and then began the copy anew with what was left of its own minute.
+- Who waits for a start hears why there is no daemon: the plugin's log, the notice and the text of `eidnara daemon` say
+  that a copy is not finished. They see only that one lies there, and one that was cut off does too, so they do not say
+  that a start is at work.
+- A look at the daemon says that, by `starting`. The writer of a copy holds a lock on its directory, and the look asks
+  that lock. It read `stopped` before, with a start at work in the directories that README lets a user delete once the
+  daemon is stopped.
+- A launcher that hangs keeps the lock for ten minutes in place of one. It ends itself then, also where the harness has
+  ended, and the plugin kills one that a signal has stopped.
+- Rejected: to keep the files of a copy that was cut off. The model's weights are most of it in one file, so whole files
+  would move the bound from 14 to 10 MB each second, and a part of a file has to be read and hashed again before
+  anything can be added to it. To start the daemon behind the answer: whoever was told that none started could meet one
+  later. To let the launcher ask its own clock alone: its minute begins behind the plugin's, by more where the disk is
+  slow. To read the end of the plugin's pipe as the answer: a harness that ends early closes it too, and its start is to
+  bring the daemon for the next one.
+- Known limits: a `restart` is cut off at its minute as before, since it can have stopped a daemon. After a late copy
+  the daemon comes with the next message, or at once where another start waits for the lock. A
+  launcher that is still in that write when its ten minutes end leaves the daemon standing, and so does one that is held
+  for longer than a quarter of a second between its last question and its answer.
+- Evidence: `a child that may run late is answered for at the deadline, goes on, and is killed at its own time` in
+  `packages/opencode-plugin/src/shared/host-lifecycle/native-launcher.test.ts`, and
+  `a_look_reads_starting_while_a_start_copies_the_files` and `a_start_that_hangs_ends_itself` in
+  `crates/daemon/tests/lifecycle_cli.rs`, `a_start_that_was_answered_for_leaves_the_files_and_no_daemon` in
+  `crates/daemon/tests/lifecycle_status_query.rs`, and `a_staging_is_live_only_while_it_is_written` in
+  `crates/host-runtime/src/generation.rs`.
+
 ### D99. Version 2 of the portable contract was stated one landing ahead of its cases, once
 
 `AGENTS.md` asks that a change to the names, literals or shapes of `docs/portable-contract.md` lands in one PR with

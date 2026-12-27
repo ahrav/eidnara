@@ -226,6 +226,12 @@ A `start` that meets a daemon which is not confirmed as this install's, as
 behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
 the `HOME` and `XDG_DATA_HOME` that the harness has.
 
+The first `start` of a release copies the daemon's files. It answers after a minute
+at the latest. Where the copy is not done by then, as on a slow disk, it answers
+`startup_timeout`, the text output says that the copy is not finished, and it goes
+on for up to ten minutes. A `start` behind it finds the files. Meanwhile `status`
+reads `starting`, and another `start` can answer `lifecycle_busy`.
+
 Where one of Eidnara's directories keeps the daemon from starting, the text
 output names the directory, how it is right and a command that shows how it is.
 The JSON object holds the reason alone. `doctor` answers with the reason of a

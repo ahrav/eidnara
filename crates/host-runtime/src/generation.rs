@@ -27,9 +27,9 @@ use sha2::Digest;
 
 use crate::file_mode::raw_mode;
 use crate::instance::{
-    InstanceError, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, hex, io_err, is_safe_ancestor,
-    is_secure_regular, mode_bits, open_secure_dir_existing, owner_uid, read_all_fd,
-    repair_owner_access, secure_runtime_dir,
+    InstanceError, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, flock_exclusive_bounded, hex, io_err,
+    is_safe_ancestor, is_secure_regular, mode_bits, open_secure_dir_existing, owner_uid,
+    read_all_fd, repair_owner_access, secure_runtime_dir,
 };
 use crate::lifecycle::{LifecycleTransactionLock, is_canonical_payload_digest, lifecycle_dir_path};
 use crate::store_fs::{
@@ -157,6 +157,9 @@ pub const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
 
 /// Heap bytes [`GenerationStore::validate`] and [`ValidatedGeneration::open_verified_file`] hold while they hash one file; the buffer is released before they return.
 pub const FILE_HASH_BUFFER_BYTES: usize = crate::store_fs::HASH_BUFFER_BYTES;
+
+/// The names that [`GenerationStore::holds_live_staging`] reads at most. A store holds a handful.
+const LIVE_STAGING_SCAN: usize = 256;
 
 /// Capacity preflight reserves 1 MiB for metadata that coexists until rename.
 const CAPACITY_FIXED_OVERHEAD_BYTES: u64 = 1024 * 1024;
@@ -1320,6 +1323,8 @@ impl GenerationStore {
                 return Err(err);
             }
         };
+        // The writer's lock must not stand on the tree once it has its name: a reader pins it by a shared one.
+        drop(temp_fd);
         let digest = manifest.digest();
         if let Err(err) = self.promote_temp(&temp_name, &digest, protected, observer) {
             let _ = remove_tree(&self.generations_fd, &temp_name);
@@ -1437,7 +1442,11 @@ impl GenerationStore {
                     .ok_or_else(|| invalid("staging temp failed security checks"))
             });
         match opened {
-            Ok(temp_fd) => Ok((temp_name, temp_fd)),
+            Ok(temp_fd) => {
+                // It tells [`Self::holds_live_staging`] that somebody writes here. A copy that cannot take it goes on unseen.
+                let _ = flock_exclusive_bounded(&temp_fd, &self.root, "flock_staging");
+                Ok((temp_name, temp_fd))
+            }
             Err(err) => {
                 let _ = remove_tree(&self.generations_fd, &temp_name);
                 Err(err)
@@ -1634,6 +1643,24 @@ impl GenerationStore {
         }
         self.replace_profile_at(name, digest, observer)?;
         self.verify_named_identity()
+    }
+
+    /// Whether a staging is written here at this moment. Its writer holds the exclusive lock on the temp, so one that was cut off does not count, whoever holds the store's other locks.
+    pub fn holds_live_staging(&self) -> bool {
+        let Ok(entries) = rustix::fs::Dir::read_from(&self.generations_fd) else {
+            return false;
+        };
+        let is_live = |name: &str| {
+            is_staging_temp_name(name)
+                && open_child_dir(&self.generations_fd, name).is_some_and(|dir| {
+                    let shared = rustix::fs::FlockOperation::NonBlockingLockShared;
+                    rustix::fs::flock(&dir, shared) == Err(rustix::io::Errno::WOULDBLOCK)
+                })
+        };
+        entries
+            .take(LIVE_STAGING_SCAN)
+            .filter_map(Result::ok)
+            .any(|entry| entry.file_name().to_str().is_ok_and(is_live))
     }
 
     /// Every complete generation the store holds, by digest, in name order; temps and foreign names are omitted.
@@ -2352,6 +2379,59 @@ mod tests {
         let path = dir.join(name);
         std::fs::write(&path, bytes).expect("write source");
         path
+    }
+
+    /// The writer's own lock tells it, and it goes with the writer.
+    #[test]
+    fn a_staging_is_live_only_while_it_is_written() {
+        let root = tempfile::tempdir().expect("root");
+        let src = tempfile::tempdir().expect("src");
+        let store = store_at(root.path());
+        let is_live = || {
+            let probe = GenerationStore::open_probe(Some(root.path())).expect("probe");
+            probe.expect("store").holds_live_staging()
+        };
+        // A process that another test starts at this moment holds the writer's descriptor until its `exec`.
+        let until = |reached: &dyn Fn() -> bool| {
+            (0..200).any(|_| {
+                std::thread::sleep(Duration::from_millis(10));
+                reached()
+            })
+        };
+        let cut_off = store.root().join("generations/tmp-0123456789abcdef");
+        std::fs::create_dir(&cut_off).expect("a copy that was cut off");
+        std::fs::set_permissions(&cut_off, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        assert!(!is_live());
+        let mut seen = Vec::new();
+        for is_cut in [true, false] {
+            let staged = store.stage_observed(
+                &sources_in(src.path()),
+                &meta(),
+                &BTreeSet::new(),
+                &mut |event| {
+                    let cut = is_cut && event == StageEvent::BeforeRootSync;
+                    match event {
+                        StageEvent::BeforeCopy(_) | StageEvent::BeforeRootSync => {
+                            seen.push(is_live());
+                        }
+                        // It has its name now, and a reader can pin it.
+                        StageEvent::BeforeGenerationsSync => {
+                            let named = store.digests().expect("digests").remove(0);
+                            seen.push(!until(&|| store.pin(&named).is_ok()));
+                        }
+                        _ => {}
+                    }
+                    if cut {
+                        Err(rustix::io::Errno::IO)
+                    } else {
+                        Ok(())
+                    }
+                },
+            );
+            assert_eq!(staged.is_err(), is_cut);
+            assert!(until(&|| !is_live()));
+        }
+        assert_eq!(seen, [true, true, true, true, true, true, false]);
     }
 
     fn sources_in(dir: &Path) -> Vec<SourceSpec> {
