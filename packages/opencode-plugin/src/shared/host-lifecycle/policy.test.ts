@@ -645,6 +645,44 @@ describe("native invocation mapping", () => {
         }
     });
 
+    test("status of another build's daemon tells its Bedrock address and keeps the refusal", async () => {
+        const root = tempDir("eidnara-policy-foreign-");
+        const { binary } = fakeBinary(root);
+        const wire = "0".repeat(64);
+        const native = JSON.parse(startResultJson("status"));
+        const refused = {
+            ...native,
+            ok: false,
+            reason: "incompatible_daemon",
+            remediation: "align_versions",
+            readiness: null,
+            versions: { ...native.versions, wire },
+        };
+        writeFileSync(binary, `#!/bin/sh\necho '${JSON.stringify(refused)}'\nexit 1\n`);
+        const settings = {
+            network: { taken: [], left_out: {} },
+            bedrock_endpoint: "https://gw.corp",
+        };
+        const readiness = { transport: { state: "ready", reason: "healthy" } } as const;
+        try {
+            const seen = { wireDigest: wire, evaluatedThrough: "daemon", ...settings } as const;
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    ...seen,
+                    readiness,
+                }),
+            });
+            const status = await policy.status();
+            expect(status).toMatchObject({ ok: false, reason: "incompatible_daemon", ...settings });
+            expect(status.versions.wire).toBe(wire);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("status and doctor pass no component that calls itself healthy in a state that is not", async () => {
         const root = tempDir("eidnara-policy-readiness-contradiction-");
         const { binary } = fakeBinary(root);

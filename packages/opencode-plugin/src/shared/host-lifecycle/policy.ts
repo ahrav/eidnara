@@ -36,7 +36,6 @@ import {
 } from "./bootstrap";
 import {
     COMPATIBILITY_STAGES,
-    type CompatibilityInput,
     type CompatibilityStage,
     type CompatibilityVerdict,
     compatibilityStageIndex,
@@ -125,15 +124,6 @@ export class ReadinessProbeControlError extends Error {
         super("readiness control probe failed", { cause });
         this.name = "ReadinessProbeControlError";
     }
-}
-
-function compatibilityInput(snapshot: CompatibilitySnapshot): CompatibilityInput {
-    return {
-        authenticatedPeer: snapshot.authenticatedPeer,
-        wireDigest: snapshot.wireDigest,
-        catalog: snapshot.catalog,
-        epochs: snapshot.epochs,
-    };
 }
 
 /**
@@ -1160,7 +1150,7 @@ export class HostLifecyclePolicy {
             });
             const relabeled = this.relabel(native, "status", command);
             if (
-                !relabeled.ok ||
+                !(relabeled.ok || relabeled.reason === "incompatible_daemon") ||
                 relabeled.state !== "running" ||
                 this.readinessProbe === undefined
             ) {
@@ -1277,8 +1267,7 @@ export class HostLifecyclePolicy {
         result: DaemonResultV1,
         snapshot: CompatibilitySnapshot,
     ): { result: DaemonResultV1; verdict: CompatibilityVerdict } {
-        const input = compatibilityInput(snapshot);
-        const verdict = evaluateCompatibility(input);
+        const verdict = evaluateCompatibility(snapshot);
         const evaluatedThroughIndex = compatibilityStageIndex(
             snapshot.evaluatedThrough ?? "epochs",
         );
@@ -1287,7 +1276,7 @@ export class HostLifecyclePolicy {
             // Only stages the probe actually reached are reported; a check for
             // an unevaluated stage would assert an observation never made.
             if (index > evaluatedThroughIndex) continue;
-            const stageVerdict = stage.evaluate(input);
+            const stageVerdict = stage.evaluate(snapshot);
             const reason = stageVerdict.ok ? "healthy" : stageVerdict.reason;
             checksById.set(stage.checkId, {
                 id: stage.checkId,
@@ -1321,7 +1310,7 @@ export class HostLifecyclePolicy {
                     ...result.versions,
                     proof,
                     daemon: snapshot.authenticatedPeer.daemonVer,
-                    wire: snapshot.wireDigest ?? null,
+                    ...("wireDigest" in snapshot ? { wire: snapshot.wireDigest ?? null } : {}),
                     context: moduleVersion("context"),
                     local_embeddings: moduleVersion("local_embeddings"),
                     model_execution: moduleVersion("model_execution"),

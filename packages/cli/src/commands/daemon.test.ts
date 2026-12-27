@@ -752,6 +752,7 @@ describe("daemon command contract", () => {
     test("a restart in the place of another build's daemon says that its settings were not read", async () => {
         for (const [reason, made] of [
             ["incompatible_daemon", true],
+            ["incompatible_module", true],
             ["incompatible_daemon", false],
             ["healthy", true],
         ] as const) {
@@ -764,7 +765,34 @@ describe("daemon command contract", () => {
             expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(made ? 0 : 1);
             expect(h.calls).toEqual(["status", "restart"]);
             const told = h.stdout.pop()?.includes("settings were not read");
-            expect(told).toBe(reason === "incompatible_daemon" && made);
+            expect(told).toBe(reason !== "healthy" && made);
+        }
+    });
+
+    test("a restart that would lose the address of another build's daemon is not made", async () => {
+        for (const reason of ["incompatible_daemon", "incompatible_module"] as const) {
+            const h = harness((command) =>
+                result(command, {
+                    ...(command === "status" && {
+                        ok: false,
+                        reason,
+                        bedrock_endpoint: "https://gw.corp",
+                        network: { taken: [], left_out: {} },
+                    }),
+                }),
+            );
+            h.dependencies.env = {};
+            expect(await runDaemonCommand(["restart", "--json"], h.dependencies)).toBe(1);
+            expect(h.calls).toEqual(["status"]);
+            expect(JSON.parse(h.stdout.pop() ?? "")).toMatchObject({
+                ok: false,
+                reason: "harness_unavailable",
+                bedrock_endpoint: "https://gw.corp",
+                effects: { stop_committed: false, start_committed: false },
+            });
+            h.dependencies.env = { AWS_ENDPOINT_URL: "https://gw.corp" };
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(0);
+            expect(h.stdout.pop()).not.toContain("not read");
         }
     });
 
@@ -843,6 +871,7 @@ describe("daemon command contract", () => {
                     proof: "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
                     daemon: `${root}/daemon`,
                     context: `eidnara-host/0.1.0 (payload ${root}/eidnara/bin)`,
+                    wire: `${root}/wire`,
                     local_embeddings: null,
                     model_execution: null,
                 },
