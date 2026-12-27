@@ -8,6 +8,7 @@
 //! An address can hold a password, or a key in its path. So [`BedrockEndpoint`] prints its scheme,
 //! host and port alone, and a status holds no more.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,24 @@ impl BedrockSettings {
             variables.push((FORCE_HTTP1_VARIABLE.into(), "1".into()));
         }
         variables
+    }
+}
+
+/// The member `provider_addresses` of both start envelopes: for each harness, the address that the user's own
+/// harness sends a provider's calls to, by the provider's name in that harness. Only the address is taken, and
+/// nothing else of the provider's entry. They are no part of a credential claim or of the selection on disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderAddresses {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub opencode: BTreeMap<String, BedrockEndpoint>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pi: BTreeMap<String, BedrockEndpoint>,
+}
+
+impl ProviderAddresses {
+    pub fn is_empty(&self) -> bool {
+        self.opencode.is_empty() && self.pi.is_empty()
     }
 }
 

@@ -4301,6 +4301,7 @@ mod tests {
             credentials: std::collections::BTreeMap::new(),
             aws_source: None,
             bedrock: Default::default(),
+            provider_addresses: Default::default(),
             network: Default::default(),
         };
         let ready_json = serde_json::to_value(ready).expect("serialize ready startup");

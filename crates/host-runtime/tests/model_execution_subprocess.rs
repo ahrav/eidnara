@@ -42,10 +42,10 @@ use host_runtime::model_execution::opencode::{
     OpenCodeRuntime,
 };
 use host_runtime::model_execution::pi::{
-    EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, MODEL_EXECUTION_MODEL_ENV,
-    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, PI_ANOTHER_MODEL_STATUS, PI_CHILD_RUNTIME_ENV,
-    PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE, PiBackend,
-    PiRuntimeDescriptor, RefusedModels, pi_model_ref,
+    EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_BASE_URL_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV,
+    MODEL_EXECUTION_MODEL_ENV, MODEL_EXECUTION_PLAIN_SYSTEM_ENV, PI_ANOTHER_MODEL_STATUS,
+    PI_CHILD_RUNTIME_ENV, PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE,
+    PiBackend, PiRuntimeDescriptor, RefusedModels, pi_model_ref,
 };
 use host_runtime::model_execution::protocol::SendRequest;
 use host_runtime::model_execution::source_health::{
@@ -388,6 +388,10 @@ fn main() {
         (
             "the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone",
             the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone,
+        ),
+        (
+            "the_users_provider_address_reaches_the_child_of_that_provider_alone",
+            the_users_provider_address_reaches_the_child_of_that_provider_alone,
         ),
         (
             "a_child_with_an_api_key_gets_the_users_network_settings",
@@ -5751,6 +5755,62 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
         2,
         "both adapters share one owner, and the rotated row reaches the next child"
     );
+}
+
+/// An address goes to the child that calls the provider it was given for, and to no child that calls another: a backend
+/// that gave every child the one address it holds would send a second provider's text to the first one's gateway.
+fn the_users_provider_address_reaches_the_child_of_that_provider_alone() {
+    const ADDRESS: &str = "http://127.0.0.1:4010/gateway/v1";
+    for (provider, expected) in [("anthropic", Some(ADDRESS)), ("google", None)] {
+        let address = BedrockEndpoint::try_from(ADDRESS.to_owned()).expect("address");
+        let addresses = BTreeMap::from([(provider.to_owned(), address)]);
+
+        let setup = RunSetup::new();
+        let lines = pi_success_lines("through the gateway", "stop");
+        let transcript = write_transcript(setup.scratch.path(), "pi.ndjson", &lines);
+        let extra = [(TRANSCRIPT_FILE_ENV, &*transcript.to_string_lossy())];
+        let pi =
+            pi_backend(&setup, &extra, Vec::new(), None).with_provider_addresses(addresses.clone());
+        let run = request(
+            setup.project.path(),
+            Harness::Pi,
+            "anthropic/claude-test",
+            None,
+        );
+        let (terminal, _) = execute(&pi, run);
+        assert!(
+            matches!(terminal, BackendTerminal::Completed { .. }),
+            "pi {provider}: {terminal:?}"
+        );
+        let given = setup.env().get(MODEL_EXECUTION_BASE_URL_ENV).cloned();
+        assert_eq!(given.as_deref(), expected, "pi {provider}");
+
+        let setup = RunSetup::new();
+        let lines = opencode_success_lines("through the gateway");
+        let transcript = write_transcript(setup.scratch.path(), "opencode.ndjson", &lines);
+        let extra = [(TRANSCRIPT_FILE_ENV, &*transcript.to_string_lossy())];
+        let opencode = opencode_backend(&setup, &extra).with_provider_addresses(&addresses);
+        let run = request(
+            setup.project.path(),
+            Harness::OpenCode,
+            "anthropic/claude-test",
+            None,
+        );
+        let (terminal, _) = execute(&opencode, run);
+        assert!(
+            matches!(terminal, BackendTerminal::Completed { .. }),
+            "opencode {provider}: {terminal:?}"
+        );
+        let env = setup.env();
+        let config = env.get("OPENCODE_CONFIG_CONTENT").expect("inline config");
+        let config: serde_json::Value = serde_json::from_str(config).expect("config parses");
+        let given = config["provider"]["anthropic"]["options"]["baseURL"].as_str();
+        assert_eq!(given, expected, "opencode {provider}");
+        assert!(
+            config["provider"].get("google").is_none(),
+            "opencode {provider}"
+        );
+    }
 }
 
 /// The settings go beside the credential row, whichever source the row comes from, and to no child that calls another

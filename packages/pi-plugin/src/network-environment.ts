@@ -28,6 +28,42 @@ export const STARTED_SETTINGS = [
  */
 export const STARTED_SETTINGS_ENV = "EIDNARA_PI_STARTED_SETTINGS";
 
+/** The JSON of the file `name` in the agent directory of the start, or `undefined` where it cannot be read as such. */
+function agentFile(started: Environment, agentDir: string | undefined, name: string): unknown {
+    try {
+        // An account without an entry has no home to answer with, and `userInfo` throws.
+        const home = started.HOME && isAbsolute(started.HOME) ? started.HOME : userInfo().homedir;
+        const configured = agentDir?.trim();
+        const directory = configured
+            ? configured.replace(/^~(?=\/|$)/, home)
+            : join(home, ".pi", "agent");
+        if (!isAbsolute(directory)) return undefined;
+        const text = readRegularFileSync(join(directory, name), MAX_CONFIG_TIER_BYTES);
+        // Pi takes one byte order mark off, and reads strict JSON.
+        return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * The address of each provider that `models.json` in `agentDir` moves, by Pi's name for the provider, or `undefined` of
+ * none. Only `baseUrl` is taken: a key, a header and a model of the entry stay with the user's own Pi.
+ */
+export function piProviderAddresses(
+    started: Environment,
+    agentDir: string | undefined,
+): Record<string, string> | undefined {
+    const models = agentFile(started, agentDir, "models.json");
+    const providers = (models as { providers?: unknown } | null | undefined)?.providers;
+    if (typeof providers !== "object" || providers === null) return undefined;
+    const addresses = Object.entries(providers).flatMap(([name, entry]) => {
+        const address: unknown = (entry as { baseUrl?: unknown } | null)?.baseUrl;
+        return typeof address === "string" && address.trim() !== "" ? [[name, address.trim()]] : [];
+    });
+    return addresses.length > 0 ? Object.fromEntries(addresses) : undefined;
+}
+
 /**
  * `started` with `httpProxy` of the settings in `agentDir` where it names no proxy. Pi applies the setting so: to the two
  * upper-case names, and to neither that is set, even to nothing. It takes it from the user's settings alone, so a
@@ -39,22 +75,8 @@ export const STARTED_SETTINGS_ENV = "EIDNARA_PI_STARTED_SETTINGS";
  */
 export function withPiProxy(started: Environment, agentDir: string | undefined): Environment {
     if (started.HTTP_PROXY !== undefined && started.HTTPS_PROXY !== undefined) return started;
-    let proxy: unknown;
-    try {
-        // An account without an entry has no home to answer with, and `userInfo` throws.
-        const home = started.HOME && isAbsolute(started.HOME) ? started.HOME : userInfo().homedir;
-        const configured = agentDir?.trim();
-        const directory = configured
-            ? configured.replace(/^~(?=\/|$)/, home)
-            : join(home, ".pi", "agent");
-        if (!isAbsolute(directory)) return started;
-        const text = readRegularFileSync(join(directory, "settings.json"), MAX_CONFIG_TIER_BYTES);
-        // Pi takes one byte order mark off, and reads strict JSON.
-        const settings: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
-        proxy = (settings as { httpProxy?: unknown } | null)?.httpProxy;
-    } catch {
-        return started;
-    }
+    const settings = agentFile(started, agentDir, "settings.json");
+    const proxy = (settings as { httpProxy?: unknown } | null | undefined)?.httpProxy;
     if (typeof proxy !== "string" || proxy.trim() === "") return started;
     return {
         ...started,

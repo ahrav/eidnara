@@ -69,9 +69,15 @@ import { EidnaraRpcServer } from "./shared/rpc-server";
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
 /** A successful managed start makes any held refusal stale. */
 let managedStartsOk = 0;
+/** The `options.baseURL` of each provider that OpenCode's resolved configuration moves, as the first instance had it. */
+let providerAddresses: Record<string, string> | undefined;
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
+    providerAddresses: () =>
+        providerAddresses === undefined || Object.keys(providerAddresses).length === 0
+            ? undefined
+            : { opencode: providerAddresses },
     onRefusal: startRefusals.refused,
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
     onNetworkNotice: (notice) => startRefusals.network(notice),
@@ -466,6 +472,12 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["experimental.text.complete"]?.(input, output);
         },
         config: async (config) => {
+            providerAddresses ??= Object.fromEntries(
+                Object.entries(config.provider ?? {}).flatMap(([id, provider]) => {
+                    const address: unknown = provider?.options?.baseURL;
+                    return typeof address === "string" && address !== "" ? [[id, address]] : [];
+                }),
+            );
             try {
                 if (pluginConfig.enabled !== true) {
                     return;

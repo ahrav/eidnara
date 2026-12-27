@@ -6,6 +6,7 @@ import { bedrockSettings } from "@eidnara/opencode/shared/bedrock";
 import { networkSettings } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import { configLocationEnv } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import {
+    piProviderAddresses,
     STARTED_SETTINGS,
     STARTED_SETTINGS_ENV,
     settingsForSubagent,
@@ -42,6 +43,43 @@ function startedWith(env: Record<string, string>, ahead: string, script: string)
     expect(child.stderr.toString()).toBe("");
     return JSON.parse(child.stdout.toString());
 }
+
+describe("the addresses of Pi's providers", () => {
+    it("takes the address of each provider that models.json moves, and nothing else of its entry", () => {
+        const HOME = homeWith("{}");
+        const models = {
+            providers: {
+                anthropic: {
+                    baseUrl: " https://gw.corp/anthropic ",
+                    apiKey: "!print-the-key",
+                    headers: { "x-gateway": "token" },
+                    modelOverrides: { "claude-test": { contextWindow: 1 } },
+                },
+                openai: { apiKey: "$GATEWAY_KEY" },
+                local: { baseUrl: " " },
+            },
+        };
+        writeFileSync(join(HOME, ".pi", "agent", "models.json"), JSON.stringify(models));
+        // A carrier of the whole entry would hand the daemon a command to run and a header of the gateway.
+        expect(piProviderAddresses({ HOME }, undefined)).toEqual({
+            anthropic: "https://gw.corp/anthropic",
+        });
+    });
+
+    it("has none where no provider is moved or the file cannot be read", () => {
+        const HOME = homeWith("{}");
+        expect(piProviderAddresses({ HOME }, undefined)).toBeUndefined();
+        for (const models of [
+            "not json",
+            "null",
+            '{"providers":[]}',
+            '{"providers":{"openai":{}}}',
+        ]) {
+            writeFileSync(join(HOME, ".pi", "agent", "models.json"), models);
+            expect(piProviderAddresses({ HOME }, undefined)).toBeUndefined();
+        }
+    });
+});
 
 describe("Pi's network environment", () => {
     it("takes the proxy of Pi's settings where the environment has none", () => {

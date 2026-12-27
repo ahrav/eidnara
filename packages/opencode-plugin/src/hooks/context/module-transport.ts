@@ -133,6 +133,8 @@ export interface LazyManagedDemandStartOptions {
     onNetworkNotice?: (notice: string) => void;
     /** The environment that decides how the daemon's model calls reach a provider; by default the one this process was started with. */
     startedEnvironment?: () => Readonly<Record<string, string | undefined>>;
+    /** The addresses that this harness's own configuration gives its providers, for the daemon's calls through the same harness. */
+    providerAddresses?: () => NativeStartupEnvelope["provider_addresses"];
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
@@ -474,10 +476,14 @@ export function createLazyManagedDemandStart(
         let started: Readonly<Record<string, string | undefined>>;
         try {
             started = (options.startedEnvironment ?? startingEnvironment)();
+            const provider_addresses = options.providerAddresses?.();
             startupEnvelope =
                 request.startupEnvelope ??
                 withStartedSettings(
-                    buildManagedStartupEnvelope(options.parentPackageName),
+                    {
+                        ...buildManagedStartupEnvelope(options.parentPackageName),
+                        ...(provider_addresses === undefined ? {} : { provider_addresses }),
+                    },
                     started,
                 );
         } catch (error) {

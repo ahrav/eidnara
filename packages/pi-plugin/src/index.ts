@@ -108,7 +108,7 @@ import { type LoadPiConfigResult, loadPiConfig } from "./config";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
-import { piNetworkEnvironment } from "./network-environment";
+import { piNetworkEnvironment, piProviderAddresses } from "./network-environment";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine } from "./status-line";
@@ -155,6 +155,10 @@ const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/pi",
     startedEnvironment: piNetworkEnvironment,
+    providerAddresses: () => {
+        const pi = piProviderAddresses(piNetworkEnvironment(), process.env.PI_CODING_AGENT_DIR);
+        return pi === undefined ? undefined : { pi };
+    },
     onRefusal: (...args) => {
         startRefusals.refused(...args);
         showCurrentStartNotices();

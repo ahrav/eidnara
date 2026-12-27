@@ -31,6 +31,7 @@
 const MAX_OUTPUT_TOKENS_ENV = "EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS";
 const PLAIN_SYSTEM_ENV = "EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM";
 const MODEL_ENV = "EIDNARA_MODEL_EXECUTION_MODEL";
+const BASE_URL_ENV = "EIDNARA_MODEL_EXECUTION_BASE_URL";
 
 // What may stand around a model's name in the id Pi lists for it: a region and
 // a vendor before it (`us.anthropic.`), a date and a version after it
@@ -206,6 +207,10 @@ function carriesWrittenSystem(written, payload) {
 
 export default function (pi) {
 	const plainSystem = process.env[PLAIN_SYSTEM_ENV] === "1";
+	// The run's provider at the address that the user's own Pi has for it. Only the address is taken: the
+	// provider's models, key and headers stay Pi's own.
+	const baseUrl = process.env[BASE_URL_ENV];
+	if (baseUrl) pi.registerProvider((process.env[MODEL_ENV] ?? "").split("/")[0], { baseUrl });
 	let written;
 	pi.on("before_agent_start", (event) => {
 		if (!plainSystem) return undefined;

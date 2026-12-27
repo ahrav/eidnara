@@ -135,6 +135,8 @@ export interface NativeStartupEnvelope {
     credentials?: Record<string, string>;
     aws_source?: AwsProfileSource;
     bedrock?: BedrockSettings;
+    /** Where each harness sends a provider's calls, by that harness's name for the provider: `ProviderAddresses` of the same Rust file. An address can hold a key, so it reaches no log. */
+    provider_addresses?: { opencode?: Record<string, string>; pi?: Record<string, string> };
     network?: NativeNetworkSettings;
 }
 

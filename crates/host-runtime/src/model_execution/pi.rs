@@ -20,7 +20,7 @@ use super::backend::{
     ContextCapabilities, ErrorClass, EventSink, FinishReason, Harness, LlmExecutionBackend,
     PI_CONTEXT_CAPABILITIES, PI_NO_MODEL_MESSAGE,
 };
-use super::bedrock::BedrockSettings;
+use super::bedrock::{BedrockEndpoint, BedrockSettings};
 use super::config::MAX_PI_PROVIDER_EXTENSIONS;
 use super::protocol;
 use super::source_claim::PROFILE_PROVIDER;
@@ -39,6 +39,8 @@ pub const EIDNARA_PI_SUBAGENT_ENV: &str = "EIDNARA_PI_SUBAGENT";
 pub const MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV: &str = "EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS";
 /// Set to `1` for a request whose system text opens with `backend::PLAIN_SYSTEM_DIRECTIVE`; the bundled hook then gives the model the system text as the caller wrote it.
 pub const MODEL_EXECUTION_PLAIN_SYSTEM_ENV: &str = "EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM";
+/// The address that the run's provider is called at, where the user's own Pi has one for it; the bundled hook registers it for that provider. It can hold a key in its path, so it goes by the environment alone.
+pub const MODEL_EXECUTION_BASE_URL_ENV: &str = "EIDNARA_MODEL_EXECUTION_BASE_URL";
 /// The `provider/name` the run asks Pi for; the bundled hook ends the run ahead of its first request when Pi took another model.
 pub const MODEL_EXECUTION_MODEL_ENV: &str = "EIDNARA_MODEL_EXECUTION_MODEL";
 
@@ -84,6 +86,7 @@ pub struct PiBackend {
     env: EnvSnapshot,
     aws: Option<AwsDispatch>,
     bedrock: BedrockSettings,
+    provider_addresses: BTreeMap<String, BedrockEndpoint>,
     state_root: StateRoot,
     refused_models: RefusedModels,
 }
@@ -150,6 +153,7 @@ impl PiBackend {
             env,
             aws: None,
             bedrock: BedrockSettings::default(),
+            provider_addresses: BTreeMap::new(),
             state_root,
             refused_models: RefusedModels::default(),
         }
@@ -173,6 +177,13 @@ impl PiBackend {
     #[must_use]
     pub fn with_bedrock(mut self, bedrock: BedrockSettings) -> Self {
         self.bedrock = bedrock;
+        self
+    }
+
+    /// Sends each named Pi provider's requests to the address that the user's own Pi has for it.
+    #[must_use]
+    pub fn with_provider_addresses(mut self, addresses: BTreeMap<String, BedrockEndpoint>) -> Self {
+        self.provider_addresses = addresses;
         self
     }
 }
@@ -210,6 +221,7 @@ impl LlmExecutionBackend for PiBackend {
                 env,
                 aws: self.aws.clone(),
                 bedrock: self.bedrock.clone(),
+                provider_addresses: self.provider_addresses.clone(),
                 state_root,
                 refused_models: self.refused_models.clone(),
                 deadline: None,
@@ -283,6 +295,7 @@ struct PiRun {
     env: EnvSnapshot,
     aws: Option<AwsDispatch>,
     bedrock: BedrockSettings,
+    provider_addresses: BTreeMap<String, BedrockEndpoint>,
     state_root: StateRoot,
     refused_models: RefusedModels,
     /// The retry shares the first attempt's wall-clock budget, so it carries an absolute end instant rather than a duration that setup time would escape.
@@ -373,6 +386,7 @@ async fn run_pi(
         env,
         aws,
         bedrock,
+        provider_addresses,
         state_root,
         refused_models,
         deadline,
@@ -557,6 +571,12 @@ async fn run_pi(
 
     if request.provider == PROFILE_PROVIDER {
         child_env.extend(bedrock.child_env());
+    }
+    // The address of the user's own Pi for this provider, and nothing else of their `models.json`: the bundled hook
+    // gives it to Pi ahead of the first request.
+    if let Some(address) = provider_addresses.get(&pi_provider) {
+        let address = String::from(address.clone());
+        child_env.push((OsString::from(MODEL_EXECUTION_BASE_URL_ENV), address.into()));
     }
     child_env.push((OsString::from(EIDNARA_PI_SUBAGENT_ENV), OsString::from("1")));
     child_env.push((

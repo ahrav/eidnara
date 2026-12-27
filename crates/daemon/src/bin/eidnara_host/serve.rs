@@ -39,7 +39,7 @@ use host_runtime::model_execution::backend::{
     BackendError, BackendFuture, BackendRequest, BackendTerminal, ContextCapabilities, ErrorClass,
     EventSink, Harness, HarnessDispatchBackend, LlmExecutionBackend,
 };
-use host_runtime::model_execution::bedrock::BedrockSettings;
+use host_runtime::model_execution::bedrock::{BedrockSettings, ProviderAddresses};
 use host_runtime::model_execution::config::AVAILABILITY_PROBE_BUDGET;
 use host_runtime::model_execution::network::NetworkSettings;
 use host_runtime::model_execution::opencode::{OpenCodeBackend, OpenCodeRuntime};
@@ -101,6 +101,8 @@ pub struct StartupEnvelope {
     pub aws_source: Option<AwsProfileSource>,
     #[serde(default, skip_serializing_if = "BedrockSettings::is_empty")]
     pub bedrock: BedrockSettings,
+    #[serde(default, skip_serializing_if = "ProviderAddresses::is_empty")]
+    pub provider_addresses: ProviderAddresses,
     /// The user's network settings, as the launcher got them.
     #[serde(default, skip_serializing_if = "NetworkSettings::is_empty")]
     pub network: NetworkSettings,
@@ -129,6 +131,10 @@ pub struct LauncherEnvelope {
     /// daemon's.
     #[serde(default, skip_serializing_if = "BedrockSettings::is_empty")]
     pub bedrock: BedrockSettings,
+    /// Where the user's harness sends each provider's calls. A start that joins a running daemon does not change
+    /// the daemon's.
+    #[serde(default, skip_serializing_if = "ProviderAddresses::is_empty")]
+    pub provider_addresses: ProviderAddresses,
     /// The network settings of the environment the user's harness was started with. A start that
     /// joins a running daemon changes none of the daemon's.
     #[serde(default, skip_serializing_if = "NetworkSettings::is_empty")]
@@ -252,6 +258,7 @@ pub struct PreparedLauncherEnvelope {
     pi: Option<HarnessSnapshot>,
     credentials: BTreeMap<String, String>,
     bedrock: BedrockSettings,
+    provider_addresses: ProviderAddresses,
     network: NetworkSettings,
     pub changed: bool,
     /// What the running daemon has got from joins with this one, where this one brings a harness and changes nothing else.
@@ -286,6 +293,7 @@ impl PreparedLauncherEnvelope {
             credentials: self.credentials.clone(),
             aws_source: self.selection.aws_source.clone(),
             bedrock: self.bedrock.clone(),
+            provider_addresses: self.provider_addresses.clone(),
             network: self.network.clone(),
         }
     }
@@ -595,6 +603,7 @@ impl LauncherEnvelope {
             pi,
             credentials: self.credentials,
             bedrock: self.bedrock,
+            provider_addresses: self.provider_addresses,
             network: self.network,
             changed: changed && !adds_harness,
             joined: brought,
@@ -1499,6 +1508,8 @@ fn aws_refresh(
 #[derive(Clone)]
 struct PiSettings {
     bedrock: BedrockSettings,
+    /// Where each harness's own provider calls go. The OpenCode backend reads its half here too.
+    addresses: ProviderAddresses,
     /// The backend writes here which models Pi does not have.
     refused_models: RefusedModels,
 }
@@ -1522,6 +1533,7 @@ fn harness_backend(
             );
             let pi = PiSettings {
                 bedrock: envelope.bedrock.clone(),
+                addresses: envelope.provider_addresses.clone(),
                 refused_models: refused_models.clone(),
             };
             move |snapshot: Option<&HarnessSnapshot>| {
@@ -1596,7 +1608,8 @@ fn open_backend(
                     env.clone(),
                     state_root.clone(),
                 )
-                .with_aws_source(aws.cloned()),
+                .with_aws_source(aws.cloned())
+                .with_provider_addresses(&pi.addresses.opencode),
             )
         }
         Harness::Pi => {
@@ -1619,6 +1632,7 @@ fn open_backend(
                 )
                 .with_aws_source(aws.cloned())
                 .with_bedrock(pi.bedrock.clone())
+                .with_provider_addresses(pi.addresses.pi.clone())
                 .with_refused_models(pi.refused_models.clone()),
             )
         }
@@ -2792,6 +2806,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         assert_eq!(
@@ -2843,6 +2858,7 @@ mod tests {
             credentials: BTreeMap::from([("OPENAI_API_KEY".to_owned(), "k".repeat(length))]),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: network.clone(),
         };
         let size = |envelope: &StartupEnvelope| serde_json::to_vec(envelope).unwrap().len();
@@ -2948,6 +2964,7 @@ mod tests {
             credentials,
             aws_source: Some(source.clone()),
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         assert_eq!(
@@ -2974,6 +2991,7 @@ mod tests {
             credentials,
             aws_source,
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         assert_eq!(
@@ -3080,6 +3098,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: Some(profile("corp", missing.to_str().expect("utf-8"))),
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         assert_eq!(
@@ -3116,6 +3135,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: Some(profile("corp", missing.to_str().expect("utf-8"))),
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         assert_eq!(
@@ -3164,6 +3184,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: Some(source.clone()),
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         let mode = |require_previous_credentials| SelectionMode::Running {
@@ -3428,6 +3449,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         let env = EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot");
@@ -3560,6 +3582,7 @@ mod tests {
             pi: None,
             credentials: BTreeMap::new(),
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
             changed: false,
             joined: None,
@@ -3738,6 +3761,7 @@ mod tests {
                     pi: None,
                     credentials: credentials.clone(),
                     bedrock: BedrockSettings::default(),
+                    provider_addresses: ProviderAddresses::default(),
                     network: Default::default(),
                     aws_source: None,
                 },
@@ -3834,6 +3858,7 @@ mod tests {
                 pi: None,
                 credentials: BTreeMap::new(),
                 bedrock: BedrockSettings::default(),
+                provider_addresses: ProviderAddresses::default(),
                 network: Default::default(),
                 changed: false,
                 joined,
@@ -3999,6 +4024,7 @@ mod tests {
             credentials: credentials.clone(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         let mode = |require_previous_credentials| SelectionMode::Running {
@@ -4200,6 +4226,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         let prepared = envelope()
@@ -4240,6 +4267,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         for mode in [
@@ -4476,6 +4504,7 @@ mod tests {
                 credentials: BTreeMap::new(),
                 aws_source: None,
                 bedrock: BedrockSettings::default(),
+                provider_addresses: ProviderAddresses::default(),
                 network: Default::default(),
             };
             let mode = SelectionMode::Running {
@@ -4798,6 +4827,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            provider_addresses: ProviderAddresses::default(),
             network: Default::default(),
         };
         envelope

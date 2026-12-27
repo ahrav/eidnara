@@ -14,6 +14,7 @@ use super::backend::{
     ContextCapabilities, ErrorClass, EventSink, FinishReason, Harness, LlmExecutionBackend,
     OPENCODE_CONTEXT_CAPABILITIES, OPENCODE_PROVIDER_ERROR_MESSAGE,
 };
+use super::bedrock::BedrockEndpoint;
 use super::config::MAX_OPENCODE_CONFIG_BYTES;
 use super::subprocess::group_registry::StateRoot;
 use super::subprocess::{
@@ -39,7 +40,7 @@ pub struct OpenCodeBackend {
     limits: SubprocessLimits,
     env: EnvSnapshot,
     state_root: StateRoot,
-    /// The base URL each named provider's requests go to, written into the inline config as that provider's `options.baseURL`; production backends name none, so every provider dials its own endpoint.
+    /// The base URL each named provider's requests go to, written into the inline config as that provider's `options.baseURL`; a provider that is not named dials its own endpoint.
     provider_base_urls: BTreeMap<String, String>,
     aws: Option<AwsDispatch>,
 }
@@ -69,6 +70,19 @@ impl OpenCodeBackend {
     #[must_use]
     pub fn with_aws_source(mut self, aws: Option<AwsDispatch>) -> Self {
         self.aws = aws;
+        self
+    }
+
+    /// Sends each named provider's requests to the address that the user's own OpenCode has for it.
+    #[must_use]
+    pub fn with_provider_addresses(
+        mut self,
+        addresses: &BTreeMap<String, BedrockEndpoint>,
+    ) -> Self {
+        let addresses = addresses.iter();
+        self.provider_base_urls.extend(
+            addresses.map(|(provider, address)| (provider.clone(), address.clone().into())),
+        );
         self
     }
 
