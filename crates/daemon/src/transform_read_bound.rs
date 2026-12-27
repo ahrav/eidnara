@@ -164,6 +164,15 @@ const EDGE_STATEMENTS: &[&str] = &[
      ORDER BY h.end_message LIMIT 1), j.value + 1) > j.value",
 ];
 
+/// The ends of the rows that a fold leaves out, one seek each, matched as whole statements like the edges. Their number
+/// follows the rows that the fold reads, so they are counted with those.
+const LEFT_OUT_STATEMENTS: &[&str] = &[
+    "SELECT sequence, start_message, end_message FROM history_segments \
+     WHERE session_id = ?1 AND sequence > ?2 ORDER BY sequence ASC LIMIT 1",
+    "SELECT sequence, start_message, end_message FROM history_segments \
+     WHERE session_id = ?1 AND sequence < ?2 ORDER BY sequence DESC LIMIT 1",
+];
+
 /// m1's capped read above the folded sequence, matched as a whole statement like the edges.
 const M1_STATEMENT: &str = "SELECT sequence, start_message, end_message, start_message_id, \
      end_message_id, start_date, end_date, title, content, p1, p2, p3, p4, importance, \
@@ -178,11 +187,16 @@ fn normalized(sql: &str) -> String {
 /// The inventory row of one statement, by its SQL text.
 fn classify(sql: &str) -> Option<&'static str> {
     let sql = normalized(sql);
-    if EDGE_STATEMENTS
-        .iter()
-        .any(|statement| sql.trim() == normalized(statement).trim())
-    {
+    let is_one_of = |statements: &[&str]| {
+        statements
+            .iter()
+            .any(|statement| sql.trim() == normalized(statement).trim())
+    };
+    if is_one_of(EDGE_STATEMENTS) {
         return Some("coverage snapshot");
+    }
+    if is_one_of(LEFT_OUT_STATEMENTS) {
+        return Some("m0 segments");
     }
     if sql.trim() == normalized(M1_STATEMENT).trim() {
         return Some("m1 segments");
@@ -679,7 +693,10 @@ fn every_pass_read_is_bounded_independent_of_history_size() {
         for row in large.keys().filter(|row| fold_row(row)) {
             let (rows_read, _, bytes) = large[row];
             let cap = if *row == "m0 segments" {
-                249 + MAX_K + legacy
+                // This history has every number and no archive. So the rows that are left out stand ahead of the oldest
+                // legacy row, between two, or behind the last. The start of the first run is known, and each other end
+                // costs a row.
+                249 + MAX_K + legacy + 2 * legacy + 1
             } else {
                 crate::m1_compose::DEFAULT_M1_ROW_CAP as u64 + 1
             };

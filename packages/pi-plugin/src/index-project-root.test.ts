@@ -72,6 +72,38 @@ describe("Pi project config resolves from the checkout root", () => {
         }
     });
 
+    it("searches the summaries of a session by the root project config of each call", async () => {
+        isolateXdgEnv();
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        __test.clearPiEidnaraActive();
+        const settings = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
+        mkdirSync(settings, { recursive: true });
+        writeFileSync(
+            join(settings, "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }),
+        );
+        const [plain, folds] = [checkoutWithProjectConfig(), checkoutWithProjectConfig()];
+        // Eidnara folds nothing in a project whose configuration file cannot be read.
+        writeFileSync(plain.configPath, "{ history");
+        for (const start of [plain, folds]) {
+            process.chdir(start.nested);
+            __test.clearPiEidnaraActive();
+            type Tool = { name: string; execute: (...args: unknown[]) => Promise<unknown> };
+            const tools = new Map<string, Tool>();
+            const registerTool = (tool: Tool) => tools.set(tool.name, tool);
+            await eidnaraPiExtension({ ...createCountingPi().pi, registerTool } as never);
+            const search = async (cwd: string) => {
+                const ctx = { cwd, sessionManager: { getSessionId: () => "ses" } };
+                const args = { query: "gate", sources: ["session"] };
+                const tool = tools.get("eidnara_search");
+                return JSON.stringify(await tool?.execute("call", args, undefined, undefined, ctx));
+            };
+            // No daemon runs here, so a search that asks it says that it failed.
+            expect(await search(plain.nested)).toContain("No results found");
+            expect(await search(folds.nested)).toContain("could not be searched");
+        }
+    });
+
     it("loads the root project config for a /cd into a nested directory of another checkout", async () => {
         isolateXdgEnv();
         delete process.env[EIDNARA_PI_SUBAGENT_ENV];

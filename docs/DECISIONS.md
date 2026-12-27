@@ -1254,7 +1254,9 @@ repository, on the evaluation host.
   holds a mark goes to the line behind its row. Where fields are put out as one text, a secret can reach over the joint:
   `served_parts` judges the whole as it is stored and sets the marks behind that, and a finished block is scanned once
   more. A field whose own scan fails is shown as one placeholder and is not searched, and it takes no other field with
-  it. Where the scan of the whole fails, all the parts in that join are left out of the search and of the hint. The body
+  it, but for a summary that `eidnara_search` looks through: the name of a secret can stand at the end of such a field,
+  so the whole summary is no hit. Where the scan of the whole fails, all the parts in that join are left out of the
+  search and of the hint. The body
   of a hint holds a memory's text and its short form one behind the other, and both can be the same text. The scan of
   the finished hint can then take the end of the one and the start of the other for a secret and set a mark there.
 - Known limits: what is stored already stays so in the store. The running build masks it wherever it gives it out,
@@ -1281,8 +1283,9 @@ repository, on the evaluation host.
   masked secret, and a word of a placeholder is found. The search for the automatic hint, and the list of memories that
   the capture offers to its model, match, rank and cut by the masked text of each candidate too, so among the rows that
   their reads bring a hidden word neither wins a place nor takes one. The words of a placeholder count for nothing in
-  that search, and where the capture judges whether two statements speak of one thing: each hides a password, and that
-  relates them in nothing. The first search of a session behind a start scans all its rows.
+  that search, in the one by words over a session's summaries, and where the capture judges whether two statements speak
+  of one thing: each hides a password, and that relates them in nothing. The first search of a session behind a start
+  scans all its rows.
   A message or an artifact that the build with version 13 stored with such a value in it is not recognized when it is
   offered again, since `scan_earlier` makes the scan of version 11. The message can be read once more (D45), and a
   retry of the artifact can be refused. One whose text both versions store alike is still found. A passphrase of several plain words with no quotes behind a colon stays,
@@ -1378,17 +1381,19 @@ repository, on the evaluation host.
   is asked for no more until then, since each run is paid. A long one that others follow in its window comes to it with
   the first run, as before. While the window ends early there is no
   search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
-  itself leaves out, or of the oldest summaries, which the history budget still drops. Since #1739 the daemon keeps
-  the summary of OpenCode's own compaction where it is the first or second message of the window. That of an older one
-  stands further back and is still left out. Where a user edited an early prompt, worked on and went back, the request
-  behind the return could begin a run before the summaries of the other branch were removed. They then stayed, and the
-  prompts that stood under their numbers were lost. No request begins such a run any more, and the next one removes
-  its summary where an earlier build has stored it. A session that has sent that next request already stays as it is
-  until the user goes back ahead of that summary, since the daemon cannot tell it from a sound one: its newest summary
-  ends on a message that the harness holds. Pi's plugin can, since it has the whole branch: an older summary ends on
-  an entry of another one. It says so once for each such loss, behind an applied pass that began at the newest summary's
-  end, and names the prompt where the branches part. It does not mend it, since everything behind that prompt would go
-  out as messages at once.
+  itself leaves out, or of the oldest summaries, which the history budget still drops. The history then begins with a
+  line that names their messages, "Messages 1-330 have no summary here", since an agent that does not know that
+  something is missing does not look for it. The note over a part that no model could summarize goes early, and its
+  messages are named in that line from then on. Since #1739 the daemon keeps the summary of OpenCode's own compaction
+  where it is the first or second message of the window. That of an older one stands further back and is still left
+  out. Where a user edited an early prompt, worked on and went back, the request behind the return could begin a run
+  before the summaries of the other branch were removed. They then stayed, and the prompts that stood under their
+  numbers were lost. No request begins such a run any more, and the next one removes its summary where an earlier build
+  has stored it. A session that has sent that next request already stays as it is until the user goes back ahead of
+  that summary, since the daemon cannot tell it from a sound one: its newest summary ends on a message that the harness
+  holds. Pi's plugin can, since it has the whole branch: an older summary ends on an entry of another one. It says so
+  once for each such loss, behind an applied pass that began at the newest summary's end, and names the prompt where
+  the branches part. It does not mend it, since everything behind that prompt would go out as messages at once.
 - Evidence: owner-queue rows 388, 396, 397 and 419, the tests "meets a long OpenCode session for the first time and
   tells every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
   `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` and
@@ -1506,11 +1511,16 @@ repository, on the evaluation host.
 - Rejected: to lay the failure to the section in which it stood. The scan can say where a match begins that it could not
   finish and not where it ends, so a match can run from a document into the history, and a scan of each section by
   itself misses that.
+- A value that is short enough for the scan, and whose closing quotation mark is missing in the document, ran on as well,
+  to the first mark of the history or of the memories, and its mask took the summaries ahead of that mark along. Such a
+  mask ends with the documents now, and the missing mark is set behind it. It costs one more scan where there is one.
 - Known limits: a reader of the change holds that a second scan that passes proves nothing on the first one, since the
   documents may have been one end of the match; the choice was made with that known. Every document goes, also those
   without the value. A covered system message, a profile or a history that cannot be scanned by itself still costs the
   whole message, and D85 says what goes out then. The block of what is new since the last fold (m1) is not cut in this
-  way. The user gets no notice; the line stands in the prompt, where the agent reads it.
+  way. The user gets no notice; the line stands in the prompt, where the agent reads it. A mask that begins behind the
+  documents, in a covered system message or in a summary, still runs over the end of its section, and so does one from a
+  document into the next.
 - Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
