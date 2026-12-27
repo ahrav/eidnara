@@ -31934,11 +31934,8 @@ mod tests {
         let text = "Keep the public contract.";
         kernel_routes::project::tests::lay_shared_and_hers(&kernel, &session.kernel_project, text);
         for (channel, principal) in [(8, "alice"), (9, "alice"), (10, "bob")] {
-            let principal = Some(principal.to_owned());
-            let bound = SessionBinding {
-                principal,
-                ..session.clone()
-            };
+            let mut bound = session.clone();
+            bound.principal = Some(principal.to_owned());
             handler.bind_route(test_route(channel), bound);
         }
         let request = transform_request(vec![ck("m1", 1, "hello")], 0, 200_000);
@@ -31983,14 +31980,11 @@ mod tests {
             default_test_config(),
         )
         .await;
-        let session = binding(project.to_str().unwrap(), "ses");
+        let mut hers = binding(project.to_str().unwrap(), "ses");
         let kernel = handler.kernel.kernel_store().unwrap();
         let text = "Keep the public contract.";
-        kernel_routes::project::tests::lay_shared_and_hers(&kernel, &session.kernel_project, text);
-        let hers = SessionBinding {
-            principal: Some("alice".to_owned()),
-            ..session
-        };
+        kernel_routes::project::tests::lay_shared_and_hers(&kernel, &hers.kernel_project, text);
+        hers.principal = Some("alice".to_owned());
         handler.bind_route(test_route(8), hers);
         let segments = [
             transform::tests::comp(0, 1, 1, "a", "S0"),
@@ -45990,24 +45984,12 @@ mod tests {
             let (handler, _store, _dir, project) =
                 handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
             let kernel = handler.kernel.kernel_store().unwrap();
-            let session = binding(project.to_str().unwrap(), "ses");
+            let mut hers = binding(project.to_str().unwrap(), "ses");
             let text = "Keep the public contract.";
-            kernel_routes::project::tests::lay_shared_and_hers(
-                &kernel,
-                &session.kernel_project,
-                text,
-            );
-            handler.bind_route(
-                test_route(7),
-                SessionBinding {
-                    principal: Some("alice".to_owned()),
-                    config: DaemonConfig {
-                        memory_auto_inject,
-                        ..default_test_config()
-                    },
-                    ..session
-                },
-            );
+            kernel_routes::project::tests::lay_shared_and_hers(&kernel, &hers.kernel_project, text);
+            (hers.principal, hers.config) = (Some("alice".to_owned()), default_test_config());
+            hers.config.memory_auto_inject = memory_auto_inject;
+            handler.bind_route(test_route(7), hers);
             if wrapup {
                 cache_wrapup_messages(&handler, wrapup_messages(80, 800));
                 let request =
