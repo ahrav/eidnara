@@ -3078,12 +3078,20 @@ async fn egress_fixture(daemon: &Daemon) -> [String; 3] {
         )
         .await;
     assert_state(&owners, "available", None);
+    let normal_b = store
+        .ingest_artifact(ingest_request(
+            "normal-b",
+            b"public bytes",
+            Sensitivity::Normal,
+        ))
+        .unwrap();
+    assert_eq!(normal_b.digest, normal.digest);
     let (route_b, project_b) = daemon.bind_project("project-b").await;
     let mut write_b = commit_request(
         &project_b,
         SESSION,
         "b",
-        vec![citing_decision(2, "evidence-normal")],
+        vec![citing_decision(2, "evidence-normal-b")],
         vec![],
     );
     write_b["session_id"] = json!("session-b");
@@ -3524,8 +3532,8 @@ async fn another_projects_objects_are_not_found_through_commit_targets_or_tokens
         )
         .await;
     assert_state(&own, "available", None);
-    // Only `implements` feeds the alignment projection; any other dependency
-    // kind may cite a live object that carries no scope, such as the domain.
+    // Every dependency kind is held to the bound project, so a row that
+    // carries no scope, such as the domain's, answers as an id never written.
     let cites_domain = daemon
         .commit(
             "cite-domain",
@@ -3533,7 +3541,7 @@ async fn another_projects_objects_are_not_found_through_commit_targets_or_tokens
             vec![],
         )
         .await;
-    assert_state(&cites_domain, "available", None);
+    assert_state(&cites_domain, "invalid", Some("not_found"));
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -6597,15 +6605,19 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
             Ok(String::new())
         })
         .unwrap();
-    let cite_foreign = |key: &str, evidence_id: &str, index: i64| {
+    let scope_a = daemon.project_scope_id().await;
+    let cite_in = |scope: &str, key: &str, evidence_id: &str, index: i64| {
         store
             .commit(intent(&format!("foreign-{key}")), |envelope| {
-                let mut spec = store_decision(index, "a-foreign-scope", &format!("foreign-{key}"));
+                let mut spec = store_decision(index, scope, &format!("foreign-{key}"));
                 spec.evidence_id = Some(evidence_id.to_string());
                 envelope.insert_decision(spec)?;
                 Ok(String::new())
             })
             .unwrap();
+    };
+    let cite_foreign = |key: &str, evidence_id: &str, index: i64| {
+        cite_in("a-foreign-scope", key, evidence_id, index);
     };
     let shared = daemon.project_evidence("shared", 9).await;
     cite_foreign("shared", &shared, 50);
@@ -6629,6 +6641,7 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
         .evidence_id;
     cite_foreign("first-a", &foreign_first, 52);
     cite_foreign("first-b", &foreign_first, 53);
+    // The route itself takes no first citation of it once another project's row cites it.
     assert_state(
         &daemon
             .commit(
@@ -6637,9 +6650,10 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
                 vec![],
             )
             .await,
-        "available",
-        None,
+        "invalid",
+        Some("not_found"),
     );
+    cite_in(&scope_a, "own-last", &foreign_first, 54);
     let applied = daemon
         .commit(
             "foreign-first",
@@ -9131,6 +9145,11 @@ fn chain_spec(label: &str, index: i64, scope_id: &str) -> DecisionSpec {
 
 /// Writes `chain-<label>-<index>` for each index of `indices`, one commit each:
 /// index 0 as a new decision, every other as the correction of the one before.
+/// No writer of this build lays a chain across two scopes, since the kernel
+/// takes no successor under another scope than its predecessor's; a store of an
+/// earlier build can hold one, and the lookup must still read it. So the
+/// predecessor's row stands under `scope_id` while the kernel writes, and is
+/// moved back behind it.
 fn extend_chain(
     store: &kernel::KernelStore,
     label: &str,
@@ -9138,18 +9157,33 @@ fn extend_chain(
     indices: std::ops::RangeInclusive<i64>,
 ) {
     for index in indices {
+        let before = format!("chain-{label}-{}", index - 1);
+        let stood = (index > 0).then(|| place_under(store, &before, scope_id));
         store
             .commit(intent(&format!("chain-{label}-{index}")), |envelope| {
                 let spec = chain_spec(label, index, scope_id);
                 if index == 0 {
                     envelope.insert_decision(spec)?;
                 } else {
-                    envelope.correct_decision(&format!("chain-{label}-{}", index - 1), spec)?;
+                    envelope.correct_decision(&before, spec)?;
                 }
                 Ok(String::new())
             })
             .unwrap();
+        if let Some(stood) = stood {
+            place_under(store, &before, &stood);
+        }
     }
+}
+
+/// Moves the row of `object_id` under `scope_id` by hand and returns the scope it stood under.
+fn place_under(store: &kernel::KernelStore, object_id: &str, scope_id: &str) -> String {
+    let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    let stood = "SELECT scope_id FROM decisions WHERE object_id=?1";
+    let stood = db.query_row(stood, [object_id], |row| row.get(0)).unwrap();
+    let place = "UPDATE decisions SET scope_id=?1 WHERE object_id=?2";
+    assert_eq!(db.execute(place, [scope_id, object_id]).unwrap(), 1);
+    stood
 }
 
 /// A walk that steps onto an object of another project answers `absent`, in
@@ -9654,6 +9688,7 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
             Ok(String::new())
         })
         .unwrap();
+    let stood = place_under(&store, "chain-g-0", &scope_a);
     store
         .commit(intent("merge"), |envelope| {
             for source in ["chain-g-0", "chain-g-1"] {
@@ -9662,6 +9697,7 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
             Ok(String::new())
         })
         .unwrap();
+    place_under(&store, "chain-g-0", &stood);
     let ids = ["never-written", "chain-e-1", "chain-g-5"];
     let entry = resolved("chain-e-0", "chain-e-1", "chain-e-0", 2, true);
     let merged = resolved("chain-g-5", "chain-g-5", "chain-g-5", 6, true);

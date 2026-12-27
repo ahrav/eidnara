@@ -772,6 +772,32 @@ impl Envelope<'_> {
         Ok(false)
     }
 
+    /// Whether a live decision or observation whose scope `accepts` takes names the anchor `anchor_id`; an unscoped
+    /// one offers no scope. One read over the two indexes by anchor lists each scope once.
+    pub fn anchor_named_in(
+        &self,
+        anchor_id: &str,
+        mut accepts: impl FnMut(&str) -> Result<bool, KernelError>,
+    ) -> Result<bool, KernelError> {
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT scope_id FROM decisions INDEXED BY idx_decisions_anchor_fk
+                  WHERE anchor_id=?1 AND scope_id IS NOT NULL AND invalidated_commit_seq IS NULL
+                 UNION
+                 SELECT scope_id FROM observations INDEXED BY idx_observations_anchor_fk
+                  WHERE anchor_id=?1 AND scope_id IS NOT NULL AND invalidated_commit_seq IS NULL",
+            )
+            .map_err(map_sqlite)?;
+        let mut rows = statement.query([anchor_id]).map_err(map_sqlite)?;
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            if accepts(&row.get::<_, String>(0).map_err(map_sqlite)?)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Counts the SQLite virtual-machine instructions `read` executes on this
     /// envelope's connection. The one-instruction progress handler replaces
     /// any existing handler and is removed after `read` returns.

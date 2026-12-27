@@ -16,6 +16,8 @@ mod captured;
 mod config_faults;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/dependency.rs"]
+mod dependency;
 #[path = "portable_gateway/draws.rs"]
 mod draws;
 #[path = "portable_gateway/find.rs"]
