@@ -365,6 +365,9 @@ describe("Pi status dialog", () => {
         let isGone = true;
         const daemon = daemonSource({ ...DAEMON_STATUS, capture: "off" }, async () => {
             if (isGone) throw new Error("the daemon is gone");
+            // The root changes back while the daemon answers. The settings were asked for ahead of the reads, so
+            // this refresh tells of one project, and the next one of the other.
+            settings = { memoryOff };
             return { ...DAEMON_STATUS, capture: "on" };
         });
         const projectSettings = () => settings;

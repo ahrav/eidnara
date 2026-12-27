@@ -722,6 +722,33 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("a status interface that fails ahead of a prompt costs that prompt's drain nothing", async () => {
+        const { call, drains, handler, shutdown } = await openingRuntime(SUMMARIZER);
+        const setStatus = mock(() => undefined).mockImplementationOnce(() => {
+            throw new Error("no footer");
+        });
+        const ctx = {
+            ...captureContext({ model: { provider: "openai", id: "test" }, setStatus }),
+            mode: "print",
+        };
+        try {
+            try {
+                await handler("before_agent_start")({ systemPromptOptions: {} }, ctx);
+            } catch {
+                // What Pi makes of a handler that throws is Pi's; the prompt's own work is done ahead of it.
+            }
+            expect(setStatus).toHaveBeenCalled();
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(1);
+        } finally {
+            try {
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
     it("reads and submits the prior session's batch only once its retry delay is over", async () => {
         // This is the daemon's two-second retry boundary, independent of Pi's poll times.
         const retryAt = 2_000;

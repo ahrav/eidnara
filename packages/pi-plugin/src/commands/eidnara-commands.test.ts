@@ -511,11 +511,17 @@ describe("Pi /eidnara-status", () => {
         const module = fakeModuleClient(() => {
             throw new Error("socket closed");
         });
-        registerCtxStatusCommand(pi, statusDeps(module.client));
+        // The plugin knows from its own load that memory is off, so the text says it with no word of the daemon.
+        const memoryOff = "Memory is off, by a file.";
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(module.client),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryOff }),
+        });
         const { ui, opened } = dialogUi();
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
         expect(opened()).toBe(0);
         expect(entry?.text).toContain("Session status is unavailable: socket closed");
+        expect(entry?.text).toEndWith(`\n\n**Memory:** ${memoryOff}`);
     });
 
     it("reports compaction-off as text instead of a dialog that cannot show the mode", async () => {

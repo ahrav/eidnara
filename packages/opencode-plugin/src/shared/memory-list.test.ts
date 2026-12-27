@@ -366,6 +366,8 @@ describe("renderMemoryList", () => {
         expect(await h.list()).toStartWith(
             `/repo/project has no memory to list. A rejected memory is not listed.\n${DAEMON_MAY_READ_OFF}\nTo store a rule, state it as a plain sentence`,
         );
+        // One read for each list: the clause on the daemon asks it nothing more.
+        expect(h.transport.calls).toHaveLength(2);
     });
 
     test("does not say that the daemon may read memory as off where its read gave a row", async () => {

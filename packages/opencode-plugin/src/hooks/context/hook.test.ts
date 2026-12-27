@@ -1,9 +1,10 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inspectPluginConfig } from "../../config";
 import {
     clearHookInitFailure,
     getLastHookInitFailure,
@@ -12,6 +13,7 @@ import {
     __resetProjectIdentityForTests,
     resolveProjectIdentityForSession,
 } from "../../features/context/project-identity";
+import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { HostCallError } from "../../shared/host-client/errors";
 import {
@@ -1523,13 +1525,15 @@ describe("eidnara hook", () => {
     });
 
     it("names in a command's answer the file that the loaded configuration says turned memory off", async () => {
-        const file = "/project/.eidnara/eidnara.jsonc";
+        // The way of the plugin's start: the loader's result, through the mapper that makes the hook's configuration.
+        const project = mkdtempSync(join(tmpdir(), "hook-memory-off-"));
+        tempDirs.push(project);
+        mkdirSync(join(project, ".eidnara"));
+        const file = join(project, ".eidnara", "eidnara.jsonc");
+        writeFileSync(file, '{ "memory": { "enabled": false } }');
+        const config = buildEidnaraHookConfig(inspectPluginConfig(project).config);
         const deps = createDeps({ client: createClientMock(undefined, "/project") });
-        const memory = { enabled: false, injection_budget_tokens: 4_000 };
-        const memoryOffSources = [{ tier: "project" as const, shownPath: file }];
-        const hook = requireHook(
-            createEidnaraHook({ ...deps, config: { ...deps.config, memory, memoryOffSources } }),
-        );
+        const hook = requireHook(createEidnaraHook({ ...deps, config }));
         for (const args of ["list", "mark_stale mem_a"]) {
             const answer = hook["command.execute.before"](
                 { command: "eidnara-memory-mark", sessionID: "ses-off", arguments: args },
@@ -6014,6 +6018,17 @@ describe("eidnara hook", () => {
     it.each([
         ["names the summarizer setup with no summarizer chain", {}, true],
         ["omits it under a summarizer chain", { history_summarizer: FOLDING_SUMMARIZER }, false],
+        // The sign of memory that is off is Pi's alone: a status of OpenCode that took it would show it in the notice's place.
+        [
+            "holds no sign of its own for memory that a file turned off",
+            {
+                memory: { enabled: false, injection_budget_tokens: 4_000 },
+                memoryOffSources: [
+                    { tier: "project", shownPath: "/project/.eidnara/eidnara.jsonc" },
+                ],
+            },
+            false,
+        ],
     ] as const)("/eidnara-status %s", async (_name, chain, named) => {
         useTempDataHome("hook-status-memory-");
         const fake = createFakeModuleClient(() => ({ result: {} }));
@@ -6039,6 +6054,7 @@ describe("eidnara hook", () => {
         expect(promptMock).not.toHaveBeenCalled();
         expect(answer).toStartWith("Eidnara Status\n\n");
         expect(answer.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(named);
+        expect(answer.includes("**Memory:**")).toBe(named);
     });
 
     it("/eidnara-status names the window that OpenCode gives the model in this directory", async () => {
