@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
@@ -102,6 +103,8 @@ const ROUTE_OPEN_RETRY_BASE_MS = 100;
 const ROUTE_OPEN_RETRY_CAP_MS = 2_000;
 /** How long an opening of a route waits and begins tries, whoever waits for it. A try that is written goes on past it, to the end of the time that the client gives each try from its start. */
 const ROUTE_OPENING_BUDGET_MS = 30_000;
+/** How long the next route of a session waits for the close of the one that it replaces, whose requests can take longer. */
+const REPLACED_ROUTE_WAIT_MS = 500;
 /** The client's own timer for a request stands this far behind the call's deadline, so that the deadline decides. */
 const REQUEST_TIMER_MARGIN_MS = 1_000;
 
@@ -1641,9 +1644,10 @@ export class HostModuleTransport {
         ) {
             return { ...connection, route: existing.route, routeKey, projectRoot };
         }
+        let replaced: Promise<void> | undefined;
         if (existing) {
             this.routes.delete(routeKey);
-            void this.closeBehindRequests(connection, routeKey, existing);
+            replaced = this.closeBehindRequests(connection, routeKey, existing);
         }
         const opening = this.routeOpenings.get(routeKey);
         if (opening?.client === client && opening.generation === generation) {
@@ -1674,6 +1678,11 @@ export class HostModuleTransport {
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
+            // With both routes bound the daemon would take the other one for another instance's, and no change of who folds.
+            if (replaced) {
+                await Promise.race([replaced, sleep(REPLACED_ROUTE_WAIT_MS)]);
+                assertWanted();
+            }
             let checked = fence;
             if (expectedDaemonId === undefined) {
                 checked = { expectedDaemonId: await this.assertOwnBuild(client, budget) };
@@ -1861,8 +1870,9 @@ export class HostModuleTransport {
 
     /**
      * Closes a route that another one replaced, once the requests that are under way on it have ended: the lanes of a session
-     * share a route, and a harness's list can grow while one of them waits. Until then a close of the session finds it, and
-     * the daemon has the session on both routes, so it takes a change of who folds the session at a later bind alone.
+     * share a route, and a harness's list can grow while one of them waits. Until then a close of the session finds it. Where the
+     * next route opened ahead of that (`REPLACED_ROUTE_WAIT_MS`), the daemon has the session on both, and takes a change of
+     * who folds the session at a later bind alone.
      */
     private async closeBehindRequests(
         connection: CertifiedConnection,

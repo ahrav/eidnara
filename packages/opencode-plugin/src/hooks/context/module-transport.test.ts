@@ -3402,6 +3402,57 @@ describe("a provider whose address the harness moved", () => {
         ]);
     });
 
+    // The daemon takes a changed fold authority at the first pass of a route that is the session's only one:
+    // `a_quiescent_bind_changes_authority_in_both_directions_through_the_reset` and
+    // `a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind` in the Rust tests. With both routes bound it
+    // tells the user of another instance.
+    test("opens the next route once the one that it replaces is closed, where the requests on that one end soon", async () => {
+        const listed: ("google" | "openai")[] = ["openai"];
+        const { client, transport, closed } = claiming({
+            current: () => ({}),
+            listed: () => listed,
+        });
+        const events: string[] = [];
+        const { routeOpen, closeRoute } = client;
+        const next = Promise.withResolvers<unknown>();
+        Object.assign(client, {
+            routeOpen: async (...args: Parameters<typeof routeOpen>) => {
+                events.push("open");
+                return await routeOpen.apply(client, args);
+            },
+            closeRoute: async (route: RouteHandle) => {
+                events.push(`close ${route.channel}`);
+                await closeRoute.call(client, route);
+            },
+            request: async (route: RouteHandle, { method }: { method: string }) => {
+                events.push(`${method} on ${route.channel}`);
+                return method === "transform" ? { ok: true } : await next.promise;
+            },
+        });
+        const call = (method: "transform" | "memory.capture.next") =>
+            transport.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method,
+                body: { method },
+            });
+        const waits = call("memory.capture.next");
+        await waitUntil(() => events.length === 2);
+        listed.push("google");
+        const first = call("transform");
+        await Bun.sleep(20);
+        expect(closed).toEqual([]);
+        next.resolve({ ok: true });
+        await Promise.all([waits, first]);
+        expect(events).toEqual([
+            "open",
+            "memory.capture.next on 1",
+            "close 1",
+            "open",
+            "transform on 2",
+        ]);
+    });
+
     test("closes a route that stated less behind the requests that are under way on it, and with its session at once", async () => {
         for (const isSessionClosed of [false, true]) {
             const listed: ("google" | "openai")[] = ["openai"];
