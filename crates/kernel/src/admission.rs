@@ -8088,12 +8088,8 @@ mod tests {
              INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
              SELECT printf('project:%064d:principal:%064d',0,n),0,'project','exact','one' FROM numbered",
         );
-        let term = ScopeTermFilter {
-            dimension: Dimension::Project,
-            value: "one",
-        };
         let kept = store.read_snapshot(0, |tx, _| {
-            ScopeListSlot::default().at(tx, store.incarnation(), term)
+            ScopeListSlot::default().at(tx, store.incarnation(), PROJECT_ONE)
         });
         assert!(kept.unwrap().1.is_some());
     }
@@ -8882,7 +8878,7 @@ mod tests {
         assert!(held(&slot).is_none());
     }
 
-    /// A slot holds a list of 65,536 bytes and none past them, and nothing of a listing that was stopped, which
+    /// A slot holds a list of 81,920 bytes and none past them, and nothing of a listing that was stopped, which
     /// fails its request. The list is `["scope-one","<id>"]`, 16 bytes beside the further scope's id.
     #[test]
     fn a_slot_holds_no_list_past_its_bytes_and_none_that_was_stopped() {
@@ -8903,7 +8899,7 @@ mod tests {
             assert_eq!(held(slot).is_some(), listed == Ok(true));
             (listed, steps.load(Ordering::Relaxed))
         };
-        let id = "x".repeat(65_521);
+        let id = "x".repeat(81_905);
         let connection = fixture_rows(
             directory.path(),
             &format!(
