@@ -42,11 +42,12 @@ const api = {
     },
 };
 const slot = createSidebarContentSlot(api);
+const SLOT_COLUMNS = 37;
 const draw = (sidebar: typeof slot) =>
     solid.testRender(
         () => {
             const frame = solid.createElement("box");
-            solid.setProp(frame, "width", 42);
+            solid.setProp(frame, "width", SLOT_COLUMNS);
             solid.insert(frame, () =>
                 sidebar.slots.sidebar_content({ theme }, { session_id: SESSION }),
             );
@@ -70,7 +71,10 @@ const NOTICE = { short: "Last summary failed: a reason", text: "not here", first
 /** As long as the server cuts one. */
 const ROOT = `…${"/worktrees/the-first-repo".slice(-24)}`;
 const BLOCK_ROOT = `…${"/the-first-repo/services/api".slice(-24)}`;
-const ROOT_ROWS = new RegExp(`Memories +12\\W+Count of +${ROOT}\\W+Block of +${BLOCK_ROOT}`);
+const rootRows = (root: string, block: string) =>
+    new RegExp(`^ *Memories +12 *\\n *Count of +${root} *\\n *Block of +${block} *$`, "m");
+const ROOT_ROWS = rootRows(ROOT, BLOCK_ROOT);
+const WIDE_ROOT = "…リ長い名前のディレクトリ";
 /** Longer than the sidebar waits between two looks. */
 const ONE_MORE_LOOK_MS = 6_000;
 
@@ -89,6 +93,7 @@ let reads = 0;
 let noSummary = false;
 let undrawable = false;
 let compacts = true;
+let countRoot = ROOT;
 const server = new EidnaraRpcServer(getEidnaraStorageDir(), directory);
 server.handle("sidebar-snapshot", async () => {
     reads += 1;
@@ -103,7 +108,7 @@ server.handle("sidebar-snapshot", async () => {
               history_summarizerRunning: running,
               memoryCount: 12,
               memoryState: "available",
-              memoryRoot: ROOT,
+              memoryRoot: countRoot,
               blockRoot: BLOCK_ROOT,
               compaction_enabled: compacts,
               ...(noSummary ? { summarizerNotice: NOTICE } : {}),
@@ -121,6 +126,13 @@ check(
     ROOT_ROWS.test(shown),
     shown,
 );
+countRoot = WIDE_ROOT;
+check(
+    "a root of wide letters stands whole on its row too",
+    await shows(rootRows(WIDE_ROOT, BLOCK_ROOT), 10_000),
+    shown,
+);
+countRoot = ROOT;
 const notes = shown.replace(/[^\x20-\x7e]|\s/g, "").match(/hygieneexcludes/gi) ?? [];
 check("the note at the star stands in the sidebar once", notes.length === 1, shown);
 failing = true;
@@ -155,11 +167,11 @@ const preferences = { eidnara: { startCollapsed: true } };
 writeFileSync(process.env.OPENCODE_TUI_PREFERENCES_FILE, JSON.stringify(preferences));
 for (const folds of [true, false]) {
     compacts = folds;
-    const collapsed = createSidebarContentSlot(api);
+    const collapsed = createSidebarContentSlot({ ...api, event: { on: () => () => undefined } });
     const view = await draw(collapsed);
     const name = `collapsed, with compaction ${folds ? "on" : "off"}, it has both roots too`;
     check(name, await shows(ROOT_ROWS, 5_000, view), shown);
-    check("and is collapsed", !shown.includes("HistorySegments"), shown);
+    check("and is collapsed", !shown.includes("Everything else"), shown);
     collapsed.dispose();
     view.renderer.destroy();
 }

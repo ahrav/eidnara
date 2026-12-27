@@ -77,7 +77,7 @@ describe("packed search text rendering", () => {
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
     });
 
-    it("keeps the empty-result message unchanged and reports the empty reason", () => {
+    it("names the searched root, escaped, in a miss and reports the empty reason", () => {
         const packed = packSearchResults("nothing", [], "/repo");
         expect(packed.text).toBe('No results found for "nothing" in the memories of /repo.');
         expect(packed.delivered).toEqual([]);

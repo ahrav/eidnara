@@ -15,19 +15,15 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
 type ListInput = Parameters<typeof renderMemoryList>[0];
 
-function harness(enabled = true) {
+function harness(enabled = true, projectRoot = PROJECT) {
     const kernel = new FakeKernel();
     const transport = new FakeKernelTransport(kernel);
-    const client = new KernelClient({
-        transport,
-        enabled,
-        sessionId: "ses-list",
-        projectRoot: PROJECT,
-    });
+    const client = new KernelClient({ transport, enabled, sessionId: "ses-list", projectRoot });
     /** A row memory capture wrote; `labeled: false` is one the daemon may put in the block. */
     const capture = (n: number, summary: string, labeled: boolean, rationale: object = {}) =>
         kernel.seedDecision({
             object_id: id(n),
+            projectRoot,
             decision_kind: "PROJECT_RULES",
             summary,
             labeled,
@@ -37,7 +33,7 @@ function harness(enabled = true) {
     const answer = async (args = "", memoryNotice?: string, more: Partial<ListInput> = {}) => {
         const request = parseMemoryListArgs(args);
         if (!request) throw new Error(`not a list: ${args}`);
-        const input = { client, projectRoot: PROJECT, request, memoryNotice, ...more };
+        const input = { client, projectRoot, request, memoryNotice, ...more };
         return renderMemoryList(input);
     };
     const list = async (...asked: Parameters<typeof answer>) =>
@@ -101,25 +97,33 @@ describe("renderMemoryList", () => {
     });
 
     test("calls a root whose .git entry is a file a project of its own, first behind the rows of a page", async () => {
-        const h = harness();
         const tree = checkoutTree();
-        const at = (projectRoot: string, args = "") => h.list(args, undefined, { projectRoot });
+        const h = harness(true, tree.linked);
         try {
             // Without a row the answer stays as it is.
-            expect(await at(tree.linked)).not.toContain("a project of its own");
+            expect(await h.list()).toStartWith(`${tree.linked} has no memory to list.`);
+            expect(await h.list()).not.toContain("a project of its own");
             h.capture(1, "User stated: Always run clippy.", false);
-            const page = (await at(tree.linked)).split("\n");
+            const page = (await h.list()).split("\n");
             expect(page[0]).toBe(`1 memory of ${tree.linked}, page 1 of 1.`);
             const row = page.indexOf("  block: User stated: Always run clippy.");
             expect(page.slice(row + 1, row + 3)).toEqual(["", OWN_PROJECT_SENTENCE]);
-            expect(await at(tree.linked, "list clippy")).toContain(
+            expect(await h.list("list clippy")).toContain(
                 `  block: User stated: Always run clippy.\n\n${OWN_PROJECT_SENTENCE}\n`,
             );
-            expect(await at(tree.linked, "list tabs")).toBe(
+            expect(await h.list("list tabs")).toBe(
                 `No memory of ${tree.linked} has "tabs". A rejected memory is not listed.`,
             );
+            for (let n = 2; n <= 6; n++) h.capture(n, `User stated: Rule ${n}.`, false);
+            expect(await h.list()).toContain(
+                `  block: User stated: Rule 2.\n\n${OWN_PROJECT_SENTENCE}\nNext page:\n`,
+            );
             for (const root of [tree.first, tree.below, tree.plain]) {
-                expect(await at(root)).not.toContain("a project of its own");
+                const other = harness(true, root);
+                other.capture(1, "User stated: Always run clippy.", false);
+                const text = await other.list();
+                expect(text).toStartWith(`1 memory of ${root}, page 1 of 1.\n`);
+                expect(text).not.toContain("a project of its own");
             }
         } finally {
             tree.remove();

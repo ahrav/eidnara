@@ -295,13 +295,19 @@ for (const [label, row] of [
 
 // Beside another section a long path goes on in a second row, so the rows are read as one text.
 const unfolded = await scrollStatus(WIDTH, { compaction_enabled: false });
-const roots = /12Countofworktrees\/the-first-repoBlockofhe-first-repo\/services\/a/;
+const roots =
+    /12Countofworktrees\/the-first-repoBlockofhe-first-repo\/services\/a(CompactionTiming|Reductions)/;
 for (const [name, screens] of [
+    ["80 columns", usual],
     ["40 columns", narrow],
     ["compaction off", unfolded],
 ] as const) {
     const drawn = screens.some((rows) => roots.test(squeezed(rows.join(""))));
-    check(`${name}: both roots stand whole under the count`, drawn, printed(screens));
+    check(
+        `${name}: both roots stand whole under the count, and no count of the block`,
+        drawn,
+        printed(screens),
+    );
 }
 for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
     check(`80 columns: a row begins as ${row}`, shows(usual, row), printed(usual));
