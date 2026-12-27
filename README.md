@@ -43,7 +43,8 @@ sessions, and a long session keeps working inside its context window.
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory
   OpenCode reports for it. A second worktree (git worktree add), a second clone and a submodule are projects of their
   own: each begins without the statements of the others, and no command copies them. Memory is kept by the path, so a
-  checkout made where another one stood before has that one's statements.
+  checkout made where another one stood before has that one's statements. Marking one stale by its id, or erasing it by
+  its object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block.
   A preference stated in one project, such as "no red or green in charts", reaches the
   block of that project's sessions only. A standing rule stated with a time limit, such as "for this week, skip
   the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no expiry, and it stays

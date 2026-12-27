@@ -11,7 +11,11 @@ import {
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
-import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
+import {
+    checkoutTree,
+    OWN_PROJECT_SENTENCE,
+    youngCheckoutSentence,
+} from "@eidnara/opencode/testing/checkout-tree";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
 
@@ -732,9 +736,10 @@ describe("Pi status dialog", () => {
             width: number,
             projectIdentity = "git:one",
             reads: string[] = [],
+            fake = fakeKernelResolver(),
         ) {
             const { ctx, rows } = renderingContext("ses-status-project", width);
-            const { kernelClient } = fakeKernelResolver();
+            const { kernelClient } = fake;
             const recording = deps((scope) => {
                 reads.push(scope.projectRoot);
                 return kernelClient(scope);
@@ -757,6 +762,27 @@ describe("Pi status dialog", () => {
             const linked = await rowsAt(tree.belowLinked, 200);
             const root = linked.indexOf(`Memory of ${tree.linked}`);
             expect(linked[root + 1]).toBe(OWN_PROJECT_SENTENCE);
+        });
+
+        it("says under the root when a young checkout with memory was made, by the count of its memories alone", async () => {
+            const fake = fakeKernelResolver();
+            fake.kernel.seedDecision({
+                object_id: `mem_${"a".repeat(32)}`,
+                decision_kind: "PROJECT_RULES",
+                summary: "Always use Bun for builds",
+            });
+            const today = youngCheckoutSentence("today");
+            for (const [root, said] of [
+                [tree.first, today],
+                [tree.linked, `${OWN_PROJECT_SENTENCE} ${today}`],
+                [tree.plain, ""],
+            ] as const) {
+                const rows = await rowsAt(root, 78, undefined, undefined, fake);
+                const at = rows.findIndex((row) => row.startsWith("Memory of "));
+                expect(rows[at - 1]).toBe("Counts: 0 history_segments · memories 1");
+                const next = rows.findIndex((row) => row.startsWith("HistorySummarizer: "));
+                expect(rows.slice(at + 1, next).join(" ")).toBe(said);
+            }
         });
 
         it("wraps the sentence on a project of its own at the width of the overlay, and cuts none of it", async () => {

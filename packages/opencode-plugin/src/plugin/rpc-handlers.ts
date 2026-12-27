@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
+    readGitEntry,
     resolveProjectIdentity,
     resolveProjectRootDirectory,
 } from "../features/context/project-identity";
@@ -67,7 +68,7 @@ import {
     memoryExtractionNotice,
     memoryStatusText,
 } from "../shared/memory-capture";
-import { memoryRoots, shownRootEnd } from "../shared/memory-project";
+import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -757,6 +758,14 @@ export function buildStatusDetail(
     }
     const searchAdmission = formatSearchAdmission(moduleStatus?.search_admission);
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
+    if (memory && !memory.blockRootUnknown) {
+        const { session, checkout } = memoryRoots(directory, memory.projectRoot);
+        if (checkout === undefined) {
+            const createdAtMs = readGitEntry(session)?.createdAtMs;
+            const notice = youngCheckoutNotice(createdAtMs, Date.now(), base.memoryCount);
+            if (notice !== undefined) detail.checkoutNotice = notice;
+        }
+    }
 
     try {
         if (activeModel && liveSessionState) {

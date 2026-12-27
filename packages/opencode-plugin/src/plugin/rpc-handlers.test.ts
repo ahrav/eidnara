@@ -15,7 +15,7 @@ import type { RustModeModuleClient } from "../hooks/context/transform-session-cl
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
-import { unavailable } from "../shared/kernel-client";
+import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../shared/memory-capture";
@@ -23,7 +23,7 @@ import type { EidnaraRpcServer } from "../shared/rpc-server";
 import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
-import { checkoutTree } from "../testing/checkout-tree";
+import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import {
     BoundedTtlCache,
     buildSidebarSnapshot,
@@ -1457,6 +1457,30 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             }
         } finally {
             call.mockRestore();
+            tree.remove();
+        }
+    });
+
+    test("the status says when a young checkout with memory was made, for a session of one root, and the sidebar never does", () => {
+        const tree = checkoutTree();
+        const counted = kernelsOf(tree).get(tree.first)?.snapshot("explicit_search");
+        if (!counted) throw new Error("no kernel of the first checkout");
+        const noticeOf = (directory: string, memory: KernelMemorySnapshot, root = tree.first) => {
+            const read = { ...memory, projectRoot: root };
+            const at = ["ses-young-checkout", directory] as const;
+            const sidebar = buildSidebarSnapshot(...at, undefined, read);
+            expect(JSON.stringify(sidebar)).not.toContain("This checkout was made");
+            return buildStatusDetail(...at, undefined, undefined, undefined, read).checkoutNotice;
+        };
+        try {
+            const today = youngCheckoutSentence("today");
+            expect(noticeOf(tree.first, counted)).toBe(today);
+            expect(noticeOf(tree.linked, counted, tree.linked)).toBe(today);
+            expect(noticeOf(tree.first, { ...counted, rows: [] })).toBeUndefined();
+            expect(noticeOf(tree.below, counted)).toBeUndefined();
+            // OpenCode has not named the directory of this session, so its block can have a root of its own.
+            expect(noticeOf(tree.first, { ...counted, blockRootUnknown: true })).toBeUndefined();
+        } finally {
             tree.remove();
         }
     });

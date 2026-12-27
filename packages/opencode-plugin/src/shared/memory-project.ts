@@ -13,13 +13,39 @@ import {
     readGitEntry,
     resolveProjectRootDirectory,
 } from "../features/context/project-identity";
+import { formatAge } from "./format-age";
 
 const OWN_PROJECT =
     "This is a linked worktree or a submodule of another checkout. To Eidnara it is a project of its own: nothing stated in that checkout is given or listed here.";
 
+const YOUNG_CHECKOUT_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * What is said of a checkout made within seven days whose project has memory: its path may have held another checkout
+ * before. A memory carries no time of its making, so nothing says which ones came before. On a file system that gives
+ * the change time as the creation time, a `.git` directory reads as made at its last commit.
+ */
+export function youngCheckoutNotice(
+    createdAtMs: number | undefined,
+    nowMs: number,
+    memoryCount: number,
+): string | undefined {
+    if (memoryCount === 0 || createdAtMs === undefined) return undefined;
+    const ageMs = nowMs - createdAtMs;
+    if (ageMs < 0 || ageMs >= YOUNG_CHECKOUT_MS) return undefined;
+    return `This checkout was made ${formatAge(createdAtMs, nowMs)}. Memory is kept by path: what was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.`;
+}
+
+/** The lines behind a root of which `memoryCount` memories are listed or counted, by one read of its `.git` entry. */
+export function countedProjectLines(root: string, memoryCount: number): string[] {
+    const entry = readGitEntry(root);
+    const young = youngCheckoutNotice(entry?.createdAtMs, Date.now(), memoryCount);
+    return [...(entry?.isFile ? [OWN_PROJECT] : []), ...(young === undefined ? [] : [young])];
+}
+
 /** The line behind a root whose memory another checkout of the repository does not share, though git ties the two. */
 export function ownProjectLines(root: string): string[] {
-    return readGitEntry(root)?.isFile ? [OWN_PROJECT] : [];
+    return countedProjectLines(root, 0);
 }
 
 /**

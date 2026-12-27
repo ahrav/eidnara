@@ -1,17 +1,58 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { checkoutTree, OWN_PROJECT_SENTENCE } from "../testing/checkout-tree";
+import { readGitEntry } from "../features/context/project-identity";
+import {
+    checkoutTree,
+    OWN_PROJECT_SENTENCE,
+    youngCheckoutSentence,
+} from "../testing/checkout-tree";
 import {
     doctorProjectLines,
     memoryRoots,
     searchProjectLead,
     shownRootEnd,
     statusProjectLines,
+    youngCheckoutNotice,
 } from "./memory-project";
 
 const unmarkable = (root: string) =>
     `An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${root} to list and change its memories.`;
+
+describe("a checkout made at a path that holds memory", () => {
+    const NOW = Date.UTC(2026, 11, 27, 12);
+    const HOUR = 3_600_000;
+    const WINDOW = 7 * 24 * HOUR;
+
+    it("a_young_checkout_with_memory_says_when_it_was_made", () => {
+        expect(youngCheckoutNotice(NOW - HOUR, NOW, 2)).toBe(youngCheckoutSentence("today"));
+        expect(youngCheckoutNotice(NOW - 48 * HOUR, NOW, 1)).toBe(youngCheckoutSentence("2d ago"));
+        expect(youngCheckoutNotice(NOW - WINDOW + 1, NOW, 1)).toBe(youngCheckoutSentence("6d ago"));
+    });
+
+    it("an_empty_project_says_nothing_of_its_path", () => {
+        expect(youngCheckoutNotice(NOW - HOUR, NOW, 0)).toBeUndefined();
+    });
+
+    it("a_checkout_older_than_the_window_says_nothing", () => {
+        expect(youngCheckoutNotice(NOW - WINDOW, NOW, 2)).toBeUndefined();
+    });
+
+    it("an_unknown_creation_time_says_nothing", () => {
+        const tree = checkoutTree();
+        try {
+            const outside = readGitEntry(tree.plain)?.createdAtMs;
+            expect(outside).toBeUndefined();
+            expect(youngCheckoutNotice(outside, NOW, 2)).toBeUndefined();
+        } finally {
+            tree.remove();
+        }
+    });
+
+    it("a creation time ahead of the present says nothing", () => {
+        expect(youngCheckoutNotice(NOW + 1, NOW, 2)).toBeUndefined();
+    });
+});
 
 describe("the project that a surface names", () => {
     let tree: ReturnType<typeof checkoutTree>;

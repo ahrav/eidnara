@@ -193,6 +193,8 @@ export interface StatusDetail extends SidebarSnapshot {
     memoryNotice?: string;
     /** That capture is on, or that nobody could tell; {@link memoryNotice} says where it is off. */
     captureStatus?: string;
+    /** When a young checkout was made whose project has memory, and that memory is kept by path. */
+    checkoutNotice?: string;
 }
 
 export interface RpcNotificationMessage {

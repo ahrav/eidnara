@@ -575,10 +575,12 @@ export function resolveProjectRootDirectory(directory: string): string {
     return nearestGitAncestor(canonical) ?? canonical;
 }
 
-/** What `root` holds as `.git`. A linked worktree has a file, and so has a submodule that git cloned into its place. A first checkout and a clone have a directory, unless git was told to keep it elsewhere. `undefined` where there is none, or none that can be read. */
-export function readGitEntry(root: string): { isFile: boolean } | undefined {
+/** What `root` holds as `.git`. A linked worktree has a file, and so has a submodule that git cloned into its place. A first checkout and a clone have a directory, unless git was told to keep it elsewhere. `git worktree add` and `git clone` write the entry anew, so its creation time is that of the checkout; it is absent where the file system gives none. `undefined` where there is none, or none that can be read. */
+export function readGitEntry(root: string): { isFile: boolean; createdAtMs?: number } | undefined {
     try {
-        return { isFile: statSync(path.join(root, ".git")).isFile() };
+        const entry = statSync(path.join(root, ".git"));
+        const createdAtMs = entry.birthtimeMs > 0 ? entry.birthtimeMs : undefined;
+        return { isFile: entry.isFile(), createdAtMs };
     } catch {
         return undefined;
     }

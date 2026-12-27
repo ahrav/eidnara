@@ -6,6 +6,7 @@
 
 import "@opentui/solid/preload";
 import { join } from "node:path";
+import { youngCheckoutSentence } from "../src/testing/checkout-tree";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
 const WIDTH = 80;
@@ -311,6 +312,17 @@ for (const [name, screens] of [
 }
 for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
     check(`80 columns: a row begins as ${row}`, shows(usual, row), printed(usual));
+}
+
+const YOUNG_CHECKOUT = youngCheckoutSentence("2d ago");
+for (const [name, columns] of [
+    ["80 columns", WIDTH],
+    ["40 columns", 40],
+] as const) {
+    const screens = await scrollStatus(columns, { checkoutNotice: YOUNG_CHECKOUT });
+    const notice = squeezed(YOUNG_CHECKOUT);
+    const drawn = screens.some((rows) => squeezed(rows.join("")).includes(notice));
+    check(`${name}: the notice on a young checkout stands whole`, drawn, printed(screens));
 }
 
 finish("smoke-result-dialog");
