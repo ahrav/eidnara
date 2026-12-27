@@ -50,17 +50,17 @@ sessions, and a long session keeps working inside its context window.
   bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected, contradicted
   and quarantined memories and the named files are not listed. No mark and no tool takes a named file out: later
   sessions can be given its path while the file exists, and again when it is back. With `memory.auto_inject.enabled`
-  set to `false` it stays out with the whole block, and the stored path goes only when all of the store is deleted.
-  When a rule no longer applies, run
+  set to `false` in your user configuration it stays out with the whole block, and the stored path goes only when all of
+  the store is deleted. When a rule no longer applies, run
   `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer
   only names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that
   the answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can
-  store it as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it replaces that
-  rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
-  have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
-  a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
-  back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
-  memory. If it is a rule of yours
+  store it as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it normally
+  replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value
+  again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value.
+  The text of a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed
+  it, or go back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows
+  the memory. If it is a rule of yours
   that capture had approved for the block, the same words stated again are normally kept out as well; a memory stored
   for search alone is only hidden. To take that back, run the command that the reply to it names, then state the rule
   again: it is normally stored as a new memory with its own id. That command is refused if the memory has no valid
