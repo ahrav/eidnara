@@ -510,25 +510,27 @@ What a fresh install does:
   hours read. The memory tool, the notes and the search go on. The same holds for as long as OpenCode has not said where
   it calls its providers, which can take a moment after its start. A notice names the address or the library once, and
   so does the status behind a summary that was not made. Where `eidnara setup` turned OpenCode's own compaction off,
-  OpenCode does not compact such a session either: type `/compact` when the conversation is too long for the model, name
-  a first summarizer model whose provider you call by its own library at its own address, or name none and then run
-  `eidnara setup` again. A second model of the chain does not step in for the first one here. Messages that an earlier
-  version queued in such a session can still go out with another session of the project. Eidnara cannot see a plugin of
-  OpenCode's or an extension of Pi's that makes the calls in a way of its own, a client library (`npm`) in OpenCode's
-  configuration that passes over the address beside it, an `endpoint_url` or `use_fips_endpoint` in the AWS config file,
-  or a gateway that only your network knows.
-- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else
-  `AWS_ENDPOINT_URL`, of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true`
-  there, and speak HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later and names another host gets
-  no summaries by Bedrock, and nothing that you type in it becomes a memory by itself. The same goes for a Pi whose
-  `models.json` has a `baseUrl` for `amazon-bedrock`, unless these variables name that address for it and for the
-  daemon, for a Pi with `AWS_USE_FIPS_ENDPOINT=true`, unless the daemon has that FIPS host in the first of them, and for
-  one that names an address where that of the daemon has an `@` behind its host. One that names none folds through the
-  daemon's address. Each says so once. After a change, close every harness, run `eidnara daemon stop`, and start again;
-  a daemon that your `host.connection_file` names is started again where it was started. `eidnara daemon doctor` names
-  the host in use, and never the rest of the address, which can hold a key. An `endpoint_url` in the AWS config file,
-  which your Pi follows too, does not reach the daemon: set one of the two variables. With `AWS_PROFILE`, a profile that
-  has this option or `services` keeps the daemon off.
+  OpenCode does not compact such a session either: type `/compact` when the conversation is too long for the model, or
+  name no summarizer model and then run `eidnara setup` again. If nothing may leave but through your gateway, do the
+  latter. A first summarizer model whose provider you call by its own library at its own address makes the summaries,
+  and that provider gets the text of the session there. A second model of the chain does not step in for the first one
+  here. Messages that an earlier version queued in such a session can still go out with another session of the project.
+  For another `region`, set `AWS_REGION` to it where OpenCode starts and restart the daemon: then nothing is missing.
+  Eidnara cannot see a plugin of OpenCode's or an extension of Pi's that makes the calls in a way of its own, a client
+  library (`npm`) in OpenCode's configuration that passes over the address beside it, an `endpoint_url` or
+  `use_fips_endpoint` in the AWS config file, or a gateway that only your network knows.
+- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
+  of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak
+  HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later and names another host or another port gets no
+  summaries by Bedrock, and nothing that you type in it becomes a memory by itself: give a gateway or a local proxy for
+  Bedrock one fixed port. The same goes for a Pi whose `models.json` has a `baseUrl` for `amazon-bedrock`, unless these
+  variables name that address for it and for the daemon, for a Pi with `AWS_USE_FIPS_ENDPOINT=true`, unless the daemon
+  has that FIPS host in the first of them, and for one that names an address where that of the daemon has an `@` behind
+  its host. One that names none folds through the daemon's address. Each says so once. After a change, close every
+  harness, run `eidnara daemon stop`, and start again; a daemon that your `host.connection_file` names is started again
+  where it was started. `eidnara daemon doctor` names the host in use, and never the rest of the address, which can hold
+  a key. An `endpoint_url` in the AWS config file, which your Pi follows too, does not reach the daemon: set one of the
+  two variables. With `AWS_PROFILE`, a profile that has this option or `services` keeps the daemon off.
 - When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
   model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
   steps; a headless run writes it to the plugin log alone.

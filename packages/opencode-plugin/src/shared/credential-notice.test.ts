@@ -74,12 +74,12 @@ describe("credential notices", () => {
         const where =
             "our configuration sends the calls to anthropic to gateway.example:8443, and Eidnara's daemon " +
             "does not use that address, so anthropic models cannot fold history for it";
-        const name =
-            "Name a summarizer model of a provider that you call at its own address, or none";
+        const other =
+            "one of a provider that you call at its own address, which gets this session's text";
         const openCode = moved(anthropic, gateway, "differs");
         expect(openCode).toBe(
             "This session is not compacted where `eidnara setup` turned OpenCode's own compaction off: " +
-                `y${where}, and ${UNSAVED}. ${COMPACT} ${name} and run \`eidnara setup\` again.`,
+                `y${where}, and ${UNSAVED}. ${COMPACT} Name no summarizer model and run \`eidnara setup\` again, or ${other}.`,
         );
         expect(openCode?.length).toBeLessThanOrEqual(512);
         // The daemon has no key of its own there, and to start it with one would help nobody.
@@ -88,7 +88,8 @@ describe("credential notices", () => {
         );
         setHarness("pi");
         expect(moved(anthropic, gateway, "differs")).toBe(
-            `Y${where}, and ${UNSAVED}. ${name}, and Pi compacts by itself unless you turned that off in its own settings.`,
+            `Y${where}, and ${UNSAVED}. Name no summarizer model, and Pi compacts by itself unless you turned that off in its ` +
+                `own settings. Or name ${other}.`,
         );
         _resetHarnessForTesting();
 
@@ -97,9 +98,9 @@ describe("credential notices", () => {
         expect(library).toBe(
             "This session is not compacted where `eidnara setup` turned OpenCode's own compaction off: OpenCode calls " +
                 "anthropic through another client library than the provider's own, and Eidnara's daemon does not use that " +
-                `library, so anthropic models cannot fold history for it, and ${UNSAVED}. ${COMPACT} Name a summarizer ` +
-                "model of a provider that OpenCode calls through the provider's own library, or none and run " +
-                "`eidnara setup` again.",
+                `library, so anthropic models cannot fold history for it, and ${UNSAVED}. ${COMPACT} Name no summarizer ` +
+                "model and run `eidnara setup` again, or one of a provider whose own library OpenCode uses, which gets the " +
+                "text.",
         );
         expect(library?.length).toBeLessThanOrEqual(512);
 
@@ -112,6 +113,13 @@ describe("credential notices", () => {
         expect(region).toContain(
             "to amazon-bedrock to region us-east-1, and Eidnara's daemon does not use that region",
         );
+        // The user has moved nothing away from the provider, and the daemon can be started for his region.
+        expect(region).toEndWith(
+            "Set AWS_REGION to that region where OpenCode starts, close every harness, run `eidnara daemon stop`, and start " +
+                "again.",
+        );
+        expect(region).not.toContain("summarizer model");
+        expect(region?.length).toBeLessThanOrEqual(512);
 
         // A slash in a password ends the host for a parser, and anything can stand in the place of a region.
         for (const [provider, address, shown] of [
