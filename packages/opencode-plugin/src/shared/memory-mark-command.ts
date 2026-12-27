@@ -51,7 +51,7 @@ const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradic
 /** What each mark says of a memory and does to it. */
 const MARK_MEANINGS: Record<DispositionEvent, string> = {
     mark_stale:
-        "it no longer holds. It leaves the block and stays listed, and a search can still find it.",
+        "it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others.",
     mark_disputed:
         "evidence speaks against it. It leaves the block and stays listed, and a search can still find it.",
     explicit_reject:
@@ -65,7 +65,7 @@ export const MEMORY_MARK_USAGE = [
     `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
     `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that no model has read for memory yet.`,
     ...DISPOSITION_EVENTS.map((event) => `${event}: ${MARK_MEANINGS[event]}`),
-    "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list and to search without a question, but not into the block.",
+    "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.",
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,
     `${MEMORY_MARK_EVIDENCE_FLAG} names a live evidence id of this project; ${MEMORY_MARK_PATH_FLAG} names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.`,
     "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the daemon has memory off for this project), class_over_declared, operation_key_reused.",

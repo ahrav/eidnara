@@ -139,11 +139,14 @@ describe("parseMemoryMarkArgs", () => {
         expect(parseMemoryMarkArgs("mark_stale help")).toMatchObject({
             args: { objectId: "help" },
         });
-        const listed = "stays listed, and a search can still find it.";
+        // The daemon's ranked route returns no memory marked stale, and a disputed one it does.
+        const stale =
+            "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others.";
+        const disputed = "stays listed, and a search can still find it.";
         const hidden = "No list and no search shows it";
         for (const [mark, effect] of [
-            ["mark_stale", listed],
-            ["mark_disputed", listed],
+            ["mark_stale", stale],
+            ["mark_disputed", disputed],
             ["explicit_reject", hidden],
             ["contradict", hidden],
             ["quarantine", hidden],
@@ -154,7 +157,7 @@ describe("parseMemoryMarkArgs", () => {
             expect(lines).toEqual([expect.stringContaining(effect)]);
         }
         expect(MEMORY_MARK_USAGE).toContain(
-            "\nFor a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list and to search without a question, but not into the block.\n",
+            "\nFor a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.\n",
         );
     });
 });
