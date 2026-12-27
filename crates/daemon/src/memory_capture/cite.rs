@@ -119,7 +119,9 @@ pub(super) struct Citation {
 
 /// The settlement key of the source publish a job's citation reads, or
 /// `None` for a harness source capture never serves or a source id that
-/// names no stored message, neither of which a publish can make citable.
+/// names no stored message, neither of which a publish can make citable. A
+/// queue that names a principal has no source to cite ([`super::citation_consent`]),
+/// so the job's queue is the project's digest where the key is read.
 pub(super) fn settlement_key(job: &CaptureJob) -> Option<SessionIdentity> {
     if names_no_stored_message(job) {
         return None;

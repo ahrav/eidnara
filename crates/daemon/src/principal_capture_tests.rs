@@ -172,6 +172,17 @@ fn by(name: &str) -> DecisionAttribution {
     }
 }
 
+/// The id of the listed statement of `text` that the reading person may not change.
+fn theirs(existing: &[Value], text: &str) -> String {
+    let row = existing
+        .iter()
+        .find(|row| row["can_replace"] == false && row["content"] == stated(text));
+    row.expect("the workspace's row")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 /// RM1. No route but alice's is offered what she typed, counts it, leases it or is sent a word of it, her later
 /// session can extract it, and what the extraction stores is delivered to her sessions alone. Each queue has its own
 /// batch out at the same time. A key that left the principal out, a write under the workspace's scope and a delivery
@@ -360,7 +371,7 @@ async fn a_persons_correction_stands_beside_the_workspaces_statement_and_changes
     // Her repeat of a statement of theirs is hers as well, and is stored once.
     for (id, linked) in [("m4", false), ("m5", true)] {
         rig.state(ALICE, (id, "user", THURSDAY), |existing| Extracted {
-            duplicate_of: linked.then(|| ids_containing(existing, THURSDAY).remove(0)),
+            duplicate_of: linked.then(|| theirs(existing, THURSDAY)),
             ..classed(THURSDAY, "lasting")
         })
         .await;
@@ -404,7 +415,7 @@ async fn a_contested_or_rejected_row_of_the_workspace_keeps_no_statement_of_hers
     assert!(!before.0.as_ref().unwrap().contains(RULE));
 
     rig.state(ALICE, ("m1", "user", THURSDAY), |existing| Extracted {
-        duplicate_of: Some(ids_containing(existing, "every Thursday").remove(0)),
+        duplicate_of: Some(theirs(existing, THURSDAY)),
         ..classed(THURSDAY, "lasting")
     })
     .await;
@@ -495,6 +506,140 @@ async fn a_persons_repeat_of_her_own_statement_is_judged_by_her_own_records() {
     })
     .await;
     assert_eq!(rig.block(ALICE_LAST).await, None);
+    let status = rig.status(ALICE);
+    assert_eq!(
+        (&status["pending"], &status["failed"]),
+        (&json!(0), &json!(0))
+    );
+}
+
+/// Where she corrects a statement of the workspace, the old value that she names in the same message or in an earlier
+/// one of the batch is no statement of hers. One that she goes back to in a later message is.
+#[tokio::test]
+async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers() {
+    const OLD: &str = "Until today we cut the release branches on a Thursday.";
+    let both = |old: &str| format!("{old} {TUESDAY}");
+    let cases = [
+        (vec![both(THURSDAY)], THURSDAY, 0),
+        (vec![both(OLD)], OLD, 0),
+        (vec![THURSDAY.to_owned(), TUESDAY.to_owned()], THURSDAY, 0),
+        (vec![TUESDAY.to_owned(), THURSDAY.to_owned()], THURSDAY, 2),
+    ];
+    for (typed, old, kept) in cases {
+        for linked in [true, false] {
+            let rig = Rig::new().await;
+            let stated_there = [("m1", "user", THURSDAY)];
+            capture(&rig.handler, NOBODY.0, NOBODY.1, &stated_there, |_, _| {
+                vec![classed(THURSDAY, "lasting")]
+            })
+            .await;
+            let ids = ["m1", "m2"];
+            let messages = ids.iter().zip(&typed);
+            let messages: Vec<_> = messages.map(|(id, text)| (*id, "user", &**text)).collect();
+            capture(&rig.handler, ALICE.0, ALICE.1, &messages, |text, rows| {
+                let target = theirs(rows, THURSDAY);
+                let mut said = Vec::new();
+                if text.contains(old) {
+                    said.push(Extracted {
+                        duplicate_of: (linked || old == OLD).then(|| target.clone()),
+                        ..classed(old, "lasting")
+                    });
+                }
+                if text.contains(TUESDAY) {
+                    said.push(Extracted {
+                        contests: vec![target],
+                        ..classed(TUESDAY, "lasting")
+                    });
+                }
+                said
+            })
+            .await;
+            let hers = |text: &str| {
+                let rows = rig.rows_of(text).into_iter();
+                rows.filter(|(.., said)| *said == by("alice")).count()
+            };
+            assert_eq!((hers(old), hers(TUESDAY)), (kept, 2), "{typed:?} {linked}");
+            let block = rig.block(ALICE_LATER).await.expect("her correction");
+            assert!(block.contains(&stated(TUESDAY)), "{block}");
+        }
+    }
+}
+
+/// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
+/// and one that a reading of the statements judges to be lasting is approved.
+#[tokio::test]
+async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
+    for (reads, approved) in [(false, 0), (true, 1)] {
+        let rig = Rig::new().await;
+        rig.state(NOBODY, ("m1", "user", THURSDAY), |_| {
+            classed(THURSDAY, "lasting")
+        })
+        .await;
+        let (channel, session, principal) = ALICE;
+        let binding = SessionBinding {
+            config: DaemonConfig {
+                statement_reading: crate::config::StatementReadingConfig {
+                    enabled: reads,
+                    ..Default::default()
+                },
+                ..capture_config()
+            },
+            principal: principal.map(str::to_owned),
+            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
+        };
+        rig.handler.bind_route(test_route(channel), binding);
+        let messages = [("m1", "user", THURSDAY)];
+        enqueue(&rig.handler, channel, session, &messages).await;
+        let read = |_: &str| vec![THURSDAY];
+        drain_read(
+            &rig.handler,
+            channel,
+            session,
+            &messages,
+            read,
+            |_, rows| {
+                vec![Extracted {
+                    duplicate_of: Some(theirs(rows, THURSDAY)),
+                    ..classed(THURSDAY, "request")
+                }]
+            },
+        )
+        .await;
+        let mut domains: Vec<String> = Vec::new();
+        for (domain, _, said) in rig.rows_of(THURSDAY) {
+            if said == by("alice") {
+                domains.push(domain);
+            }
+        }
+        let count = |name: &str| domains.iter().filter(|domain| *domain == name).count();
+        assert_eq!(
+            (count("memory"), count("user-statements")),
+            (1, approved),
+            "{reads}"
+        );
+    }
+}
+
+/// What her agent answers stands in her queue as well, which a pass of Pi fills by itself.
+#[tokio::test]
+async fn the_answers_a_persons_pass_leaves_stand_in_her_queue() {
+    let rig = Rig::new().await;
+    let route = test_route(ALICE.0);
+    let binding = rig.handler.bindings.lock().unwrap().by_route[&route]
+        .binding
+        .clone();
+    let said = [capture_ingress("a1", "assistant", ASSISTANT_NOTE, 1)];
+    let checkpoint = rig.handler.capture_checkpoint(
+        Arc::clone(&rig.store),
+        &binding,
+        &capture_transform_request(&said),
+        1,
+        &metered_decode::unbounded_reserve(),
+    );
+    checkpoint.expect("an answer to queue").run().await;
+    for (route, pending) in [(ALICE, 1), (BOB, 0), (NOBODY, 0)] {
+        assert_eq!(rig.status(route)["pending"], pending, "{route:?}");
+    }
 }
 
 /// A session belongs to the queue that first took a source of it: under another name, or under none, it is told

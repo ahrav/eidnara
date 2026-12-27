@@ -7527,11 +7527,10 @@ fn write_captured_memories(
             // contests what the message contradicts.
             // A row that the route's capture may not change does not answer for
             // the user's own statement, which is written beside it.
-            let beside = (earlier.get(target))
-                .is_some_and(|held| !project.may_change(held.scope_id.as_deref()));
+            let answers = (earlier.get(target))
+                .is_none_or(|held| project.may_change(held.scope_id.as_deref()));
             if (!stated && !keeps_user_words)
-                || repeats_stored_words
-                || (!beside && approved(envelope, target)?)
+                || (answers && (repeats_stored_words || approved(envelope, target)?))
             {
                 if earlier.contains_key(target) {
                     pending.push(PendingContest {
@@ -11614,7 +11613,24 @@ mod tests {
                 serde_json::to_value(parsed[0].lifetime).unwrap(),
                 json!(lifetime)
             );
+            // A row that may be replaced counts on every route. One that may not
+            // counts where nobody is named.
+            let kept: Vec<_> = (existing.iter().cloned())
+                .map(|row| ExistingCaptureMemory {
+                    can_replace: false,
+                    ..row
+                })
+                .collect();
+            let class_of = |rows: &[ExistingCaptureMemory], named| {
+                let mut parsed = parsed.clone();
+                class_contesting_work(&mut parsed, rows, named);
+                parsed.remove(0).lifetime
+            };
+            let (given, class_of_named) = (parsed[0].lifetime, class_of(&existing, true));
+            assert_eq!(class_of(&kept, true), given);
+            assert_eq!(class_of(&kept, false), class_of_named);
             class_contesting_work(&mut parsed, &existing, false);
+            assert_eq!(class_of_named, parsed[0].lifetime);
             let parsed = parsed.remove(0);
             (parsed.lifetime, parsed.replaces, parsed.contests)
         };

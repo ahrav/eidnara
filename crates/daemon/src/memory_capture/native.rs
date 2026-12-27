@@ -872,6 +872,56 @@ pub(super) fn settle_links(memories: &mut Vec<CapturedMemory>) -> Vec<bool> {
     kept_for_contests
 }
 
+/// Takes the rows that a named person's capture may not change out of what
+/// answers for that person's own statements, ahead of every settlement. A
+/// statement of the user that names such a row as its copy loses the link and is
+/// looked up among the person's own records. One that repeats such a row where
+/// the user, in the same message or a later one, contradicts the row is
+/// dropped: it is the old value, as the duplicate of a replaced row is in
+/// [`settle_links`].
+fn part_from_shared_rows(
+    sources: &mut [(usize, &CaptureJob, super::CapturedMessage, bool)],
+    proses: &[super::Prose<'_>],
+    existing: &[ExistingCaptureMemory],
+) {
+    let shared = || existing.iter().filter(|row| !row.can_replace);
+    let mut contradicted: Vec<(usize, &str)> = Vec::new();
+    for (index, job, decision, _) in sources.iter() {
+        let says = |memory: &&CapturedMemory| {
+            super::is_user_source(job)
+                && memory.speaker == Some(super::Speaker::User)
+                && super::outlives_its_task(memory)
+                && !memory.quote.trim_end().ends_with('?')
+        };
+        for memory in decision.memories.iter().filter(says) {
+            let named = shared().filter(|row| memory.contests.contains(&row.id));
+            contradicted.extend(named.map(|row| (*index, row.id.as_str())));
+        }
+    }
+    for (index, job, decision, _) in sources.iter_mut() {
+        let whole = super::states_whole_message(job);
+        decision.memories.retain_mut(|memory| {
+            if !super::states_whole_statements(whole, &proses[*index], memory) {
+                return true;
+            }
+            let repeats = |row: &&ExistingCaptureMemory| {
+                let same = super::is_same_statement(
+                    (&row.content, row.lead.as_deref()),
+                    &memory.quote,
+                    memory.lead.as_deref(),
+                );
+                memory.duplicate_of.as_ref() == Some(&row.id) || same
+            };
+            let old = shared().filter(repeats).any(|row| {
+                (contradicted.iter()).any(|(by, named)| by >= index && *named == row.id)
+            });
+            let linked = shared().any(|row| memory.duplicate_of.as_ref() == Some(&row.id));
+            memory.duplicate_of.take_if(|_| linked);
+            !old || !memory.contests.is_empty() || memory.replaces.is_some()
+        });
+    }
+}
+
 /// The answer for one source with each further target restored that the
 /// release of unsupported targets dropped for an earlier source's claim
 /// ([`super::CapturedMessage::given_way`]), beside the targets restored.
@@ -1742,6 +1792,9 @@ impl CaptureWork {
             sources.push((index, job, decision, false));
             sources.extend(restored.map(|restored| (index, job, restored, true)));
             gave_way.push(targets);
+        }
+        if self.reader.principal().is_some() {
+            part_from_shared_rows(&mut sources, proses, &plan.existing);
         }
         // The rows a source of this batch names as replaced or retired, of those
         // that are still in the queue. A sentence beside such a change mostly

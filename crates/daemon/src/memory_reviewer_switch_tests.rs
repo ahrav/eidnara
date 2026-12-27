@@ -6647,6 +6647,29 @@ async fn a_named_persons_message_becomes_no_source_and_reaches_no_session_review
             .filter(|attempt| attempt.prompt.contains(later))
             .count();
         assert_eq!(sent, usize::from(is_source), "{principal:?}");
+
+        // Her statement cites no message, and says that no source was to be had.
+        let messages = [("later-1", "user", later)];
+        memory_auto_delivery_tests::capture(&rig.handler, SECOND, "s2", &messages, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "lasting")]
+        })
+        .await;
+        let tip = kernel.tip().unwrap();
+        let ids: Vec<String> = (kernel.known_as_of(tip).unwrap().objects.into_iter())
+            .filter(|object| object.domain_id == "memory")
+            .map(|object| object.object_id)
+            .collect();
+        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        let row = (rows.iter())
+            .find(|row| row.payload.summary == stated(later))
+            .expect("the statement is stored");
+        let rationale: Value = serde_json::from_str(&row.payload.rationale).unwrap();
+        let reason = if is_source {
+            "cited"
+        } else {
+            "source_capture_off"
+        };
+        assert_eq!(rationale["citation"], reason, "{principal:?}");
     }
 }
 
