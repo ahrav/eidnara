@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { log } from "../logger";
 import { BootstrapError, checkPlatform } from "./bootstrap";
 import { createManagedLifecyclePolicy, payloadRefusal } from "./managed-policy";
 import * as nativeLauncher from "./native-launcher";
@@ -271,6 +272,243 @@ describe("managed lifecycle owner", () => {
         );
     }
 
+    describe.skipIf(!checkPlatform().ok)("the launcher's sync", () => {
+        const eio = new Error("EIO: i/o error, fsync '/a/path'");
+        const said =
+            "[managed-start] the disk refused the launcher's copy (EIO: i/o error); the next start copies it";
+
+        /** Harnesses of one process over one data root. Each sync waits for its answer, and no launcher is run. */
+        async function harnesses(
+            look: (made: {
+                /** A harness with a policy of its own. Each call is one start and gives what was launched for it. */
+                harness: () => () => Promise<{ fd: number } | undefined>;
+                answers: ((error: Error | null) => void)[];
+                lines: () => unknown[];
+                place: string;
+                whole: Buffer;
+                /** The mode of each launcher that this process holds open. */
+                held: () => number[];
+            }) => Promise<void>,
+        ): Promise<void> {
+            const f = fixture();
+            mkdirSync(f.dataRoot, { mode: 0o700 });
+            writeFileSync(
+                join(f.parentRoot, "package.json"),
+                JSON.stringify({ name: "@eidnara/opencode" }),
+            );
+            const saved = process.env.XDG_DATA_HOME;
+            process.env.XDG_DATA_HOME = f.dataRoot;
+            const answers: ((error: Error | null) => void)[] = [];
+            const launched = spyOn(nativeLauncher, "runNativeLifecycle").mockRejectedValue(
+                new Error("launch observed"),
+            );
+            const warned = spyOn(log, "warn").mockImplementation(() => undefined);
+            const sync = spyOn(fs, "fsync").mockImplementation(
+                ((_fd: number, answer: (error: Error | null) => void) =>
+                    void answers.push(answer)) as typeof fs.fsync,
+            );
+            const place = join(f.dataRoot, "eidnara", "host-bootstrap", "0.1.0", f.launcherDigest);
+            const open = () =>
+                readdirSync("/proc/self/fd").flatMap((name) => {
+                    const fd = Number(name);
+                    try {
+                        const at = fs.readlinkSync(`/proc/self/fd/${name}`);
+                        return at.replace(" (deleted)", "") === place ? [fd] : [];
+                    } catch {
+                        return [];
+                    }
+                });
+            try {
+                await look({
+                    harness: () => {
+                        const start = createLazyManagedDemandStart({
+                            declaringModuleUrl: pathToFileURL(join(f.parentRoot, "main.js")).href,
+                            parentPackageName: "@eidnara/opencode",
+                        });
+                        return async () => {
+                            launched.mockClear();
+                            await start({
+                                origin: "managed-default",
+                                capability: "context",
+                                startupEnvelope: { schema: 2 },
+                            });
+                            return launched.mock.calls[0]?.[0] as { fd: number } | undefined;
+                        };
+                    },
+                    answers,
+                    lines: () => {
+                        const said = warned.mock.calls.flat();
+                        return said.filter((line) => line.includes("the launcher's copy"));
+                    },
+                    place,
+                    whole: fs.readFileSync(join(f.packageDir, "payload", "bin", "eidnara-host")),
+                    held: () => open().map((fd) => fs.fstatSync(fd).mode & 0o777),
+                });
+            } finally {
+                for (const spy of [launched, warned, sync]) spy.mockRestore();
+                for (const fd of open()) closeSync(fd);
+                if (saved === undefined) delete process.env.XDG_DATA_HOME;
+                else process.env.XDG_DATA_HOME = saved;
+            }
+        }
+
+        test("no start waits for it, and behind a refused one each holder starts from a new copy", () =>
+            harnesses(async ({ harness, answers, lines, place, whole, held }) => {
+                const first = harness();
+                const kept = await first();
+                expect(kept).toBeDefined();
+                answers[0]?.(null);
+                expect(await first()).toBe(kept);
+                expect(answers).toHaveLength(1);
+
+                // The harness that copied it can have ended ahead of its sync, so the next ones ask as well.
+                const [second, third] = [harness(), harness()];
+                await second();
+                await third();
+                expect(answers).toHaveLength(3);
+                expect(lines()).toEqual([]);
+                answers[1]?.(eio);
+                expect(lines()).toEqual([said]);
+                expect(held()).toEqual([0o400, 0o400, 0o400]);
+
+                // The first one's own sync went well. It asks the file and not its own answer.
+                const again = await first();
+                expect(again).toBeDefined();
+                expect(again).not.toBe(kept);
+                expect(fs.readFileSync(place).equals(whole)).toBe(true);
+                expect(await second()).toBeDefined();
+                expect(held().sort()).toEqual([0o400, 0o500, 0o500]);
+                // The third one lets go while its own sync still runs, so its number stays taken until the answer.
+                expect(await third()).toBeDefined();
+                expect(held().sort()).toEqual([0o400, 0o500, 0o500, 0o500]);
+                answers[2]?.(null);
+                expect(held()).toEqual([0o500, 0o500, 0o500]);
+                expect(await first()).toBe(again);
+                expect(answers).toHaveLength(6);
+                expect(lines()).toEqual([said]);
+            }));
+
+        test("a disk that takes no mode either closes the directory for every holder in the process", () =>
+            harnesses(async ({ harness, answers, lines, place, held }) => {
+                const [first, second] = [harness(), harness()];
+                await first();
+                await second();
+                answers[0]?.(null);
+                const marks = spyOn(fs, "fchmodSync").mockImplementation(() => {
+                    throw new Error("EROFS: read-only file system, fchmod");
+                });
+                try {
+                    answers[1]?.(eio);
+                } finally {
+                    marks.mockRestore();
+                }
+                expect(fs.lstatSync(place).mode & 0o777).toBe(0o500);
+                for (const start of [first, second, first, second, harness(), harness()])
+                    expect(await start()).toBeUndefined();
+                // Nothing is copied or held again, however often a start is asked for.
+                expect(held()).toEqual([]);
+                // Another path to the same directory is no way around. The directory stays open: a later test's could get its number.
+                fs.openSync(dirname(place), "r");
+                const root = process.env.XDG_DATA_HOME as string;
+                process.env.XDG_DATA_HOME = `${root}-moved`;
+                fs.renameSync(root, process.env.XDG_DATA_HOME);
+                expect(await harness()()).toBeUndefined();
+                fs.renameSync(process.env.XDG_DATA_HOME, root);
+                expect(answers).toHaveLength(2);
+                expect(readdirSync(dirname(place))).toHaveLength(1);
+                expect(lines()).toEqual([
+                    `${said.slice(0, said.indexOf(";"))}; it takes no mode either, so this harness starts no daemon until it is started again, and another harness can still run that copy`,
+                ]);
+            }));
+    });
+
+    test("a launcher that cannot be looked at or closed is given up like a refused one", async () => {
+        const f = fixture();
+        const sync = spyOn(fs, "fsync").mockImplementation(((
+            _fd: number,
+            answer: (error: null) => void,
+        ) => answer(null)) as typeof fs.fsync);
+        const warned = spyOn(log, "warn").mockImplementation(() => undefined);
+        const launched = spyOn(nativeLauncher, "runNativeLifecycle").mockRejectedValue(
+            new Error("launch observed"),
+        );
+        const real = { fstat: fs.fstatSync, close: fs.closeSync };
+        try {
+            for (const command of ["status", "restart", "doctor"] as const) {
+                const policy = managedPolicy(f, f.dataRoot);
+                const { fd } = await policy
+                    .status()
+                    .then(() => launched.mock.calls.at(-1)?.[0] as { fd: number });
+                launched.mockClear();
+                warned.mockClear();
+                const look = spyOn(fs, "fstatSync").mockImplementation(((
+                    at: number,
+                    ...rest: never[]
+                ) => {
+                    if (at === fd) throw new Error("ESTALE: stale file handle, fstat");
+                    return (real.fstat as (...all: unknown[]) => unknown)(at, ...rest);
+                }) as typeof fs.fstatSync);
+                const close = spyOn(fs, "closeSync").mockImplementation((at) => {
+                    real.close(at);
+                    if (at === fd) throw new Error("EIO: i/o error, close");
+                });
+                let answer: Awaited<ReturnType<typeof policy.status>>;
+                try {
+                    answer = await policy[command]();
+                } finally {
+                    look.mockRestore();
+                    close.mockRestore();
+                }
+                expect(answer.ok).toBe(false);
+                if (command === "restart") {
+                    expect(answer.reason).toBe("native_payload_invalid");
+                    expect(policy.obstacle(answer)).toContain("ESTALE: stale file handle.");
+                }
+                expect(policy.hasLaunchTarget).toBe(false);
+                expect(launched).not.toHaveBeenCalled();
+                expect(warned.mock.calls).toEqual([
+                    [
+                        "[managed-start] the launcher's copy cannot be looked at (ESTALE: stale file handle); the next start opens it anew",
+                    ],
+                    [
+                        "[managed-start] the launcher's copy was closed with an error (EIO: i/o error)",
+                    ],
+                ]);
+            }
+        } finally {
+            for (const spy of [sync, warned, launched]) spy.mockRestore();
+        }
+    });
+
+    test("a launcher that the disk refused between two calls of one policy is not run by the second", async () => {
+        const f = fixture();
+        const sync = spyOn(fs, "fsync").mockImplementation((() => undefined) as never);
+        const warned = spyOn(log, "warn").mockImplementation(() => undefined);
+        const looked = Promise.withResolvers<never>();
+        const launched = spyOn(nativeLauncher, "runNativeLifecycle").mockReturnValue(
+            looked.promise,
+        );
+        try {
+            const policy = managedPolicy(f, f.dataRoot);
+            const status = policy.status();
+            expect(launched).toHaveBeenCalledTimes(1);
+            const [fd, answers] = sync.mock.calls[0] as unknown as [number, (e: Error) => void];
+            expect(launched.mock.calls[0]?.[0]).toMatchObject({ kind: "retained-fd", fd });
+            answers(new Error("EIO: i/o error, fsync"));
+            looked.reject(new Error("the look ended"));
+            await status;
+            const restarted = await policy.restart();
+            expect(restarted).toMatchObject({ ok: false, reason: "native_payload_invalid" });
+            expect(policy.obstacle(restarted)).toContain(
+                "host-bootstrap/0.1.0': the disk refused the launcher's copy.",
+            );
+            expect(launched).toHaveBeenCalledTimes(1);
+            expect(() => fs.fstatSync(fd)).toThrow("EBADF");
+        } finally {
+            for (const spy of [sync, warned, launched]) spy.mockRestore();
+        }
+    });
+
     const wedged = { state: "wedged", reason: "wedged", remediation: "inspect_daemon_process" };
     const insecure = {
         state: "unavailable",
@@ -409,6 +647,35 @@ describe("managed lifecycle owner", () => {
         const observed = prepare(f, false);
         expect(observed?.kind).toBe("retained-fd");
         expect(observed?.retained.path).toBe(staged?.retained.path);
+    });
+
+    test("a launcher is staged without an fsync, and one that a power cut tore or lost is never run", () => {
+        const sync = spyOn(fs, "fsyncSync");
+        try {
+            const f = fixture();
+            const whole = fs.readFileSync(join(f.packageDir, "payload", "bin", "eidnara-host"));
+            const first = prepare(f, true);
+            closeSync(first?.fd as number);
+            const place = first?.retained.path as string;
+            // What the name can hold behind a power cut: nothing, zeros in the place of the end, the start alone.
+            const zeros = Buffer.from(whole).fill(0, whole.length / 2);
+            for (const torn of [Buffer.alloc(0), zeros, whole.subarray(0, 9), undefined]) {
+                rmSync(place);
+                if (torn !== undefined) writeFileSync(place, torn, { mode: 0o500 });
+                expect(prepare(f, false)).toBeNull();
+                if (torn !== undefined) expect(fs.readFileSync(place).equals(torn)).toBe(true);
+                const again = prepare(f, true);
+                expect(again?.retained).toMatchObject({ path: place, sha256: f.launcherDigest });
+                const held = fs.readFileSync(again?.fd as number);
+                closeSync(again?.fd as number);
+                expect(held.equals(whole)).toBe(true);
+                expect(fs.readFileSync(place).equals(whole)).toBe(true);
+                expect(readdirSync(dirname(place))).toEqual([f.launcherDigest]);
+            }
+            expect(sync).not.toHaveBeenCalled();
+        } finally {
+            sync.mockRestore();
+        }
     });
 
     test("a permitted data-root link can lead to a new bootstrap directory", () => {
@@ -666,7 +933,7 @@ describe("managed lifecycle owner", () => {
             Object.assign(new Error(`${code}: made up, step '/a/path'`), { code });
         const launcher = join(f.packageDir, "payload", "bin", "eidnara-host");
         const size = fs.statSync(launcher).size;
-        const real = { read: fs.readSync, fsync: fs.fsyncSync, open: fs.openSync };
+        const real = { read: fs.readSync, open: fs.openSync };
         const read = spyOn(fs, "readSync").mockImplementation(((fd: number, ...rest: never[]) => {
             if (fs.fstatSync(fd).size === size) throw failure("ESTALE");
             return (real.read as (...all: unknown[]) => number)(fd, ...rest);
@@ -679,13 +946,13 @@ describe("managed lifecycle owner", () => {
         } finally {
             read.mockRestore();
         }
-        const sync = spyOn(fs, "fsyncSync").mockImplementation(() => {
+        const chmod = spyOn(fs, "fchmodSync").mockImplementation(() => {
             throw failure("EIO");
         });
         try {
             expect(refusal().staging).toEqual({ directory, fault: "EIO: made up" });
         } finally {
-            sync.mockRestore();
+            chmod.mockRestore();
         }
         const open = spyOn(fs, "openSync").mockImplementation((file, flags, mode) => {
             if (String(file).includes(".staging-")) throw failure("EMFILE");

@@ -1,5 +1,13 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    openSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -2139,6 +2147,39 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         },
         20_000,
     );
+
+    test("the second call of a start does not run a launcher that the disk refused behind the first", async () => {
+        const root = tempDir("eidnara-policy-refused-launcher-");
+        const invocationLog = path.join(root, "refused-invocations.log");
+        const binary = path.join(root, "refused-eidnara-host.sh");
+        writeFileSync(
+            binary,
+            `#!/bin/sh\necho "$*" >> ${invocationLog}\necho '${missingPayloadResultJson()}'\nexit 1\n`,
+        );
+        chmodSync(binary, 0o700);
+        const fd = openSync(binary, "r");
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: {
+                    kind: "retained-fd",
+                    fd,
+                    retained: { fd, path: binary, sha256: "0".repeat(64), directory: root },
+                    payloadManifestDigest: undefined,
+                },
+                payloadDirFallback: () => {
+                    chmodSync(binary, 0o400);
+                    return "/qualified/package";
+                },
+            });
+            const result = await policy.start();
+            expect(result).toMatchObject({ ok: false, reason: "native_payload_invalid" });
+            expect(invocations(invocationLog)).toEqual(["start"]);
+            expect(policy.hasLaunchTarget).toBe(false);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
 
     test("a fallback lookup that exhausts the budget after a found payload is a timeout", async () => {
         const root = tempDir("eidnara-policy-fallback-exhausts-");

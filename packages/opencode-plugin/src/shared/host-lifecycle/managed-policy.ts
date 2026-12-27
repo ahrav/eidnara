@@ -19,7 +19,12 @@ import { parseNetworkReport } from "../network-report";
 import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
 import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
-import { BootstrapError, checkPlatform, type PlatformReaders } from "./bootstrap";
+import {
+    BootstrapError,
+    checkPlatform,
+    type PlatformReaders,
+    syncRetainedBootstrap,
+} from "./bootstrap";
 import {
     evaluateDaemonCompatibility,
     evaluateModuleCompatibility,
@@ -785,6 +790,9 @@ export function createManagedLifecyclePolicy(
             storage: (budgetMs, expectedDaemonId, signal) =>
                 probeManagedStorage(root.root, budgetMs, expectedDaemonId, signal),
         });
+        // Also for a launcher that was there: the process that copied it can have ended ahead of its sync.
+        if (options.mode === "mutating" && prepared !== null)
+            syncRetainedBootstrap(prepared.retained);
         return new HostLifecyclePolicy({
             ...policyOptions,
             launchTarget: prepared,

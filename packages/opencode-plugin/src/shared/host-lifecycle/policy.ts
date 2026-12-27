@@ -29,10 +29,13 @@ import type { AwsCredentialsHealth } from "../source-health";
 import { stableStringify } from "../stable-json";
 import type { FailedRuns } from "../summarizer-failure";
 import {
+    BootstrapError,
     checkPlatform,
     type LifecycleFailureReason,
+    launcherRefusal,
     type PlatformGate,
     type PlatformReaders,
+    releaseRetainedBootstrap,
     type StagingFault,
 } from "./bootstrap";
 import {
@@ -65,6 +68,7 @@ import {
     type NativeStartupEnvelope,
     runNativeLifecycle,
 } from "./native-launcher";
+import type { PreparedManagedLaunchTarget } from "./owner";
 import { type ConnectionOrigin, mayDemandStart } from "./ownership";
 import {
     type AdmissionIo,
@@ -200,6 +204,11 @@ export class WaiterDetachedError extends Error {
     }
 }
 
+/** A retained launcher, which the disk can refuse later, or the binary of a test. */
+type LaunchTarget =
+    | PreparedManagedLaunchTarget
+    | Extract<NativeLaunchTarget, { kind: "test-binary" }>;
+
 export interface LifecyclePolicyOptions {
     env?: Record<string, string | undefined>;
     /** What the process was started with, asked at each start of the daemon; by default `startingEnvironment`. */
@@ -214,7 +223,7 @@ export interface LifecyclePolicyOptions {
      * commands use the no-probe classifier and mutating commands fail with
      * the package-path reason.
      */
-    launchTarget?: NativeLaunchTarget | null;
+    launchTarget?: LaunchTarget | null;
     /** Pre-resolve failure for mutating commands and `doctor`, already reduced to a closed reason. */
     bootstrapFailure?: LifecycleFailureReason;
     /** What `bootstrapFailure` knew of the directory that takes the launcher. */
@@ -539,9 +548,9 @@ export class HostLifecyclePolicy {
     private readonly env: Record<string, string | undefined>;
     private readonly startedEnvironment: () => Readonly<Record<string, string | undefined>>;
     private readonly resolvedRoot: DataRootResolution | undefined;
-    private readonly launchTarget: NativeLaunchTarget | null;
-    private readonly bootstrapFailure: LifecycleFailureReason | undefined;
-    private readonly stagingFault: StagingFault | undefined;
+    private launchTarget: LaunchTarget | null;
+    private bootstrapFailure: LifecycleFailureReason | undefined;
+    private stagingFault: StagingFault | undefined;
     /** The directory at which a command's look at the data root ended, under the refusal that this command answered. */
     private readonly rootFaults = new WeakMap<DaemonResultV1, StagingFault>();
     private readonly platformReaders: PlatformReaders | undefined;
@@ -598,9 +607,25 @@ export class HostLifecyclePolicy {
         this.outerAggregateMs = options.outerAggregateMs;
     }
 
+    /**
+     * The target as a native call takes it, asked anew for each. Once the disk has refused the retained launcher, this
+     * policy lets go of it for good, and a start needs a policy with another copy.
+     */
+    private currentTarget(): LaunchTarget | null {
+        const target = this.launchTarget;
+        if (target?.kind !== "retained-fd") return target;
+        const refusal = launcherRefusal(target.retained);
+        if (refusal === undefined) return target;
+        this.launchTarget = null;
+        this.bootstrapFailure = "native_payload_invalid";
+        this.stagingFault = refusal;
+        releaseRetainedBootstrap(target.retained);
+        return null;
+    }
+
     /** A retained target owns the descriptor and the coalescing state of later starts. */
     get hasLaunchTarget(): boolean {
-        return this.launchTarget !== null;
+        return this.currentTarget() !== null;
     }
 
     /** Count of live coalesced startups; test observability only. */
@@ -1057,14 +1082,14 @@ export class HostLifecyclePolicy {
     ): Promise<DaemonResultV1> {
         const preflight = this.preflight(command);
         if (!preflight.ok) return preflight.result;
-        if (this.launchTarget === null) {
+        if (this.currentTarget() === null) {
             const state = preNativeState(classifyPreNativeRoots(preflight.root));
-            return localResult(command, false, state, "native_payload_missing");
+            const reason = this.bootstrapFailure ?? "native_payload_missing";
+            return localResult(command, false, state, reason);
         }
         const { result, daemonMayHaveChanged } = await this.invokeMutation(
             command,
             preflight,
-            this.launchTarget,
             startupEnvelope,
         );
         if (daemonMayHaveChanged) this.lifecycleGeneration += 1;
@@ -1075,7 +1100,6 @@ export class HostLifecyclePolicy {
     private async invokeMutation(
         command: "start" | "stop" | "restart",
         preflight: { root: string; deadlineMs: number },
-        launchTarget: NativeLaunchTarget,
         startupEnvelope: NativeStartupEnvelope | undefined,
     ): Promise<{ result: DaemonResultV1; daemonMayHaveChanged: boolean }> {
         try {
@@ -1088,8 +1112,14 @@ export class HostLifecyclePolicy {
             // qualified for.
             const startedAt = monotonicNow();
             const remaining = (): number => preflight.deadlineMs - (monotonicNow() - startedAt);
-            const invoke = (payloadDir: string | undefined, deadlineMs: number) =>
-                runNativeLifecycle(launchTarget, {
+            const invoke = (payloadDir: string | undefined, deadlineMs: number) => {
+                const target = this.currentTarget();
+                if (target === null)
+                    throw new BootstrapError(
+                        "native_payload_invalid",
+                        "the disk refused the launcher",
+                    );
+                return runNativeLifecycle(target, {
                     command: command as NativeLifecycleCommand,
                     deadlineMs,
                     dataRoot: preflight.root,
@@ -1102,6 +1132,7 @@ export class HostLifecyclePolicy {
                         ? {}
                         : { envelope: startupEnvelope }),
                 });
+            };
             let selectedPayloadDir = this.payloadDir;
             if (
                 command === "restart" &&
@@ -1154,7 +1185,8 @@ export class HostLifecyclePolicy {
     private async observationalCommand(command: "status" | "doctor"): Promise<DaemonResultV1> {
         const preflight = this.preflight(command);
         if (!preflight.ok) return preflight.result;
-        if (this.launchTarget === null) {
+        const target = this.currentTarget();
+        if (target === null) {
             // No trusted retained current-release bootstrap: only the bounded
             // no-follow classifier may speak, and it authorizes nothing.
             const verdict = probeFallbackVerdict(classifyPreNativeRoots(preflight.root));
@@ -1163,7 +1195,7 @@ export class HostLifecyclePolicy {
         }
         try {
             const startedAt = monotonicNow();
-            const native = await runNativeLifecycle(this.launchTarget, {
+            const native = await runNativeLifecycle(target, {
                 command: "probe",
                 deadlineMs: preflight.deadlineMs,
                 dataRoot: preflight.root,

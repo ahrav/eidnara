@@ -548,14 +548,14 @@ export function createLazyManagedDemandStart(
     const start: ManagedDemandStart = async (request): Promise<ManagedDemandResult> => {
         // The caller's time runs from here. Preparation is synchronous and can outlast it, as where a busy disk syncs the launcher's copy; `demandStart` then begins the start and lets the caller go.
         const cameAt = performance.now();
-        const attempt =
-            policy ??
-            createManagedLifecyclePolicy({
-                mode: "mutating",
-                declaringModuleUrl: options.declaringModuleUrl,
-                parentPackageName: options.parentPackageName,
-                startedEnvironment: options.startedEnvironment,
-            });
+        const attempt = policy?.hasLaunchTarget
+            ? policy
+            : createManagedLifecyclePolicy({
+                  mode: "mutating",
+                  declaringModuleUrl: options.declaringModuleUrl,
+                  parentPackageName: options.parentPackageName,
+                  startedEnvironment: options.startedEnvironment,
+              });
         if (attempt.hasLaunchTarget) policy = attempt;
         let startupEnvelope: NativeStartupEnvelope;
         let started: Readonly<Record<string, string | undefined>>;
