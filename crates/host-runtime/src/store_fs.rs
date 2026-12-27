@@ -16,7 +16,7 @@ use sha2::Digest;
 use crate::file_mode::raw_mode;
 pub(crate) use crate::instance::HARDENED_DIR_FLAGS;
 use crate::instance::{
-    S_IFDIR, S_IFMT, hex, mode_bits, open_secure_dir_existing, owner_uid, stat_identity,
+    S_IFDIR, S_IFMT, S_IFREG, hex, mode_bits, open_secure_dir_existing, owner_uid, stat_identity,
     write_all_fd,
 };
 
@@ -584,6 +584,75 @@ pub(crate) fn hash_copy_with(
         }
     }
     Ok((total, hex(&hasher.finalize())))
+}
+
+/// The file that a copy which was cut left at `name` under `parent`, where a copy can go on behind its bytes: a
+/// regular file of this user with one link that holds no more than `cap` bytes. Returns the descriptor, positioned
+/// behind the kept bytes, the hasher that has taken them, and their count. Any other entry at the name is unlinked,
+/// so that the caller can create the file anew. Nothing here says that the kept bytes are the right ones: the caller
+/// goes on with [`hash_copy_behind`], which holds them to a pinned hash.
+pub(crate) fn reopen_partial(
+    parent: &OwnedFd,
+    name: &str,
+    cap: u64,
+) -> Option<(OwnedFd, sha2::Sha256, u64)> {
+    let flags = OFlags::RDWR | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    let kept = openat(parent, name, flags, Mode::empty())
+        .ok()
+        .and_then(|fd| {
+            let stat = rustix::fs::fstat(&fd).ok()?;
+            let size = stat.st_size as u64;
+            let resumable = (mode_bits(&stat) & S_IFMT) == S_IFREG
+                && stat.st_nlink == 1
+                && stat.st_uid == owner_uid()
+                && size <= cap;
+            if !resumable {
+                return None;
+            }
+            let mut hasher = sha2::Sha256::new();
+            let mut buffer = vec![0u8; HASH_BUFFER_BYTES];
+            let mut total = 0u64;
+            loop {
+                match rustix::io::read(&fd, &mut buffer) {
+                    Err(rustix::io::Errno::INTR) => {}
+                    Ok(0) => return (total == size).then_some((fd, hasher, total)),
+                    Ok(count) => {
+                        hasher.update(&buffer[..count]);
+                        total += count as u64;
+                    }
+                    Err(_) => return None,
+                }
+            }
+        });
+    if kept.is_none() {
+        let _ = unlinkat(parent, name, AtFlags::empty());
+    }
+    kept
+}
+
+/// Copies `source` into `destination` behind the `kept` bytes that `hasher` has taken from it, and returns the count
+/// and the hash of the kept bytes and the copied rest. Where a part was kept and the two do not give `pinned`,
+/// nothing of the part stays: the destination is emptied and the source is copied whole, once. `cap` is as in
+/// [`hash_copy`]. With `kept` 0 and a new hasher this is [`hash_copy`] into `destination`.
+pub(crate) fn hash_copy_behind(
+    source: &OwnedFd,
+    destination: &OwnedFd,
+    cap: u64,
+    kept: u64,
+    hasher: sha2::Sha256,
+    pinned: Option<&str>,
+) -> io::Result<(u64, String)> {
+    let copy = |kept: u64, hasher: sha2::Sha256| {
+        rustix::fs::seek(source, rustix::fs::SeekFrom::Start(kept))?;
+        hash_copy_from(source, Some(destination), cap, hasher, kept)
+    };
+    let copied = copy(kept, hasher)?;
+    if kept == 0 || pinned == Some(copied.1.as_str()) {
+        return Ok(copied);
+    }
+    rustix::fs::ftruncate(destination, 0)?;
+    rustix::fs::seek(destination, rustix::fs::SeekFrom::Start(0))?;
+    copy(0, sha2::Sha256::new())
 }
 
 #[cfg(test)]

@@ -2735,3 +2735,101 @@ fn deep_wide_closure_fd_budget_child() {
     }
     println!("validated within the descriptor budget");
 }
+
+/// The temp that a materialization leaves which was killed in its copy: `files` with each of `nodes` at the bytes given.
+fn cut_materialization(store_root: &Path, nodes: &[(&str, &[u8])]) -> PathBuf {
+    let temp = store_root.join(".tmp-0123456789abcdef01234567");
+    for (path, bytes) in nodes {
+        let file = temp.join("files").join(path);
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(file.parent().expect("parent"))
+            .expect("directories");
+        std::fs::write(&file, bytes).expect("node");
+    }
+    temp
+}
+
+const ENTRYPOINT: &str = "node_modules/pi/dist/cli.js";
+const ENTRYPOINT_BYTES: &[u8] = b"import './helper.js'; import './addon.node'";
+
+/// A materialization that ignored the temp of a cut run and copied anew would give nodes of other inodes.
+#[test]
+fn a_materialization_goes_on_with_the_nodes_that_a_cut_one_left() {
+    let (temp, _source, candidate) = setup();
+    let store_root = temp.path().join("closures");
+    let store = HarnessClosureStore::open(&store_root).expect("store");
+    let left = cut_materialization(
+        &store_root,
+        &[
+            ("bin/node", b"node-runtime"),
+            (ENTRYPOINT, &ENTRYPOINT_BYTES[..10]),
+        ],
+    );
+    let inodes = |files: PathBuf| {
+        ["bin/node", ENTRYPOINT]
+            .map(|path| std::fs::metadata(files.join(path)).expect("stat").ino())
+    };
+    let kept = inodes(left.join("files"));
+
+    let closure = store
+        .materialize(&candidate, &BTreeSet::new())
+        .expect("materialize");
+
+    assert_eq!(
+        inodes(closure.path().join("files")),
+        kept,
+        "the closure's nodes are the ones of the cut run"
+    );
+    assert_eq!(
+        std::fs::read(closure.path().join("files").join(ENTRYPOINT)).expect("read"),
+        ENTRYPOINT_BYTES
+    );
+    assert!(!left.exists(), "the temp became the closure");
+}
+
+/// A materialization that kept a node by its size, or went on behind a part without hashing it, would keep the changed byte.
+#[test]
+fn a_changed_byte_in_what_a_cut_materialization_left_is_not_kept() {
+    let mut changed = ENTRYPOINT_BYTES.to_vec();
+    changed[3] ^= 1;
+    for left in [changed.len(), 10] {
+        let (temp, _source, candidate) = setup();
+        let store_root = temp.path().join("closures");
+        let store = HarnessClosureStore::open(&store_root).expect("store");
+        cut_materialization(&store_root, &[(ENTRYPOINT, &changed[..left])]);
+
+        let closure = store
+            .materialize(&candidate, &BTreeSet::new())
+            .expect("materialize");
+
+        assert_eq!(
+            std::fs::read(closure.path().join("files").join(ENTRYPOINT)).expect("read"),
+            ENTRYPOINT_BYTES,
+            "{left} bytes left"
+        );
+    }
+}
+
+/// A materialization that went on in a temp with a file of another closure would fail its own validation on that file.
+#[test]
+fn a_temp_that_holds_a_file_of_no_node_is_not_gone_on_with() {
+    let (temp, _source, candidate) = setup();
+    let store_root = temp.path().join("closures");
+    let store = HarnessClosureStore::open(&store_root).expect("store");
+    let left = cut_materialization(
+        &store_root,
+        &[("bin/node", b"node-runtime"), ("stray.js", b"stray")],
+    );
+
+    let closure = store
+        .materialize(&candidate, &BTreeSet::new())
+        .expect("materialize");
+
+    assert!(!closure.path().join("files/stray.js").exists());
+    assert!(
+        left.is_dir(),
+        "the temp is left for the prune, as any young temp"
+    );
+}

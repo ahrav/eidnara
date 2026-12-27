@@ -27,10 +27,10 @@ use crate::instance::{
 use crate::lifecycle::is_canonical_payload_digest;
 use crate::store_fs::{
     HARDENED_DIR_FLAGS, HASH_BUFFER_BYTES, MAX_PATH_COMPONENTS, create_owned_dir, exchange_dirs,
-    hash_copy, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name, open_created_dir,
-    open_dir_for_removal, open_or_create_parents, open_rel_nofollow, path_names_descriptor,
-    read_dir_names, read_dir_names_partitioned, remove_tree, rename_no_replace, same_snapshot,
-    write_new_file_unsynced,
+    hash_copy_behind, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name,
+    open_created_dir, open_dir_for_removal, open_or_create_parents, open_rel_nofollow,
+    path_names_descriptor, read_dir_names, read_dir_names_partitioned, remove_tree,
+    rename_no_replace, reopen_partial, same_snapshot, write_new_file_unsynced,
 };
 
 const MANIFEST_NAME: &str = "manifest.json";
@@ -687,7 +687,10 @@ impl HarnessClosureStore {
             return Ok(validated);
         }
 
-        let (temp_name, temp_fd) = self.create_temp()?;
+        let (temp_name, temp_fd) = match self.resumable_temp(candidate) {
+            Some(resumed) => resumed,
+            None => self.create_temp()?,
+        };
         let promoted = Self::stage_candidate(&temp_fd, candidate)
             .and_then(|()| self.promote_temp(&temp_name, &digest, protected));
         // After a successful exchange the torn tree sits at `temp_name`; after any failure the
@@ -862,6 +865,26 @@ impl HarnessClosureStore {
         Ok(format!("{TEMP_PREFIX}{}", hex(&random)))
     }
 
+    /// The temp that a materialization which was cut left behind, where this one can go on in it: an owner-only temp
+    /// that holds nothing but what [`staged_bytes`] admits for the candidate; of several, the one with the most
+    /// bytes. [`copy_node`] checks each kept file's bytes against the manifest. The caller holds `transaction.lock`,
+    /// so no other materialization owns a temp; the temps that are not taken age and `prune` reclaims them.
+    fn resumable_temp(&self, candidate: &ClosureCandidate) -> Option<(String, OwnedFd)> {
+        let (names, _) = read_dir_names_partitioned(&self.root_fd).ok()?;
+        names
+            .into_iter()
+            .filter(|name| is_temp_name(name, TEMP_PREFIX, TEMP_HEX_LEN))
+            .filter_map(|name| {
+                let flags = HARDENED_DIR_FLAGS;
+                let temp_fd = openat(&self.root_fd, name.as_str(), flags, Mode::empty()).ok()?;
+                verify_owned_directory(&temp_fd).ok()?;
+                let bytes = staged_bytes(&temp_fd, candidate)?;
+                Some((bytes, name, temp_fd))
+            })
+            .max_by(|left, right| (left.0, &left.1).cmp(&(right.0, &right.1)))
+            .map(|(_, name, temp_fd)| (name, temp_fd))
+    }
+
     fn create_temp(&self) -> Result<(String, OwnedFd), HarnessClosureError> {
         let name = Self::temp_name()?;
         mkdirat(&self.root_fd, name.as_str(), Mode::from_raw_mode(0o700))
@@ -883,8 +906,15 @@ impl HarnessClosureStore {
         temp_fd: &OwnedFd,
         candidate: &ClosureCandidate,
     ) -> Result<(), HarnessClosureError> {
-        let files_fd = create_owned_dir(temp_fd, FILES_NAME)
-            .map_err(|_| invalid("closure files directory creation failed"))?;
+        // A temp that a cut run left holds the directory already.
+        let files_fd = match create_owned_dir(temp_fd, FILES_NAME) {
+            Err(rustix::io::Errno::EXIST) => {
+                openat(temp_fd, FILES_NAME, HARDENED_DIR_FLAGS, Mode::empty())
+            }
+            created => created,
+        }
+        .map_err(|_| invalid("closure files directory creation failed"))?;
+        verify_owned_directory(&files_fd)?;
         let source_roots = open_source_roots(candidate)?;
         for node in &candidate.manifest.nodes {
             let source_root = source_roots
@@ -895,6 +925,8 @@ impl HarnessClosureStore {
             touch(temp_fd).map_err(|_| invalid("temporary closure touch failed"))?;
         }
         let bytes = canonical_manifest(&candidate.manifest)?;
+        // Each run writes its own manifest; one that a cut run left gives way.
+        let _ = rustix::fs::unlinkat(temp_fd, MANIFEST_NAME, AtFlags::empty());
         let manifest_fd = write_new_file_unsynced(temp_fd, MANIFEST_NAME, &bytes, 0o600)
             .map_err(|_| invalid("closure metadata write failed"))?;
         verify_secure_file(&manifest_fd, 0o600)
@@ -992,29 +1024,81 @@ fn copy_node(
     }
 
     let (parent, basename) = create_parent_dirs(files_root, &node.path)?;
-    let destination = openat(
-        &parent,
-        basename.as_str(),
-        OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::from_raw_mode(raw_mode(node.mode)),
-    )
-    .map_err(|_| invalid("closure node creation failed"))?;
+    // What a run that was cut left at the node's name is gone on with; the manifest pins every node's hash.
+    let (destination, hasher, kept) = match reopen_partial(&parent, &basename, node.size_bytes) {
+        Some(resumed) => resumed,
+        None => {
+            let created = openat(
+                &parent,
+                basename.as_str(),
+                OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::from_raw_mode(raw_mode(node.mode)),
+            )
+            .map_err(|_| invalid("closure node creation failed"))?;
+            (created, Sha256::new(), 0)
+        }
+    };
     rustix::fs::fchmod(&destination, Mode::from_raw_mode(raw_mode(node.mode)))
         .map_err(|_| invalid("closure node chmod failed"))?;
 
+    let pinned = Some(node.sha256.as_str());
     let (copied, sha256) =
-        hash_copy(&source, Some(&destination), node.size_bytes).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::InvalidData {
-                unfit_source("source node grew during copy")
-            } else {
-                invalid("closure node copy failed")
-            }
-        })?;
+        hash_copy_behind(&source, &destination, node.size_bytes, kept, hasher, pinned).map_err(
+            |error| {
+                if error.kind() == std::io::ErrorKind::InvalidData {
+                    unfit_source("source node grew during copy")
+                } else {
+                    invalid("closure node copy failed")
+                }
+            },
+        )?;
     let after = rustix::fs::fstat(&source).map_err(|_| unfit_source("source node stat failed"))?;
     if !same_snapshot(&before, &after) || copied != node.size_bytes || sha256 != node.sha256 {
         return Err(unfit_source("source node bytes diverge from manifest"));
     }
     verify_secure_file(&destination, node.mode)
+}
+
+/// The bytes of the regular files in a temp, where it holds nothing but a `files` directory of owner-only
+/// directories and single-link regular files of this user at paths of the candidate's nodes, and at most the
+/// manifest that a cut run wrote. `None` for a temp that holds anything else.
+fn staged_bytes(temp_fd: &OwnedFd, candidate: &ClosureCandidate) -> Option<u64> {
+    let nodes = candidate.manifest.nodes.iter();
+    let paths: BTreeSet<&str> = nodes.map(|node| node.path.as_str()).collect();
+    let entries = read_dir_names(temp_fd).ok()?;
+    if entries
+        .iter()
+        .any(|name| name != FILES_NAME && name != MANIFEST_NAME)
+    {
+        return None;
+    }
+    let mut bytes = 0u64;
+    let mut pending = Vec::new();
+    if entries.iter().any(|name| name == FILES_NAME) {
+        let files = openat(temp_fd, FILES_NAME, HARDENED_DIR_FLAGS, Mode::empty()).ok()?;
+        verify_owned_directory(&files).ok()?;
+        pending.push((String::new(), files));
+    }
+    while let Some((prefix, dir)) = pending.pop() {
+        for name in read_dir_names(&dir).ok()? {
+            let rel = format!("{prefix}{name}");
+            let stat = rustix::fs::statat(&dir, name.as_str(), AtFlags::SYMLINK_NOFOLLOW).ok()?;
+            if mode_bits(&stat) & S_IFMT == S_IFDIR {
+                owned_directory_stat(&stat, owner_uid()).ok()?;
+                let child = openat(&dir, name.as_str(), HARDENED_DIR_FLAGS, Mode::empty()).ok()?;
+                pending.push((format!("{rel}/"), child));
+            } else if mode_bits(&stat) & S_IFMT == S_IFREG
+                && stat.st_nlink == 1
+                && stat.st_uid == owner_uid()
+                && paths.contains(rel.as_str())
+            {
+                bytes = bytes.saturating_add(stat.st_size as u64);
+            } else {
+                return None;
+            }
+        }
+    }
+    Some(bytes)
 }
 
 fn create_parent_dirs(

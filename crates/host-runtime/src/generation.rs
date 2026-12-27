@@ -33,10 +33,10 @@ use crate::instance::{
 };
 use crate::lifecycle::{LifecycleTransactionLock, is_canonical_payload_digest, lifecycle_dir_path};
 use crate::store_fs::{
-    HARDENED_DIR_FLAGS, MAX_PATH_COMPONENTS, hash_copy, hash_copy_from, is_stale_mtime,
-    is_temp_name, open_created_dir, open_or_create_parents, open_rel_nofollow,
+    HARDENED_DIR_FLAGS, MAX_PATH_COMPONENTS, hash_copy, hash_copy_behind, hash_copy_from,
+    is_stale_mtime, is_temp_name, open_created_dir, open_or_create_parents, open_rel_nofollow,
     path_names_descriptor, read_dir_names, read_dir_names_partitioned, rename_no_replace,
-    same_snapshot,
+    reopen_partial, same_snapshot,
 };
 
 pub const GENERATIONS_DIR_NAME: &str = "generations";
@@ -2198,56 +2198,12 @@ fn holds_only_staged(temp_fd: &OwnedFd, sources: &[SourceSpec]) -> Option<()> {
     Some(())
 }
 
-/// The file that a start which was cut left at `basename`, where this copy can go on behind its bytes: a regular
-/// file of this user with one link that is no longer than the source, under a source whose hash the payload
-/// manifest pins, so that the hash of the kept bytes and the copied rest is held to that pin as a first copy's is.
-/// Returns the descriptor, positioned behind the kept bytes, the hasher that has taken them, and their count. Any
-/// other file at the name is removed, and the caller creates the output anew.
-fn reopen_staged(
-    parent: &OwnedFd,
-    basename: &str,
-    spec: &SourceSpec,
-    source_size: u64,
-) -> Option<(OwnedFd, sha2::Sha256, u64)> {
-    let flags = OFlags::RDWR | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
-    let fd = openat(parent, basename, flags, Mode::empty()).ok();
-    let kept = fd.and_then(|fd| {
-        let stat = rustix::fs::fstat(&fd).ok()?;
-        let size = stat.st_size as u64;
-        let resumable = spec.expected_sha256.is_some()
-            && (mode_bits(&stat) & S_IFMT) == S_IFREG
-            && stat.st_nlink == 1
-            && stat.st_uid == owner_uid()
-            && size <= source_size;
-        if !resumable {
-            return None;
-        }
-        let mut hasher = sha2::Sha256::new();
-        let mut buffer = vec![0u8; crate::store_fs::HASH_BUFFER_BYTES];
-        let mut total = 0u64;
-        loop {
-            match rustix::io::read(&fd, &mut buffer) {
-                Err(rustix::io::Errno::INTR) => {}
-                Ok(0) => return (total == size).then_some((fd, hasher, total)),
-                Ok(count) => {
-                    hasher.update(&buffer[..count]);
-                    total += count as u64;
-                }
-                Err(_) => return None,
-            }
-        }
-    });
-    if kept.is_none() {
-        let _ = unlinkat(parent, basename, AtFlags::empty());
-    }
-    kept
-}
-
 /// The copy reopens the preflighted path and fails if the source's identity or timestamps
 /// differ from the preflight snapshot or change before the copy completes.
 ///
-/// Where a start that was cut left the output behind, the copy goes on behind the bytes that [`reopen_staged`]
-/// keeps. Kept bytes that do not lead to the pinned hash are dropped, and the whole source is copied.
+/// Where a start that was cut left the output behind and the payload manifest pins the source's hash, the copy goes
+/// on behind the bytes that [`reopen_partial`] keeps, and [`hash_copy_behind`] holds kept bytes and copied rest to
+/// that pin as a first copy's are held. Without a pin nothing says what the kept bytes should be, so none are kept.
 fn copy_source_into(
     temp_fd: &OwnedFd,
     spec: &SourceSpec,
@@ -2261,54 +2217,44 @@ fn copy_source_into(
     let (source_fd, before) = (&source_fd, &before);
     let (parent, basename) = ensure_parent_dirs(temp_fd, &spec.rel_path, dirs)?;
     let mode = spec.staged_mode();
-    let (dest_fd, hasher, kept) =
-        match reopen_staged(&parent, &basename, spec, before.st_size as u64) {
-            Some(resumed) => resumed,
-            None => {
-                let created = openat(
-                    &parent,
-                    basename.as_str(),
-                    OFlags::CREATE
-                        | OFlags::EXCL
-                        | OFlags::WRONLY
-                        | OFlags::NOFOLLOW
-                        | OFlags::CLOEXEC,
-                    Mode::from_raw_mode(raw_mode(mode)),
-                )
-                .map_err(|e| classify_errno(e, "staging output creation failed"))?;
-                (created, sha2::Sha256::new(), 0)
-            }
-        };
+    let resumed = match spec.expected_sha256 {
+        Some(_) => reopen_partial(&parent, &basename, before.st_size as u64),
+        None => {
+            let _ = unlinkat(&parent, basename.as_str(), AtFlags::empty());
+            None
+        }
+    };
+    let (dest_fd, hasher, kept) = match resumed {
+        Some(resumed) => resumed,
+        None => {
+            let created = openat(
+                &parent,
+                basename.as_str(),
+                OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::from_raw_mode(raw_mode(mode)),
+            )
+            .map_err(|e| classify_errno(e, "staging output creation failed"))?;
+            (created, sha2::Sha256::new(), 0)
+        }
+    };
     rustix::fs::fchmod(&dest_fd, Mode::from_raw_mode(raw_mode(mode)))
         .map_err(|_| invalid("staging output chmod failed"))?;
 
-    let copy_behind = |kept: u64, hasher: sha2::Sha256| {
-        rustix::fs::seek(source_fd, rustix::fs::SeekFrom::Start(kept))
-            .map_err(|e| storage_or(e.into(), "staging source seek failed"))?;
-        hash_copy_from(
-            source_fd,
-            Some(&dest_fd),
-            before.st_size as u64,
-            hasher,
-            kept,
-        )
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::InvalidData {
-                invalid("staging source grew during copy")
-            } else {
-                storage_or(e, "staging output write failed")
-            }
-        })
-    };
-    let mut copied = copy_behind(kept, hasher)?;
-    if kept > 0 && spec.expected_sha256.as_deref() != Some(copied.1.as_str()) {
-        // The kept bytes were not the pinned ones: nothing of them stays.
-        rustix::fs::ftruncate(&dest_fd, 0)
-            .and_then(|()| rustix::fs::seek(&dest_fd, rustix::fs::SeekFrom::Start(0)))
-            .map_err(|e| storage_or(e.into(), "staging output write failed"))?;
-        copied = copy_behind(0, sha2::Sha256::new())?;
-    }
-    let (total, sha256) = copied;
+    let (total, sha256) = hash_copy_behind(
+        source_fd,
+        &dest_fd,
+        before.st_size as u64,
+        kept,
+        hasher,
+        spec.expected_sha256.as_deref(),
+    )
+    .map_err(|e| {
+        if e.kind() == std::io::ErrorKind::InvalidData {
+            invalid("staging source grew during copy")
+        } else {
+            storage_or(e, "staging output write failed")
+        }
+    })?;
 
     let after = rustix::fs::fstat(source_fd).map_err(|_| invalid("source stat failed"))?;
     if !same_snapshot(before, &after) || total != before.st_size as u64 {
