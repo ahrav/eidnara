@@ -6,14 +6,17 @@ export function isContextResearcherRunnable(config: {
     return !!config.context_researcher && config.context_researcher.disable !== true;
 }
 
-/** What `/eidnara-aug` says in both harnesses where no researcher runs. Without `disable`, OpenCode's runs on its own model too. */
+/**
+ * What `/eidnara-aug` says in both harnesses where no researcher runs. `disable` comes first: while it stands, no model
+ * helps. It names no file as the source, since the loader can leave out a block that it finds invalid.
+ */
 export function contextResearcherOffText(config: {
     context_researcher?: { disable?: boolean } | null;
 }): string {
     const cause = config.context_researcher?.disable
         ? "`context_researcher.disable` is true"
         : "no `context_researcher.model` is set";
-    return `ContextResearcher is off, since ${cause} in your eidnara.jsonc. To use /eidnara-aug, change that and restart your harness.`;
+    return `ContextResearcher is off, since ${cause} in the settings it was started with. To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.`;
 }
 
 export function isHistorySummarizerRunnable(config: {

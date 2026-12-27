@@ -314,11 +314,17 @@ describe("a start that a running daemon refused", () => {
         ["stopped", "incompatible_daemon", false],
     ] as const)("is told by its cause to a caller, the list and a search: %s, %s", async (state, reason, isUnconfirmed) => {
         let asked = 0;
+        let now: string = state;
+        // The pause is a second at first, and a slow host may take longer between two calls.
+        const clock = spyOn(performance, "now").mockReturnValue(1_000);
         const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
             hasLaunchTarget: true,
             demandStart: async () => {
                 asked += 1;
-                return { result: { ok: false, state, reason, remediation: null }, storage: null };
+                return {
+                    result: { ok: false, state: now, reason, remediation: null },
+                    storage: null,
+                };
             },
             obstacle: () => undefined,
         } as never);
@@ -370,7 +376,13 @@ describe("a start that a running daemon refused", () => {
                 { sessionID: SESSION, directory: "/tmp" },
             );
             expect(found).toEqual({ status: "invalid", text: `Error: ${SENTENCE}` });
+
+            // Once the other daemon has ended, the same reason is told by its code again.
+            now = "stopped";
+            module.endBackoff();
+            expect(await failed()).toEqual([reason, `managed daemon demand failed: ${reason}`]);
         } finally {
+            clock.mockRestore();
             policy.mockRestore();
         }
     });

@@ -67,7 +67,7 @@ async function virtualAndPhysicalModels() {
     return { virtual, physical };
 }
 
-const NO_SUMMARIZER_CAUSE = "no summarizer model is configured; to set one, run `eidnara setup`";
+const NO_SUMMARIZER_CAUSE = "no summarizer model is configured; run `eidnara setup` and restart";
 const tempRoots: string[] = [];
 const originalEnv = {
     EIDNARA_PI_SUBAGENT: process.env.EIDNARA_PI_SUBAGENT,
@@ -376,9 +376,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         [
             "a file that is refused",
             { compaction: { enabled: "no" }, history_summarizer: { model: "provider/m" } },
-            "the configuration is refused: ",
+            "the configuration is refused; see `eidnara doctor`",
         ],
-    ] as const)("the status, the flush and the wrap-up name the cause that holds with %s", async (_name, userConfig, begins) => {
+    ] as const)("the status, the flush and the wrap-up name the cause that holds with %s", async (_name, userConfig, cause) => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
             state: "disabled",
         }));
@@ -387,19 +387,20 @@ describe("Pi daemon transport across runtime teardown", () => {
             const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
             (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
             const ctx = captureContext({});
+            const log = spyOn(loggerModule, "sessionLog");
             for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"])
                 await registrations.commandHandlers.get(command)?.("", ctx);
-            const texts = appendEntry.mock.calls.map(([, { text }]) => text);
-            // Behind the start of a refusal comes what the loader found, which is not this test's.
-            const cause = /^Unavailable: Eidnara compaction is disabled \((.*)\)\.$/.exec(
-                texts[1] ?? "",
-            )?.[1];
-            if (begins.endsWith(": ")) expect(cause).toStartWith(begins);
-            else expect(cause).toBe(begins);
             expect(call).not.toHaveBeenCalledWith(
                 expect.objectContaining({ method: "session.flush" }),
             );
-            expect(texts).toEqual([
+            // What a command answers goes to the session's entries and to the log, so it holds no path.
+            const directory = process.env.XDG_CONFIG_HOME ?? "";
+            expect(JSON.stringify(appendEntry.mock.calls)).not.toContain(directory);
+            const lines = log.mock.calls.filter(([session]) => session === "pi-status");
+            log.mockRestore();
+            expect(lines).toHaveLength(3);
+            expect(JSON.stringify(lines)).not.toContain(directory);
+            expect(appendEntry.mock.calls.map(([, { text }]) => text)).toEqual([
                 expect.stringContaining(
                     `**Compaction:** disabled (${cause}) — native compaction owns the context window.`,
                 ),
@@ -446,7 +447,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         Object.assign(ctx.sessionManager, { getBranch: () => [] });
         await registrations.commandHandlers.get("eidnara-aug")?.("a question", ctx);
         const [[text] = []] = ctx.ui.notify.mock.calls as unknown as string[][];
-        expect(text).toContain(`ContextResearcher is off, since ${cause} in your eidnara.jsonc.`);
+        expect(text).toContain(
+            `ContextResearcher is off, since ${cause} in the settings it was started with.`,
+        );
         expect(text?.match(/context_researcher\.\w+/g)).toHaveLength(1);
         await shutdown({ reason: "quit" }, ctx);
     });

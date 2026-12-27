@@ -591,6 +591,17 @@ describe("managed start notice", () => {
         expect(seen[0]).toContain("host.connection_file names is of another build");
     });
 
+    it("tells a damaged package behind the daemon of another install, though both have one reason", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.listen((notice) => seen.push(notice));
+        for (const state of ["running", "stopped", "running", "stopped"])
+            announcer.refused("native_payload_invalid", "reinstall_eidnara", undefined, state);
+        expect(seen).toHaveLength(2);
+        expect(seen[0]).toContain("eidnara daemon stop");
+        expect(seen[1]).toContain("Suggested fix: reinstall eidnara.");
+    });
+
     it("names a reset by a heading of the document that it sends the user to", () => {
         const document = readFileSync(
             new URL("../../../../../docs/memory-reviewer-operations.md", import.meta.url),

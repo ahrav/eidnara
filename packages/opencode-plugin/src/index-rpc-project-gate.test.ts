@@ -391,7 +391,7 @@ describe("RPC server project gate in the plugin entry", () => {
         });
 
         test("the descriptions of three commands name the cause that keeps compaction off", async () => {
-            const missing = "no summarizer model is configured; to set one, run `eidnara setup`";
+            const missing = "no summarizer model is configured; run `eidnara setup` and restart";
             const history_summarizer = { model: "provider/model" };
             for (const [userConfig, cause] of [
                 [{}, missing],
@@ -403,9 +403,14 @@ describe("RPC server project gate in the plugin entry", () => {
                 [{ history_summarizer }, undefined],
                 [
                     { compaction: { enabled: "no" }, history_summarizer },
-                    "the configuration is refused",
+                    "the configuration is refused; see `eidnara doctor`",
                 ],
             ] as const) {
+                // OpenCode's own compaction beside Eidnara's is a conflict, which switches the plugin off.
+                writeFileSync(
+                    join(directory, "opencode.json"),
+                    JSON.stringify({ compaction: { auto: false, prune: false } }),
+                );
                 writeUserConfig(userConfig);
                 const hooks = await (await freshPluginServer())({
                     directory,
@@ -415,12 +420,10 @@ describe("RPC server project gate in the plugin entry", () => {
                     const config: { command?: Record<string, { description?: string }> } = {};
                     await (hooks.config as (config: unknown) => Promise<void>)(config);
                     for (const name of ["eidnara-recomp", "eidnara-wrapup", "eidnara-flush"]) {
-                        const said = config.command?.[name]?.description ?? "";
-                        const named = said.match(/^Unavailable \((.*)\): \//)?.[1];
-                        expect([name, named?.replace(/(is refused): .*/, "$1")]).toEqual([
-                            name,
-                            cause,
-                        ]);
+                        const said = config.command?.[name]?.description;
+                        expect(said).toBeString();
+                        const named = said?.match(/^Unavailable \((.*)\): \//)?.[1];
+                        expect([name, named]).toEqual([name, cause]);
                     }
                 } finally {
                     await disposeInstance(hooks, directory);

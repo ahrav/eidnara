@@ -522,7 +522,7 @@ async function executeMemoryList(
 }
 
 interface CommandHandlerDeps extends ReplyDeps {
-    /** Why compaction is off, by the configuration at the start; `undefined` while it is on. No command reads the configuration anew. */
+    /** Why compaction is off, or `undefined` while it is on. It is fixed at the start, and no command looks for it anew. */
     compactionOff?: string;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;

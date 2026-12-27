@@ -171,9 +171,8 @@ export const NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE =
  * Eidnara starts no daemon for that setting.
  */
 export const CONNECTION_FILE_ABSENT_NOTICE =
-    "Eidnara is off in this process: the file that your host.connection_file names is not there, so your messages go " +
-    "out without Eidnara. Start the daemon that writes it, and send your next message. Or take that setting out and " +
-    "open the harness again: Eidnara starts a daemon of its own then.";
+    "Eidnara is off in this process: the file that host.connection_file names is not there, so messages go out without " +
+    "Eidnara. Start its daemon, wait half a minute, and send the next one. Or take that setting out and open the harness again.";
 
 /** Shown once in a session whose pass the daemon refused with `session_state_unsupported`. */
 export const SESSION_STATE_UNSUPPORTED_NOTICE =
@@ -253,7 +252,8 @@ export function createStartRefusalAnnouncer(
             state?: string,
             obstacle?: string,
         ): void {
-            if (announced.has(reason)) return;
+            const key = unconfirmedDaemon(state, reason) ?? reason;
+            if (announced.has(key)) return;
             let attempts = 1;
             if (RETRIED_TIMEOUT_REASONS.has(reason)) {
                 if (attempt) {
@@ -266,7 +266,7 @@ export function createStartRefusalAnnouncer(
             } else if (!isPersistentStartRefusal(reason)) {
                 return;
             }
-            announced.add(reason);
+            announced.add(key);
             logFact("start_refused", { reason });
             const advice = adviceBeside(reason, remediation, obstacle);
             const notice = (known?: string): string =>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -442,7 +442,7 @@ describe("Pi start notice delivery order", () => {
                 [NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, "warning"],
             ]);
 
-            const connectionFile = join(root, "no-daemon.json");
+            const connectionFile = join(realpathSync(root), "no-daemon.json");
             for (let call = 0; call < 2; call++) {
                 const named = new moduleTransport.HostModuleTransport({
                     connectionFile,

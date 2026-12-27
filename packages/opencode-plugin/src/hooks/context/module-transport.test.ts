@@ -1,5 +1,6 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
 import {
+    chmodSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -1961,7 +1962,9 @@ describe("the connection of one process", () => {
         const directory = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-named-file-"));
         const file = (name: string, content?: string, mode = 0o600): string => {
             const path = join(directory, name);
-            if (content !== undefined) writeFileSync(path, content, { mode });
+            if (content === undefined) return path;
+            writeFileSync(path, content);
+            chmodSync(path, mode);
             return path;
         };
         const publication = JSON.stringify({
@@ -1971,22 +1974,32 @@ describe("the connection of one process", () => {
             pid: 4_242,
             daemon_ver: "eidnara-host/0.1.0",
         });
-        const cases: [string, string, boolean][] = [
-            ["absent", file("absent.json"), true],
-            ["in a directory that is absent", join(directory, "none", "host.json"), true],
+        const cases: [string, string, boolean, string?][] = [
+            ["absent", file("absent.json"), true, "not_found"],
+            [
+                "in a directory that is absent",
+                join(directory, "none", "host.json"),
+                true,
+                "not_found",
+            ],
             ["of a daemon that is gone", file("gone.json", publication), false],
-            ["refused for its mode", file("open.json", publication, 0o644), false],
+            [
+                "refused for its mode",
+                file("open.json", publication, 0o644),
+                false,
+                "insecure_permissions",
+            ],
             ["no publication", file("empty.json", "{}"), false],
         ];
         try {
-            for (const [name, connectionFile, isAbsent] of cases) {
+            for (const [name, connectionFile, isAbsent, code] of cases) {
                 const reported: string[] = [];
                 const check = startCheck().demandStart;
                 const demandStart = Object.assign(check, {
                     reportAbsentConnectionFile: (path: string) => reported.push(path),
                 });
                 const named = internals(new HostModuleTransport({ connectionFile, demandStart }));
-                await expect(status(named)).rejects.toThrow();
+                await expect(status(named)).rejects.toMatchObject(code ? { code } : {});
                 expect([name, reported]).toEqual([name, isAbsent ? [connectionFile] : []]);
 
                 const managed = internals(new HostModuleTransport({ demandStart }));
@@ -3070,6 +3083,7 @@ describe("a local close wins over recovery", () => {
         const handler = createEidnaraCommandHandler({
             moduleClient: instance,
             isSubagentSession: () => false,
+            researcherOffText: "",
         });
 
         const wrapup = transport.call({

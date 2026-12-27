@@ -6,6 +6,7 @@
 
 import "@opentui/solid/preload";
 import { join } from "node:path";
+import { MEMORY_EXTRACTION_WAITS_NOTICE as EXTRACTION } from "../src/shared/memory-capture";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
 const WIDTH = 80;
@@ -198,8 +199,6 @@ const NO_SUMMARY =
 const ROOTS =
     "⚠ configuration root mismatch: the daemon reads /home/a/.config/eidnara/eidnara.jsonc";
 const RESTART = "and this plugin reads /srv/a/eidnara/eidnara.jsonc; run `eidnara daemon restart`.";
-const EXTRACTION =
-    "Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. To configure a model, run: eidnara setup. Restart for a new session.";
 /** A session of usual size with every warning, both sections and all rows of the logger. */
 const status = {
     usagePercentage: 14.6,

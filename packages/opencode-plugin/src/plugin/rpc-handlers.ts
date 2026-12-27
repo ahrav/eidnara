@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
+import { compactionOffCause } from "../config/fold-authority";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
     resolveProjectIdentity,
@@ -1023,6 +1024,8 @@ export function registerRpcHandlers(
         );
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
+        const cause = owner?.foldAuthority && compactionOffCause(owner.foldAuthority.startup);
+        if (cause) detail.foldAuthorityLines?.push(`- Compaction is disabled: ${cause}`);
         const memory = memoryStatusText(inputs.moduleStatus, owner?.memoryNotice);
         if (memory !== undefined) detail.memoryNotice = memory;
         const offers = owner?.offersCapture === true && !detail.isSubagent;

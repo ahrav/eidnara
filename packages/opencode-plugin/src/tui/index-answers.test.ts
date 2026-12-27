@@ -172,6 +172,7 @@ describe("answers in OpenCode's terminal", () => {
         const handler = createEidnaraCommandHandler({
             moduleClient: { call: async () => ({ ok: true, tag_count: 3 }) },
             isSubagentSession: () => false,
+            researcherOffText: "",
         });
         const failures: Read[] = [
             async () => ({ error: "database busy" }),

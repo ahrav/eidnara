@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -774,7 +782,12 @@ describe("automatic startup notices", () => {
                 { ...STORAGE_TOAST, message: NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE },
             ]);
 
-            const connectionFile = join(dataHome, "no-daemon.json");
+            // As long as the notice shows whole: the toast cuts behind 512 characters.
+            const connectionFile = join(
+                realpathSync(dataHome),
+                "d".repeat(Math.max(1, 230 - dataHome.length)),
+                "no-daemon.json",
+            );
             for (let made = 0; made < 2; made++) {
                 const transport = new moduleTransport.HostModuleTransport({
                     connectionFile,
@@ -785,10 +798,10 @@ describe("automatic startup notices", () => {
             }
             const message = `${CONNECTION_FILE_ABSENT_NOTICE} The file: ${connectionFile}`;
             expect(toasts(sent).slice(3)).toEqual([{ ...STORAGE_TOAST, message }]);
-            expect(logLines(logErrorSpy, "host.connection_file names is not there")).toHaveLength(
-                1,
-            );
-            expect(logLines(logErrorSpy, "no-daemon.json")).toEqual([]);
+            expect(message.length).toBeGreaterThan(480);
+            expect(logLines(logErrorSpy, "is not there")).toEqual([
+                `[eidnara] ${CONNECTION_FILE_ABSENT_NOTICE}`,
+            ]);
         } finally {
             policySpy.mockRestore();
             await disposeInstance(hooks, directory);

@@ -18,7 +18,7 @@ export const compactionOffCommandText = (cause: string): string =>
 
 export interface DaemonSessionDeps {
     moduleClient: RustModeModuleClient;
-    /** Why compaction is off, by the configuration at the start; `undefined` while it is on. No command reads the configuration anew. */
+    /** Why compaction is off, or `undefined` while it is on. It is fixed at the start, and no command looks for it anew. */
     compactionOff?: string;
     /** What the daemon does not call for this process's sessions, by its answer to their latest route. */
     unservedAddresses?: () => UnservedAddresses | undefined;

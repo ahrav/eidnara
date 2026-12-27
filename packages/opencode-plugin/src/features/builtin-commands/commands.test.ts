@@ -58,7 +58,7 @@ describe("getEidnaraBuiltinCommands", () => {
 
     it("uses the regular descriptions when compaction is on", () => {
         for (const command of Object.values(getEidnaraBuiltinCommands())) {
-            expect(command.description).not.toContain(UNAVAILABLE);
+            expect(command.description).not.toContain("Unavailable");
         }
     });
 

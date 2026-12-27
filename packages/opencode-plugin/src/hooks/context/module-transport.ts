@@ -2188,8 +2188,6 @@ export class HostModuleTransport {
                 // The dial did its part; only this transport's use for it ended. Or the process holds a client of a daemon that another check has named: the replay takes that. Two ids do not say which is newer. Where this one is, the old client sees its connection end at the replay, and the next call finds the new daemon.
                 if (brought && (superseded || this.heldDaemon(connectionFile) !== undefined))
                     throw error;
-                if (this.connectionOrigin === "explicit" && errorCodeOf(error) === "not_found")
-                    this.demandStart?.reportAbsentConnectionFile?.(connectionFile);
                 if (!superseded) void this.letGo();
                 if (!brought && lease) {
                     if (lease.client === this.failedConnect) throw error;
@@ -2201,6 +2199,8 @@ export class HostModuleTransport {
                 const expiry = isSnapshotDeadlineExpiry(error);
                 this.snapshotExpiries = expiry ? this.snapshotExpiries + 1 : 0;
                 if (!expiry || this.snapshotExpiries > 1) this.beginBackoff(error);
+                if (this.connectionOrigin === "explicit" && errorCodeOf(error) === "not_found")
+                    this.demandStart?.reportAbsentConnectionFile?.(connectionFile);
                 throw error;
             }
         })();

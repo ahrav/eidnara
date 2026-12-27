@@ -2,7 +2,8 @@
  * The daemon-produced members mirror `crates/daemon/src/kernel_routes/state.rs`
  * one to one; the literal sets below must stay byte-identical to that file's
  * serde output. The client-only members describe outcomes the daemon never
- * sees: the feature is off, the caller cancelled, or no daemon could be
+ * sees: the feature is off, the caller cancelled, a running daemon refused
+ * the start, or no daemon could be
  * reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
  * without guidance is a compile error.
  */
@@ -83,7 +84,7 @@ export function stateKey(state: MemoryState): StateKey {
 }
 
 export interface Guidance {
-    /** One sentence for a tool result. */
+    /** For a tool result: one sentence, or the advice on a daemon of another install. */
     tool: string;
 }
 

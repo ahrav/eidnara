@@ -241,7 +241,7 @@ function createClientMock(promptMock = mock(() => undefined), sessionDirectory?:
     } as unknown as EidnaraDeps["client"];
 }
 
-const NO_SUMMARIZER_CAUSE = "no summarizer model is configured; to set one, run `eidnara setup`";
+const NO_SUMMARIZER_CAUSE = "no summarizer model is configured; run `eidnara setup` and restart";
 const FOLDING_SUMMARIZER = { model: "anthropic/claude-haiku-4-5", disallowed_tools: [] };
 
 function createDeps(overrides: Partial<EidnaraDeps> = {}): EidnaraDeps {
@@ -6048,6 +6048,31 @@ describe("eidnara hook", () => {
         );
     });
 
+    it("the status and two commands say that a configuration is refused, and give no path of it", async () => {
+        useTempDataHome("hook-compaction-refused-");
+        const fake = createFakeModuleClient(() => ({ result: {} }));
+        const config = { protected_tags: 3, cache_ttl: "5m", compaction: { enabled: false } };
+        const admission = { status: "unresolved", reason: "/home/ana/eidnara.jsonc: bad" } as const;
+        const foldAuthority = pluginFoldAuthority("/tmp", { config, admission }, () => undefined);
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ rustModeModuleClient: fake.client, config, foldAuthority }),
+            ),
+        );
+        for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"]) {
+            const answer = await answerOf(
+                hook["command.execute.before"](
+                    { command, sessionID: "ses-refused", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+            const said = answer.split("\n").find((line) => line.includes("disabled")) ?? "";
+            expect(said).toContain("(the configuration is refused; see `eidnara doctor`)");
+            expect(said).not.toContain("/home/ana");
+        }
+        expect(fake.calls.map((call) => call.method)).toEqual(["session.status"]);
+    });
+
     it.each([
         [
             "disable beside a model",
@@ -6070,7 +6095,9 @@ describe("eidnara hook", () => {
                 { parts: [{ type: "text", text: "" }] },
             ),
         );
-        expect(answer).toContain(`ContextResearcher is off, since ${cause} in your eidnara.jsonc.`);
+        expect(answer).toContain(
+            `ContextResearcher is off, since ${cause} in the settings it was started with.`,
+        );
         expect(answer.match(/context_researcher\.\w+/g)).toHaveLength(1);
     });
 

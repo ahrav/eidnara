@@ -1,9 +1,16 @@
+/**
+ * What is said of a running daemon that is not confirmed as this install's. The memory client reads it, so this module
+ * imports nothing that reaches the configuration schema or the release file; `start-notice.ts` reaches both.
+ */
+
+import { caughtField } from "../guarded-read";
+
 /** Says how to stop the daemon and does not name `eidnara doctor`, which reports a running daemon of another install as healthy. */
 export const OTHER_INSTALL_REMEDY =
     "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. " +
     "If this comes back and you use two harnesses, install the same release for both.";
 
-/** The one sentence of `unconfirmedDaemon`, as the start notice, the statuses and a memory read show it. */
+/** The advice of `unconfirmedDaemon`, as the start notice, the statuses and a memory read show it. */
 export const UNCONFIRMED_DAEMON = `The daemon that runs is not confirmed as this install's. It can be from before an upgrade. ${OTHER_INSTALL_REMEDY}`;
 
 /**
@@ -15,7 +22,7 @@ export const UNCONFIRMED_DAEMON = `The daemon that runs is not confirmed as this
  * Pass the result of a start only: a restart with a damaged package gives the same state and reason, and
  * leaves the running daemon in service.
  */
-export function unconfirmedDaemon(state: string | undefined, reason: string): string | undefined {
+export function unconfirmedDaemon(state: unknown, reason: unknown): string | undefined {
     const unconfirmed = reason === "native_payload_invalid" || reason === "incompatible_daemon";
     return state === "running" && unconfirmed ? UNCONFIRMED_DAEMON : undefined;
 }
@@ -25,6 +32,6 @@ export function unconfirmedDaemon(state: string | undefined, reason: string): st
  * calls behind it for a while under an error of its own, which keeps that failure in `behind`.
  */
 export function unconfirmedDaemonOf(error: unknown): string | undefined {
-    const { state, code } = Object(Object(error).behind ?? error);
-    return unconfirmedDaemon(state, code);
+    const failure = caughtField(error, "behind") ?? error;
+    return unconfirmedDaemon(caughtField(failure, "state"), caughtField(failure, "code"));
 }

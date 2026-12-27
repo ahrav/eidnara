@@ -383,6 +383,9 @@ describe("registerRpcHandlers", () => {
         })) as unknown as StatusDetail;
         expect(diskReads).toBe(1);
         expect(detail.foldAuthorityLines).toContain(
+            "- Compaction is disabled: no summarizer model is configured; run `eidnara setup` and restart",
+        );
+        expect(detail.foldAuthorityLines).toContain(
             "- On disk: OpenCode's native compaction folds (no summarizer model is configured)",
         );
     });
