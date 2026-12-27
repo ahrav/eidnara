@@ -211,7 +211,7 @@ export const MESSAGES_WAIT_WHILE_OFF =
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session.`;
 
 /** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
 export function countsParts(count: number): string {
@@ -223,7 +223,7 @@ const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
 /**
  * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, and then `notice`, whose command stands last.
+ * `session.status`, how many of them this session does not get, and then `notice`.
  * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
  * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
  * matter. What the store of sources and the reviews do goes by switches of their own, of which this says nothing.

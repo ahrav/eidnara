@@ -1643,7 +1643,7 @@ describe("runSetup", () => {
         expect(await runSetup({ prompts, env })).toBe(0);
 
         expect(prompts.messages.join("\n")).toContain("ContextResearcher: disabled");
-        // The command answers "ContextResearcher is not configured" for a researcher that is off.
+        // The command answers "ContextResearcher is off, since …" for a researcher that is off.
         const closing = prompts.messages.filter((message) => message.startsWith("outro:"));
         expect(closing.join("\n")).not.toContain("/eidnara-aug");
     });

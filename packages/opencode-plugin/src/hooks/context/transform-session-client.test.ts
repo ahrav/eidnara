@@ -3845,6 +3845,7 @@ const CLIENT_MODULES = [
     "shared/host-lifecycle/paths.ts",
     "shared/host-lifecycle/policy.ts",
     "shared/host-lifecycle/starting-environment.ts",
+    "shared/host-lifecycle/unconfirmed-daemon.ts",
     "shared/host-release-layout.ts",
     "shared/log-facts.ts",
     "shared/logger.ts",

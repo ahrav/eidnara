@@ -5,6 +5,7 @@ import { type JSONVisitor, visit } from "jsonc-parser";
 import { parseConfigJsonc, parseJsoncTree, repeatedKeyPaths } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileBytesSync } from "../shared/regular-file";
+import { CHOOSE_MODEL_ANSWER } from "../shared/setup-answers";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import { redactConfigIssuePath } from "./schema/issue-path";
 
@@ -311,10 +312,24 @@ export function foldAuthorityOf(load: {
     }
     if (cause !== undefined) return { kind: "native", reason: cause };
     if (isRecord(load.config.compaction) && load.config.compaction.enabled === false) {
-        return { kind: "native", reason: "Eidnara compaction is turned off" };
+        return { kind: "native", reason: "compaction.enabled is false" };
     }
     const chain = normalizeSummarizerChain(load.config.history_summarizer);
     return { kind: "eidnara", reason: `summarizer chain: ${chain.join(", ")}` };
+}
+
+/**
+ * Why Eidnara compacts nothing, as both harnesses say it, and `undefined` where it does. A refusal's reason holds the
+ * file's path, and these texts reach the log and Pi's session, so the path stays with the doctor, the notice at the
+ * start and the status' section "Fold Authority". The reason of a summarizer that is turned off names OpenCode, so here
+ * its key stands alone.
+ */
+export function compactionOffText({ kind, reason }: FoldAuthority): string | undefined {
+    if (kind === "eidnara") return undefined;
+    if (kind === "unresolved") return "the configuration is refused; see `eidnara doctor`";
+    if (reason.startsWith(SUMMARIZER_DISABLED)) return SUMMARIZER_DISABLED;
+    if (reason !== emptyChainCause({})) return reason;
+    return `${reason}; run \`eidnara setup\`, answer \`${CHOOSE_MODEL_ANSWER}\`, and restart`;
 }
 
 export function describeFoldAuthority(authority: FoldAuthority): string {

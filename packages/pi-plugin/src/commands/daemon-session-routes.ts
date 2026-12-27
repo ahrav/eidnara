@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     parseRefusedModels,
@@ -13,12 +12,14 @@ import {
 import { refusedModelNotices, summarizerNotice } from "@eidnara/opencode/shared/summarizer-failure";
 import type { CtxStatusLevel } from "./pi-command-utils";
 
-export const COMPACTION_OFF_COMMAND_UNAVAILABLE = `Unavailable: eidnara is in compaction-off mode (${COMPACTION_ENABLED_PATH}=false).`;
+/** What a command that needs compaction answers while it is off. */
+export const compactionOffCommandText = (cause: string): string =>
+    `Unavailable: Eidnara compaction is disabled (${cause}).`;
 
 export interface DaemonSessionDeps {
     moduleClient: RustModeModuleClient;
-    /** Command paths use boot-resolved mode and must not reread configuration. */
-    compactionOff?: boolean;
+    /** Why compaction is off, or `undefined` while it is on. It is fixed at the start, and no command looks for it anew. */
+    compactionOff?: string;
     /** What the daemon does not call for this process's sessions, by its answer to their latest route. */
     unservedAddresses?: () => UnservedAddresses | undefined;
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */

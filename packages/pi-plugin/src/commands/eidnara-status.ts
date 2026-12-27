@@ -1,5 +1,4 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
@@ -35,8 +34,6 @@ export type RegisterCtxStatusDeps = DaemonSessionDeps &
          * A text is why Eidnara is off in that project, and the whole answer.
          */
         resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings | string;
-        /** Why the chain was empty at the start; without it `compactionOff` comes from the switch. */
-        compactionOffCause?: string;
     };
 
 export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStatusDeps): void {
@@ -119,7 +116,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${deps.compactionOffCause ?? `${COMPACTION_ENABLED_PATH}: false`}). Pi's own compaction, if it is on, owns the context window.`,
+                        `**Compaction:** disabled (${deps.compactionOff}). Pi's own compaction, if it is on, owns the context window.`,
                     );
                 }
                 if (daemonStatus) {
