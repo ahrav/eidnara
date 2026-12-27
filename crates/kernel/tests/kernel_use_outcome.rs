@@ -921,6 +921,29 @@ fn disputed_after_serve_is_judged_against_each_serve() {
     );
 }
 
+/// The counts are of the snapshot that the caller judged the object at: a serve committed meanwhile is not in them.
+#[test]
+fn counts_are_of_the_snapshot_that_judged_the_object() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_with_objects(root.path(), &["late"]);
+    let served = || {
+        let budget = kernel::applicability::EvalBudget::unbounded();
+        let read = store.preview_within_budget(&budget, |preview| {
+            assert!(preview.object_state("late")?.is_some());
+            let at = tick(&store, "served");
+            insert(&store, "serve", spec("s1", &["late"], at, 100)).unwrap();
+            preview.served_counts(&project(), "late")
+        });
+        read.unwrap().1.served_sessions
+    };
+    assert_eq!(served(), 0);
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    let counts = store
+        .served_counts_for(&budget, &project(), "late")
+        .unwrap();
+    assert_eq!(counts.served_sessions, 1);
+}
+
 /// The by-decision read answers serves oldest first by creating commit even when their ids, which the decision index orders, sort otherwise.
 #[test]
 fn served_sessions_are_ordered_by_creating_commit() {

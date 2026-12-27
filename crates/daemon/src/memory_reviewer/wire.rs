@@ -9,6 +9,7 @@ use context_core::canonical_json::is_lower_hex;
 
 use crate::dispatch::{PreparedOutcome, PreparedOutput};
 use crate::kernel_routes::blocking;
+use crate::kernel_routes::commit::scoped_object_state;
 use crate::kernel_routes::eligibility::MAX_OBJECT_ID_BYTES;
 use crate::kernel_routes::project::ScopeFilter;
 use crate::{HandlerCore, MemoriesAuthority, memories_authority_for_route};
@@ -328,22 +329,17 @@ impl HandlerCore {
         );
         let counts = blocking(move || {
             let id = parsed.object_id;
-            let (_, mut states) =
-                (scope.store).object_states_within_budget(&budget, std::slice::from_ref(&id))?;
-            // A row outside the route's scope counts as one that the project never served, so the counts tell no
-            // reader of a record that another principal alone reads.
-            let outside = match states.pop().flatten() {
-                Some(state) => !ScopeFilter::new(&scope.project)
-                    .matches(state.scope_id.as_deref(), &mut |scope_id| {
-                        scope.store.scope_terms_within_budget(scope_id, &budget)
-                    })?,
-                None => false,
-            };
-            let counts = if outside {
-                kernel::ServedCounts::default()
-            } else {
-                (scope.store).served_counts_for(&budget, scope.project.digest(), &id)?
-            };
+            // The row is judged and its serves are counted at one snapshot. One outside the route's scope, and an id
+            // that no row holds, count as one that the project never served, so the counts tell no reader of a
+            // record that another principal alone reads.
+            let (_, counts) = scope.store.preview_within_budget(&budget, |preview| {
+                let mut filter = ScopeFilter::new(&scope.project);
+                match scoped_object_state(preview, &mut filter, &id) {
+                    Ok(_) => preview.served_counts(scope.project.digest(), &id),
+                    Err(kernel::KernelError::NotFound) => Ok(kernel::ServedCounts::default()),
+                    Err(error) => Err(error),
+                }
+            })?;
             Ok::<_, kernel::KernelError>((id, counts))
         })
         .await;
