@@ -1,9 +1,8 @@
-//! An observation's dependency on a row of another project. `kernel.commit` answers `not_found` to an operation
-//! that replaces, retires or marks another project's row, as to one that names a row never written, and holds the
-//! two projected dependency kinds to the bound project, so that no answer tells a route what another project holds.
-//! A dependency of any other kind is taken on any live row of the store. This test holds such a dependency to the
-//! same answer on another project's row as on a row never written. The caller is a client on a plugin's route that
-//! writes an observation, which the product's plugins do not do for a model's word.
+//! An observation's dependency on a row of another project. `kernel.commit` judges a dependency of every kind by the
+//! route's scope, as it does a row that an operation replaces, retires or marks, so that no answer tells a route what
+//! another project holds. This test holds a dependency of the kind `cites`, which no projection reads, to the same
+//! state on another project's row as on a row never written. The caller is a client on a plugin's route that writes
+//! an observation, which the product's plugins do not do for a model's word.
 
 use std::path::Path;
 
