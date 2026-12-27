@@ -1621,6 +1621,31 @@ describe("createEidnaraCommandHandler", () => {
             await expectSentinel(run(COMMAND, "ses-mark", "list"), COMMAND);
             expect(received).toEqual([]);
         });
+
+        it("answers nowhere when the session's routes go while OpenCode is asked for its project, and names none", async () => {
+            // The check for a session that ended stands ahead of the answer that no project is named.
+            for (const args of ["list", `mark_stale ${RULE}`]) {
+                const received = connectTui("ses-mark");
+                const lifetimes = createCommandLifetimes();
+                let ends = true;
+                const { run } = setup(undefined, {
+                    kernelClient: kernelResolver(new FakeKernel()),
+                    namedProjectRoot: async () => {
+                        if (ends) lifetimes.end("ses-mark");
+                        return undefined;
+                    },
+                    lifetimes,
+                });
+                await expectSentinel(run(COMMAND, "ses-mark", args), COMMAND);
+                expect(received).toEqual([]);
+                // The same session is told why nothing was read while it lives.
+                ends = false;
+                expect(await answerOf(run(COMMAND, "ses-mark", args))).toStartWith(
+                    "Eidnara Memory: Unavailable\n\nOpenCode did not say for certain which project this session belongs to.",
+                );
+                expect(received).toHaveLength(1);
+            }
+        });
     });
 
     describe("eidnara-aug", () => {
