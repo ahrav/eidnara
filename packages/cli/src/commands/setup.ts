@@ -38,7 +38,7 @@ export async function runSetup(argv: string[]): Promise<number> {
         return 1;
     }
 
-    if (!promptIO.interactive) return stopWithoutTerminal();
+    if (!promptIO.interactive) return stopWithoutTerminal(adapters[0]?.kind === "pi");
 
     if (adapters.length === 0) {
         outro("No harness selected. Nothing to do.");
@@ -77,12 +77,15 @@ export async function runSetup(argv: string[]): Promise<number> {
     return 0;
 }
 
-/** Without a terminal the first question can end the process with status 0, so setup stops ahead of it. */
-function stopWithoutTerminal(): number {
+/**
+ * Without a terminal the first question can end the process with status 0, so setup stops ahead of it. OpenCode reads
+ * the file that the message names, so the message says what OpenCode needs unless the run is for Pi alone.
+ */
+function stopWithoutTerminal(forPiAlone = false): number {
     const path = getSharedUserConfigPath();
-    const file = path === undefined ? "your Eidnara user file" : shownFilePath(path);
+    const acts = `Run it in a terminal. To set the summarizer model without one, write history_summarizer.model into ${path === undefined ? "" : shownFilePath(path)}.${forPiAlone ? "" : " OpenCode reads the same Eidnara config, and where its own compaction is on, Eidnara stays off in OpenCode with a summarizer in that config: for OpenCode, run `eidnara setup --harness opencode` in a terminal."}`;
     log.message(
-        `Setup did not run: it asks its questions in a terminal, and standard input is none. Nothing was asked, written or registered. Run it in a terminal. To set the summarizer model without one, write history_summarizer.model into ${file}.`,
+        `Setup did not run: it asks its questions in a terminal, and standard input is none. Nothing was asked, written or registered. ${path === undefined ? "No user configuration directory: set HOME (or XDG_CONFIG_HOME) to an absolute path so eidnara.jsonc has a location." : acts}`,
     );
     outro("Setup stopped.");
     return 1;

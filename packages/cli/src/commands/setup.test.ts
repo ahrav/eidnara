@@ -112,19 +112,32 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
 
         const said =
             "Setup did not run: it asks its questions in a terminal, and standard input is none. " +
-            "Nothing was asked, written or registered. Run it in a terminal. " +
+            "Nothing was asked, written or registered. ";
+        const acts =
+            "Run it in a terminal. " +
             "To set the summarizer model without one, write history_summarizer.model into ";
+        // OpenCode reads the file too, so the message says what OpenCode needs unless the run is for Pi alone.
+        const forOpenCode = argv.includes("pi")
+            ? ""
+            : " OpenCode reads the same Eidnara config, and where its own compaction is on, " +
+              "Eidnara stays off in OpenCode with a summarizer in that config: " +
+              "for OpenCode, run `eidnara setup --harness opencode` in a terminal.";
+        // With no home there is no file to name, and setup in a terminal would stop for the same cause.
+        const noHome =
+            "No user configuration directory: " +
+            "set HOME (or XDG_CONFIG_HOME) to an absolute path so eidnara.jsonc has a location.";
+        const unset = shownFilePath(join(home, ".config", "eidnara", "eidnara.jsonc"));
         expect(shownFilePath(home)).toContain("/eidnara-\\n-setup-");
-        for (const [atHome, atConfigHome, file] of [
-            [home, undefined, shownFilePath(join(home, ".config", "eidnara", "eidnara.jsonc"))],
-            [home, configHome, shownFilePath(chosen)],
-            [undefined, undefined, "your Eidnara user file"],
+        for (const [atHome, atConfigHome, next] of [
+            [home, undefined, `${acts}${unset}.${forOpenCode}`],
+            [home, configHome, `${acts}${shownFilePath(chosen)}.${forOpenCode}`],
+            [undefined, undefined, noHome],
         ] as const) {
             setHomes(atHome, atConfigHome);
             screen.length = 0;
             expect(await withStdinTTY(undefined, () => runSetup(argv))).toBe(1);
             expect(screen).toEqual([
-                ["message", `${said}${file}.`],
+                ["message", `${said}${next}`],
                 ["outro", "Setup stopped."],
             ]);
         }
