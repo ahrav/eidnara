@@ -417,7 +417,6 @@ fn profile() -> ModelProfile {
     ModelProfile {
         model: MODEL.to_string(),
         max_tokens: 256,
-        temperature: None,
     }
 }
 
@@ -506,7 +505,7 @@ async fn the_captured_request_is_the_tagged_prepared_body_the_marker_binds() {
     assert_eq!(wire["max_tokens"], 256);
     assert!(
         wire.get("temperature").is_none(),
-        "the sampling omission is recorded as an omission"
+        "the request asks for no sampling value"
     );
     assert_eq!(wire["system"], "Extract facts.");
     assert!(

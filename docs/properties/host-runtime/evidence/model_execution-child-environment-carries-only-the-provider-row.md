@@ -41,7 +41,7 @@ only adapter-owned variables. OpenCode (`opencode.rs:255-266`, `:312-335`)
 adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
 `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_SHARE`, `EIDNARA_MODEL_EXECUTION_CHILD`, and `HOME`. Pi
 (`pi.rs:390-401`, `:522-539`) adds `EIDNARA_PI_SUBAGENT`,
-`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `EIDNARA_MODEL_EXECUTION_TEMPERATURE`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:533-538`, at the commit that adds the variable).
+`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:485-490`).
 The `OPENCODE_CONFIG_CONTENT` value is bounded before spawn by
 `MAX_OPENCODE_CONFIG_BYTES` (`opencode.rs:217-229`).
 
@@ -52,7 +52,7 @@ inherited.
 Existing checks, verified. Three are unit-level against `EnvSnapshot`:
 
 - `env_snapshot_strips_launch_identity`
-  (`tests/model_execution_subprocess.rs:4102-4115`): both identity names are removed
+  (`tests/model_execution_subprocess.rs:3749-3762`): both identity names are removed
   and `KEEP_ME` survives.
 - `env_snapshot_admission_charges_per_entry_overhead` (`:4118-4141`): 16,384
   one-byte variables are under the cap on string bytes alone (`:4119-4129`)
@@ -80,11 +80,11 @@ proves the credential row is the only channel from snapshot to child.
   `:1764-1783`.
 
 `credential_snapshot_must_match_before_backend_spawn`
-(`tests/model_execution_protocol.rs:728-793`) covers the send-time check in
+(`tests/model_execution_protocol.rs:711-776`) covers the send-time check in
 `CredentialVerifier::verify` (`mod.rs:138-159`): a route without a fingerprint
 gets `harness_unavailable` and `backend.starts() == 0`
-(`tests/model_execution_protocol.rs:744-755`); a route bound with the correct
-fingerprint admits and starts one backend (`:757-790`).
+(`tests/model_execution_protocol.rs:727-738`); a route bound with the correct
+fingerprint admits and starts one backend (`:740-773`).
 
 ## Failure scenario
 
@@ -117,7 +117,7 @@ assertion that `env.json` lacks `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`
 would pin "exactly one provider variable" at the spawn boundary rather than at
 the `provider_row` unit boundary. `install_fixture_controls` iterates its
 credential names in order and returns on the first hit
-(`tests/model_execution_subprocess.rs:448-469`), so today a
+(`tests/model_execution_subprocess.rs:422-443`), so today a
 leaked `ANTHROPIC_API_KEY` in the Pi run would silently become the decoded
 control channel and the test would still pass.
 

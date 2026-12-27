@@ -19,6 +19,7 @@ use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use context_core::redaction::contains_redaction_token;
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
@@ -40,7 +41,7 @@ use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
 use crate::kernel_routes::ProjectBinding;
-use crate::memory_capture::{self, Change, ReviewedSentence};
+use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
 
 /// The producer of every commit a pass makes.
@@ -1462,7 +1463,7 @@ pub struct Writes {
     pub record_sentences: bool,
 }
 
-/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
+/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, or whose text does where the record masks a part of the quotation, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
 fn later_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -1478,7 +1479,11 @@ fn later_row(
         source_message(statement, &read.session).as_deref() == Some(message.message_id.as_str())
             && memory_capture::capture_source(&statement.decision)
                 .quote
-                .is_some_and(|quote| quote.contains(finding.sentence.as_str()))
+                .is_some_and(|quote| {
+                    let said = memory_capture::unattributed(&statement.decision.payload.summary);
+                    quote.contains(&finding.sentence)
+                        || contains_redaction_token(&quote) && said.contains(&finding.sentence)
+                })
             && statement.decision.object_id != target.decision.object_id
     });
     // A row of the message read in the snapshot is named only while the Kernel still serves it as the action needs: delivered for a replacement, on explicit search at normal sensitivity otherwise. A row this pass rewrote is named while explicit search serves it, for a replacement too: a later message of the session changed that sentence, so the statement it replaced is retired by it and the sentence is not delivered again. One no longer served writes nothing, so its words are not recorded a second time.
@@ -1512,13 +1517,27 @@ fn later_row(
             text: &message.text,
             sentence: &finding.sentence,
             category: &target.decision.decision_kind,
-            // A sentence that replaces or narrows work in progress states work; one that ends it or makes it moot states that the work is over.
-            current_work: target.work && !matches!(finding.effect, Effect::Ended | Effect::Moot),
+            current_work: states_work(target, finding),
             speaker: finding.speaker.recorded(),
         },
         approve,
     )
     .map(Some)
+}
+
+/// Whether the sentence of `finding` states work in progress: one that replaces or narrows such work does; one that ends it or makes it moot states that the work is over.
+fn states_work(target: &DeliveredStatement, finding: &Finding) -> bool {
+    target.work && !matches!(finding.effect, Effect::Ended | Effect::Moot)
+}
+
+/// What one finding came to.
+enum Applied {
+    /// The change was written, with the row that superseded the statement.
+    Written(Action, String),
+    /// The stores left the statement as it was, or an earlier attempt already wrote this change.
+    Unchanged,
+    /// The user rejected the words of the sentence, or the lookup of that did not reach its end. They change nothing: a replacement would deliver them again, and a contest would put them on the line of the statement in every block.
+    Rejected,
 }
 
 /// Whether every block of `message` is still live, holds the bytes the pass read, and is served below `Secret` and not hidden on explicit search, checked inside the commit that writes from it: a session deleted, or a block whose evidence was reclassified `Secret`, while the request waited grounds no change.
@@ -1554,16 +1573,16 @@ fn message_live(
     Ok(true)
 }
 
-/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key. Returns the action written with the row that superseded the statement, or `None` when the stores left the statement as it was or an earlier attempt already wrote this change.
+/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key.
 fn apply(
     store: &KernelStore,
     project: &ProjectBinding,
     (statements, renamed): (&[DeliveredStatement], &HashMap<String, String>),
     read: &SessionRead,
-    finding: &Finding,
+    (finding, texts): (&Finding, &ReviewedTexts),
     writes: Writes,
     now: i64,
-) -> Result<Option<(Action, String)>, KernelError> {
+) -> Result<Applied, KernelError> {
     let target = &statements[finding.statement];
     let message = &read.messages[finding.message];
     let action = action(finding, message);
@@ -1608,7 +1627,7 @@ fn apply(
         finding.speaker,
         finding.sentence
     );
-    let mut left_unchanged = false;
+    let mut left = None;
     let receipt = store.commit(
         intent(
             key,
@@ -1620,7 +1639,13 @@ fn apply(
                 || !memory_capture::reviewed_target(envelope, project, &target.decision)?
                 || (action == Action::End && !memory_capture::states_current_work(&target.decision))
             {
-                left_unchanged = true;
+                left = Some(Applied::Unchanged);
+                return Err(KernelError::Conflict);
+            }
+            // Asked inside the commit, since the user can reject a memory between the read and the write.
+            let work = states_work(target, finding);
+            if texts.may_be_rejected(envelope, store, project, &finding.sentence, work)? {
+                left = Some(Applied::Rejected);
                 return Err(KernelError::Conflict);
             }
             let Some(later) = later_row(
@@ -1633,7 +1658,7 @@ fn apply(
                 writes,
             )?
             else {
-                left_unchanged = true;
+                left = Some(Applied::Unchanged);
                 return Err(KernelError::Conflict);
             };
             let written = match action {
@@ -1669,17 +1694,18 @@ fn apply(
             match written {
                 Some(written) if !written.is_empty() => Ok(written),
                 _ => {
-                    left_unchanged = true;
+                    left = Some(Applied::Unchanged);
                     Err(KernelError::Conflict)
                 }
             }
         },
     );
-    match receipt {
+    match (receipt, left) {
         // A replayed receipt is a change an earlier attempt wrote; this pass counts only what it writes.
-        Ok(receipt) => Ok((!receipt.replayed).then_some((action, receipt.result))),
-        Err(KernelError::Conflict) if left_unchanged => Ok(None),
-        Err(error) => Err(error),
+        (Ok(receipt), _) if receipt.replayed => Ok(Applied::Unchanged),
+        (Ok(receipt), _) => Ok(Applied::Written(action, receipt.result)),
+        (Err(KernelError::Conflict), Some(left)) => Ok(left),
+        (Err(error), _) => Err(error),
     }
 }
 
@@ -1987,6 +2013,19 @@ pub async fn pass(
         order_findings(&mut findings);
         // Each statement this pass rewrote, by the id the pass read, with the row that superseded it, so a finding of an earlier message that names the statement as what changed another names the live row.
         let mut renamed: HashMap<String, String> = HashMap::new();
+        // One lookup for all of them. Each commit looks at what came since.
+        let sentences = findings.iter().map(|finding| finding.sentence.as_str());
+        let texts = tokio::task::block_in_place(|| ReviewedTexts::read(store, project, sentences))
+            .unwrap_or_else(|error| {
+                reportln!(
+                    "daemon: memory_reviewer change detection could not look up its sentences among the statement records: {error}"
+                );
+                complete = false;
+                ReviewedTexts::default()
+            });
+        if !complete {
+            findings.clear();
+        }
         for finding in findings {
             if !changed.insert(finding.statement) {
                 continue;
@@ -2000,12 +2039,12 @@ pub async fn pass(
                     project,
                     (&statements, &renamed),
                     &read,
-                    &finding,
+                    (&finding, &texts),
                     settings.writes,
                     now,
                 )
             }) {
-                Ok(Some((action, row))) => {
+                Ok(Applied::Written(action, row)) => {
                     match action {
                         Action::Replace => outcome.replaced += 1,
                         Action::Contest => outcome.contested += 1,
@@ -2015,7 +2054,11 @@ pub async fn pass(
                     let rewritten = &statements[finding.statement].decision.object_id;
                     renamed.insert(rewritten.clone(), row);
                 }
-                Ok(None) => {}
+                Ok(Applied::Unchanged) => {}
+                // An earlier message's change of the statement stands in its place.
+                Ok(Applied::Rejected) => {
+                    changed.remove(&finding.statement);
+                }
                 // A statement another writer changed, or one that is gone, settles the finding.
                 Err(KernelError::Conflict | KernelError::NotFound) => outcome.refused += 1,
                 Err(error) => {
@@ -2715,6 +2758,31 @@ mod tests {
                 "{effect:?} on a whole sentence before the cut"
             );
         }
+        // Of Japanese text, and of a sentence that opens with code, the paragraph is the statement, so a sentence cut from it contests.
+        let cut_from = "了解。今後はタグから出す。";
+        for (text, sentence, expected) in [
+            (cut_from, "今後はタグから出す。", Action::Contest),
+            (cut_from, cut_from, Action::Replace),
+            (
+                "Thanks. `main` is protected now.",
+                "`main` is protected now.",
+                Action::Contest,
+            ),
+            ("`dev` is open now.", "`dev` is open now.", Action::Replace),
+        ] {
+            assert_eq!(
+                action(
+                    &with(sentence, Speaker::User, true, Effect::Replaced),
+                    &message("n3", text, 3)
+                ),
+                expected,
+                "{sentence}"
+            );
+        }
+        assert!(
+            ends_at_cut(cut_from, "今後はタグから出す"),
+            "the closing mark takes three bytes"
+        );
     }
 
     /// The cut text of a cut message is what the model read: words that end at the cut are held to a contest although the uncut text holds them as a whole sentence, words past the cut ground no change, and a finding's speaker settles on the places its words stand in the cut text, however many more the uncut text holds.
