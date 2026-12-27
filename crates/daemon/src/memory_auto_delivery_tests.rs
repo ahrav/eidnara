@@ -22092,3 +22092,64 @@ async fn a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_
     both.sort();
     assert_eq!(rows, both);
 }
+
+/// A pass of the Pi session `session` over `turns` typed messages, each answered but the last.
+async fn typed_turns(handler: &Handler, channel: u16, session: &str, turns: u64) -> Value {
+    let mut messages = Vec::new();
+    for turn in 0..turns {
+        let ordinal = 2 * turn + 1;
+        let typed = format!("Typed request number {turn} of this session.");
+        messages.push(ck(&format!("{ordinal:08}"), ordinal, &typed));
+        if turn + 1 < turns {
+            let id = format!("{:08}", ordinal + 1);
+            messages.push(wire_with_role(&id, ordinal + 1, "assistant", "Done."));
+        }
+    }
+    let mut request = request_with_usage(messages, 1_000, 200_000);
+    request["session_id"] = json!(session);
+    request["serializer_profile"] = json!("pi");
+    call_transform_request_on_channel(handler, channel, request).await
+}
+
+/// The capture road of the note of added memories. Two sessions of one project are open before
+/// any rule exists. The second types a rule, and capture stores it. The first is told it in a
+/// note beside its next typed message while its block stays; the second, whose own row the read
+/// leaves out, is told nothing. Red on a hold with no note (the rule reaches the first session
+/// at no pass) and on a note that tells a session its own captured row.
+#[tokio::test]
+async fn a_typed_rule_reaches_the_other_open_session_in_a_note_and_its_own_session_in_none() {
+    let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
+    let opened = typed_turns(&handler, FIRST, "s1", 1).await;
+    typed_turns(&handler, SECOND, "s2", 1).await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m1", "user", PNPM)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+
+    let told = typed_turns(&handler, FIRST, "s1", 2).await;
+    let served = told["native_messages"].to_string();
+    assert_eq!(told["action"], "SOFT+", "{told}");
+    assert_eq!(
+        told["native_messages"][0], opened["native_messages"][0],
+        "the block stays"
+    );
+    assert_eq!(
+        served.matches("<project-memory-added block=").count(),
+        1,
+        "{served}"
+    );
+    assert_eq!(served.matches(PNPM).count(), 1, "{served}");
+
+    let own = typed_turns(&handler, SECOND, "s2", 2).await;
+    let served = own["native_messages"].to_string();
+    assert_eq!(
+        served.matches("project-memory-added").count(),
+        0,
+        "{served}"
+    );
+    assert_eq!(served.matches(PNPM).count(), 0, "{served}");
+}
