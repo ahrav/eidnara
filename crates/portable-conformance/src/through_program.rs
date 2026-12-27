@@ -453,7 +453,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             // is the program's.
             let bind = matches!(decode_request(line), Ok(Request::Bind(_)));
             let held_for = held(&running.seen.in_hand).map(|since| since.elapsed());
-            if bind && held_for.is_some_and(|held_for| held_for >= wait / 10 * 9) {
+            if bind && held_for.is_some_and(|held_for| late(held_for, wait)) {
                 error(format!(
                     "the wrapped provider did not answer the Bind within {wait:?}"
                 ))
@@ -462,6 +462,11 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             }
         })
     }
+}
+
+/// Whether a provider that has had a Bind for `held_for` of its `wait` is late: for nine tenths of the wait or more.
+fn late(held_for: Duration, wait: Duration) -> bool {
+    held_for >= wait / 10 * 9
 }
 
 /// The program's client answers a Find or a Read itself at the deadline and the grace; the margin is the
@@ -576,5 +581,18 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
 
     fn bind_wait(&self) -> Duration {
         held(&self.inner).bind_wait()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_provider_is_late_from_nine_tenths_of_its_wait() {
+        let wait = Duration::from_secs(120);
+        let nine_tenths = Duration::from_secs(108);
+        assert!(late(nine_tenths, wait));
+        assert!(!late(nine_tenths - Duration::from_nanos(1), wait));
     }
 }
