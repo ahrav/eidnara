@@ -3,6 +3,7 @@
  * request does not hold any more.
  */
 
+import { unconfirmedDaemonOf } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../../shared/logger";
 import { estimateTokens } from "../../shared/token-estimator";
 import { boundDynamicField, truncateUtf8Bytes } from "./bounds";
@@ -71,8 +72,8 @@ function hitsOf(response: unknown): string[] {
     });
 }
 
-/** What a search of the summaries gave: its hits, the best first, or that it failed. */
-export type FoundSummaries = readonly string[] | { readonly hasFailed: true };
+/** What a search of the summaries gave: its hits, the best first, or that it failed, with what to do where the start check knows it. */
+export type FoundSummaries = readonly string[] | { readonly hasFailed: true; advice?: string };
 
 /**
  * Never rejects: the results of the memory stand without this part. What a failure says can hold a path or a secret, so
@@ -86,7 +87,7 @@ export async function findSummaries(
         return hitsOf(await search(request)).slice(0, request.limit);
     } catch (error) {
         sessionLog(request.sessionId, UNSEARCHED, error);
-        return { hasFailed: true };
+        return { hasFailed: true, advice: unconfirmedDaemonOf(error) };
     }
 }
 

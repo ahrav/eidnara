@@ -252,8 +252,7 @@ export function createStartRefusalAnnouncer(
             state?: string,
             obstacle?: string,
         ): void {
-            const key = unconfirmedDaemon(state, reason) ?? reason;
-            if (announced.has(key)) return;
+            if (announced.has(unconfirmedDaemon(state, reason) ?? reason)) return;
             let attempts = 1;
             if (RETRIED_TIMEOUT_REASONS.has(reason)) {
                 if (attempt) {
@@ -266,7 +265,7 @@ export function createStartRefusalAnnouncer(
             } else if (!isPersistentStartRefusal(reason)) {
                 return;
             }
-            announced.add(key);
+            announced.add(unconfirmedDaemon(state, reason) ?? reason);
             logFact("start_refused", { reason });
             const advice = adviceBeside(reason, remediation, obstacle);
             const notice = (known?: string): string =>

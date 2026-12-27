@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
 import { getEidnaraStorageDir } from "../shared/data-path";
+import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     __resetNotificationStateForTests,
     __waitingAnswersForTests,
@@ -198,6 +199,14 @@ describe("answers in OpenCode's terminal", () => {
                 title: "Eidnara Status: Unavailable",
                 message: expect.stringContaining("The status could not be read."),
             },
+        ]);
+
+        texts.length = 0;
+        read = async () => ({ error: UNCONFIRMED_DAEMON });
+        openStatus();
+        await waitFor(() => texts.length > 0, "the dialog of a refused start");
+        expect(texts).toEqual([
+            { title: "Eidnara Status: Unavailable", message: UNCONFIRMED_DAEMON },
         ]);
     });
 

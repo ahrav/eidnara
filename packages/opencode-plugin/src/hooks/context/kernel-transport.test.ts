@@ -18,6 +18,7 @@ import {
 import { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { renderMemoryList } from "../../shared/memory-list";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
+import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import {
     closeKernelSession,
     createKernelClient,
@@ -376,6 +377,16 @@ describe("a start that a running daemon refused", () => {
                 { sessionID: SESSION, directory: "/tmp" },
             );
             expect(found).toEqual({ status: "invalid", text: `Error: ${SENTENCE}` });
+            const summaries = await executeEidnaraSearch(
+                {
+                    kernelClient: () => kernel,
+                    resolveProjectPath: () => PROJECT,
+                    summaries: (request) => module.call(summariesCall(request)),
+                },
+                { query: "tabs", sources: ["session"] },
+                { sessionID: SESSION, directory: "/tmp" },
+            );
+            expect(summaries).toEqual({ status: "invalid", text: `Error: ${SENTENCE}` });
 
             // Once the other daemon has ended, the same reason is told by its code again.
             now = "stopped";

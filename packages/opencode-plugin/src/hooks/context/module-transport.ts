@@ -1929,12 +1929,9 @@ export class HostModuleTransport {
             ...(deadline ? { deadlineMs: Math.max(0, deadline.remainingMs()) } : {}),
         });
         if (!outcome.ok) {
-            const { reason, state } = outcome;
-            const said = unconfirmedDaemon(state, reason);
-            throw Object.assign(new Error(said ?? `managed daemon demand failed: ${reason}`), {
-                code: reason,
-                state,
-            });
+            const { reason: code, state } = outcome;
+            const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
+            throw Object.assign(new Error(said), { code, state });
         }
         if (outcome.storage !== "ready") {
             const code =
