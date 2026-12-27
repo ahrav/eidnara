@@ -20,14 +20,14 @@
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
     {"close": {"gateway": "g"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept", "equal_to": "kept"}}},
     {"find": {"gateway": "g", "query": "quarry", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "without"}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept", "equal_to": "kept"}}},
     {"close": {"gateway": "g"}},
     {"store": "restarted"},
     {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept", "equal_to": "kept"}}},
     {"find": {"gateway": "h", "query": "quarry", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "without"}}},
-    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
-    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept", "equal_to": "kept"}}}
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}}
   ]
 }

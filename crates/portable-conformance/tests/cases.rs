@@ -2649,6 +2649,7 @@ fn l20_a_store_restarts_where_no_gateway_is_bound_and_not_behind_its_loss() {
         (base("", RESTARTED), Some(BOUND)),
         (base("", &format!("{bound}{g}{RESTARTED}")), Some(BOUND)),
         (base("", &format!("{bound}{h}{RESTARTED}")), Some(BOUND)),
+        (base("", &format!("{unbound}{RESTARTED}")), Some(BOUND)),
         (base("", &format!("{LOST}{g}{RESTARTED}")), Some(LOST_FIRST)),
         (base("", &format!("{g}{RESTARTED}")), None),
         (base("", &format!("{g}{unbound}{RESTARTED}{h}")), None),

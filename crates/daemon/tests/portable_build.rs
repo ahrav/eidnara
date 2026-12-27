@@ -1164,7 +1164,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
 /// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
 /// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), refuses the Bind of the
-/// first gateway it starts `daemon_unreachable` and binds in every later one (`again`), or reads nothing for 30 s,
+/// first gateway it starts `daemon_unreachable` and binds in every later one, each of which records `closed` where its
+/// input ends (`again`), or reads nothing for 30 s,
 /// then reads one line and ends with status 0 with no answer (`deaf`); or
 /// it binds and then answers one Find as cut short at its deadline and ends with status 1 at the next line
 /// (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and
@@ -1243,7 +1244,7 @@ case "$1" in
           if [ -e "$XDG_DATA_HOME/refused" ]; then echo "$bound"
           else : > "$XDG_DATA_HOME/refused"; echo '{"request_id":"b","refusal":"daemon_unreachable"}'
           fi
-          read -r line ;;
+          read -r line || echo closed >> "$XDG_DATA_HOME/calls" ;;
         surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
         late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
       esac
@@ -2126,11 +2127,12 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     }
 }
 
-/// A restart of the store closes the gateway that stands open, runs the launcher's `stop` and then its `start`, and
-/// waits for the store as the first start does; the close behind it, of the gateway it ended, passes, and the next Bind
-/// starts another gateway. A gateway that does not end cleanly fails the restart, and so does a `stop` that fails, and
-/// neither starts the daemon again. Rejects a provider that takes the step and leaves its daemon in place, also behind a
-/// `stop` whose failure it drops, which passes every case file, and one that leaves the gateway open.
+/// A restart of the store closes the gateway that stands open, then runs the launcher's `stop` and then its `start`, and
+/// waits for the store as the first start does; the close behind it, of the gateway it ended, passes, the next Bind starts
+/// another gateway, and a memory put ahead of it is retired. A gateway that does not end cleanly, a `stop` that fails and
+/// a `start` that fails each fail the restart, the first two ahead of any start. Rejects a provider that takes the step
+/// and leaves its daemon in place, also behind a `stop` whose failure it drops, which passes every case file; one that
+/// leaves the gateway open or closes it behind the `stop`; and one that drops what it knows of the case's memories.
 #[test]
 fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemon() {
     let recorded = Recorded::new();
@@ -2138,8 +2140,30 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         ("GATEWAY", "again"),
         ("SEARCH", "starting"),
         ("STARTING", " starting"),
+        ("SEED_ANSWERS", "ok ok"),
     ]);
     provider.open(None).expect("the launcher starts");
+    let workspace = Statement::Workspace {
+        workspace: "ws".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&workspace).expect("the workspace is stated");
+    let memory = Memory {
+        content: MemoryContent {
+            category: "FACT".to_owned(),
+            summary: "kilo".to_owned(),
+            rationale: String::new(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "restart".to_owned(),
+    };
+    let put = Statement::Put {
+        workspace: "ws".to_owned(),
+        memory,
+    };
+    let stored = provider.seed(&put).expect("the put").expect("a pair");
     let request = sent(bind_ws());
     provider.bind("g", &request).expect("a Bind");
     let ahead = recorded.calls().len();
@@ -2148,7 +2172,7 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         .expect("the store comes back");
     let real = std::fs::canonicalize(recorded.scratch.path().join("data")).unwrap();
     let start = ["start", "/dev/null", real.to_str().unwrap()];
-    let expected = [&["stop"][..], &start, &["search status"; 2]].concat();
+    let expected = [&["closed", "stop"][..], &start, &["search status"; 2]].concat();
     assert_eq!(recorded.calls()[ahead..], expected);
     provider
         .close("g")
@@ -2161,12 +2185,23 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         ["gateway"],
         "a new gateway"
     );
+    let retire = Statement::Retire {
+        key: stored.key,
+        revision: stored.revision,
+    };
+    provider.seed(&retire).expect("a write behind the restart");
 
-    for (env, said) in [
-        (&[("GATEWAY", "exit3")][..], "status: 3"),
+    for (env, said, starts) in [
+        (&[("GATEWAY", "exit3")][..], "status: 3", 1),
         (
             &[("GATEWAY", "again"), ("STOP", "fail")],
             "shutdown_timeout",
+            1,
+        ),
+        (
+            &[("GATEWAY", "again"), ("START", "ok refused")],
+            "native_payload_invalid",
+            2,
         ),
     ] {
         let recorded = Recorded::new();
@@ -2179,8 +2214,8 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
             "{failed:?}"
         );
         let calls = recorded.calls();
-        let starts = calls.iter().filter(|call| *call == "start").count();
-        assert_eq!(starts, 1, "{calls:?}");
+        let started = calls.iter().filter(|call| *call == "start").count();
+        assert_eq!(started, starts, "{calls:?}");
     }
 }
 

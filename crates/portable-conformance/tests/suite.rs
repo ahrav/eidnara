@@ -2315,13 +2315,11 @@ fn the_file_of_a_retired_memory_passes_on_the_stub_and_fails_each_wrong_provider
     for (fault, at) in [
         (Fault::FindsRetired, 9),
         (Fault::ForgetsOnClose, 13),
-        (Fault::RevivesOnClose, 13),
+        (Fault::RevivesOnClose, 14),
         (Fault::ForgetsOnRestart, 19),
-        (Fault::RevivesOnRestart, 19),
+        (Fault::RevivesOnRestart, 20),
     ] {
-        let mut wrong = Stub::new(memory_only);
-        wrong.fault = Some(fault);
-        let result = alone(&mut wrong, &file);
+        let result = alone(&mut faulty(fault), &file);
         assert!(
             matches!(&result, CaseResult::Fail { step: Some(step), .. } if *step == at),
             "{fault:?}: {result:?}"

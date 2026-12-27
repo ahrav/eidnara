@@ -82,8 +82,9 @@ fn entries(dir: &Path) -> Vec<String> {
 /// CF1 through a program on the scripted provider: every case of the release set has the result of the run at
 /// the interface, and the filter's log holds the count worked by hand from the case files. Of the 391 Bind, Find
 /// and Read steps, 27 of them in the four files of the host's own records (11, 5, 6 and 5) and 15 in
-/// `retired-behind-a-restart.json`, the 14 with a member the contract does not define and the 6 of `out-of-range.json` with a limit or a deadline out of its range are lines the
-/// contract's decoding refuses, which the program refuses itself; the other 371 go through its client, and the scripted
+/// `retired-behind-a-restart.json`, the 14 with a member the contract does not define and the 6 of `out-of-range.json`
+/// with a limit or a deadline out of its range are lines the contract's decoding refuses, which the program refuses
+/// itself; the other 371 go through its client, and the scripted
 /// provider answers each of them, so no line is answered by the client's own `unavailable`. The report names the wrapped provider's build. Behind the run and the provider's
 /// drop, the caller's directory holds the log alone: no named pipe stays.
 #[test]

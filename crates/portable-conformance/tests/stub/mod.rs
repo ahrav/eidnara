@@ -94,9 +94,9 @@ pub enum Fault {
     ForgetsOnClose,
     /// No row behind a restart of the store.
     ForgetsOnRestart,
-    /// Each retired row live again behind a close.
+    /// Each retired or hidden row live again behind a close.
     RevivesOnClose,
-    /// Each retired row live again behind a restart of the store.
+    /// Each retired or hidden row live again behind a restart of the store.
     RevivesOnRestart,
     UnofferedVersion,
     BindsLowest,
@@ -218,7 +218,8 @@ pub struct Stub {
     behind: Option<String>,
     unresolved: Vec<String>,
     /// Each candidate the case's Finds carried, once, or under `KeepsCandidatesPastAClose` and
-    /// `KeepsCandidatesPastARestart` those of the last Find ahead of a close or a restart; whether a gateway of the case was closed, and whether the case restarted the store.
+    /// `KeepsCandidatesPastARestart` those of the last Find ahead of a close or a restart; whether a gateway of the case
+    /// was closed, and whether the case restarted the store.
     carried: Vec<Candidate>,
     closed: bool,
     restarted: bool,

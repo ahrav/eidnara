@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::find::find_request;
 use super::host_records::{answer, find_both, hosted, of_both};
 use super::label::{read, read_request};
+use super::memory_off::end;
 use super::{Daemon, bind_request, decoded, find, handle_of, put, seeded, start};
 
 /// A gateway newly bound to both sources, and its handle.
@@ -18,7 +19,8 @@ async fn bound(daemon: &Daemon) -> (Gateway, String) {
     (gateway, handle)
 }
 
-/// The answers to a Find of `memory`, a Read of `kept`, a Find of `host_records` and a Find of both.
+/// The answers to a Read of `kept`, which goes ahead of any Find of its binding, a Find of `memory`, a Find of
+/// `host_records` and a Find of both.
 async fn answers(gateway: &Gateway, handle: &str, kept: &Written) -> [Value; 4] {
     let words = "harbor lantern quay";
     let both = find_both(handle, words, words, "beacon");
@@ -28,14 +30,14 @@ async fn answers(gateway: &Gateway, handle: &str, kept: &Written) -> [Value; 4] 
     };
     let of_kept = read_request(handle, &kept.object_id, kept.revision);
     [
-        decoded(&find(gateway, &find_request(handle, "harbor", 2)).await),
         decoded(&read(gateway, &of_kept).await),
+        decoded(&find(gateway, &find_request(handle, "harbor", 2)).await),
         decoded(&find(gateway, &of_host).await),
         decoded(&find(gateway, &both).await),
     ]
 }
 
-/// CF4, I4: the store's tip stands where it stood behind a Find and a Read of `memory`, a Find of `host_records` and one
+/// CF4, I4: the store's tip stands where it stood behind a Read and a Find of `memory`, a Find of `host_records` and one
 /// of both; the daemon's end under the bound gateway; the Find that meets it, which answers `unavailable` and ends the
 /// gateway; another daemon's start over the same store; and a new Bind with the same requests, each answered as before.
 /// Rejects a gateway that writes a request or a candidate to the store, and a daemon that brings the memory back under
@@ -48,7 +50,7 @@ async fn no_request_on_either_side_of_a_restart_moves_the_stores_tip() {
 
     let (mut gateway, handle) = bound(&daemon).await;
     let before = answers(&gateway, &handle, &kept).await;
-    let [of_memory, read, of_host, both] = &before;
+    let [read, of_memory, of_host, both] = &before;
     let memory =
         json!({"source": "memory", "key": kept.object_id, "revision": 1, "label": "inferred"});
     assert_eq!(of_memory["results"], json!([memory]), "{of_memory}");
@@ -75,7 +77,7 @@ async fn no_request_on_either_side_of_a_restart_moves_the_stores_tip() {
     let daemon = Daemon::start_over(daemon._state).await;
     let (gateway, handle) = bound(&daemon).await;
     assert_eq!(answers(&gateway, &handle, &kept).await, before);
-    gateway.close().await;
+    end(&daemon, gateway).await;
     assert_eq!(daemon.tip().await, tip, "behind the restart");
 
     seeded(&daemon, "ws-alpha", &put("later", "a commit")).await;

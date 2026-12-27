@@ -10,9 +10,9 @@
       "count": 1,
       "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
     }}},
-    {"find": {"gateway": "g", "query": "harbor", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
-      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]},
-      {"source": "host_records", "key": "b", "revision": 1, "fields": ["the harbor is dredged"]}
+    {"find": {"gateway": "g", "query": "quay", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "a", "revision": 4, "fields": ["the quay is closed"]},
+      {"source": "host_records", "key": "b", "revision": 1, "fields": ["the harbor quay is dredged"]}
     ], "expect": {
       "count": 2,
       "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
