@@ -2963,6 +2963,7 @@ mod tests {
 
     #[test]
     fn user_config_path_prefers_xdg_config_home_over_home() {
+        use std::os::unix::ffi::OsStrExt;
         for (xdg, home, expected) in [
             (
                 Some("/xdg"),
@@ -2999,6 +3000,14 @@ mod tests {
                 "xdg={xdg:?} home={home:?}"
             );
         }
+        // A name that is no UTF-8 is read as its bytes, and a relative one is no more a home than a relative name in UTF-8: a reader that passes every such name over the check for an absolute path takes the user's tier from the working directory.
+        let bytes = std::ffi::OsStr::from_bytes;
+        let (absolute, relative) = (bytes(b"/home/\xff"), bytes(b"rel/\xff"));
+        assert_eq!(
+            user_config_base_from(Some(relative), Some(absolute)),
+            Some(Path::new(absolute).join(".config/eidnara/eidnara"))
+        );
+        assert_eq!(user_config_base_from(None, Some(relative)), None);
     }
 
     #[test]
@@ -6115,7 +6124,7 @@ mod memory_switch {
         (Arc::unwrap_or_clone(config), told.collect())
     }
 
-    /// The rule of README.md's section "Configuration" for the switch in another spelling or place, its readings worked by hand. `@` stands for the value: `false`, a string and `null` turn memory off in either file, also beside a nested `true` and in a second block, and `true` sets nothing. A reader of the nested key alone, one that lets a nested `true` stand over a misplaced opt-out, and one whose warning leaves the file or the key out fail here. The string stands for a value that no warning may hold.
+    /// The rule of README.md's section "Configuration" for the switch in another spelling or place, its readings worked by hand. `@` stands for the value: `false`, a string and `null` turn memory off in either file, also beside a nested `true` and in a second block, and `true` sets nothing. A reader of the nested key alone, one that lets a nested `true` stand over a misplaced opt-out, one that takes the string `"true"` for the boolean, and one whose warning leaves the file or the key out fail here. The first string stands for a value that no warning may hold.
     #[test]
     fn a_switch_in_another_spelling_turns_memory_off_and_never_on() {
         let spellings = [
@@ -6150,6 +6159,7 @@ mod memory_switch {
             for (value, on, effect) in [
                 ("false", false, "counts as false"),
                 (r#""value-of-the-file""#, false, "counts as false"),
+                (r#""true""#, false, "counts as false"),
                 ("null", false, "counts as false"),
                 ("1", false, "counts as false"),
                 ("[true]", false, "counts as false"),
@@ -6174,7 +6184,7 @@ mod memory_switch {
         }
     }
 
-    /// The rule's other rows, in either file: the text, whether memory and promotion are on behind it, and what the warning says. A reader that lets a misplaced `true` undo a nested `false`, one that stops at the first block of a file, whose keys stand in byte order, one that takes every unknown key inside `memory` for an opt-out, one that matches a key by one changed letter, by another separator or by its first and last name, one that reads a misplaced `memory.auto_promote` more strictly than the nested key, and one that reads more than the switch in a `Memory` fail here.
+    /// The rule's other rows, in either file: the text, whether memory and promotion are on behind it, and what the warning says. A reader that lets a misplaced `true` undo a nested `false`, one that stops at the first block of a file, whose keys stand in byte order, one that takes every unknown key inside `memory` for an opt-out, one that matches a key by one changed letter, by another separator, by its first and last name or behind a trim of its spaces, one that reads the dotted key inside `memory` too, one that takes the place that the warning names for a key, one that reads a misplaced `memory.auto_promote` more strictly than the nested key, and one that reads more than the switch in a `Memory` fail here.
     #[test]
     fn the_other_keys_that_the_schema_does_not_hold_are_named_and_change_no_more_than_the_rule_says()
      {
@@ -6291,6 +6301,18 @@ mod memory_switch {
                 ),
             ),
             (
+                r#"{ "memory": { "memory.enable": false, "memory.enabled": false } }"#,
+                true,
+                true,
+                unknown(r#""memory.enable" in "memory", "memory.enabled" in "memory""#),
+            ),
+            (
+                r#"{ " enabled": false, "/memory/enabled": false, "enabled ": false, "memory/enabled": false }"#,
+                true,
+                true,
+                unknown(r#"" enabled", "/memory/enabled", "enabled ", "memory/enabled""#),
+            ),
+            (
                 r#"{ "a\nb": 1, "Enabled": false }"#,
                 false,
                 true,
@@ -6357,6 +6379,7 @@ mod memory_switch {
             for (value, warned) in [
                 ("false", !user_tier),
                 (r#""no""#, true),
+                (r#""true""#, true),
                 ("null", true),
                 ("1", true),
                 ("[true]", true),

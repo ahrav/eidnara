@@ -198,6 +198,39 @@ async fn a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_swit
     a_project_that_turns_memory_off_is_served_no_more(user_tier, OFF_IN_OTHER_LETTERS).await;
 }
 
+/// The daemon's log names the file and the key that turned a route's memory off at its open: a switch in other
+/// letters by the path of the user's file, and a project's `"enabled": false` by its file's name alone. The same text
+/// in the user's file is written as it should be and gets no line; the two lines beside it are the control that one
+/// would be found. A daemon that reads the rule and writes no such line leaves a person with memory off and nothing
+/// that says why, and fails here.
+#[tokio::test]
+async fn the_daemons_log_names_the_key_that_turned_a_routes_memory_off() {
+    let daemon = Daemon::start().await;
+    let checkout = checkout(&daemon, "checkout");
+    let user = user_tier(&daemon, &checkout);
+    let project = project_tier(&daemon, &checkout);
+    switch_memory(&daemon, &checkout, &user, OFF_IN_OTHER_LETTERS).await;
+    switch_memory(&daemon, &checkout, &user, PRODUCT_OFF).await;
+    switch_memory(&daemon, &checkout, &user, ON).await;
+    switch_memory(&daemon, &checkout, &project, PRODUCT_OFF).await;
+
+    let Daemon {
+        fixture, client, ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    let log = fixture.shutdown().stderr;
+    let user = user.display();
+    let of_the_user = format!(
+        r#"daemon: config warning: config file {user}: "Enabled" in "memory" counts as false (the switch is /memory/enabled)"#
+    );
+    let of_the_project = r#"daemon: config warning: config file .eidnara/eidnara.jsonc of the bound project: "enabled" counts as false (the switch is /memory/enabled)"#;
+    for line in [of_the_user.as_str(), of_the_project] {
+        assert!(log.lines().any(|logged| logged == line), "{line}: {log}");
+    }
+    let own = format!(r#"config file {user}: "enabled""#);
+    assert!(!log.contains(&own), "{log}");
+}
+
 /// No answer tells whether a project whose memory is off holds memory: once the user turned memory off, a project
 /// that holds one, an unmapped workspace that holds one and a project that holds none answer the bytes that the last
 /// answered while its memory was on. The daemon's output names none of them: it holds no memory's id, no root of a

@@ -1757,6 +1757,7 @@ repository, on the evaluation host.
   `the_schema_holds_no_other_key_that_the_rule_reads_as_a_memory_switch` in `crates/daemon/src/config.rs`;
   `the_record_is_what_the_loader_reads_of_every_state` there, over `memory-switch-cases.json`; and
   `a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off`,
-  `a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_the_product_off` and
-  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters` in
+  `a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_the_product_off`,
+  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters` and, for the
+  daemon's log, `the_daemons_log_names_the_key_that_turned_a_routes_memory_off` in
   `crates/daemon/tests/portable_gateway/memory_off.rs`.
