@@ -49,6 +49,6 @@ export function removeModuleChain(
     for (const key of found) delete block[key];
     const names = found.map((key) => `history_summarizer.${key}`).join(" and ");
     report?.(
-        `By your answer on the summarizer, setup takes ${names} out of ${shownFilePath(path)}.`,
+        `When setup writes ${shownFilePath(path)}, it takes out ${names}, by your answer on the summarizer.`,
     );
 }

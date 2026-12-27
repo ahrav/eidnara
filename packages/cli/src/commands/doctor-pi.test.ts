@@ -7,6 +7,7 @@ import {
     mkdtempSync,
     readFileSync,
     readlinkSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -543,8 +544,9 @@ describe("Pi doctor", () => {
         // A repository can hold a directory whose name moves the cursor.
         const cwd = join(makeTempRoot("eidnara-pi-doctor-cwd-"), "pr\u001b[2K");
         writeHealthyFiles(setEnv(root, cwd), cwd);
+        mkdirSync(join(cwd, ".git"));
         const user = join(root, ".config", "eidnara", "eidnara.jsonc");
-        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const project = join(realpathSync(cwd), ".eidnara", "eidnara.jsonc");
         const lines = async (ofUser: string, ofProject: string) => {
             writeFileSync(user, ofUser);
             writeFileSync(project, ofProject);

@@ -81,9 +81,12 @@ class MockPrompts implements PromptIO {
     }
 
     readonly log = {
+        lines: this.messages,
         info: (message: string) => this.messages.push(`info:${message}`),
         success: (message: string) => this.messages.push(`success:${message}`),
-        warn: (message: string) => this.messages.push(`warn:${message}`),
+        warn(message: string) {
+            this.lines.push(`warn:${message}`);
+        },
         error: (message: string) => this.messages.push(`error:${message}`),
         message: (message: string) => this.messages.push(`message:${message}`),
         step: (message: string) => this.messages.push(`step:${message}`),
@@ -1537,24 +1540,50 @@ describe("runSetup", () => {
     }
 
     it.each([
-        ["turns off", { model: "anthropic/claude-haiku-4-5" }, [false], "disabled", ""],
-        ["keeps without a model", {}, [false], "kept as it stands, without a model", ""],
+        [
+            "turns off",
+            { context_researcher: { model: "anthropic/claude-haiku-4-5" } },
+            [false],
+            "disabled",
+            "",
+        ],
+        [
+            "keeps without a model",
+            { context_researcher: {} },
+            [false],
+            "kept as it stands, without a model",
+            "",
+        ],
         [
             "keeps",
-            { model: "anthropic/claude-haiku-4-5" },
+            { context_researcher: { model: "anthropic/claude-haiku-4-5" } },
             [true],
             "kept as it stands (anthropic/claude-haiku-4-5)",
             " and try /eidnara-aug",
         ],
         [
+            "keeps while Eidnara is off",
+            { enabled: false, context_researcher: { model: "anthropic/claude-haiku-4-5" } },
+            [true],
+            "kept as it stands (anthropic/claude-haiku-4-5)",
+            "",
+        ],
+        [
+            "turns on while Eidnara is off",
+            { enabled: false, context_researcher: { disable: true } },
+            [true],
+            "anthropic/claude-haiku-4-5",
+            "",
+        ],
+        [
             "turns on",
-            { disable: true },
+            { context_researcher: { disable: true } },
             [true],
             "anthropic/claude-haiku-4-5",
             " and try /eidnara-aug",
         ],
-    ])("names /eidnara-aug last where it can run: a researcher that setup %s", async (_what, block, answers, said, pointer) => {
-        const { env } = setupOver({ context_researcher: block });
+    ])("names /eidnara-aug last where it can run: a researcher that setup %s", async (_what, config, answers, said, pointer) => {
+        const { env } = setupOver(config);
         const prompts = new MockPrompts({ confirms: [true, ...answers] });
         expect(await runSetup({ prompts, env })).toBe(0);
         expect(prompts.messages.join("\n")).toContain(`ContextResearcher: ${said}`);
@@ -1577,7 +1606,7 @@ describe("runSetup", () => {
             return { lines, after, text };
         };
         const one =
-            "warn:By your answer on the summarizer, setup takes history_summarizer.module_model out of <file>.";
+            "warn:When setup writes <file>, it takes out history_summarizer.module_model, by your answer on the summarizer.";
         const real = await run({ ...fallback, module_model }, false);
         expect(real.lines).toEqual([one]);
         expect(parseJsonc(real.after)).toHaveProperty("history_summarizer", {
@@ -1589,7 +1618,7 @@ describe("runSetup", () => {
         expect(dry.after).toBe(dry.text);
         const both = await run({ module_model, module_fallback_models }, false);
         expect(both.lines).toEqual([
-            "warn:By your answer on the summarizer, setup takes history_summarizer.module_model and history_summarizer.module_fallback_models out of <file>.",
+            "warn:When setup writes <file>, it takes out history_summarizer.module_model and history_summarizer.module_fallback_models, by your answer on the summarizer.",
         ]);
         const alone = await run({ ...fallback, module_fallback_models }, false);
         expect(alone.lines).toEqual([one.replace("module_model", "module_fallback_models")]);

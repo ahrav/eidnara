@@ -1,7 +1,4 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import {
     type DaemonReason,
@@ -703,52 +700,19 @@ describe("daemon command contract", () => {
             "Daemon start: unavailable (native_payload_missing)",
             "Remediation: install_native_payload",
         ]);
-    });
 
-    test("a refusal that the AWS selection can explain names it, and no other answer does", async () => {
-        const home = mkdtempSync(join(tmpdir(), "eidnara-daemon-aws-"));
-        mkdirSync(join(home, ".aws"));
-        writeFileSync(
-            join(home, ".aws", "config"),
-            "[profile co\u001b[2Krp]\ncredential_process = /bin/keys --of me\n",
-        );
-        const env = { HOME: home, AWS_PROFILE: "co\u001b[2Krp", AWS_REGION: "eu-west-1" };
-        const said = async (command: LifecycleCommand, answer: Partial<DaemonResultV1>) => {
-            const h = harness((asked) => result(asked, answer));
-            h.dependencies.env = env;
-            await runDaemonCommand([command], h.dependencies);
-            return h.stdout.pop() ?? "";
-        };
-        const refused = { ok: false, reason: "harness_unavailable", remediation: null } as const;
-        try {
-            const cause = await said("start", { ...refused, state: "stopped" });
-            expect(cause.split("\n")[1]).toStartWith(
-                'AWS profile "co\\u001b[2Krp" supplies credentials through credential_process. ',
-            );
-            expect(cause).not.toContain("/bin/keys");
-            // Another cause can stand behind each of these.
-            for (const [command, answer] of [
-                ["start", { ...refused, state: "running" }],
-                ["restart", { ...refused, state: "running" }],
-                [
-                    "start",
-                    {
-                        ...refused,
-                        state: "stopped",
-                        remediation: "restart_with_supported_harness",
-                    },
-                ],
-                ["start", { reason: "already_running" }],
-                ["stop", { state: "stopped" }],
-                ["restart", { bedrock_endpoint: "https://gw.corp" }],
-            ] as const)
-                expect(await said(command, answer)).not.toContain("AWS profile");
-            env.AWS_PROFILE = "";
-            expect(await said("start", { ...refused, state: "stopped" })).toStartWith(
-                "Daemon start: stopped (harness_unavailable)\nVersions: ",
-            );
-        } finally {
-            rmSync(home, { recursive: true, force: true });
+        const refused = { ok: false, reason: "harness_unavailable" } as const;
+        for (const [command, answer] of [
+            ["start", { ...refused, state: "stopped" }],
+            ["start", { ...refused, state: "running" }],
+            ["restart", { state: "starting", bedrock_endpoint: "https://gw.corp" }],
+        ] as const) {
+            const other = harness((asked) => result(asked, answer));
+            other.dependencies.env = env;
+            expect(await runDaemonCommand([command], other.dependencies)).toBe(1);
+            const text = other.stdout.pop() ?? "";
+            expect(text).toStartWith(`Daemon ${command}: ${answer.state} (harness_unavailable)\n`);
+            expect(text).not.toContain(cause);
         }
     });
 

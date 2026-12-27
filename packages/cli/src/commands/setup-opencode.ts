@@ -711,7 +711,7 @@ export async function runSetup(
         context_researcherEnabled: researcher.kind === "model",
         context_researcherModel,
         claudeMax,
-        onModuleChainRemoved: log.warn,
+        onModuleChainRemoved: (notice) => log.warn(notice),
         user,
     });
     const proposed = loadUserTierConfigText(paths.eidnaraConfig, proposal);
@@ -966,7 +966,7 @@ export async function runSetup(
             enabled &&
             reportRemainingConflicts(
                 detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds }),
-                { warn: log.warn, message: log.message },
+                log,
             )
         ) {
             repairIncomplete = true;

@@ -36,7 +36,6 @@ const ACTIONS = new Set<LifecycleCommand>(["start", "stop", "restart", "status",
 /** Parent package this command reports to the managed lifecycle policy; the host release contract lists it under `packages.parents`. */
 export const PARENT_PACKAGE_NAME = "@eidnara/cli";
 
-/** What doctor puts behind this command's version, which every build of a release shares. Empty without a payload. */
 export function buildSuffix(): string {
     const digest = installedLauncherDigest(import.meta.url, PARENT_PACKAGE_NAME);
     return digest === undefined ? "" : ` (eidnara-host SHA-256 ${digest})`;
@@ -411,16 +410,13 @@ export async function runDaemonCommand(
         }
         result = kept ?? (await invoke(policy, parsed.action));
         if (!parsed.json) {
-            // A remediation stands for another cause. So can a refusal beside a running daemon: a start that joins it does
-            // not look at the AWS source, and a restart can be refused ahead of that look. Neither gets the hint.
-            const canBeAwsSource =
-                result.reason === "harness_unavailable" &&
-                result.remediation === null &&
-                result.state !== "running";
-            obstacle = canBeAwsSource
-                ? shownPlainText(harnessHint(dependencies.env), Number.POSITIVE_INFINITY) ||
-                  undefined
-                : obstacleOf(policy, result);
+            // Only the policy's own refusal has this state. The launcher gives the reason for other causes too and does not
+            // say which, and a restart that is not made was refused by none of them.
+            const policyRefusedAwsSource =
+                result.reason === "harness_unavailable" && result.state === "unavailable";
+            const cause = policyRefusedAwsSource ? harnessHint(dependencies.env) : "";
+            obstacle =
+                shownPlainText(cause, Number.POSITIVE_INFINITY) || obstacleOf(policy, result);
         }
     } catch {
         dependencies.stderr(

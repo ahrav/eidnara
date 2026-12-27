@@ -295,11 +295,8 @@ async function runHealthChecks(options: {
         }
     }
 
-    if (standaloneVersion(self) !== null) {
-        add(results, "info", `Eidnara for Pi CLI v${self}${buildSuffix()}`);
-    } else {
-        add(results, "info", "Eidnara for Pi CLI version unknown");
-    }
+    const release = standaloneVersion(self) !== null ? `v${self}` : "version unknown";
+    add(results, "info", `Eidnara for Pi CLI ${release}${buildSuffix()}`);
 
     let packages: unknown[] = [];
     if (!hasPiAgentDir()) {

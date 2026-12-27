@@ -138,7 +138,6 @@ export function proposeEidnaraConfig(
             : {};
         history_summarizer.model = piModelRefToCanonical(options.history_summarizerModel);
         delete history_summarizer.thinking_level;
-        // The module chain would shadow the picked model and the regular fallbacks.
         removeModuleChain(history_summarizer, configPath, options.onModuleChainRemoved);
         delete history_summarizer.disable;
         delete history_summarizer.enabled;
@@ -388,7 +387,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 prompts.log.warn(
                     `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
                 ),
-            onModuleChainRemoved: prompts.log.warn,
+            onModuleChainRemoved: (notice) => prompts.log.warn(notice),
             user,
         });
         const oversize = oversizeOf(configPath, proposal);
@@ -451,9 +450,11 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             "OpenCode reads the same Eidnara config, and its own compaction is on. With a summarizer in that config Eidnara stays off in OpenCode. Run `eidnara setup --harness opencode` as well.",
         );
     }
-    // Pi refuses `/eidnara-aug` for a researcher that is off, and for one that is kept without a model.
+    // Pi has no `/eidnara-aug` where Eidnara is off, and refuses it for a researcher that is off or kept without a model.
     const canAugment =
-        researcher.kind === "model" || (researcher.kind === "keep" && standing.model !== undefined);
+        eidnara.enabled &&
+        (researcher.kind === "model" ||
+            (researcher.kind === "keep" && standing.model !== undefined));
     prompts.outro(
         dryRun
             ? "Dry run complete — nothing was written."
