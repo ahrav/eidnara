@@ -201,6 +201,9 @@ mod tests {
         assert_eq!(said::<BindAnswer>(&bound(one, "}")), "kept");
         let long = "n".repeat(1 << 20);
         let cut = format!(r#"["{}"... of 1048576 bytes]"#, "n".repeat(64));
+        // The bound itself: a plain name of 64 bytes stands whole, and one of 65 is cut behind its 64th.
+        let whole = "n".repeat(64);
+        let over = format!(r#"["{whole}"... of 65 bytes]"#);
         let wide = "\u{20ac}".repeat(30);
         let cut_wide = format!(r#"["{}"... of 90 bytes]"#, "\u{20ac}".repeat(21));
         for (line, place) in [
@@ -241,6 +244,8 @@ mod tests {
             (bound(one, &format!(r#"}},"{wide}":1"#)), &cut_wide),
             (bound(one, r#","a[0].b":1}"#), r#"scope["a[0].b"]"#),
             (bound(one, &format!(r#"}},"{long}":1"#)), &cut),
+            (bound(one, &format!(r#"}},"{whole}":1"#)), &whole),
+            (bound(one, &format!(r#"}},"{whole}n":1"#)), &over),
             (
                 r#"{"request_id":"b","refusal":"a_later_word"}"#.to_owned(),
                 "refusal",
@@ -288,6 +293,9 @@ mod tests {
         }
         let content = r#"{"request_id":"r","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":""},"provenance":{"source_kind":"k","lineage":"l","scope":"varied"}}"#;
         assert_eq!(said::<ReadAnswer>(content), at("provenance.scope"));
+        // A Read's refusal in a word of a later version has its place, as a Bind's and a Find's have theirs.
+        let refused = r#"{"request_id":"r","refusal":"a_later_word"}"#;
+        assert_eq!(said::<ReadAnswer>(refused), at("refusal"));
 
         // An object that `Value` reads as the string within it is no string of the contract.
         let marker = r#"{"$serde_json::private::RawValue":"\"unavailable\""}"#;

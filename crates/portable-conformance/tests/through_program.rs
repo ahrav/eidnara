@@ -1058,9 +1058,11 @@ fn a_bind_the_wrapped_provider_fails_fails_with_its_error() {
 /// the close, the next `open` or the take-apart that finds the program ended behind its gateway. Rejects a form that
 /// calls every failure of a close the program's, one that calls a late provider a silent program, and one that names
 /// the program's end with the provider's failure at hand. A program that ends while the provider holds its Bind, one
-/// that hands its Bind on two thirds into the wait, and one that swallows the answer to a Find that the provider holds
-/// are at fault themselves: rejects a form that tells a late provider by its lock, or takes the rule for a Bind on a
-/// Find.
+/// that hands its Bind on two fifths into the wait, one that swallows the answer to a Bind that the provider gave at
+/// once, with its gateway's input open or closed behind the Bind, and one that swallows the answer to a Find that the
+/// provider holds are at fault themselves: rejects a form that tells a late provider by its lock, one that calls it
+/// late with half of its wait, one that counts a Bind as held behind its answer or from the end of the program's
+/// lines, and one that takes the rule for a Bind on a Find.
 #[test]
 fn a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_s() {
     let scratch = scratch("through-program-late-failure");
@@ -1085,31 +1087,41 @@ fn a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_
     let bound = provider.bind(HELD, &a_bind()).err();
     assert_eq!(bound, Some(ProviderError(late.to_owned())));
 
+    let sh = |script: &str| ["sh", "-c", script, "sh"].map(OsString::from);
     let mut holding = failing(Duration::from_secs(120));
     holding.3 = Duration::from_secs(4);
     let gone = r#"IFS= read -r line; { printf '%s\n' "$line"; exec sleep 30; } | "$@" > /dev/null & sleep 1; exit 1"#;
-    let mut provider = of(&["sh", "-c", gone, "sh"].map(OsString::from), holding);
+    let mut provider = of(&sh(gone), holding);
     let silent = "the program failed: the client's program wrote no answer line";
     let silent = Some(ProviderError(silent.to_owned()));
     assert_eq!(provider.bind(HELD, &a_bind()).err(), silent);
 
+    // At the wait's end the provider has had the Bind for three fifths of it.
     let late = r#"IFS= read -r line; { sleep 2; printf '%s\n' "$line"; exec sleep 30; } | "$@" > /dev/null"#;
-    let mut holding = failing(Duration::from_secs(3));
-    holding.3 = Duration::from_secs(4);
-    let mut provider = of(&["sh", "-c", late, "sh"].map(OsString::from), holding);
+    let mut holding = failing(Duration::from_secs(5));
+    holding.3 = Duration::from_secs(6);
+    let mut provider = of(&sh(late), holding);
     assert_eq!(provider.bind(HELD, &a_bind()).err(), silent);
+
+    // With a command behind its gateway the shell stays, and keeps the program's output open to the gateway's end.
+    let swallows = sh(r#""$@" > /dev/null; :"#);
+    let closes =
+        sh(r#"IFS= read -r line; printf '%s\n' "$line" | "$@" > /dev/null; exec sleep 30"#);
+    for program in [&swallows, &closes] {
+        let mut provider = of(program, failing(Duration::from_secs(1)));
+        assert_eq!(provider.bind("g", &a_bind()).err(), silent, "{program:?}");
+    }
 
     let mut holding = failing(Duration::from_secs(120));
     holding.3 = Duration::from_secs(4);
-    let swallows = r#""$@" > /dev/null"#;
-    let mut provider = of(&["sh", "-c", swallows, "sh"].map(OsString::from), holding);
+    let mut provider = of(&swallows, holding);
     assert_eq!(provider.find("g", &a_find()).err(), silent);
 
     // The program refuses the Find itself, hands it on all the same, and ends with its group once its gateway's output
     // ends.
     let leaves = r#"IFS= read -r line; printf '%s\n' '{"request_id":"f-1","refusal":"malformed_request"}'
         { printf '%s\n' "$line"; exec sleep 30; } | "$@" | { cat > /dev/null; kill -9 0; }"#;
-    let leaves = ["sh", "-c", leaves, "sh"].map(OsString::from);
+    let leaves = sh(leaves);
     let left = "the program of the gateway \"g\", which its case left open: ";
     type End = fn(ThroughProgram<Failing>) -> Option<ProviderError>;
     let ends: [(End, _); 3] = [

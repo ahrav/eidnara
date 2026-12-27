@@ -1384,8 +1384,10 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
 }
 
 /// A provider whose last `stop` failed leaves its directory, which can hold the only launcher that stops the daemon.
-/// With the product's directory gone, a later provider refuses the root for that one and leaves it as it is. Rejects a
-/// drop that takes the directory always, and a constructor that works in or removes the directory of another run.
+/// The directory, which holds the build and each case's root, is the running user's alone. With the product's directory
+/// gone, a later provider refuses the root for that one and leaves it as it is. Rejects a drop that takes the directory
+/// always, a directory that its group or others may enter, and a constructor that works in or removes the directory of
+/// another run.
 #[test]
 fn a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provider() {
     let recorded = Recorded::new();
@@ -1398,6 +1400,8 @@ fn a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provi
         left.join("cases/1").is_dir(),
         "a failed stop took the provider's directory"
     );
+    let mode = std::fs::metadata(&left).expect("the directory").mode() & 0o777;
+    assert_eq!(mode, 0o700, "the provider's directory, mode {mode:o}");
     std::fs::remove_dir_all(data.join("eidnara")).expect("the product's directory goes");
     let launch = Launch {
         launcher: BIN.into(),

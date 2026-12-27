@@ -199,7 +199,7 @@ fn a_manifest_with_one_fault_fails_the_check() {
         std::fs::copy(case.path(), copy).expect("a case file's copy");
     }
     std::fs::write(root.join("build.b32"), b"MFRGG").expect("a build file");
-    let guide = "# A guide\n\n```bash\n# a comment\n```\n\n````\n```\n# A long fence\n````\n\n~~~\n# A tilde fence\n~~~\n\n## The build's start\n";
+    let guide = "# A guide\n\n```bash\n# a comment\n```\n\n````\n```\n# A long fence\n````\n\n~~~\n# A tilde fence\n~~~\n\n```\n~~~\n# A mixed fence\n```\n\n## The build's start\n";
     std::fs::write(root.join("guide.md"), guide).expect("the install text");
     // `printf MFRGG | sha256sum`
     let pin = "d6ec0367e3b311a901d60c8fb99c3ce7397ba348eb1fff51e88db0f5ee9910e9";
@@ -292,6 +292,11 @@ fn a_manifest_with_one_fault_fails_the_check() {
         ),
         (
             "/install",
+            json!("guide.md#a-mixed-fence"),
+            "install names no heading",
+        ),
+        (
+            "/install",
             json!("missing.md#the-builds-start"),
             "install gives NotFound",
         ),
@@ -371,7 +376,9 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
 
 /// `from_release` starts no build file but the pinned one. The planted file is no archive, so a provider that unpacked
 /// it ahead of the check would name the unpacking. With no manifest at all the error says what `repository` is to be,
-/// and no other error does: one that names the missing file alone leaves a reader with nothing to pass.
+/// and no other error does, that of a manifest that stands and is no JSON among them: one that names the missing file
+/// alone leaves a reader with nothing to pass. A manifest of 1 MiB to the byte is read to its end, and one byte more is
+/// refused.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
@@ -397,6 +404,8 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
     let nowhere = nowhere.err().expect("no provider").to_string();
     assert!(nowhere.ends_with(way_on), "{nowhere}");
     let long = || std::fs::write(root.join(MANIFEST), vec![b' '; (1 << 20) + 1]);
+    // At the bound itself the manifest is read to its end, where a JSON reader finds no value.
+    let full = || std::fs::write(root.join(MANIFEST), vec![b' '; 1 << 20]);
     let fifo = || {
         let mut made = std::process::Command::new("mkfifo");
         made.arg(root.join(MANIFEST)).status().map(drop)
@@ -407,11 +416,12 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
             "it is not a regular file",
         ),
         (&long, "it is over 1 MiB"),
+        (&full, "at line 1 column 1048576"),
     ] {
         plant().expect("a file in the manifest's place");
         let unread = said();
         assert!(
-            unread.contains(MANIFEST) && unread.ends_with(fault),
+            unread.contains(MANIFEST) && unread.ends_with(fault) && !unread.contains(way_on),
             "{unread}"
         );
         std::fs::remove_file(root.join(MANIFEST)).expect("the file goes");
