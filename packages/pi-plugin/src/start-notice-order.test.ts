@@ -513,7 +513,8 @@ describe("Pi start notice delivery order", () => {
             expect(notify.mock.calls.slice(1)).toEqual([
                 [
                     expect.stringContaining(
-                        "If you updated Eidnara alone, run `eidnara daemon restart`",
+                        "If you updated Eidnara alone, run `eidnara daemon restart` with the HOME and XDG_DATA_HOME that the harness has; " +
+                            "it keeps the harness release the daemon held. If you updated Pi or OpenCode, run `eidnara daemon stop` instead.",
                     ),
                     "warning",
                 ],

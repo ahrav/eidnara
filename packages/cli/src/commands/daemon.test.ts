@@ -386,11 +386,16 @@ describe("daemon command contract", () => {
             );
         }
         const unread = await line("wedged", "native_probe_unavailable");
-        expect(unread?.status).toBe("warn");
-        expect(unread?.message).not.toContain("wedged");
-        // The restart keeps the harness release the daemon held, so doctor gives it for an update of Eidnara alone and not as the one remediation.
-        expect(unread?.message).not.toContain("run_daemon_restart");
-        // The notice of a plugin says the same steps, so neither text changes without the other.
+        expect(unread).toEqual({
+            status: "warn",
+            reason: "native_probe_unavailable",
+            message:
+                "The daemon's state could not be read (native_probe_unavailable), as behind an upgrade. If Eidnara is off, " +
+                "close every harness; after an update of Eidnara alone run `eidnara daemon restart`, which keeps the harness " +
+                "release the daemon held, and after an update of Pi or OpenCode run `eidnara daemon stop`; then open the " +
+                "harness again.",
+        });
+        // The notice of a plugin gives the same two commands in the same order, so neither text changes them alone.
         for (const text of [unread?.message, OTHER_INSTALL_REMEDY]) {
             expect(text).toMatch(
                 /Eidnara alone,? run `eidnara daemon restart`.*Pi or OpenCode,? run `eidnara daemon stop`/,
@@ -520,7 +525,7 @@ describe("daemon command contract", () => {
         expect(await daemonStorageCheck(async () => noStorage)).toBeUndefined();
     });
 
-    test("a start that a daemon not confirmed as ours refuses names the stop ahead of the advice", async () => {
+    test("a start that a daemon not confirmed as ours refuses names how to replace it ahead of the advice", async () => {
         const refused = (command: LifecycleCommand) =>
             result(command, {
                 ok: false,

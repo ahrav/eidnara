@@ -185,7 +185,7 @@ describe("managed start notice", () => {
         );
     });
 
-    it("names the stop ahead of the advice where a daemon that is not confirmed as ours runs", () => {
+    it("names how to replace the daemon ahead of the advice where a daemon that is not confirmed as ours runs", () => {
         const seen: string[] = [];
         for (const [state, reason, remediation, said] of [
             ["running", "native_payload_invalid", "reinstall_eidnara", true],
