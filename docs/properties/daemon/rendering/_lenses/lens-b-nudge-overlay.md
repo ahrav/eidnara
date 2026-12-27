@@ -48,8 +48,8 @@ site, so its ordering interacts with the other four.
 - **Consumed.** On every render, for as long as the block is in the projection
   (`transform.rs:8219-8221`). Never marked consumed.
 - **Retired by.** Nothing except a lineage descent, which deletes and then
-  re-copies the rows to the descended key (`memory-store/src/lib.rs:8647-8659`,
-  `:8741-8744`). There is no age or count reaper.
+  re-copies the rows to the descended key (`crates/memory-store/src/lib.rs:14164-14178`,
+  `:14334-14340`). There is no age or count reaper.
 
 ### 3. The auto-search user hint (`<eidnara-search-hint>`)
 
@@ -1027,7 +1027,7 @@ Open questions:
    `eidnara_search` each turn". This repository's root README described the hint
    as "a search hint beside a user message when a stored memory matches it".
    Closed for those texts by owner-queue row 139: both schema descriptions and
-   `README.md:795` name the session's own folded history.
+   `README.md:803` name the session's own folded history.
    Code side: `run_user_hint_lexical_search` (`transform.rs:9149-9263`) reads
    exactly one source, `store.load_history_segment_candidates` (`:9174`), and scores
    it with a local inverse-document-frequency sum (`:9193-9226`). No note table
