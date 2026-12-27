@@ -2933,7 +2933,7 @@ Open questions: None.
 Type: safety
 Reachability: default-production - a malformed project file withdraws fold
 authority in the Pi loader (lines 480-482 of `pi-plugin/src/config/index.ts` at
-`07ea883b5`; `packages/pi-plugin/src/config/index.ts:553-555` in the current
+`07ea883b5`; `packages/pi-plugin/src/config/index.ts:524-527` in the current
 tree).
 Status: active
 Exercised: yes - #1069: the unresolved case in `pi-context-handler.test.ts`
