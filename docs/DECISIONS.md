@@ -1262,9 +1262,10 @@ repository, on the evaluation host.
   provider reads the request anew from there. These still give what is stored: a message that an older build queued,
   which goes to the extractor; the compiled check and the manifest of a note that an evaluator claims, since their
   hash holds for these bytes; the error text of a failed summary, which is no text of the user; and a hint that an
-  older build cut between the name of a secret and the secret. A block or a to-do list of a session whose scan fails is
-  given out as one placeholder for the whole of it, as the store keeps it. What a harness has written into its own files
-  stays there, such as a block in a session file of Pi. A page
+  older build cut between the name of a secret and the secret. A block of a session whose scan fails is given out as one
+  placeholder for the whole of it, and a to-do list with a placeholder in the place of each of its strings whose scan
+  fails, each as the store keeps it. What a harness has written into its own files stays there, such as a block in a
+  session file of Pi. A page
   of `kernel.read` for a query tests the masked text and ranks by it, so within its limits of stored bytes its rows,
   their order, its length and its end say nothing about a masked secret. It scans each decision ahead of the test,
   whatever the query, and remembers what it found, so a guess that is right takes the walk no longer than one that is
