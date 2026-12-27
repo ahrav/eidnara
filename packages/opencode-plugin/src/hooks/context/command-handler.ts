@@ -20,8 +20,10 @@ import {
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
 import {
     captureStatusText,
+    editorPromptMark,
     markOpenCodeCommandParts,
     memoryStatusText,
+    TYPED_AT,
 } from "../../shared/memory-capture";
 import {
     MEMORY_LIST_UNAVAILABLE_TITLE,
@@ -377,6 +379,8 @@ async function executeAugmentation(
             client: PluginContext["client"];
             language?: string;
         };
+        /** Whether the host serves an editor by now, which puts an attachment into the arguments. */
+        servesEditor?: () => boolean;
     },
     sessionId: string,
     userPrompt: string,
@@ -438,7 +442,7 @@ async function executeAugmentation(
             prompt,
             promptContext,
             augmentation,
-            typedAt,
+            { [TYPED_AT]: typedAt, ...(deps.servesEditor?.() ? editorPromptMark(prompt) : {}) },
         );
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
@@ -505,7 +509,8 @@ function memoryListReply({ title, text }: MemoryList): string {
 }
 
 async function executeMemoryList(
-    deps: Parameters<typeof executeMemoryMark>[0] & { memoryNotice?: string },
+    deps: Parameters<typeof executeMemoryMark>[0] &
+        Pick<CommandHandlerDeps, "memoryNotice" | "rejectedRepeats">,
     sessionId: string,
     request: MemoryListRequest,
     signal: AbortSignal,
@@ -526,12 +531,23 @@ async function executeMemoryList(
         signal,
     });
     if (list === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    return list;
+    const repeats = deps.rejectedRepeats?.(sessionId);
+    if (repeats === undefined) return list;
+    // It leads the page, since the list itself shows no rejected memory and a dialog can cut the end.
+    const stated = [
+        "You stated again in this session what you had taken out of memory, and that repeat was kept out:",
+        ...repeats.map((id) => `- ${id}`),
+        "To bring one back, if you have not yet, mark it stale and state the rule once more:",
+        `/${MEMORY_MARK_COMMAND} mark_stale ID`,
+    ];
+    return { ...list, text: `${stated.join("\n")}\n\n${list.text}` };
 }
 
 interface CommandHandlerDeps extends ReplyDeps {
     /** Why compaction is off, or `undefined` while it is on. It is fixed at the start, and no command looks for it anew. */
     compactionOff?: string;
+    /** Whether the host serves an editor by now, which puts an attachment into a command's arguments. */
+    servesEditor?: () => boolean;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;
     /** This instance's model limits; without them the status names no window. */
@@ -539,6 +555,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
+    /** The rejected memories whose rules the session's user stated again. */
+    rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
@@ -553,7 +571,7 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
     isNamedDaemon?: () => boolean;
     /** Whether the daemon can make no summary for this instance's sessions. */
-    foldsNothing?: () => boolean;
+    foldsNothing?: (sessionId: string) => boolean;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
@@ -624,6 +642,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     input.command,
                     input.arguments,
                     output.parts ?? [],
+                    deps.servesEditor?.(),
                 );
                 if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
                 return;
@@ -703,7 +722,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     const { waited, text } = flushAnswer(value, status);
                     result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
                     if (deps.refusedForLength?.(sessionId))
-                        result += deps.foldsNothing?.()
+                        result += deps.foldsNothing?.(sessionId)
                             ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
                             : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
                 } catch (error) {

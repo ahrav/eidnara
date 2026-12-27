@@ -430,7 +430,7 @@ export function getMessageTimesFromOpenCodeDb(
     return result;
 }
 
-/** The newest assistant row with a model, regardless of usage tokens; `messageID` is that row's id. */
+/** The newest assistant row with a model, regardless of usage tokens and leaving out the summaries of compactions; `messageID` is that row's id. */
 export function findLastAssistantModelFromOpenCodeDb(
     sessionId: string,
 ): { messageID: string; providerID: string; modelID: string; agent?: string } | null {
@@ -448,6 +448,7 @@ export function findLastAssistantModelFromOpenCodeDb(
                        AND ${jsonField("data", "$.role")} = 'assistant'
                        AND ${jsonField("data", "$.providerID")} IS NOT NULL
                        AND ${jsonField("data", "$.modelID")} IS NOT NULL
+                       AND COALESCE(${jsonField("data", "$.summary")}, 0) <> 1
                      ORDER BY time_created DESC, id DESC
                      LIMIT 1`,
                 )

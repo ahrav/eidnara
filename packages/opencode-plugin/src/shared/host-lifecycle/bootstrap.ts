@@ -14,7 +14,7 @@ import {
     fchmodSync,
     constants as fsConstants,
     fstatSync,
-    fsyncSync,
+    fsync,
     lstatSync,
     mkdirSync,
     openSync,
@@ -23,6 +23,7 @@ import {
     readSync,
     realpathSync,
     renameSync,
+    type Stats,
     statfsSync,
     statSync,
     unlinkSync,
@@ -31,6 +32,7 @@ import {
 import * as os from "node:os";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { log } from "../logger";
 import type { InstallLayout } from "./contract-vocabulary";
 import { ancestorFault, faultOf, isSafeAncestor } from "./paths";
 
@@ -501,6 +503,8 @@ export interface RetainedBootstrap {
     fd: number;
     path: string;
     sha256: string;
+    /** Its directory by {@link directoryId}. */
+    directory: string;
 }
 
 function invalid(detail: string, staging?: StagingFault): BootstrapError {
@@ -677,7 +681,12 @@ function revalidateBootstrapFile(
         if (after.ino !== stat.ino || after.dev !== stat.dev || after.nlink !== 1) {
             throw invalid("retained bootstrap identity drifted during revalidation");
         }
-        return { fd, path: bootstrapPath, sha256: digest };
+        return {
+            fd,
+            path: bootstrapPath,
+            sha256: digest,
+            directory: directoryId(fstatSync(directory)),
+        };
     } catch (error) {
         try {
             closeSync(fd);
@@ -856,6 +865,8 @@ export function openBootstrapDirectory(
                 const cure = (stat.mode & 0o077) === 0o020 ? "chmod g-w" : "chmod go-rwx";
                 throw refused({ directory: opened, fault: "it is open to other users", cure });
             }
+            const closed = closedDirectories.get(directoryId(stat));
+            if (closed !== undefined) throw invalid("the disk refused the launcher there", closed);
         }
         const destination = fd;
         fd = null;
@@ -884,14 +895,98 @@ export function checkStagingAccess(destDir: string, dataRoot: string): void {
     }
 }
 
+/** A directory by device and number, one for every path that leads there. */
+function directoryId({ dev, ino }: Stats): string {
+    return `${dev}:${ino}`;
+}
+
+/**
+ * The directories whose disk refused the launcher and also its mark. This process runs and stages none there again.
+ * Another process does not hear of it, and a file system that gives one number to two directories closes both.
+ */
+const closedDirectories = new Map<string, StagingFault>();
+
+/** The launchers whose sync still runs, and whether their holder has let go of them meanwhile. */
+const syncing = new Map<RetainedBootstrap, boolean>();
+
+/**
+ * Has the retained launcher written to the disk, off the calling thread. Where the disk refuses it, the file can hold
+ * other bytes than the ones that were hashed, while a read from memory still finds the right ones. So the file itself
+ * loses the right to be run: {@link launcherRefusal} tells that to every holder, and the next staging puts a new file
+ * in its place. Where no mode can be set either, its directory is closed for this process.
+ */
+export function syncRetainedBootstrap(retained: RetainedBootstrap): void {
+    syncing.set(retained, false);
+    fsync(retained.fd, (error) => {
+        if (error) refuseLauncher(retained, faultOf(error));
+        const isReleased = syncing.get(retained);
+        syncing.delete(retained);
+        if (isReleased) closeLauncher(retained.fd);
+    });
+}
+
+/** The number is free also where the close fails, so that is only said. */
+function closeLauncher(fd: number): void {
+    try {
+        closeSync(fd);
+    } catch (error) {
+        log.warn(
+            `[managed-start] the launcher's copy was closed with an error (${faultOf(error)})`,
+        );
+    }
+}
+
+function refuseLauncher(retained: RetainedBootstrap, fault: string): void {
+    let rest = "the next start copies it";
+    try {
+        fchmodSync(retained.fd, 0o400);
+    } catch {
+        rest =
+            "it takes no mode either, so this harness starts no daemon until it is started again, and another harness can still run that copy";
+        closedDirectories.set(retained.directory, {
+            directory: path.dirname(retained.path),
+            fault: `${fault}, so this harness runs no launcher from there until it is started again`,
+        });
+    }
+    log.warn(`[managed-start] the disk refused the launcher's copy (${fault}); ${rest}`);
+}
+
+/**
+ * Why a retained launcher must not be run any more, asked ahead of each run. The one who learned that the disk refused
+ * it can be another holder, in this process or in another one.
+ */
+export function launcherRefusal(retained: RetainedBootstrap): StagingFault | undefined {
+    const closed = closedDirectories.get(retained.directory);
+    if (closed !== undefined) return closed;
+    let fault = "the disk refused the launcher's copy";
+    try {
+        if ((fstatSync(retained.fd).mode & 0o100) !== 0) return undefined;
+    } catch (error) {
+        fault = faultOf(error);
+        log.warn(
+            `[managed-start] the launcher's copy cannot be looked at (${fault}); the next start opens it anew`,
+        );
+    }
+    return { directory: path.dirname(retained.path), fault };
+}
+
+/** Closes the descriptor, behind a sync that still runs: until then its number must not become another file's. */
+export function releaseRetainedBootstrap(retained: RetainedBootstrap): void {
+    if (syncing.has(retained)) syncing.set(retained, true);
+    else closeLauncher(retained.fd);
+}
+
 /**
  * Stage a package launcher into an owner-only digest-addressed bootstrap:
  * one O_NOFOLLOW source descriptor supplies both the hash and the copied
  * bytes (a hardlinked package-cache source is acceptable as bytes only),
- * output goes through an exclusive owner-only temp plus fsync plus atomic
+ * output goes through an exclusive owner-only temp plus atomic
  * rename, and the promoted object is completely revalidated before its
- * retained descriptor is returned. Each destination operation is relative to
- * the open owner-only directory, including cleanup. Temps left by stagers whose process is gone are
+ * retained descriptor is returned. No fsync here: this runs on the harness's own
+ * thread, and {@link syncRetainedBootstrap} has the file synced behind it. The name
+ * is not synced at all: every process hashes the launcher before it first runs it,
+ * so a copy that a power cut tore or lost is staged again. Each destination
+ * operation is relative to the open owner-only directory, including cleanup. Temps left by stagers whose process is gone are
  * reclaimed, then capacity is preflighted with the checked reserve before the
  * temp is created; post-preflight failures remove only the owned temp.
  */
@@ -977,7 +1072,6 @@ export function stageBootstrap(options: {
                 throw invalid("launcher source mutated during staging");
             }
             fchmodSync(outFd, 0o500);
-            fsyncSync(outFd);
         } finally {
             closeSync(outFd);
         }
@@ -997,7 +1091,6 @@ export function stageBootstrap(options: {
         } finally {
             closeSync(named);
         }
-        fsyncSync(destFd);
         const finalPath = path.join(destDir, expectedSha256);
         for (let attempt = 1; ; attempt++) {
             try {
@@ -1015,7 +1108,7 @@ export function stageBootstrap(options: {
     } catch (error) {
         // This module's contract is that every failure is one closed lifecycle
         // reason, but the syscalls above can still fail in ways no explicit
-        // check anticipates: statfs/fsync/rename can fail for reasons of their own. Left raw,
+        // check anticipates: statfs/chmod/rename can fail for reasons of their own. Left raw,
         // those escape as a bare `Error` with no `reason` and every caller
         // branching on the closed union mishandles them. Storage exhaustion
         // keeps its own reason; anything else is an untrusted payload.

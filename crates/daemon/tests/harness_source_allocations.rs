@@ -55,7 +55,7 @@ fn opencode_adaptation_stops_allocating_at_its_allowance() {
     });
     let session = session(Harness::OpenCode);
     assert_adapter_stops_at_its_allowance(|admit| {
-        opencode_units_within(&session, &record, admit)
+        opencode_units_within(&session, &record, i64::MIN, admit)
             .unwrap()
             .map(|units| units.len())
     });

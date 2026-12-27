@@ -25,6 +25,9 @@ use crate::memory_reviewer::worker::{
     MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
 };
 
+#[path = "who_is_asked_tests.rs"]
+mod who_is_asked_tests;
+
 const FIRST: u16 = 31;
 const SECOND: u16 = 32;
 const THIRD: u16 = 33;
@@ -387,23 +390,29 @@ impl Rig {
             let text = work["request"].as_str().unwrap();
             assert!(text.starts_with(r#"{"state":{"memory":{"text":"#), "{text}");
             let request: Value = serde_json::from_str(text).unwrap();
-            let strongest = request["state"]["later"][0]["id"].clone();
-            let submitted = self
-                .call(json!({
-                    "method": SUBMIT, "session_id": "s1", "classifier": CLASSIFIER,
-                    "lease": work["lease"],
-                    "answers": {
-                        "changes": { "type": "bool", "probability": changes },
-                        "relation": { "type": "choice", "choice": "replaces", "probabilities": {}, "confidence": 1.0 },
-                        "work_ended": { "type": "bool", "probability": 0.0 },
-                        "strongest": { "type": "choice", "choice": strongest, "probabilities": {}, "confidence": 1.0 },
-                    },
-                }))
-                .await;
-            assert_eq!(submitted, json!({"state": "processed"}));
+            self.answer_classifier(&work, changes).await;
             requests.push(request);
         }
         (drain.await.unwrap(), requests)
+    }
+
+    /// Answers the classifier request `work` as a harness does, with `changes` as the probability of a change.
+    async fn answer_classifier(&self, work: &Value, changes: f64) {
+        let request: Value = serde_json::from_str(work["request"].as_str().unwrap()).unwrap();
+        let strongest = &request["state"]["later"][0]["id"];
+        let submitted = self
+            .call(json!({
+                "method": SUBMIT, "session_id": "s1", "classifier": CLASSIFIER,
+                "lease": work["lease"],
+                "answers": {
+                    "changes": { "type": "bool", "probability": changes },
+                    "relation": { "type": "choice", "choice": "replaces", "probabilities": {}, "confidence": 1.0 },
+                    "work_ended": { "type": "bool", "probability": 0.0 },
+                    "strongest": { "type": "choice", "choice": strongest, "probabilities": {}, "confidence": 1.0 },
+                },
+            }))
+            .await;
+        assert_eq!(submitted, json!({"state": "processed"}));
     }
 
     fn active_review_holds(&self) -> usize {
