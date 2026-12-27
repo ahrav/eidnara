@@ -327,7 +327,7 @@ async fn author_reader_and_applicability_are_stored_apart_and_taken_from_the_rou
         ),
     ] {
         let ids = [id.to_owned()];
-        let stored = store.decision_attributions_as_of(&ids, daemon.tip());
+        let stored = store.decision_attributions_as_of_for_test(&ids, daemon.tip());
         assert_eq!(stored.unwrap(), [(id.to_owned(), attribution)]);
         let rows = store.decisions_for_objects_as_of(&ids, daemon.tip());
         let scope = rows.unwrap().remove(0).scope_id.unwrap();
@@ -394,7 +394,8 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     for (id, applies_to) in [("own-3", hers.clone()), ("shared-later", None)] {
         let author = hers.clone();
         let expected = (id.to_owned(), DecisionAttribution { author, applies_to });
-        let stored = (daemon.store()).decision_attributions_as_of(&[id.to_owned()], daemon.tip());
+        let stored =
+            (daemon.store()).decision_attributions_as_of_for_test(&[id.to_owned()], daemon.tip());
         assert_eq!(stored.unwrap(), [expected]);
     }
     daemon.shutdown().await;
@@ -563,7 +564,7 @@ async fn an_earlier_store_reads_back_as_it_was() {
         assert_eq!(chain.await["chains"][0]["head_id"], "early-3");
     }
     let ids = ["early-2".to_owned()];
-    let named = daemon.store().decision_attributions_as_of(&ids, 2);
+    let named = daemon.store().decision_attributions_as_of_for_test(&ids, 2);
     let unnamed = (ids[0].clone(), DecisionAttribution::default());
     assert_eq!(named.unwrap(), [unnamed]);
     assert_eq!(stored_rows(&path), laid);

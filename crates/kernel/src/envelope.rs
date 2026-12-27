@@ -773,7 +773,8 @@ impl Envelope<'_> {
     }
 
     /// Whether a live decision or observation whose scope `accepts` takes names the anchor `anchor_id`; an unscoped
-    /// one offers no scope. One read over the two indexes by anchor lists each scope once.
+    /// one offers no scope. One read over the two indexes by anchor ends at the first scope taken, however many rows
+    /// name the anchor behind it, and offers each scope once.
     pub fn anchor_named_in(
         &self,
         anchor_id: &str,
@@ -784,16 +785,19 @@ impl Envelope<'_> {
             .prepare_cached(
                 "SELECT scope_id FROM decisions INDEXED BY idx_decisions_anchor_fk
                   WHERE anchor_id=?1 AND scope_id IS NOT NULL AND invalidated_commit_seq IS NULL
-                 UNION
+                 UNION ALL
                  SELECT scope_id FROM observations INDEXED BY idx_observations_anchor_fk
                   WHERE anchor_id=?1 AND scope_id IS NOT NULL AND invalidated_commit_seq IS NULL",
             )
             .map_err(map_sqlite)?;
         let mut rows = statement.query([anchor_id]).map_err(map_sqlite)?;
+        let mut refused: HashSet<String> = HashSet::new();
         while let Some(row) = rows.next().map_err(map_sqlite)? {
-            if accepts(&row.get::<_, String>(0).map_err(map_sqlite)?)? {
+            let scope_id: String = row.get(0).map_err(map_sqlite)?;
+            if !refused.contains(&scope_id) && accepts(&scope_id)? {
                 return Ok(true);
             }
+            refused.insert(scope_id);
         }
         Ok(false)
     }

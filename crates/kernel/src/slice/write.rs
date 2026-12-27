@@ -387,26 +387,14 @@ impl Envelope<'_> {
         replaced_object_id: &str,
         replacement: DecisionSpec,
     ) -> Result<DecisionWriteOutcome, KernelError> {
-        self.correct_attributed_decision(
-            replaced_object_id,
-            replacement,
-            DecisionAttribution::default(),
-        )
-    }
-
-    /// [`Self::correct_decision`] whose replacement carries `attribution`; a fold keeps the survivor's own.
-    pub(crate) fn correct_attributed_decision(
-        &mut self,
-        replaced_object_id: &str,
-        replacement: DecisionSpec,
-        attribution: DecisionAttribution,
-    ) -> Result<DecisionWriteOutcome, KernelError> {
+        let attribution = DecisionAttribution::default();
         self.guarded(|envelope| {
             envelope.correct_decision_inner(replaced_object_id, replacement, attribution)
         })
     }
 
-    fn correct_decision_inner(
+    /// [`Self::correct_decision`] whose replacement carries `attribution`; a fold keeps the survivor's own.
+    pub(crate) fn correct_decision_inner(
         &mut self,
         replaced_object_id: &str,
         replacement: DecisionSpec,

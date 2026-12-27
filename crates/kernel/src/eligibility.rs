@@ -65,7 +65,8 @@ impl EligibilityCandidate {
     }
 }
 
-/// The exact `project` term value a stored scope must carry for its rows to serve.
+/// The terms a stored scope must carry for its rows to serve one reader: the exact `project` value, and no `entity`
+/// term but one the reader resolves, which a reader made by [`Self::with_entity`] alone does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectScope {
     context: ScopeMatchContext,

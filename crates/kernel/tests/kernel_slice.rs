@@ -1216,7 +1216,7 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
     let ids = ["decision-object-1".to_string()];
     let tip = store.tip().unwrap();
     let read = || {
-        let attributed = store.decision_attributions_as_of(&ids, tip);
+        let attributed = store.decision_attributions_as_of_for_test(&ids, tip);
         let decided = store.decisions_for_objects_as_of(&ids, tip);
         (
             attributed.map(|mut rows| rows.remove(0).1),
@@ -2834,6 +2834,39 @@ fn an_accepted_evidence_check_costs_the_same_however_long_the_citation_history()
         long <= short + short / 4,
         "a check over 200 retired and foreign citers took {long} SQLite steps; over 1, {short}"
     );
+}
+
+/// The check of an anchor ends at its first accepted citer, whatever number of rows names the anchor behind it.
+#[test]
+fn an_accepted_anchor_check_costs_the_same_however_many_rows_name_it() {
+    let steps = |citers: i64| {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        seed_domain(&store);
+        let laid = store.commit(intent("citers", 'c'), |envelope| {
+            envelope.insert_scope(branch_scope("scope-own"))?;
+            for index in 0..citers {
+                let scope_id = Some("scope-own".to_string());
+                envelope.insert_decision(DecisionSpec {
+                    scope_id,
+                    ..decision(index)
+                })?;
+            }
+            Ok(String::new())
+        });
+        laid.unwrap();
+        let db = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        db.execute_batch("PRAGMA foreign_keys=OFF; UPDATE decisions SET anchor_id='a'")
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = store.preview(deadline, |preview| {
+            preview.sqlite_steps_for_test(|envelope| envelope.anchor_named_in("a", |_| Ok(true)))
+        });
+        let (_, (steps, named)) = read.unwrap();
+        assert!(named);
+        steps
+    };
+    assert_eq!(steps(1), steps(200));
 }
 
 /// The envelope read answers as the reader-side read does at the committed tip the envelope
