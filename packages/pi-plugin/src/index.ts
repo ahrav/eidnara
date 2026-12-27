@@ -19,10 +19,7 @@ import type {
     SessionMessageEntry,
 } from "@earendil-works/pi-coding-agent";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
-import {
-    resolveEidnaraProjectConfigPath,
-    resolveEidnaraUserConfigPath,
-} from "@eidnara/opencode/config/config-paths";
+import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
     emptyChainCause,
@@ -1881,28 +1878,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     }
     /**
-     * When a file that can turn capture off was last changed, 0 where none stands. The redo reads nothing typed ahead
-     * of it: the daemon holds the user's switch only from its own looks, and it had none while it was not running.
-     */
-    function lastSwitchChange(projectRoot: string): number {
-        const files = [
-            resolveEidnaraUserConfigPath(),
-            resolveEidnaraProjectConfigPath(projectRoot),
-        ];
-        return Math.max(
-            0,
-            ...files.map((file) => {
-                try {
-                    return file === undefined ? 0 : statSync(file).mtimeMs;
-                } catch {
-                    return 0;
-                }
-            }),
-        );
-    }
-    /**
-     * The redo: what the earlier sessions of this directory said in the last 48 hours is offered again from Pi's own
-     * session files, which held it before the daemon ran. It runs once a runtime, at a session's start and, where the
+     * The redo: what an earlier session of this directory said in the last 48 hours is offered again from Pi's own
+     * session files, which held it before the daemon ran, where that session marked an offer with no answer under the
+     * credentials of this process. It runs once a runtime, at a session's start and, where the
      * daemon gave no yes then, behind the first checkpoint that it accepts. The daemon replays a message that it holds
      * as no new row, so only what it never took makes one. Each file is read and never written; the entries offered are
      * those of the branch that the file ends on, by the one rule of the checkpoint ({@link piCaptureMessages}). A file
@@ -1920,9 +1898,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 return;
             }
             const began = Date.now();
-            const floor =
-                process.env.EIDNARA_REDO_FLOOR === "none" ? 0 : lastSwitchChange(scope.projectRoot);
-            const notBefore = Math.max(began - CAPTURE_MAX_AGE_MS, floor);
+            const notBefore = began - CAPTURE_MAX_AGE_MS;
             const current = ctx.sessionManager.getSessionFile();
             // Pi makes the directory with the first session that it writes there.
             const names = (() => {
@@ -1960,11 +1936,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 let mark: { salt?: unknown; keys?: unknown } | undefined;
                 const stored = readRegularFileSync(file, MAX_REDO_BYTES);
                 bytes += size;
-                if (
-                    process.env.EIDNARA_REDO_MARK !== "none" &&
-                    !stored.includes(`"customType":"${CAPTURE_WAITS}"`)
-                )
-                    continue;
+                if (!stored.includes(`"customType":"${CAPTURE_WAITS}"`)) continue;
                 marked += 1;
                 for (const line of stored.split("\n")) {
                     try {
@@ -1983,11 +1955,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 }
                 if (typeof header?.id !== "string" || header.cwd !== ctx.cwd) continue;
                 // The file's latest mark says under which credentials the session last offered. Another set reads none of it.
-                if (
-                    process.env.EIDNARA_REDO_MARK !== "none" &&
-                    process.env.EIDNARA_REDO_KEYS !== "none" &&
-                    !holdsCaptureMark(mark)
-                ) {
+                if (!holdsCaptureMark(mark)) {
                     otherKeys += 1;
                     continue;
                 }

@@ -1,11 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { statSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { isCompactionEnabled, isContextResearcherRunnable } from "../../config/agent-disable";
-import {
-    resolveEidnaraProjectConfigPath,
-    resolveEidnaraUserConfigPath,
-} from "../../config/config-paths";
 import { emptyChainCause } from "../../config/fold-authority";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
@@ -680,30 +675,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /**
-     * When a file that can turn capture off was last changed, 0 where none stands. The redo reads nothing typed ahead
-     * of it: the daemon holds the user's switch only from its own looks, and it had none while it was not running.
-     */
-    const lastSwitchChange = (projectRoot: string): number => {
-        const files = [
-            resolveEidnaraUserConfigPath(),
-            resolveEidnaraProjectConfigPath(projectRoot),
-        ];
-        return Math.max(
-            0,
-            ...files.map((file) => {
-                try {
-                    return file === undefined ? 0 : statSync(file).mtimeMs;
-                } catch {
-                    return 0;
-                }
-            }),
-        );
-    };
-    /**
-     * The redo: once this process has a yes of the daemon, what the earlier sessions of the project said in the last
-     * 48 hours is offered again from OpenCode's own store, which held it before the daemon ran. The daemon replays a
-     * message that it holds as no new row, so only what it never took makes one. A deleted session is not listed, and
-     * a child session and one of another directory are passed over.
+     * The redo: once this process has a yes of the daemon, what the user typed in the earlier sessions of the project
+     * in the last 48 hours is offered again from OpenCode's own store, which held it before the daemon ran. Only a
+     * message that carries the mark is read: typed while capture was on, under the credentials of this process
+     * ({@link holdsCaptureMark}). The daemon replays a message that it holds as no new row, so only what it never took
+     * makes one. A deleted session is not listed, and a child session and one of another directory are passed over.
      */
     let isRedone = false;
     const redoEarlierSessions = (current: string, projectRoot: string): void => {
@@ -711,8 +687,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         isRedone = true;
         void (async () => {
             const began = Date.now();
-            const floor =
-                process.env.EIDNARA_REDO_FLOOR === "none" ? 0 : lastSwitchChange(projectRoot);
             const listed = normalizeSDKResponse(
                 await withTimeout(
                     Promise.resolve(
@@ -724,7 +698,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 [] as unknown[],
                 { preferResponseOnMissingData: true },
             );
-            const since = Math.max(Date.now() - CAPTURE_MAX_AGE_MS, floor);
+            const since = Date.now() - CAPTURE_MAX_AGE_MS;
             const earlier = listed
                 .flatMap((value) => {
                     const id = readOwnDataProperty(value, "id");
@@ -743,7 +717,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 })
                 .sort((left, right) => right.updated - left.updated)
                 .slice(0, REDO_SESSIONS);
-            for (const { id } of earlier) await checkpointMemory(id, floor, true);
+            for (const { id } of earlier) await checkpointMemory(id, true);
             log(
                 `memory capture redo: ${earlier.length} earlier session(s) of ${listed.length} listed, ${Date.now() - began} ms`,
             );
@@ -757,7 +731,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             log(`memory capture redo pending: ${failureMessage(error)}`);
         });
     };
-    const checkpointMemory = async (sessionId: string, floor = 0, redo = false): Promise<void> => {
+    const checkpointMemory = async (sessionId: string, redo = false): Promise<void> => {
         if (captureClosed || captureDisabled() || excludedFromCapture(sessionId)) return;
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
@@ -838,15 +812,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     // A fork holds copies of the messages of the session that it came from, dated as
                     // they were and with no parent to tell an agent's prompt by, so nothing older than
                     // the session itself is offered.
-                    notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt, floor),
+                    notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
                     commands: knownCommands,
                     unknown: (id) => {
                         unknownCommand ??= id;
                     },
                     // The redo of an earlier session reads only what the plugin marked as typed with capture on.
-                    ...(redo && process.env.EIDNARA_REDO_MARK !== "none"
-                        ? { marked: holdsCaptureMark }
-                        : {}),
+                    ...(redo ? { marked: holdsCaptureMark } : {}),
                 }),
                 stop: guard.stop,
                 signal: captureStop.signal,
