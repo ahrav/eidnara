@@ -480,7 +480,7 @@ async fn a_run_on_a_persons_route_judges_her_statement_and_marks_it_for_her_alon
     let mut expected = marks_of(Some("alice"));
     let hers = scope(&project).read_by(Some("alice"));
     let read = canonical_memory::read_project_memory(&handler.kernel, &hers, "reader", UNBOUNDED);
-    let her_row = id_of(&read.rows().to_vec(), TEST_NAMES);
+    let her_row = id_of(read.rows(), TEST_NAMES);
     assert_eq!(expected.remove(&her_row), Some(Mark::Episode));
     assert_eq!(expected.len(), 2, "{expected:?}");
     for other in [Some("bob"), None] {
