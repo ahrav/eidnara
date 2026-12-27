@@ -1457,13 +1457,17 @@ fn a_rebuild_of_another_cause_composes_the_added_memory_into_its_block_once() {
 }
 
 /// Red on a note that a pass serves whatever block it stands beside, and on a mark that
-/// leaves the project out: the other project's block is read at the same commit and holds the
-/// same rule, so the project alone tells the two blocks apart.
+/// leaves the project out: where the other project's read is the one the session last saw,
+/// no epoch rebuilds the block, and the project alone tells the note's block from the pass's.
 #[test]
 fn a_session_that_moved_to_another_project_serves_no_note_of_the_block_it_left() {
     for profile in NATIVE {
         let (mut s, _) = noted(profile);
         s.ctx.memory_project = "another-project";
+        let same_read = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&same_read), STEADY, "{profile}");
+        assert_eq!(told(&same_read, "Second rule."), 0, "{profile}");
+
         s.ctx.project_memory = canonical_read(5, &[FIRST]);
         let moved = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
         assert_eq!(outcome(&moved), HARD_EPOCH, "{profile}");
