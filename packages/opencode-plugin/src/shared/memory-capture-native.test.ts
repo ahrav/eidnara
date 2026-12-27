@@ -775,17 +775,20 @@ describe("memory capture drain", () => {
                 onSettled: (_scope, result) => told.push(result),
                 onFailed: () => told.push("failed"),
                 onUnread: () => told.push("waits"),
-                onGivenUp: (_scope, count, unopened) => {
-                    told.push(`${count} given up, ${unopened} unopened`);
+                onGivenUp: (_scope, count, unopened, elsewhere) => {
+                    told.push(`${count} given up, ${unopened} unopened, ${elsewhere} elsewhere`);
                     throw new Error("the context has ended");
                 },
             },
         );
         drain.schedule(scope);
         const closed = drain.close();
-        next.resolve({ ...work, given_up: 2, given_up_unopened: 1 });
+        next.resolve({ ...work, given_up: 4, given_up_unopened: 1, given_up_elsewhere: 2 });
         await closed;
-        expect(told).toEqual(["2 given up, 1 unopened", "1 given up, 0 unopened"]);
+        expect(told).toEqual([
+            "4 given up, 1 unopened, 2 elsewhere",
+            "1 given up, 0 unopened, 0 elsewhere",
+        ]);
         expect(submitted).toEqual(["cancelled"]);
     });
 

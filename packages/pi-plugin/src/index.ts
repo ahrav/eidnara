@@ -1830,8 +1830,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         return latest.ctx.hasUI;
                     });
                 },
-                onGivenUp: (_scope, count, unopened) => {
-                    const notice = givenUpNotice(count, unopened);
+                onGivenUp: (_scope, count, unopened, elsewhere) => {
+                    const notice = givenUpNotice(count, unopened, elsewhere);
                     warn(`memory capture: ${notice}`);
                     const { hasUI, mode } = latest.ctx;
                     if (hasUI) latest.ctx.ui.notify(notice, "warning");

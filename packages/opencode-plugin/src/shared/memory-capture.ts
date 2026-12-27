@@ -215,7 +215,8 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
-/** The daemon clears a queued text that no model has read in seven days, at a later turn (`CAPTURE_UNPREPARED_MAX_AGE_MS`). */
+/** The daemon clears a queued text that no model has read in seven days, at a later turn of its own project and harness
+ * (`CAPTURE_UNPREPARED_MAX_AGE_MS`). A turn elsewhere clears it after thirty. */
 export const WAITING_MESSAGES_EXPIRE =
     "Messages that wait can expire after seven days; memories already saved are unaffected.";
 
@@ -1091,9 +1092,19 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
 }
 
 /** What the user is told of messages that the daemon gave up. The count takes a part of a long
- * message for one, and can hold messages of another project. `unopened` of them waited for their own session, which the
- * daemon did not see ask for them. It does not see each one, so the notice says nothing of what the user opened. */
-export function givenUpNotice(count: number, unopened = 0): string {
+ * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
+ * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
+ * for the other harness, and the notice names no path, since it can reach any terminal. A model is missing, or gives no
+ * answer, only where some waited for neither. */
+export function givenUpNotice(count: number, unopened = 0, elsewhere = 0): string {
+    const inAnother =
+        elsewhere > 0
+            ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. What still waits there is read once you open that project in that harness and send a message. `
+            : "";
+    const setup =
+        count > unopened + elsewhere
+            ? " Run `eidnara setup` to choose the model that reads them."
+            : "";
     const waited =
         unopened > 0
             ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `
@@ -1102,7 +1113,8 @@ export function givenUpNotice(count: number, unopened = 0): string {
         `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
         "saving memories from them failed nine times, or they waited for more than seven days. " +
         waited +
-        "Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them."
+        inAnother +
+        `Capture saved no memory from them.${setup}`
     );
 }
 
@@ -1146,7 +1158,7 @@ export async function flushMemoryCapture(
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText) => void,
-    onGivenUp?: (count: number, unopened: number) => void,
+    onGivenUp?: (count: number, unopened: number, elsewhere: number) => void,
     onRepeats?: (memories: string[]) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
@@ -1170,8 +1182,13 @@ export async function flushMemoryCapture(
         const givenUp = record(answer)?.given_up;
         if (boundedInteger(givenUp, Number.MAX_SAFE_INTEGER)) {
             hasToldOfLoss = true;
-            const unopened = record(answer)?.given_up_unopened;
-            onGivenUp?.(givenUp, boundedInteger(unopened, givenUp) ? unopened : 0);
+            const [unopened = 0, elsewhere = 0] = ["given_up_unopened", "given_up_elsewhere"].map(
+                (name) => {
+                    const part = record(answer)?.[name];
+                    return boundedInteger(part, givenUp) ? part : 0;
+                },
+            );
+            onGivenUp?.(givenUp, unopened, elsewhere);
         }
         return answer;
     };
@@ -1279,7 +1296,7 @@ export interface MemoryCaptureDrainHooks {
     onUnread?(scope: MemoryCaptureScope, unread: UnreadText): void;
     /** Receives how many messages the daemon gave up, of any project, while the pass still runs. The daemon says each
      * number once, so one that arrives during a close is received as well. */
-    onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number): void;
+    onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number, elsewhere: number): void;
     /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again. */
     onRepeats?(scope: MemoryCaptureScope, memories: string[]): void;
 }
@@ -1331,9 +1348,9 @@ export function createMemoryCaptureDrain(
                         execute,
                         closing.signal,
                         (unread) => notify(() => hooks.onUnread?.(scope, unread)),
-                        (count, unopened) => {
+                        (count, unopened, elsewhere) => {
                             isLossTold = true;
-                            guarded(() => hooks.onGivenUp(scope, count, unopened));
+                            guarded(() => hooks.onGivenUp(scope, count, unopened, elsewhere));
                         },
                         (memories) => notify(() => hooks.onRepeats?.(scope, memories)),
                     );

@@ -473,12 +473,18 @@ What a fresh install does:
   file, once per process, and none where the user configuration sets it to `false`; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, and while
   `history_summarizer.disable` is `true`, captured turns wait in the queue, where a later turn can drop one that waited
-  over seven days. The status, `eidnara doctor` and setup say so, and name that key where it is the cause. A turn waits
-  as long where the configured model gives no answer about it: with a refused key, where the model is too slow, or where
+  over seven days, and over 30 days where that turn is in another project or in the other harness. So what you typed
+  lies unread in your own store for up to that long, and longer where no turn follows;
+  `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in. When you come
+  back to a project, what still waits there is read behind your next message: the seven days hold again only once it was
+  in use for an hour. A run that a timer starts, as with `pi -p`, is such a turn too. It can drop what waits in your
+  other projects while you are away, and then it has the only notice of it, in its output or in the log of the plugin.
+  The status, `eidnara doctor` and setup say that turns wait, and name that key where it is the cause. A turn waits as
+  long where the configured model gives no answer about it: with a refused key, where the model is too slow, or where
   the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say it unasked, once per
   process, when the oldest has waited four days. They also say how many were given up, for that reason or because nine
   tries failed, once a day at most. With `memory.auto_capture` set to `false`, no turn is queued and nothing is said
-  unasked. What was queued before stays stored, also beyond the seven days, until you turn it on again or drop it.
+  unasked. What was queued before stays stored, also beyond these days, until you turn it on again or drop it.
   `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one counts as
   several there. A later session of the same project and harness sends what waits, under the key or the sign-in that
   this session has; one whose key is not the daemon's sends nothing of it. So what you typed under the first account and

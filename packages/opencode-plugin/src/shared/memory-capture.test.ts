@@ -436,6 +436,26 @@ describe("what is told of messages that were given up", () => {
         expect(named.replace(`1 of 2 waited for its${why}`, "")).toBe(plain);
         expect(givenUpNotice(3, 2)).toContain(`2 of 3 waited for their${why}`);
     });
+
+    it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
+        const setup = "Run `eidnara setup`";
+        const elsewhere =
+            "1 of 2 waited thirty days in another project or for the other harness. What still waits there is read once you open that project in that harness and send a message. ";
+        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
+        expect(plain).not.toContain("another project");
+        expect(named.replace(elsewhere, "")).toBe(plain);
+        expect(named).toContain(elsewhere);
+        expect(named).toContain(setup);
+        for (const [unopened, others] of [
+            [0, 2],
+            [2, 0],
+            [1, 1],
+        ] as const) {
+            const notice = givenUpNotice(2, unopened, others);
+            expect(notice).not.toContain(setup);
+            expect(notice).toEndWith("Capture saved no memory from them.");
+        }
+    });
 });
 
 describe("what a status says of memory", () => {

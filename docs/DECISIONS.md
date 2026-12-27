@@ -2347,3 +2347,23 @@ exception and no precedent.
   check do not promise that either deferred file was read on that start. The wire rule is in
   `docs/host-wire-protocol.md`, Section 7.6.
 
+
+### D108. A message that waits in another project is kept for 30 days and not for seven
+
+- State: in force with the pull request that adds this entry.
+- Choice: an enqueue drops what waits unread in its own project and harness after seven days, and what waits anywhere
+  else after 30. In its own queue the seven days hold only once a harness has asked that queue for work for an hour,
+  with no day between two asks.
+- Reason: the seven days were made for a queue that nobody can read, where no model is set or none answers. The drop ran
+  over all projects, and only a session of the message's own project and harness is given it to read. So the last
+  message of a project that the user left for a week was lost by their work in another one, though a model was there and
+  had never been asked. A timer that runs `pi -p` each hour did the same while nobody was at the machine.
+- The hour: a harness hands in the user's message first and asks for work behind it. Without the hour the first message
+  in a project that the user comes back to drops what the same turn would have read.
+- The 30 days are those for which the store keeps the identity of a message that was read or dropped. A text that nobody
+  asks for lies in the user's own store for longer by it. README says both numbers and names the command that drops it.
+- Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. The daemon
+  tells each loss once, to the harness that asks next. Where that is a run that a timer started, no screen shows it. No
+  notice comes ahead of the 30 days.
+- Evidence: `work_in_one_project_leaves_what_waits_in_another_for_thirty_days` and the two tests behind it in
+  `crates/memory-store/src/memory_capture.rs`.

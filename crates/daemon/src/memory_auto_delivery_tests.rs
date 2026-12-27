@@ -20996,7 +20996,7 @@ const FIRST_QUESTION: &str = "Did we move the release cut from Thursday to Tuesd
 const SECOND_QUESTION: &str = "Is the release cut still on Thursday?";
 
 /// Leases two questions of the sessions `s2` and `s3` to `s3` in one batch, the
-/// first queued eight days ago. Both contest a stored statement, and a contest
+/// first queued 31 days ago. Both contest a stored statement, and a contest
 /// goes to the first source that names it.
 async fn leased_contest() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf, Value) {
     let (handler, store, dir, project) = delivery_handler(capture_config()).await;
@@ -21009,7 +21009,7 @@ async fn leased_contest() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Path
     )
     .await;
     let first = ("pi", "s2", "m2");
-    enqueue_ago(&store, &project, first, FIRST_QUESTION, 8 * DAY_MS);
+    enqueue_ago(&store, &project, first, FIRST_QUESTION, 31 * DAY_MS);
     enqueue(&handler, THIRD, "s3", &[("m3", "user", SECOND_QUESTION)]).await;
     let (work, prompt) = issue(&handler, THIRD, "s3").await;
     assert_eq!(prompt_texts(&prompt), [FIRST_QUESTION, SECOND_QUESTION]);
@@ -21196,7 +21196,7 @@ async fn a_failed_publication_leaves_the_sources_behind_it_frozen() {
 
 /// A limit shared with the default branch, kept as the order to repair. Two
 /// corrections of one stored statement are leased in one batch, and the
-/// first, queued eight days ago, expires while the extraction is out. The
+/// first, queued 31 days ago, expires while the extraction is out. The
 /// wire document has the answer store nothing for an expired source and
 /// settle the rest of its batch, so the live correction replaces the
 /// statement. Here the extraction's parse still counts the expired
@@ -21209,7 +21209,7 @@ async fn a_live_correction_is_settled_beside_an_expired_one_of_its_batch() {
     let stored = [("m1", "user", THURSDAY)];
     capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
     let wednesday = "We moved the release cut from Thursday to Wednesday.";
-    enqueue_ago(&store, &project, ("pi", "s2", "m2"), TUESDAY, 8 * DAY_MS);
+    enqueue_ago(&store, &project, ("pi", "s2", "m2"), TUESDAY, 31 * DAY_MS);
     let live = enqueue(&handler, THIRD, "s3", &[("m3", "user", wednesday)]).await;
     let (work, prompt) = issue(&handler, THIRD, "s3").await;
     assert_eq!(prompt_texts(&prompt), [TUESDAY, wednesday]);
@@ -21533,12 +21533,15 @@ async fn a_session_is_ready_where_other_sessions_and_the_other_harness_have_what
     assert_eq!(state().await, (json!("pending"), json!(3)));
 }
 
-/// A message waits for its own session, which is not opened again, and expires. One answer names it by both numbers, and
-/// the next has neither.
+/// A message waits for its own session, which is not opened again, and one in another project, and both expire. One
+/// answer names them by three numbers, and the next has none.
 #[tokio::test]
-async fn one_answer_says_how_many_were_given_up_and_how_many_of_them_for_their_session() {
+async fn one_answer_says_how_many_were_given_up_and_what_they_waited_for() {
     const HOUR_MS: i64 = 3_600_000;
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let other = tempfile::tempdir().unwrap();
+    let elsewhere = ("pi", "o1", "m0");
+    enqueue_ago(&store, other.path(), elsewhere, PNPM, 31 * DAY_MS);
     enqueue_ago(&store, &project, ("pi", "s1", "m1"), PNPM, 8 * DAY_MS);
     store.restart_memory_capture_for_test();
     bind_with_a_key_of_its_own(&handler, &project, SECOND, "s2");
@@ -21546,17 +21549,20 @@ async fn one_answer_says_how_many_were_given_up_and_how_many_of_them_for_their_s
     assert_eq!(asked["state"], "ready", "{asked}");
     assert_eq!(asked.get("given_up"), None, "{asked}");
 
-    // The first of these keeps the time, and the second, more than an hour later, drops what is too old.
-    for (message, ago_ms) in [("m2", 3 * HOUR_MS), ("m3", 3 * HOUR_MS / 2)] {
-        enqueue_ago(&store, &project, ("pi", "s3", message), THURSDAY, ago_ms);
+    // Both by a clock that is ahead: the first of these keeps the time, and the second, an hour later and two behind
+    // the request, drops what is too old.
+    for (message, ahead_ms) in [("m2", HOUR_MS), ("m3", 2 * HOUR_MS)] {
+        enqueue_ago(&store, &project, ("pi", "s3", message), THURSDAY, -ahead_ms);
     }
+    let names = ["given_up", "given_up_unopened", "given_up_elsewhere"];
     let told = next_work(&handler, SECOND, "s2").await;
-    let numbers = (&told["given_up"], &told["given_up_unopened"]);
-    assert_eq!(numbers, (&json!(1), &json!(1)), "{told}");
+    assert_eq!(
+        names.map(|name| told[name].as_i64()),
+        [Some(2), Some(1), Some(1)],
+        "{told}"
+    );
     let later = next_work(&handler, SECOND, "s2").await;
-    for name in ["given_up", "given_up_unopened"] {
-        assert_eq!(later.get(name), None, "{later}");
-    }
+    assert_eq!(names.map(|name| later.get(name)), [None; 3], "{later}");
 }
 
 /// Before the user has named a model, messages wait for whichever it will be. A session with another key than the

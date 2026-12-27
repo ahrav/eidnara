@@ -479,8 +479,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 "Memory extraction keeps failing, so some facts are not saved yet. Eidnara tries again by itself, up to a limit. See Eidnara logs.",
             );
         },
-        onGivenUp: (scope, count, unopened) => {
-            const notice = givenUpNotice(count, unopened);
+        onGivenUp: (scope, count, unopened, elsewhere) => {
+            const notice = givenUpNotice(count, unopened, elsewhere);
             sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
             // It comes once and no status shows it again, so it stays long enough for its length.
             void showCaptureWarning(notice, lossToast.forMs);

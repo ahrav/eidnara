@@ -4,7 +4,7 @@
 use super::*;
 use crate::config::CaptureModels;
 use memory_store::MemoryStoreError;
-use memory_store::memory_capture::RipeSource;
+use memory_store::memory_capture::{RipeSource, ToldGivenUp};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -414,17 +414,20 @@ impl HandlerCore {
     }
 
     /// `answer` with the count of messages given up that no harness was told of, and how many of them waited for their own
-    /// session. The next harness that asks for work or submits it is told, whatever its project.
+    /// session or elsewhere. The next harness that asks for work or submits it is told, whatever its project.
     fn telling_of_given_up(&self, answer: PreparedOutcome) -> PreparedOutcome {
-        let mut unopened = 0;
-        let answer = answer.with_member("given_up", || {
-            let told = self.store()?.take_given_up_captures(now_ms())?;
-            unopened = told.unopened;
+        let mut told = ToldGivenUp::default();
+        let mut answer = answer.with_member("given_up", || {
+            told = self.store()?.take_given_up_captures(now_ms())?;
             Some(told.sources.into())
         });
-        answer.with_member("given_up_unopened", || {
-            (unopened > 0).then(|| unopened.into())
-        })
+        for (name, count) in [
+            ("given_up_unopened", told.unopened),
+            ("given_up_elsewhere", told.elsewhere),
+        ] {
+            answer = answer.with_member(name, || (count > 0).then(|| count.into()));
+        }
+        answer
     }
 
     pub(crate) async fn handle_native_capture_next(
