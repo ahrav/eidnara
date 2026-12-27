@@ -4651,8 +4651,16 @@ fn apply_once(
     } else {
         Vec::new()
     };
-    let auto_search_active = !req.is_subagent && req.auto_search_enabled;
-    let mut user_hints = if tagging_active || auto_search_active {
+    let inventory = m0_inventory(&loaded.core);
+    // The record of the search hint also carries the notes of added memories, so an own session
+    // of Pi or OpenCode that holds an inventory loads and writes it whatever the search hint's
+    // switch says; the search itself runs under its switch alone.
+    let holds_inventory = !req.is_subagent
+        && serializer_profile.is_some_and(SerializerProfile::serves_native)
+        && inventory.as_ref().is_some_and(|listed| !listed.oversized);
+    let hint_record_active =
+        !req.is_subagent && (req.auto_search_enabled || (holds_inventory && ctx.injects_memory()));
+    let mut user_hints = if tagging_active || hint_record_active {
         served_hints(transform_snapshot.user_hints)
     } else {
         Vec::new()
@@ -4661,7 +4669,6 @@ fn apply_once(
     // longer shows a line that a note told, while it shows every line of the block, the pass
     // holds the inventory without the told lines under its next mark: no path of the pass
     // serves a note of the mark it found, and the block stays.
-    let inventory = m0_inventory(&loaded.core);
     let told_withdrawn = inventory
         .as_ref()
         .is_some_and(|listed| told_line_withdrawn(ctx, listed));
@@ -5025,11 +5032,6 @@ fn apply_once(
     // whose last HARD froze an inventory beside m0 keeps m0 across a project-memory epoch while
     // the pass's own read shows every line of it. Its m1 digest hashes the revision m0 was frozen
     // with, as there, so a held epoch latches no m1 refresh.
-    let holds_inventory = !req.is_subagent
-        && serializer_profile.is_some_and(SerializerProfile::serves_native)
-        && inventory
-            .as_ref()
-            .is_some_and(|inventory| !inventory.oversized);
     let frozen_memory_revision = ctx
         .memory_enabled
         .then(|| {
@@ -5583,7 +5585,7 @@ fn apply_once(
     };
     let user_hint_started_at = Instant::now();
     let mut user_hint_pass = None;
-    if auto_search_active && !req.suffix_follows {
+    if hint_record_active && !req.suffix_follows {
         let decided = match maybe_decide_live_user_hint(
             store,
             req,
@@ -6469,7 +6471,7 @@ fn apply_once(
             &channel1_appends,
             &meta.pending_user_hint_block_ids,
         )
-    } else if auto_search_active {
+    } else if hint_record_active {
         TagOverlayState {
             user_hint_by_block_id: user_hints
                 .iter()
@@ -6640,7 +6642,7 @@ fn apply_once(
         output_meta,
         &projection,
         req,
-        (tagging_active || auto_search_active).then_some(&tag_overlay),
+        (tagging_active || hint_record_active).then_some(&tag_overlay),
         tail_reclaim_enabled && !req.is_subagent,
         mutation_exempt_mid,
         &tag_numbers,
@@ -6662,7 +6664,7 @@ fn apply_once(
             output_meta,
             &projection,
             req,
-            (tagging_active || auto_search_active).then_some(&tag_overlay),
+            (tagging_active || hint_record_active).then_some(&tag_overlay),
             tail_reclaim_enabled && !req.is_subagent,
             mutation_exempt_mid,
             &tag_numbers,
@@ -6686,7 +6688,7 @@ fn apply_once(
             output_meta,
             &projection,
             req,
-            (tagging_active || auto_search_active).then_some(&tag_overlay),
+            (tagging_active || hint_record_active).then_some(&tag_overlay),
             tail_reclaim_enabled && !req.is_subagent,
             mutation_exempt_mid,
             &tag_numbers,
@@ -10128,7 +10130,7 @@ fn maybe_decide_live_user_hint(
             && !raw_prompt.is_empty(),
         ..UserHintTrace::default()
     };
-    let hint_text = if !trace.suppression || !trace.length {
+    let hint_text = if !req.auto_search_enabled || !trace.suppression || !trace.length {
         String::new()
     } else {
         let selected = run_user_hint_lexical_search(

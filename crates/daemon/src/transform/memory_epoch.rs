@@ -1612,3 +1612,25 @@ fn a_note_whose_message_left_the_window_is_told_again() {
         assert_eq!((inventory.added, inventory.forgotten), (1, 1), "{profile}");
     }
 }
+
+/// The note does not wait on the search hint's switch. Red on a hint record that is loaded and
+/// written under that switch alone: a held session with the search hint off would be told
+/// nothing until a rebuild.
+#[test]
+fn a_session_with_the_search_hint_off_is_told_all_the_same() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, true);
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let pass = |ids: &[&str]| {
+            let mut request = s.request_over(ids, 1_000, false);
+            request.auto_search_enabled = false;
+            transform(&s.store, &request, &s.ctx).unwrap()
+        };
+        let held = pass(&["u1", "u2"]);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(told(&held, "Second rule."), 1, "{profile}");
+        let later = pass(&["u1", "u2", "u3"]);
+        assert_eq!(told(&later, "Second rule."), 1, "{profile}");
+        assert_eq!(told(&later, "eidnara-search-hint"), 0, "{profile}");
+    }
+}
