@@ -109,13 +109,18 @@ impl ProjectBinding {
     /// The receipt key the store sees. `(producer, operation_key)` is unique
     /// kernel-wide: the project digest keeps two projects apart, and `family`
     /// keeps one route family's idempotency receipt from answering another's
-    /// request. A blank key is refused here because the prefix would otherwise
+    /// request. A route that names a principal keeps its receipts apart by it too, so no answer of a commit tells one
+    /// reader that another has used a key. A blank key is refused here because the prefix would otherwise
     /// hide it from the kernel's emptiness check.
     pub(crate) fn operation_key(&self, family: &str, operation_key: &str) -> Option<String> {
         if operation_key.trim().is_empty() {
             return None;
         }
-        Some(format!("{}:{family}:{operation_key}", self.digest))
+        let reader = match &self.principal {
+            Some(principal) => format!("{}:{}", self.digest, principal.term),
+            None => self.digest.clone(),
+        };
+        Some(format!("{reader}:{family}:{operation_key}"))
     }
 
     /// The scope object of the workspace's rows, which every route of the project reads.

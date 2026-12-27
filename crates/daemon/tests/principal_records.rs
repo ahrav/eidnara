@@ -388,6 +388,39 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     daemon.shutdown().await;
 }
 
+/// I2 and I4. A commit is answered from its receipt to the principal that sent it. To another, and to a route that
+/// names none, its key is one never used; a route that names none keeps its receipts where they were.
+#[tokio::test]
+async fn a_receipt_answers_its_own_reader_alone() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let again = Reader::open(&daemon, 22, daemon.project(), "a2", Some("alice")).await;
+    let none = Reader::open(&daemon, 24, daemon.project(), "n", None).await;
+    let hers = vec![insert(alone(row("hers", 1, "hers")))];
+    let first = alice.commit("key", hers.clone()).await;
+    assert_eq!(first["receipt"]["replayed"], false, "{first}");
+    let tip = daemon.tip();
+    let replayed = again.commit("key", hers).await;
+    assert_eq!(replayed["receipt"]["replayed"], true, "{replayed}");
+    assert_eq!(daemon.tip(), tip, "a replay writes nothing");
+    let ours = vec![insert(row("ours", 1, "ours"))];
+    let ours = none.commit("key", ours).await;
+    assert_eq!(ours["receipt"]["replayed"], false, "{ours}");
+
+    let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+    let keys =
+        "SELECT operation_key FROM operation_receipts WHERE producer='plugin' ORDER BY commit_seq";
+    let mut keys = db.prepare(keys).unwrap();
+    let keys = keys.query_map([], |row| row.get::<_, String>(0)).unwrap();
+    let project = daemon.project_digest();
+    let expected = [
+        format!("{project}:{ALICE}:commit:key"),
+        format!("{project}:commit:key"),
+    ];
+    assert_eq!(keys.map(Result::unwrap).collect::<Vec<_>>(), expected);
+    daemon.shutdown().await;
+}
+
 /// RM1 and I3. The publisher of the shared search projection leaves a record that one principal alone reads out of
 /// it, by its reason, and publishes the shared one beside it; her corrected record adds nothing either.
 #[tokio::test]
