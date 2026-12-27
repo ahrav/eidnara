@@ -497,7 +497,7 @@ pub fn render_delivered_memory_block_with(
 
 /// The element of a note of added memories, and the sentence behind its lines.
 pub(crate) const ADDED_MEMORY_ELEMENT: &str = "project-memory-added";
-const ADDED_MEMORY_NOTE: &str = "Another session of this project recorded the lines above after the project memory at the start of this conversation was composed. They stand beside its lines.";
+const ADDED_MEMORY_NOTE: &str = "The lines above joined this project's memory after the project memory at the start of this conversation was composed. They stand beside its lines.";
 
 /// The opening of a note of added memories up to the mark of the block it adds to, as a hint
 /// carries it behind the user's text.
