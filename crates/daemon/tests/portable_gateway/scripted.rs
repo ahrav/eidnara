@@ -3176,10 +3176,7 @@ async fn a_read_or_a_whole_page_the_daemon_does_not_take_names_another_build() {
             ["answered", "another_build", "input_ended"],
             "{answer}"
         );
-        assert!(
-            fixture.double.script.lock().unwrap().steps.is_empty(),
-            "each scripted call was made"
-        );
+        fixture.calls();
     }
 }
 

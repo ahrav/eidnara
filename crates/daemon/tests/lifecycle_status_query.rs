@@ -113,10 +113,11 @@ fn context_metrics(key: &str) -> Value {
 }
 
 /// A host whose only work is to report `metrics` as the `context` component's health, or no component where `metrics`
-/// is null, `start_delay` behind taking its root.
+/// is null, `start_delay` behind taking its root. It refuses each route it is asked for and counts them in `binds`.
 struct BlockHost {
     metrics: Value,
     start_delay: Duration,
+    binds: Arc<AtomicUsize>,
 }
 
 impl HostHandler for BlockHost {
@@ -147,6 +148,7 @@ impl HostHandler for BlockHost {
         _target: RouteTarget,
         _identity: RouteIdentity,
     ) -> BindOutcome {
+        self.binds.fetch_add(1, Ordering::SeqCst);
         BindOutcome::Reject {
             code: "unsupported".to_owned(),
             message: "the test host serves no route".to_owned(),
@@ -191,6 +193,7 @@ fn status_query_test_host_reexecuted_by_the_parent() {
         } else {
             Duration::ZERO
         },
+        binds: Arc::default(),
     };
     let daemon_ver = if key == UNSUPPORTED_AND_LATCHED {
         "eidnara-host/0.0.9"
@@ -554,12 +557,13 @@ fn search_whose_question_for_the_wire_word_is_refused_asks_for_no_route() {
     let root = tempfile::tempdir().expect("root");
     let config = HostConfig {
         data_dir: Some(root.path().to_owned()),
-        daemon_ver: daemon::release_contract::DAEMON_VERSION.to_owned(),
         ..HostConfig::default()
     };
+    let binds = Arc::new(AtomicUsize::new(0));
     let handler = BlockHost {
         metrics: context_metrics("healthy"),
         start_delay: Duration::ZERO,
+        binds: Arc::clone(&binds),
     };
     let stop = CancellationToken::new();
     let stopped = stop.clone();
@@ -583,9 +587,12 @@ fn search_whose_question_for_the_wire_word_is_refused_asks_for_no_route() {
         std::thread::sleep(Duration::from_millis(20));
         said = search();
     }
+    let asked = binds.load(Ordering::SeqCst);
+    assert!(asked >= 1, "the host saw no route asked for");
     let daemon = host_runtime::read_connection_file(&publication).expect("the publication");
     host_runtime::refuse_host_status_for_test(daemon.daemon_id);
     let said = search();
+    assert_eq!(binds.load(Ordering::SeqCst), asked, "a route was asked for");
     assert!(said.contains("host.server_busy"), "{said}");
     assert!(
         !said.contains("host.unsupported"),
