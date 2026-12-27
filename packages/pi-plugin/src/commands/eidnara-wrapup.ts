@@ -9,7 +9,7 @@ import {
     operationMessageLevel,
     rustCommandId,
 } from "./daemon-session-routes";
-import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
+import { resolveSessionId, sendCommandAnswer } from "./pi-command-utils";
 
 export type RegisterCtxWrapupDeps = DaemonSessionDeps;
 
@@ -19,7 +19,7 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
         handler: async (args, ctx) => {
             const sessionId = resolveSessionId(ctx);
             if (!sessionId) {
-                sendCtxStatusMessage(pi, {
+                sendCommandAnswer(pi, ctx, {
                     title: "/eidnara-wrapup",
                     text: "## Eidnara Wrapup\n\nNo active Pi session is available.",
                     level: "error",
@@ -27,7 +27,7 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
                 return;
             }
             if (deps.compactionOff) {
-                sendCtxStatusMessage(pi, {
+                sendCommandAnswer(pi, ctx, {
                     title: "/eidnara-wrapup",
                     text: COMPACTION_OFF_COMMAND_UNAVAILABLE,
                     level: "warning",
@@ -40,7 +40,7 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
             if (!parsed.ok) {
                 result = `## Eidnara Wrapup — Invalid Arguments\n\n${parsed.message}`;
             } else {
-                sendCtxStatusMessage(pi, {
+                sendCommandAnswer(pi, ctx, {
                     title: "/eidnara-wrapup",
                     text: "## Eidnara Wrapup\n\nStarting wrapup…",
                     level: "info",
@@ -63,7 +63,7 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
                     result = `## Eidnara Wrapup — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
                 }
             }
-            sendCtxStatusMessage(pi, {
+            sendCommandAnswer(pi, ctx, {
                 title: "/eidnara-wrapup",
                 text: result,
                 level: operationMessageLevel(result),

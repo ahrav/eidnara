@@ -419,4 +419,21 @@ describe("Pi /eidnara-recomp", () => {
         }
         expect(footer).toEqual([]);
     });
+
+    // Print mode draws no entry, so an answer kept as an entry alone is never read there.
+    it("says so on stderr in print mode, and in no other mode", async () => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        try {
+            const { pi, run } = harness();
+            registerCtxRecompCommand(pi);
+            await run("eidnara-recomp", "", { mode: "print" });
+            expect(stderr.mock.calls.map((call) => call[0])).toEqual([
+                "## Eidnara Recomp: Off\n\n/eidnara-recomp is off for now. It could take the early part of a long session away from the model. Your summaries are as they were.\n",
+            ]);
+            for (const mode of ["tui", "rpc", "json"]) await run("eidnara-recomp", "", { mode });
+            expect(stderr).toHaveBeenCalledTimes(1);
+        } finally {
+            stderr.mockRestore();
+        }
+    });
 });

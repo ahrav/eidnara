@@ -161,6 +161,9 @@ sessions, and a long session keeps working inside its context window.
   the rows but stores only a notice in their place. In print mode (`pi -p`) the list goes to stderr, and in RPC mode
   it goes to a notification; neither adds an entry to the session. With `--mode json` the event carries the rows,
   which also remain in the session. A list that an earlier version kept is still in its session.
+  In print mode each other answer of Eidnara's commands goes to stderr as well, and stays in the session as its
+  entry. Pi then exits with 1 where the answer is an error, such as a refused mark or a wrong argument, and with 0
+  otherwise, also where a mark still waits for `--yes` or was denied: the text says which.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the

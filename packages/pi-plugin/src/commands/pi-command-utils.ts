@@ -123,11 +123,36 @@ export function sendCtxStatusMessage(
 }
 
 /**
+ * Print mode draws no entry, so there a command's answer goes to standard error, and one that
+ * reports a failure sets the exit status. Returns whether it wrote.
+ */
+export function printAnswer(
+    ctx: Pick<ExtensionCommandContext, "mode">,
+    content: Pick<CtxStatusEntryData, "text" | "level">,
+): boolean {
+    if (ctx.mode !== "print") return false;
+    process.stderr.write(`${content.text}\n`);
+    if (content.level === "error") process.exitCode = 1;
+    return true;
+}
+
+/** Answers a command whose answer the session keeps as an entry, and print mode on standard error. */
+export function sendCommandAnswer(
+    pi: PiMessageSender,
+    ctx: Pick<ExtensionCommandContext, "mode">,
+    content: CtxStatusMessageContent,
+    details?: unknown,
+): void {
+    printAnswer(ctx, content);
+    sendCtxStatusMessage(pi, content, details);
+}
+
+/**
  * Answers a command in the session it was given in. Where Pi did not register our renderer, the text
  * goes into a notification, and no entry is stored that nobody would see.
  *
  * `stored` is what the terminal session keeps in place of a text that is not for its exports. RPC sees a
- * notification, print mode reads stderr, and neither appends an entry. JSON keeps the text in its event.
+ * notification, print mode reads stderr, and neither appends an entry for such a text. JSON keeps the text in its event.
  */
 export function answerCommand(
     host: { pi: PiMessageSender; drawsEntries: boolean },
@@ -137,8 +162,7 @@ export function answerCommand(
     logged: string,
     details?: unknown,
 ): void {
-    if (stored !== undefined && ctx.mode === "print") {
-        process.stderr.write(`${content.text}\n`);
+    if (printAnswer(ctx, content) && stored !== undefined) {
         sessionLog("pi-status", `${content.title}: ${logged}`);
         return;
     }

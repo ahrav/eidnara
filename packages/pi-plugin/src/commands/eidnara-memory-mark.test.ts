@@ -319,6 +319,38 @@ describe("Pi /eidnara-memory-mark", () => {
         }
     });
 
+    // Print mode draws no entry. An answer kept as an entry alone leaves `pi -p` silent, and one
+    // status for every answer lets a script read a wrong word as done.
+    it("writes a mark's answers to stderr in print mode, and fails the run for an error alone", async () => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        const before = process.exitCode;
+        try {
+            process.exitCode = 0;
+            const h = harness({ mode: "print" });
+            h.kernel.seedDecision({
+                object_id: "mem_verified",
+                decision_kind: "PROJECT_RULES",
+                summary: "v",
+                labeled: false,
+            });
+            await h.run("mark_stale mem_verified", false);
+            expect(stderr.mock.calls.at(-1)?.[0]).toContain(
+                "Nothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_verified --yes",
+            );
+            expect(h.kernel.receipts.size).toBe(0);
+            await h.run("mark_stale mem_verified --yes", false);
+            expect(stderr.mock.calls.at(-1)?.[0]).toContain("active -> stale");
+            expect(process.exitCode).toBe(0);
+            await h.run("stale mem_verified", false);
+            expect(stderr.mock.calls.at(-1)?.[0]).toContain("Eidnara Memory: Invalid Arguments");
+            expect(stderr).toHaveBeenCalledTimes(3);
+            expect(process.exitCode).toBe(1);
+        } finally {
+            process.exitCode = before ?? 0;
+            stderr.mockRestore();
+        }
+    });
+
     it("keeps ids, words and evidence out of the log", async () => {
         const h = harness();
         h.kernel.seedDecision({

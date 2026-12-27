@@ -5,7 +5,7 @@ import {
     callDaemonSession,
     type DaemonSessionDeps,
 } from "./daemon-session-routes";
-import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
+import { resolveSessionId, sendCommandAnswer } from "./pi-command-utils";
 
 export type RegisterCtxFlushDeps = DaemonSessionDeps;
 
@@ -15,7 +15,7 @@ export function registerCtxFlushCommand(pi: ExtensionAPI, deps: RegisterCtxFlush
         handler: async (_args, ctx) => {
             const sessionId = resolveSessionId(ctx);
             if (!sessionId) {
-                sendCtxStatusMessage(pi, {
+                sendCommandAnswer(pi, ctx, {
                     title: "/eidnara-flush",
                     text: "## /eidnara-flush\n\nNo active Pi session is available.",
                     level: "error",
@@ -23,7 +23,7 @@ export function registerCtxFlushCommand(pi: ExtensionAPI, deps: RegisterCtxFlush
                 return;
             }
             if (deps.compactionOff) {
-                sendCtxStatusMessage(pi, {
+                sendCommandAnswer(pi, ctx, {
                     title: "/eidnara-flush",
                     text: COMPACTION_OFF_COMMAND_UNAVAILABLE,
                     level: "warning",
@@ -48,8 +48,9 @@ export function registerCtxFlushCommand(pi: ExtensionAPI, deps: RegisterCtxFlush
             } catch (error) {
                 result = `Error: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
             }
-            sendCtxStatusMessage(
+            sendCommandAnswer(
                 pi,
+                ctx,
                 {
                     title: "/eidnara-flush",
                     text: `## /eidnara-flush\n\n${result}`,

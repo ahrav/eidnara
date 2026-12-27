@@ -18,7 +18,7 @@ import {
     statusContextLimitTokens,
     statusInputTokens,
 } from "./daemon-session-routes";
-import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
+import { resolveSessionId, sendCommandAnswer } from "./pi-command-utils";
 
 export type StatusProjectSettings = Omit<StatusDialogDeps, "kernelClient">;
 
@@ -34,7 +34,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
         handler: async (_args, ctx) => {
             const sessionId = resolveSessionId(ctx);
             if (!sessionId) {
-                sendCtxStatusMessage(pi, {
+                sendCommandAnswer(pi, ctx, {
                     title: "/eidnara-status",
                     text: "## Eidnara Status\n\nNo active Pi session is available.",
                     level: "error",
@@ -116,13 +116,14 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (dialogDeps.memoryNotice) {
                     lines.push("", `**Memory:** ${dialogDeps.memoryNotice}`);
                 }
-                sendCtxStatusMessage(
+                sendCommandAnswer(
                     pi,
+                    ctx,
                     { title: "/eidnara-status", text: lines.join("\n"), level: "info" },
                     { sessionId, daemonStatus },
                 );
             } catch (error) {
-                sendCtxStatusMessage(pi, {
+                sendCommandAnswer(pi, ctx, {
                     title: "/eidnara-status",
                     text: `## Eidnara Status: Failed\n\n${describeError(error).brief}`,
                     level: "error",
