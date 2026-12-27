@@ -20,10 +20,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use portable_contract::{
-    BindRequest, CONTRACT_VERSION_2, Candidate, Coverage, FindRequest, Freshness, Gap, Label,
-    MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Operation, REJECTED_APPROACH,
-    ReachRequest, ReachSource, ReadRequest, Refusal, SourceReport, decode_request, expired,
-    query_terms,
+    BindRequest, CONTRACT_VERSION_2, Candidate, Coverage, FindRequest, Freshness, Gap,
+    HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    Operation, REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, Refusal, SourceReport,
+    decode_request, expired, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -46,6 +46,11 @@ const MAX_BOUND_GATEWAYS: usize = 4;
 
 /// The source of every memory a case puts.
 pub(crate) const MEMORY_SOURCE: &str = "memory";
+
+/// Whether version 2 of the contract names the source. Every other name there is an alias of the host's.
+pub(crate) fn of_contract(source: &str) -> bool {
+    source == MEMORY_SOURCE || source == HOST_RECORDS_SOURCE
+}
 
 /// The word of Bind's `operations` that allows a binding of version 2 its `reach`.
 pub(crate) const REACH_WORD: &str = "reach";
@@ -135,8 +140,8 @@ pub struct Case {
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
     /// [`CAUTIONED_SOURCE`], next after the capability it names. No capability lists an alias that a `reach` mapped: a
-    /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` alone, so a case that needs
-    /// another source binds version 1 first.
+    /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and `host_records` alone, so
+    /// a case that needs another source binds version 1 first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find counts, or under version 2 of the memory of each source it asks, set
@@ -273,7 +278,7 @@ pub enum BindExpect {
     /// A handle for one of the request's versions, with the scope the request named. Once an expected
     /// `unsupported_version` refusal of the case has listed the served versions, the version is `choose_version` of
     /// that list and the request's versions. A Bind that offers version 2 beside another, and lists another source than
-    /// `memory`, states its version, unless another Bind of the case, or a `reach` that expects another word than
+    /// `memory` or `host_records`, states its version, unless another Bind of the case, or a `reach` that expects another word than
     /// `malformed_request`, leaves one of those offered or shows the highest of them served.
     Bound {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1531,12 +1536,14 @@ impl Grant {
             && (entries.iter()).all(|entry| self.sources.contains(&entry.source))
     }
 
-    /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` is an alias,
-    /// which a `reach` has to map first.
+    /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` and
+    /// `host_records` is an alias, which a `reach` has to map first.
     pub(crate) fn allows(&self, source: &str, operation: Operation) -> bool {
         self.operations.iter().any(|word| word == operation.word())
             && self.sources.iter().any(|allowed| allowed == source)
-            && (self.version != Some(CONTRACT_VERSION_2) || self.of_records(source))
+            && (self.version != Some(CONTRACT_VERSION_2)
+                || of_contract(source)
+                || self.of_records(source))
     }
 
     /// Whether the source answers from the records of a workspace: `memory`, or an alias that a `reach` mapped.
@@ -1662,13 +1669,13 @@ impl Case {
         // The first gather finds the needs; the second holds each source forced `denied` against them all.
         declared.gather()?;
         declared.gather()?;
-        // Version 2 lists `memory` alone, so its Bind would leave the case unserved, whatever a later Bind lists.
+        // Version 2 lists the contract's two sources alone, so its Bind would leave the case unserved, whatever a later Bind lists.
         if declared.first_version == Some(CONTRACT_VERSION_2)
             && !declared.unserved_versions.contains(&CONTRACT_VERSION_2)
-            && let Some(other) = declared.needed.iter().find(|n| n.source != MEMORY_SOURCE)
+            && let Some(other) = declared.needed.iter().find(|n| !of_contract(&n.source))
         {
             return Err(format!(
-                "the case needs {:?} of a build, and its first accepted Bind may be of version 2, which lists `memory` alone",
+                "the case needs {:?} of a build, and its first accepted Bind may be of version 2, which lists `memory` and `host_records` alone",
                 other.source
             ));
         }
@@ -2108,14 +2115,14 @@ impl BindCall {
                 return Err("a binding's version is one of the request's".into());
             }
             // The version is decided where the case leaves one that the Bind offers, or shows the highest one served. What
-            // a binding allows of another source than `memory` differs between version 2 and the others.
+            // a binding allows of a source that version 2 does not name differs between it and the others.
             let served = |offered: &&u32| !declared.unserved_versions.contains(offered);
             let left: Vec<u32> = self.versions.iter().filter(served).copied().collect();
             let shown = |v: &u32| left.len() == 1 || declared.needed_versions.contains(&vec![*v]);
             let decided = version.or(left.iter().max().copied().filter(shown));
             let open = decided.is_none() && left.contains(&CONTRACT_VERSION_2);
-            if open && self.sources.iter().any(|source| source != MEMORY_SOURCE) {
-                return Err("a Bind that offers version 2 beside another and lists more than `memory` states its version, or the case shows it".into());
+            if open && !self.sources.iter().all(|source| of_contract(source)) {
+                return Err("a Bind that offers version 2 beside another and lists more than `memory` and `host_records` states its version, or the case shows it".into());
             }
             (declared.bound).insert(self.gateway.clone(), Grant::new(self, decided));
             if declared.bound.len() > MAX_BOUND_GATEWAYS {
@@ -2306,10 +2313,9 @@ impl FindExpect {
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
         let bound = declared.bound.get(&find.gateway);
         let version_2 = bound.is_some_and(|grant| grant.version == Some(CONTRACT_VERSION_2));
-        let of_alias = |entry: &Candidate| entry.source != MEMORY_SOURCE;
         let taken = |entries: &Vec<Candidate>| {
-            !entries.iter().any(of_alias)
-                && find.sources.iter().any(|source| source == MEMORY_SOURCE)
+            entries.iter().all(|entry| of_contract(&entry.source))
+                && find.sources.iter().any(|source| of_contract(source))
         };
         if version_2 && self.expects_results() && !find.candidates.as_ref().is_none_or(taken) {
             return Err("no capability of version 2 lists an alias, so a Find with candidates of one, or that asks aliases alone, is refused".into());

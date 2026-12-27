@@ -23,7 +23,7 @@ use serde_json::Map;
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, Grant, KeyRef, MEMORY_SOURCE,
     Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, load_cases,
-    one_report, source_name,
+    of_contract, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored,
@@ -629,9 +629,12 @@ impl Run<'_> {
                 {
                     return Err("the binding lists a capability of no source name".into());
                 }
-                let other = |capability: &Capability| capability.source != MEMORY_SOURCE;
-                if bound == CONTRACT_VERSION_2 && capabilities.iter().any(other) {
-                    return Err("a binding of version 2 lists a capability of another source than `memory`, and every other name is an alias of the host's".into());
+                let fits = |c: &Capability| {
+                    let hosted = c.candidates && c.operations == [Operation::Find];
+                    of_contract(&c.source) && (c.source == MEMORY_SOURCE || hosted)
+                };
+                if bound == CONTRACT_VERSION_2 && !capabilities.iter().all(fits) {
+                    return Err("a binding of version 2 lists more than `memory` and `host_records`, the latter with Find alone and candidates, and every other name is an alias of the host's".into());
                 }
                 let offered = listed(&capabilities);
                 let mut taking = HashSet::new();

@@ -30,7 +30,7 @@ use portable_contract::{
     SourceReport, choose_version, decode_request, expired, query_terms, rank,
 };
 
-use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE, REACH_WORD};
+use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE, REACH_WORD, of_contract};
 use crate::provider::{
     Caution, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
@@ -144,8 +144,8 @@ impl ScriptedProvider {
     }
 
     /// The provider of [`new`](Self::new), which serves version 2 of the contract beside version 1. A binding of
-    /// version 1 lists what `new` lists; one of version 2 lists `memory` alone: it serves no
-    /// [`HOST_RECORDS_SOURCE`] there, and every other source name of its Bind is an alias the host chose.
+    /// version 1 lists what `new` lists; one of version 2 lists `memory` and [`HOST_RECORDS_SOURCE`] alone, since every
+    /// other source name of its Bind is an alias the host chose.
     #[must_use]
     pub fn both_versions() -> Self {
         Self {
@@ -162,11 +162,11 @@ impl ScriptedProvider {
         }
     }
 
-    /// What the provider lists on a binding of the version: `memory` alone for version 2, as
+    /// What the provider lists on a binding of the version: for version 2 the sources that the contract names alone, as
     /// [`both_versions`](Self::both_versions) says.
     fn listed(&self, version: u32) -> impl Iterator<Item = &Capability> {
         (self.capabilities.iter())
-            .filter(move |of| version == CONTRACT_VERSION || of.source == MEMORY_SOURCE)
+            .filter(move |of| version == CONTRACT_VERSION || of_contract(&of.source))
     }
 
     fn lists(&self, version: u32, source: &str, operation: Operation) -> bool {
@@ -175,9 +175,9 @@ impl ScriptedProvider {
         })
     }
 
-    /// Whether the source takes the candidates a Find carries, as the provider lists it on a binding of the version.
-    fn takes(&self, version: u32, source: &str) -> bool {
-        self.listed(version)
+    /// Whether the source takes the candidates a Find carries, which is one answer for both versions.
+    fn takes(&self, source: &str) -> bool {
+        (self.capabilities.iter())
             .any(|capability| capability.candidates && capability.source == source)
     }
 
@@ -620,14 +620,10 @@ impl Provider for ScriptedProvider {
             return refused(request_id);
         }
         let request = &sent.request;
-        // The ranges step refuses candidates the capabilities do not take before the handle: those of the version the
-        // gateway is bound at, whatever handle the Find sends, or of version 1 where it holds no binding.
-        let version =
-            (self.store.gateways.get(gateway)).map_or(CONTRACT_VERSION, |binding| binding.version);
-        let takes = |source: &str| self.takes(version, source);
+        // The ranges step refuses candidates the capabilities do not take before the handle.
         if let Some(entries) = &request.candidates
-            && !(request.sources.iter().any(|source| takes(source))
-                && entries.iter().all(|entry| takes(&entry.source)))
+            && !(request.sources.iter().any(|source| self.takes(source))
+                && entries.iter().all(|entry| self.takes(&entry.source)))
         {
             return refused(Some(request.request_id.clone()));
         }
@@ -639,7 +635,7 @@ impl Provider for ScriptedProvider {
             let serving = binding.filter(|it| self.serves(it, source, Operation::Find));
             let coverage = match serving {
                 None => Coverage::Denied,
-                Some(_) if takes(source) => {
+                Some(_) if self.takes(source) => {
                     let entries = request.candidates.iter().flatten();
                     candidates.extend(entries.map(|entry| (place, entry)));
                     let freshness = Freshness::Current;

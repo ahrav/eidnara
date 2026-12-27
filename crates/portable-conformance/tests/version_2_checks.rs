@@ -143,6 +143,7 @@ fn a_reach_expects_only_a_word_that_some_build_answers_it_with() {
         ("bound", "", "malformed_request"),
         ("bound", &seventeen.join(", "), "malformed_request"),
         ("bound", "memory b", "malformed_request"),
+        ("bound", "host_records b", "malformed_request"),
         ("bound", "north b, north c", "malformed_request"),
         ("nothing", "North b", "malformed_request"),
         ("bound", "north b, west c", "denied"),
@@ -191,6 +192,51 @@ fn at_limit_1_a_memory_of_two_sources_stands_under_the_one_the_find_names_first(
         let case = case([bind.clone(), own.clone(), copy.clone()].concat());
         assert!(passes(provider, case));
     }
+}
+
+/// `host_records` is no alias: under version 2 it takes candidates with no `reach`, where an alias of the same Find is
+/// denied until a `reach` maps it, and never takes one itself. Rejects a loader, a judge or a provider that takes the name
+/// for an alias, and one that ranks or cuts the two sources apart.
+#[test]
+fn the_host_s_own_records_stand_beside_an_alias_each_under_its_own_rule() {
+    let carrying = |source: &str, limit: u32, expect: &str| {
+        let mut steps = find("host_records north", expect);
+        steps[0]["find"]["limit"] = limit.into();
+        steps[0]["find"]["candidates"] =
+            json!([{"source": source, "key": "k", "revision": 1, "fields": ["delta"]}]);
+        steps
+    };
+    let reports = |north: &str| {
+        format!(
+            r#""sources": [{{"source": "host_records", "outcome": "complete", "freshness": "current"}}, {north}]"#
+        )
+    };
+    let denied = reports(r#"{"source": "north", "outcome": "denied"}"#);
+    let searched = reports(r#"{"source": "north", "outcome": "complete", "freshness": "current"}"#);
+    let mut bound = ahead("bound");
+    bound[0]["bind"]["sources"] = json!(["north", "host_records"]);
+    let steps = [
+        bound,
+        carrying("host_records", 5, &format!(r#"{{"count": 1, {denied}}}"#)),
+        vec![reach("north b", "reached")],
+        carrying(
+            "host_records",
+            5,
+            &format!(r#"{{"count": 2, "includes": ["in-b"], {searched}}}"#),
+        ),
+        // This provider sets a memory ahead of a candidate that holds as many terms.
+        carrying(
+            "host_records",
+            1,
+            &format!(r#"{{"count": 1, "includes": ["in-b"], {searched}}}"#),
+        ),
+        carrying("north", 5, r#"{"refused": "malformed_request"}"#),
+        read("host_records", "in-b", "denied"),
+    ];
+    let case = case(steps.concat());
+    assert_eq!(case.check(), Ok(()));
+    let report = run(&mut ScriptedProvider::both_versions(), &[case], "t");
+    assert!(report.passed, "{report:?}");
 }
 
 /// A host may call an alias what the build calls its derived source, which a store state then puts behind.
@@ -244,7 +290,7 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
     );
     gone["bind"]["workspace"] = "gone".into();
     let shows = bind("h", &[2], "find", json!({"bound": {}}));
-    let mut with_candidate = find("north", r#"{"count": 1}"#);
+    let mut with_candidate = find("memory north", r#"{"count": 1}"#);
     with_candidate[0]["find"]["candidates"] =
         json!([{"source": "north", "key": "k", "revision": 1, "fields": ["delta"]}]);
     let searched =
@@ -442,8 +488,8 @@ fn a_reach_fails_its_case_on_a_provider_that_carries_none() {
     );
 }
 
-/// Bind answers list what the build serves by version, and a case that needs more than `memory` cannot have a first Bind
-/// that may be of version 2.
+/// Bind answers list what the build serves by version, and a case that needs a source which the contract does not name
+/// cannot have a first Bind that may be of version 2.
 #[test]
 fn the_bind_answers_of_two_versions_may_list_other_capabilities() {
     let on = |gateway: &str, versions: &[u32]| {
@@ -458,9 +504,12 @@ fn the_bind_answers_of_two_versions_may_list_other_capabilities() {
     };
     let three = case(vec![on("g", &[1]), on("h", &[2]), on("k", &[1])]);
     assert!(passes(ScriptedProvider::both_versions(), three));
+    let mut open = on("g", &[1, 2]);
+    open["bind"]["sources"] = json!(["memory", "host_records"]);
+    assert_eq!(case(vec![open]).check(), Ok(()));
     for first in [&[2][..], &[1, 2]] {
         let loaded = needing(vec![on("g", first), on("k", &[1])]).check();
-        let refused = loaded.expect_err("version 2 lists `memory` alone");
+        let refused = loaded.expect_err("version 2 lists no derived source");
         assert!(
             refused.contains("first accepted Bind may be of version 2"),
             "{refused}"

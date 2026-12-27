@@ -84,6 +84,9 @@ enum Fault {
     FindsUnderAnyHandle,
     /// A Bind answer of version 2 lists `north` beside `memory`.
     ListsAnAlias,
+    /// One of version 2 lists `host_records` without candidates, or with Read.
+    ListsHostRecordsWithoutCandidates,
+    ListsHostRecordsForRead,
     /// A Find or a Read with a member that names a workspace of the case by its id is answered as if it had none.
     ServesAMemberThatNamesAWorkspace,
     /// A Read answers `missing` for what it finds.
@@ -164,6 +167,8 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AllowsEveryOperation, "four-workspaces", 16),
         (Fault::AllowsEveryFind, "four-workspaces", 20),
         (Fault::ListsAnAlias, "reach-once", 5),
+        (Fault::ListsHostRecordsWithoutCandidates, "reach-once", 5),
+        (Fault::ListsHostRecordsForRead, "reach-once", 5),
         (
             Fault::ServesAMemberThatNamesAWorkspace,
             "members-name-no-workspace",
@@ -653,6 +658,12 @@ impl Provider for Faulty {
             }
             if self.fault == Some(Fault::ListsCandidatesOnVersion1) {
                 capabilities[0].candidates = *version == 1;
+            }
+            if self.fault == Some(Fault::ListsHostRecordsWithoutCandidates) && *version == 2 {
+                capabilities[1].candidates = false;
+            }
+            if self.fault == Some(Fault::ListsHostRecordsForRead) && *version == 2 {
+                capabilities[1].operations.push(Operation::Read);
             }
             if self.fault == Some(Fault::ListsAnAlias) && *version == 2 {
                 let mut alias = capabilities[0].clone();
