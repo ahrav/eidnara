@@ -74,8 +74,9 @@ export function movedCause(provider: string, address: string): string {
 }
 
 /**
- * What helps there, for a provider at `address`, without a period at its end. `eidnara daemon stop` ends the managed daemon and not one that
- * `host.connection_file` names.
+ * What helps there, for a provider at `address`, without a period at its end. A person with a gateway can have it so that
+ * no text leaves beside it, so the way that sends none stands first, and the other one says who gets it.
+ * `eidnara daemon stop` ends the managed daemon and not one that `host.connection_file` names.
  */
 export function movedRemedy(
     provider: string,
@@ -83,12 +84,11 @@ export function movedRemedy(
     isPi: boolean,
     isNamedDaemon: boolean,
 ): string {
-    const called =
+    const other =
         address === OTHER_LIBRARY
-            ? "OpenCode calls through the provider's own library"
-            : "you call at its own address";
-    const name = `Name a summarizer model of a provider that ${called}, or none`;
-    if (!isPi) return `${name} and run \`eidnara setup\` again`;
+            ? "one of a provider whose own library OpenCode uses, which gets the text"
+            : "one of a provider that you call at its own address, which gets this session's text";
+    if (!isPi) return `Name no summarizer model and run \`eidnara setup\` again, or ${other}`;
     const restart = isNamedDaemon
         ? "and start the daemon that your host.connection_file names again where it was started, with the same variable"
         : "close every harness, run `eidnara daemon stop`, and start again";
@@ -97,5 +97,5 @@ export function movedRemedy(
             ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
               `in place of AWS_USE_FIPS_ENDPOINT, ${restart}`
             : "";
-    return `${name}, and Pi compacts by itself unless you turned that off in its own settings${variable}`;
+    return `Name no summarizer model, and Pi compacts by itself unless you turned that off in its own settings. Or name ${other}${variable}`;
 }
