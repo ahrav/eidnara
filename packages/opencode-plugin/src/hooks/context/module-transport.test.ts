@@ -1978,14 +1978,17 @@ describe("the connection of one process", () => {
             bring(asClient(client));
             await transport().ensureConnected(soon());
             client.authenticated = null;
-            let asked = 0;
-            client.hostStatus = async () => {
-                asked += 1;
+            const questions: unknown[] = [];
+            client.hostStatus = async (options?: unknown) => {
+                questions.push(options);
                 // Another daemon takes the place while the second answer is read.
-                client.authenticated = { daemonId: asked === 1 ? renewedId : Uint8Array.of(3) };
+                const daemonId = questions.length === 1 ? renewedId : Uint8Array.of(3);
+                client.authenticated = { daemonId };
                 return ownBuildStatus();
             };
             await status(transport());
+            // The word is asked of the daemon that authenticated, and the route of the daemon that named the word.
+            expect(questions[1]).toMatchObject({ expectedDaemonId: renewedId });
             expect(routeOpen.mock.calls[0]?.[2]).toMatchObject({ expectedDaemonId: renewedId });
         });
     });
