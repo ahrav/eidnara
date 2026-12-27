@@ -106,7 +106,7 @@ import {
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
-
+import { calledModels } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
@@ -624,14 +624,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return false;
     }
 
-    // Ahead of every other handler, so that no route opens before Pi's registry is known.
-    let registry: ExtensionContext["modelRegistry"] | undefined;
+    // Ahead of every other handler, so that no route opens before Pi's models are known.
+    let session: ExtensionContext | undefined;
     pi.on("session_start", (_event, ctx) => {
-        registry = ctx.modelRegistry;
+        session = ctx;
     });
     const environment = piNetworkEnvironment();
     const addresses: AddressSource = {
-        current: () => registry && piAddresses(registry.getAll(), environment),
+        current: () => session && piAddresses(calledModels(session), environment),
         environment,
     };
     let unserved: UnservedAddresses | undefined;
