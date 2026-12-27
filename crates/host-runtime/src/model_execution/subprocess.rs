@@ -3425,7 +3425,34 @@ pub mod group_registry {
             assert_eq!(again.expect("a record that left the registry"), 0);
         }
 
-        /// A registry holds records and its own directories. A FIFO or a link at a record's name says nothing of the group it could fence, so the sweep and the residue read both answer an error and leave it. The dot-prefixed name of a record still being written is looked at alike.
+        /// A record that its registry does not let go is not retired: the sweep answers the refusal, and the record stands. File modes do not bind root, so the case shows nothing there.
+        #[test]
+        fn a_record_that_cannot_be_unlinked_fails_the_sweep() {
+            use std::fs;
+            use std::os::unix::fs::PermissionsExt;
+
+            if rustix::process::geteuid().is_root() {
+                return;
+            }
+            let data = tempfile::tempdir().expect("a data root");
+            let state = StateRoot::resolve(Some(data.path())).expect("a root");
+            let path = state.path().join("record");
+            fs::write(&path, record("another boot", 9, 9, 3)).expect("a record");
+            let registry = state.registry_dir().expect("the validated registry");
+            let set_mode = |mode| {
+                fs::set_permissions(state.path(), fs::Permissions::from_mode(mode))
+                    .expect("a mode");
+            };
+
+            set_mode(0o500);
+            let refused = sweep_record(&registry, "record".as_ref(), "a boot");
+            set_mode(0o700);
+            let refused = refused.map_err(|err| err.kind());
+            assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied));
+            assert!(path.exists(), "the record is gone");
+        }
+
+        /// A registry holds records and its own directories. A FIFO, a socket, a device or a link at a record's name says nothing of the group it could fence, so the sweep and the residue read both answer an error and leave it. The dot-prefixed name of a record still being written is looked at alike.
         #[test]
         fn a_registry_name_that_is_no_record_fails_the_sweep_closed() {
             use std::fs;
@@ -3451,8 +3478,18 @@ pub mod group_registry {
             let mode = rustix::fs::Mode::from_raw_mode(0o600);
             let fifo =
                 |path: &std::path::Path| Ok(rustix::fs::mkfifoat(rustix::fs::CWD, path, mode)?);
-            let kinds: [(&str, Put<'_>); 4] = [
+            let node = |kind| {
+                move |path: &std::path::Path| {
+                    Ok(rustix::fs::mknodat(rustix::fs::CWD, path, kind, mode, 0)?)
+                }
+            };
+            // The device is the one that a plain user can make, with both numbers 0.
+            let socket = node(rustix::fs::FileType::Socket);
+            let device = node(rustix::fs::FileType::CharacterDevice);
+            let kinds: [(&str, Put<'_>); 6] = [
                 ("a FIFO", &fifo),
+                ("a socket", &socket),
+                ("a device", &device),
                 ("a dangling link", &|path| symlink("absent", path)),
                 ("a link to a directory", &|path| symlink(data.path(), path)),
                 ("a link that loops", &|path| symlink(path, path)),
@@ -3461,7 +3498,15 @@ pub mod group_registry {
                 let path = root.path().join(name);
                 kinds
                     .map(|(kind, put)| {
-                        put(&path).expect(kind);
+                        let made = put(&path);
+                        // Where a plain user may make no device, as on a kernel before 5.8, the row shows nothing.
+                        let refused = std::io::ErrorKind::PermissionDenied;
+                        if kind == "a device"
+                            && made.as_ref().is_err_and(|err| err.kind() == refused)
+                        {
+                            return None;
+                        }
+                        made.expect(kind);
                         let answers = (swept(), residue());
                         let stands = path.symlink_metadata().is_ok();
                         let _ = fs::remove_file(&path);

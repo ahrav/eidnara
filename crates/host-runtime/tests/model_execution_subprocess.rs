@@ -341,6 +341,10 @@ fn main() {
             the_sweep_removes_an_empty_run_directory_it_cannot_read,
         ),
         (
+            "the_sweep_stops_at_the_first_run_directory_it_cannot_remove",
+            the_sweep_stops_at_the_first_run_directory_it_cannot_remove,
+        ),
+        (
             "the_sweep_keeps_a_directory_that_is_no_run_directory",
             the_sweep_keeps_a_directory_that_is_no_run_directory,
         ),
@@ -359,6 +363,18 @@ fn main() {
         (
             "the_sweep_answers_as_the_kernel_does_at_a_name_that_changes",
             the_sweep_answers_as_the_kernel_does_at_a_name_that_changes,
+        ),
+        (
+            "the_sweep_removes_nothing_below_a_directory_on_another_mount",
+            the_sweep_removes_nothing_below_a_directory_on_another_mount,
+        ),
+        (
+            "the_sweep_removes_in_the_directory_it_listed_wherever_the_path_changes",
+            the_sweep_removes_in_the_directory_it_listed_wherever_the_path_changes,
+        ),
+        (
+            "the_sweep_retires_in_the_registry_it_listed_wherever_the_path_changes",
+            the_sweep_retires_in_the_registry_it_listed_wherever_the_path_changes,
         ),
         (
             "pi_auto_retry_supersedes_the_failed_attempts_terminal",
@@ -388,6 +404,10 @@ fn main() {
         (
             "sweep_spares_young_record_temps",
             sweep_spares_young_record_temps,
+        ),
+        (
+            "the_sweep_spares_a_record_temp_until_its_ten_minutes_end",
+            the_sweep_spares_a_record_temp_until_its_ten_minutes_end,
         ),
         (
             "incomplete_closure_reports_unavailable_without_run_state",
@@ -527,6 +547,7 @@ mod fixture {
             "grandchild" => grandchild(),
             "record_group" => record_group(),
             "sweep_run_dirs" => sweep_run_dirs(),
+            "sweep_groups" => sweep_groups(),
             "thread_shortage" => {
                 // The child's own bound, past its three runs' time limits: its parent waits for its end.
                 std::thread::spawn(|| {
@@ -572,6 +593,18 @@ mod fixture {
         use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
         match sweep_orphaned_run_dirs(&state_root()) {
             Ok(removed) => println!("removed {removed}"),
+            Err(err) => {
+                println!("{:?}", err.kind());
+                eprintln!("{err}");
+            }
+        }
+    }
+
+    /// The startup sweep of the crash-ownership records in a process of its own, so that a test can stop it under `strace`. It prints the sweep's answer.
+    fn sweep_groups() {
+        use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_groups;
+        match sweep_orphaned_groups(&state_root()) {
+            Ok(killed) => println!("killed {killed}"),
             Err(err) => {
                 println!("{:?}", err.kind());
                 eprintln!("{err}");
@@ -4912,6 +4945,36 @@ fn the_sweep_removes_an_empty_run_directory_it_cannot_read() {
     assert_eq!(kept, b"KEPT");
 }
 
+/// What stays of the sweep: it stops at the first run directory that it cannot remove. Each of two dead runs holds a file that can go, beside a directory that denies writes and holds one that cannot go. The walk goes on behind that refusal inside the run it is in, so that run loses its own file. The other run is not looked at, in whichever order the two are listed. File modes do not bind root, so the case shows nothing there.
+fn the_sweep_stops_at_the_first_run_directory_it_cannot_remove() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let root = state.run_root().expect("run root");
+    let runs = [ORPHAN.to_owned(), ORPHAN.replace("dead", "beef")].map(|name| root.join(name));
+    let set_mode = |mode| {
+        for run in &runs {
+            fs::set_permissions(run.join("kept"), fs::Permissions::from_mode(mode))
+                .expect("a mode");
+        }
+    };
+    for run in &runs {
+        make_a_run(run);
+        fs::create_dir_all(run.join("kept/below")).expect("a directory in another");
+    }
+    set_mode(0o500);
+
+    let refused = sweep_orphaned_run_dirs(&state).map_err(|err| err.kind());
+    set_mode(0o700);
+    assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied));
+    let own_files = runs.iter().filter(|run| run.join("prompt.txt").exists());
+    assert_eq!(own_files.count(), 1, "one run was swept as far as it goes");
+}
+
 /// Both names end in numbers between hyphens, as a run directory's does, and the second has its five fields.
 fn the_sweep_keeps_a_directory_that_is_no_run_directory() {
     use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
@@ -4996,6 +5059,17 @@ fn sweep_under_strace(
     paths: impl Fn(&Path) -> Vec<PathBuf>,
     answers: &[&str],
 ) -> (std::process::Output, Option<Vec<u8>>) {
+    let file = |orphan: &Path| fs::read(orphan.join("prompt.txt")).ok();
+    sweep_under_strace_and(make, paths, answers, file)
+}
+
+/// As [`sweep_under_strace`], with what `look` reads of the entry behind the sweep.
+fn sweep_under_strace_and<T>(
+    make: impl Fn(&Path),
+    paths: impl Fn(&Path) -> Vec<PathBuf>,
+    answers: &[&str],
+    look: impl FnOnce(&Path) -> T,
+) -> (std::process::Output, T) {
     let data = tempfile::tempdir().expect("data root");
     let state = StateRoot::resolve(Some(data.path())).expect("state root");
     let orphan = state.run_root().expect("run root").join(ORPHAN);
@@ -5024,7 +5098,7 @@ fn sweep_under_strace(
         let given = |line: &str| line.contains(call) && line.contains("INJECTED");
         assert!(trace.lines().any(given), "no {answer} was given: {trace}");
     }
-    (output, fs::read(orphan.join("prompt.txt")).ok())
+    (output, look(&orphan))
 }
 
 fn make_a_run(orphan: &Path) {
@@ -5038,9 +5112,15 @@ fn told(output: &std::process::Output) -> String {
 
 /// The `statx` answer, written over the kernel's own, of a kernel before 5.8 for a directory with a device of its own: the mask of the basic fields, fields that the sweep does not read, the device's two numbers, and a mount id that the mask does not vouch for.
 fn statx_without_a_mount_id() -> String {
-    let mut answer = 0x7ff_u32.to_ne_bytes().to_vec();
+    statx_answer(0x7ff, [u32::MAX; 2], u64::MAX)
+}
+
+/// A `statx` answer for `strace` to write over the kernel's own: the mask, fields that the sweep does not read, the device's two numbers and the mount id.
+fn statx_answer(mask: u32, device: [u32; 2], mount_id: u64) -> String {
+    let mut answer = mask.to_ne_bytes().to_vec();
     answer.resize(0x88, 0);
-    answer.extend([[0xff_u8; 8]; 2].as_flattened());
+    answer.extend(device.iter().flat_map(|number| number.to_ne_bytes()));
+    answer.extend(mount_id.to_ne_bytes());
     let answer: String = answer.iter().map(|byte| format!("{byte:02x}")).collect();
     format!("statx:poke_exit=@arg5={answer}")
 }
@@ -5125,6 +5205,225 @@ fn the_sweep_answers_as_the_kernel_does_at_a_name_that_changes() {
     let (output, _) = sweep_under_strace(make_a_run, run, &["getdents64:error=EIO:when=2"]);
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(error.contains("os error 5"), "{error}");
+}
+
+/// The files that stand below `dir`, by their paths under it, in order.
+fn files_below(dir: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut dirs = vec![dir.to_owned()];
+    while let Some(next) = dirs.pop() {
+        for entry in fs::read_dir(&next).into_iter().flatten() {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let below = path.strip_prefix(dir).expect("a path below it");
+                files.push(below.display().to_string());
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// No mount can be made on every host that runs this, so `strace` writes the `statx` answer of a mount point over the kernel's for two directories of a dead run: a mount id that no mount of the host has, which the mask vouches for. One row gives them a device of their own, as a `tmpfs` has, and the other the device of the run directory, as a bind mount of its file system has, which a walk that compares devices alone goes below. Each of the two stands beside a file of the run in a directory of its own, so a walk that ends at the first mount leaves one of these files in any order of the listing. The sweep removes nothing below the two, removes the run's files beside them, and answers the kernel's error for a mount point.
+fn the_sweep_removes_nothing_below_a_directory_on_another_mount() {
+    use std::os::unix::fs::MetadataExt;
+
+    let run_around_two_mounts = |orphan: &Path| {
+        for dir in ["a", "b"].map(|dir| orphan.join(dir)) {
+            fs::create_dir_all(dir.join("mounted")).expect("a directory in the run");
+            fs::write(dir.join("prompt.txt"), b"a dead run's").expect("the run's file");
+            fs::write(dir.join("mounted/kept.txt"), b"another's").expect("a file below");
+        }
+    };
+    let mounted = |orphan: &Path| vec![orphan.join("a/mounted"), orphan.join("b/mounted")];
+    let own = fs::metadata(std::env::temp_dir())
+        .expect("the directory of the data roots")
+        .dev();
+    let rows = [
+        ("a device of its own", [u32::MAX; 2]),
+        (
+            "the run directory's device",
+            [rustix::fs::major(own), rustix::fs::minor(own)],
+        ),
+    ];
+    for (row, device) in rows {
+        // The mask of the basic fields with the bit of the mount id.
+        let on_another_mount = statx_answer(0x17ff, device, u64::MAX);
+        let (output, left) = sweep_under_strace_and(
+            run_around_two_mounts,
+            mounted,
+            &[&on_another_mount],
+            files_below,
+        );
+        assert_eq!(told(&output), "ResourceBusy", "{row}");
+        assert_eq!(left, ["a/mounted/kept.txt", "b/mounted/kept.txt"], "{row}");
+    }
+
+    // The first refusal is the answer. A directory that cannot be opened stands with its file beside a mount point, and neither goes, so the listing behind the sweep is the one the walk read and says which of the two it met first.
+    let refused_beside_a_mount = |orphan: &Path| {
+        fs::create_dir_all(orphan.join("mounted")).expect("a directory in the run");
+        make_a_run(&orphan.join("refused"));
+    };
+    let first_listed = |orphan: &Path| {
+        let first = fs::read_dir(orphan).expect("the run stands").next();
+        first.expect("an entry").expect("its name").file_name()
+    };
+    let (output, first) = sweep_under_strace_and(
+        refused_beside_a_mount,
+        |orphan| vec!["refused".into(), orphan.join("mounted")],
+        &[
+            &statx_answer(0x17ff, [u32::MAX; 2], u64::MAX),
+            "openat:error=EACCES",
+        ],
+        first_listed,
+    );
+    let first_refusal = if first == "mounted" {
+        "ResourceBusy"
+    } else {
+        "PermissionDenied"
+    };
+    assert_eq!(told(&output), first_refusal, "{first:?} is listed first");
+}
+
+/// Runs this binary's fixture `mode` on the data root `data` under `strace`, which stops the process behind its `when`th `openat`, the loader's among them. `change` runs while the process is stopped, and the process then goes on to its end, whatever its end is. Returns its output, or `None` where it ended ahead of that many opens with nothing changed. It needs `strace` on the `PATH`.
+fn fixture_stopped_behind_an_open(
+    mode: &str,
+    data: &Path,
+    when: usize,
+    change: impl FnOnce(),
+) -> Option<std::process::Output> {
+    use std::os::unix::process::CommandExt;
+
+    let trace = data.join("trace");
+    let mut strace = std::process::Command::new("strace")
+        .args(["-f", "-qq", "-e", "trace=openat", "-e"])
+        .arg(format!("inject=openat:signal=SIGSTOP:when={when}"))
+        .arg("-o")
+        .arg(&trace)
+        .arg(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, mode)
+        .env(STATE_ROOT_ENV, data)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .expect("the fixture's process starts under `strace`");
+    // `strace` writes this line once the process has stopped, with the process id in front.
+    let stopped = |trace: &str| {
+        let line = trace
+            .lines()
+            .find(|line| line.ends_with("--- stopped by SIGSTOP ---"))?;
+        let pid = line.split(' ').next()?.parse().ok()?;
+        rustix::process::Pid::from_raw(pid)
+    };
+    let bound = Instant::now() + Duration::from_secs(60);
+    let stopped = loop {
+        if let Some(pid) = stopped(&fs::read_to_string(&trace).unwrap_or_default()) {
+            break Some(pid);
+        }
+        if strace.try_wait().expect("the state of `strace`").is_some() {
+            break None;
+        }
+        if Instant::now() >= bound {
+            // `strace` and the fixture are a process group of their own, and `SIGKILL` ends a stopped process too, so neither outlives the test.
+            let group = i32::try_from(strace.id()).expect("pid fits");
+            let group = rustix::process::Pid::from_raw(group).expect("a process id");
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+            let _ = strace.wait();
+            panic!("the process neither stops nor ends");
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    if let Some(pid) = stopped {
+        // A change that fails still lets the process go on, so no stopped process outlives the test.
+        let changed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(change));
+        rustix::process::kill_process(pid, rustix::process::Signal::CONT).expect("it goes on");
+        if let Err(panic) = changed {
+            std::panic::resume_unwind(panic);
+        }
+    }
+    let output = strace.wait_with_output().expect("the process ends");
+    // With nothing changed the fixture has no reason to fail, so a failure is not the end of its opens.
+    let whole = stopped.is_some() || output.status.success();
+    assert!(whole, "the fixture's process: {output:?}");
+    stopped.map(|_| output)
+}
+
+/// A start's sweep in a process of its own, `mode` of the fixture, is stopped behind each of its opens in turn. While it is stopped, the directory that `dir_of` names is moved aside, with the entry `entries[0]` that `put` made in it, and its path is taken by another private directory with the entry `entries[1]`, and in a second pass by such a directory that others can write, which the validation refuses.
+///
+/// Wherever the path changes, a sweep that lists and removes through one descriptor prints `answer` and removes the entry of exactly one of the two directories, the one it listed. A sweep that lists in one of them and removes in the other finds no entry of that name there and removes neither, whatever it prints. In the second pass a sweep that works under the descriptor its validation opened never lists the directory in place: it fails at its validation and prints no `answer`, or it has opened the directory moved aside, so the entry in place stands in every round. A sweep that opens the path once more behind its validation removes that entry in some round.
+///
+/// Both outcomes come about in each pass, the first of them where the path changes ahead of the sweep's open.
+fn sweep_as_the_path_changes(
+    mode: &str,
+    answer: &str,
+    dir_of: impl Fn(&StateRoot) -> PathBuf,
+    entries: [&str; 2],
+    put: impl Fn(&Path),
+) {
+    for refused in [false, true] {
+        let mut outcomes = BTreeSet::new();
+        for when in 1.. {
+            let data = tempfile::tempdir().expect("data root");
+            let state = StateRoot::resolve(Some(data.path())).expect("state root");
+            let dir = dir_of(&state);
+            let aside = dir.with_file_name("aside");
+            put(&dir.join(entries[0]));
+            let change = || {
+                fs::rename(&dir, &aside).expect("moved aside");
+                fs::create_dir(&dir).expect("another directory");
+                let mode = if refused { 0o777 } else { 0o700 };
+                fs::set_permissions(&dir, fs::Permissions::from_mode(mode)).expect("its mode");
+                put(&dir.join(entries[1]));
+            };
+            let Some(output) = fixture_stopped_behind_an_open(mode, data.path(), when, change)
+            else {
+                break;
+            };
+            let [aside, in_place] = [aside.join(entries[0]), dir.join(entries[1])]
+                .map(|entry| entry.symlink_metadata().is_ok());
+            let answered = told(&output) == answer;
+            let whole = if refused {
+                in_place && answered != aside
+            } else {
+                answered && aside != in_place
+            };
+            assert!(
+                whole,
+                "behind open {when}, with a directory in place that the validation refuses: {refused}: the entry moved aside stands: {aside}, the one in place: {in_place}, and the sweep's process: {output:?}"
+            );
+            outcomes.insert(aside);
+        }
+        let both = outcomes.len() == 2;
+        assert!(both, "one outcome never came about, refused: {refused}");
+    }
+}
+
+/// SW2 at the sweep itself: `runs/` is listed and emptied through the one descriptor that its validation opened, at whichever of the process's opens another directory takes its path. The names of the two dead runs differ, so a removal that goes to the directory that was not listed removes nothing.
+fn the_sweep_removes_in_the_directory_it_listed_wherever_the_path_changes() {
+    let another = ORPHAN.replace("dead", "beef");
+    sweep_as_the_path_changes(
+        "sweep_run_dirs",
+        "removed 1",
+        |state| state.run_root().expect("run root"),
+        [ORPHAN, &another],
+        make_a_run,
+    );
+}
+
+/// SW4 at the sweep itself: a record is read and retired under the descriptor that listed it, which the registry's validation opened, at whichever of the process's opens another directory takes the registry's path. Each record is a whole one of another boot, which the sweep retires and sends no signal for, and the two names differ.
+fn the_sweep_retires_in_the_registry_it_listed_wherever_the_path_changes() {
+    let body = format!("v4\nanother boot\n9 7\n9 5\n3\n{:032x}\n", 1);
+    let record = format!("{body}{:x}\n", Sha256::digest(body.as_bytes()));
+    sweep_as_the_path_changes(
+        "sweep_groups",
+        "killed 0",
+        |state| state.path().to_owned(),
+        ["9-0000000000000001", "9-0000000000000002"],
+        |path| fs::write(path, &record).expect("a record"),
+    );
 }
 
 /// An unresolvable closure node makes the harness unavailable before admission, and a run that reaches the adapter anyway fails with the same subreason without writing a private directory.
@@ -5551,6 +5850,34 @@ fn sweep_spares_young_record_temps() {
         "an aged temp is a crashed write's leftover and must be removed"
     );
     fs::remove_file(&fresh).expect("clean up fresh temp");
+}
+
+/// A temp that is one nanosecond short of its ten minutes at the end of the second it is dated in is young while that second lasts, and the sweep spares it. A sweep that takes the temp's age from its whole second removes it in every round. Where the second ended over the sweep, the temp may be old, and the round shows nothing.
+fn the_sweep_spares_a_record_temp_until_its_ten_minutes_end() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_groups;
+
+    let data = tempfile::tempdir().expect("data root");
+    let registry = StateRoot::resolve(Some(data.path())).expect("state root");
+    let nearly_stale = registry.path().join(".nearly-stale-record.tmp");
+    let second = || {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        now.expect("a clock behind 1970").as_secs()
+    };
+    loop {
+        let dated = second();
+        let modified = Duration::new(dated - 10 * 60, 999_999_999);
+        let temp = fs::File::create(&nearly_stale).expect("write the temp");
+        temp.set_modified(std::time::UNIX_EPOCH + modified)
+            .expect("age the temp");
+        sweep_orphaned_groups(&registry).expect("sweep completes");
+        if second() == dated {
+            break;
+        }
+    }
+    assert!(
+        nearly_stale.exists(),
+        "a temp went ahead of its ten minutes"
+    );
 }
 
 /// A refresh that answers each call with the next scripted outcome: a row living that many
