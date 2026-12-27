@@ -56,7 +56,10 @@ sessions, and a long session keeps working inside its context window.
   stored path goes only when all of the store is deleted. When a rule no longer applies, run
   `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer only
   names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that the
-  answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can store it
+  answer gives, which ends in `--yes`. With `opencode run --command`, put `--` after the command name and before its
+  arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
+  `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
+  A stale rule leaves the block and stays listed, and stating it again can store it
   as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
@@ -108,7 +111,9 @@ sessions, and a long session keeps working inside its context window.
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
   and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
-  same project as `eidnara_search`.
+  same project as `eidnara_search`. The tool cannot revise, archive or merge a rule of yours that capture had approved
+  for the block, or another memory that rests on an approval: take such a rule out yourself, with
+  `/eidnara-memory-mark mark_stale` or `explicit_reject`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
@@ -168,9 +173,11 @@ sessions, and a long session keeps working inside its context window.
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
   erased by its object id, as [Erasing one memory](#erasing-one-memory) says; no command erases the memory of one
-  project. A mark can take a memory out of the block and of search and leaves its text in the store, and deleting a
-  session keeps the statements saved from it. A note that the agent wrote with `eidnara_note` and dismissed stays in
-  the Memory Store and can still be read with the `dismissed` or `all` filter, but not by default. The text of a
+  project. A mark can take a memory out of the block and of search and leaves its text in the store. Deleting an OpenCode
+  session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
+  statements. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
+  was shown, stay in that store until the store is removed. A note that the agent wrote with `eidnara_note` and dismissed
+  stays in the Memory Store and can still be read with the `dismissed` or `all` filter, but not by default. The text of a
   session's notes also stays when that session is deleted. All of it at once can be deleted, as
   [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
@@ -335,10 +342,24 @@ To update Eidnara, Pi or OpenCode, with either harness:
 
 Where the user configuration sets `host.connection_file`, `eidnara daemon stop` does not go by that file, and opening
 the harness starts no daemon: have the daemon that the file names stopped before the install, and the new one started
-before you open the harness, where it was started. For another install directory, first point `PATH` at its
-`node_modules/.bin` and take the old registrations out, or the old release runs. `eidnara daemon restart` does not do
-it: the daemon goes on with the harness release it was started with, and where the new build does not know that release,
-the command answers `harness_unavailable` and the old daemon runs on.
+before you open the harness, where it was started. A Pi session opened before that runs without the `<project-memory>`
+block and without memory, and no notice says so; `/eidnara-status` and `/eidnara-memory-mark list` say it when asked.
+For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
+old release runs.
+
+For an update of Eidnara alone one command can take the place of the two stops, unless `host.connection_file` names the
+daemon: with every harness closed and the new build installed, `eidnara daemon restart`, run with the `HOME`,
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, API keys, AWS variables and proxy and certificate variables that the harness has, ends
+the old daemon and starts the daemon of the build that is installed now. It keeps the harness release that the old daemon
+was started with, and a daemon that held none still holds none. So after an update of Pi or OpenCode the restart is not
+enough. Where the new build does not know the kept release, the command answers `harness_unavailable` and the old daemon
+runs on; run `eidnara daemon stop` then, and open the harness.
+
+To be able to go back to the earlier build with the store as it was, take step 3 in any case, see `eidnara daemon status`
+say `stopped (not_running)` ahead of the install, and then keep a copy of `$XDG_DATA_HOME/eidnara/context`, which is
+under `~/.local/share` where that variable is not set, as [the pinned build's section](#the-contract-releases-pinned-build)
+says. Without the copy, the steps of the way back below bring back the earlier packages and not the earlier store; where
+the baselines differ, the earlier build refuses the store that the later one left.
 
 Behind an update from `eidnara-2026.12.27.2` or an older release, Eidnara also reads for memory what you typed in
 OpenCode as an answer to the agent's question and as a comment on a line, and of a session that goes on what you typed
@@ -428,8 +449,8 @@ A managed start names its Eidnara payload digest: a different payload is refused
 `incompatible_daemon` where the session's build finds that the running daemon was built from another wire document than
 its own, before checking whether a runner can be added, and the session runs with Eidnara off. Install the same Eidnara
 release for both harnesses and run `eidnara daemon stop`.
-Behind an upgrade of Pi alone the daemon goes on with the release that it holds, also through
-`eidnara daemon restart`, until it is stopped and a Pi session starts it.
+Behind an upgrade of Pi alone the daemon goes on with the release that it holds, until it is stopped and a Pi
+session starts it.
 
 A session with other API keys or another AWS profile than the daemon's joins it as well. It has its passes, the
 project's memory and its memory tools. What it does not have, while it runs under those other keys, is what needs a
@@ -597,17 +618,18 @@ What a fresh install does:
   steps; a headless run writes it to the plugin log alone.
 - When the memory store does not open, the daemon still runs and Eidnara is off. The OpenCode TUI and Pi show one
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
-  prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
-  cause, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
+  prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. To learn
+  what failed, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
   `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, which is under `~/.local/share` where that variable is not set, or
-  in `eidnara.log.1` beside it where a later start found that log
-  full and set it aside. The daemon does not try again by itself. Once the cause is repaired, such as a disk without
+  in `eidnara.log.1` beside it where a later start found that log full and set it aside. It gives the kind of failure
+  and not always the file, which is `$XDG_DATA_HOME/eidnara/context/store.db`. A daemon that `host.connection_file`
+  names is inspected where it was started.
+  The daemon does not try again by itself. Once the cause is repaired, such as a disk without
   room, run `eidnara daemon restart`. From a shell without the API keys or the AWS profile of the daemon it answers
   `harness_unavailable` and changes nothing: close every harness then, run `eidnara daemon stop`, and open the harness
-  again. The Memory Store reset in section 5 of
-  [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) applies to a store created under an
-  earlier baseline. It discards, for every project, the summaries of long sessions, the notes and the messages that wait
-  to be learned from. The statements that Eidnara saved from your messages are in another store and stay.
+  again. Section 5 of [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) resets a Memory Store
+  from an earlier baseline: all projects' stored messages, summaries, prompts, notes and queued capture move aside;
+  Kernel statements stay.
 
 ### The contract release's pinned build
 
@@ -638,23 +660,48 @@ pin=$(jq -er .build.sha256 release/contract-release.json) &&
 
 Each step runs only behind the success of the one before it, so a file with another sum is not unpacked and an existing
 `../contract` is not entered. A failed unpack can leave that directory with no `data` in it: remove it and run the block
-again. To replace a build that ran, run `host stop`, see `host status` read `stopped`, and only then remove the directory,
-which holds the data root and its memories too, or name another one. `host` works from any directory of the shell that ran
-the block; a new shell sets `contract` to the directory's path and defines `host` again, and for a `host start` it sets
-`digest` again in that directory, as the block does. `host --version` tells which build you typed: the pinned build of
-release 1 prints one line, and a build of this checkout's source prints a second with the SHA-256 of its program file,
-or exits 1 where it cannot read that file; neither says which build the running daemon is.
+again.
+
+To give this data root to a later build and keep its memories, run `host stop`, see `host status` read `stopped`, unpack
+the other build into a directory of its own, and run its `eidnara-host start` with its own `--payload-dir` and digest
+and with `XDG_DATA_HOME` set to the old root, `$contract/data`. Leave `$contract` where it is, since the root stays in
+it. To be rid of a build and its memories, run `host stop`, see `host status` read `stopped`, and only then remove the
+directory, which holds the data root too; the block under another directory's name starts on an empty root. Both builds
+serve the root's memories where their store baselines are equal; a build refuses a store of another baseline and changes
+nothing in it; where only the Kernel store's differs, it has opened the Memory Store by then. The way back to the older
+build is a copy that you make ahead of the later build's first start: with the daemon stopped, copy
+`$contract/data/eidnara/context` whole with `cp -a` to a new directory outside the data root. To go back, stop the later
+build, see `host status` read `stopped`, move its `context` away, put a copy of yours in its place, and start the older
+build with its `--payload-dir` and digest. What the later build stored is then gone, and what you marked, retired,
+dropped or deleted after you made the copy is back as it stood then: a retired or marked memory is found and read again,
+messages that you dropped wait again, and the rows of a deleted session return and stay, since OpenCode no longer has
+that session to delete; mark, retire or drop the rest again. Where a memory's text was erased after you made the copy
+(the operation `erase_decision`, section 7.16 of [the wire document](docs/host-wire-protocol.md)), or an artifact was
+purged, do not put the copy back, and delete it, since it still holds that text. Right behind the start a Find can
+answer `unavailable` until the store is read: send it again.
+
+`host` works from any directory of the shell that ran the block; a new shell sets `contract` to the directory's path and
+defines `host` again. Once this build has been started under a data root, `host start` there takes no argument, until a
+`start` or `restart` under that root names another build's payload. The first start, and a `start` or `restart` that
+brings a build to a root, takes `--payload-dir` with the digest, which a new shell sets again inside `$contract`, as the
+block does; where `host start` alone is refused for its payload, give it both. `host --version` tells which build you
+typed: the pinned build of release 1 prints one line, and a build of this checkout's source prints a second with the
+SHA-256 of its program file, or exits 1 where it cannot read that file; neither says which build the running daemon is.
 
 - **Data root.** `XDG_DATA_HOME` names it as an absolute path of at most 84 bytes. Give the build a root of its own and
   never one whose plugins run the product: memory there is reached through the installed product's own
-  `eidnara-host gateway`. You or root must own the root and every directory above it, and none of them may be writable by
+  `eidnara-host gateway`. If a pinned daemon is running on the product's root, the product's `eidnara daemon status`
+  reports `running (incompatible_daemon)`, or `wedged (native_probe_unavailable)` where the installed product has not
+  started under that root yet, a Pi session can run without Eidnara, and `eidnara daemon stop` can stop that
+  pinned daemon. You or root must own the root and every directory above it, and none of them may be writable by
   group or others unless it is sticky. A symbolic link at the root or on the way to it is followed only under the rule
   that the section [Deployment](docs/portable-contract.md#deployment) of the contract states, and the root is then the
   directory behind its links, for the 84 bytes too; any other link is refused.
 - **A start that is refused.** Where a directory or a link on the way to the root breaks that rule, `start` answers at
   once with the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one
   line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
-  that directory under the rule and run `host start` again. Where you may not open the root or a directory above it, a
+  that directory under the rule and run `host start` with its arguments again.
+  Where you may not open the root or a directory above it, a
   build of this checkout's source gives that same answer and names on standard error the directory that did not open; it
   changes the mode of none of them and writes nothing below that one. The pinned build of release 1 answers the state
   `wedged` with the remediation `report_bug` and names the directory on standard error; but where the directory is yours
@@ -667,7 +714,9 @@ or exits 1 where it cannot read that file; neither says which build the running 
   the reason `native_payload_missing` and one line on standard error that names the cause, and the pinned build of
   release 1 answers `native_payload_invalid` with `reinstall_eidnara` and no line. In both cases nothing is to be
   installed again and no root removed: give the `start` its own build's `--payload-dir` with that payload's digest,
-  the first block's for the pinned build, which makes that payload the root's current one.
+  the first block's for the pinned build, which makes that payload the root's current one. If `start` with
+  `--payload-dir` answers `native_payload_invalid` with `reinstall_eidnara`, keep the data root and check the payload
+  directory, its manifest digest and its files, using any diagnostic on standard error.
 - **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
   bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Its exit
   status is 0 at the end of its input, 1 after it answered a request during which the daemon was lost, 2 for arguments it does
@@ -705,8 +754,8 @@ or exits 1 where it cannot read that file; neither says which build the running 
     bring the directory under the rule, or close those three to group and others, then bind again on a gateway started
     anew; the daemon's log says nothing of this refusal, and there is none under a root where no daemon was ever started.
     Where another user could have read `connection.json`, close the three, run `host stop`, see `host status` read
-    `stopped` and run `host start` with its arguments again before you bind: the file holds the daemon's key, which is good
-    until the daemon ends;
+    `stopped` and run `host start` again before you bind: the file holds the daemon's key, which is good until the
+    daemon ends;
   - `another_build`, from a gateway built from this checkout's source: the daemon is of another build than the gateway:
     stop that daemon, start the daemon of the gateway's own build with its `--payload-dir`, and bind again;
   - any other word: read the daemon's log.
@@ -746,29 +795,33 @@ touch "$contract/data/eidnara/portable-seeding.marker" &&
 ```
 
 It prints the memory's `object_id`, which is its key in Find and Read, and its `revision`.
-Right after a start the store may not be ready yet: the statement then
-answers `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again for as long as it
-answers with that reason, which for a large store can be minutes. Where it answers `unavailable` with the reason
-`store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` with its
-arguments again, and send the statement as before. Where it then answers the same reason, the restart has not helped: the
-daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, has the cause and the store's file in its
-`store open failed` line, unless the daemon lost that line, and for a foreign or damaged store the way on. Sent while
-no daemon runs and no `connection.json` stands under the data root, the statement answers
-`seeding rejected (seeding_publication_foreign); nothing was written`, under which a build of this checkout's source
-says in a second line that no daemon runs and the pinned build of release 1 says nothing more: run `host status`, and
-where it reads `stopped`, run `host start` with its arguments again and send the statement again; where it reads
-`wedged`, see "Stopping" above. Once the statement has printed the `object_id` and the `revision`, run the client:
+Right after a start the store may not be ready yet: the statement then answers
+`seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again for as long as it answers
+with that reason, which for a large store can be minutes. Where it answers `unavailable` with the reason
+`store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` again, and
+send the statement as before. Where it then answers the same reason, the restart has not helped. Where a store did not
+open, the daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, holds a line with `store open failed`,
+unless the daemon lost it. It gives the kind of failure. Where it holds `kernel store open failed` it also names the
+store's file, and for a foreign or damaged store the way on. Sent while no daemon runs and no `connection.json` stands
+under the data root, the statement answers `seeding rejected (seeding_publication_foreign); nothing was written`, under
+which a build of this checkout's source says in a second line that no daemon runs and the pinned build of release 1 says
+nothing more: run `host status`, and where it reads `stopped`, run `host start` with its arguments again and send the
+statement again; where it reads `wedged`, see "Stopping" above. Once the statement has printed the `object_id` and the
+`revision`, run the client:
 
 ```bash
 XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
 ```
 
-Where your user configuration sets `memory.enabled` to `false`, the statement still writes the memory, but the client's
-Find answers no result: the client says `reference_client: the Find named no result` and exits 1 until it is run with
-the key set to `true` or left out. It says the same where the daemon cannot read that configuration file whole and holds
-no whole version of it: the `config warning` lines of the daemon's log,
-`$contract/data/.eidnara-coordination/eidnara.log`, say what is wrong with the file, and the client finds the memory
-when it is run again with the file repaired. In a build from this checkout's source,
+Where your user configuration turns memory off, by the member `enabled` of its object `memory` set to `false`, written
+`{ "memory": { "enabled": false } }`, the statement still writes the memory, but the client's Find answers no result:
+the client says `reference_client: the Find named no result` and exits 1. For
+`reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
+`partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
+or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of
+that file, and `memory.enabled` written as one key, in any letter case, for that switch; look for `config warning` if a
+file could not be read whole and the daemon held no whole version of it; and check the query with a word from the seeded
+summary and the workspace against `scope.workspace` in the Bind reply. In a build from this checkout's source,
 `$contract/data/.eidnara-coordination/eidnara.log` names the user's configuration file at the daemon's start, also where
 the file is absent, and records each change in whether that file turns memory off, each line at a UTC time; of these
 empty Find cases, the pinned release 1 build writes `config warning` lines with no time only where the configuration has
@@ -787,13 +840,15 @@ A seeding statement is one JSON object:
   `retire` (a `memory`). The `name` identifies the memory in its workspace: another `put` under a used name is refused
   with `operation_key_reused`.
 - The `memory` of a `put` or a `correct` holds `category`, `summary`, `rationale`, `source_kind` and `lineage`, each a
-  string. The `category` and the `lineage` are not blank, and the `source_kind` is a word the daemon takes, such as
-  `assistant` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.
+  string. The `category` and `lineage` are not blank, and `source_kind` must be `assistant`, `model`,
+  `memory_classifier` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.
 - The `predecessor` of a `correct` and the `memory` of a `retire` hold the `object_id` and the `revision` that the `put`
   or `correct` that last changed that memory printed. A `put` prints the memory's key, which the memory keeps. A
   `correct` prints the id of the new version, which is no key: a Read of that pair answers `changed` and names the key,
   and a Read of the key with the printed revision answers the content. The key with that revision, as Find and Read give
-  them, is refused here with `not_found`. A `retire` prints the pair it was given. A statement sent again to the
+  them, is refused here with `not_found`. A successful seeding `retire` prints only the `object_id` and `revision` it
+  was given, the same line as the `put` or `correct` that supplied them, and exits 0. Find then omits the record and
+  Read of its key answers `missing`; its text stays in the store. A statement sent again to the
   same project in the same store prints what its first send printed and names no newer head: any other `retire` or
   `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. With
   `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
@@ -873,8 +928,9 @@ correction counting as a write.
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
 `fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
 names these cases yet. The suite's own test runs them on its scripted provider of both versions
-(`ScriptedProvider::both_versions()`), and they are part of no run against the pinned build of release 1 or against
-the default branch's gateway, which both bind version 1 alone.
+(`ScriptedProvider::both_versions()`), and a test of the daemon's crate runs them on a build of the default branch,
+whose gateway binds version 2; they are part of no run against the pinned build of release 1, which binds version 1
+alone.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
@@ -1049,7 +1105,8 @@ Turning Eidnara off deletes nothing. One memory is erased while the daemon runs,
 [Erasing one memory](#erasing-one-memory) says. To delete all that it stored, close every harness, run
 `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has, and wait until it says that the
 daemon stopped. Then run `eidnara daemon status` with the same two, and go on only when it says
-`stopped (not_running)`: a daemon that still runs writes on. A daemon that `host.connection_file` names is stopped
+`stopped (not_running)`: a daemon that still runs writes on. With that answer the command exits with 1 and prints
+`Remediation: run_daemon_start`, which does not apply here. A daemon that `host.connection_file` names is stopped
 where it was started, and what it stored is there. Then delete what follows. There is no way back, and none to do it
 for one project.
 
@@ -1159,7 +1216,8 @@ keys you did not choose. The keys a user is most likely to change:
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, and the harness's own compaction may be off as well. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 
-Keys marked user-only in the schema are read from the user file alone.
+Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
+nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
@@ -1284,14 +1342,19 @@ plugin instance, and in Pi with a UI at the end of the turn, one for each reason
 case, where the store did not open, that is once the daemon has stopped trying the open, which can be a minute or more
 behind its first try. The plugin log has it too, and a headless run has it there alone; with
 `memory.auto_inject.enabled` off there is no notice.
-`eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
-`$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
-full, has the cause in its `kernel store open failed` line, unless the daemon lost that line. For `store_unavailable`,
-repair that cause and run `eidnara daemon restart`, since the daemon has then stopped trying the open. A single failed
+`eidnara daemon doctor` shows the store's state. Where the store did not open, the `kernel store open failed` line of
+the daemon log, `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start
+found that log full, names the store's file and the kind of failure, unless the daemon lost that line. For
+`store_unavailable`, check that the daemon may read and write that file, that its disk has room and reports no errors,
+and that no other process holds the store, and then run `eidnara daemon restart`, since the daemon has then stopped
+trying the open. Both commands and that path follow your shell's data home: a daemon that `host.connection_file` names
+is inspected and restarted where it was started. A single failed
 read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
 `store_unsupported`, where that line ends with "the store then starts empty", the Kernel reset in section 5 of
-[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) has the steps for it. The statements that
-were saved are out of use then.
+[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md), which describes backup and restore too, has
+the steps for it. A new session then lists, finds and is given none of the statements saved before. Their text stays in
+the Kernel root that you moved aside, and the Memory Store can hold it too, in the messages and the prompt text of
+earlier sessions.
 
 In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
 memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
