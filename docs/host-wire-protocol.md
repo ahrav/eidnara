@@ -2700,7 +2700,14 @@ withheld read of an m0 that holds kernel memory, and an inventory line the
 pass's read does not show, such as a fact the read's caps push out or a file
 line of a read that cannot open the project root, rebuild m0 at the next pass
 as `HARD`, with `materialize_reason` `project_memory_epoch` unless a cause of
-higher priority names it. A pass that carries `memory_enabled` as `false`
+higher priority names it. A pass on a route that names another principal than
+the route of the pass that composed m0 (Section 7.2), that names one where
+that route named none, or that names none where it named one, rebuilds m0 in
+the same way under either fold authority, also where its read shows every line
+of m0; where memory is not injected and m0 was composed from no read, it
+changes nothing, and a pass that must defer the `HARD` serves m0 without its
+`<project-memory>` block and answers no `project_memory`.
+A pass that carries `memory_enabled` as `false`
 (Section 7.10.3) turns memory off at that pass: it rebuilds m0 without memory
 as `HARD` for the same reason, and a later pass that carries `false` meets that
 m0 and rebuilds nothing for it. On a route whose memory is on, a pass that
@@ -3544,13 +3551,20 @@ where its row, byte or page caps left out a memory that the session could receiv
 withdrawn memory can stay in a block of a project that is over those caps. The files of
 the `NAMED_FILES` element are no memories, so one that left the list changes nothing. A
 block whose list of memories did not fit the session's state stands as long as the
-session has its project and its delivery. A session with no such block on its first pass
-gets none later, also where that pass's read was withheld, which `project_memory` then
+session has its project, its principal and its delivery. A session with no such block
+on its first pass gets none later, also where that pass's read was withheld, which
+`project_memory` then
 reports, and a pass with `memory.enabled` or `memory.auto_inject.enabled` off removes it
 for good. The block is stored with the project it was composed for: a pass of another
 project removes it and composes that project's in its place, or serves none where its
 read has none. So does a pass that finds a block without a project, as an earlier build
-stored it. A session that was served as the user's own before it was marked holds a
+stored it. The block is also stored with the principal that the route of the composing
+pass named (Section 7.2), or with none: a pass on a route that names another principal,
+that names one where that route named none, or that names none where it named one,
+removes the block and composes the block of its own read in its place, also where that
+read shows every memory of the stored block, or serves none where its read has none or
+was withheld.
+A session that was served as the user's own before it was marked holds a
 second message, or a history that stands for messages. Its first marked pass resets it as
 Section 7.10.4 describes, its reductions with it, and is then its first pass. Session deletion
 fences publication and removes queued sources; committed memories remain

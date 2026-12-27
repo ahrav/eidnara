@@ -24589,6 +24589,7 @@ pub(crate) mod tests {
 
     /// A folding subagent's block is of the reader it was composed for as well: a pass for another reader of the session
     /// serves the block of its own read at once, also where that read shows each line of the stored one, and keeps it.
+    /// Where that read is withheld or holds no memory, the pass serves no block.
     #[test]
     fn a_folding_subagents_block_is_composed_anew_for_another_reader() {
         let owner = Some("principal:hers");
@@ -24608,6 +24609,23 @@ pub(crate) mod tests {
                     let stored = s.load("child").unwrap().meta;
                     assert!(!stored.project_memory_epoch_pending, "{case}");
                 }
+            }
+
+            let withheld =
+                CanonicalMemoryRead::Withheld(crate::kernel_routes::KernelOutcome::unavailable(
+                    crate::kernel_routes::UnavailableReason::StoreStarting,
+                ));
+            for (read, reports) in [(Some(withheld), true), (canonical_read(5, &[]), false)] {
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let hers = transform(&s, &request, &read_by(owner)).unwrap();
+                assert_eq!(hers.messages().len(), 2, "{used} {reports}");
+                let mut ctx = read_by(Some("principal:his"));
+                ctx.project_memory = read;
+                let served = transform(&s, &request, &ctx).unwrap();
+                assert_eq!(served.messages().len(), 1, "{used} {reports}");
+                assert_eq!(text_of(&served.messages()[0]), "live prompt");
+                assert_eq!(served.project_memory.is_some(), reports, "{used}");
             }
         }
     }
