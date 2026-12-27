@@ -2587,6 +2587,17 @@ console.log(JSON.stringify(sent));"#
 
     let unread = "no output-token field the request's model API reads; refusing to send without generation controls";
     refused("", r#"{ foo: "bar" }"#, anthropic, &[limit], unread);
+    // Pi 1.10.0 and 1.11.0 name no cap in a request to the Responses API at the provider's own address. The hook
+    // writes the one it owns there; a hook that refused it left every `openai` run of the daemon unsent.
+    let responses = r#"{ model: { api: "openai-responses" } }"#;
+    let uncapped = r#"{ model: "m", input: [], stream: true }"#;
+    let output = hook_driver_output(&driver("", uncapped, responses), &[limit]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let sent: serde_json::Value = serde_json::from_slice(&output.stdout).expect("sent payload");
+    assert_eq!(sent["max_output_tokens"], 64);
+    // Under another API the same request still names no place that this API reads.
+    refused("", uncapped, anthropic, &[limit], unread);
     // The bound counts only where the request's API reads it: Anthropic reads `max_tokens`, Bedrock
     // `inferenceConfig`, and the Google GenAI SDK `config`.
     refused(

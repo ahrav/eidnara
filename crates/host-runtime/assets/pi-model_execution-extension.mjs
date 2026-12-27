@@ -259,6 +259,11 @@ export default function (pi) {
 		if (sdk && (typeof next.model !== "string" || !Array.isArray(next.contents))) {
 			refuse("unsupported Google GenAI payload shape");
 		}
+		// Pi names no cap in a request to the Responses API at the provider's own address, so the hook writes
+		// the one it owns in the place that API reads.
+		if (api === "openai-responses" && !("max_output_tokens" in next)) {
+			places.push(GENERATION_PLACES[0]);
+		}
 		if (!places.some((place) => place.apis.includes(api))) {
 			refuse(
 				"no output-token field the request's model API reads; refusing to send without generation controls",
