@@ -101,8 +101,13 @@ describe("listedMemory", () => {
             // What contests a rule is named in it alone, so it takes a read of its own.
             const reads = lines?.includes("contested") ? 2 : 1;
             expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
+            // Neither read keeps a token, of the memory or of what contests it: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
+            expect(h.client.tokens.size(PROJECT)).toBe(0);
         }
         expect(h.kernel.receipts.size).toBe(0);
+        // A read that keeps its tokens shows in the same place.
+        await h.client.read({ surface: "explicit_search", objectIds: [id(3)] });
+        expect(h.client.tokens.get(PROJECT, id(3))).toBeDefined();
     });
 
     test("gives nothing of a memory that the list hides, and nothing where the read fails", async () => {

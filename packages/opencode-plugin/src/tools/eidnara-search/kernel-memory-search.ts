@@ -139,6 +139,8 @@ export async function readObjectRowsChunked(args: {
     deadline?: Deadline;
     /** The store state to read; absent or `null` reads the tip. */
     asOf?: number | null;
+    /** `false` leaves the rows' mutation tokens out of the token cache, for a read that a user's command makes and the agent does not see. */
+    cacheTokens?: false;
 }): Promise<ChunkedObjectRead> {
     const rows: ReadRow[] = [];
     const unresolvedObjectIds: string[] = [];
@@ -154,6 +156,7 @@ export async function readObjectRowsChunked(args: {
             gated: args.gated,
             objectIds: chunk,
             asOf: snapshot,
+            ...(args.cacheTokens === false ? { cacheTokens: false } : {}),
             ...(args.signal ? { signal: args.signal } : {}),
             ...(args.deadline ? { deadlineMs: args.deadline.remainingMs() } : {}),
         });
@@ -345,6 +348,8 @@ export async function resolveContests(args: {
     asOf: number | null;
     signal?: AbortSignal;
     deadline?: Deadline;
+    /** `false` keeps the token of a contesting memory that is read here out of the token cache. */
+    cacheTokens?: false;
 }): Promise<string | undefined> {
     const pending = args.results.filter(
         (result): result is MemorySearchResult & { contestingMemoryId: string } =>
@@ -365,6 +370,7 @@ export async function resolveContests(args: {
             gated: false,
             objectIds: missing,
             asOf: args.asOf,
+            ...(args.cacheTokens === false ? { cacheTokens: false } : {}),
             ...(args.signal ? { signal: args.signal } : {}),
             ...(args.deadline ? { deadline: args.deadline } : {}),
         });

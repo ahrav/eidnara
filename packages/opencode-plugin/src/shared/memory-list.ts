@@ -115,20 +115,20 @@ export async function listedMemory(
     objectId: string,
     signal?: AbortSignal,
 ): Promise<string | undefined> {
-    const lifetime = signal ? { signal } : {};
+    // Neither read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
+    const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
     const read = await client.read({
         surface: "explicit_search",
         gated: false,
-        cacheTokens: false,
         objectIds: [objectId],
-        ...lifetime,
+        ...quiet,
     });
     if (!isAvailable(read)) return undefined;
     const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
     if (row === undefined || !isServedMemoryDecisionRow(row, Date.now())) return undefined;
     const result = memoryResultFromRow(row, 0, "exact");
     const asOf = read.known_as_of;
-    await resolveContests({ client, results: [result], rows: read.rows, asOf, ...lifetime });
+    await resolveContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
     return listedRow(row, result);
 }
 
