@@ -12,7 +12,7 @@
  * `round-trip.json`; the harness is registered and run by the README's own command lines against the scripted model
  * endpoint, the run with its event stream asked for and the servers of other directories left out. The script exits 0
  * where both clients gave the expected answers and 1 otherwise. Of an answer it prints the contract's members alone,
- * and a handle is none of them.
+ * and a handle is none of them. `EIDNARA_E2E_REFERENCE_CLIENT_BIN` names another reference client than the built one.
  *
  * The run stands in one temporary directory. It is removed at the end, but for the daemon's data root where no stop
  * of the daemon is confirmed: the script then names that directory.
@@ -460,7 +460,9 @@ async function main(): Promise<boolean> {
     const payload = resolve(
         process.env[PAYLOAD_DIR_ENV] ?? join(REPO_ROOT, "packages/host-linux-x64-gnu"),
     );
-    const client = join(REPO_ROOT, "target/debug/examples/reference_client");
+    const client =
+        process.env.EIDNARA_E2E_REFERENCE_CLIENT_BIN ??
+        join(REPO_ROOT, "target/debug/examples/reference_client");
     const missing = missingPayloadFiles(payload).map((file) => join(payload, file));
     if (!isExecutableFile(client)) missing.push(client);
     if (missing.length > 0) throw new Error(`build these first: ${missing.join(", ")}`);

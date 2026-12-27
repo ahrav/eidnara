@@ -1,7 +1,16 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import {
     type Answers,
     checks,
@@ -330,5 +339,208 @@ describe("a command of the run", () => {
             ({ message }) => message,
         );
         expect(await failed).toEndWith("exit 3 ended with 3: why\n");
+    });
+});
+
+describe("the script, run whole in a scripted world", () => {
+    const SCRIPT = join(import.meta.dir, "run-tool-only-harness.ts");
+    /** The handle of the reference client's first line, which the script must print nowhere. */
+    const HANDLE = "5e".repeat(32);
+    /** What the world's programs do and say where a test changes nothing. The shell lines run in the world's directory. */
+    const sound = {
+        npm: 'mkdir -p "$prefix/bin" && cp claude "$prefix/bin/claude"',
+        version: VERSION,
+        seed: "cat receipt",
+        stop: `echo '{"ok":true}'`,
+        servers: [server] as unknown,
+        harness: { find: FOUND, read: CONTENT },
+        reference: { find: FOUND.replace("call-1", "c2"), read: CONTENT.replace("call-2", "c3") },
+    };
+    const LAUNCHER = "<world>/payload/payload/bin/eidnara-host";
+    /** Every start of a program in a sound world, in order; `<run>` is the one directory the script made. */
+    const WHOLE = [
+        `npm install --global --prefix <run>/harness/prefix @anthropic-ai/claude-code@${VERSION}`,
+        "claude --version",
+        "start <run>/data",
+        "seed <run>/data",
+        expect.stringMatching(
+            new RegExp(
+                `^claude mcp add eidnara --scope local --env XDG_DATA_HOME=<run>/data -- ${LAUNCHER} gateway --tools \\{.*\\}$`,
+            ),
+        ),
+        `claude -p <prompt> --allowedTools ${FIND},${READ} --setting-sources local --output-format stream-json --verbose`,
+        `client a echo ${LAUNCHER} gateway`,
+        "stop <run>/data",
+    ];
+
+    /**
+     * Runs the script in a world of its own, where stand-ins take the place of `npm`, the harness, the payload's
+     * launcher and the reference client. Returns the exit status, all the script said, the programs' starts in order,
+     * and what the script left in its temporary directory.
+     */
+    const run = (changes: Partial<typeof sound> = {}) => {
+        const { npm, version, seed, stop, servers, harness, reference } = { ...sound, ...changes };
+        const world = mkdtempSync(join(realpathSync(tmpdir()), "tw-"));
+        const temporary = join(world, "t");
+        const managed = relative("/", managedSubtreePath("/"));
+        const file = (name: string, text: string, mode = 0o644) => {
+            mkdirSync(dirname(join(world, name)), { recursive: true });
+            writeFileSync(join(world, name), text, { mode });
+        };
+        const program = (name: string, lines: string) =>
+            file(name, `#!/bin/sh\ncd '${world}' || exit 1\n${lines}\n`, 0o755);
+        const messages = [
+            ...[uses(FIND_CALL), reply(result("find", harness.find))],
+            ...[uses(READ_CALL), reply(result("read", harness.read))],
+        ];
+        const bound = `{"request_id":"c1","version":1,"handle":"${HANDLE}"}`;
+        try {
+            mkdirSync(temporary);
+            file("payload/payload-manifest.json", "{}\n");
+            file("payload/payload/model/gte-modernbert-base-f32/manifest.json", "{}\n");
+            file("receipt", `{"object_id":"${KEY}","revision":7}\n`);
+            file("stream", `${streamOf(servers, messages)}\n`);
+            file("log", logged('"2025-06-18"'));
+            file("answers", `${bound}\n${reference.find}\n${reference.read}\n`);
+            program(
+                "payload/payload/bin/eidnara-host",
+                `case "$1 $2" in
+"start --payload-dir") echo "start $XDG_DATA_HOME" >> starts; mkdir -p "$XDG_DATA_HOME/${managed}"; echo '{"ok":true}' ;;
+"stop ") echo "stop $XDG_DATA_HOME" >> starts; ${stop} ;;
+"gateway --seed") echo "seed $XDG_DATA_HOME" >> starts
+    test -e "$XDG_DATA_HOME/${managed}/portable-seeding.marker" || exit 9; ${seed} ;;
+esac`,
+            );
+            program(
+                "bin/npm",
+                `echo "npm $*" >> starts
+while [ $# -gt 1 ]; do [ "$1" = --prefix ] && prefix=$2; shift; done
+${npm}`,
+            );
+            program(
+                "claude",
+                `echo "claude $*" >> starts
+case "$HOME" in '${temporary}'/*) ;; *) exit 1 ;; esac
+case "$1" in
+--version) echo '${version} (Claude Code)' ;;
+-p) logs="$HOME/.cache/harness/mcp-logs-eidnara"; mkdir -p "$logs" && cp log "$logs/a.jsonl" && cat stream ;;
+esac`,
+            );
+            program("client", 'echo "client $*" >> starts; cat answers');
+            const env = {
+                PATH: `${join(world, "bin")}:${process.env.PATH}`,
+                TMPDIR: temporary,
+                EIDNARA_E2E_PAYLOAD_DIR: join(world, "payload"),
+                EIDNARA_E2E_REFERENCE_CLIENT_BIN: join(world, "client"),
+                // Bun keeps a cache of its own in the temporary directory otherwise.
+                BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+            };
+            const ran = Bun.spawnSync([process.execPath, SCRIPT], { env, stderr: "pipe" });
+            const record = readFileSync(join(world, "starts"), "utf8").trimEnd().split("\n");
+            const made = / --prefix (.*\/t\/eidnara-tools-\w+)\/harness\/prefix /.exec(
+                record[0] ?? "",
+            );
+            const named = (line: string) =>
+                line.replaceAll(made?.[1] ?? "no run", "<run>").replaceAll(world, "<world>");
+            return {
+                exit: ran.exitCode,
+                said: `${ran.stdout}${ran.stderr}`,
+                starts: record.map(named),
+                left: readdirSync(temporary).map((name) =>
+                    [name.replace(/-\w+$/, ""), ...readdirSync(join(temporary, name))].join(" "),
+                ),
+            };
+        } finally {
+            rmSync(world, { recursive: true, force: true });
+        }
+    };
+
+    it("exits 0 in a sound world, starts each program once and in order, and leaves nothing", () => {
+        const { said, ...seen } = run();
+        expect(seen).toEqual({ exit: 0, starts: WHOLE, left: [] });
+        expect(said).toEndWith(
+            "yes: the harness's results are the case's\nyes: the reference client gave the same answers\n",
+        );
+        expect(said).toContain(KEY);
+        expect(said).not.toContain(HANDLE);
+    });
+
+    it("sends the seeding again while the store starts, and no more", () => {
+        const starting =
+            "eidnara-host gateway: seeding outcome unknown (unavailable: store_starting)";
+        const third = `[ "$(grep -c '^seed' starts)" -gt 2 ] || { echo '${starting}' >&2; exit 1; }`;
+        const { exit, starts } = run({ seed: `${third}; cat receipt` });
+        const sent = ["seed <run>/data", "seed <run>/data", "seed <run>/data"];
+        expect({ exit, starts }).toEqual({
+            exit: 0,
+            starts: [...WHOLE.slice(0, 3), ...sent, ...WHOLE.slice(4)],
+        });
+    });
+
+    const other = {
+        harness: { ...sound.harness, read: CONTENT.replace('"revision":7', '"revision":8') },
+    };
+    const labelled = {
+        ...sound.reference,
+        read: sound.reference.read.replace("inferred", "disputed"),
+    };
+    const built = "echo >> payload/payload-manifest.json; cat receipt";
+    const stopped = WHOLE.at(-1);
+    it.each([
+        [
+            "a Read of another revision in the harness",
+            other,
+            "NO: the harness's results",
+            WHOLE,
+            [],
+        ],
+        [
+            "another label in the reference client's Read",
+            { reference: labelled },
+            "yes: the harness's results are the case's\nNO: the reference client gave",
+            WHOLE,
+            [],
+        ],
+        [
+            "a server that the first event reads as pending",
+            { servers: [{ ...server, status: "pending" }] },
+            "does not read the one registered server as connected",
+            [...WHOLE.slice(0, 6), stopped],
+            [],
+        ],
+        [
+            "a harness of another version than the README's row",
+            { version: "0.0.1" },
+            "is not of the README's version",
+            WHOLE.slice(0, 2),
+            [],
+        ],
+        [
+            "a seeding that fails, which is sent once",
+            { seed: "echo refused >&2; exit 1" },
+            "ended with 1: refused",
+            [...WHOLE.slice(0, 4), stopped],
+            [],
+        ],
+        [
+            "an install that leaves the harness on the caller's PATH alone, which never runs",
+            { npm: "cp claude bin/claude" },
+            "does not name the harness this run installed",
+            WHOLE.slice(0, 1),
+            [],
+        ],
+        ["a payload built anew during the run", { seed: built }, "built anew", WHOLE, []],
+        [
+            "a stop that fails, behind which the data root is kept and named",
+            { stop: "exit 1" },
+            "data is kept, since no stop of its daemon is confirmed",
+            WHOLE,
+            ["eidnara-tools data"],
+        ],
+    ])("exits 1 for %s", (_name, changes, says, starts, left) => {
+        const { said, ...seen } = run(changes);
+        expect(seen).toEqual({ exit: 1, starts, left });
+        expect(said).toContain(says);
+        expect(said).not.toContain(HANDLE);
     });
 });
