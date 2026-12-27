@@ -12,7 +12,7 @@ const OWN_HOSTS: Readonly<Record<ModelExecutionProvider, RegExp>> = {
     openai: /^(?:api\.openai\.com|chatgpt\.com)$/,
     google: /^generativelanguage\.googleapis\.com$/,
     "amazon-bedrock":
-        /^(?:bedrock-runtime(?:-fips)?\.([a-z0-9-]+)\.(?:amazonaws\.com(?:\.cn)?|api\.aws)|bedrock-mantle\.([a-z0-9-]+)\.api\.aws)$/,
+        /^(?:bedrock-runtime\.([a-z0-9-]+)\.(?:amazonaws\.com(?:\.cn)?|api\.aws)|bedrock-mantle\.([a-z0-9-]+)\.api\.aws)$/,
 };
 
 /** The variables that the client libraries of OpenCode ask where its configuration names no address. */
@@ -133,9 +133,7 @@ export function bedrockByVariable(
     environment: Environment,
 ): MovedAddresses {
     const address = bedrockElsewhere(daemon, environment);
-    return address === undefined || isOwn(OWN_HOSTS["amazon-bedrock"], address)
-        ? {}
-        : { "amazon-bedrock": address };
+    return address === undefined ? {} : { "amazon-bedrock": address };
 }
 
 /** What one plugin instance knows of its harness's addresses. */

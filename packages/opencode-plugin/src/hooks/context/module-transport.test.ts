@@ -3228,6 +3228,11 @@ describe("a provider whose address the harness moved", () => {
         expect((await open()).route).toBe(fourth.route);
         expect(moved.slice(2)).toEqual([EVERY]);
         expect(told.at(-1)).toEqual(["", undefined]);
+        // A gateway for all of them claims the same, and is told all the same.
+        addresses = Object.fromEntries(EVERY.split(",").map((provider) => [provider, GATEWAY]));
+        await open();
+        expect(moved.slice(3)).toEqual([EVERY]);
+        expect(told.at(-1)).toEqual(["anthropic", addresses]);
     });
 
     test("are read behind the connection, and anew at each try of the bind", async () => {
@@ -3319,7 +3324,7 @@ describe("a provider whose address the harness moved", () => {
             stop();
             expect(shared.moved).toEqual(["amazon-bedrock"]);
 
-            // Models.json goes first, the provider's own address is none, and without a variable nobody is asked.
+            // Models.json goes first, the public address of the region is none, and without a variable nobody is asked.
             const both = at(() => status(), {
                 ...pi,
                 current: () => ({ "amazon-bedrock": GATEWAY }),
@@ -3327,9 +3332,15 @@ describe("a provider whose address the harness moved", () => {
             await both.open();
             expect(both.told).toEqual([["anthropic", { "amazon-bedrock": GATEWAY }]]);
             const own = "https://bedrock-runtime.eu-central-1.amazonaws.com";
-            const written = at(() => status(), { ...pi, environment: { AWS_ENDPOINT_URL: own } });
-            await written.open();
-            expect(written.moved).toEqual([""]);
+            for (const [AWS_REGION, moved] of [
+                ["eu-central-1", ""],
+                ["us-east-1", "amazon-bedrock"],
+            ] as const) {
+                const environment = { AWS_ENDPOINT_URL: own, AWS_REGION };
+                const written = at(() => status(), { ...pi, environment });
+                await written.open();
+                expect([AWS_REGION, written.moved]).toEqual([AWS_REGION, [moved]]);
+            }
             const plain = at(() => status(), { ...pi, environment: {} });
             await plain.open();
             expect([plain.moved, plain.asked]).toEqual([[""], []]);

@@ -74,6 +74,11 @@ describe("a Pi session at a daemon that keeps the address of its start", () => {
     test("names an address that the daemon does not call, or has not told", () => {
         const gateway = "https://u:secret@gw.corp/v1";
         const named = { AWS_ENDPOINT_URL: gateway };
+        const EU = "https://bedrock-runtime.eu-central-1.amazonaws.com";
+        const FIPS = "https://bedrock-runtime-fips.us-east-1.amazonaws.com";
+        const publicOf = (region: string, end = "") => ({
+            AWS_ENDPOINT_URL: `https://bedrock-runtime.${region}.amazonaws.com${end}`,
+        });
         for (const [daemon, session, expected] of [
             ["https://gw.corp", named, undefined],
             ["https://gw.corp:443", named, undefined],
@@ -81,6 +86,12 @@ describe("a Pi session at a daemon that keeps the address of its start", () => {
             ["https://other.corp", named, gateway],
             ["not_shown", named, gateway],
             [undefined, named, gateway],
+            // The public address of the session's region is none of its own, and another host of Amazon's is.
+            [null, { ...publicOf("eu-central-1"), AWS_REGION: "eu-central-1" }, undefined],
+            [null, { ...publicOf("cn-north-1", ".cn"), AWS_REGION: "cn-north-1" }, undefined],
+            [null, { ...publicOf("eu-central-1"), AWS_REGION: "us-east-1" }, EU],
+            [null, { AWS_ENDPOINT_URL: FIPS, AWS_REGION: "us-east-1" }, FIPS],
+            [EU, { AWS_REGION: "eu-central-1", AWS_ENDPOINT_URL: EU }, undefined],
             // Neither can be shown, so nothing says that they differ.
             ["not_shown", { AWS_ENDPOINT_URL: "gw.corp" }, undefined],
             [null, { AWS_ENDPOINT_URL: "gw.corp" }, "gw.corp"],

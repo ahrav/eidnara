@@ -59,6 +59,14 @@ function shown(address: string): string {
     }
 }
 
+/** `shown`, or `null` for the public address of the region in `env`, written out. Another region's is another address. */
+function shownIn(address: string, env: Environment): ShownEndpoint {
+    const region = env.AWS_REGION ?? "";
+    const china = region.startsWith("cn-") ? ".cn" : "";
+    const host = shown(address);
+    return host === `https://bedrock-runtime.${region}.amazonaws.com${china}` ? null : host;
+}
+
 /** The address in a `host.status` answer, or `undefined` of anything that is not in the daemon's closed form. */
 export function parseShownEndpoint(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
@@ -77,14 +85,14 @@ function compared(
     env: Environment,
 ): { there: string; here: string; differs: boolean } | undefined {
     const address = bedrockEndpoint(env);
-    const here = address === undefined ? null : shown(address);
+    const here = address === undefined ? null : shownIn(address, env);
     if (daemon === undefined || (daemon === null && here === null)) return undefined;
     const named = (value: ShownEndpoint): string => {
         if (value === null) return "the public address of the region";
         return value === NOT_SHOWN ? "an address that cannot be shown safely" : value;
     };
     // `shown` takes the port off that the scheme implies, which the daemon leaves as the user wrote it.
-    const there = daemon === null || daemon === NOT_SHOWN ? daemon : shown(daemon);
+    const there = daemon === null || daemon === NOT_SHOWN ? daemon : shownIn(daemon, env);
     const comparable = there === null || here === null || ![there, here].includes(NOT_SHOWN);
     return { there: named(daemon), here: named(here), differs: comparable && there !== here };
 }
@@ -120,8 +128,8 @@ export function bedrockElsewhere(
 ): string | undefined {
     const address = bedrockEndpoint(session);
     if (address === undefined) return undefined;
-    const there = daemon == null || daemon === NOT_SHOWN ? daemon : shown(daemon);
-    return there === shown(address) ? undefined : address;
+    const there = daemon == null || daemon === NOT_SHOWN ? daemon : shownIn(daemon, session);
+    return there === shownIn(address, session) ? undefined : address;
 }
 
 /** What follows for a Pi session with the environment `session` where the daemon has another host, or `undefined`. */

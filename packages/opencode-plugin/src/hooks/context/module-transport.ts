@@ -170,6 +170,18 @@ let configuredManagedDemandStart: ManagedDemandStart | undefined;
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
     addresses === undefined ? MODEL_EXECUTION_PROVIDERS : Object.keys(addresses);
 
+/**
+ * The version of what a route claims by `env` and `addresses`. While these are not known it claims as if each provider
+ * were moved, and an answer that names all of them has a version of its own, or nobody would be told of it.
+ */
+function claimVersion(
+    env: Record<string, string | undefined>,
+    addresses: MovedAddresses | undefined,
+): string {
+    const version = managedCredentialSourceVersion(env, movedProviders(addresses));
+    return addresses === undefined ? `unknown ${version}` : version;
+}
+
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
 const bedrockEndpoints = new Map<string, ShownEndpoint>();
 const BEDROCK_QUESTION_MS = 2_000;
@@ -1581,10 +1593,7 @@ export class HostModuleTransport {
             throw signal.reason ?? new Error("module transport call aborted");
         }
         // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
-        const credentialSourceVersion = managedCredentialSourceVersion(
-            process.env,
-            movedProviders(addressesNow()),
-        );
+        const credentialSourceVersion = claimVersion(process.env, addressesNow());
         // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
         const fence = expectedDaemonId === undefined ? {} : { expectedDaemonId };
         const existing = this.routes.get(routeKey);
@@ -1645,8 +1654,7 @@ export class HostModuleTransport {
                 // One snapshot of the credentials and the addresses, so `bindVersion` identifies what `routeOpen` claims.
                 const credentialSource = snapshotCredentialSource(process.env);
                 addresses = addressesNow();
-                const moved = movedProviders(addresses);
-                bindVersion = managedCredentialSourceVersion(credentialSource, moved);
+                bindVersion = claimVersion(credentialSource, addresses);
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
                 const trying = client.routeOpen(target, identity, {
@@ -1654,7 +1662,7 @@ export class HostModuleTransport {
                     sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
-                    moved,
+                    moved: movedProviders(addresses),
                 });
                 const last = refused;
                 try {
@@ -1668,7 +1676,7 @@ export class HostModuleTransport {
                           )
                         : await trying;
                     // The harness can have named another address while the route opened, which claims the credential then.
-                    if (String(movedProviders(addressesNow())) === String(moved)) break;
+                    if (claimVersion(credentialSource, addressesNow()) === bindVersion) break;
                     void client.closeRoute(route).catch(() => undefined);
                     assertWanted();
                 } catch (error) {

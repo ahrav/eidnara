@@ -46,7 +46,7 @@ describe("the providers whose address the user moved, in OpenCode", () => {
                 "amazon-bedrock",
                 [
                     "https://bedrock-runtime.eu-central-1.amazonaws.com",
-                    "https://bedrock-runtime-fips.eu-central-1.amazonaws.com/",
+                    "https://bedrock-runtime.eu-central-1.amazonaws.com/",
                     "https://bedrock-runtime.eu-central-1.api.aws",
                     "https://bedrock-mantle.eu-central-1.api.aws/v1",
                 ],
@@ -128,6 +128,11 @@ describe("the providers whose address the user moved, in OpenCode", () => {
             [
                 { baseURL: "https://bedrock-runtime.us-east-1.amazonaws.com" },
                 "https://bedrock-runtime.us-east-1.amazonaws.com",
+            ],
+            // The daemon does not call it, and who names it may have to.
+            [
+                { baseURL: "https://bedrock-runtime-fips.eu-central-1.amazonaws.com" },
+                "https://bedrock-runtime-fips.eu-central-1.amazonaws.com",
             ],
         ] as const)
             expect(openCodeAddresses(withOptions("amazon-bedrock", options), REGION)).toEqual({

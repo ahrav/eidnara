@@ -1917,10 +1917,13 @@ repository, on the evaluation host.
   daemon calls the latter. Pi's list names one region for Bedrock and its client passes over it, so no region is
   compared there. A variable that names Bedrock's address where Pi started counts where the daemon does not call that
   host, which the plugin asks the daemon itself once (D67). A daemon that has not told it yet counts as one that does
-  not. A `baseUrl` in `models.json` that is the same as the variable's goes by that answer. A model of Pi's under
-  `google-antigravity` counts for Google, whom the daemon calls for it, and each host of `googleapis.com` is its own.
+  not. The public address of the session's own region, written out in that variable, is the public one; the FIPS host or
+  another region's is another address. A `baseUrl` in `models.json` that is the same as the variable's goes by that
+  answer. A model of Pi's under `google-antigravity` counts for Google, whom the daemon calls for it, and each host of
+  `googleapis.com` is its own.
 - The provider's own address, written out, is no other one: https, one of its hosts, no port and no login. OpenCode's
-  list has Bedrock addresses with `${AWS_REGION}` in them, which are the provider's as well.
+  list has Bedrock addresses with `${AWS_REGION}` in them, which are the provider's as well. Bedrock's FIPS hosts are
+  others: the daemon does not call them.
 - While the harness has not answered, each of the four counts as called elsewhere. The first call of an instance waits
   two seconds for the answer. OpenCode is asked again with each call behind that, and an answer counts however late it
   comes. A route is opened with what is known as it is opened, and one that the answer overtakes is closed ahead of its
