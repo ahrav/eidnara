@@ -106,7 +106,7 @@ Every record is labelled individually. The shared evidence for
 `crates/daemon/src/lib.rs:15416` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
-`packages/pi-plugin/src/index.ts:785` and
+`packages/pi-plugin/src/index.ts:934` and
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
 which `packages/opencode-plugin/src/index.ts:444-457` installs.
 Records on Kernel internals name the production writer that reaches them.
@@ -204,7 +204,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `lib.rs:15416`; every disposition event
 reaches `evaluate_admission` through `record_admission`
-(`admission.rs:1090-1095`).
+(`crates/kernel/src/admission.rs#record_admission`).
 Status: active
 Exercised: partial - evaluator unit tests cover the withdrawal
 (`admission.rs:7220`, `:6801`); kernel integration tests cover
@@ -223,8 +223,8 @@ Check: `always` - for each disposition row written at `commit_seq = c`
 with prior row `p`: `maturity == p.maturity`, `rank(effective_maturity) <=
 rank(p.effective_maturity)`, and `disposition != 'active' implies
 effective_maturity == 'candidate'`. Derived from `event_effect` returning
-`current` for all five events (`admission.rs:5609-5630`), `historical =
-current.max(target)` (`:445`), and the Candidate forcing (`:454-458`).
+`current` for all five events (`crates/kernel/src/admission.rs#event_effect`), `historical =
+current.max(target)` (`:465`), and the Candidate forcing (`:474-478`).
 Holds on every write, so `always`.
 Fault/timing angle: a subject at `Verified`, `Approved`, or `Enforced`
 effective maturity with a valid supporting approval; a subject whose
@@ -235,7 +235,7 @@ approval, both store-API only in tests) followed by any of the five events
 from the route.
 Confidence: high - [evidence](evidence/disposition-never-raises-maturity-and-withdraws-effective-support.md).
 Read `evaluate_admission` lines `:348-472` and `event_can_raise_support`
-(`:4919-4930`), which lists no disposition event.
+(`crates/kernel/src/admission.rs#event_can_raise_support`), which lists no disposition event.
 Existing check: `admission.rs:7220`
 (`non_active_dispositions_withdraw_effective_support`), `:6801`
 (`an_event_that_names_a_disposition_keeps_its_own_outcome`),
@@ -379,8 +379,8 @@ a nonexistent id fails the FK and surfaces as `KernelError::Conflict`.
 Check: `always` - for an `AdmissionRequest` with `evidence_id = Some(e)`:
 if `e` has a secret-like substring then `InvalidInput`; else if no
 `evidence_meta` row has `evidence_id = e` then the INSERT fails with
-`SQLITE_CONSTRAINT` mapped to `Conflict` (`lib.rs:212-224`), which the
-route would report as `invalid/already_exists` (`commit.rs:1271-1277`); else
+`SQLITE_CONSTRAINT` mapped to `Conflict` (`crates/kernel/src/lib.rs:239`), which the
+route would report as `invalid/already_exists` (`commit.rs:491`, `:1271-1277`); else
 the row is written with `evidence_id = e` whether or not
 `invalidated_commit_seq IS NULL`. No liveness predicate exists between
 `admission.rs:1845-1850` and the INSERT at `:1911-1954`. Holds on every
@@ -450,7 +450,7 @@ Impact: its semantics (retired is `NotFound`, mapped to
 Open questions:
 - Resolved by PR A: the daemon's dispute check calls neither helper. It
   calls the new Kernel read `Envelope::evidence_cited_in`
-  (`crates/kernel/src/envelope.rs:597-664`) inside the writer transaction
+  (`crates/kernel/src/envelope.rs#evidence_cited_in`) inside the writer transaction
   and answers `not_found` for a retired row, the same name this record's
   helpers give (`cited-evidence-live-at-dispute-commit` in
   [`../dispute-evidence/catalog.md`](../dispute-evidence/catalog.md)).
@@ -475,12 +475,12 @@ under every project binding.
 Check: `always` - for every `evidence_meta` row `e` and its
 `object_registry` row `o`: `load_object_state(o.object_id).scope_id ==
 None` (`object_state_sql`, `envelope.rs:2096-2110`), `ScopeFilter::matches(None,
-..) == Ok(false)` (`project.rs:199-206`), and `scoped_object_state(..,
+..) == Ok(false)` (`project.rs:221-228`), and `scoped_object_state(..,
 o.object_id)` returns `Err(NotFound)`. Every evidence row, so `always`.
 Observation split (portfolio refinement R3): the route-level test observes
 `invalid(not_found)` for a request naming an evidence object id in a scoped
 position; the `scope_id == None` clause is a kernel-crate assertion, since
-`load_object_state` is `pub(super)` (`envelope.rs:2123`).
+`load_object_state` is `pub(super)` (`envelope.rs:2325`).
 Fault/timing angle: none in time; the gap is structural.
 Required faults and enabling state: a live evidence row ingested through
 `kernel.artifact.ingest.*` or the store API; a route request naming its
@@ -572,7 +572,7 @@ their values before it; and for a preview `P` and a commit `C` of the same
 operations against the same tip with no intervening commit, each
 `P.previews[i]` restricted to `DispositionResult` fields equals
 `C.dispositions[i]`. Preview and commit share `disposition_request` and
-`prepare_admission` (`commit.rs:954-1046`; `admission.rs:2027-2039`).
+`prepare_admission` (`crates/kernel/src/admission.rs#prepare_admission`; `commit.rs:954-1046`; `admission.rs:2047-2058`).
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
@@ -654,7 +654,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`pi-plugin/src/index.ts:840`;
+(`packages/pi-plugin/src/index.ts:934`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
 Exercised: partial - `memory-mark-command.test.ts:357-1007` covers
@@ -675,14 +675,14 @@ cancellation; and reports `outcome_unknown` when the commit's verdict list
 does not answer the sent operation.
 Check: `always` - for one invocation: `previewBody.operations ==
 commitBody.operations == [{op:"disposition", object_id, event,
-evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:318-325`),
+evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:339-347`),
 `previewBody.intent == commitBody.intent`, `source_kind` equal to the
 caller's (`"user"` for the command);
 `confirm` called at most once; `commit` not called when the preview
 verdict is `denied`, when `confirm` returns false, or when `isCancelled()`
 is true; `verdictFor` returns null whenever `results.length != 1 ||
 object_id != operation.object_id || event != operation.event`
-(`memory-mark-command.ts:266-274`), and a null verdict maps to
+(`memory-mark-command.ts:275-283`), and a null verdict maps to
 `refused(preview, invalid("internal"))` on the preview branch
 (`:271-273`) and to `refused(commit, unavailable("outcome_unknown"))` on
 the commit branch (`:298-300`) (portfolio refinement R6). Every
@@ -721,7 +721,7 @@ approval through the store API and asserts dependents demote;
 `kernel_routes.rs:5542` quarantines an approval through the route and
 observes a later relaxation denied. PR A's
 `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
-(`kernel_routes.rs:6258`) files `mark_disputed` with evidence on an
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`) files `mark_disputed` with evidence on an
 `ExplicitUser` approval through the route, asserts it refused without a
 write under `source_kind: "assistant"`, files it under `"user"`, and reads
 the dependent's row: `approval_revoked` at the dispute's `commit_seq`, with
@@ -843,7 +843,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every admission row passes
-`write_admission` (`admission.rs:1821`); the route's reason is the
+`write_admission` (`crates/kernel/src/admission.rs#write_admission`); the route's reason is the
 constant `"kernel.commit"` (`commit.rs:100`) for every event except the two
 disputes, which carry the `v=1` structured reason the route composes and
 caps at 4096 bytes (`commit.rs:224-230`;
@@ -858,7 +858,7 @@ Guarantee: The stored `reason` is `redact(reason).text`; a reason longer
 than 512 KiB is refused with `InvalidInput`; a blank reason is refused with
 `AdmissionPolicy`; a redaction is recorded beside the row.
 Check: `always` - for every `AdmissionRequest`: `reason.trim().is_empty()
-implies Err(AdmissionPolicy)` (`admission.rs:1711-1713`);
+implies Err(AdmissionPolicy)` (`admission.rs:1731-1733`);
 `reason.len() > MAX_REDACTABLE_BYTES implies Err(InvalidInput)`
 (`redaction.rs:72-77`); otherwise the row's `reason` equals
 `redact_lossy(reason).text` and a `durable_text_redactions` row exists for
@@ -928,10 +928,10 @@ Required faults and enabling state: a request whose `actor` names a
 harness other than the binding's; `source_kind: "user"` from a model
 tool; a `producer` naming another plugin.
 Confidence: high - [evidence](evidence/commit-actor-cause-and-source-kind-are-caller-asserted.md).
-Read `IntentRequest::into_intent` (`project.rs:148-165`),
-`kernel_route_scope` (`mod.rs:441-467`), the envelope keys stripped before
+Read `IntentRequest::into_intent` (`crates/daemon/src/kernel_routes/project.rs#into_intent`),
+`kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope`), the envelope keys stripped before
 body parsing (`ENVELOPE_KEYS`, `mod.rs:487`), and every use of the bound
-scope in `handle_kernel_commit` (`commit.rs:1347`, `:1366-1370`, `:1373`).
+scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1347`, `:1366-1370`, `:1373`).
 Existing check: `kernel_routes.rs:5781` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
 Impact: a model-driven client can file a dispute with `actor:
@@ -941,7 +941,7 @@ claim below `user_explicit`, so the claim cannot raise standing, but a
 reader cannot tell the command arm from a client asserting it.
 Open questions:
 - Should the route bind `actor` to `RouteScope.harness`
-  (`mod.rs:431-438`) and `source_kind` to the calling surface? (needs
+  (`crates/daemon/src/kernel_routes/mod.rs:491`) and `source_kind` to the calling surface? (needs
   human input)
 - The bound session is checked and then discarded; no Kernel row records
   it. PR B ([#1162](https://github.com/ahrav/eidnara/issues/1162)) adds
@@ -957,7 +957,7 @@ Shared mechanisms:
   bound-project`, and `disposition-preview-writes-nothing-and-reports-
   the-commit-verdict` all read it, and so do the dispute-evidence records
   for liveness and visibility.
-- `evaluate_admission` (`admission.rs:315-439`) decides records
+- `evaluate_admission` (`crates/kernel/src/admission.rs#evaluate_admission`) decides records
   `disposition-never-raises-maturity-and-withdraws-effective-support` and
   `disposition-approval-requirement-follows-the-restrictiveness-order`;
   both are pure-function checks over `EvaluationInputs`.

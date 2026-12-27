@@ -26,7 +26,7 @@ each one by later changes' line offsets onto unrelated code.
 
 Counts are record and row censuses at `74044960e`, not adequacy verdicts. The
 [catalog](catalog.md) and the [fault map](fault-map.md) give the current census,
-which counts the memory-budget premise and the two codec records as invalidated:
+which counts the memory-budget premise and the three codec records as invalidated:
 
 - 27 records and 27 index rows remain: 25 active and two invalidated.
 - All records: 26 safety, one reachability; 26 `always`, one `reachable`.

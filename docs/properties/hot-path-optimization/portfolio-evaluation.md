@@ -98,7 +98,7 @@ warm-statement case rather than leaving it implicit under "reuse SQL after
 authority changes" (`catalog.md:304-306`). Lead (2) is confirmed as a
 refinement, not a gap: the canonical obligations
 `read-callbacks-cannot-write` and `callback-scope-is-restored-after-unwind`
-(`docs/properties/shared-primitives/catalog.md:691-719`) already hold the
+(`docs/properties/shared-primitives/catalog.md:691-721`) already hold the
 denial and restoration invariants; S1 needs to name the observables it
 compares.
 
@@ -128,9 +128,9 @@ re-asserts WAL because maintenance can lower them between transactions
 (`crates/storage/src/lib.rs:299`, `:903-918`). This is two pragma statements
 per write and an obvious elision target. The obligation is held by the
 retained canonical record `protected-transactions-pin-fence-durability`
-(`docs/properties/shared-primitives/catalog.md:721-734`), whose check
+(`docs/properties/shared-primitives/catalog.md:723-736`), whose check
 `always(synchronous == FULL && journal_mode == wal)` at the start of every
-fenced transaction (`:728`) would catch an elided pin if the trace includes a
+fenced transaction (`:730`) would catch an elided pin if the trace includes a
 maintenance lowering between fenced writes. The hot-path catalog retains that
 record by link (`catalog.md:540`). No new record is needed; S1 should list
 `synchronous` and `journal_mode` among the compared connection state.

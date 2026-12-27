@@ -417,7 +417,7 @@ changing runtime policy.
 | [codec-b-opencode-hides-four-part-types-from-every-transform-decision](#codec-b-opencode-hides-four-part-types-from-every-transform-decision) | safety | high |
 | [codec-b-provenance-recovery-on-decode-is-all-or-nothing-and-opencode-only](#codec-b-provenance-recovery-on-decode-is-all-or-nothing-and-opencode-only) | safety | high |
 | [codec-b-decoder-output-can-violate-the-projector-precondition](#codec-b-decoder-output-can-violate-the-projector-precondition) | safety | high |
-| [codec-b-absolute-ordinal-is-harness-supplied-and-never-validated](#codec-b-absolute-ordinal-is-harness-supplied-and-never-validated) | safety | high |
+| [codec-b-absolute-ordinal-is-harness-supplied-and-never-validated](#codec-b-absolute-ordinal-is-harness-supplied-and-never-validated) | safety (invalidated by `e592d01a4`) | high |
 | [codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity](#codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity) | safety | high |
 | [codec-b-incremental-sidecar-slice-panics-behind-a-debug-assert](#codec-b-incremental-sidecar-slice-panics-behind-a-debug-assert) | safety (invalidated by #829) | high |
 | [codec-b-wire-level-tool-use-uniqueness-guard-has-no-release-behaviour](#codec-b-wire-level-tool-use-uniqueness-guard-has-no-release-behaviour) | safety | high |
@@ -425,24 +425,25 @@ changing runtime policy.
 | [codec-b-declared-missing-capture-classes-are-never-decoded](#codec-b-declared-missing-capture-classes-are-never-decoded) | reachability | high |
 | [codec-b-pi-encoder-can-return-a-shorter-array-than-it-was-given](#codec-b-pi-encoder-can-return-a-shorter-array-than-it-was-given) | safety | high |
 
-**Twenty-seven retained records: twenty-two active and five invalidated.** Three
+**Twenty-seven retained records: twenty-one active and six invalidated.** Three
 of the invalidated records are config premises: the adjacent-only model-chain
 and silent malformed-config premises, invalidated by the implementation at
 `74044960ee91641dec95c8552f15282844a18b13`, and the memory-budget range premise,
 invalidated by `apply_memory_budget` in `crates/daemon/src/config.rs`. The other
-two are the codec records
-`codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity`
+three are the codec records
+`codec-b-absolute-ordinal-is-harness-supplied-and-never-validated`,
+`codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity`,
 and `codec-b-incremental-sidecar-slice-panics-behind-a-debug-assert`.
 Their guarantees, evidence files, and unaudited existing checks remain in the
 catalog. These counts are taken from the records' `Status` lines.
 
 Semantics distribution over all retained records: **twenty-six `always`, zero
 `always-or-unreached`, zero `sometimes`, one `reachable`, zero `unreachable`**.
-The active subset has twenty-one `always` and one `reachable`. The five retained
+The active subset has twenty `always` and one `reachable`. The six retained
 invalidated records use `always` for their regression contracts.
 
 Type distribution: **twenty-six safety, one reachability, zero liveness**.
-The active subset has twenty-one safety and one reachability record.
+The active subset has twenty safety and one reachability record.
 
 Reachability distribution: **sixteen `default-production`, seven
 `explicit-config-only`, four `test-only`**, against 16/8/2 before. Two labels
@@ -456,7 +457,7 @@ relabels are recorded at the records.
 
 Confidence: twenty-seven high, zero medium, zero low.
 
-The five invalidations leave the active reachability distribution at fourteen
+The six invalidations leave the active reachability distribution at thirteen
 `default-production`, four `explicit-config-only`, and four `test-only`. These
 are record counts, not a claim that every historical evidence file has been
 revalidated.
@@ -1440,8 +1441,9 @@ Open questions:
 Three records that are only visible when two stages are read together. The
 decoder's output must satisfy the projector's precondition and neither codec checks
 that it does, so Part 1's "identity and schema rejection is one contract" becomes a
-composition property here. The absolute ordinal every later decision indexes on is
-harness-supplied and never validated. And the block-identity stamp is
+composition property here. The absolute ordinal every later decision indexes on was
+harness-supplied and never validated until `e592d01a4`; the daemon assigns it
+now. And the block-identity stamp is
 caller-writable while the fingerprint is computed over the typed projection only,
 so it is a change detector rather than an identity. All three live in or depend on
 `codec/sidecar.rs`, whose only direct tests cover greedy and linear alignment
@@ -1515,12 +1517,14 @@ Open questions:
 
 Type: safety
 Reachability: default-production
-Status: active
-Exercised: partial - `transform.rs:20293` supplies `"absolute_ordinal": 2_414`
-and `:27824` and `:27957` supply `1` and `3`, so the explicit path is
-exercised. Nothing supplies a duplicate or a zero, which are the producer's two
-documented non-dense cases, and nothing asserts the relationship between
-`max(ordinal)` and message count.
+Status: invalidated
+Exercised: partial - the explicit path is gone: no Rust source reads or
+supplies `absolute_ordinal`, and the daemon numbers each window itself
+(`crates/daemon/src/window_coverage.rs#assign_ordinals`).
+`synthetic_borrowing_matches_the_plugin_rule_case_for_case`
+(`crates/daemon/src/window_coverage/tests.rs#synthetic_borrowing_matches_the_plugin_rule_case_for_case`)
+covers the duplicate and the zero that numbering gives. Nothing asserts the
+relationship between `max(ordinal)` and message count.
 Guarantee: Every consumer of a decoded ordinal interprets it in the ordinal
 space the producer emits, which is session-global, non-dense,
 duplicate-permitting, and zero-inclusive.
@@ -1581,6 +1585,11 @@ Open questions:
   count, so the two bases are in different spaces.
   `module-state-sync.test.ts:779` asserts some message has no
   `absolute_ordinal`, so I could not conclude the fallback is unreachable.
+
+Invalidated: commit `e592d01a4` removed the decoder's read of
+`absolute_ordinal` and every Rust fixture that supplied it, and the wire
+document lists the field among the former carriers that are ignored and never
+read (`docs/host-wire-protocol.md:3795`).
 
 ### codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity
 
@@ -1748,7 +1757,7 @@ multiset of `callID` values across all `tool` parts has no repeats.
 not a code point that must never execute, it is a check that must never find
 anything.
 Fault/timing angle: none temporal. The ordering that matters is layer ordering:
-the wire-level guard runs first on `ServedMessage` (`transform.rs:12260`), the
+the wire-level guard runs first on `ServedSlot` (`transform.rs:12750`), the
 wire-level guard runs last on the encoded JSON (`codec/opencode.rs:370`). A
 duplicate introduced *by encoding* is visible only to the second guard, and the
 encoder's own comment at `:750-753` describes exactly that case: "two
@@ -1760,19 +1769,24 @@ id that another message already emitted. The comment at `:749-757` says this
 arm exists because neither half matched a native index, which is the
 fresh-shell case.
 Confidence: high - [evidence](evidence/codec-b-wire-level-tool-use-uniqueness-guard-has-no-release-behaviour.md).
-`codec/opencode.rs:462-470` read at `HEAD`: the body is
-`let duplicates = ...; debug_assert!(duplicates.is_empty(), ...)` and nothing
-else, so in release the function computes a `Vec` and discards it. Compared
-against `transform.rs:12260-12277`, which `debug_assert!`s at `:12272` and then
-has `#[cfg(not(debug_assertions))]` at `:11265` opening a heal branch that
-drops the later duplicate and its paired result. So the two same-named guards
+`crates/daemon/src/codec/opencode.rs#assert_unique_tool_use_ids`: the whole
+body stands inside `if cfg!(debug_assertions)`, so in release the function does
+nothing. Compared
+against `transform.rs:12750-12767`, which `debug_assert!`s at `:12762` and then
+calls `drop_later_tool_uses` at `:12766`, which only a build without
+`debug_assertions` reaches with a duplicate. It drops the later duplicate, and
+its paired result where the call's message keeps no other block. So the two same-named guards
 diverge in release, and the divergence is in the direction that leaves the wire
 unprotected. Two independent `duplicate_tool_use_locations` implementations
 exist, `codec/opencode.rs:438-460` over `MessageV2Json` and
-`transform.rs:12132` over `ServedMessage`.
-Existing check: partial and at the wrong layer. `transform.rs:24403` and
-`:24413` exercise `enforce_unique_tool_use_ids` including its heal path.
-Nothing exercises `assert_unique_tool_use_ids`. Status `unaudited`.
+`transform.rs:12622` over `ServedSlot`.
+Existing check: partial and at the wrong layer. `transform.rs:25389` and
+`:25399` exercise `enforce_unique_tool_use_ids` including its heal path.
+`whole_array_tool_use_guard_rejects_both_id_collision_directions`
+(`crates/daemon/src/codec/opencode.rs#whole_array_tool_use_guard_rejects_both_id_collision_directions`)
+exercises `assert_unique_tool_use_ids` in debug builds alone, on hand-built
+arrays: it asserts that unique ids pass and that one message's `callID` copied
+to the other panics. Status `unaudited`.
 Impact: a provider request containing two `tool_use` blocks with one id, which
 Anthropic-shaped providers reject outright, so the failure mode is a hard
 request error rather than a degraded reply. The debug build catches it and the
