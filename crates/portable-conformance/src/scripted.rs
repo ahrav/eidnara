@@ -11,8 +11,8 @@
 //! beside another term, and it answers `scan_bound` whenever a visible row lies past its scan bound,
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
-//! the product's capture's own record; no case of the release states one. It serves no write of the
-//! contract; `seed` is its test path, and nothing it holds outlives the process.
+//! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
+//! serves no write of the contract; `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -39,7 +39,7 @@ use crate::provider::{
 /// record corrected since is found by the copy's text. A Find with no term reads no record and answers `current`.
 pub const DERIVED_SOURCE: &str = "derived";
 
-/// The rows of a binding's memory one Find reads, unless the case sets its own bound.
+/// The rows of a source's memory one Find reads, unless the case sets its own bound.
 const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The root under which the case's directories stand. The provider makes no file: a directory exists where a

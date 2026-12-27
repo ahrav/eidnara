@@ -25,7 +25,7 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 
 /// A provider of the contract, as the suite drives it.
 ///
-/// Bind, Find and Read take and return the contract's types. A provider that speaks to a process writes
+/// Bind, `reach`, Find and Read take and return the contract's types. A provider that speaks to a process writes
 /// [`Sent::line`], decodes the answer line with the contract's open decoding, and fails the call where the decoded
 /// answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
 /// decoded answer still fails the case.
@@ -57,7 +57,7 @@ pub trait Provider {
     fn build_identity(&self) -> String;
 
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
-    /// rows of a binding's memory one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
+    /// rows of a binding's memory, or under version 2 of each source's, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
     /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
     /// a correction counting as a write (`a_bounded_scan_reads_the_rows_latest_write_first`), and version 2's bounded
@@ -90,7 +90,8 @@ pub trait Provider {
         _gateway: &str,
         _request: &Sent<ReachRequest>,
     ) -> Result<ReachAnswer, ProviderError> {
-        Err(ProviderError("this provider carries no `reach`".into()))
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} carries no `reach`")))
     }
 
     /// Sends a Find on the gateway.

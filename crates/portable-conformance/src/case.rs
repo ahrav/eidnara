@@ -134,10 +134,12 @@ pub struct Case {
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
     /// [`CAUTIONED_SOURCE`], next after the capability it names. No capability lists an alias that a `reach` mapped: a
-    /// call on one needs its operation on `memory`.
+    /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` alone, so a case that needs
+    /// another source binds version 1 first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
-    /// The most rows of a binding's memory one Find counts, set through the provider when the case opens. A provider
+    /// The most rows of a binding's memory one Find counts, or under version 2 of the memory of each source it asks, set
+    /// through the provider when the case opens. A provider
     /// that can vouch for its results at the bound may answer `complete` there, by a rule of its own: the gateway does
     /// once it holds `limit` rows that each hold every term it takes from the query and the first row past the bound is
     /// of an older commit than each, and the scripted provider never does. A case that expects `scan_bound` of every
@@ -269,7 +271,9 @@ pub struct BindCall {
 pub enum BindExpect {
     /// A handle for one of the request's versions, with the scope the request named. Once an expected
     /// `unsupported_version` refusal of the case has listed the served versions, the version is `choose_version` of
-    /// that list and the request's versions.
+    /// that list and the request's versions. A Bind that offers version 2 beside another, and lists another source than
+    /// `memory`, states its version, unless another Bind of the case, or a `reach` that expects another word than
+    /// `malformed_request`, leaves one of those offered or shows the highest of them served.
     Bound {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<u32>,
@@ -280,7 +284,7 @@ pub enum BindExpect {
 }
 
 /// A `reach` on a gateway. Each entry's workspace takes its id, directory and statement from its workspace statement,
-/// as a Bind's does. Where the answer rests on the binding's version, its Bind states one or offers one alone.
+/// as a Bind's does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReachCall {
@@ -292,6 +296,7 @@ pub struct ReachCall {
     pub expect: ReachExpect,
 }
 
+/// An alias and the case's name of the workspace it is to reach.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReachEntry {
@@ -305,7 +310,11 @@ pub enum ReachExpect {
     /// Every entry is mapped. A Find or a Read behind it names a memory of an entry's workspace under that entry's
     /// alias, as one names a memory of Bind's own workspace under `memory`.
     Reached,
+    /// The binding does not allow the `reach`, and the build serves version 2.
     Denied,
+    /// A refusal with this word. A well-formed `reach` that the binding does not allow is refused with
+    /// `malformed_request` by a build of version 1 alone. Where several words apply, a provider may answer another of
+    /// them, so a case gives one cause.
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
@@ -381,7 +390,8 @@ pub struct FindExpect {
         deserialize_with = "closed"
     )]
     pub sources: Option<Vec<SourceReport>>,
-    /// An earlier Find whose answer this one equals in every field but the request id.
+    /// An earlier Find whose answer this one equals in every field but the request id. A Find of an alias that a `reach`
+    /// mapped joins no other, here or by `prefix_of`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equal_to: Option<String>,
     /// An earlier Find with a larger limit, whose first `limit` results and whose reports this answer holds, but
@@ -701,6 +711,8 @@ struct Declared {
     equal_reads: Equal<Class<ReadExpect, ReadCall>>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
+    /// The version of that Bind, or version 2 where the case leaves open whether it is.
+    first_version: Option<u32>,
     step: usize,
     /// The step of each correction, retirement, caution and hide, with its memory and what it does to it.
     writes: Vec<(usize, String, Write)>,
@@ -719,10 +731,11 @@ struct Declared {
     lapsed: HashSet<String>,
     /// The versions the case shows the build not to serve: those that Binds expected refused with
     /// `unsupported_version` offer, those above the version a Bind is expected bound at that it offers, and version 2
-    /// where a well-formed `reach` that no binding allows is refused; and the versions of each Bind expected bound with
-    /// the version it states, with version 2 where a `reach` is answered otherwise.
+    /// where a well-formed `reach` that no binding allows is refused.
     unserved_versions: HashSet<u32>,
-    bound_versions: Vec<(Vec<u32>, Option<u32>)>,
+    /// Sets of versions of which the build serves at least one each: what a Bind offers that is bound or refused behind
+    /// the choice of the version, or the one version it states, and version 2 where a `reach` is answered otherwise.
+    needed_versions: Vec<Vec<u32>>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then Find on
@@ -853,13 +866,10 @@ impl Declared {
         self.classed && self.needed.contains(needed)
     }
 
-    /// Refuses versions that no one build serves: each Bind expected bound needs the version it states, or one it
-    /// offers, among those the case does not show unserved.
+    /// Refuses versions that no one build serves.
     fn one_build(&self) -> Result<(), String> {
         let served = |version: &u32| !self.unserved_versions.contains(version);
-        let one = (self.bound_versions.iter()).all(|(offered, version)| {
-            version.map_or(offered.iter().any(served), |version| served(&version))
-        });
+        let one = (self.needed_versions.iter()).all(|among| among.iter().any(served));
         one.then_some(()).ok_or_else(|| {
             "a build serves one set of versions, and the case shows a version it needs unserved"
                 .into()
@@ -1513,6 +1523,13 @@ impl Grant {
         self.aliases = entries.map(|e| (e.source, e.workspace)).collect();
     }
 
+    /// Whether a binding of version 2 with this grant allows a `reach` of these entries.
+    pub(crate) fn takes(&self, entries: &[ReachEntry]) -> bool {
+        self.operations.iter().any(|word| word == REACH_WORD)
+            && self.aliases.is_empty()
+            && (entries.iter()).all(|entry| self.sources.contains(&entry.source))
+    }
+
     /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` is an alias,
     /// which a `reach` has to map first.
     pub(crate) fn allows(&self, source: &str, operation: Operation) -> bool {
@@ -1597,6 +1614,18 @@ impl Case {
             scan_bound: self.scan_bound.map(|bound| bound as usize),
             ..Declared::default()
         };
+        // What the expectations show of the build's versions holds for each step, whatever step shows it.
+        for step in &self.steps {
+            match step {
+                Step::Bind(bind) => bind.shows(&mut declared),
+                Step::Reach(reach)
+                    if reach.expect != ReachExpect::Refused(Refusal::MalformedRequest) =>
+                {
+                    declared.needed_versions.push(vec![CONTRACT_VERSION_2]);
+                }
+                _ => {}
+            }
+        }
         for (index, step) in self.steps.iter().enumerate() {
             declared.step = index;
             self.check_step(step, &mut declared)
@@ -1631,6 +1660,16 @@ impl Case {
         // The first gather finds the needs; the second holds each source forced `denied` against them all.
         declared.gather()?;
         declared.gather()?;
+        // Version 2 lists `memory` alone, so its Bind would leave the case unserved, whatever a later Bind lists.
+        if declared.first_version == Some(CONTRACT_VERSION_2)
+            && !declared.unserved_versions.contains(&CONTRACT_VERSION_2)
+            && let Some(other) = declared.needed.iter().find(|n| n.source != MEMORY_SOURCE)
+        {
+            return Err(format!(
+                "the case needs {:?} of a build, and its first accepted Bind may be of version 2, which lists `memory` alone",
+                other.source
+            ));
+        }
         Ok(declared.needed)
     }
 
@@ -2066,27 +2105,53 @@ impl BindCall {
             if version.is_some_and(|version| !self.versions.contains(&version)) {
                 return Err("a binding's version is one of the request's".into());
             }
-            // A build binds the highest version that it serves of those offered.
-            let above = |offered: &&u32| version.is_some_and(|version| **offered > version);
-            (declared.unserved_versions).extend(self.versions.iter().filter(above));
-            let decided = version.or(match self.versions[..] {
-                [only] => Some(only),
-                _ => None,
-            });
+            // The version is decided where the case leaves one that the Bind offers, or shows the highest one served. What
+            // a binding allows of another source than `memory` differs between version 2 and the others.
+            let served = |offered: &&u32| !declared.unserved_versions.contains(offered);
+            let left: Vec<u32> = self.versions.iter().filter(served).copied().collect();
+            let shown = |v: &u32| left.len() == 1 || declared.needed_versions.contains(&vec![*v]);
+            let decided = version.or(left.iter().max().copied().filter(shown));
+            let open = decided.is_none() && left.contains(&CONTRACT_VERSION_2);
+            if open && self.sources.iter().any(|source| source != MEMORY_SOURCE) {
+                return Err("a Bind that offers version 2 beside another and lists more than `memory` states its version, or the case shows it".into());
+            }
             (declared.bound).insert(self.gateway.clone(), Grant::new(self, decided));
             if declared.bound.len() > MAX_BOUND_GATEWAYS {
                 return Err(format!(
                     "a case holds at most {MAX_BOUND_GATEWAYS} gateways bound at once"
                 ));
             }
-            declared.classed = true;
-            (declared.bound_versions).push((self.versions.clone(), version));
-        } else if self.expect == BindExpect::Refused(Refusal::UnsupportedVersion) {
-            declared.unserved_versions.extend(&self.versions);
+            if !std::mem::replace(&mut declared.classed, true) {
+                declared.first_version = decided.or(open.then_some(CONTRACT_VERSION_2));
+            }
         }
         declared.one_build()?;
         declared.gateways.insert(self.gateway.clone());
         Ok(())
+    }
+
+    /// Adds what the expected answer shows of the versions the build serves. It binds the highest of those offered, and
+    /// the words behind the choice of the version show that it serves one of them.
+    fn shows(&self, declared: &mut Declared) {
+        let needed = match self.expect {
+            BindExpect::Bound {
+                version: Some(version),
+            } => {
+                let above = self.versions.iter().filter(|offered| **offered > version);
+                declared.unserved_versions.extend(above);
+                vec![version]
+            }
+            BindExpect::Refused(Refusal::UnsupportedVersion) => {
+                declared.unserved_versions.extend(&self.versions);
+                return;
+            }
+            BindExpect::Refused(Refusal::MalformedRequest | Refusal::AlreadyBound) => return,
+            BindExpect::Bound { version: None } | BindExpect::Refused(_) => self.versions.clone(),
+        };
+        // A Bind that offers none is malformed, and `check` refuses it.
+        if !needed.is_empty() {
+            declared.needed_versions.push(needed);
+        }
     }
 }
 
@@ -2108,14 +2173,7 @@ impl ReachCall {
             };
         }
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
-        let granted = grant.filter(|grant| {
-            grant.operations.iter().any(|word| word == REACH_WORD)
-                && grant.aliases.is_empty()
-                && (self.sources.iter()).all(|entry| grant.sources.contains(&entry.source))
-        });
-        if granted.is_some_and(|grant| grant.version.is_none()) {
-            return Err("a `reach` stands on a binding whose Bind states its version".into());
-        }
+        let granted = grant.filter(|grant| grant.takes(&self.sources));
         let own = granted.filter(|grant| grant.version == Some(CONTRACT_VERSION_2));
         let own = own.map(|grant| &declared.workspaces[&grant.workspace]);
         let allowed = own.is_some();
@@ -2152,11 +2210,8 @@ impl ReachCall {
         }
         if malformed && !allowed {
             declared.unserved_versions.insert(CONTRACT_VERSION_2);
-        } else {
-            let serves = (vec![CONTRACT_VERSION_2], Some(CONTRACT_VERSION_2));
-            declared.bound_versions.push(serves);
+            declared.one_build()?;
         }
-        declared.one_build()?;
         if self.expect == ReachExpect::Reached {
             let grant = declared.bound.get_mut(&self.gateway);
             (grant.expect("the binding allows it")).set_aliases(&self.sources);
@@ -2248,6 +2303,15 @@ impl FindExpect {
         let may_be_refused = find.candidates.is_some();
         meetable(&line, self.refused, self.expects_results(), may_be_refused)?;
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
+        let version_2 = grant.is_some_and(|grant| grant.version == Some(CONTRACT_VERSION_2));
+        let of_alias = |entry: &Candidate| entry.source != MEMORY_SOURCE;
+        let taken = |entries: &Vec<Candidate>| {
+            !entries.iter().any(of_alias)
+                && find.sources.iter().any(|source| source == MEMORY_SOURCE)
+        };
+        if version_2 && self.expects_results() && !find.candidates.as_ref().is_none_or(taken) {
+            return Err("no capability of version 2 lists an alias, so a Find with candidates of one, or that asks aliases alone, is refused".into());
+        }
         let allowed =
             |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
         let sources = (asked.iter()).map(|memory| declared.source(grant, memory));
@@ -2393,10 +2457,9 @@ impl FindExpect {
     }
 }
 
-/// Whether a source of the Find can give a result behind the loss of the store: one other than `memory` that the
-/// binding allows and the case states neither `denied` nor `unavailable`, or such a source, `memory` among them,
-/// that an entry of its candidates names. An alias that a `reach` mapped passes here, and `bounds` refuses it where no
-/// candidate names it.
+/// Whether a source of the Find can give a result behind the loss of the store: one of no records that the
+/// binding allows and the case states neither `denied` nor `unavailable`, or such a source, one of records among them,
+/// that an entry of its candidates names.
 fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
     let shut = |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
     let open = |source: &String| {
@@ -2405,8 +2468,9 @@ fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> 
         let allowed = grant.is_some_and(|grant| grant.allows(source, Operation::Find));
         allowed && find.sources.contains(source) && !stated.any(shut)
     };
+    let records = |source: &str| grant.is_some_and(|grant| grant.of_records(source));
     let mut entries = find.candidates.iter().flatten().map(|entry| &entry.source);
-    (find.sources.iter()).any(|source| source != MEMORY_SOURCE && open(source)) || entries.any(open)
+    (find.sources.iter()).any(|source| !records(source) && open(source)) || entries.any(open)
 }
 
 impl Equal<Class<FindExpect, FindCall>> {

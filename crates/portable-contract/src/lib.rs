@@ -63,8 +63,8 @@ pub use request::{
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach`. No provider of this repository serves it yet, so [`SERVED_VERSIONS`] does
-/// not hold it.
+/// The contract version that adds `reach`. The gateway does not serve it yet, so [`SERVED_VERSIONS`] does not hold it; the
+/// conformance crate's `ScriptedProvider::both_versions` serves it from a list of its own.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.

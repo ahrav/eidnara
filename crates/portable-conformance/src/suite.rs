@@ -10,11 +10,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use portable_contract::{
-    BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Capability, Coverage, FindBody,
-    FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES,
-    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
-    MemoryContent, NAME_BYTES, Operation, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version, decode_request,
+    BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2, Capability,
+    Coverage, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES,
+    MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    Malformed, MemoryContent, NAME_BYTES, Operation, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version,
+    decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -42,6 +43,7 @@ pub(crate) const REQUEST_IDS: &str = "conformance-";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[must_use = "a report does not mean that the run passed; read `passed`"]
 pub struct Report {
+    /// The version of the contract that the release states, whatever versions the run bound.
     pub contract_version: u32,
     /// The build identity the provider supplied.
     pub build: String,
@@ -205,6 +207,9 @@ struct CaseState {
     behind: HashSet<String>,
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
     served: Option<Vec<u32>>,
+    /// Whether the build serves a version, for each that a binding of the case has shown served or not, and version 2
+    /// where the answer to a `reach` has.
+    versions: HashMap<u32, bool>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
 }
@@ -355,6 +360,7 @@ impl Run<'_> {
             behind: HashSet::new(),
             finds: HashMap::new(),
             served: None,
+            versions: HashMap::new(),
             reads: HashMap::new(),
         };
         for (index, step) in case.steps.iter().enumerate() {
@@ -579,6 +585,9 @@ impl Run<'_> {
                         "the binding's version {bound} is not the expected one"
                     ));
                 }
+                for &offered in request.versions.iter().filter(|&&offered| offered >= bound) {
+                    state.shows_version(offered, offered == bound)?;
+                }
                 let (fewest, most) = HANDLE_BYTES;
                 if !(fewest..=most).contains(&handle.len()) {
                     let bytes = handle.len();
@@ -620,6 +629,10 @@ impl Run<'_> {
                 {
                     return Err("the binding lists a capability of no source name".into());
                 }
+                let other = |capability: &Capability| capability.source != MEMORY_SOURCE;
+                if bound == CONTRACT_VERSION_2 && capabilities.iter().any(other) {
+                    return Err("a binding of version 2 lists a capability of another source than `memory`, and every other name is an alias of the host's".into());
+                }
                 let offered = listed(&capabilities);
                 let mut taking = HashSet::new();
                 for capability in capabilities.into_iter().filter(|c| c.candidates) {
@@ -642,7 +655,7 @@ impl Run<'_> {
                 let listing = (offered.clone(), taking);
                 let first = state.listings.entry(bound);
                 if *first.or_insert_with(|| listing.clone()) != listing {
-                    return Err("the build's capabilities are the same for every binding, and this Bind answer lists others than the case's first of its version".into());
+                    return Err("the build's capabilities are the same for every binding of one version, and this Bind answer lists others than the case's first of its version".into());
                 }
                 let needs = state.pending.take().into_iter().flatten();
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
@@ -657,7 +670,19 @@ impl Run<'_> {
                 if *expected == refusal =>
             {
                 served_versions(&request.versions, refusal, versions.as_deref())?;
-                state.served = versions.or(state.served.take());
+                if let Some(served) = versions {
+                    let same = |other: &Vec<u32>| {
+                        served.iter().all(|v| other.contains(v))
+                            && other.iter().all(|v| served.contains(v))
+                    };
+                    if !state.served.as_ref().is_none_or(same) {
+                        return Err("two refusals of the case list other served versions".into());
+                    }
+                    state.served = Some(served);
+                    for (version, served) in state.versions.clone() {
+                        state.shows_version(version, served)?;
+                    }
+                }
                 Ok(None)
             }
             (expected, BindBody::Bound { .. }) => {
@@ -669,8 +694,8 @@ impl Run<'_> {
         }
     }
 
-    /// `Case::check` lets a case expect only what an answer to this `reach` on this binding can be, so the expected
-    /// answer is the one that holds.
+    /// `Case::check` lets a case expect only an answer that some build gives to this `reach` on this binding. Where the
+    /// binding does not allow it, the answer shows whether the build serves version 2.
     fn reach(&mut self, state: &mut CaseState, reach: &ReachCall) -> Result<(), String> {
         let sources = reach.sources.iter().map(|entry| {
             let target = &state.workspaces[&entry.workspace];
@@ -689,7 +714,7 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.reach(&reach.gateway, &sent).map_err(failed)?;
-        let (id, _) = judged(&sent.line());
+        let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
         let answered = |outcome| ReachBody::Answered { outcome };
@@ -703,6 +728,16 @@ impl Run<'_> {
                 "expected the `reach` to answer {expected:?}, it answers {:?}",
                 answer.body
             ));
+        }
+        let own = (reach.handle_of.as_ref()).is_none_or(|other| *other == reach.gateway);
+        let allows = |grant: &Grant| {
+            own && grant.version == Some(CONTRACT_VERSION_2) && grant.takes(&reach.sources)
+        };
+        if !malformed && !state.grants.get(&reach.gateway).is_some_and(allows) {
+            // A build of version 1 alone gives `malformed_request` and no other answer.
+            let refusal = Refusal::MalformedRequest;
+            let served = answer.body != ReachBody::Refused { refusal };
+            state.shows_version(CONTRACT_VERSION_2, served)?;
         }
         if reach.expect == ReachExpect::Reached
             && let Some(grant) = state.grants.get_mut(&reach.gateway)
@@ -762,20 +797,36 @@ impl CaseState {
         let own = handle_of.is_none_or(|other| other == gateway);
         self.grants.get(gateway).is_some_and(|grant| {
             let needed = grant.needs(source, operation);
-            let listing = self.listing(gateway);
+            let listing = grant
+                .version
+                .and_then(|version| self.listings.get(&version));
             own && grant.allows(source, operation)
                 && listing.is_some_and(|(offered, _)| offered.contains(&needed))
         })
     }
 
-    /// What the build lists for the version of the gateway's binding, or where it holds none, for the lowest version
-    /// that the case has bound; `None` ahead of every binding.
-    fn listing(&self, gateway: &str) -> Option<&(HashSet<Needed>, HashSet<String>)> {
+    /// The sources that take candidates: as the version of the gateway's binding lists them, or where it holds none, as
+    /// every version that the case has bound does. `None` where these differ, and ahead of every binding.
+    fn taking(&self, gateway: &str) -> Option<&HashSet<String>> {
         let own = self.grants.get(gateway).and_then(|grant| grant.version);
-        own.map_or_else(
-            || self.listings.values().next(),
-            |version| self.listings.get(&version),
-        )
+        if let Some(version) = own {
+            return self.listings.get(&version).map(|(_, taking)| taking);
+        }
+        let mut all = self.listings.values().map(|(_, taking)| taking);
+        let first = all.next()?;
+        all.all(|taking| taking == first).then_some(first)
+    }
+
+    /// Keeps what an answer shows of a version, and refuses what another answer of the case rules out.
+    fn shows_version(&mut self, version: u32, served: bool) -> Result<(), String> {
+        let known = *self.versions.entry(version).or_insert(served);
+        let listed = (self.served.as_ref()).is_none_or(|list| list.contains(&version) == served);
+        if known != served || !listed {
+            return Err(format!(
+                "the answers of the case show version {version} both served and not served"
+            ));
+        }
+        Ok(())
     }
 
     fn handle(&self, gateway: &str) -> String {
@@ -784,8 +835,8 @@ impl CaseState {
             .map_or_else(|| NO_BINDING.to_owned(), Clone::clone)
     }
 
-    /// `rank` locates the memory's latest pair within the results of the source under which the binding reaches the
-    /// memory, where the request supplied no candidate of that pair.
+    /// `rank` locates the memory's latest pair within the results of the sources of records, where the request supplied no
+    /// candidate of that pair. A result under a source that does not reach its memory has failed the step ahead of it.
     fn rank(
         &self,
         gateway: &str,
@@ -796,7 +847,6 @@ impl CaseState {
         let memory = &self.memories[memory];
         results.iter().position(|result| {
             self.of_records(gateway, &result.source)
-                && self.reaches(gateway, &result.source, memory)
                 && result.key == memory.key
                 && result.revision == memory.latest
                 && !supplied(request, result)
@@ -848,7 +898,7 @@ impl Run<'_> {
         encodes(&answer.body)?;
         // A Find's candidates pass only where each names a source that takes them and the Find asks one that does.
         let request = &sent.request;
-        let taking = state.listing(&find.gateway).map(|(_, taking)| taking);
+        let taking = state.taking(&find.gateway);
         let passes = request.candidates.as_ref().zip(taking);
         let passes = passes.map(|(candidates, takes)| {
             request.sources.iter().any(|source| takes.contains(source))
@@ -1288,6 +1338,14 @@ fn read_met(
         (ReadOutcome::Changed { revision, .. }, Some(memory)) if *revision != memory.latest => {
             return Err(
                 "the changed answer names another revision than the memory's latest".into(),
+            );
+        }
+        (ReadOutcome::Missing, Some(memory))
+            if !(memory.gone || memory.past_bound.contains(&memory.latest))
+                && state.reaches(&read.gateway, source, memory) =>
+        {
+            return Err(
+                "a live memory that the binding reaches by the Read's source is not missing".into(),
             );
         }
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, None)

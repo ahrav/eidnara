@@ -20,9 +20,9 @@
 //!
 //! The adapter hands the client each request with an empty request id, and the client sets its own. The writer the
 //! adapter hands the client counts each line the client writes and keeps the request id of the last line, `None`
-//! for a line that fails to decode and for a `reach`, which no step asks for. The adapter restores the case's request
-//! id on an answer that carries the id of the line the client wrote for that step; it does not check that a line which
-//! decodes is of the step's operation. On the client's own refusal that carries an id within
+//! for a line that fails to decode and for a `reach`, which the adapter carries for no step. The adapter restores the
+//! case's request id on an answer that carries the id of the line the client wrote for that step; it does not check that
+//! a line which decodes is of the step's operation. On the client's own refusal that carries an id within
 //! `REQUEST_ID_BYTES`, the adapter sets the id the case's line yields at the interface, `None` for a line of
 //! `MAX_LINE_BYTES` bytes or more. The adapter leaves every other id as the client gave it, and the suite's echo
 //! check fails the step; a refusal under no id for such a line, where the echo check expects none, fails its step
