@@ -131,9 +131,10 @@ export const OTHER_INSTALL_REMEDY =
 export const STORAGE_UNAVAILABLE_NOTICE =
     "Eidnara is off in this process: its daemon is running, but its memory store did not open (storage_unavailable). " +
     "Run `eidnara daemon doctor`, and find the `store open failed` line in the daemon log, " +
-    "<data home>/.eidnara-coordination/eidnara.log, for the cause. The Memory Store reset in section 5 of " +
-    "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md applies to a store created under " +
-    "an earlier baseline and discards the Memory Store's stored memories for every project.";
+    "<data home>/.eidnara-coordination/eidnara.log, for the cause; once that is repaired, run " +
+    "`eidnara daemon restart`. The Memory Store reset in section 5 of " +
+    "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md is for a store of " +
+    "an earlier baseline and discards its memories for every project.";
 
 /**
  * The notice of a terminal for which the running daemon has no connection. The number is

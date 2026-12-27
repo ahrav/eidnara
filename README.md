@@ -429,7 +429,8 @@ What a fresh install does:
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
   cause, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
   `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or in `eidnara.log.1` beside it where a later start found that log
-  full and set it aside. The Memory Store reset in section 5 of
+  full and set it aside. Once the cause is repaired, run `eidnara daemon restart`, since the daemon does not try the
+  open again by itself. The Memory Store reset in section 5 of
   [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) applies to a store created under an
   earlier baseline and discards the Memory Store's stored memories for every project.
 
