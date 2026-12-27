@@ -830,8 +830,8 @@ fn added_memories(
 }
 
 /// Lists `told`, the lines that a note of `bytes` told in the hint of `block_id`, in `core`'s
-/// m0 inventory, so a later pass tells none of them again and a withdrawn one rebuilds the
-/// block as a line of the block does.
+/// m0 inventory, so a later pass tells none of them again and the pass's own read is the proof
+/// for them as for the block's lines: a told line that it no longer shows leaves with its note.
 fn list_told_lines(core: &mut CoreState, block_id: &str, told: &[u64], bytes: usize) {
     rewrite_inventory(core, |inventory| {
         inventory.note_blocks.push(block_id.to_owned());
