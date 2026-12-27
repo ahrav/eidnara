@@ -74,6 +74,8 @@ export async function resolveAdaptersForCommand(
 
     // Multiple installed.
     if (options.allowMulti) {
+        // Nobody answers a question without a terminal: take what the question offers as its answer.
+        if (process.stdin.isTTY !== true) return installed;
         const picks = await selectMany(
             `Multiple harnesses detected — which to ${options.verb}?`,
             installed.map((a) => ({ label: a.displayName, value: a.kind })),
