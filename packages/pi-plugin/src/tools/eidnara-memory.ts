@@ -145,7 +145,7 @@ export interface EidnaraMemoryToolDeps {
     /** Resolves the client bound to the calling session and filesystem project root. */
     kernelClient: KernelClientResolver;
     resolveProjectPath: (directory: string) => string | undefined;
-    /** The actions the tool admits; the default excludes `dispute` and `candidates`, as the OpenCode registry's does. */
+    /** The actions the tool admits; the default excludes `dispute` and `candidates`, as in OpenCode. */
     allowedActions?: readonly EidnaraMemoryAction[];
 }
 
