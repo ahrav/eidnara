@@ -795,7 +795,7 @@ fn decision_scope(
     Ok((scope_id, DecisionAttribution { author, applies_to }))
 }
 
-/// An id that no evidence row and no anchor holds: each writer refuses a blank one.
+/// The kernel takes a blank evidence or anchor id for one never written, and reads no table for it.
 const NEVER_WRITTEN: &str = "";
 
 /// Puts [`NEVER_WRITTEN`] in the place of the evidence and the anchor of a new row that the route may not cite, so
@@ -819,7 +819,9 @@ fn hide_citations_outside(
             *id = NEVER_WRITTEN.to_owned();
         }
     }
+    // An id that the kernel refuses as an identity stays, so that the kernel refuses it: no anchor holds it.
     if let Some(id) = anchor_id
+        && kernel::is_clean_identity(id)
         && !envelope.anchor_named_in(id, |scope_id| filter.matches_in(envelope, Some(scope_id)))?
     {
         *id = NEVER_WRITTEN.to_owned();
@@ -1160,7 +1162,6 @@ fn apply(
     plan: &CommitPlan,
     refused: &mut Option<CommitFailure>,
 ) -> Result<String, KernelError> {
-    let scope_id = plan.project.scope_id();
     let mut scope_ready = false;
     let mut domains_ready: HashSet<String> = HashSet::new();
     let mut result = CommitResult::default();
@@ -1318,7 +1319,7 @@ fn apply(
                 let mut spec = spec.clone();
                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
                 hide_citations_outside(envelope, filter, cited)?;
-                let spec = spec.into_spec(&plan.source_kind, &scope_id);
+                let spec = spec.into_spec(&plan.source_kind, &plan.project.scope_id());
                 let outcome = envelope.insert_observation(spec)?;
                 admit(envelope, &outcome.object_id, plan.classes)?;
                 result.touched.push(outcome.object_id);

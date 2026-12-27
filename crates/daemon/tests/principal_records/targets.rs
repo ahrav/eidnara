@@ -192,13 +192,45 @@ async fn a_new_row_cites_no_evidence_and_no_anchor_of_another_reader() {
     }
     let free = ingest_request("free", b"free", Sensitivity::Normal);
     store.ingest_artifact(free).unwrap();
+    // A blank evidence row and a blank anchor row, live, which no writer lays down: neither stands in for an id that
+    // the route may not cite.
+    let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    for (table, id) in [("evidence_meta", "evidence-own"), ("anchors", "anchor-own")] {
+        let key = if table == "anchors" {
+            "anchor_id"
+        } else {
+            "evidence_id"
+        };
+        db.execute_batch(&format!(
+            "CREATE TEMP TABLE row AS SELECT * FROM {table} WHERE {key}='{id}';
+             CREATE TEMP TABLE object AS SELECT * FROM object_registry
+              WHERE object_id=(SELECT object_id FROM row);
+             UPDATE object SET object_id='blank-{table}', source_id='blank-{table}';
+             UPDATE row SET {key}='', object_id='blank-{table}';
+             INSERT INTO object_registry SELECT * FROM object;
+             INSERT INTO {table} SELECT * FROM row;
+             DROP TABLE row; DROP TABLE object;"
+        ))
+        .unwrap();
+    }
 
     let mut observes = observe("new", "own", "about");
     observes["spec"]["dependencies"] = json!([]);
     let mut supersedes = supersede("own", row("new", 2, "new"));
     supersedes["spec"]["domain_id"] = json!("domain");
     let ways = [insert(row("new", 1, "new")), supersedes, observes];
+    let mut later = row("later", 3, "later");
+    later["domain_id"] = json!("domain");
+    none.committed("later", vec![insert(later.clone())]).await;
     let tip = daemon.tip();
+    // An anchor id that holds a secret is no id: each way refuses it as malformed, a fold too, which cites nothing.
+    let fold = supersede("own", later);
+    for operation in ways.iter().chain([&fold]) {
+        let key = format!("secret {operation}");
+        let operation = citing("anchor_id", "AKIAQ7RSTUVWXYZ23456", operation.clone());
+        let answer = none.commit(&key, vec![operation]).await;
+        assert_eq!(answer, refused("invalid_input"), "{key}");
+    }
     for (member, prefix) in [("evidence_id", "evidence"), ("anchor_id", "anchor")] {
         for sound in &ways {
             let mut malformed = sound.clone();

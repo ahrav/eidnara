@@ -1054,7 +1054,7 @@ fn fold_cited_evidence_class(
     evidence_id: Option<&RedactedField>,
     asserted: Sensitivity,
 ) -> Result<Sensitivity, KernelError> {
-    let Some(evidence_id) = evidence_id else {
+    let Some(evidence_id) = evidence_id.filter(|id| !id.text.trim().is_empty()) else {
         return Ok(asserted);
     };
     let stored: Option<String> = tx
@@ -1179,6 +1179,8 @@ fn require_parents(
     require_optional_live(tx, "evidence_meta", "evidence_id", evidence_id)
 }
 
+/// A blank reference names nothing, so it is absent whatever the table holds: no writer lays a blank key down, and a
+/// caller that hides a reference blanks it.
 fn require_optional_live(
     tx: &Transaction<'_>,
     table: &str,
@@ -1186,6 +1188,7 @@ fn require_optional_live(
     value: Option<&RedactedField>,
 ) -> Result<(), KernelError> {
     match value {
+        Some(value) if value.text.trim().is_empty() => Err(KernelError::NotFound),
         Some(value) => require_live(tx, table, column, &value.text),
         None => Ok(()),
     }
