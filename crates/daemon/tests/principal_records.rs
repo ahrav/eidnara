@@ -572,33 +572,54 @@ async fn an_earlier_store_reads_back_as_it_was() {
     daemon.shutdown().await;
 }
 
-/// The number of sessions that a record was served in is told to a route that reads the record, and to no other.
+/// The number of sets that a record was served in, and of those a dispute followed, is told to a route that reads the
+/// record, and to no other. The shared record is served alone and then beside alice's in one session, and it counts as
+/// in a history without hers: one set.
 #[tokio::test]
 async fn the_use_count_of_a_record_is_told_to_its_readers_alone() {
     let daemon = KernelDaemon::start().await;
     let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
     let bob = Reader::open(&daemon, 23, daemon.project(), "b", Some("bob")).await;
     let none = Reader::open(&daemon, 24, daemon.project(), "n", None).await;
+    let counts = async |reader: &Reader<'_>, id: &str| {
+        let answer = reader.call("review.use_outcome", json!({"object_id": id}));
+        let answer = answer.await;
+        ["served_sessions", "disputed_after_serve"].map(|count| answer[count].as_u64().unwrap())
+    };
     let hers = insert(alone(row("hers", 1, "hers")));
     let ours = insert(row("ours", 1, "ours"));
     alice.committed("rows", vec![hers, ours]).await;
-    lay_facts(&daemon, &[("hers", "hers"), ("ours", "ours")]);
-    alice.pass().await;
-    let served = async |reader: &Reader<'_>, id: &str| {
-        let answer = reader.call("review.use_outcome", json!({"object_id": id}));
-        answer.await["served_sessions"].as_u64().unwrap()
-    };
-    // The served set is recorded behind the reply.
-    for waited in 0.. {
-        if served(&alice, "fact-hers").await == 1 {
-            break;
+    for (id, text) in [("ours", "fact ours"), ("hers", "fact hers")] {
+        lay_facts(&daemon, &[(id, text)]);
+        let (told, _) = alice.pass().await;
+        assert!(told.contains("fact ours") && told.contains(text), "{told}");
+        // The served set is recorded behind the reply.
+        for waited in 0.. {
+            if counts(&alice, &format!("fact-{id}")).await == [1, 0] {
+                break;
+            }
+            assert!(waited < 500, "the served set was not recorded");
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        assert!(waited < 500, "the served set was not recorded");
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    for other in [&bob, &none] {
-        assert_eq!(served(other, "fact-hers").await, 0, "{}", other.session);
-        assert_eq!(served(other, "fact-ours").await, 1, "{}", other.session);
+    let contradicts = ["fact-hers", "fact-ours"].map(|id| {
+        let file = json!({"path": "src/a.rs", "git_object_id": "a".repeat(40)});
+        json!({"op": "disposition", "object_id": id, "event": "contradict", "evidence_ref": file})
+    });
+    alice.committed("disputes", contradicts.to_vec()).await;
+    for (reader, hers) in [(&alice, [1, 1]), (&bob, [0, 0]), (&none, [0, 0])] {
+        assert_eq!(
+            counts(reader, "fact-hers").await,
+            hers,
+            "{}",
+            reader.session
+        );
+        assert_eq!(
+            counts(reader, "fact-ours").await,
+            [1, 1],
+            "{}",
+            reader.session
+        );
     }
     daemon.shutdown().await;
 }

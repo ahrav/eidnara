@@ -309,19 +309,17 @@ impl CanonicalMemorySnapshot {
     pub fn served_set(&self) -> ServedSet {
         ServedSet {
             ids: self.served_ids().into_iter().map(str::to_string).collect(),
-            digest: self.served_set_digest.clone(),
             revision: self.revision,
             known_as_of: self.known_as_of,
         }
     }
 }
 
-/// The identity a serve record carries: the rendered decision ids, ascending and distinct, their digest, the
+/// The identity a serve record carries: the rendered decision ids, ascending and distinct, the
 /// revision, and the commit sequence the rows were read at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServedSet {
     ids: Vec<String>,
-    digest: String,
     revision: u64,
     known_as_of: i64,
 }
@@ -329,10 +327,6 @@ pub struct ServedSet {
 impl ServedSet {
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.ids.iter().map(String::as_str)
-    }
-
-    pub fn digest(&self) -> &str {
-        &self.digest
     }
 
     pub fn revision(&self) -> u64 {
