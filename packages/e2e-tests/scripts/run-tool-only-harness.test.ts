@@ -20,6 +20,9 @@ const KEY = "mem_0123456789abcdef0123456789abcdef";
 const FIND = "mcp__eidnara__memory_find";
 const READ = "mcp__eidnara__memory_read";
 const REPO_ROOT = join(import.meta.dir, "../../..");
+const README = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
+/** The version in the README's row of the harness, read by the row's ruled words. */
+const VERSION = /run once, headless, on `(\d+\.\d+\.\d+)`/.exec(README)?.[1] ?? "no version";
 
 /** The answers a daemon gives for the case's memory at revision 7, written by hand from the contract. */
 const FOUND = `{"request_id":"call-1","results":[{"source":"memory","key":"${KEY}","revision":7,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}`;
@@ -66,6 +69,8 @@ describe("the verdict of a run", () => {
 
     it("passes the case's expectation, whatever ids the two clients' answers carry", () => {
         expect(verdict({}, { find: FOUND.replace("call-1", "c2") })).toEqual([true, true, true]);
+        const longest = { read: CONTENT.replace("call-2", "c".repeat(128)) };
+        expect(verdict({}, longest)).toEqual([true, true, true]);
     });
 
     it.each([
@@ -80,6 +85,8 @@ describe("the verdict of a run", () => {
         ["another writer", { read: CONTENT.replace('"assistant"', '"user"') }],
         ["a Find with no id", { find: FOUND.replace('"request_id":"call-1",', "") }],
         ["a Read whose id is no text", { read: CONTENT.replace('"call-2"', "2") }],
+        ["a Find whose id is the empty text", { find: FOUND.replace("call-1", "") }],
+        ["a Read whose id has 129 bytes", { read: CONTENT.replace("call-2", "c".repeat(129)) }],
     ])("fails for %s, in both clients or in one", (_name, answers) => {
         expect(verdict(answers, answers)).toEqual([false, true, false]);
         expect(verdict({}, answers)).toEqual([true, false, false]);
@@ -117,6 +124,19 @@ const result = (tool_use_id: string, content: unknown, is_error?: boolean) => ({
 });
 const text = (value: string) => ({ type: "text", text: value });
 const LOADED = result("load", [{ type: "tool_reference", tool_name: FIND }]);
+
+/** The registered server as a run's first event reads it, and the two sides' messages. */
+const server = { name: "eidnara", status: "connected", source: "local" };
+const uses = (call: object) => ({ role: "assistant", content: [{ type: "tool_use", ...call }] });
+const reply = (block: object) => ({ role: "user", content: [block] });
+/** The event stream of a run: the first event with its servers, one event a message, and the last one. */
+const streamOf = (servers: unknown, messages: object[], last: object = {}) =>
+    [{ type: "system", mcp_servers: servers }, ...messages.map((message) => ({ message })), last]
+        .map((event) => JSON.stringify(event))
+        .join("\n");
+/** A line of the file in which the harness keeps the tool server's log. */
+const logged = (offered: string) =>
+    JSON.stringify({ error: `{"event":"initialize","offered":${offered},"served":"x"}\n` });
 
 describe("the scripted answers", () => {
     const answer = (tools: string[], ...content: unknown[]) => {
@@ -158,6 +178,8 @@ describe("the scripted answers", () => {
 
     it("calls nothing for a request of the harness's own", () => {
         expect(answer(["Bash"])).toBe("Done.");
+        expect(answer(["Bash", FIND])).toBe("Done.");
+        expect(answer(["Bash", READ])).toBe("Done.");
         expect(answer([FIND, READ], result("other", "text"))).toBe("Done.");
         expect(answer(["ToolSearch"], result("other", "text"))).toBe("Done.");
         expect(scriptedAnswer({}, roundTripCase().find).text).toBe("Done.");
@@ -165,12 +187,6 @@ describe("the scripted answers", () => {
 });
 
 describe("the event stream of the harness's run", () => {
-    const server = { name: "eidnara", status: "connected", source: "local" };
-    const uses = (call: object) => ({
-        role: "assistant",
-        content: [{ type: "tool_use", ...call }],
-    });
-    const reply = (block: object) => ({ role: "user", content: [block] });
     const found = reply(result("find", FOUND));
     const content = reply(result("read", [text(CONTENT), text("Use it.")]));
     const good: object[] = [uses(FIND_CALL), found, uses(READ_CALL), content];
@@ -178,18 +194,8 @@ describe("the event stream of the harness's run", () => {
     /** The good messages with another one at place `at`. */
     const other = (at: number, message: object) =>
         good.map((stated, place) => (place === at ? message : stated));
-    const run = (servers: unknown, messages: object[]) => {
-        const events = [
-            { type: "system", mcp_servers: servers },
-            ...messages.map((message) => ({ message })),
-            {},
-        ];
-        return readRun(
-            events.map((event) => JSON.stringify(event)).join("\n"),
-            FIND_CALL,
-            READ_CALL,
-        );
-    };
+    const run = (servers: unknown, messages: object[], last?: object) =>
+        readRun(streamOf(servers, messages, last), FIND_CALL, READ_CALL);
 
     it("gives the two results of a run with or without the loading call", () => {
         const answers = { find: FOUND, read: CONTENT };
@@ -210,6 +216,12 @@ describe("the event stream of the harness's run", () => {
         ["absent", undefined],
     ])("is refused where the server is %s at the first event", (_name, servers) => {
         const { problems } = run(servers, good);
+        expect(problems).toEqual([expect.stringContaining("connected")]);
+    });
+
+    it("is refused where a later event alone reads the server as connected", () => {
+        const later = { type: "system", mcp_servers: [server] };
+        const { problems } = run([{ ...server, status: "pending" }], good, later);
         expect(problems).toEqual([expect.stringContaining("connected")]);
     });
 
@@ -244,22 +256,20 @@ describe("the event stream of the harness's run", () => {
 });
 
 it("reads the revision a client opened with, and throws where the log has none", () => {
-    const line = (offered: string) =>
-        JSON.stringify({ error: `{"event":"initialize","offered":${offered},"served":"x"}\n` });
-    expect(offeredRevision(line('"2025-06-18"'))).toBe("2025-06-18");
-    expect(() => offeredRevision(line("null"))).toThrow("no revision");
+    expect(offeredRevision(logged('"2025-06-18"'))).toBe("2025-06-18");
+    expect(() => offeredRevision(logged("null"))).toThrow("no revision");
     expect(() => offeredRevision("")).toThrow("no revision");
 });
 
 describe("the README's lines", () => {
     const values = {
-        "data root": '/data/a b\'s "$HOME" $& $$ `x` \\ <bind>',
+        "data root": '/data/a b\'s "$HOME" $& $$ `x` \\ \\\\ <bind>',
         "eidnara-host": "/build/$'x y/eidnara-host",
         bind: `{"workspace":"it's \\"$HOME\\" '<bind>'"}`,
     };
 
     it("register the server with each value as one argument, as it stands", async () => {
-        const { version, register, run } = readmeCommands(values);
+        const { register, run } = readmeCommands(values);
         const claude = `claude() { printf '%s\\0' "$@"; }; ${register}`;
         const given = await output(["bash", "-c", claude], tmpdir(), {});
         expect(given.split("\0").slice(0, -1)).toEqual([
@@ -267,8 +277,12 @@ describe("the README's lines", () => {
             `XDG_DATA_HOME=${values["data root"]}`,
             ...["--", values["eidnara-host"], "gateway", "--tools", values.bind],
         ]);
-        expect(version).toMatch(/^\d+\.\d+\.\d+$/);
         expect(run).toContain(`--allowedTools "${FIND},${READ}"`);
+    });
+
+    it("take the harness's version from its row, also behind another text of a version's form", () => {
+        expect(readmeCommands(values, README).version).toBe(VERSION);
+        expect(readmeCommands(values, `\`0.0.0\` stands ahead\n${README}`).version).toBe(VERSION);
     });
 
     it.each([
@@ -304,10 +318,10 @@ describe("a command of the run", () => {
     });
 
     it("is ended where it writes more than its bound, on either output", async () => {
-        const whole = await run("head -c 900 /dev/zero | tr '\\0' x", 5_000);
-        expect(whole).toBe("x".repeat(900));
+        const whole = await run("head -c 1000 /dev/zero | tr '\\0' x", 5_000);
+        expect(whole).toBe("x".repeat(1000));
         for (const to of ["1", "2"])
-            for (const writes of ["yes", "head -c 5000 /dev/zero"])
+            for (const writes of ["yes", "head -c 1001 /dev/zero"])
                 await expect(run(`${writes} >&${to}`, 5_000)).rejects.toThrow("more than 1000 b");
     });
 
