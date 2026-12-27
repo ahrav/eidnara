@@ -33,7 +33,7 @@ export interface Conversation {
 
 /**
  * Runs `command` at a pseudo terminal. A question that holds a key of `answers` is answered with the line that holds its
- * value, wherever it stands in the list, and each other one with Enter alone.
+ * value, wherever it stands in the list, and each other one with Enter alone. It fails where a question refuses its answer.
  */
 export async function answerAtTerminal(
     command: string[],
@@ -72,6 +72,7 @@ export async function answerAtTerminal(
             const drawn = plain(output.slice(from)).trimEnd();
             // An open question ends with this corner, and a line that only tells something does not.
             if (Date.now() - heardAt < QUIET_MS || !drawn.endsWith("└")) continue;
+            if (/▲ /.test(drawn)) throw new Error(`"${asked.at(-1)?.question}" refuses its answer`);
             const question = lastOf(/◆ +(.*)/g, plain(output.slice(begin)));
             if (question === undefined) continue;
             const line = lastOf(/● +(.*)/g, drawn) ?? "";

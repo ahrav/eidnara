@@ -58,7 +58,7 @@ export interface PromptIO {
     selectMany(message: string, options: SelectOption[], initial?: string[]): Promise<string[]>;
     /**
      * `selectAutocomplete` lets users scroll and filter options by typing and returns the selected value.
-     * Enter alone takes `initialValue`, or the first option without one.
+     * Enter alone takes `initialValue`. Without one it takes no option, and the question stays.
      */
     selectAutocomplete(
         message: string,
@@ -198,17 +198,26 @@ export async function selectMany(
     return result as string[];
 }
 
+/** What a list without an initial value opens on. The prompt always has some option under its cursor, and Enter takes it. */
+const NONE: SelectOption = { label: "(none)", value: "" };
+
 export async function selectAutocomplete(
     message: string,
     options: SelectOption[],
     opts: { placeholder?: string; maxItems?: number; initialValue?: string } = {},
 ): Promise<string> {
+    const { initialValue } = opts;
+    const listed = initialValue === undefined ? [NONE, ...options] : options;
     const result = await clackAutocomplete<string>({
         message,
-        options: options.map(toClackOption) as ClackOptionsArray,
+        options: listed.map(toClackOption) as ClackOptionsArray,
         placeholder: opts.placeholder,
         maxItems: opts.maxItems ?? 10,
-        initialValue: opts.initialValue,
+        initialValue,
+        validate: (value) =>
+            value === NONE.value
+                ? "Nothing is chosen yet. Type a word to search for, or move to a line."
+                : undefined,
     });
     handleCancel(result);
     return result as string;

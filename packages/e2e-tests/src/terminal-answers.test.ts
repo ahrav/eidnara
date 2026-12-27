@@ -73,7 +73,18 @@ describe("a program that asks at a terminal", () => {
     it(
         "is answered with what stands first where nothing is given",
         async () => {
-            expect(takenBy(await run({}))).toEqual(["Keep it", "a/one", "false", "standing"]);
+            const said = await run({ "Select a model": "a/one" });
+            expect(takenBy(said)).toEqual(["Keep it", "a/one", "false", "standing"]);
+        },
+        RUN_MS,
+    );
+
+    it(
+        "takes no model of the list by Enter alone, and fails with what the question says",
+        async () => {
+            await expect(run({})).rejects.toThrow(
+                /"Select a model" refuses its answer[\s\S]*Nothing is chosen yet\./,
+            );
         },
         RUN_MS,
     );
