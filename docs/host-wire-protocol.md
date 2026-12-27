@@ -1986,7 +1986,20 @@ A tier file that is there and gives no JSON object (it does not parse, is no UTF
 file, or is a link that its tier does not follow), or whose path or link's target cannot be looked up, turns
 both off for every route that binds before it reads, with a warning, unless this daemon holds the object that an
 earlier load admitted from that same file; an object admitted from the tier's other filename, `eidnara.json`
-beside `eidnara.jsonc`, does not stand in.
+beside `eidnara.jsonc`, does not stand in. The daemon also reads as `memory.enabled` set to `false` a value that
+is `false` or no boolean under each of these keys of either tier, also beside a nested literal `true`: the
+product's switch `enabled` at the top level, `memory.enabled` written as one key at the top level, and `enabled`
+inside a top-level `memory`. The names are compared without letter case, and `enabled` with or without its last
+letter. A `true` sets nothing under any of them but `memory.enabled` itself, and undoes no `false`. A top-level
+`memory` in other letters that holds anything but an object, `true` among them, counts as `memory.enabled` set
+to `false` too; of an object there the daemon reads the switch alone, also beside a block `memory`. A top-level
+key `memory.auto_promote` turns `memory.auto_promote` off where it is `false`, and else sets nothing. A
+project's value reaches that project alone. The daemon warns of each such key that the schema does not hold, of
+a top-level `enabled` that is no boolean, and of a project's that is `false`. It warns of every other key at the
+top level or inside `memory` that the schema does not hold, and changes nothing for it. Each plugin refuses to
+start over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as
+`true` with a warning, and ignores a project's with a warning. The pinned build of the portable contract's
+release 1 follows `memory.enabled` alone.
 `memory.statement_reading.enabled`, `.model`, and `.changes`
 (the statement reading and the change reading, above) are user-only; the daemon ignores a project-tier
 value with a warning, each plugin strips the `memory.statement_reading`
@@ -4028,18 +4041,16 @@ array of strings, with no id or more than 64, or with any other member is
 refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
-route whose memory is off, one opened under a configuration that sets
-`memory.enabled` to `false` or to a value that is no boolean, or `memory` to a
-value that is no object, neither the Kernel's state nor its store is read:
+route whose memory is off, one opened under a configuration for which the
+daemon's reading of the configuration turned memory off, as Section 7.9 gives,
+neither the Kernel's state nor its store is read:
 once the `project_root`, the body and its members have passed the checks that
 ask nothing of the store, `kernel.chain` answers `available` with `absent` at
 each position of `ids`, and `kernel.read` answers `available` with an
-untruncated page of no row and no `next`, its `known_as_of` and `tip` 0. The
-memory of a route of any harness is off also where a tier file turned
-`memory.enabled` off at its open, as Section 7.9 gives. Where this document
-asks that `memory.enabled` hold or permit, a route whose memory is off does not
-meet it. On a route whose memory is off that was opened with another harness
-than `cli`, `kernel.commit` answers `invalid` with `admission_policy`, for a
+untruncated page of no row and no `next`, its `known_as_of` and `tip` 0. Where
+this document asks that `memory.enabled` hold or permit, a route whose memory is
+off does not meet it. On a route whose memory is off that was opened with another
+harness than `cli`, `kernel.commit` answers `invalid` with `admission_policy`, for a
 commit and for its preview, and writes nothing; a `project_root` the binding
 does not accept answers `invalid`/`project_mismatch` first, and neither the
 Kernel's state nor its store is read. The answer does not tell this refusal from

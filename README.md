@@ -342,11 +342,14 @@ configuration asks a Bedrock model, a session opened behind the renewal folds no
 to be learned from, until the daemon is started with the new ones. In place of keys that expire set `AWS_PROFILE` to an
 SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with `credential_process`.
 
-The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
-started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
-memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
-calls the daemon. A gateway bound while the daemon cannot read an existing configuration file whole and holds no whole
-version of it serves none of the project's memory until it ends, also where the file never turned memory off, as the
+When a gateway binds, the daemon reads whether memory is on, from the user configuration of the environment the daemon
+was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
+another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
+off reaches none of the project's memory. One bound before that serves it until it ends: when its host closes its input
+or, once the daemon is stopped, at its next Find or Read that calls the daemon. The
+[pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
+the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
+project's memory until it ends, also where the file never turned memory off, as the
 [contract's section on Bind](docs/portable-contract.md#bind) gives.
 
 The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
@@ -724,7 +727,12 @@ From the root of the `contract-release-1` checkout, not the second repository, r
    new session is folded, and memory is off for new sessions where the running daemon accepted no earlier version of
    the file, but where it did, that version stands in with its own switches. Once the setting loads,
    `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi, `eidnara doctor` reports
-   whether the user config parses and loads.
+   whether the user config parses and loads. The daemon reads this switch too. Every route opened behind it, a gateway's
+   as a plugin's, reaches no memory, and a gateway bound before it keeps the project's memory until it ends, so end it
+   as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set
+   `memory.enabled` to `false`. A host that is to have memory while the plugins are off needs a daemon of its own,
+   started with an `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the
+   memory that the plugins stored.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
@@ -810,6 +818,21 @@ change:
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 
 Keys marked user-only in the schema are read from the user file alone.
+
+The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
+`enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
+letter case and `enabled` also without its last letter. Your own file does so in every project, a project's file in that
+project. A `true` sets nothing under such a key, unless it is `memory.enabled` as the table has it. A top-level `memory`
+in other letters, such as `Memory`, turns memory off in the same way where it holds anything but an object, `true`
+included. Where it holds an object, the daemon reads the switch alone in it, also beside a block `memory`, and an off in
+either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`. A
+`config warning` line in the daemon's log names the file, the key and the place where it belongs; your own
+`"enabled": false` gets none, since it is written as it should be. Any other key at the top level or inside `memory`
+that the schema does not hold is named there too, and changes nothing at the daemon. Both plugins refuse to start over a
+key that the schema does not hold, and name it and the file; the removed `transform_mode` alone they drop with a
+warning. They follow your own `enabled`, and read one that is no boolean as `true` with a warning. They ignore a
+project's `enabled` with a warning and go on, while the daemon keeps that project's memory off unless the value is
+`true`. The pinned build of the contract's release 1 follows `memory.enabled` alone and gives no such line.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
