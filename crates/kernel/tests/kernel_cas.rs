@@ -2112,6 +2112,51 @@ fn a_classification_tightening_reaches_the_outbox_for_every_row_it_changes() {
     assert_eq!(egress, vec!["local_only", "local_only"]);
 }
 
+/// An evidence row gives up the address of its artifact once it is retired, and not while it lives: a reader finds a
+/// live artifact by the pair of evidence id and address, so an overwrite there would turn a standing artifact into one
+/// that reads as unavailable. Behind the retirement no column of the row holds the SHA-256 of the bytes or their
+/// length, and a second call changes nothing.
+#[test]
+fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let payload = b"a text of few possibilities".to_vec();
+    let handle = store
+        .ingest_artifact(request("first", payload.clone()))
+        .unwrap();
+    assert_eq!(handle.digest, format!("{:x}", Sha256::digest(&payload)));
+    let forget = |key: &str| {
+        store.commit(intent(key, key.as_bytes()), |envelope| {
+            let changed = envelope.forget_artifact_address("evidence-object-first")?;
+            Ok(changed.to_string())
+        })
+    };
+    assert!(matches!(forget("live"), Err(kernel::KernelError::Conflict)));
+    assert_eq!(store.read_artifact(&handle).unwrap(), payload);
+
+    let retire = store.commit(intent("retire", b"retire"), |envelope| {
+        envelope.retire_evidence("evidence-object-first")?;
+        Ok(String::new())
+    });
+    retire.unwrap();
+    assert_eq!(forget("retired").unwrap().result, "true");
+    assert_eq!(forget("again").unwrap().result, "false");
+    let connection = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+    let row: (String, String, i64) = connection
+        .query_row(
+            "SELECT artifact_digest,artifact_reference,byte_length FROM evidence_meta
+             WHERE object_id='evidence-object-first'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_ne!(row.0, handle.digest);
+    assert_eq!(row.0.len(), 64);
+    assert_eq!(row.1, format!("objects/{}/{}", &row.0[..2], &row.0[2..]));
+    assert_eq!(row.2, 0);
+}
+
 #[test]
 fn evidence_retirement_preserves_tightened_classification() {
     for sensitivity in [Sensitivity::Sensitive, Sensitivity::Secret] {
