@@ -5882,6 +5882,161 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("names the cause once when the store keeps a session for another folder", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => ({
+                state: input.method === "memory.capture" ? "project_mismatch" : "ready",
+            }),
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const setStatus = mock(() => undefined);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, setStatus });
+            for (let turn = 0; turn < 2; turn++) {
+                await agentEnd({}, ctx);
+                await __test.settleMemoryCapture();
+                // The drain that finds nothing pending keeps the status.
+                expect(setStatus).toHaveBeenLastCalledWith(
+                    "eidnara-capture",
+                    "Memory capture: refused, session of another folder",
+                );
+            }
+            const notified = ctx.ui.notify.mock.calls as unknown as Array<[string, string]>;
+            const told = notified.filter(([text]) => text.includes("belongs to another folder"));
+            expect(told).toEqual([
+                [
+                    "This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session.",
+                    "warning",
+                ],
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("lifts a refusal only when the daemon has taken text of the session", async () => {
+        let state = "project_mismatch";
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => ({ state: input.method === "memory.capture" ? state : "ready" }),
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const setStatus = mock(() => undefined);
+            const entry = (id: string, message: object) => ({ type: "message", id, message });
+            const said = entry("said", { role: "user", content: "Production uses port 4567." });
+            const branch: unknown[] = [said];
+            const ctx = captureContext({
+                model: { provider: "openai", id: "test" },
+                setStatus,
+                branch,
+            });
+            const turn = async () => {
+                await agentEnd({}, ctx);
+                await __test.settleMemoryCapture();
+            };
+            const refused = "Memory capture: refused, session of another folder";
+            await turn();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
+
+            // The branch holds no text of anyone now, so the checkpoint sends nothing.
+            state = "accepted";
+            branch.splice(0, 1, entry("result", { role: "toolResult", content: [] }));
+            await turn();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
+
+            branch.push(said);
+            await turn();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", undefined);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("shows a refused session's status in no other session of its folder", async () => {
+        let session = "moved-here";
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => ({
+                state:
+                    input.method !== "memory.capture"
+                        ? "ready"
+                        : input.sessionId === "moved-here"
+                          ? "project_mismatch"
+                          : "accepted",
+            }),
+        );
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const beforeStart = handlerOf(registrations, "before_agent_start");
+            const setStatus = mock(() => undefined);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, setStatus });
+            ctx.sessionManager.getSessionId = () => session;
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            const refused = "Memory capture: refused, session of another folder";
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
+
+            // The next session's first drain ends before its first checkpoint.
+            session = "at-home";
+            await beforeStart({ prompt: "Go on.", systemPrompt: "", systemPromptOptions: {} }, ctx);
+            await __test.settleMemoryCapture();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", undefined);
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", undefined);
+
+            // An accepted checkpoint of the other session says nothing about the refused one.
+            session = "moved-here";
+            await beforeStart({ prompt: "Go on.", systemPrompt: "", systemPromptOptions: {} }, ctx);
+            await __test.settleMemoryCapture();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("shows a refused session's status in the refused folder alone", async () => {
+        const created = mkdtempSync(join(tmpdir(), "eidnara-pi-elsewhere-"));
+        tempRoots.push(created);
+        const elsewhere = resolveProjectRootDirectory(created);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => ({
+                state:
+                    input.method !== "memory.capture"
+                        ? "ready"
+                        : input.projectRoot === elsewhere
+                          ? "project_mismatch"
+                          : "accepted",
+            }),
+        );
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const beforeStart = handlerOf(registrations, "before_agent_start");
+            const setStatus = mock(() => undefined);
+            const home = captureContext({ model: { provider: "openai", id: "test" }, setStatus });
+            const away = { ...home, cwd: elsewhere };
+            const prompt = { prompt: "Go on.", systemPrompt: "", systemPromptOptions: {} };
+            const refused = "Memory capture: refused, session of another folder";
+            await agentEnd({}, away);
+            await __test.settleMemoryCapture();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
+
+            // The same session, back in its own folder, before and after an accepted checkpoint.
+            await beforeStart(prompt, home);
+            await __test.settleMemoryCapture();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", undefined);
+            await agentEnd({}, home);
+            await __test.settleMemoryCapture();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", undefined);
+
+            // What its own folder accepted does not lift the refusal in the other one.
+            await beforeStart(prompt, away);
+            await __test.settleMemoryCapture();
+            expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("keeps the unconfirmed status through a later disabled checkpoint", async () => {
         let state = "store_failed";
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(

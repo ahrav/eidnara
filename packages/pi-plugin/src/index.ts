@@ -82,6 +82,7 @@ import {
     CAPTURE_MAX_AGE_MS,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    foreignSessionNotice,
     givenUpNotice,
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
@@ -98,6 +99,7 @@ import {
     piMessageText,
     piTypedRecord,
     piTypedRecordData,
+    refusesForeignSession,
     rejectedRepeatNotice,
     TYPED_RECORD,
     tellingOfTheSwitch,
@@ -1746,6 +1748,34 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** Project roots whose latest checkpoint the daemon refused; a drain finding no pending
      * work says nothing about those entries, so only an accepted checkpoint clears the status. */
     const unconfirmedCheckpoints = new Set<string>();
+    /** The sessions the daemon refuses because their memory belongs to another folder, each with
+     * the folder it was refused in and whether its user was told. Pi can take one session through
+     * several folders, and its own folder still accepts it. */
+    const foreignSessions = new Map<string, { projectRoot: string; told: boolean }>();
+    function tellForeignSession(ctx: ExtensionContext, scope: MemoryCaptureScope): void {
+        const told = foreignSessions.get(scope.sessionId)?.told ?? false;
+        const refused = { projectRoot: scope.projectRoot, told };
+        foreignSessions.set(scope.sessionId, refused);
+        if (!ctx.hasUI || told) return;
+        try {
+            ctx.ui.notify(foreignSessionNotice("fork this session"), "warning");
+            refused.told = true;
+        } catch {
+            // A UI that cannot show it now is asked again at the next checkpoint.
+        }
+    }
+    /** What the status line says of a session while no work is pending for its project. */
+    function restingCaptureStatus(
+        sessionId: string | undefined,
+        projectRoot: string | undefined,
+    ): string | undefined {
+        const refused = sessionId ? foreignSessions.get(sessionId) : undefined;
+        if (projectRoot && refused?.projectRoot === projectRoot)
+            return "Memory capture: refused, session of another folder";
+        return projectRoot && unconfirmedCheckpoints.has(projectRoot)
+            ? "Memory capture: unconfirmed"
+            : undefined;
+    }
     activeMemoryCaptureDrains = () =>
         [...captureByProject.values()].map((capture) => capture.drain);
     function createProjectCapture(first: ExtensionContext): ProjectCapture {
@@ -1767,9 +1797,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         latest.ctx,
                         result === "pending"
                             ? `Memory capture: ${obstacle ?? "pending"}`
-                            : unconfirmedCheckpoints.has(scope.projectRoot)
-                              ? "Memory capture: unconfirmed"
-                              : undefined,
+                            : restingCaptureStatus(
+                                  sessionIdFromContext(latest.ctx),
+                                  scope.projectRoot,
+                              ),
                     );
                 },
                 onRepeats: (asked, memories) => {
@@ -1914,8 +1945,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 checkpointedLeafBySession.get(scope.sessionId),
                 notBefore,
             );
+            const offer = { handed: false, maybeStored: false };
             const accepted = await captureCheckpoint({
                 ...scope,
+                offer,
                 messages: piCaptureMessages(entries, {
                     notBefore,
                     typed: typedFor(scope.sessionId),
@@ -1926,12 +1959,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (accepted === "accepted") {
                 if (leaf) checkpointedLeafBySession.set(scope.sessionId, leaf);
                 unconfirmedCheckpoints.delete(scope.projectRoot);
+                // A checkpoint that had nothing to send asked no daemon whose session it is.
+                const refused = foreignSessions.get(scope.sessionId);
+                if (offer.maybeStored && refused?.projectRoot === scope.projectRoot)
+                    foreignSessions.delete(scope.sessionId);
             }
         } catch (error) {
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
-            if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
-            setCaptureStatus(ctx, "Memory capture: unconfirmed");
+            if (scope && refusesForeignSession(error)) {
+                tellForeignSession(ctx, scope);
+                setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
+            } else {
+                if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
+                setCaptureStatus(ctx, "Memory capture: unconfirmed");
+            }
         }
         return scope;
     }
@@ -2240,6 +2282,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function releaseSessionResources(sessionId: string): void {
         commandLifetimes.end(sessionId);
         checkpointedLeafBySession.delete(sessionId);
+        foreignSessions.delete(sessionId);
         branchIndexes.delete(sessionId);
         piTransform.clearSession(sessionId);
         taggedSessions.delete(sessionId);

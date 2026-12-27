@@ -41,9 +41,7 @@ sessions, and a long session keeps working inside its context window.
   (`docs/DECISIONS.md`, D11).
 - **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory OpenCode
-  reports for it. A second worktree (git worktree add), a second clone and a submodule are projects of their own: each
-  begins without the statements of the others, and no command copies them. Memory is kept by the path, so a checkout
-  made where another one stood before has that one's statements. A preference stated in one project, such as "no red or
+  reports for it. A preference stated in one project, such as "no red or
   green in charts", reaches the block of that project's sessions only. A standing rule stated with a time limit, such as
   "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
@@ -88,6 +86,12 @@ sessions, and a long session keeps working inside its context window.
   missing there: then the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the
   context window and its memory store was still opening at the subagent's first request, the subagent has no block, and
   no notice says so.
+- **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
+  checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree
+  (`git worktree add`), a submodule. No command copies the statements of another one. A new
+  project at the path of an earlier one is given the earlier one's statements. A session that began in another folder
+  can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the session (Pi)
+  or start a new one (OpenCode) to save memory in this folder.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and open work
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a

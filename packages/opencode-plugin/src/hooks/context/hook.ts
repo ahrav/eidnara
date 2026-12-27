@@ -35,6 +35,8 @@ import {
     type CaptureOffer,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    FOREIGN_SESSION_ELSEWHERE_NOTICE,
+    foreignSessionNotice,
     givenUpNotice,
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
@@ -49,6 +51,7 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     openCodeQuestionAnswers,
+    refusesForeignSession,
     rejectedRepeatNotice,
     tellingOfTheSwitch,
 } from "../../shared/memory-capture";
@@ -393,6 +396,22 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** The rejected memories whose rules a session's user stated again, the newest first. The daemon
      * names each once, and the list of memories shows them until the session ends or this process. */
     const rejectedRepeats = new BoundedSessionMap<string[]>(MAX_LIVE_USAGE_SESSIONS);
+    /** Sessions in whose terminal the user was told that their memory belongs to another folder: the refusal lasts, so it
+     * is named once. Where the other terminals alone could be told, the first one that shows the session is told as well. */
+    const foreignWarned = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const foreignWarnedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const warnForeignSession = (sessionId: string): void => {
+        if (foreignWarned.has(sessionId)) return;
+        const toast = {
+            title: "Eidnara memory",
+            message: foreignSessionNotice("start a new session"),
+            variant: "warning",
+            duration: 20_000,
+        };
+        if (notifySession("toast", toast, sessionId)) foreignWarned.set(sessionId, true);
+        else
+            noticeOnce(foreignWarnedElsewhere, sessionId, FOREIGN_SESSION_ELSEWHERE_NOTICE, 20_000);
+    };
     /** Until when, by `performance.now()`, the newest notice of lost messages has the screen. */
     let lossStandsUntil = 0;
     // Model batches run detached from the idle checkpoint that schedules them, so the idle event
@@ -704,9 +723,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     if (captureClosed && !offer.handed) return closed();
                     tell(failureName(error), error);
                     if (captureClosed) return;
-                    warnCaptureIncomplete(
-                        sessionDirectoryBySession.get(sessionId) ?? deps.directory,
-                    );
+                    if (refusesForeignSession(error)) warnForeignSession(sessionId);
+                    else
+                        warnCaptureIncomplete(
+                            sessionDirectoryBySession.get(sessionId) ?? deps.directory,
+                        );
                 },
             )
             .finally(() => waitingLines.delete(waiting));
@@ -896,7 +917,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 captureWatermark.set(sessionId, { ...held, waits: held.waits + 1 });
             log(`memory capture checkpoint pending: ${failureMessage(error)}`);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
-            if (!captureClosed) warnCaptureIncomplete(scope?.projectRoot ?? deps.directory);
+            if (captureClosed) return;
+            if (refusesForeignSession(error)) warnForeignSession(sessionId);
+            else warnCaptureIncomplete(scope?.projectRoot ?? deps.directory);
         } finally {
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a

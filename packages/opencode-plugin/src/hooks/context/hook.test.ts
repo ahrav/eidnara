@@ -26,6 +26,7 @@ import * as logger from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    FOREIGN_SESSION_ELSEWHERE_NOTICE,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     openCodeCaptureMessages,
     rejectedRepeatNotice,
@@ -2620,6 +2621,49 @@ describe("eidnara hook", () => {
                 "memory.capture.next",
             ]);
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+        });
+
+        it("names the cause once when the store keeps a session for another folder, to its own terminal", async () => {
+            useTempDataHome("capture-foreign-session-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "project_mismatch",
+            }));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
+            const turns = async () => {
+                for (let turn = 0; turn < 2; turn++) {
+                    await hook.event(idle);
+                    await hook.memoryCaptureDrain.settle();
+                }
+            };
+            const toast = { title: "Eidnara memory", variant: "warning", duration: 20_000 };
+            const received: unknown[] = [];
+            const shows = (sessionId: string) =>
+                registerNotificationSink({
+                    sessionId,
+                    protocol: 2,
+                    send: ({ type, payload }) => received.push([sessionId, type, payload]),
+                });
+            const disconnects = [shows("ses-beside")];
+            try {
+                // No terminal shows the session, so all are told, in words that send nobody to the folder of another one.
+                await turns();
+                expect(received).toEqual([]);
+                expect(client.tui.showToast.mock.calls as unknown).toEqual([
+                    [{ body: { ...toast, message: FOREIGN_SESSION_ELSEWHERE_NOTICE } }],
+                ]);
+                // The first terminal that shows it is still told.
+                disconnects.push(shows(SESSION));
+                await turns();
+                const message =
+                    "This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, start a new session.";
+                expect(received).toEqual([[SESSION, "toast", { ...toast, message }]]);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            } finally {
+                for (const disconnect of disconnects) disconnect();
+            }
         });
 
         it("drains after a queue-full checkpoint, since draining is what frees the quota", async () => {
