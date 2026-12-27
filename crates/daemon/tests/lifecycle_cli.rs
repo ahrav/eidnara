@@ -3553,6 +3553,65 @@ fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory
     assert!(home.is_symlink(), "the link was replaced");
 }
 
+/// The launcher hands the daemon a configuration home whose name is no UTF-8 as its bytes. A gateway bound there finds
+/// nothing while the user's file turns memory off, and the memory once the file says `true`, which is the control. A
+/// launcher that takes the name through `std::env::var` leaves the variable out, and the daemon finds no user file.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of, put};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let config_home = root
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"config-\xff"));
+    let file = config_home.join("eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).expect("the user's directory");
+    std::fs::write(&file, r#"{ "memory": { "enabled": false } }"#).expect("the user's file");
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let start = [
+        "start",
+        "--payload-dir",
+        payload.to_str().expect("payload path"),
+    ];
+    let started = host_command(&data, &start)
+        .env("XDG_CONFIG_HOME", &config_home)
+        .stdin(Stdio::null())
+        .output()
+        .expect("eidnara-host runs");
+    assert!(started.status.success(), "{started:?}");
+    wait_for_storage(&data, root.path()).await;
+    std::fs::write(data.join("eidnara/portable-seeding.marker"), b"").expect("marker");
+    let seed = put(
+        "ws-home",
+        "ledger",
+        "the ledger sits under the north window",
+    );
+    let seeded = run(&data, &["gateway", "--seed", &seed]);
+    assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+
+    let found = || {
+        let mut session = GatewayProcess::start(&data, &[]);
+        let handle = handle_of(&session.exchange(&bind("b-1", "ws-home")), "b-1");
+        let found = session.exchange(&find("f-1", &handle, "ledger window"));
+        let (status, _, log) = session.finish();
+        assert_eq!(status, 0, "{log}");
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+        found["results"].as_array().expect("results").len()
+    };
+    assert_eq!(found(), 0, "a memory behind the user's `false`");
+    std::fs::write(&file, r#"{ "memory": { "enabled": true } }"#).expect("the user's file");
+    assert_eq!(found(), 1, "the control: the memory is there");
+}
+
 /// The closed words cannot say which directory a root was refused for, so standard error must.
 #[cfg(target_os = "linux")]
 #[test]

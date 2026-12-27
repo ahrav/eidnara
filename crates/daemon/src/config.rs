@@ -1118,8 +1118,8 @@ impl ConfigCache {
     /// loads, which report them on every bind.
     pub fn contradiction_candidates_enabled(&mut self) -> bool {
         let user = user_config_base_from(
-            std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+            std::env::var_os("HOME").as_deref(),
         )
         .map(discover_user_tier);
         self.contradiction_candidates_enabled_from(user)
@@ -1401,12 +1401,11 @@ impl ConfigCache {
 }
 
 /// A CWD-relative fallback would let the untrusted project tree supply user-tier-only keys, so empty and relative values yield no user tier.
-fn user_config_base_from(xdg_config_home: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
-    fn absolute(value: Option<&str>) -> Option<&Path> {
-        value
-            .filter(|v| !v.is_empty() && Path::new(v).is_absolute())
-            .map(Path::new)
-    }
+fn user_config_base_from<S: AsRef<std::ffi::OsStr> + ?Sized>(
+    xdg_config_home: Option<&S>,
+    home: Option<&S>,
+) -> Option<PathBuf> {
+    let absolute = |value: Option<&S>| value.map(PathBuf::from).filter(|path| path.is_absolute());
     if let Some(xdg) = absolute(xdg_config_home) {
         return Some(xdg.join("eidnara/eidnara"));
     }
@@ -1512,8 +1511,8 @@ pub fn read_tier(project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<
     let identity = match project_root {
         Some(root) => discover_tier(root.join(".eidnara/eidnara")),
         None => discover_user_tier(user_config_base_from(
-            std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+            std::env::var_os("HOME").as_deref(),
         )?),
     };
     Some(read_discovered(project_root, identity, held))
@@ -5953,6 +5952,52 @@ mod memory_switch {
             .collect();
 
         assert!(misread.is_empty(), "{}", misread.join("\n"));
+    }
+
+    /// The user's file is read under a configuration home whose name is no UTF-8, named by `XDG_CONFIG_HOME` or by `HOME`. The readers take the home from the environment, so the test starts itself as a child under such a home, and the child prints what they read. A reader that takes the name through `std::env::var` finds no home, and memory stays on.
+    #[test]
+    fn a_configuration_home_whose_name_is_no_utf8_is_read() {
+        use std::os::unix::ffi::OsStrExt;
+        const CHILD: &str = "EIDNARA_CONFIG_HOME_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let project = tempfile::tempdir().unwrap();
+            let cache = Mutex::default();
+            let config = ConfigCache::effective_for_project(&cache, &read_tier, project.path());
+            println!(
+                "memory_enabled={} user_config_path={:?} contradiction_candidates={}",
+                config.memory_enabled,
+                config.user_config_path,
+                ConfigCache::default().contradiction_candidates_enabled()
+            );
+            return;
+        }
+        let module = module_path!().split_once("::").unwrap().1;
+        for (variable, directory) in [("XDG_CONFIG_HOME", ""), ("HOME", ".config")] {
+            let scratch = tempfile::tempdir().unwrap();
+            let home = scratch
+                .path()
+                .join(std::ffi::OsStr::from_bytes(b"home-\xff"));
+            let text = r#"{ "memory": { "enabled": false }, "contradiction_candidates": { "enabled": true } }"#;
+            write_tier(home.join(directory).join("eidnara"), Some(text), 1_000);
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "--nocapture"])
+                .arg(format!(
+                    "{module}::{}",
+                    stringify!(a_configuration_home_whose_name_is_no_utf8_is_read)
+                ))
+                .env_remove("XDG_CONFIG_HOME")
+                .env_remove("HOME")
+                .env(CHILD, "1")
+                .env(variable, &home)
+                .output()
+                .unwrap();
+            let printed = String::from_utf8_lossy(&child.stdout);
+            assert!(
+                printed.contains("memory_enabled=false user_config_path=Some(")
+                    && printed.contains("contradiction_candidates=true"),
+                "{variable}: {printed}"
+            );
+        }
     }
 
     /// A number other than 0, and the JSON types the table leaves out, as the value and as `memory`. Each follows a literal `true` of its tier, which a value that is no boolean does not keep.
