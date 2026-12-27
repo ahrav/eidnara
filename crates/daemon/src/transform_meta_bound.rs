@@ -706,6 +706,14 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         coverage_ordinal => int;
         last_todo_state => memory_store::MAX_TODO_STATE_SERIALIZED_BYTES;
         last_todo_state_owner_message_id => mid;
+        last_todo_state_place => object(&inventory!(memory_store::TodoPlace {
+            mid => ascii(16);
+            ordinal => int;
+            prompt => ascii(16);
+            prompt_ordinal => int;
+            ahead_of_prompt => ascii(16);
+            next_prompt => ascii(16);
+        }));
         last_todo_state_hash => hash;
         soft_refresh_pending => boolean;
         guidance_date => label;
@@ -747,6 +755,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         block_identity_basis => label;
         tail_identity_re_adopt_count => int;
         newest_live_block_id => block_id;
+        first_message_digest => ascii(16);
         last_usage => 256;
         last_serializer_profile => label;
         reasoning_cleared_through_ordinal => int;
@@ -909,6 +918,14 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         coverage_ordinal: Some(u64::MAX),
         last_todo_state: Some("\"".repeat(memory_store::MAX_TODO_STATE_BYTES)),
         last_todo_state_owner_message_id: Some(escaped(mid)),
+        last_todo_state_place: Some(memory_store::TodoPlace {
+            mid: crate::injection::id_digest("the list's message"),
+            ordinal: u64::MAX,
+            prompt: Some(crate::injection::id_digest("its prompt")),
+            prompt_ordinal: u64::MAX,
+            ahead_of_prompt: Some(crate::injection::id_digest("the message ahead")),
+            next_prompt: Some(crate::injection::id_digest("the next prompt")),
+        }),
         last_todo_state_hash: Some(crate::wire::fingerprint("todo state")),
         soft_refresh_pending: true,
         guidance_date: escaped(32),
@@ -975,6 +992,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         block_identity_basis: memory_store::BlockIdentityBasis::Replay,
         tail_identity_re_adopt_count: u64::MAX,
         newest_live_block_id: Some(escaped(block_id)),
+        first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {
             current_total_input_tokens: u64::MAX,
             context_limit_tokens: u64::MAX,

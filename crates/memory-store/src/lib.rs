@@ -2089,6 +2089,27 @@ impl BlockIdentityBasis {
     }
 }
 
+/// Where the message that wrote a to-do list stood in the array, and what stood around its turn. The array of a later pass
+/// tells by these whether that turn was taken back. Each message stands here by a digest of its id: the ids are only
+/// compared, and four of them at their longest would take 6 KiB of the row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TodoPlace {
+    pub mid: String,
+    /// A fold that covers this number has taken the message out of the window, and no undo.
+    pub ordinal: u64,
+    /// The prompt of its turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default)]
+    pub prompt_ordinal: u64,
+    /// The message right ahead of that prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead_of_prompt: Option<String>,
+    /// The prompt of the turn behind it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_prompt: Option<String>,
+}
+
 /// Frozen harness-native synthetic todowrite pair persisted in module metadata.
 ///
 /// The pair is replayed exactly at its stored anchor until the todo content changes.
@@ -2323,6 +2344,9 @@ pub struct ModuleMeta {
     /// this to make retries of one tool result harmless without suppressing newer states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_todo_state_owner_message_id: Option<String>,
+    /// Where the message that owns the state stood when a pass last saw it. Absent while no pass has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_todo_state_place: Option<TodoPlace>,
     /// SHA-256 of the normalized todo state, used with the owner id for replay detection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_todo_state_hash: Option<String>,
@@ -2494,6 +2518,11 @@ pub struct ModuleMeta {
     /// of the conversation that the note refers to.
     #[serde(default)]
     pub newest_live_block_id: Option<String>,
+    /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
+    /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
+    /// [`TodoPlace`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_message_digest: Option<String>,
     /// Last non-zero provider usage reported by the caller. Used when a retry or restart
     /// sends absent/zero usage, but overwritten by any later non-zero usage even when it
     /// decreases after reclaim.
@@ -11632,14 +11661,23 @@ impl MemoryStore {
         let mut last_conflict = None;
         for _ in 0..8 {
             let loaded = self.load(session_id)?;
-            if loaded.meta.last_todo_state_owner_message_id.as_deref() == Some(owner_message_id)
-                && loaded.meta.last_todo_state_hash.as_deref() == Some(state_hash)
+            // The same list again can come from a late or repeated hook of a call that a pass has placed already, under
+            // its message's id, or has found to be lost. That finding is worth more than the call's bare id.
+            let is_placed = loaded.meta.last_todo_state_place.is_some()
+                || loaded.meta.last_todo_state_owner_message_id.is_none();
+            if loaded.meta.last_todo_state_hash.as_deref() == Some(state_hash)
+                && (is_placed
+                    || loaded.meta.last_todo_state_owner_message_id.as_deref()
+                        == Some(owner_message_id))
             {
                 return Ok(TodoStateSetOutcome::Noop);
             }
             let mut meta = loaded.meta;
             meta.last_todo_state = Some(state_json.to_string());
-            meta.last_todo_state_owner_message_id = Some(owner_message_id.to_string());
+            // A plugin that was told neither a message nor a call gives the session's own id, which names no message.
+            meta.last_todo_state_owner_message_id =
+                (owner_message_id != session_id).then(|| owner_message_id.to_string());
+            meta.last_todo_state_place = None;
             meta.last_todo_state_hash = Some(state_hash.to_string());
             match self.commit(session_id, loaded.row_version, &loaded.core, &meta) {
                 Ok(row_version) => {
@@ -13028,6 +13066,12 @@ impl MemoryStore {
             }
 
             let in_session_watermark_changed = meta.shadow_acked_watermarks != request.acked_watermarks;
+            if last_todo_state.is_some() && meta.last_todo_state != last_todo_state {
+                // The request names no message for its list, and the one of the list before it did not write this one.
+                meta.last_todo_state_owner_message_id = None;
+                meta.last_todo_state_place = None;
+                meta.last_todo_state_hash = None;
+            }
             meta.last_todo_state = last_todo_state.clone();
             if in_session_watermark_changed && meta.m1_pending_since_ms.is_none() {
                 meta.m1_pending_since_ms = Some(current_time_ms());
@@ -25401,6 +25445,77 @@ mod tests {
             store.load_recomp_command("session", "recomp-1").unwrap(),
             Some(first_recomp)
         );
+    }
+
+    /// A pass that has found a list's message, or that it is lost, knows more than a hook that comes late or again with the
+    /// same list. A new list has its own owner, and an owner that is the session's id names no message.
+    #[test]
+    fn a_hook_of_a_list_that_a_pass_has_placed_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let owner = || {
+            let meta = store.load("session").unwrap().meta;
+            (
+                meta.last_todo_state_owner_message_id,
+                meta.last_todo_state_place,
+            )
+        };
+        let state = r#"[{"content":"one","status":"pending","priority":"medium"}]"#;
+        let place = TodoPlace {
+            mid: "m1".to_owned(),
+            ordinal: 4,
+            ..TodoPlace::default()
+        };
+        for placed in [(Some("m1".to_owned()), Some(place)), (None, None)] {
+            store
+                .set_todo_state("session", state, "call-1", "hash-1")
+                .unwrap();
+            assert_eq!(owner(), (Some("call-1".to_owned()), None));
+            let mut loaded = store.load("session").unwrap();
+            loaded.meta.last_todo_state_owner_message_id = placed.0.clone();
+            loaded.meta.last_todo_state_place = placed.1.clone();
+            store
+                .commit("session", loaded.row_version, &loaded.core, &loaded.meta)
+                .unwrap();
+            let again = store.set_todo_state("session", state, "call-1", "hash-1");
+            assert!(matches!(again, Ok(TodoStateSetOutcome::Noop)), "{placed:?}");
+            assert_eq!(owner(), placed);
+
+            store
+                .set_todo_state("session", "[]", "session", "hash-2")
+                .unwrap();
+            assert_eq!(owner(), (None, None));
+        }
+    }
+
+    /// A state sync that brings another list names no message for it, so the owner of the list before goes. The same list,
+    /// and a sync without one, leave the owner as it is.
+    #[test]
+    fn a_synced_list_has_no_owner_and_the_same_one_keeps_its_own() {
+        let list = |task: &str| format!(r#"[{{"content":"{task}","status":"pending"}}]"#);
+        for (synced, keeps_owner) in [
+            (Some(list("two")), false),
+            (Some(list("one")), true),
+            (None, true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            store
+                .set_todo_state("ses", &list("one"), "call-1", "hash-1")
+                .unwrap();
+            let seq = store.load("ses").unwrap().meta.shadow_seq;
+            store
+                .apply_authority_state_sync(ModuleStateSyncRequest {
+                    last_todo_state: synced.clone(),
+                    ..history_segment_sync(seq, &[])
+                })
+                .unwrap();
+            let meta = store.load("ses").unwrap().meta;
+            assert_eq!(meta.last_todo_state, synced);
+            let owner = meta.last_todo_state_owner_message_id.is_some();
+            let hash = meta.last_todo_state_hash.is_some();
+            assert_eq!((owner, hash), (keeps_owner, keeps_owner), "{synced:?}");
+        }
     }
 
     #[test]

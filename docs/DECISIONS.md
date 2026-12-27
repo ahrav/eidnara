@@ -1984,6 +1984,47 @@ repository, on the evaluation host.
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the
   daemon in both orders `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.
 
+### D95. What a turn leaves behind goes with it when the user takes it back
+
+- State: in force from the pull request that lands owner-queue row 528.
+- Choice: a thing that a turn writes and that a later request can hold carries the message that it came from, and an
+  undo asks each for it. The to-do list of a session keeps the id of the message that wrote it, its number, the prompt
+  of its turn, the message ahead of that prompt and the prompt of the next turn. What stands around it is kept by a
+  short digest of each id, since these are only compared and the session's row has a bound. Where a pass over the whole
+  array finds that message gone and no fold over its number, it asks whether the user took the turn back. An undo cuts
+  the end of the array off, from a prompt on. So the newest message that the last pass saw is gone, both prompts are,
+  and what is left of the old array ends right ahead of the turn, with a new prompt behind it. Where the undo went back
+  further, the message ahead of the turn is gone too, and the first one of the array still stands. Behind an undo of the
+  very first turn the array is the next prompt alone. Then the list goes, and the call that shows it to the agent.
+  Behind a fold it stays, since that is what it is kept for.
+- Why not by the missing message alone, or by a cut end alone: a compaction of the host takes the beginning of the
+  array, and a context edit takes something between, also in the same moment in which the user undoes a later turn.
+  Nobody took the list back then. It stays, and it forgets its message, so that no undo behind that takes it either.
+- Reason: the list was kept by session alone. The agent then read the plan of the undone turn as a call of its own,
+  still open, behind a prompt that asks for something else.
+- What goes with a turn beside it: its summaries with what was read from them, a summary that is being written, and the
+  marks, hints and nudges, which hang on its blocks. What stays: a statement that capture read out of it, which a notice
+  tells the user; files and failed commands, which are facts of the project; a reduction that its agent made of an older
+  output, since the cached beginning would break; and a note with a condition, which comes back when the condition
+  holds. The last two are told to nobody.
+- Known limits: where nobody can tell, the list stays. It stays where the user goes back to the middle of its turn, as
+  Pi's tree allows, where no pass has seen its message yet, since a hook can come late and does not say of which turn it
+  is, where it names no message, and in a session that says that it was switched, whose array can be another
+  conversation's. A hook that names its call behind the undo brings the list back. A reset of the session's folds drops
+  the list, as before, and the call that shows an older list than the undone one keeps no record of its own turn. In two
+  cases it is taken without an undo: where a context edit hides the list's whole turn and all behind it, which looks the
+  same, or, beside an undo of a later turn, the whole turn with the message ahead of it and the next prompt. A list that
+  the undone one had replaced does not come back, unless its call still stands in the array. Where the undone turn had
+  written the same list again, the call that shows it goes with it, though a folded turn had written it first.
+- Evidence: `a_to_do_list_goes_with_the_turn_that_the_user_takes_back`,
+  `a_to_do_list_goes_where_its_own_turn_was_taken_back_alone`,
+  `a_to_do_list_is_owned_by_the_newest_call_that_wrote_it`,
+  `a_to_do_list_that_no_pass_has_placed_stays_behind_an_undo_of_a_later_turn`,
+  `a_to_do_list_stays_where_the_session_says_that_it_was_switched`,
+  `a_to_do_pair_behind_the_summaries_goes_with_its_own_turn_alone` and
+  `a_to_do_list_stays_behind_the_fold_of_its_call` in `crates/daemon/src/transform.rs`, and
+  `a_to_do_list_stays_behind_a_compaction_of_pi_s_own` in `crates/daemon/src/pi_native_serving_tests.rs`.
+
 ### D89. The daemon makes no call for a session whose harness sends that provider's calls elsewhere
 
 - State: in force with the pull request that lands owner-queue row 584.
