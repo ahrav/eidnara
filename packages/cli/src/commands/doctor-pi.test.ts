@@ -6,6 +6,8 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readlinkSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -16,6 +18,7 @@ import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
@@ -308,12 +311,12 @@ describe("Pi doctor", () => {
         };
         const failed = await run("openai/gpt-6");
         expect(failed.output).toContain(
-            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`, and the session gave it no credential",
+            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session.",
         );
         expect(failed.code).toBe(0);
         const { output } = await run("anthropic/claude-haiku-4-5");
         expect(output).toContain(
-            "The daemon could not call the first model of your summarizer's chain, and the session gave it no credential",
+            "The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session.",
         );
         expect(output).not.toContain("call `anthropic");
         const broken = await run("", '{ "history_summarizer": { "model": ');
@@ -515,6 +518,70 @@ describe("Pi doctor", () => {
         );
     });
 
+    it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const warned = async () => {
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.some((message) =>
+                message.includes(
+                    `WARN By the files that doctor reads: ${MEMORY_EXTRACTION_WAITS_NOTICE}`,
+                ),
+            );
+        };
+        expect(await warned()).toBe(true);
+        writeFileSync(
+            join(root, ".config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }),
+        );
+        expect(await warned()).toBe(false);
+    });
+
+    it("names each file that turns a memory switch off, and the switch", async () => {
+        const root = makeTempRoot();
+        // A repository can hold a directory whose name moves the cursor.
+        const cwd = join(makeTempRoot("eidnara-pi-doctor-cwd-"), "pr\u001b[2K");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        mkdirSync(join(cwd, ".git"));
+        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const project = join(realpathSync(cwd), ".eidnara", "eidnara.jsonc");
+        const lines = async (ofUser: string, ofProject: string) => {
+            writeFileSync(user, ofUser);
+            writeFileSync(project, ofProject);
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.filter((line) => line.includes("Memory switches"));
+        };
+        const off = '{ "memory": { "enabled": false } } // mine';
+        const inject = '{ "memory": { "auto_inject": { "enabled": false } } }';
+        const both = '{ "memory": { "enabled": false, "auto_inject": { "enabled": false } } }';
+        const says = (path: string, what: string) =>
+            `info:INFO Memory switches: ${path.replace("\u001b", "\\u001b")} holds ${what}.`;
+
+        expect(await lines("{}", off)).toEqual([says(project, "memory.enabled: false")]);
+        expect(await lines(inject, "{}")).toEqual([
+            says(user, "memory.auto_inject.enabled: false"),
+        ]);
+        expect(await lines(both, off)).toEqual([
+            says(user, "memory.enabled: false and memory.auto_inject.enabled: false"),
+            says(project, "memory.enabled: false"),
+        ]);
+        for (const none of [
+            '{ "memory": { "enabled": "false", "auto_inject": { "enabled": "false" } } }',
+            '{ "memory": { "enabled": true, "auto_inject": { "enabled": true } } }',
+            // No value but the literal makes a line: not one that a loose reading takes for it.
+            '{ "memory": { "enabled": 0, "auto_inject": { "enabled": 0 } } }',
+            '{ "memory": { "enabled": null, "auto_inject": { "enabled": null } } }',
+            // The switch of the whole product is another key.
+            '{ "enabled": false }',
+            '{ "memory": false }',
+            '{ "memory": { "enabled": false }',
+        ])
+            expect(await lines(none, none)).toEqual([]);
+    });
+
     it("fails on a project configuration that does not load, and goes on, from the root and below it", async () => {
         const root = makeTempRoot();
         const repository = makeTempRoot("eidnara-pi-doctor-cwd-");
@@ -619,16 +686,41 @@ describe("Pi doctor", () => {
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
     });
 
+    it("names history_summarizer.disable as the cause that nothing folds", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        const run = async (history_summarizer: Record<string, unknown>) => {
+            writeFileSync(user, JSON.stringify({ history_summarizer }));
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.filter((message) =>
+                message.includes("history_summarizer.disable"),
+            );
+        };
+        const model = "openai/gpt-6";
+        expect(await run({ model })).toEqual([]);
+        expect(await run({ model, disable: true })).toEqual([
+            expect.stringContaining(
+                "history_summarizer.disable is true: no history is folded, and no memory is taken from new messages.",
+            ),
+            expect.stringContaining("would give none: history_summarizer.disable is true."),
+        ]);
+    });
+
     it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
         writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
         const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
-        const resolved = () => ({
-            pi: loadPiConfig({ cwd }),
-            openCode: loadPluginConfigDetailed(cwd).config,
-        });
+        const resolved = () => {
+            // A file that spells out `allow_home_project` answers for the home directory, and one without the key does not.
+            const { isHomeDeclined: _isHomeDeclined, ...pi } = loadPiConfig({ cwd });
+            return { pi, openCode: loadPluginConfigDetailed(cwd).config };
+        };
 
         await runDoctor({ ...baseOptions(root, cwd, new MockPrompts()), force: true });
         const written = resolved();
@@ -656,7 +748,7 @@ describe("Pi doctor", () => {
         expect(todowriteUnderProject()).toBe(true);
     });
 
-    it("leaves a user config that is a dangling link as it is, and says that the repair failed", async () => {
+    it("names a user config that is a dangling link as one that cannot be read, and leaves it as it is", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
@@ -669,12 +761,13 @@ describe("Pi doctor", () => {
         try {
             const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
             expect(code).toBe(1);
-            expect(errorSpy.mock.calls.flat().join("\n")).toContain(
-                `FAIL Could not write ${userConfig}: `,
-            );
+            const errors = errorSpy.mock.calls.flat().join("\n");
+            expect(errors).toContain("FAIL user eidnara.jsonc cannot be read: ENOENT");
+            expect(errors).not.toContain("Could not write");
         } finally {
             errorSpy.mockRestore();
         }
+        expect(readlinkSync(userConfig)).toBe(target);
         expect(existsSync(target)).toBe(false);
         expect(prompts.messages.join("\n")).not.toContain("Wrote default Eidnara config");
     });
@@ -2236,15 +2329,27 @@ describe("Pi doctor", () => {
         }
     });
 
-    it("exits non-zero when --force cannot write the default user config", async () => {
-        // Behind a link that leads nowhere no file is there, and none can be made.
-        const { code, output, errors } = await forcedBeside((configDir, root) =>
+    it("makes no user config behind a directory link without a target", async () => {
+        const { code, errors, configDir } = await forcedBeside((configDir, root) =>
             symlinkSync(join(root, "gone"), configDir),
         );
         expect(code).toBe(1);
-        expect(errors).toContain("FAIL Could not write");
-        expect(output).toContain("Repair attempted; 0 item(s) changed, 1 item(s) failed");
-        expect(output).toContain("outro:Doctor could not complete the requested repair");
-        expect(output).not.toContain("Doctor repair complete");
+        expect(errors).toContain("FAIL user eidnara.jsonc cannot be read: ENOENT");
+        expect(errors).not.toContain("Could not write");
+        expect(existsSync(configDir)).toBe(false);
     });
+
+    it.if(process.platform !== "win32" && process.getuid?.() !== 0)(
+        "exits non-zero when --force cannot write the default user config",
+        async () => {
+            const { code, output, errors } = await forcedBeside((configDir) =>
+                mkdirSync(configDir, { mode: 0o500 }),
+            );
+            expect(code).toBe(1);
+            expect(errors).toContain("FAIL Could not write");
+            expect(output).toContain("Repair attempted; 0 item(s) changed, 1 item(s) failed");
+            expect(output).toContain("outro:Doctor could not complete the requested repair");
+            expect(output).not.toContain("Doctor repair complete");
+        },
+    );
 });

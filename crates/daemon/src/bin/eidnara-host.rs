@@ -8,9 +8,11 @@
 //! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
 //! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
-//! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
-//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
-//! its log's writer thread or the thread that reads its input, read input, or write output.
+//! `gateway` serves the portable contract on standard input and output, or its Find and Read as two tools there, or
+//! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
+//! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
+//! write output, or if the launch of its tool mode does not bind.
+//! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -21,7 +23,7 @@ static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 /// Writes one line to standard error and drops it where the write is refused, so the command keeps its result line
 /// and its exit. `eprintln!` panics there. The write still waits on a full pipe that nobody reads, also in the calls
-/// under the lifecycle lock; `instance_failure` bounds its line with a [`QueuedLog`].
+/// under the lifecycle lock; `bounded_line` bounds its line with a [`QueuedLog`].
 macro_rules! errln {
     ($($line:tt)*) => {{
         let _ = writeln!(std::io::stderr(), $($line)*);
@@ -38,10 +40,10 @@ mod spawn;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use daemon::kernel_routes::commit::MAX_OPERATOR_ID_BYTES;
 use daemon::release_contract;
 use host_runtime::generation::{
     GenerationError, GenerationManifest, GenerationStore, SourceSpec, StageMeta,
@@ -389,12 +391,21 @@ enum Command {
     Search(SearchOperation),
     /// Serves the portable contract on standard input and output, or writes one seeding statement.
     Gateway(GatewayMode),
+    /// Erases one memory of a workspace or an existing project through the running daemon.
+    EraseRecord(portable_gateway::RecordErase),
 }
 
-/// The two modes of `gateway`.
+/// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
 enum GatewayMode {
-    /// Serves requests until the input ends, with a Find's scan bound in rows.
-    Serve { scan_bound: usize },
+    /// Serves requests until the input ends, with a Find's scan bound in rows; with `tools`, the calls of a client that
+    /// can only call tools, under the one binding it states. On Linux `gateway_pages`, which reads the command line
+    /// ahead of `main`, asks the kernel for its flag for this mode's process unless the host set `MIMALLOC_ALLOW_THP`:
+    /// each spelling of this mode is named in `gateway_pages::names_serving_gateway`, and the mode starts no program,
+    /// which would inherit the flag.
+    Serve {
+        scan_bound: usize,
+        tools: Option<portable_gateway::ToolLaunch>,
+    },
     /// Writes the one statement of the process arguments; never reads standard input.
     Seed(portable_gateway::SeedLine),
 }
@@ -502,6 +513,49 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     }
 }
 
+/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words. One
+/// of the four names in a value's place is a value left out, since an erase has no way back.
+fn parse_workspace(args: &[&str]) -> Result<portable_gateway::RecordErase, String> {
+    let ["erase-record", rest @ ..] = args else {
+        return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>".to_owned());
+    };
+    let names = ["--workspace", "--directory", "--key", "--operator"];
+    let mut values: [Option<String>; 4] = Default::default();
+    let mut rest = rest.iter();
+    while let Some(arg) = rest.next() {
+        let at = names.iter().position(|name| name == arg);
+        let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
+        let value = (rest.next())
+            .filter(|value| !value.is_empty() && !asks_help(value) && !names.contains(value))
+            .ok_or_else(|| format!("{} requires a value", names[at]))?;
+        if values[at].replace((*value).to_owned()).is_some() {
+            return Err(format!("duplicate {}", names[at]));
+        }
+    }
+    let [workspace, directory, key, operator] = values;
+    let required = |value: Option<String>, name| {
+        value.ok_or_else(|| format!("workspace erase-record requires {name}"))
+    };
+    let erase = portable_gateway::RecordErase {
+        workspace: required(workspace, "--workspace")?,
+        directory,
+        key: required(key, "--key")?,
+        operator: required(operator, "--operator")?,
+    };
+    if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
+        return Err("--workspace requires 1 to 256 bytes".to_owned());
+    }
+    if (erase.directory.as_deref()).is_some_and(|directory| {
+        !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
+    }) {
+        return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
+    }
+    if erase.operator.trim().is_empty() || erase.operator.len() > MAX_OPERATOR_ID_BYTES {
+        return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
+    }
+    Ok(erase)
+}
+
 /// Sends `operation` over a context route bound with harness `cli` and prints the daemon's answer as one JSON line; exits 0 only for an answer that is not a terminal.
 fn search_lifecycle(operation: &SearchOperation) -> i32 {
     let answer = (|| -> Result<serde_json::Value, String> {
@@ -575,45 +629,133 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     }
 }
 
-/// Executes the serving gateway's image again with `MIMALLOC_ALLOW_THP=0`. mimalloc advises transparent huge pages ahead
-/// of `main`, and with them the gateway's few small allocations fault whole huge pages; under `0` it gives no advice.
-/// The process id, the standard streams and the arguments stay. The run is of `/proc/self/exe`, the image that runs now
-/// whatever file stands at its path, and the kernel names the process `exe` for it.
+/// The kernel's flag that keeps a serving gateway's process on small pages, set ahead of `main`.
 ///
-/// The process serves as it started where the `exec` fails and in four cases without one:
-/// - the system is not Linux, where the option does nothing;
-/// - the option is set, by this function or by the host; mimalloc reads its name in any case;
-/// - the environment holds a name twice: the second run would read its last value, and this one reads the first;
-/// - a host started the binary through the dynamic loader. The loader is then the image that runs, and the kernel's line
-///   holds the loader's arguments beside the gateway's, or cannot be read.
+/// mimalloc advises transparent huge pages for its arena, the standard library allocates ahead of `main`, and with the
+/// advice a gateway's few small allocations fault whole huge pages. Under the flag the kernel gives the process none,
+/// whatever the advice; mimalloc sets the same flag itself under `MIMALLOC_ALLOW_THP=0`.
 ///
-/// Call it before the process reads its input or starts a thread. The second run reads the bytes that are still in the
-/// pipe; a line that this run has read is lost.
-///
-/// The second run gets the environment in the order of its names, and mimalloc reads the first 10,000 of them alone: a
-/// gateway with that many names ahead of the option runs again, keeps the advice and serves as before.
-///
-/// No command that starts a daemon may run under `0`: mimalloc then also asks the kernel to turn transparent huge pages
-/// off for the process, and each program that it starts inherits that.
-fn rerun_on_small_pages() {
-    const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
-    let mut args = std::env::args_os();
-    let direct = std::fs::read("/proc/self/cmdline")
-        .is_ok_and(|line| line.iter().filter(|byte| **byte == 0).count() == args.len());
-    let mut names = BTreeSet::new();
-    let can_add = std::env::vars_os()
-        .all(|(name, _)| !name.eq_ignore_ascii_case(ALLOW_HUGE_PAGES) && names.insert(name));
-    if !cfg!(target_os = "linux") || !direct || !can_add {
-        return;
+/// Each function here runs ahead of `main` and of the standard library's runtime. It allocates nothing, since an
+/// allocation would take the huge pages that the flag is to prevent; it opens, reads and sets the flag through
+/// `rustix`, whose calls are the system's own where it issues the system call itself, as on x86-64 and aarch64 (on
+/// 32-bit x86, which no release is built for, its first call reads the auxiliary vector and may allocate), and the
+/// standard library closes the two descriptors; it uses no environment, argument or output of the standard library;
+/// and its own code has no `unwrap`, `expect`, index or arithmetic that can fail, which the lints below hold. No lint
+/// holds the rest: another panic and an allocation are kept out by review. The checks beneath it, of a descriptor
+/// and of a system call's answer, cannot fail.
+#[cfg(target_os = "linux")]
+#[deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::arithmetic_side_effects
+)]
+mod gateway_pages {
+    use std::ffi::CStr;
+
+    use rustix::fs::{Mode, OFlags};
+
+    /// Sets the flag where the process's arguments are a serving gateway's and the host set no `MIMALLOC_ALLOW_THP`: a
+    /// host's setting stands, `1` as well as `0`. The environment is read as the kernel holds it, which is the one the
+    /// process was started with. mimalloc reads the first 10,000 variables alone: a `0` behind them keeps the flag from
+    /// being set here and is not read there, and that gateway keeps the advice.
+    ///
+    /// The kernel keeps the flag across an `exec` and gives it to each child, so no command that starts a daemon may
+    /// run under it. A serving gateway starts no program.
+    ///
+    /// Where the kernel's line of the arguments or the environment cannot be read, or the kernel refuses the flag, the
+    /// process goes on as its host started it, and a gateway serves on the pages its host gives, with mimalloc's
+    /// advice. The environment cannot be read where the user may execute the binary and not read it: the kernel then
+    /// gives `/proc/self/environ` to root.
+    extern "C" fn turn_huge_pages_off() {
+        let open = |path: &CStr| {
+            rustix::fs::open(path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty()).ok()
+        };
+        let Some(arguments) = open(c"/proc/self/cmdline") else {
+            return;
+        };
+        if !names_serving_gateway(|chunk| rustix::io::read(&arguments, chunk).ok()) {
+            return;
+        }
+        let Some(environment) = open(c"/proc/self/environ") else {
+            return;
+        };
+        let variables = |chunk: &mut [u8]| rustix::io::read(&environment, chunk).ok();
+        if each_entry(variables, sets_no_huge_page_option).is_some() {
+            let _ = rustix::thread::disable_transparent_huge_pages(true);
+        }
     }
-    let mut again = std::process::Command::new("/proc/self/exe");
-    if let Some(name) = args.next() {
-        again.arg0(name);
+
+    /// The section's number places the entry behind the standard library's own, 00099, and ahead of mimalloc's start,
+    /// which a build by clang numbers 101 and a build by gcc leaves without a number, behind each numbered entry. So
+    /// mimalloc maps nothing ahead of the flag, as when it set the flag itself. The order holds among the entries of
+    /// this binary: a shared library's constructors run ahead of them all.
+    // SAFETY: the C library's start code calls each entry of `.init_array` as a C function ahead of `main`. This entry
+    // is an `extern "C" fn()` that reads no argument, whatever the C library passes, and returns on every path; a
+    // panic in it would abort at the `extern "C"` boundary and not unwind into the caller. It allocates nothing and
+    // uses no state of the standard library's runtime. The binary's unit-test build links the entry too.
+    #[used]
+    #[allow(unsafe_code)]
+    #[unsafe(link_section = ".init_array.00100")]
+    static AHEAD_OF_MAIN: extern "C" fn() = turn_huge_pages_off;
+
+    /// Whether `read` gives the arguments of a serving gateway, as the kernel holds them: `gateway` behind the
+    /// program's name, and behind it nothing, or `--scan-bound` or `--tools` and at most the five arguments that a tool
+    /// mode's launch has behind that word, which are not read. `parse_args` refuses each such line that it does not
+    /// serve, `--scan-bound` without its rows or with rows that are no count among them, and a later mode of `gateway`
+    /// passes once it is named here. A host that started the binary through the dynamic loader has an argument of the
+    /// loader's, as the binary's path, behind the program's name, where `gateway` would stand, and its gateway serves
+    /// with the advice.
+    pub(super) fn names_serving_gateway(read: impl FnMut(&mut [u8]) -> Option<usize>) -> bool {
+        let fits = |place: usize, argument: &[u8]| match place {
+            0 | 3..=7 => true,
+            1 => argument == b"gateway",
+            2 => argument == b"--scan-bound" || argument == b"--tools",
+            _ => false,
+        };
+        each_entry(read, fits).is_some_and(|arguments| arguments > 1)
     }
-    let _ = again.args(args).env(ALLOW_HUGE_PAGES, "0").exec();
-    // The run failed. The library's `exec` had set `SIGPIPE` to its default ahead of the call, and with that a write
-    // to a closed output would end the process by the signal and not with the status 3.
-    spawn::ignore_sigpipe();
+
+    /// Whether `variable` of the environment is no setting of mimalloc's option for huge pages, whose name mimalloc
+    /// reads in any case.
+    fn sets_no_huge_page_option(_place: usize, variable: &[u8]) -> bool {
+        const OPTION: &[u8] = b"MIMALLOC_ALLOW_THP=";
+        let name = variable.get(..OPTION.len());
+        !name.is_some_and(|name| name.eq_ignore_ascii_case(OPTION))
+    }
+
+    /// The bytes of one read of the arguments or of the environment.
+    pub(super) const READ: usize = 512;
+
+    /// The number of entries that `read` gives, each ended by a zero byte as the kernel ends an argument and a
+    /// variable, where `passes` holds for each of them by its place and its first 32 bytes. `None` where an entry
+    /// fails, a read does, or the input ends inside an entry. `read` fills a part of its buffer and returns that part's
+    /// length, 0 at the end.
+    fn each_entry(
+        mut read: impl FnMut(&mut [u8]) -> Option<usize>,
+        passes: fn(usize, &[u8]) -> bool,
+    ) -> Option<usize> {
+        let (mut chunk, mut start) = ([0_u8; READ], [0_u8; 32]);
+        let (mut place, mut length) = (0_usize, 0_usize);
+        loop {
+            let filled = read(&mut chunk)?;
+            if filled == 0 {
+                return (length == 0).then_some(place);
+            }
+            for byte in chunk.iter().take(filled) {
+                if *byte != 0 {
+                    if let Some(held) = start.get_mut(length) {
+                        *held = *byte;
+                    }
+                    length = length.saturating_add(1);
+                } else if passes(place, start.get(..length).unwrap_or(&start)) {
+                    (place, length) = (place.saturating_add(1), 0);
+                } else {
+                    return None;
+                }
+            }
+        }
+    }
 }
 
 /// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
@@ -622,8 +764,9 @@ fn rerun_on_small_pages() {
 /// write or a flush of its output fails. A thread of its own reads the input's lines as they arrive, so the gateway
 /// sheds a line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root or a refused one, Bind answers
-/// `daemon_unreachable`, and the log says so as its first line.
-fn gateway_serve(scan_bound: usize) -> i32 {
+/// `daemon_unreachable`, and the log says so as its first line. With `tools` it serves the tool mode, as
+/// `portable_gateway::serve_tools` states, and a launch that does not bind is status 3 too.
+fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -663,15 +806,24 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
-        let served =
-            portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log).await;
+        let served = match tools {
+            Some(launch) => {
+                portable_gateway::serve_tools(&mut gateway, launch, arrivals, output, &mut log)
+                    .await
+            }
+            None => portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log)
+                .await
+                .map(Some),
+        };
         gateway.close().await;
         served
     });
     runtime.shutdown_background();
     let status = match served {
-        Ok(portable_gateway::Served::Ended) => 0,
-        Ok(portable_gateway::Served::Lost) => 1,
+        Ok(Some(portable_gateway::Served::Ended)) => 0,
+        Ok(Some(portable_gateway::Served::Lost)) => 1,
+        // The launch did not bind, and the log names the refusal.
+        Ok(None) => 3,
         Err(error) => {
             let _ = log.write_all(format!("eidnara-host gateway: {}\n", error.kind()).as_bytes());
             3
@@ -763,25 +915,72 @@ impl Write for QueuedLog {
     }
 }
 
-/// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
-/// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
-/// writes nothing, and stderr also names that file.
-fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
-    let (Ok(managed), Ok(connection_file)) =
-        (host_runtime::managed_dir_path(None), publication_path())
-    else {
-        match host_runtime::data_dir_path(None) {
-            Err(error @ InstanceError::DataDirTooLong(_)) => gateway_error(&error.to_string()),
-            _ => gateway_error("no data directory"),
-        }
-        return 1;
+/// The managed directory under the default data root and the connection file in it, or why a command that writes through
+/// its daemon takes none: no data root is named, its path is too long, or the rule of owner, mode and link refuses it. The
+/// reason is one line, whatever the path holds.
+fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
+    let unnamed = |error| match error {
+        InstanceError::DataDirTooLong(_) => error.to_string(),
+        _ => "no data directory".to_owned(),
     };
+    let managed = host_runtime::managed_dir_path(None).map_err(unnamed)?;
+    let connection_file = publication_path().map_err(unnamed)?;
     let look = || NamespaceAnchor::capture(None).err();
     let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
-    if let Some(error) = refused.filter(refuses_data_root) {
-        gateway_error(&error.to_string());
-        return 1;
+    match refused.filter(refuses_data_root) {
+        Some(error) => Err(error.to_string().replace(char::is_control, "?")),
+        None => Ok((managed, connection_file)),
     }
+}
+
+/// Prints `line` whole on standard output.
+fn print_line(line: &serde_json::Value) -> std::io::Result<()> {
+    let mut stdout = std::io::stdout().lock();
+    writeln!(stdout, "{line}").and_then(|()| stdout.flush())
+}
+
+/// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
+/// for an answer that says `done` alone. One line on standard error says what an applied erase leaves, or why there is
+/// no line on standard output. The command puts no value of the arguments into that line.
+fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
+    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let done = (|| {
+        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let answer = runtime.inner.block_on(erase.send(&config));
+        runtime.inner.shutdown_background();
+        let answer = answer?;
+        print_line(&answer).map_err(|error| {
+            let kind = error.kind();
+            format!("the erase was applied, and its line was not printed: {kind}")
+        })?;
+        Ok(answer["state"] == "done")
+    })();
+    let (status, line) = match done {
+        Ok(true) => (0, ERASE_DONE.to_owned()),
+        Ok(false) => (1, ERASE_PENDING.to_owned()),
+        Err(line) => (1, line),
+    };
+    errln!("eidnara-host workspace: {line}");
+    status
+}
+
+const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
+const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
+
+/// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
+/// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
+/// writes nothing, and stderr also names that file. Behind a refused publication, where the
+/// root holds no connection file and reads as stopped, stderr also says that no daemon runs.
+fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
+    let (managed, connection_file) = match admitted_paths() {
+        Ok(paths) => paths,
+        Err(reason) => {
+            gateway_error(&reason);
+            return 1;
+        }
+    };
     let runtime = match Runtime::for_gateway() {
         Ok(Runtime { inner }) => inner,
         Err(reason) => {
@@ -806,11 +1005,27 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
                     marker.display()
                 ));
             }
+            // The word also stands for a publication that the client refused, beside which a daemon can run, and a daemon
+            // that runs can have lost its file or have none yet. A file system that stalls costs the second line alone.
+            let publication = config.connection_file().to_path_buf();
+            let none_runs = move || {
+                #[cfg(feature = "test-support")]
+                test_gate("EIDNARA_LOOK_GATE");
+                let looked = std::fs::symlink_metadata(&publication).err()?;
+                let none = looked.kind() == std::io::ErrorKind::NotFound
+                    && probe().ok()?.state == LifecycleState::Stopped;
+                none.then(|| one_line(&publication))
+            };
+            if let portable_gateway::SeedError::Rejected(word) = &error
+                && word == portable_gateway::FOREIGN_PUBLICATION
+                && let Some(absent) = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, none_runs)
+            {
+                gateway_error(&format!("no daemon runs: this data root holds no {absent}"));
+            }
             return 1;
         }
     };
-    let mut stdout = std::io::stdout().lock();
-    match writeln!(stdout, "{}", serde_json::json!(written)).and_then(|()| stdout.flush()) {
+    match print_line(&serde_json::json!(written)) {
         Ok(()) => 0,
         Err(error) => {
             let kind = error.kind();
@@ -830,6 +1045,7 @@ const USAGE: &str = "\
 usage: eidnara-host <command>
 
   serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
   start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
   stop
   restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
@@ -845,21 +1061,31 @@ usage: eidnara-host <command>
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
   gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
   gateway --seed <statement-json> [--seed <rest of it>]...
       (the parts joined as given, with nothing between them)
   --version
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 10] = [
+const OPTIONS: [&str; 15] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
+    "--tools",
+    "--deadline-ms",
     "--seed",
     "--authorization",
     "--operator",
     "--reason",
+    "--workspace",
+    "--directory",
+    "--key",
     "--version",
     "--help",
     "-h",
@@ -875,16 +1101,41 @@ fn refusal(reason: &'static str, arg: &str) -> String {
     }
 }
 
-/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
-fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+/// The deadline of a tool call in milliseconds where the launch states none: the contract's longest.
+const TOOL_DEADLINE_MS: u32 = portable_contract::DEADLINE_MS.1;
+
+const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
+
+/// The scan bound of a serving gateway, from the arguments behind those of its mode. Any others are refused with all
+/// that `gateway` takes, so a word that `gateway` does not know is refused here.
+fn parse_scan_bound(args: &[&str]) -> Result<usize, String> {
     match args {
-        [] => Ok(GatewayMode::Serve {
-            scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
-        }),
+        [] => Ok(portable_gateway::DEFAULT_SCAN_BOUND),
         ["--scan-bound", rows] => match rows.parse::<usize>() {
-            Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
+            Ok(rows) if rows > 0 => Ok(rows),
             _ => Err("--scan-bound requires a positive number of rows".to_owned()),
         },
+        _ => Err(GATEWAY_TAKES.to_owned()),
+    }
+}
+
+/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text and a
+/// tool mode's launch the workspace and the principal.
+fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+    match args {
+        ["--tools", bind, rest @ ..] if !asks_help(bind) => {
+            let (deadline_ms, rest) = match rest {
+                ["--deadline-ms", ms, rest @ ..] => (ms.parse().ok(), rest),
+                _ => (Some(TOOL_DEADLINE_MS), rest),
+            };
+            let launch = deadline_ms.and_then(|ms| portable_gateway::ToolLaunch::new(*bind, ms));
+            let (least, most) = portable_contract::DEADLINE_MS;
+            let refused = format!("--deadline-ms requires a number from {least} to {most}");
+            Ok(GatewayMode::Serve {
+                tools: Some(launch.ok_or(refused)?),
+                scan_bound: parse_scan_bound(rest)?,
+            })
+        }
         ["--seed", ..]
             if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
         {
@@ -893,10 +1144,10 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
                 .map(GatewayMode::Seed)
                 .map_err(|reason| format!("--seed: {reason}"))
         }
-        _ => Err(
-            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them"
-                .to_owned(),
-        ),
+        _ => Ok(GatewayMode::Serve {
+            scan_bound: parse_scan_bound(args)?,
+            tools: None,
+        }),
     }
 }
 
@@ -908,12 +1159,17 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     let Some(first) = first.to_str() else {
         return Err("command is not valid UTF-8".to_owned());
     };
-    if first == "search" || first == "gateway" {
+    if matches!(first, "search" | "gateway" | "workspace") {
+        // A `<bind>` outside UTF-8 stands as a line feed, which Bind's decoder refuses unread, as it does those bytes.
+        let is_bind = |place| first == "gateway" && place == 1 && args[1] == "--tools";
         let rest = iter
-            .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
+            .enumerate()
+            .map(|(place, arg)| arg.to_str().or(is_bind(place).then_some("\n")))
+            .map(|arg| arg.ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
         return match (first, rest.as_slice()) {
             ("search", rest) => parse_search(rest).map(Command::Search),
+            ("workspace", rest) => parse_workspace(rest).map(Command::EraseRecord),
             (_, ["--help" | "-h"]) => Ok(Command::Help),
             (_, rest) => parse_gateway(rest).map(Command::Gateway),
         };
@@ -995,38 +1251,114 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 
 // -------------------------------------------------------------------------
 // The process never serializes native error detail.
-// This covers results, which carry only closed static reasons; `instance_failure` writes its error's text to standard error.
+// This covers results, which carry only closed static reasons; `instance_failure` and `refused` write to standard error.
 // -------------------------------------------------------------------------
+
+/// Writes one line to standard error. A standard error that is closed or that nobody reads costs no result, and holds
+/// the lifecycle lock of a caller that has it for 100 ms at most.
+fn bounded_line(line: impl std::fmt::Display) {
+    if let Ok(mut log) = QueuedLog::start() {
+        let _ = log.write_all(format!("eidnara-host: {line}\n").as_bytes());
+        log.finish(Duration::from_millis(100));
+    }
+}
+
+/// `path` as text on one line that no terminal acts on: each control character reads `?`, as `ls` prints it.
+fn one_line(path: &Path) -> String {
+    path.to_string_lossy().replace(char::is_control, "?")
+}
+
+/// A result's state and reason.
+type Refusal = (&'static str, &'static str);
+
+const INVALID_PAYLOAD: Refusal = ("stopped", "native_payload_invalid");
+
+/// The line that says on standard error why a result has its `reason`, with the path that the cause is about last. A
+/// cause holds a mode, an owner's id or closed words, and no byte of a file.
+fn cause_line(reason: &str, cause: impl std::fmt::Display, path: &Path) -> String {
+    format!("{reason}: {cause}: {}", one_line(path))
+}
+
+/// Answers `refusal` with its [`cause_line`] on standard error.
+fn refused(refusal: Refusal, cause: impl std::fmt::Display, path: &Path) -> Refusal {
+    bounded_line(cause_line(refusal.1, cause, path));
+    refusal
+}
+
+/// What one look reads at `path`, a link itself included: its type, its owner and its mode.
+fn stands_at(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    #[cfg(feature = "test-support")]
+    test_gate("EIDNARA_LOOK_GATE");
+    let entry = std::fs::symlink_metadata(path).ok()?;
+    let kind = match entry.file_type() {
+        kind if kind.is_dir() => "a directory",
+        kind if kind.is_symlink() => "a symbolic link",
+        kind if kind.is_file() => "a file",
+        _ => "a device, a socket or a pipe",
+    };
+    let (owner, mode) = (entry.uid(), entry.mode() & 0o7777);
+    Some(format!("{kind} of the user id {owner}, mode {mode:04o}"))
+}
 
 /// What `look` finds, or nothing where it gets no thread or takes longer than `bound`. Nothing joins its thread, so the
 /// end of a runtime does not wait for a file system that stalled it.
-fn look_within(
+fn look_within<T: Send + 'static>(
     bound: Duration,
-    look: impl FnOnce() -> Option<InstanceError> + Send + 'static,
-) -> Option<InstanceError> {
+    look: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
     let (found, looked) = std::sync::mpsc::channel();
     let _ = std::thread::Builder::new().spawn(move || found.send(look()));
     looked.recv_timeout(bound).ok().flatten()
 }
 
-/// Whether the rule of owner, mode and link refused the data root itself or a directory on the way to it, and not
-/// what lies beneath the root.
+/// Whether the data root itself or a directory on the way to it is refused, and not what lies beneath the root: the rule
+/// of owner, mode and link refuses it, or the system denies its open.
 fn refuses_data_root(error: &InstanceError) -> bool {
-    matches!(error, InstanceError::Insecure { path, .. }
-        if host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path)))
+    let refused = match error {
+        InstanceError::Insecure { path, .. } => Some(path.as_path()),
+        _ => error.closed_directory(),
+    };
+    refused.is_some_and(|path| {
+        host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path))
+    })
+}
+
+/// The [`cause_line`] of a probe that found `wedged`: the probe's reason, and the file that failed the security check, or
+/// the runtime directory where the cause is no such file.
+fn wedged_line(observed: &LifecycleProbe) -> String {
+    let mut path = host_runtime::runtime_dir_path(None).unwrap_or_default();
+    match observed.reason {
+        host_runtime::PUBLICATION_INSECURE => path.push(host_runtime::CONNECTION_FILE_NAME),
+        host_runtime::RECORD_INSECURE => path.push(host_runtime::LIFECYCLE_RECORD_NAME),
+        _ => {}
+    }
+    cause_line("wedged", observed.reason, &path)
 }
 
 /// The words for a namespace that is no longer the one `anchor` saw, with the cause on standard error: the root's
-/// refusal where the rule now refuses the root, `wedged` for a drift or for what lies beneath the root, and
-/// `internal_error` where a directory does not open. Its callers have committed nothing; the start phase's two
-/// checks keep `wedged`, since the plugin takes the root's refusal as a daemon left as it was found.
+/// refusal where [`refuses_data_root`] now tells one, `wedged` for a drift or for what lies beneath the root, and
+/// `internal_error` where a directory does not open for another cause. Its callers have committed nothing; the start
+/// phase's two checks are [`left_as_seen`]'s.
 fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> {
     #[cfg(feature = "test-support")]
     test_gate("EIDNARA_NAMESPACE_CHECK_GATE");
     anchor.verify().err().map(|error| instance_failure(&error))
 }
 
-/// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
+/// Whether the namespace is still the one that `anchor` saw, for the start phase, which answers `wedged` where it is not:
+/// a stop or a spawn may be committed there, and the plugin takes the root's refusal as a daemon left as it was found.
+/// The cause goes to standard error.
+fn left_as_seen(anchor: &NamespaceAnchor) -> bool {
+    let error = anchor.verify().err();
+    if let Some(error) = &error {
+        bounded_line(format_args!("wedged: {error}"));
+    }
+    error.is_none()
+}
+
+/// The command's refusal of a data root that [`refuses_data_root`] tells, from a look ahead of the wait for the launcher's
 /// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
 fn refused_root(command: &'static str) -> Option<DaemonResult> {
     let refused = host_runtime::check_data_root(None).err();
@@ -1035,16 +1367,29 @@ fn refused_root(command: &'static str) -> Option<DaemonResult> {
 }
 
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
-    // Bounded: a standard error that is closed or that nobody reads must cost neither the result nor the held lock.
-    if let Ok(mut log) = QueuedLog::start() {
-        let _ = log.write_all(format!("eidnara-host: {error}\n").as_bytes());
-        log.finish(Duration::from_millis(100));
+    if refuses_data_root(error) {
+        let refusal = ("unavailable", "data_dir_insecure");
+        if let Some(directory) = error.closed_directory() {
+            let cause = "permission denied on this directory or on its parent";
+            return refused(refusal, cause, directory);
+        }
+        // The error's own text gives each walk's name for the directory and four possible causes. One walk keeps the
+        // root's spelling and another does not, so the line takes the path's components.
+        if let InstanceError::Insecure { path, .. } = error {
+            let path: PathBuf = path.components().collect();
+            let at = path.clone();
+            let read = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, move || {
+                stands_at(&at)
+            })
+            .unwrap_or("a second look could not read it".to_owned());
+            return refused(refusal, read, &path);
+        }
     }
+    bounded_line(error);
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
         InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
         InstanceError::DataDirTooLong(_) => ("unavailable", "data_dir_too_long"),
-        error if refuses_data_root(error) => ("unavailable", "data_dir_insecure"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
         InstanceError::Insecure { .. } | InstanceError::NamespaceDrift { .. } => {
@@ -1056,10 +1401,19 @@ fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     }
 }
 
+/// The directory of the staged payloads, for a cause's line.
+fn staged_payloads() -> PathBuf {
+    host_runtime::lifecycle_dir_path(None).unwrap_or_default()
+}
+
+/// The words for a failed step of the generation store. An invalid payload's bounded detail, which names no file, goes
+/// to standard error.
 fn generation_failure(error: &GenerationError) -> (&'static str, &'static str) {
     match error {
         GenerationError::InsufficientStorage => ("stopped", "insufficient_storage"),
-        GenerationError::NativePayloadInvalid { .. } => ("stopped", "native_payload_invalid"),
+        GenerationError::NativePayloadInvalid { detail } => {
+            refused(INVALID_PAYLOAD, detail, &staged_payloads())
+        }
         GenerationError::UnsupportedStateSchema => ("stopped", "unsupported_state_schema"),
         GenerationError::Instance(inner) => instance_failure(inner),
     }
@@ -1108,12 +1462,18 @@ fn clear_stopped_selection() {
     }
 }
 
+/// The probe once no transition is under way, or the one at `deadline`, for a command under the lifecycle lock. A
+/// `wedged` writes its line here.
 fn settle_probe(deadline: Instant) -> Result<LifecycleProbe, InstanceError> {
     loop {
         let observed = probe()?;
         match observed.state {
             LifecycleState::Starting | LifecycleState::Stopping if Instant::now() < deadline => {
                 std::thread::sleep(REPROBE_INTERVAL);
+            }
+            LifecycleState::Wedged => {
+                bounded_line(wedged_line(&observed));
+                return Ok(observed);
             }
             _ => return Ok(observed),
         }
@@ -1146,10 +1506,17 @@ enum Unconnected {
     Failed,
 }
 
-/// Connects to and authenticates against `path` before `deadline`.
-async fn connect_by(path: &Path, deadline: Instant) -> Result<Client, Unconnected> {
+/// `connect_by` authenticates the daemon named by the publication at `path` before `deadline`. When `daemon` is `Some(id)`, the published daemon ID must match `id` before dialing.
+async fn connect_by(
+    path: &Path,
+    deadline: Instant,
+    daemon: Option<u128>,
+) -> Result<Client, Unconnected> {
     let deadline = tokio::time::Instant::from_std(deadline);
-    match tokio::time::timeout_at(deadline, Client::connect(path)).await {
+    let named = |info: &ConnectionInfo| {
+        daemon.is_none_or(|daemon| u128::from_be_bytes(info.daemon_id) == daemon)
+    };
+    match tokio::time::timeout_at(deadline, Client::connect_accepting(path, named)).await {
         Ok(Ok(client)) => Ok(client),
         Ok(Err(error)) if error.code() == "handshake_timeout" => Err(Unconnected::Unanswered),
         Ok(Err(error)) if error.is_daemon_full() => Err(Unconnected::Full),
@@ -1180,8 +1547,8 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// The runtime of the `gateway` subcommand's two modes and of `status`'s query: [`Runtime::new`]'s, with a panic
-    /// of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
+    /// The runtime of the `gateway` subcommand's two modes, of `workspace erase-record` and of `status`'s query:
+    /// [`Runtime::new`]'s, with a panic of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
     fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
             Self::new()
@@ -1208,6 +1575,7 @@ impl Runtime {
         &self,
         publication: &Path,
         deadline: Instant,
+        daemon: Option<u128>,
     ) -> Result<(String, u128), Unconnected> {
         if deadline <= Instant::now() {
             return Err(Unconnected::Failed);
@@ -1215,7 +1583,7 @@ impl Runtime {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             // `client.close()` uses `CLOSE_GRACE`, runs after the answer is saved and cannot change it.
-            let client = connect_by(&path, deadline).await?;
+            let client = connect_by(&path, deadline, daemon).await?;
             let answered = (
                 client.daemon_ver().to_owned(),
                 u128::from_be_bytes(client.daemon_id()),
@@ -1240,11 +1608,13 @@ impl Runtime {
         self.inner.block_on(async move {
             // The connect and the call each run under the caller's deadline, in addition to the client's timeouts, so a stalled peer cannot let an attempt exceed the caller's reserved budget.
             // A connect that got no answer sent no request; a timeout of the call reports an unknown outcome because the request may already have been written.
-            let client = connect_by(&path, deadline).await.map_err(|why| match why {
-                Unconnected::Unanswered => SHUTDOWN_UNANSWERED,
-                Unconnected::Full => CONNECTIONS_FULL,
-                Unconnected::Failed => SHUTDOWN_AUTHENTICATION_FAILED,
-            })?;
+            let client = connect_by(&path, deadline, None)
+                .await
+                .map_err(|why| match why {
+                    Unconnected::Unanswered => SHUTDOWN_UNANSWERED,
+                    Unconnected::Full => CONNECTIONS_FULL,
+                    Unconnected::Failed => SHUTDOWN_AUTHENTICATION_FAILED,
+                })?;
             #[cfg(feature = "test-support")]
             test_gate("EIDNARA_SHUTDOWN_CALL_GATE");
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -1264,15 +1634,15 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the reply's kernel block; `None` where
-    /// no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`, the probe's. After the
-    /// call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
-    fn kernel_block(
+    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is; `None` where no usable reply came before `deadline`,
+    /// or discovery read another daemon's id than `daemon`, the probe's. After the call the client closes within
+    /// [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
+    fn host_status(
         &self,
         publication: &Path,
         daemon: u128,
         deadline: Instant,
-    ) -> Option<serde_json::Value> {
+    ) -> Option<host_runtime::HostStatusSnapshot> {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             let deadline = tokio::time::Instant::from_std(deadline);
@@ -1284,14 +1654,12 @@ impl Runtime {
                     .ok()?;
             let status = tokio::time::timeout_at(deadline, client.host_status()).await;
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
-            let metrics = status.ok()?.ok()?.metrics;
-            Some(metrics["components"]["context"]["metrics"]["kernel"].clone())
+            status.ok()?.ok()
         })
     }
 }
 
-/// What a running daemon's publication names of its build: its version and its wire word. Both are unauthenticated: the
-/// daemon wrote them, but no handshake proved them, so a forged value can withhold `ok` and never grant it. `start` and
+/// What a running daemon's publication names of its build. The daemon wrote both and no handshake proves them; `start` and
 /// `restart` take the version of the handshake in the place of the published one.
 struct DaemonBuild {
     version: String,
@@ -1310,6 +1678,19 @@ impl DaemonBuild {
     /// Whether the daemon speaks this build's wire and its version is in the contract's range.
     fn compatible(&self) -> bool {
         host_runtime::is_own_wire(self.wire.as_deref()) && daemon_version_compatible(&self.version)
+    }
+
+    fn foreign(observed: &LifecycleProbe) -> Option<Self> {
+        if observed.state != LifecycleState::Running {
+            return None;
+        }
+        Self::published(observed).filter(|build| !host_runtime::is_own_wire(build.wire.as_deref()))
+    }
+
+    fn refused(self, command: &'static str) -> DaemonResult {
+        let mut result = DaemonResult::new(command, false, "running", "incompatible_daemon");
+        result.versions.set_daemon(Some(self));
+        result
     }
 }
 
@@ -1379,11 +1760,17 @@ fn probed() -> (DaemonResult, Option<String>) {
             return (DaemonResult::new(command, false, state, reason), None);
         }
     };
+    if observed.state == LifecycleState::Wedged {
+        bounded_line(wedged_line(&observed));
+    }
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
     result
         .versions
         .set_daemon(DaemonBuild::published(&observed));
+    if observed.state != LifecycleState::Running {
+        result.versions.wire = None;
+    }
     (result, observed.publication.map(|judged| judged.daemon_id))
 }
 
@@ -1412,13 +1799,14 @@ const KERNEL_COMMIT_REFUSED: &str = "kernel_commit_refused_for_storage";
 const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 
 /// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
-/// [`STATUS_QUERY_BOUND`]. A latched artifact store fails the result with its own reason and the remedy of a restart;
-/// a refused commit without the latch, or a query with no usable reply, adds a warning and leaves the verdict; any other
-/// reply adds nothing. A query that could not be set up (no publication path, no runtime) reads as one with no usable
+/// [`STATUS_QUERY_BOUND`]. Each of the reply's [`readiness_findings`] adds its check, and the first that fails gives the
+/// result its reason and remedy; a warning leaves the verdict. A query with no usable reply adds a warning of its own,
+/// and one that could not be set up (no publication path, no runtime) reads as one with no usable
 /// reply. The query's runtime is shut down without joining its blocking work, so a discovery read that a stalled
 /// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
 /// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
 /// the verdict stays the probe's.
+/// A reply with a mismatched or absent `wire_digest` fails the result with `incompatible_daemon`.
 fn cmd_status() -> DaemonResult {
     let (mut result, id) = probed();
     if !result.ok || result.state != "running" {
@@ -1430,30 +1818,72 @@ fn cmd_status() -> DaemonResult {
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
-        let kernel = runtime.kernel_block(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
+        let status = runtime.host_status(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
-        kernel
+        status
     });
-    let (id, status, reason) = match observed {
-        Some(kernel) if kernel["artifact_ingestion_fail_closed"] == true => {
-            result.ok = false;
-            result.reason = KERNEL_INGESTION_FAIL_CLOSED;
-            result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
-            ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
-        }
-        Some(kernel) if kernel["commit_refused_for_storage"] == true => {
-            ("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED)
-        }
-        Some(_) => return result,
-        None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
+    if let Some(status) = &observed
+        && !host_runtime::is_own_wire(status.wire_digest.as_deref())
+    {
+        let build = DaemonBuild {
+            version: result.versions.daemon.unwrap_or_default(),
+            wire: status.wire_digest.clone(),
+        };
+        return build.refused(result.command);
+    }
+    let observed = observed.map(|status| {
+        let context = &status.metrics["components"]["context"];
+        context["metrics"].clone()
+    });
+    let findings = match observed {
+        Some(context) => readiness_findings(&context),
+        None => vec![("readiness.transport", "warn", HOST_STATUS_UNOBSERVED)],
     };
-    result.checks.push(Check {
-        id,
-        status,
-        reason,
-        remediation: remediation_for(reason),
-    });
+    for (id, status, reason) in findings {
+        if status == "fail" && result.ok {
+            result.ok = false;
+            result.reason = reason;
+            result.remediation = remediation_for(reason);
+        }
+        result.checks.push(Check {
+            id,
+            status,
+            reason,
+            remediation: remediation_for(reason),
+        });
+    }
     result
+}
+
+/// What a `host.status` reply's context metrics say of the two stores, as each check's id, status and reason, in the
+/// order of the release contract's failing reasons: at most one entry for the first store, then one for the Kernel
+/// store. A `storage_state` that is absent or none of the wire's three adds no storage check and lets `store_unsupported`
+/// pass; the latch and a refused commit are read whatever the state. `store_unavailable` fails nothing, since it also
+/// names a sample that failed or went stale, which passes by itself; a Kernel open that failed for good on an I/O
+/// error reads the same.
+///
+/// The plugins' policy (`managed-policy.ts` and `policy.ts` of `packages/opencode-plugin/src/shared/host-lifecycle`)
+/// judges the same reply more strictly under the same check ids: among other cases, an opening store, a reply with no
+/// `storage_state` and each unavailable Kernel store fail there. Issue #1674 rules the cases of this command, so the two
+/// differ on purpose.
+fn readiness_findings(
+    context: &serde_json::Value,
+) -> Vec<(&'static str, &'static str, &'static str)> {
+    let (storage, kernel) = (&context["storage_state"], &context["kernel"]);
+    let mut findings = Vec::new();
+    if storage == "unavailable" {
+        findings.push(("readiness.storage", "fail", "storage_unavailable"));
+    } else if storage == "starting" {
+        findings.push(("readiness.storage", "warn", "storage_starting"));
+    }
+    if storage == "ready" && kernel["unavailable_reason"] == "store_unsupported" {
+        findings.push(("readiness.kernel", "fail", "kernel_unavailable"));
+    } else if kernel["artifact_ingestion_fail_closed"] == true {
+        findings.push(("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED));
+    } else if kernel["commit_refused_for_storage"] == true {
+        findings.push(("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED));
+    }
+    findings
 }
 
 // -------------------------------------------------------------------------
@@ -1521,7 +1951,10 @@ fn start_phase(
         },
     };
 
-    if anchor.verify().is_err() {
+    // A test's gate between the generation's resolution and the look at the namespace.
+    #[cfg(feature = "test-support")]
+    test_gate("EIDNARA_START_RESOLVED_GATE");
+    if !left_as_seen(anchor) {
         return resolved_but_failed("wedged", "wedged");
     }
 
@@ -1576,22 +2009,25 @@ fn start_phase(
         // `probe()` returning `LifecycleState::Running` proves that a lock-held incarnation exists at this root.
         // The daemon publishes only after taking its fences.
         // A daemon whose connections others took ahead of this command has proved itself as well: it says so behind a proof that holds, for the version that its publication names.
-        let answer = publication
-            .exists()
-            .then(|| runtime.authenticate(&publication, deadline));
-        let proven = match answer {
-            Some(Ok((daemon_ver, _))) => Some(Some(daemon_ver)),
-            Some(Err(Unconnected::Full)) => Some(None),
-            _ => None,
-        };
-        if let Some(named) = proven
+        let dialed = probe()
+            .ok()
+            .filter(|observed| observed.state == LifecycleState::Running)
+            .and_then(|observed| recorded_daemon(&observed));
+        let proven = dialed.and_then(|daemon| {
+            match runtime.authenticate(&publication, deadline, Some(daemon)) {
+                Ok((daemon_ver, _)) => Some((daemon, Some(daemon_ver))),
+                Err(Unconnected::Full) => Some((daemon, None)),
+                Err(_) => None,
+            }
+        });
+        if let Some((dialed, named)) = proven
             && let Ok(observed) = probe()
-            && observed.state == LifecycleState::Running
+            && runs_as(&observed, dialed)
             && let Some(published) = DaemonBuild::published(&observed)
         {
             let daemon = DaemonBuild {
                 version: named.unwrap_or(published.version),
-                ..published
+                wire: published.wire,
             };
             // A predecessor launcher's orphaned child can win the instance lock, with any generation or harness envelope; `started` is claimed only for the incarnation this command spawned, identified by its unreaped child's PID in the lifecycle record.
             let own_incarnation = observed
@@ -1600,11 +2036,16 @@ fn start_phase(
                 .is_some_and(|record| record.pid == child.pid());
             if !own_incarnation {
                 child.terminate(phase_cap(STOP_TEARDOWN));
+                let is_own_wire = host_runtime::is_own_wire(daemon.wire.as_deref());
                 return StartOutcome {
                     ok: false,
                     start_committed: false,
                     state: "running",
-                    reason: "lifecycle_busy",
+                    reason: if is_own_wire {
+                        "lifecycle_busy"
+                    } else {
+                        "incompatible_daemon"
+                    },
                     daemon: Some(daemon),
                     generation_check: Some(("pass", "healthy")),
                 };
@@ -1622,7 +2063,7 @@ fn start_phase(
                 };
             }
             // The named publication path must still resolve to the namespace observed before the spawn; a replaced managed subtree would make `started` name a daemon clients cannot reach, so the daemon is stopped and the drift reported.
-            if anchor.verify().is_err() {
+            if !left_as_seen(anchor) {
                 // The publication path now resolves into a replacement tree, so a path-based shutdown could reach a different daemon; the owned child is terminated through its PID instead.
                 child.terminate(phase_cap(STOP_TEARDOWN));
                 return StartOutcome {
@@ -1854,18 +2295,19 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
     }
 }
 
-/// The validation confirms that the generation was staged by this release for this target.
+/// The validation confirms that the generation was staged by this release for this target. The error names the
+/// comparison that failed.
 ///
 /// `validate` does not verify that the generation matches the running binary.
 fn generation_identity_matches(
     manifest: &GenerationManifest,
     target: &str,
-) -> Result<(), (&'static str, &'static str)> {
+) -> Result<(), &'static str> {
     if manifest.target != target {
-        return Err(("stopped", "native_payload_invalid"));
+        return Err("target");
     }
     if manifest.release_contract_sha256 != release_contract::release_contract_sha256() {
-        return Err(("stopped", "native_payload_invalid"));
+        return Err("release contract");
     }
     // A generation records the production inputs lock its payload was built against, and that lock fixes the
     // harness closures and the Pi child's runtime switches the payload's executable applies. This launcher starts
@@ -1877,9 +2319,21 @@ fn generation_identity_matches(
     if !unqualified_debug
         && manifest.inputs_lock_sha256 != daemon::production_inputs::production_inputs_lock_sha256()
     {
-        return Err(("stopped", "native_payload_invalid"));
+        return Err("production inputs lock");
     }
     Ok(())
+}
+
+/// The refusal of a whole current generation that another build staged, by the comparison `differs` names. A start that
+/// names a digest names a payload, and keeps the answer for one that does not fit.
+fn another_builds(differs: &'static str, named: Option<&str>) -> Refusal {
+    let refusal = match named {
+        Some(_) => INVALID_PAYLOAD,
+        None => ("stopped", "native_payload_missing"),
+    };
+    let cause =
+        format!("another build staged the current payload: its {differs} is not this build's");
+    refused(refusal, cause, &staged_payloads())
 }
 
 /// Validated generation identity and optional open launcher descriptor.
@@ -1909,13 +2363,14 @@ fn generation_launcher(
         {
             Ok(None)
         } else {
-            Err(("stopped", "native_payload_invalid"))
+            let cause = "the staged payload lists no launcher";
+            Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()))
         };
     }
     validated
         .open_verified_file(PRODUCTION_LAUNCHER)
         .map(Some)
-        .map_err(|_| ("stopped", "native_payload_invalid"))
+        .map_err(|e| generation_failure(&e))
 }
 
 /// Settles what an earlier start may have left half done and gives back the current generation, where its digest is
@@ -1955,6 +2410,10 @@ fn settle_installed(
 ///
 /// `payload_manifest_digest` requires the resolved generation to have been staged from that digest; a mismatch returns `native_payload_invalid`.
 ///
+/// With neither argument, a whole current generation that another build staged returns `native_payload_missing`: nothing
+/// is to be installed again, and the current payload is none that this build starts. Each `native_payload_invalid`, and
+/// this `native_payload_missing`, has one line on standard error.
+///
 /// `running_generation` is the digest the incumbent's lifecycle record names when one is
 /// running; staging protects it from the prune because that generation is still executing.
 ///
@@ -1979,7 +2438,7 @@ fn resolve_generation(
                 protected.insert(digest.to_owned());
             }
             let data_home = host_runtime::data_dir_path(None)
-                .map_err(|_| ("stopped", "native_payload_invalid"))?;
+                .map_err(|_| refused(INVALID_PAYLOAD, "the data root no longer resolves", dir))?;
             // Unknown projection references forbid reclamation, not validation or launch of a host.
             let reclaims =
                 match daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
@@ -2030,11 +2489,19 @@ fn resolve_generation(
             // match its manifest fails here.
             let digest = store
                 .stage_and_promote(&payload.sources, &meta, &protected)
-                .map_err(|e| generation_failure(&e))?;
+                .map_err(|e| match e {
+                    GenerationError::NativePayloadInvalid { detail } => refused(
+                        INVALID_PAYLOAD,
+                        format!("staging it into the data root: {detail}"),
+                        dir,
+                    ),
+                    e => generation_failure(&e),
+                })?;
             let validated = store
                 .validate(&digest)
                 .map_err(|e| generation_failure(&e))?;
-            generation_identity_matches(&validated.manifest, target)?;
+            generation_identity_matches(&validated.manifest, target)
+                .map_err(|_| refused(INVALID_PAYLOAD, "staged, it is not this build's", dir))?;
             let launcher = generation_launcher(&validated)?;
             Ok(ResolvedGeneration { digest, launcher })
         }
@@ -2047,13 +2514,15 @@ fn resolve_generation(
                     let validated = store
                         .validate(&digest)
                         .map_err(|e| generation_failure(&e))?;
-                    generation_identity_matches(&validated.manifest, target)?;
+                    generation_identity_matches(&validated.manifest, target)
+                        .map_err(|differs| another_builds(differs, payload_manifest_digest))?;
                     // When `payload_manifest_digest` is supplied, `resolve_generation` rejects a generation whose `source_payload_manifest_sha256` differs or is absent.
                     if payload_manifest_digest.is_some_and(|expected| {
                         validated.manifest.source_payload_manifest_sha256.as_deref()
                             != Some(expected)
                     }) {
-                        return Err(("stopped", "native_payload_invalid"));
+                        let cause = "the current payload does not record the named digest, and no --payload-dir is given";
+                        return Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()));
                     }
                     let launcher = generation_launcher(&validated)?;
                     Ok(ResolvedGeneration { digest, launcher })
@@ -2071,6 +2540,8 @@ fn resolve_generation(
 
 /// Schema identifier of the trusted payload manifest release tooling writes next to a staged payload.
 const PAYLOAD_MANIFEST_SCHEMA: &str = "eidnara.payload-manifest/v1";
+/// Its name in the directory that `--payload-dir` gives.
+const PAYLOAD_MANIFEST_NAME: &str = "payload-manifest.json";
 
 /// Checks whether the running generation was staged from payload manifest digest `expected`.
 ///
@@ -2080,16 +2551,16 @@ fn running_generation_matches(
     observed: &LifecycleProbe,
     expected: &str,
 ) -> Result<(), &'static str> {
-    let invalid = "native_payload_invalid";
+    let invalid = |cause| refused(INVALID_PAYLOAD, cause, &staged_payloads()).1;
     let running = observed
         .record
         .as_ref()
         .map(|record| record.payload_manifest_digest.as_str())
         .filter(|digest| !digest.is_empty())
-        .ok_or(invalid)?;
+        .ok_or_else(|| invalid("the running daemon's record names no payload"))?;
     let store = GenerationStore::open_probe(None)
         .map_err(|error| generation_failure(&error).1)?
-        .ok_or(invalid)?;
+        .ok_or_else(|| invalid("a daemon runs, and no payload is staged"))?;
     generation_staged_from(&store, running, expected)
 }
 
@@ -2138,7 +2609,8 @@ fn generation_staged_from(
         .manifest(digest)
         .map_err(|error| generation_failure(&error).1)?;
     if manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
-        return Err("native_payload_invalid");
+        let cause = "the running daemon's payload does not record the named digest";
+        return Err(refused(INVALID_PAYLOAD, cause, store.root()).1);
     }
     Ok(())
 }
@@ -2194,32 +2666,41 @@ fn payload_sources(
     expected_manifest_digest: Option<&str>,
 ) -> Result<PayloadSources, (&'static str, &'static str)> {
     if let Some(expected) = expected_manifest_digest {
-        return trusted_payload_sources(dir, expected);
+        return trusted_payload_sources(dir, expected)
+            .map_err(|cause| refused(INVALID_PAYLOAD, cause, &dir.join(PAYLOAD_MANIFEST_NAME)));
     }
     // A release build stages only manifest-bound payloads: an unqualified tree can carry any `payload/bin/eidnara-host`, and the launcher-present branch of `generation_launcher` would exec it without a trusted identity.
     if !cfg!(debug_assertions) {
-        errln!("eidnara-host: --payload-dir requires --payload-manifest-digest in a release build");
-        return Err(("stopped", "native_payload_invalid"));
+        let cause = "--payload-dir requires --payload-manifest-digest in a release build";
+        return Err(refused(INVALID_PAYLOAD, cause, dir));
     }
     Ok(PayloadSources {
-        sources: unqualified_payload_sources(dir)?,
+        sources: unqualified_payload_sources(dir).map_err(|_| {
+            let cause = "it is no readable tree of plain files with UTF-8 names, or is empty";
+            refused(INVALID_PAYLOAD, cause, dir)
+        })?,
         inputs_lock_sha256: host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256.to_owned(),
     })
 }
 
+/// The files that the payload manifest under `dir` binds, where the manifest is the one of the digest and of this
+/// build. The error is the cause in words of this file, since a decoder's own text quotes the manifest.
 fn trusted_payload_sources(
     dir: &Path,
     expected_manifest_digest: &str,
-) -> Result<PayloadSources, (&'static str, &'static str)> {
+) -> Result<PayloadSources, &'static str> {
     use sha2::Digest;
 
-    let invalid = ("stopped", "native_payload_invalid");
-    let manifest_path = dir.join("payload-manifest.json");
+    let invalid = "it is no readable file of 1 byte to 1 MiB";
+    let manifest_path = dir.join(PAYLOAD_MANIFEST_NAME);
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(&manifest_path)
-        .map_err(|_| invalid)?;
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => "no payload manifest stands there",
+            _ => invalid,
+        })?;
     const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
     let meta = file.metadata().map_err(|_| invalid)?;
     if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_MANIFEST_BYTES {
@@ -2237,8 +2718,9 @@ fn trusted_payload_sources(
     let canonical = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
     // The digest binds the manifest's exact bytes, so serialization must match the producer byte-for-byte.
     if format!("{:x}", sha2::Sha256::digest(canonical)) != expected_manifest_digest {
-        return Err(invalid);
+        return Err("its SHA-256 without the last newline is not the named digest");
     }
+    let invalid = "this build does not read it as a manifest of its product and platform";
     let manifest: TrustedPayloadManifest =
         serde_json::from_slice(canonical).map_err(|_| invalid)?;
     let Some(target) = build_target() else {
@@ -2250,23 +2732,30 @@ fn trusted_payload_sources(
     };
     // The enforced floor is the contract row `supported_target` reads; the manifest's copies are release-tooling output already bound by `release_contract_sha256` and carry no separate authority.
     let _ = (&manifest.platform_floor, &manifest.local_embeddings);
-    if manifest.schema != PAYLOAD_MANIFEST_SCHEMA
-        || manifest.release.id != "eidnara-host-release"
-        || manifest.release.version != release_contract::RELEASE_VERSION
+    if manifest.release.version != release_contract::RELEASE_VERSION
         || manifest.release_contract_sha256 != release_contract::release_contract_sha256()
-        // A development manifest carries the debug launcher, so only a debug build stages one.
-        || !(manifest.mode == "production"
-            || (manifest.mode == "development" && cfg!(debug_assertions)))
-        || manifest.package.name != expected_package
-        || manifest.package.version != release_contract::RELEASE_VERSION
-        || manifest.package.target != target
-        || manifest.launcher != "payload/bin/eidnara-host"
         // `production_inputs_lock_sha256` must equal the lock compiled into the executable; hex validation alone would permit unrelated production inputs.
         || manifest.production_inputs_lock_sha256
             != daemon::production_inputs::production_inputs_lock_sha256()
     {
+        return Err("it is the manifest of another build's payload");
+    }
+    // A development manifest carries the debug launcher, so only a debug build stages one.
+    if !(manifest.mode == "production"
+        || (manifest.mode == "development" && cfg!(debug_assertions)))
+    {
+        return Err("this build starts no payload of its mode");
+    }
+    if manifest.schema != PAYLOAD_MANIFEST_SCHEMA
+        || manifest.release.id != "eidnara-host-release"
+        || manifest.package.name != expected_package
+        || manifest.package.version != release_contract::RELEASE_VERSION
+        || manifest.package.target != target
+        || manifest.launcher != "payload/bin/eidnara-host"
+    {
         return Err(invalid);
     }
+    let invalid = "its list of files is out of form, or lacks an executable launcher";
     let mut sources = Vec::with_capacity(manifest.files.len());
     let mut previous: Option<&str> = None;
     let mut launcher_seen = false;
@@ -2459,25 +2948,25 @@ fn cmd_start(
     match observed.state {
         LifecycleState::Running => {
             // A daemon of another wire is named ahead of any connection to it: no credential or free connection changes that answer.
-            let published = DaemonBuild::published(&observed);
-            if let Some(build) = &published
-                && !host_runtime::is_own_wire(build.wire.as_deref())
-            {
-                let mut result =
-                    DaemonResult::new(command, false, "running", "incompatible_daemon");
-                result.versions.set_daemon(published);
-                return result;
+            if let Some(build) = DaemonBuild::foreign(&observed) {
+                return build.refused(command);
             }
             let publication = match publication_path() {
                 Ok(path) => path,
                 Err(_) => return DaemonResult::new(command, false, "running", "internal_error"),
             };
+            #[cfg(feature = "test-support")]
+            test_gate("EIDNARA_START_JOIN_GATE");
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-            let (daemon_ver, daemon_id) = match runtime.authenticate(&publication, auth_deadline) {
+            let answer = runtime.authenticate(&publication, auth_deadline, None);
+            let (daemon_ver, daemon_id) = match answer {
                 Ok(answered) => answered,
                 Err(why) => {
-                    let fresh = probe().ok().map(|fresh| fresh.state);
-                    return match (fresh, why) {
+                    let fresh = probe().ok();
+                    if let Some(build) = fresh.as_ref().and_then(DaemonBuild::foreign) {
+                        return build.refused(command);
+                    }
+                    return match (fresh.map(|fresh| fresh.state), why) {
                         (Some(LifecycleState::Stopped), _) => start_from_stopped(launcher_envelope),
                         (Some(LifecycleState::Running), Unconnected::Unanswered) => {
                             DaemonResult::unanswered(command, "startup_timeout")
@@ -2489,22 +2978,24 @@ fn cmd_start(
                     };
                 }
             };
-            // Another daemon can have taken the root since the probe, so its word is read anew.
-            let judged = if runs_as(&observed, daemon_id) {
-                published
+            let is_settled = runs_as(&observed, daemon_id);
+            let observed = if is_settled {
+                observed
             } else {
-                let fresh = probe().ok().filter(|fresh| runs_as(fresh, daemon_id));
-                fresh.as_ref().and_then(DaemonBuild::published)
+                match probe() {
+                    Ok(fresh) if runs_as(&fresh, daemon_id) => fresh,
+                    fresh => {
+                        let state = fresh.map_or("running", |fresh| probe_state(fresh.state));
+                        return DaemonResult::new(command, false, state, "lifecycle_busy");
+                    }
+                }
             };
             let daemon = DaemonBuild {
                 version: daemon_ver,
-                wire: judged.and_then(|build| build.wire),
+                wire: DaemonBuild::published(&observed).and_then(|build| build.wire),
             };
             if !daemon.compatible() {
-                let mut result =
-                    DaemonResult::new(command, false, "running", "incompatible_daemon");
-                result.versions.set_daemon(Some(daemon));
-                return result;
+                return daemon.refused(command);
             }
             if let Some(expected) = payload_manifest_digest
                 && let Err(reason) = running_generation_matches(&observed, expected)
@@ -2533,9 +3024,8 @@ fn cmd_start(
                 };
             // Three reads name the daemon: the probe ahead of the authentication, whose record holds the generation, the
             // authentication, and the file that the key came from. A harness is brought where all three mean one daemon.
-            let takes_harnesses = key_of == daemon_id
-                && runs_as(&observed, daemon_id)
-                && running_generation_has_own_inputs(&observed);
+            let takes_harnesses =
+                key_of == daemon_id && is_settled && running_generation_has_own_inputs(&observed);
             let prepared = match prepare_launcher_envelope(
                 launcher_envelope,
                 serve::SelectionMode::Running {
@@ -2825,7 +3315,7 @@ fn cmd_restart(
             }
         };
         let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-        match runtime.authenticate(&publication, auth_deadline) {
+        match runtime.authenticate(&publication, auth_deadline, None) {
             Ok(_) => match serve::credential_identity_key(&publication) {
                 Ok(read) => Some(read),
                 Err(_) => {
@@ -2984,6 +3474,42 @@ fn emit(result: DaemonResult) -> i32 {
     }
 }
 
+/// Whether the kernel ran this program itself. Where the dynamic loader was run with it, the loader is the image that
+/// `/proc/self/exe` names, and the kernel's line holds the loader's arguments beside the program's, or cannot be read.
+fn started_directly() -> bool {
+    std::fs::read("/proc/self/cmdline").is_ok_and(|line| {
+        line.iter().filter(|byte| **byte == 0).count() == std::env::args_os().len()
+    })
+}
+
+/// The program file that runs: on Linux the image itself, whatever file stands at its path by now.
+fn program_file() -> std::io::Result<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        std::env::current_exe()
+    } else if started_directly() {
+        Ok("/proc/self/exe".into())
+    } else {
+        Err(std::io::Error::other("the image that runs may be a loader"))
+    }
+}
+
+/// The line of `--version` with the SHA-256 of the program file that runs, read at this call, and the command's status.
+fn program_sum() -> (String, i32) {
+    use sha2::Digest as _;
+
+    let mut hasher = sha2::Sha256::new();
+    let read = program_file()
+        .and_then(std::fs::File::open)
+        .and_then(|mut file| std::io::copy(&mut file, &mut hasher));
+    match read {
+        Ok(_) => (format!("sha256: {:x}\n", hasher.finalize()), 0),
+        Err(error) => {
+            errln!("eidnara-host: the program file could not be read: {error}");
+            (String::new(), 1)
+        }
+    }
+}
+
 fn real_main() -> i32 {
     spawn::ignore_sigxfsz();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -3001,12 +3527,21 @@ fn real_main() -> i32 {
     };
     match command {
         Command::Version => {
-            println!(
-                "eidnara-host {} ({})",
+            let (sum, status) = program_sum();
+            // One write, so a reader that takes the first line alone breaks no pipe under the second.
+            let lines = format!(
+                "eidnara-host {} ({})\n{sum}",
                 release_contract::RELEASE_VERSION,
                 release_contract::DAEMON_VERSION
             );
-            0
+            // A reader that has gone leaves the status, as in `emit`.
+            if let Err(error) = std::io::stdout().write_all(lines.as_bytes())
+                && error.kind() != std::io::ErrorKind::BrokenPipe
+            {
+                errln!("eidnara-host: the result was not printed: {}", error.kind());
+                return 1;
+            }
+            status
         }
         Command::Help => i32::from(writeln!(std::io::stdout(), "{USAGE}").is_err()),
         Command::ReleaseInfo => {
@@ -3024,11 +3559,11 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => {
-            rerun_on_small_pages();
-            gateway_serve(scan_bound)
+        Command::Gateway(GatewayMode::Serve { scan_bound, tools }) => {
+            gateway_serve(scan_bound, tools.as_ref())
         }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
+        Command::EraseRecord(erase) => erase_record(&erase),
         Command::BuildProfile => {
             println!(
                 "{}",
@@ -3046,6 +3581,9 @@ fn real_main() -> i32 {
             payload_dir,
             payload_manifest_digest,
         } => {
+            // A test holds `start` here, behind each function that runs ahead of `main`.
+            #[cfg(feature = "test-support")]
+            test_gate("EIDNARA_START_GATE");
             spawn::ignore_sigpipe();
             if let Some(refused) = refused_root("start") {
                 return emit(refused);
@@ -3092,7 +3630,7 @@ fn real_main() -> i32 {
         Command::Serve => match serve::run() {
             Ok(()) => 0,
             Err(message) => {
-                errln!("eidnara-host serve: {message}");
+                serve::log_line(&message);
                 1
             }
         },
@@ -3129,6 +3667,23 @@ mod tests {
         );
     }
 
+    /// The look names the type and the owner of the entry, and not the user who looks.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_look_reads_the_type_and_the_owner_of_the_entry() {
+        use std::os::unix::fs::MetadataExt as _;
+        let owner = std::fs::metadata("/usr").expect("a system directory").uid();
+        let read = stands_at(Path::new("/usr")).expect("a look at it");
+        assert!(read.contains(&format!("user id {owner},")), "{read}");
+        let mut types = BTreeSet::new();
+        for entry in ["/usr", "/proc/self/exe", "/proc/self/status", "/dev/null"] {
+            let read = stands_at(Path::new(entry)).expect("a look at it");
+            types.insert(read.split(" of ").next().expect("a type").to_owned());
+        }
+        assert_eq!(types.len(), 4, "{types:?}");
+        assert_eq!(stands_at(Path::new("/usr/none")), None);
+    }
+
     /// A generation's recorded inputs lock must be the launcher's own; a debug launcher also admits the marker of a
     /// payload staged without a manifest, and only with that payload's source marker.
     #[test]
@@ -3142,7 +3697,7 @@ mod tests {
                 source_payload_manifest_sha256: Some(source.to_owned()),
                 files: Vec::new(),
             };
-        let refused = Err(("stopped", "native_payload_invalid"));
+        let refused = Err("production inputs lock");
         let lock = daemon::production_inputs::production_inputs_lock_sha256();
         let source = "c".repeat(64);
         assert_eq!(
@@ -3152,6 +3707,16 @@ mod tests {
         assert_eq!(
             generation_identity_matches(&manifest(&"b".repeat(64), &source), "linux-x64-gnu"),
             refused
+        );
+        let mut another = manifest(lock, &source);
+        assert_eq!(
+            generation_identity_matches(&another, "linux-arm64-gnu"),
+            Err("target")
+        );
+        another.release_contract_sha256 = "a".repeat(64);
+        assert_eq!(
+            generation_identity_matches(&another, "linux-x64-gnu"),
+            Err("release contract")
         );
         let unqualified = host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256;
         assert_eq!(
@@ -3826,6 +4391,161 @@ mod tests {
         let refused = Runtime::built(|| Err(std::io::ErrorKind::WouldBlock.into()));
         assert_eq!(refused.map(|_| ()), failed);
         assert!(Runtime::new().is_ok());
+    }
+
+    /// The flag's reading of the arguments is the one of `parse_args`: each line that `real_main` serves as a gateway
+    /// passes `names_serving_gateway`, and no line of another command does, the seeding mode's and the credential
+    /// helper's among them. Behind the listed lines stand those of `gateway` with up to three words of `OPTIONS` and
+    /// of a few values, so an option that the usage gains is compared with no line added; a spelling of two valued
+    /// options, or one that is no word of `OPTIONS`, needs a line of its own.
+    /// A line that is no command may pass only where it begins with `gateway`; it ends as a usage error. The program's
+    /// name is longer than one read's buffer, and the reads are of one to three bytes and of a whole buffer, so each
+    /// argument is cut at each of its bytes by some read. A line that ends inside an argument, and one behind which a
+    /// read fails, name no serving gateway.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_flag_reads_a_serving_gateway_as_the_commands_parse_does() {
+        let statement = r#"{"workspace":"ws","write":{"put":{"name":"n","memory":{"category":"FACT","summary":"s","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}"#;
+        let lines: &[&[&str]] = &[
+            &["gateway"],
+            &["gateway", "--scan-bound", "7"],
+            &["gateway", "--tools", "{}"],
+            &["gateway", "--tools", "{}", "--deadline-ms", "7"],
+            &["gateway", "--tools", "{}", "--scan-bound", "7"],
+            &[
+                "gateway",
+                "--tools",
+                "{}",
+                "--deadline-ms",
+                "7",
+                "--scan-bound",
+                "7",
+            ],
+            &["gateway", "--seed", statement],
+            &["gateway", "--help"],
+            &["gateway", "-h"],
+            &["gateway", "--scan-bound"],
+            &["gateway", "--scan-bound", "0"],
+            &["gateway", "--scan-bound", "7", "extra"],
+            &["gateway", "--seed"],
+            &["gateway", "extra"],
+            &["gateway-"],
+            &["gatewa"],
+            &[],
+            &[aws_helper::HELPER_ARG],
+            &["serve"],
+            &["start"],
+            &["start", "--payload-dir", "gateway"],
+            &["restart"],
+            &["stop"],
+            &["status"],
+            &["probe"],
+            &["release-info"],
+            &["input-lock-digest"],
+            &["build-profile"],
+            &["install-search-admission", "gateway", "--scan-bound"],
+            &["search", "status"],
+            &["search", "gateway"],
+            &[
+                "workspace",
+                "erase-record",
+                "--workspace",
+                "w",
+                "--key",
+                "k",
+                "--operator",
+                "o",
+            ],
+            &["--version"],
+            &["--help"],
+        ];
+        let words = OPTIONS.into_iter().chain(["7", "0", statement, "extra"]);
+        let words: Vec<&str> = words.collect();
+        let (mut generated, mut last) = (Vec::new(), vec![vec!["gateway"]]);
+        for _ in 0..3 {
+            let mut longer = Vec::new();
+            for line in &last {
+                for word in &words {
+                    longer.push([line.as_slice(), &[*word]].concat());
+                }
+            }
+            generated.extend(longer.iter().cloned());
+            last = longer;
+        }
+        let listed = lines.iter().map(|line| line.to_vec());
+        let (mut served, mut others) = (0, 0);
+        for (number, line) in listed.chain(generated).enumerate() {
+            let args: Vec<_> = line.iter().map(std::ffi::OsString::from).collect();
+            let parsed = parse_args(&args);
+            // A mode that `gateway` gains later does not compile here until it is given its reading.
+            let serving = match &parsed {
+                Ok(Command::Gateway(mode)) => match mode {
+                    GatewayMode::Serve {
+                        scan_bound: _,
+                        tools: _,
+                    } => true,
+                    GatewayMode::Seed(_) => false,
+                },
+                _ => false,
+            };
+            let mut kernel_line = vec![b'x'; gateway_pages::READ + 1];
+            kernel_line.push(0);
+            for argument in line.iter() {
+                kernel_line.extend_from_slice(argument.as_bytes());
+                kernel_line.push(0);
+            }
+            for step in [1, 2, 3, usize::MAX] {
+                let mut left = kernel_line.as_slice();
+                let read = |chunk: &mut [u8]| {
+                    let limit = step.min(chunk.len());
+                    left.read(&mut chunk[..limit]).ok()
+                };
+                let flagged = gateway_pages::names_serving_gateway(read);
+                if parsed.is_ok() {
+                    assert_eq!(flagged, serving, "{line:?} in reads of {step}");
+                } else {
+                    assert!(!flagged || line[0] == "gateway", "{line:?}");
+                }
+            }
+            if number < lines.len() {
+                served += usize::from(serving);
+                others += usize::from(parsed.is_ok() && !serving);
+            }
+        }
+        // The seeding statement and each other command parsed, so the listed lines held both readings.
+        assert_eq!((served, others), (6, 18));
+        // Each read gives one part whole; behind the last part the read fails.
+        let flagged_behind = |parts: &[&[u8]]| {
+            let mut parts = parts.iter();
+            gateway_pages::names_serving_gateway(|chunk| {
+                let now = parts.next()?;
+                chunk[..now.len()].copy_from_slice(now);
+                Some(now.len())
+            })
+        };
+        let whole: &[u8] = b"x\0gateway\0";
+        assert!(flagged_behind(&[whole, b""]));
+        assert!(!flagged_behind(&[whole, b"--scan", b""]), "cut short");
+        assert!(!flagged_behind(&[whole]), "a read that failed");
+    }
+
+    #[test]
+    fn a_tool_modes_launch_takes_its_deadline_and_scan_bound() {
+        let default = portable_gateway::DEFAULT_SCAN_BOUND;
+        for (options, deadline_ms, bound) in [
+            (&[][..], 5000, default),
+            (&["--deadline-ms", "1", "--scan-bound", "7"], 1, 7),
+            (&["--deadline-ms", "5000"], 5000, default),
+            (&["--scan-bound", "7"], 5000, 7),
+        ] {
+            let args = [&["--tools", "b"], options].concat();
+            let Ok(GatewayMode::Serve { scan_bound, tools }) = parse_gateway(&args) else {
+                panic!("no launch: {options:?}");
+            };
+            assert_eq!(scan_bound, bound, "{options:?}");
+            let expected = portable_gateway::ToolLaunch::new("b", deadline_ms);
+            assert!(expected.is_some() && tools == expected, "{options:?}");
+        }
     }
 
     #[test]
@@ -4527,7 +5247,7 @@ mod tests {
 
         let asked = Instant::now();
         assert_eq!(
-            runtime.authenticate(&publication, asked + own),
+            runtime.authenticate(&publication, asked + own, None),
             Err(Unconnected::Unanswered)
         );
         assert_eq!(
@@ -4541,7 +5261,7 @@ mod tests {
         );
 
         assert_eq!(
-            runtime.authenticate(&publication, Instant::now()),
+            runtime.authenticate(&publication, Instant::now(), None),
             Err(Unconnected::Failed)
         );
         assert_eq!(
@@ -4552,7 +5272,7 @@ mod tests {
         std::fs::remove_file(&socket).expect("the setup socket is removed");
         let ample = || Instant::now() + SPAWN_PUBLICATION_AUTH;
         assert_eq!(
-            runtime.authenticate(&publication, ample()),
+            runtime.authenticate(&publication, ample(), None),
             Err(Unconnected::Failed)
         );
         assert_eq!(
@@ -4649,5 +5369,94 @@ mod tests {
         );
         assert!(observed.procfs_self_fd, "procfs self links resolve");
         assert_eq!(supported_target(), Ok("linux-x64-gnu"));
+    }
+
+    /// Each storage state is read beside each kernel block and with no block, and each block with no `storage_state`: a
+    /// member that is `None` here is missing from the reply. A `storage_state` that is none of the wire's three adds no
+    /// check of its own, which no test host can send. A reader that needs both members, that ends at a storage warning,
+    /// that fails on each state but `ready` and `starting`, that takes a refused commit beside an open store alone, that
+    /// reads `store_unsupported` beside another state than `ready`, that fails an unavailable block with no reason, or
+    /// that reads the latch ahead of `store_unsupported`, fails here. Not every pair is one that today's daemon sends.
+    #[test]
+    fn each_storage_state_and_each_kernel_block_is_read_beside_the_other_and_alone() {
+        use serde_json::json;
+        let unusable = ("readiness.kernel", "fail", "kernel_unavailable");
+        let latch = ("readiness.kernel", "fail", "kernel_ingestion_fail_closed");
+        let refused = (
+            "readiness.kernel",
+            "warn",
+            "kernel_commit_refused_for_storage",
+        );
+        let did_not_open = ("readiness.storage", "fail", "storage_unavailable");
+        let opening = ("readiness.storage", "warn", "storage_starting");
+        let states = [
+            (Some(json!("unavailable")), Some(did_not_open)),
+            (Some(json!("starting")), Some(opening)),
+            (Some(json!("ready")), None),
+            (None, None),
+            (Some(json!("recovering")), None),
+            (Some(json!("")), None),
+            (Some(json!(false)), None),
+            (Some(json!(null)), None),
+        ];
+        // The block, its finding beside an open first store, and its finding beside any other state or none.
+        let blocks = [
+            (None, None, None),
+            (Some(json!({"kernel_state": "starting"})), None, None),
+            (Some(json!({"kernel_state": "ready"})), None, None),
+            (Some(json!({"kernel_state": "unavailable"})), None, None),
+            (
+                Some(
+                    json!({"kernel_state": "unavailable", "unavailable_reason": "store_unavailable"}),
+                ),
+                None,
+                None,
+            ),
+            (
+                Some(
+                    json!({"kernel_state": "unavailable", "unavailable_reason": "store_unsupported"}),
+                ),
+                Some(unusable),
+                None,
+            ),
+            // The release contract's failing reasons name `kernel_unavailable` ahead of the latch's.
+            (
+                Some(json!({
+                    "kernel_state": "unavailable",
+                    "unavailable_reason": "store_unsupported",
+                    "artifact_ingestion_fail_closed": true,
+                })),
+                Some(unusable),
+                Some(latch),
+            ),
+            (
+                Some(json!({"kernel_state": "ready", "artifact_ingestion_fail_closed": true})),
+                Some(latch),
+                Some(latch),
+            ),
+            (
+                Some(json!({"kernel_state": "ready", "commit_refused_for_storage": true})),
+                Some(refused),
+                Some(refused),
+            ),
+        ];
+        for (state, storage) in &states {
+            for (block, beside_ready, elsewhere) in &blocks {
+                let mut context = json!({});
+                if let Some(state) = state {
+                    context["storage_state"] = state.clone();
+                }
+                if let Some(block) = block {
+                    context["kernel"] = block.clone();
+                }
+                let kernel = if *state == Some(json!("ready")) {
+                    beside_ready
+                } else {
+                    elsewhere
+                };
+                let expected: Vec<_> = storage.iter().chain(kernel).copied().collect();
+                assert_eq!(readiness_findings(&context), expected, "{context}");
+            }
+        }
     }
 }

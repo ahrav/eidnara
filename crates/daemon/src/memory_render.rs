@@ -550,6 +550,8 @@ pub struct M0Inputs<'a> {
     pub covered_system_messages: &'a [String],
     /// The caller supplies chronologically ordered, token-trimmed history; the renderer applies decay.
     pub history_segments: &'a [DecayRenderHistorySegment],
+    /// Whether the block begins with a line that names the messages of the rows it leaves out.
+    pub names_left_out: bool,
     /// `history_budget_tokens` is measured before applying the pressure multiplier.
     pub history_budget_tokens: f64,
     /// Values below 1 use an effective multiplier of 1; larger values tighten the effective budget and increase decay.
@@ -568,8 +570,8 @@ const SESSION_HISTORY_CLOSE: &str = "\n</session-history>";
 /// [`render_m0`] with the count of its first `<session-history>` block under a counter that
 /// [counts joins exactly](TokenCount::counts_joins_exactly), when that block is the rendered
 /// history: no earlier section opens the tag and the body never closes it. The history body
-/// opens with a `## ` heading, so the block counts as its opening line, the body, and its
-/// closing line apart.
+/// opens with a `## ` heading, or with the line on what it leaves out, so the block counts as its
+/// opening line, the body, and its closing line apart.
 pub(crate) fn render_m0_counted(
     inputs: &M0Inputs,
     tokens: &impl TokenCount,
@@ -588,8 +590,12 @@ pub(crate) fn render_m0_counted(
     }
 
     let effective_budget = inputs.history_budget_tokens / inputs.decay_pressure_multiplier.max(1.0);
-    let (session_history, body_tokens) =
-        render_decayed_counted(inputs.history_segments, effective_budget, tokens);
+    let (session_history, body_tokens) = render_decayed_counted(
+        inputs.history_segments,
+        inputs.names_left_out,
+        effective_budget,
+        tokens,
+    );
     let history = if session_history.is_empty() {
         M0_EMPTY_BODY.to_string()
     } else {
@@ -865,6 +871,7 @@ mod tests {
                 user_profile: &profile,
                 covered_system_messages: &systems,
                 history_segments: &[],
+                names_left_out: true,
                 history_budget_tokens: 4_000.0,
                 decay_pressure_multiplier: 1.0,
             };
@@ -902,6 +909,7 @@ mod tests {
                     user_profile: &[],
                     covered_system_messages: &[],
                     history_segments: &rows,
+                    names_left_out: true,
                     history_budget_tokens: budget,
                     decay_pressure_multiplier: 1.0,
                 };
@@ -934,6 +942,7 @@ mod tests {
                 user_profile: &[],
                 covered_system_messages: &[],
                 history_segments: &rows,
+                names_left_out: true,
                 history_budget_tokens: 60_000.0,
                 decay_pressure_multiplier: 1.0,
             };

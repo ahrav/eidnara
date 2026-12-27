@@ -102,7 +102,17 @@ export interface ModelLimits {
     readonly readTimeoutMs: number;
     /** Runs once OpenCode's answer has replaced `table`, whichever read brought it. */
     onApplied?: () => void;
+    /** Receives the providers of each answer with the number of its request, also of one that came too late for `table`. */
+    onProviders?: (providers: readonly unknown[], request: number) => void;
+    /** The reads that OpenCode has not answered. A read is never called off, so one that hangs stays here. */
+    openReads: number;
+    /** When the last read went out, by `performance.now`. */
+    lastReadAt: number;
 }
+
+/** So many reads can be open at once. Where they hang, one more goes out a minute behind the last, so no number bounds them then. */
+const MAX_OPEN_READS = 4;
+const STUCK_READS_MS = 60_000;
 
 export function createModelLimits(
     directory?: string,
@@ -116,6 +126,8 @@ export function createModelLimits(
         appliedGeneration: 0,
         authRewarmDone: false,
         authRewarmTimeouts: 0,
+        openReads: 0,
+        lastReadAt: 0,
         readTimeoutMs,
     };
 }
@@ -125,6 +137,7 @@ export function createModelLimits(
  * instance of the directory can have saved a newer one, and no read is tried again.
  */
 export function endModelLimits(limits: ModelLimits): void {
+    limits.onProviders = undefined;
     limits.refreshGeneration += 1;
     limits.appliedGeneration = Number.POSITIVE_INFINITY;
 }
@@ -432,21 +445,39 @@ export async function refreshModelLimitsAfterAuthOnce(
     limits.authRewarmDone = false;
 }
 
+/** The providers in an answer to `config.providers()`; `undefined` where it names none. */
+function providersOf(answer: unknown): unknown[] | undefined {
+    const providers = (answer as { data?: { providers?: unknown } } | undefined)?.data?.providers;
+    return Array.isArray(providers) && providers.length > 0 ? providers : undefined;
+}
+
 /* */
 async function refreshModelLimitsOnce(
     limits: ModelLimits,
     client: OpencodeClientLike,
 ): Promise<RefreshOutcome> {
+    const now = performance.now();
+    if (limits.openReads >= MAX_OPEN_READS && now - limits.lastReadAt < STUCK_READS_MS)
+        return "failed";
+    limits.lastReadAt = now;
     const generation = ++limits.refreshGeneration;
     try {
-        const result = await withTimeout(
-            client.config.providers(),
-            limits.readTimeoutMs,
-            "provider metadata read timed out",
+        const asked = Promise.resolve(client.config.providers());
+        limits.openReads += 1;
+        void asked.then(
+            (answer) => {
+                limits.openReads -= 1;
+                const providers = providersOf(answer);
+                if (providers) limits.onProviders?.(providers, generation);
+            },
+            () => {
+                limits.openReads -= 1;
+            },
         );
-        const data = (result as { data?: { providers?: Array<unknown> } }).data;
-        const providers = data?.providers;
-        if (!Array.isArray(providers) || providers.length === 0) {
+        const providers = providersOf(
+            await withTimeout(asked, limits.readTimeoutMs, "provider metadata read timed out"),
+        );
+        if (!providers) {
             sessionLog(
                 "global",
                 "models-dev-cache: API refresh returned no providers payload (will retry if attempts remain)",

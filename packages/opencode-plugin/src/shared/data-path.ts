@@ -39,6 +39,18 @@ export function getDataDir(): string {
     return dir;
 }
 
+// `opencode run --dir` can change cwd after OpenCode has chosen its database.
+const openCodeStartDirectory = process.cwd();
+
+/** OpenCode accepts a relative data home; Eidnara's own store still uses getDataDir. */
+export function getOpenCodeDbPath(): string {
+    const override = process.env.OPENCODE_DB;
+    if (override && (override === ":memory:" || path.isAbsolute(override))) return override;
+    const dataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
+    // Use the opened path as the SQLite cache key, even when the data home was relative.
+    return path.resolve(openCodeStartDirectory, dataHome, "opencode", override || "opencode.db");
+}
+
 export function getEidnaraTempRoot(): string {
     const owner = process.getuid?.() ?? os.userInfo().username;
     return path.join(os.tmpdir(), `eidnara-${owner}`);

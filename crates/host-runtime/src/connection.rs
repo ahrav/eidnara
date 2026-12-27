@@ -28,7 +28,9 @@ use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
 /// The pending-request map contains only consumer-originated requests; host Pings use a separate namespace.
 pub type PendingKey = (u16, u32, u64);
 
-/// Off-reader rejections reach this bound only when global pending capacity is exhausted and egress is contended.
+/// The most off-reader rejections and `host.shutdown` requests of one connection that hold a permit at once. Each gives
+/// its permit back once its answer is published to the peer's ring, or is dropped unpublished. The next one closes the
+/// connection, also for a client that reads and sends more than these at once, faster than they are published.
 const MAX_INFLIGHT_BUSY_REJECTS: usize = 32;
 
 ///
@@ -93,7 +95,9 @@ pub struct GenerationCore {
     pub pending: Mutex<HashMap<PendingKey, PendingEntry>>,
     /// The `pings` map stores outstanding host-originated Pings by correlation with their flags and send time.
     pub pings: Mutex<HashMap<u64, PingProbe>>,
-    /// This bound prevents a client that floods control frames past global capacity from creating unbounded `server_busy` rejection-emission tasks.
+    /// Bounds this connection's no-dispatch rejections and `host.shutdown` requests together, so a client that floods
+    /// control frames past global capacity cannot create unbounded `server_busy` rejection-emission tasks. The next one
+    /// past the bound retires the generation.
     pub busy_rejects: Arc<tokio::sync::Semaphore>,
     /// One credit per admitted request, taken before dispatch and released only when the
     /// terminal's transport block physically returns. Sized so admitted terminals can never
@@ -414,6 +418,12 @@ pub(crate) async fn read_loop<H: HostHandler>(
                 return ReadExit::Peer;
             }
         };
+        // Once a close is seen here, what the endpoint had received ahead of it is dispatched no more (protocol §12); the
+        // request in hand may still be, where the close comes behind this look. A graceful drain cancels `read_cancel`
+        // alone and still serves what it had received.
+        if generation.token.is_cancelled() {
+            return ReadExit::Peer;
+        }
 
         match event {
             InboundEvent::Rejected(RejectedFrame { corr }) => {
@@ -425,14 +435,12 @@ pub(crate) async fn read_loop<H: HostHandler>(
                 }
                 watermark = corr;
                 // Off-reader like the other rejections (contended egress
-                // must not block this reader from a queued Pong), but with a
-                // written-signal: if the transport's body drain on the next
-                // `recv` fails, the close fences exactly this authoritative
-                // frame (protocol §7.1). Rejected frames consume no pending
+                // must not block this reader from a queued Pong). Rejected
+                // frames consume no pending
                 // permit, so the per-generation rejection semaphore is what
-                // bounds these emissions. Acquired BEFORE spawning: past the
+                // bounds these emissions, each until its frame is published. Acquired BEFORE spawning: past the
                 // bound a peer streaming oversize bodies would otherwise
-                // accumulate tasks, oneshots, and captured Arcs, so
+                // accumulate tasks and captured Arcs, so
                 // exhaustion retires instead.
                 let Ok(reject_permit) = generation.busy_rejects.clone().try_acquire_owned() else {
                     generation.token.cancel();
@@ -442,13 +450,13 @@ pub(crate) async fn read_loop<H: HostHandler>(
                 let shared_task = Arc::clone(shared);
                 let gen_task = Arc::clone(generation);
                 shared.spawn_tracked(generation.read_tasks.track_future(async move {
-                    let _reject_permit = reject_permit;
                     crate::dispatch::emit_authoritative_rejection(
                         &shared_task,
                         &gen_task,
                         FrameId::control(corr),
                         CODE_INVALID_CONTROL_REQUEST,
                         "control body exceeds profile cap",
+                        reject_permit,
                     )
                     .await;
                 }));
@@ -614,12 +622,15 @@ pub(crate) async fn handle_control<H: HostHandler>(
     corr: u64,
     action: ControlAction,
 ) {
-    // Every channel-0 request — including semantic rejections — is one
+    // Every channel-0 request but `host.shutdown` — including semantic rejections — is one
     // consumer request against the global unsettled bound; at capacity the
     // no-dispatch `server_busy` terminal takes precedence over the semantic
     // error (protocol §8.3).
     //
     // Reserved `route.open` uses the reserved pool so it remains possible when the general pool is full.
+    //
+    // `host.shutdown` stands under the bound of its own connection that no-dispatch rejections share, so no other
+    // connection's requests can have a stop refused. With that bound held it closes the connection.
     let pending_pool = match &action {
         ControlAction::RouteOpen { target, .. }
             if shared.targets.class_of(&target.module_id)
@@ -627,9 +638,16 @@ pub(crate) async fn handle_control<H: HostHandler>(
         {
             &shared.reserved_pending_permits
         }
+        ControlAction::HostShutdown => &generation.busy_rejects,
         _ => &shared.pending_permits,
     };
     let Ok(pending_permit) = pending_pool.clone().try_acquire_owned() else {
+        if matches!(action, ControlAction::HostShutdown) {
+            // No rejection, which would try the same bound again.
+            generation.token.cancel();
+            generation.writer.discard();
+            return;
+        }
         crate::dispatch::emit_rejection(
             shared,
             generation,
@@ -684,11 +702,23 @@ pub(crate) async fn handle_control<H: HostHandler>(
             let shared_task = Arc::clone(shared);
             let gen_task = Arc::clone(generation);
             shared.spawn_tracked(generation.read_tasks.track_future(async move {
-                let _pending_permit = pending_permit;
-                crate::dispatch::handle_host_shutdown(&shared_task, &gen_task, corr).await;
+                let permit = pending_permit;
+                crate::dispatch::handle_host_shutdown(&shared_task, &gen_task, corr, permit).await;
             }));
         }
         ControlAction::HostStatus => {
+            #[cfg(feature = "test-support")]
+            if host_status_is_refused(&shared.daemon_id) {
+                crate::dispatch::emit_rejection(
+                    shared,
+                    generation,
+                    FrameId::control(corr),
+                    crate::control::CODE_SERVER_BUSY,
+                    "host.status is refused for a test",
+                )
+                .await;
+                return;
+            }
             // The answer takes one of the connection's terminal credits, as an admitted request's terminal does, and
             // holds it until its block returns, so a connection that asks and reads nothing holds no more of the
             // terminal reserve than its credits; with none left the request is refused busy.
@@ -962,6 +992,28 @@ static HOLD_HOST_STATUS: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 #[cfg(feature = "test-support")]
 pub fn hold_host_status_for_test() {
     HOLD_HOST_STATUS.store(true, Ordering::Release);
+}
+
+#[cfg(feature = "test-support")]
+static REFUSED_HOST_STATUS: Mutex<Vec<[u8; 16]>> = Mutex::new(Vec::new());
+
+/// Test hook: from this call on, the host of this process whose daemon id is `daemon_id` refuses each `host.status`
+/// request with `server_busy` at once, and serves every other request as before. A client then learns no wire word
+/// of a host whose `route.open` it could still send.
+#[cfg(feature = "test-support")]
+pub fn refuse_host_status_for_test(daemon_id: [u8; 16]) {
+    let mut refused = REFUSED_HOST_STATUS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    refused.push(daemon_id);
+}
+
+#[cfg(feature = "test-support")]
+fn host_status_is_refused(daemon_id: &[u8; 16]) -> bool {
+    let refused = REFUSED_HOST_STATUS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    refused.contains(daemon_id)
 }
 
 #[cfg(test)]

@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import {
-    loadProjectTierAdmission,
+    loadSessionAdmission,
     loadUserTierConfigDetailed,
     loadUserTierConfigText,
+    sessionConfigRoot,
 } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
@@ -38,7 +39,11 @@ import {
     isLocalPathPluginEntry,
     matchesPluginEntry,
 } from "../adapters/opencode";
-import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
+import {
+    type AgentBlockKind,
+    pruneInvalidAgentFields,
+    removeModuleChain,
+} from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
 import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { trackFiles, type WrittenFiles } from "../lib/file-snapshot";
@@ -47,7 +52,7 @@ import {
     readJsoncConfigForUpdate,
     readJsoncLenient,
 } from "../lib/jsonc-config";
-import { pickSummarizer, type SummarizerChoice } from "../lib/model-picker";
+import { pickSummarizer, removeSummarizerChain, type SummarizerChoice } from "../lib/model-picker";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
@@ -63,6 +68,7 @@ import {
     writeUserConfig,
 } from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
+import { endSetup, proposedWithoutModelWarning } from "../lib/waiting-extraction";
 
 const PLUGIN_NAME = "@eidnara/opencode";
 const DCP_PLUGIN_NAME = "@tarquinen/opencode-dcp";
@@ -311,13 +317,6 @@ export function withoutDcpConflict(result: ConflictResult): ConflictResult {
 export const EIDNARA_FOLDS_COMPACTION: CompactionPatch = { auto: false, prune: false };
 export const NATIVE_FOLDS_COMPACTION: CompactionPatch = { auto: true };
 
-const SUMMARIZER_CHAIN_KEYS = [
-    "model",
-    "fallback_models",
-    "module_model",
-    "module_fallback_models",
-] as const;
-
 export interface EidnaraConfigOptions {
     summarizer: SummarizerChoice;
     /** The answer on pasted blocks; `undefined` leaves the key as found. */
@@ -327,6 +326,7 @@ export interface EidnaraConfigOptions {
     context_researcherEnabled: boolean;
     context_researcherModel: string | null;
     claudeMax: boolean;
+    onModuleChainRemoved?: (notice: string) => void;
     /** The file as it was taken, to edit in place; without it the file is read. */
     user?: UserConfig;
 }
@@ -342,16 +342,12 @@ export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigO
             "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
     }
 
-    if (options.summarizer.kind === "remove" && isRecord(config.history_summarizer)) {
-        for (const key of SUMMARIZER_CHAIN_KEYS) delete config.history_summarizer[key];
-    }
+    if (options.summarizer.kind === "remove")
+        removeSummarizerChain(config, configPath, options.onModuleChainRemoved);
     if (summarizerModel) {
         const history_summarizer = asPlainRecord(config.history_summarizer);
         history_summarizer.model = summarizerModel;
-        // `module_model` takes precedence over `model` in the summarizer chain, so the picked model
-        // replaces it.
-        delete history_summarizer.module_model;
-        delete history_summarizer.module_fallback_models;
+        removeModuleChain(history_summarizer, configPath, options.onModuleChainRemoved);
         delete history_summarizer.disable;
         delete history_summarizer.enabled;
         warnPrunedAgentFields(
@@ -559,7 +555,7 @@ export async function runSetup(
         user = takeUserConfig(eidnaraConfig);
     } catch (error) {
         log.error(error instanceof Error ? error.message : String(error));
-        io.outro("Setup stopped: fix the malformed config and rerun setup.");
+        io.outro("Setup stopped: put the user configuration right as said above and rerun setup.");
         return 1;
     }
 
@@ -639,7 +635,7 @@ export async function runSetup(
     const paths = { ...detectConfigPaths(), eidnaraConfig };
     const hadExistingSetup = hasExistingOpenCodeSetup(paths, process.cwd());
     // With Eidnara disabled nothing conflicts, so no conflict repair is offered in that mode.
-    const modes = resolveWriterModes(paths.eidnaraConfig, process.cwd(), log);
+    const modes = resolveWriterModes(paths.eidnaraConfig, sessionConfigRoot(process.cwd()), log);
     const omoConfigs = collectOmoConfigPaths(process.cwd());
     const omoReachableWhenEnabled =
         hasOmoPlugin(process.cwd()) || (omoConfigs.length > 0 && !hadExistingSetup);
@@ -661,8 +657,10 @@ export async function runSetup(
     }
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
-    const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
-    const summarizer = await pickSummarizer(io, allModels, existingChain, "opencode");
+    const existing = user.document.history_summarizer;
+    // Ahead of the answers, which are put into this very object.
+    const stood = normalizeSummarizerChain(existing).length > 0;
+    const summarizer = await pickSummarizer(io, allModels, existing, "opencode");
     if (summarizer === undefined) return 1;
     const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
     const pastedText = await askPastedText(
@@ -710,6 +708,7 @@ export async function runSetup(
         context_researcherEnabled: researcher.kind === "model",
         context_researcherModel,
         claudeMax,
+        onModuleChainRemoved: (notice) => log.warn(notice),
         user,
     });
     const proposed = loadUserTierConfigText(paths.eidnaraConfig, proposal);
@@ -718,7 +717,7 @@ export async function runSetup(
     const firstTimeOmoRepair = enabled && omoConfigs.length > 0 && !hadExistingSetup;
     const omoRepairReachable = enabled && omoReachableWhenEnabled;
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
-    const projectAdmission = loadProjectTierAdmission(process.cwd());
+    const projectAdmission = loadSessionAdmission(process.cwd());
     // The text was parsed above without the look at its size that the loaders take at a file.
     const rejection =
         oversizeOf(paths.eidnaraConfig, proposal) ??
@@ -732,6 +731,8 @@ export async function runSetup(
         io.outro("Setup stopped — fix the Eidnara config and rerun setup.");
         return 1;
     }
+    const withoutModel = proposedWithoutModelWarning(proposed);
+    if (withoutModel !== undefined) log.warn(withoutModel);
     if (omoRepairReachable && !modes.enabled) {
         try {
             assertJsoncConfigsParseable(omoConfigs);
@@ -839,9 +840,7 @@ export async function runSetup(
             return 1;
         }
     }
-    const finalProjectAdmission = dryRun
-        ? projectAdmission
-        : loadProjectTierAdmission(process.cwd());
+    const finalProjectAdmission = dryRun ? projectAdmission : loadSessionAdmission(process.cwd());
     if (finalProjectAdmission.status === "unresolved") {
         log.error(
             `Setup edits no host setting because the project Eidnara config does not load: ${finalProjectAdmission.reason}`,
@@ -959,7 +958,7 @@ export async function runSetup(
             enabled &&
             reportRemainingConflicts(
                 detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds }),
-                { warn: log.warn, message: log.message },
+                log,
             )
         ) {
             repairIncomplete = true;
@@ -978,7 +977,7 @@ export async function runSetup(
         summarizer.kind === "model"
             ? `HistorySummarizer: ${summarizer.model}`
             : summarizer.kind === "keep"
-              ? "HistorySummarizer: existing chain kept"
+              ? `HistorySummarizer: ${stood ? "existing chain kept" : "kept as it stands, without a model"}`
               : "HistorySummarizer: none",
         {
             keep: `ContextResearcher: kept as it stands${standing.model ? ` (${standing.model})` : ", without a model"}`,
@@ -990,17 +989,19 @@ export async function runSetup(
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
 
     if (dryRun) {
-        io.outro("Dry run complete — nothing was written.");
+        endSetup(io, user.document, "Dry run complete — nothing was written.");
         return 0;
     }
 
     if (repairIncomplete) {
-        io.outro(
+        endSetup(
+            io,
+            user.document,
             "Setup finished with warnings — resolve the remaining conflicts, then restart OpenCode.",
         );
         return 1;
     }
-    io.outro("Written; restart OpenCode to apply the changes.");
+    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.");
 
     return 0;
 }

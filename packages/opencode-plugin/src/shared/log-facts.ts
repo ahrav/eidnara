@@ -51,6 +51,8 @@ export const PASS_DECLINE_REASONS = [
     "publication_failed",
     "deleted",
     "internal_child",
+    "subagent_summary",
+    "parent_learned",
     "daemon_session_busy",
     "daemon_status_unrecognized",
     "boundary_unknown",
@@ -116,9 +118,10 @@ const ERROR_CODES = [
 /** Why the daemon began no summary with a pass: the word ahead of what `no_fire` of the transform response adds. */
 const NO_SUMMARY = [
     ...["busy", "reattaching", "recovering", "recovered", "pending_rewrite", "no_models"],
+    ...["compaction_off", "config_unread"],
     ...["missing_boundary", "backoff", "continued_ordinal_offset_missing", "trigger_false"],
     ...["assemble_failed", "assemble", "archived", "native_authority", "state_load_failed"],
-    ...["subagent_session", "reconcile_pending"],
+    ...["subagent_session", "reconcile_pending", "superseded"],
 ];
 
 const ERROR = {

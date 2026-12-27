@@ -252,6 +252,25 @@ describe("system-prompt-hash skips OpenCode internal hidden agents", () => {
         });
     }
 
+    it.each([
+        true,
+        false,
+    ])("leaves OpenCode 1.19.6's summary agent without guidance in a subagent's session alone (%p)", async (isSubagent) => {
+        useTempDataHome("sph-summary-1-19-6-");
+        const sessionId = `ses-summary-${isSubagent}`;
+        const head = "You are a context summarization agent.";
+        const { handler, promptStateFor } = buildHandler({
+            isSubagentSession: () => isSubagent,
+            fetchGuidance: async () => "GUIDANCE",
+        });
+
+        const system = [head];
+        await handler({ sessionID: sessionId }, { system });
+
+        expect(system[0]?.includes("GUIDANCE")).toBe(!isSubagent);
+        expect(promptStateFor(sessionId) === undefined).toBe(isSubagent);
+    });
+
     it("does NOT update systemPromptHash for OpenCode-internal or Eidnara-child calls", async () => {
         useTempDataHome("sph-skip-no-hash-update-");
         for (const [label, head] of [
@@ -592,6 +611,34 @@ describe("provisional eidnara_reduce availability (pre-first-user race)", () => 
 });
 
 describe("system-prompt-hash guidance injection", () => {
+    it.each([
+        ["neither where the parent is named", true],
+        ["both where nothing is learned", false],
+    ])("a wait for the guidance gives the block and the hash: %s during it", async (_what, named) => {
+        useTempDataHome("sph-guidance-late-parent-");
+        const sessionId = "ses-late-parent";
+        const asked = Promise.withResolvers<void>();
+        const guidance = Promise.withResolvers<string>();
+        let isChild = false;
+        const { handler, promptStateFor } = buildHandler({
+            isSubagentSession: () => isChild,
+            fetchGuidance: () => {
+                asked.resolve();
+                return guidance.promise;
+            },
+        });
+        const output = { system: ["Host prompt"] };
+        const handled = handler({ sessionID: sessionId }, output);
+        await asked.promise;
+        isChild = named;
+        guidance.resolve("## Eidnara");
+        await handled;
+
+        expect(output.system).toEqual([named ? "Host prompt" : "Host prompt\n\n## Eidnara"]);
+        const { systemPromptHash, isSubagent } = promptStateFor(sessionId) ?? {};
+        expect([systemPromptHash === "", isSubagent]).toEqual([named, named]);
+    });
+
     it("appends the fetched block to the host entry once and skips a prompt that already carries it", async () => {
         useTempDataHome("sph-guidance-append-");
         const sessionId = "ses-guidance";

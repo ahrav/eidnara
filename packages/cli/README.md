@@ -37,9 +37,10 @@ writes:
   so setup replaces one it finds. When Eidnara compaction is on (the default),
   setup also turns
   off OpenCode's native `compaction.auto` and `compaction.prune`. When
-  Eidnara compaction is off (no summarizer model, or `compaction.enabled` is
-  `false` in `eidnara.jsonc`), setup sets `compaction.auto` to `true` and
-  leaves `compaction.prune` as it is. On an existing setup, declining a
+  Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
+  is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
+  `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
+  existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
   are. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
@@ -145,8 +146,8 @@ It writes nothing.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting. It does not set a summarizer. Run
-  `eidnara setup --harness pi` before the first session, or that session stores
-  no memory.
+  `eidnara setup --harness pi` before the first session and choose a summarizer
+  model there, or that session stores no memory.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
 system's directory for temporary files and prints its path. It holds the title and
@@ -283,9 +284,10 @@ host that the daemon's Bedrock calls through Pi go to, and what the terminal
 names beside it when the two differ. `eidnara doctor` warns of a difference.
 `restart` takes the terminal's environment, so where the daemon has an address
 that the terminal does not name, or one that cannot be shown, it changes nothing
-and answers `harness_unavailable`. A daemon that gives no report is restarted,
-and so is one of another build, with a line that says so; with `--json` there is
-no such line.
+and answers `harness_unavailable`. A daemon that gives no report is restarted.
+Otherwise, where a daemon of another build tells no such address or no network
+settings, it is restarted with a line that says so; with `--json` there is no
+such line.
 With `--json` the host stands in `bedrock_endpoint`, of `status` too, and `null`
 is the public address.
 
@@ -297,7 +299,7 @@ stand in `network`, of `status` too, with the members `taken` and `left_out`.
 `eidnara doctor` warns where the daemon runs without the certificates of
 `NODE_EXTRA_CA_CERTS`. `restart` gives the daemon the proxy settings and
 certificates of the terminal, or none where the terminal has none. Where that
-drops a proxy or certificate setting, its last line says so; with `--json` it does not.
+drops a proxy or certificate setting, a line says so; with `--json` it does not.
 
 While the daemon runs, `status` and `doctor` ask it for its own report. When none
 comes in five seconds they print `running (no report)` and the warning
@@ -377,7 +379,8 @@ decision that the daemon keeps for one principal alone (the
 numbers, since the command opens its route without a principal; that `0` does
 not say that no session was served the decision. Each count is exact through
 2^53. An unready Kernel, a count outside that range, or any other answer
-prints `unavailable`, never zero, and exits `1`.
+prints `unavailable`, never zero, and exits `1`. On a route whose memory is off
+both counts are 0.
 
 `status` reads `host.status` only and names no project: the MemoryReviewer
 store state, the activation state, and every counter the wire document lists.

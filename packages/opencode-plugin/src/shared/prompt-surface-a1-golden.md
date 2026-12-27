@@ -267,7 +267,7 @@ Example: eidnara_note(action="write", content="Revisit the retry logic after the
 }
 ```
 
-### eidnara_memory — description ~271 tokens, params ~417 tokens (total ~688)
+### eidnara_memory — description ~371 tokens, params ~454 tokens (total ~825)
 
 **Description:**
 
@@ -278,9 +278,9 @@ Memories are addressed by object id (mem_<32hex>). revise and merge supersede th
 
 Actions:
 - create: content + category, or antiMemory.
-- get: up to 20 object ids; hidden and missing objects read the same.
+- get: up to 20 object ids; hidden and missing objects read the same, so the store can still keep the text of an id in missingObjectIds.
 - revise: objectId + content/category or antiMemory.
-- archive: objectId.
+- archive: objectId; applied means hidden. No action of this tool removes text from the store.
 - merge: objectIds into one survivor + content/category or antiMemory.
 
 Positive categories (exact names): PROJECT_RULES (project conventions), ARCHITECTURE (design decisions), CONSTRAINTS (requirements and limits), CONFIG_VALUES (settings and operational values), NAMING (names and terminology).
@@ -461,18 +461,18 @@ candidates: objectId, with optional after (a prior page's next) and limit (1 to 
 }
 ```
 
-### eidnara_search — description ~328 tokens, params ~207 tokens (total ~535)
+### eidnara_search — description ~355 tokens, params ~230 tokens (total ~585)
 
 **Description:**
 
 ```
-Your long-term recall for this project — search the project's durable memories, not just what's currently visible.
+Your long-term recall for this project — search the project's durable memories and the summaries of this session, not just what's currently visible.
 
 Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. A query that is entirely memory object ids (`mem_<32hex>`) resolves those memories directly; a numeric id is ordinary search text.
 
 A result tagged `trust=[labeled]` is kept for search and has no line of its own in `<project-memory>`: it was never approved for that block, or was later replaced, ended, disputed or marked stale. The tag does not say who wrote the result: a labeled result can hold the user's own words.
 
-Source: memory — project memories served by the memory daemon; a lagging or absent daemon is reported in the result.
+Sources: memory — project memories served by the memory daemon; session — summaries of this session's earlier messages, also those that have left your context. A lagging or absent daemon is reported in the result.
 ```
 
 **Parameters (JSON Schema per parameter, as serialized to the provider):**
@@ -480,20 +480,21 @@ Source: memory — project memories served by the memory daemon; a lagging or ab
 ```json
 {
   "query": {
-    "description": "Search query. Matches project memories served by the memory daemon. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
+    "description": "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
     "type": "string"
   },
   "limit": {
-    "description": "Maximum results to return (default: 10)",
+    "description": "Maximum results to return, summaries of this session among them (default: 10 memories and 3 summaries)",
     "type": "number"
   },
   "sources": {
-    "description": "Optional. Restrict to specific sources. [\"memory\"] searches the project memories served by the memory daemon. Omit for all enabled sources; pass [] to search no sources.",
+    "description": "Optional. Restrict to specific sources. [\"memory\"] searches the project memories served by the memory daemon, [\"session\"] the summaries of this session. Omit for all enabled sources; pass [] to search no sources.",
     "type": "array",
     "items": {
       "type": "string",
       "enum": [
-        "memory"
+        "memory",
+        "session"
       ]
     }
   }

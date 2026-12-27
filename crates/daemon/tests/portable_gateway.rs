@@ -1,6 +1,6 @@
 //! The portable gateway against the fixture daemon: Bind's answers and refusals, the identity of a mapped and an
 //! unmapped workspace, the internal session, the handle, the seeding function, and the `gateway` subcommand of
-//! `eidnara-host` as a process.
+//! `eidnara-host` as a process, its tool mode among them.
 //!
 //! Expected digests are reference vectors computed outside this code with `sha256sum` and Python's `hashlib`;
 //! the scope id of a directory's own path is computed here over the path's bytes, the daemon's documented rule.
@@ -14,6 +14,8 @@ mod support;
 mod captured;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
+#[path = "portable_gateway/config_log.rs"]
+mod config_log;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
 #[path = "portable_gateway/dependency.rs"]
@@ -24,6 +26,8 @@ mod draws;
 mod find;
 #[path = "portable_gateway/held.rs"]
 mod held;
+#[path = "portable_gateway/host_records.rs"]
+mod host_records;
 #[path = "portable_gateway/label.rs"]
 mod label;
 #[path = "portable_gateway/masked.rs"]
@@ -42,12 +46,16 @@ mod questions;
 mod race;
 #[path = "portable_gateway/read.rs"]
 mod read;
+#[path = "portable_gateway/recovery.rs"]
+mod recovery;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
 #[path = "portable_gateway/settled.rs"]
 mod settled;
+#[path = "portable_gateway/tools.rs"]
+mod tools;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
@@ -68,9 +76,9 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    ANOTHER_BUILD, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received,
-    Rows, SeedError, SeedMemory, SeedStatement, Served, Written, internal_session, seed, serve,
-    unmapped_root,
+    ANOTHER_BUILD, Arrival, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH,
+    Received, Rows, SeedError, SeedMemory, SeedStatement, Served, ToolLaunch, Written,
+    internal_session, seed, serve, serve_tools, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -123,14 +131,28 @@ struct Daemon {
 impl Daemon {
     /// A fixture daemon whose user configuration tier is an empty directory of the test's own.
     async fn start() -> Self {
-        Self::start_over(tempfile::tempdir().expect("state root")).await
+        Self::start_over(support::gateway_process::private_dir()).await
     }
 
     /// [`Daemon::start`] over the data root `state`, which may hold what an earlier daemon left.
     async fn start_over(state: tempfile::TempDir) -> Self {
+        Self::start_with(state, None).await
+    }
+
+    /// [`Daemon::start`] with `user_file` as the user's `eidnara.jsonc`, or with none.
+    async fn start_beside(user_file: Option<&str>) -> Self {
+        Self::start_with(tempfile::tempdir().expect("state root"), user_file).await
+    }
+
+    async fn start_with(state: tempfile::TempDir, user_file: Option<&str>) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
+        if let Some(content) = user_file {
+            let tier = scratch.path().join("config-home/eidnara");
+            std::fs::create_dir(&tier).expect("the user file's directory");
+            std::fs::write(tier.join("eidnara.jsonc"), content).expect("the user's file");
+        }
         let (fixture, client) = open_stores(state.path(), scratch.path()).await;
         Self {
             fixture,
@@ -488,7 +510,7 @@ fn refusal_of(answer: &BindAnswer) -> Refusal {
     }
 }
 
-/// PC1: Bind answers the highest version both sides list, the capabilities of release 1, a handle and the scope;
+/// PC1: Bind answers the highest version both sides list, what the build serves, a handle and the scope;
 /// a host that offers only versions the build does not serve is refused with the served versions and gets no
 /// handle, and the refused gateway stays open to another Bind.
 #[tokio::test]
@@ -505,7 +527,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
             "request_id": "b-1",
             "version": 1,
             "handle": handle,
-            "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
+            "capabilities": served(),
             "scope": {"workspace": "ws-alpha", "principal": "p-1"},
         })
     );
@@ -516,6 +538,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     assert!(binding.allows("memory", Operation::Find));
     assert!(binding.allows("memory", Operation::Read));
     assert!(!binding.allows("other", Operation::Find));
+    assert!(!binding.allows("host_records", Operation::Find));
 
     let mut other = daemon.gateway();
     let refused = other
@@ -536,17 +559,33 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     other.close().await;
 }
 
-/// PC1: the binding serves what both the host allowed and the build serves, so an operation or a source the host
-/// left out is not served, and a word the build does not know is allowed and served nowhere.
+/// What the build lists at each Bind, whatever the request allowed.
+fn served() -> Value {
+    json!([
+        {"source": "memory", "operations": ["find", "read"]},
+        {"source": "host_records", "operations": ["find"], "candidates": true},
+    ])
+}
+
+/// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an
+/// operation or a source the host left out is not served, no Read is served on `host_records`, and a word the build
+/// does not know is allowed and served nowhere.
 #[tokio::test]
 async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
     let daemon = Daemon::start().await;
     let cases = [
-        (vec!["memory"], vec!["find"], [true, false]),
-        (vec!["memory"], vec!["read", "write"], [false, true]),
-        (vec!["other"], vec!["find", "read"], [false, false]),
+        (vec!["memory"], vec!["find"], [true, false], false),
+        (vec!["memory"], vec!["read", "write"], [false, true], false),
+        (vec!["other"], vec!["find", "read"], [false, false], false),
+        (
+            vec!["host_records"],
+            vec!["find", "read"],
+            [false, false],
+            true,
+        ),
+        (vec!["host_records"], vec!["read"], [false, false], false),
     ];
-    for (sources, operations, [find, read]) in cases {
+    for (sources, operations, [find, read], hosted) in cases {
         let request = BindRequest {
             sources: sources.iter().map(|word| word.to_string()).collect(),
             operations: operations.iter().map(|word| word.to_string()).collect(),
@@ -559,7 +598,7 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
         };
         assert_eq!(
             serde_json::to_value(capabilities).unwrap(),
-            json!([{"source": "memory", "operations": ["find", "read"]}]),
+            served(),
             "{operations:?}"
         );
         let binding = gateway.binding(&handle_of(&answer)).unwrap();
@@ -573,6 +612,12 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
             read,
             "{operations:?}"
         );
+        assert_eq!(
+            binding.allows("host_records", Operation::Find),
+            hosted,
+            "{sources:?} {operations:?}"
+        );
+        assert!(!binding.allows("host_records", Operation::Read));
         assert!(!binding.allows("other", Operation::Find));
         assert!(!binding.allows("other", Operation::Read));
         gateway.close().await;
@@ -726,8 +771,9 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
 /// The warning of a refused config file names it by its project-relative path, behind mapped Binds and behind a plugin's route.
 /// The routes' project has a fault position of its own, so its lines do not stand in for the Binds'.
 /// Every project is loaded twice, by two Binds or by a route of each plugin harness, and a load writes its three lines once.
-/// Every line of the daemon's standard error is one of those eighteen or the memory reviewer's fixed line of a daemon with
-/// no activation record, and its standard output is the readiness line alone.
+/// Every line of the daemon's standard error is one of those eighteen, the line that names the absent user's file, or the
+/// memory reviewer's fixed line of a daemon with no activation record, each behind its time, and its standard output is
+/// the readiness line alone.
 #[tokio::test]
 async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     let daemon = Daemon::start().await;
@@ -761,6 +807,10 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
             gateway.close().await;
         }
     }
+    let absent = format!(
+        "daemon: the user's configuration file {} is absent and leaves memory on",
+        memory_off::user_tier(&daemon, &sent).display()
+    );
     let Daemon {
         fixture, client, ..
     } = daemon;
@@ -771,7 +821,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     }
     // The fixture's start read the first line of standard output as its readiness line, so one line is that line alone.
     assert_eq!(output.stdout.lines().count(), 1, "{}", output.stdout);
-    let log = output.stderr;
+    let log = support::log_time::texts_of(&output.stderr);
     // The memory reviewer's first pass writes this line at a moment of its own, so it is read by its whole text and holds no place in the order.
     let written: Vec<&str> = log
         .lines()
@@ -780,16 +830,16 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         })
         .collect();
     let expected: Vec<String> = [
-        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); ignoring it",
-        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); ignoring it",
-        "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); ignoring it",
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
+        "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it",
     ]
     .iter()
     .flat_map(|refused| [refused; 2])
     .flat_map(|refused| {
-        let file = if refused.contains(".jsonc") { "eidnara.jsonc" } else { "eidnara.json" };
+        let file = if refused.contains(".jsonc") { ".eidnara/eidnara.jsonc" } else { ".eidnara/eidnara.json" };
         [
-            format!("daemon: config warning: the project tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"),
+            format!("daemon: config warning: the project tier ({file} of the bound project) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"),
             format!("daemon: config warning: {refused}"),
             format!(
                 "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
@@ -797,7 +847,8 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         ]
     })
     .collect();
-    assert_eq!(written, expected, "{log}");
+    assert_eq!(written[0], absent, "{log}");
+    assert_eq!(written[1..], expected, "{log}");
 }
 
 /// The unmapped root lies under the process file system, which holds only the names the kernel gives it: where
@@ -2153,7 +2204,7 @@ macro_rules! reached {
 }
 
 /// The answers and the log of a gateway that serves `requests` on `host`.
-async fn served(gateway: &mut Gateway, requests: &[Request]) -> (Vec<Value>, Vec<Value>) {
+async fn serve_all(gateway: &mut Gateway, requests: &[Request]) -> (Vec<Value>, Vec<Value>) {
     let mut input = Vec::new();
     for request in requests {
         serde_json::to_writer(&mut input, request).unwrap();
@@ -2162,12 +2213,7 @@ async fn served(gateway: &mut Gateway, requests: &[Request]) -> (Vec<Value>, Vec
     let (mut answers, mut log) = (Vec::new(), Vec::new());
     let ended = serve(gateway, input.as_slice(), &mut answers, &mut log).await;
     assert_eq!(ended.unwrap(), Served::Ended);
-    let lines = |bytes: &[u8]| -> Vec<Value> {
-        (serde_json::Deserializer::from_slice(bytes).into_iter())
-            .map(|line| line.unwrap())
-            .collect()
-    };
-    (lines(&answers), lines(&log))
+    (scripted::json_lines(answers), scripted::json_lines(log))
 }
 
 fn named_another_build(log: &[Value]) -> usize {
@@ -2184,7 +2230,7 @@ async fn bind_at_a_daemon_with_another_wire_word_or_none_asks_for_no_route_and_t
         let host = ScriptedHost::of_wire(word);
         let mut gateway = Gateway::new(host.config());
         let bind = |id: &str| Request::Bind(bind_request(id, &[1], "ws-alpha", "p-1"));
-        let (answers, log) = served(&mut gateway, &[bind("b-1"), bind("b-2")]).await;
+        let (answers, log) = serve_all(&mut gateway, &[bind("b-1"), bind("b-2")]).await;
         for answer in &answers {
             assert_eq!(
                 answer["refusal"], "daemon_unreachable",
@@ -2209,18 +2255,42 @@ async fn bind_at_a_daemon_with_another_wire_word_or_none_asks_for_no_route_and_t
     }
 }
 
+/// A Bind whose question for the daemon's word gets no usable answer asks for no route, as one that reads another
+/// word. The host here serves a first gateway's open, and then refuses `host.status` alone.
+#[tokio::test]
+async fn bind_whose_question_for_the_wire_word_is_refused_asks_for_no_route() {
+    let host = ScriptedHost::start();
+    // The control: the host answers the question, and the open behind it is seen.
+    let mut bound = Gateway::new(host.config());
+    handle_of(
+        &bound
+            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+            .await,
+    );
+    assert_eq!(host.opens().len(), 1);
+
+    let published = host_runtime::read_connection_file(&host.connection_file).expect("publication");
+    host_runtime::refuse_host_status_for_test(published.daemon_id);
+    let mut gateway = Gateway::new(host.config());
+    let bind = Request::Bind(bind_request("b-2", &[1], "ws-alpha", "p-1"));
+    let (answers, log) = serve_all(&mut gateway, &[bind]).await;
+    assert_eq!(answers[0]["refusal"], "daemon_unreachable", "{answers:?}");
+    assert_eq!(log[0]["cause"], "route_not_opened", "{log:?}");
+    assert_eq!(named_another_build(&log), 0, "{log:?}");
+    assert_eq!(host.opens().len(), 1, "a route was asked for");
+    bound.close().await;
+}
+
 #[tokio::test]
 async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logged_once() {
     let host = ScriptedHost::start();
     let mut gateway = Gateway::new(host.config());
-    let bound = gateway
-        .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
-        .await;
-    let handle = handle_of(&bound);
-    let find = |id: &str| {
+    let bind = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    let handle = handle_of(&gateway.bind(&bind).await);
+    let find = |handle: &str, id: &str| {
         Request::Find(FindRequest {
             request_id: id.to_owned(),
-            handle: handle.clone(),
+            handle: handle.to_owned(),
             query: "harbor lantern".to_owned(),
             sources: vec!["memory".to_owned()],
             limit: 5,
@@ -2230,18 +2300,31 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
     };
     // A store that gives no page is no other build.
     host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
-    let (answers, log) = served(&mut gateway, &[find("f-1")]).await;
+    let (answers, log) = serve_all(&mut gateway, &[find(&handle, "f-1")]).await;
     assert_eq!(answers[0]["sources"][0]["outcome"], "unavailable");
     assert_eq!(named_another_build(&log), 0, "{log:?}");
 
     // Nor is one that refuses `top` alone and answers the page asked for without it.
     *host.script.refuses.lock().unwrap() = Some(|request| request.get("top").is_some());
-    let (_, log) = served(&mut gateway, &[find("f-1")]).await;
+    host.answer(scripted::page(Vec::new(), false).expect("a page"));
+    let (answers, log) = serve_all(&mut gateway, &[find(&handle, "f-1")]).await;
+    assert_eq!(answers[0]["sources"][0]["outcome"], "complete");
     assert_eq!(named_another_build(&log), 0, "{log:?}");
+    host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
+    let (_, log) = serve_all(&mut gateway, &[find(&handle, "f-1")]).await;
+    assert_eq!(
+        named_another_build(&log),
+        1,
+        "no page behind a refusal: {log:?}"
+    );
+    gateway.close().await;
 
+    let mut gateway = Gateway::new(host.config());
+    let handle = handle_of(&gateway.bind(&bind).await);
     host.script.requests.lock().unwrap().clear();
     *host.script.refuses.lock().unwrap() = Some(|_| true);
-    let (answers, log) = served(&mut gateway, &[find("f-2"), find("f-3")]).await;
+    let (answers, log) =
+        serve_all(&mut gateway, &[find(&handle, "f-2"), find(&handle, "f-3")]).await;
     for answer in &answers {
         assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
     }
@@ -2256,6 +2339,43 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
     assert_eq!(named_another_build(&log), 1, "{log:?}");
     assert_eq!(log[1]["event"], "another_build", "behind its Find's line");
     gateway.close().await;
+}
+
+/// The tool mode's log names a daemon of another build once and as a plain gateway's does: behind the launch's line
+/// where the launch meets it, else behind the line of the first call whose page the daemon does not take.
+#[tokio::test]
+async fn a_tool_servers_log_names_a_daemon_of_another_build_once() {
+    let another = "0".repeat(64);
+    let bind = Request::Bind(bind_request("b-1", &[1], "ws-alpha", "p-1"));
+    let bind = serde_json::to_value(bind).unwrap()["bind"].to_string();
+    let launch = ToolLaunch::new(bind, 5_000).expect("a deadline in its range");
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_find",
+        "arguments": {"query": "harbor lantern", "sources": ["memory"], "limit": 5}}});
+    let at_a_call = "answered answered another_build answered input_ended";
+    for (word, ended, events) in [
+        (another.as_str(), None, "answered another_build"),
+        (host_runtime::wire_digest(), Some(Served::Ended), at_a_call),
+    ] {
+        let host = ScriptedHost::of_wire(Some(word));
+        *host.script.refuses.lock().unwrap() = Some(|_| true);
+        let mut gateway = Gateway::new(host.config());
+        let arrivals = [1, 2].map(|_| {
+            let (line, at) = (Some(call.to_string().into_bytes()), Instant::now());
+            Ok(Arrival { line, at })
+        });
+        let mut log = Vec::new();
+        let served = serve_tools(&mut gateway, &launch, arrivals, std::io::sink(), &mut log).await;
+        gateway.close().await;
+        assert_eq!(served.unwrap(), ended);
+        let log = scripted::json_lines(log);
+        let named: Vec<&str> = log
+            .iter()
+            .filter_map(|line| line["event"].as_str())
+            .collect();
+        assert_eq!(named.join(" "), events, "{log:?}");
+        let event = log.iter().find(|line| line["event"] == "another_build");
+        assert_eq!(event.unwrap()["message"], ANOTHER_BUILD);
+    }
 }
 
 /// A fresh commit's answer at sequence 7, as the daemon shapes it, whose tokens name `objects`.

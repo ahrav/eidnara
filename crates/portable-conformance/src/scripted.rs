@@ -1,31 +1,36 @@
 //! The scripted provider: a provider of the contract that keeps a case's statements in memory and answers Bind,
-//! Find and Read by the contract's rules, with no daemon and no harness.
+//! Find and Read by the contract's rules, with no daemon and no harness. It serves version 1, and where
+//! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach` as well.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
-//! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records, and
-//! [`CAUTIONED_SOURCE`], through which it serves a caution and a hide. It labels each memory with its stated caution,
-//! else `inferred`, as a build of release 1 labels a memory written through the daemon's commit.
+//! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
+//! [`CAUTIONED_SOURCE`], through which it serves a caution and a hide, and [`HOST_RECORDS_SOURCE`], the candidates a
+//! Find carries. It labels each memory with its stated caution, else `inferred`, as a build of release 1 labels a
+//! memory written through the daemon's commit.
+//! It holds no request to a deadline: a Find or a Read is worked to its end, whatever its `deadline_ms`, so no case and
+//! no generated sequence rests on an answer of it that a deadline cuts.
 //! It differs from a real build where the contract is silent: its keys have another shape, its revisions
 //! start above 1 and skip numbers, it ranks by every term of a query, where the gateway may leave stop words out
 //! beside another term, and it answers `scan_bound` whenever a visible row lies past its scan bound,
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
-//! the product's capture's own record; no case of the release states one. It serves no write of the
-//! contract; `seed` is its test path, and nothing it holds outlives the process.
+//! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
+//! serves no write of the contract; `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, Label, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, Operation, Provenance, RankEntry,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
-    choose_version, decode_request, expired, query_terms, rank,
+    BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
+    Candidate, Capability, Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
+    HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES,
+    MAX_TEXT_FIELD_BYTES, Malformed, Operation, Provenance, RankEntry, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope,
+    SourceReport, choose_version, decode_request, expired, query_terms, rank,
 };
 
-use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE};
+use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE, REACH_WORD, of_contract};
 use crate::provider::{
     Caution, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
@@ -37,7 +42,7 @@ use crate::provider::{
 /// record corrected since is found by the copy's text. A Find with no term reads no record and answers `current`.
 pub const DERIVED_SOURCE: &str = "derived";
 
-/// The rows of a binding's memory one Find reads, unless the case sets its own bound.
+/// The rows of a source's memory one Find reads, unless the case sets its own bound.
 const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The root under which the case's directories stand. The provider makes no file: a directory exists where a
@@ -54,6 +59,8 @@ const REVISION_STEP: u64 = 7;
 /// a Bind returns a `ProviderError`, a Bind leaves the gateway unbound, and the case fails.
 #[derive(Debug)]
 pub struct ScriptedProvider {
+    versions: &'static [u32],
+    /// What a binding of version 1 lists.
     capabilities: Vec<Capability>,
     store: Store,
 }
@@ -84,7 +91,11 @@ struct Row {
 #[derive(Debug)]
 struct Binding {
     handle: String,
+    version: u32,
+    /// The memory of Bind's own workspace.
     owner: Owner,
+    /// The memory each alias reaches: empty until a `reach` maps the binding, and never empty behind it.
+    aliases: HashMap<String, Owner>,
     request: BindRequest,
 }
 
@@ -104,8 +115,8 @@ struct Store {
 }
 
 impl ScriptedProvider {
-    /// A provider that lists Find and Read on `memory`, Find on [`DERIVED_SOURCE`] and Find on [`CAUTIONED_SOURCE`],
-    /// which serves the binding's memory as `memory` does.
+    /// A provider that lists Find and Read on `memory`, Find on [`DERIVED_SOURCE`], Find on [`CAUTIONED_SOURCE`],
+    /// which serves the binding's memory as `memory` does, and Find with candidates on [`HOST_RECORDS_SOURCE`].
     #[must_use]
     pub fn new() -> Self {
         let find_on = |source: &str| Capability {
@@ -117,27 +128,57 @@ impl ScriptedProvider {
             memory_capability(),
             find_on(DERIVED_SOURCE),
             find_on(CAUTIONED_SOURCE),
+            Capability {
+                candidates: true,
+                ..find_on(HOST_RECORDS_SOURCE)
+            },
         ])
     }
 
-    /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases and
-    /// the cases that state a caution or hide a memory are not served on it, and it serves neither statement.
+    /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases, the
+    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it, and it
+    /// serves neither statement.
     #[must_use]
     pub fn memory_only() -> Self {
         Self::listing(vec![memory_capability()])
     }
 
+    /// The provider of [`new`](Self::new), which serves version 2 of the contract beside version 1. A binding of
+    /// version 1 lists what `new` lists; one of version 2 lists `memory` and [`HOST_RECORDS_SOURCE`] alone, since every
+    /// other source name of its Bind is an alias the host chose.
+    #[must_use]
+    pub fn both_versions() -> Self {
+        Self {
+            versions: &[CONTRACT_VERSION, CONTRACT_VERSION_2],
+            ..Self::new()
+        }
+    }
+
     fn listing(capabilities: Vec<Capability>) -> Self {
         Self {
+            versions: &[CONTRACT_VERSION],
             capabilities,
             store: Store::opened(DEFAULT_SCAN_BOUND),
         }
     }
 
-    fn lists(&self, source: &str, operation: Operation) -> bool {
-        self.capabilities.iter().any(|capability| {
+    /// What the provider lists on a binding of the version: for version 2 the sources that the contract names alone, as
+    /// [`both_versions`](Self::both_versions) says.
+    fn listed(&self, version: u32) -> impl Iterator<Item = &Capability> {
+        (self.capabilities.iter())
+            .filter(move |of| version == CONTRACT_VERSION || of_contract(&of.source))
+    }
+
+    fn lists(&self, version: u32, source: &str, operation: Operation) -> bool {
+        self.listed(version).any(|capability| {
             capability.source == source && capability.operations.contains(&operation)
         })
+    }
+
+    /// Whether the source takes the candidates a Find carries, which is one answer for both versions.
+    fn takes(&self, source: &str) -> bool {
+        (self.capabilities.iter())
+            .any(|capability| capability.candidates && capability.source == source)
     }
 
     /// The binding the gateway holds, when the request names its handle.
@@ -145,15 +186,65 @@ impl ScriptedProvider {
         (self.store.gateways.get(gateway)).filter(|binding| binding.handle == handle)
     }
 
-    /// Whether the binding serves the operation on the source: the host allowed both, and the provider lists them.
+    /// Whether the binding serves the operation on the source: the host allowed both, and the provider lists them. An
+    /// alias that a `reach` mapped is served as `memory` is.
     fn serves(&self, binding: &Binding, source: &str, operation: Operation) -> bool {
+        let alias = binding.aliases.contains_key(source);
+        let listed = if alias { MEMORY_SOURCE } else { source };
         binding.request.allows(operation)
-            && binding
-                .request
-                .sources
-                .iter()
-                .any(|allowed| allowed == source)
-            && self.lists(source, operation)
+            && binding.names(source)
+            && self.lists(binding.version, listed, operation)
+    }
+
+    /// The memory a workspace reaches, or the word that refuses it: for Bind's own workspace and for an entry of
+    /// `reach` alike.
+    fn resolved(
+        &self,
+        workspace: &str,
+        directory: Option<&String>,
+        existing_project: bool,
+    ) -> Result<Owner, Refusal> {
+        let owner = Owner::of(workspace, directory, existing_project);
+        if let Owner::Project(directory) = &owner
+            && !self.store.directories.contains(directory)
+        {
+            return Err(Refusal::DirectoryUnresolved);
+        }
+        if self.store.unavailable {
+            return Err(Refusal::DaemonUnreachable);
+        }
+        Ok(owner)
+    }
+
+    /// The memory each alias of a well-formed `reach` would reach, or the answer of a `reach` that maps nothing.
+    fn mapping(
+        &self,
+        gateway: &str,
+        request: &ReachRequest,
+    ) -> Result<HashMap<String, Owner>, ReachBody> {
+        let allowed = |binding: &&Binding| {
+            let mut operations = binding.request.operations.iter();
+            binding.version == CONTRACT_VERSION_2
+                && operations.any(|word| word == REACH_WORD)
+                && binding.aliases.is_empty()
+                && (request.sources.iter()).all(|entry| binding.names(&entry.source))
+        };
+        let Some(binding) = self.binding(gateway, &request.handle).filter(allowed) else {
+            let outcome = ReachOutcome::Denied;
+            return Err(ReachBody::Answered { outcome });
+        };
+        let mut aliases = HashMap::new();
+        for entry in &request.sources {
+            let (directory, mapped) = (entry.directory.as_ref(), entry.existing_project);
+            let owner = (self.resolved(&entry.workspace, directory, mapped))
+                .map_err(|refusal| ReachBody::Refused { refusal })?;
+            if owner == binding.owner || aliases.values().any(|other| *other == owner) {
+                let refusal = Refusal::MalformedRequest;
+                return Err(ReachBody::Refused { refusal });
+            }
+            aliases.insert(entry.source.clone(), owner);
+        }
+        Ok(aliases)
     }
 
     fn write(&mut self) -> u64 {
@@ -169,15 +260,14 @@ impl ScriptedProvider {
             let freshness = Freshness::Current;
             return (Coverage::Complete { freshness }, Vec::new());
         }
-        let behind = self
-            .store
-            .behind
-            .as_ref()
-            .filter(|_| source == DERIVED_SOURCE);
-        // Freshness rests on the binding's own rows alone: the copy is stale where they differ from it.
+        let owner = binding.reached(source);
+        // An alias may carry the copy's name, from which nothing follows.
+        let behind = (self.store.behind.as_ref())
+            .filter(|_| source == DERIVED_SOURCE && !binding.aliases.contains_key(source));
+        // Freshness rests on the rows the source reaches alone: the copy is stale where they differ from it.
         let own = |rows: &'_ [Row]| -> Vec<(String, u64)> {
             (rows.iter())
-                .filter(|row| row.visible_to(&binding.owner))
+                .filter(|row| row.visible_to(owner))
                 .map(|row| (row.key.clone(), row.revision))
                 .collect()
         };
@@ -192,14 +282,14 @@ impl ScriptedProvider {
         // A copy behind its records still never returns a record hidden since it was taken.
         let now_visible: Option<HashSet<&str>> = behind.map(|_| {
             (self.store.rows.iter())
-                .filter(|row| row.visible_to(&binding.owner))
+                .filter(|row| row.visible_to(owner))
                 .map(|row| row.key.as_str())
                 .collect()
         });
         let rows = behind.unwrap_or(&self.store.rows);
         let mut visible: Vec<&Row> = (rows.iter())
             .filter(|row| {
-                row.visible_to(&binding.owner)
+                row.visible_to(owner)
                     && (now_visible.as_ref()).is_none_or(|keys| keys.contains(row.key.as_str()))
             })
             .collect();
@@ -224,7 +314,7 @@ impl ScriptedProvider {
 
     /// The row a caution or a hide names, where the provider lists the source that serves both.
     fn marked(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {
-        if !self.lists(CAUTIONED_SOURCE, Operation::Find) {
+        if !self.lists(CONTRACT_VERSION, CAUTIONED_SOURCE, Operation::Find) {
             return Err(ProviderError(format!(
                 "{CAUTIONED_SOURCE:?} is no source this provider serves"
             )));
@@ -244,6 +334,18 @@ fn memory_capability() -> Capability {
         source: MEMORY_SOURCE.into(),
         operations: vec![Operation::Find, Operation::Read],
         candidates: false,
+    }
+}
+
+impl Binding {
+    /// Whether Bind's `sources` lists the source.
+    fn names(&self, source: &str) -> bool {
+        (self.request.sources.iter()).any(|allowed| allowed == source)
+    }
+
+    /// The memory a served source reads: an alias's own, or that of Bind's workspace.
+    fn reached(&self, source: &str) -> &Owner {
+        self.aliases.get(source).unwrap_or(&self.owner)
     }
 }
 
@@ -406,8 +508,10 @@ impl Provider for ScriptedProvider {
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
             StoreState::Unavailable => self.store.unavailable = true,
+            StoreState::Restarted => self.store.gateways.clear(),
             StoreState::Behind { source }
-                if source == DERIVED_SOURCE && self.lists(source, Operation::Find) =>
+                if source == DERIVED_SOURCE
+                    && self.lists(CONTRACT_VERSION, source, Operation::Find) =>
             {
                 self.store.behind = Some(self.store.rows.clone());
             }
@@ -444,22 +548,14 @@ impl Provider for ScriptedProvider {
         if self.store.gateways.contains_key(gateway) {
             return refused(Refusal::AlreadyBound, None);
         }
-        let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
-            return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
+        let Some(version) = choose_version(&request.versions, self.versions) else {
+            return refused(Refusal::UnsupportedVersion, Some(self.versions.to_vec()));
         };
-        let owner = Owner::of(
-            &request.workspace,
-            request.directory.as_ref(),
-            request.existing_project,
-        );
-        if let Owner::Project(directory) = &owner
-            && !self.store.directories.contains(directory)
-        {
-            return refused(Refusal::DirectoryUnresolved, None);
-        }
-        if self.store.unavailable {
-            return refused(Refusal::DaemonUnreachable, None);
-        }
+        let directory = request.directory.as_ref();
+        let owner = match self.resolved(&request.workspace, directory, request.existing_project) {
+            Ok(owner) => owner,
+            Err(refusal) => return refused(refusal, None),
+        };
         let handle = random_hex()?;
         let scope = BindingScope {
             workspace: request.workspace.clone(),
@@ -467,17 +563,46 @@ impl Provider for ScriptedProvider {
         };
         let binding = Binding {
             handle: handle.clone(),
+            version,
             owner,
+            aliases: HashMap::new(),
             request,
         };
         self.store.gateways.insert(gateway.to_owned(), binding);
         let body = BindBody::Bound {
             version,
             handle,
-            capabilities: self.capabilities.clone(),
+            capabilities: self.listed(version).cloned().collect(),
             scope,
         };
         Ok(BindAnswer { request_id, body })
+    }
+
+    fn reach(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        let request = &sent.request;
+        // A build that serves version 1 alone refuses each `reach`, a well-formed one under its request id.
+        let unserved = (!self.versions.contains(&CONTRACT_VERSION_2))
+            .then(|| Some(request.request_id.clone()));
+        if let Some(request_id) = malformed(&sent.line()).or(unserved) {
+            let refusal = Refusal::MalformedRequest;
+            let body = ReachBody::Refused { refusal };
+            return Ok(ReachAnswer { request_id, body });
+        }
+        let body = match self.mapping(gateway, request) {
+            Ok(aliases) => {
+                let binding = self.store.gateways.get_mut(gateway).expect("it is bound");
+                binding.aliases = aliases;
+                let outcome = ReachOutcome::Reached;
+                ReachBody::Answered { outcome }
+            }
+            Err(body) => body,
+        };
+        let request_id = Some(request.request_id.clone());
+        Ok(ReachAnswer { request_id, body })
     }
 
     fn find(
@@ -496,24 +621,44 @@ impl Provider for ScriptedProvider {
             return refused(request_id);
         }
         let request = &sent.request;
-        // No source of this provider takes candidates, so the ranges step refuses them before the handle.
-        if request.candidates.is_some() {
+        // The ranges step refuses candidates the capabilities do not take before the handle.
+        if let Some(entries) = &request.candidates
+            && !(request.sources.iter().any(|source| self.takes(source))
+                && entries.iter().all(|entry| self.takes(&entry.source)))
+        {
             return refused(Some(request.request_id.clone()));
         }
         let binding = self.binding(gateway, &request.handle);
         let mut scanned = Vec::new();
+        let mut candidates: Vec<(usize, &Candidate)> = Vec::new();
         let mut sources = Vec::new();
-        for source in &request.sources {
-            let coverage = match binding {
-                Some(binding) if self.serves(binding, source, Operation::Find) => {
+        for (place, source) in request.sources.iter().enumerate() {
+            let serving = binding.filter(|it| self.serves(it, source, Operation::Find));
+            let coverage = match serving {
+                None => Coverage::Denied,
+                Some(_) if self.takes(source) => {
+                    let entries = request.candidates.iter().flatten();
+                    candidates.extend(entries.map(|entry| (place, entry)));
+                    let freshness = Freshness::Current;
+                    Coverage::Complete { freshness }
+                }
+                Some(binding) => {
                     let (coverage, rows) = self.scan(binding, source, &request.query);
-                    scanned.extend(rows.into_iter().map(|row| (source.as_str(), row)));
+                    scanned.extend(rows.into_iter().map(|row| (place, row)));
                     coverage
                 }
-                _ => Coverage::Denied,
             };
             let source = source.clone();
             sources.push(SourceReport { source, coverage });
+        }
+        // A Find that saw the store lost answers nothing of any source it searched, the candidates among them.
+        if (sources.iter()).any(|report| report.coverage == Coverage::Unavailable) {
+            candidates.clear();
+            for report in &mut sources {
+                if report.coverage != Coverage::Denied {
+                    report.coverage = Coverage::Unavailable;
+                }
+            }
         }
         // The expiry rule runs ahead of the ranking, so an expired memory never takes a place at the cut.
         scanned.retain(|(_, row)| {
@@ -527,21 +672,37 @@ impl Provider for ScriptedProvider {
                     row.memory.content.summary, row.memory.content.rationale
                 )
             })
+            .chain(candidates.iter().map(|(_, entry)| entry.matched_text()))
             .collect();
-        let entries: Vec<RankEntry<'_>> = (scanned.iter().zip(&texts))
-            .map(|((_, row), text)| RankEntry {
+        // A write is numbered from 1, so a memory stands ahead of a candidate that holds as many terms. Equal ranks take
+        // the order of the Find's sources, and then the keys' byte order.
+        let orders: Vec<(u64, Vec<u8>)> = (scanned.iter())
+            .map(|&(place, row)| (row.written, place, &row.key))
+            .chain((candidates.iter()).map(|&(place, entry)| (0, place, &entry.key)))
+            .map(|(recency, place, key)| (recency, [&place.to_be_bytes(), key.as_bytes()].concat()))
+            .collect();
+        let entries: Vec<RankEntry<'_>> = (orders.iter().zip(&texts))
+            .map(|((recency, id), text)| RankEntry {
                 text,
-                recency: row.written,
-                id: row.key.as_bytes(),
+                recency: *recency,
+                id,
             })
             .collect();
         let results = rank(&request.query, request.limit as usize, &entries)
             .into_iter()
             .map(|position| {
-                let (source, row) = scanned[position];
+                let Some(&(place, row)) = scanned.get(position) else {
+                    let (_, entry) = candidates[position - scanned.len()];
+                    return FindResult {
+                        source: entry.source.clone(),
+                        key: entry.key.clone(),
+                        revision: entry.revision,
+                        label: None,
+                    };
+                };
                 let record = (self.store.rows.iter()).find(|record| record.key == row.key);
                 FindResult {
-                    source: source.to_owned(),
+                    source: request.sources[place].clone(),
                     key: row.key.clone(),
                     revision: row.revision,
                     label: Some(record.unwrap_or(row).label()),
@@ -575,8 +736,9 @@ impl Provider for ScriptedProvider {
             None => ReadOutcome::Denied,
             Some(_) if self.store.unavailable => ReadOutcome::Unavailable,
             Some(binding) => {
+                let owner = binding.reached(&request.source);
                 let found = (self.store.rows.iter())
-                    .find(|row| row.key == request.key && row.visible_to(&binding.owner));
+                    .find(|row| row.key == request.key && row.visible_to(owner));
                 match found {
                     None => ReadOutcome::Missing,
                     Some(row) if row.revision == request.revision => ReadOutcome::Content {

@@ -8,9 +8,10 @@
 //! sent request lines, as a host sends them; probes 1.8, 1.9, 5.6 and 6.8 read through a route of the test's own daemon
 //! client, as a plugin reads. Probes 1.4, 1.9, 5.3, 5.6, 5.7, 5.8, 6.2, 6.3 and 6.8 also look into the kernel's store
 //! or the files under the data root, which no host is given. A writer is the gateway library's `seed`, bound as the
-//! writing principal and named as the commit's actor, a route at a project's root with the harness `opencode`, as a
-//! plugin's memory tool writes, or, in 1.8, a route with the harness `pi` that captures what its user typed, as a
-//! plugin does. Version 1 of the contract defines no write, so these three are the writes a host has.
+//! writing principal and named as the commit's actor, a route with the harness `opencode` at a project's root, in
+//! 3.5, 4.8 and 5.8 at an unmapped workspace's and in 6.8 at an absent path, as a plugin's memory tool writes, or, in
+//! 1.8, a route with the harness `pi` that captures what its user typed, as a plugin does. Version 1 of the contract
+//! defines no write, so these three are the writes a host has.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
@@ -25,11 +26,11 @@
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
 //! probe's assertion, reports the probe `same` and removes its row, and one that lands a ruling keeps the
-//! assertion, cites the sentence, pairs the two in `cited::ruling`, reports the probe `same` and removes its row; a
+//! assertion, cites the sentence, pairs the two in `cited::RULINGS`, reports the probe `same` and removes its row; a
 //! new probe takes its case's next free number, and no probe changes its name.
 //!
-//! Run, with one table a case and the counts line in the output, beside the tables and the failure reports that the
-//! harness's own tests print for a case 0 that the registry does not have and for a case with no probe:
+//! Run, with one table a case and the counts line in the output, beside the tables that the harness's own tests print
+//! for a case 0 that the registry does not have, and the failure reports that those tests provoke and expect:
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`
@@ -48,10 +49,11 @@
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
 //! the same rows but for 1.8 and 1.9, which do not run on a real build's daemon: it gets no user configuration here,
-//! and capture issues no lease until one names a model. One assertion differs: a real build's daemon also serves a
-//! plugin's route the source descriptors of the memories it serves, which the fixture daemon does not publish. So 5.6
-//! waits for them behind the switch alone, and expects its own note's and no other team's; a run on the fixture daemon
-//! shows nothing of descriptors.
+//! and capture issues no lease until one names a model. Two probes differ: a real build's daemon also
+//! publishes source descriptors of the memories it serves, with copies of their text, which the fixture daemon does not,
+//! and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own note's
+//! and no other team's, and 5.8 sees the note's copies ahead of the erase and repeats the erase until it is `done`; a run
+//! on the fixture daemon shows nothing of descriptors and their copies.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]

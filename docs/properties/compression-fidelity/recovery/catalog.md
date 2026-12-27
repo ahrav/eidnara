@@ -1,5 +1,7 @@
 # Compression fidelity: recovery properties
 
+<!-- line anchors: pinned -->
+
 Repository: `eidnara`.
 Inspected revision: `99f68bd37516ca5351f8aadb8b0b51cb0f13dcc8`.
 Date: 2026-09-19. These are claims to test, not execution or proof results.
@@ -38,9 +40,9 @@ and reachable tools. It does not promise an expansion API or Pi transform.
 | Boundary | Observed mechanism | What this part may claim |
 | --- | --- | --- |
 | Native-source witness | `opencode_units` / `pi_units` produce identity-bound blocks; `SourcePublisher` retains their exact strings; source export verifies artifacts. | A daemon integration witness can compare selected native bytes after clean reopen. It is privileged, not an agent tool. |
-| Summary input and transcript | Chunk assembly cleans, normalizes, joins, and compacts text; publication stores the supplied chunk transcript. | Neither a fuller summary nor a normalized transcript establishes native exactness. |
-| OpenCode recovery | Registry -> search wrapper -> `executeEidnaraSearch` -> kernel client -> `kernel.read` -> memory decision ranking and packing. | A delivered memory can recover a decision or rationale. It is not exact transcript recovery. |
-| Same-name daemon facade | `handle_eidnara_search_facade` searches history segments and notes. | Calling this facade directly does not exercise the registered OpenCode search tool. |
+| Summary input and transcript | Chunk assembly cleans, normalizes, joins, and compacts text; publication stored the supplied chunk transcript at the inspected revision, and stores none since D98 of `docs/DECISIONS.md`. | Neither a fuller summary nor a normalized transcript establishes native exactness. |
+| OpenCode recovery | Registry -> search wrapper -> `executeEidnaraSearch` -> kernel client -> `kernel.read` -> memory decision ranking and packing. Its `session` source sends the same-name daemon facade a request with `match: "words"`. | A delivered memory can recover a decision or rationale, and a delivered summary what a model wrote of earlier messages. Neither is exact transcript recovery. |
+| Same-name daemon facade | `handle_eidnara_search_facade` searches history segments and notes, and with `match: "words"` history segments alone. | Calling this facade directly does not exercise the registered OpenCode search tool. |
 | Pi | `PI_TRANSFORM_AVAILABLE` was false at the inspected revision; since `4ba36413a` (#850) it is true and the Pi `context` handler folds history. | The corpus replays OpenCode only, so this catalog grants no Pi P1-P5 coverage. Native Pi source parsing is a different capability. |
 
 The highest existing witnesses are the daemon native-source integration test,
@@ -277,7 +279,7 @@ Type: safety
 Reachability: test-only
 Status: active
 Exercised: partial - `packages/e2e-tests/src/compression-fidelity/capabilities.ts`
-pins the four Eidnara tools, `eidnara_search` sources `["memory"]`, no
+pins the four Eidnara tools, `eidnara_search` sources `["memory", "session"]`, no
 exact-expansion tool, and `PI_TRANSFORM_AVAILABLE`; the delivery campaign checks
 each case's captured m1 request against the pin, and its unit test shows drift
 for an added expansion tool, a widened source enum, a missing tool, and a

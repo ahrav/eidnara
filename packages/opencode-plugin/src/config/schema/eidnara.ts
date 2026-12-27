@@ -142,6 +142,12 @@ export const ContextResearcherConfigSchema = AgentOverrideConfigSchema.extend({
 export type ContextResearcherConfig = NonNullable<z.infer<typeof ContextResearcherConfigSchema>>;
 
 export const HistorySummarizerConfigSchema = AgentOverrideConfigSchema.extend({
+    temperature: AgentOverrideConfigSchema.shape.temperature.describe(
+        "Accepted without effect: the Eidnara daemon asks the summarizer's model for no temperature.",
+    ),
+    disable: AgentOverrideConfigSchema.shape.disable.describe(
+        "USER-LEVEL ONLY. true turns the history summarizer off, whatever models the other keys name: no history is folded, and no memory is taken from new messages. The harness's own compaction may be off as well. Takes a literal true or false.",
+    ),
     module_model: z
         .string()
         .optional()
@@ -231,17 +237,14 @@ export interface EidnaraConfig {
         enforce_private_permissions: boolean;
     };
     /**
-     * Eidnara can inject `## Eidnara` guidance, `<project-docs>`, `<user-profile>`, and a sticky date.
-     * Eidnara injects this content through `experimental.chat.system.transform`.
-     *
-     * Eidnara skips hidden OpenCode title, summary, and compaction agents through a separate code path.
+     * These opt-outs apply to the `experimental.chat.system.transform` hook, not to blocks in messages.
+     * OpenCode's hidden title and summary agents get no guidance by a separate code path. The compaction agent of
+     * OpenCode 1.19.6 gets none in a session that is known as a subagent's; the user's own compaction has it.
      */
     system_prompt_injection: {
-        /** When false, Eidnara injects no system-prompt content. */
+        /** When false, Eidnara adds no guidance to any system prompt. */
         enabled: boolean;
-        /**
-         * Eidnara skips all system-prompt injection when an agent system prompt contains a configured signature.
-         */
+        /** A nonempty signature in this call's own system prompt suppresses its guidance. */
         skip_signatures: string[];
     };
     /** Eidnara injects elapsed-time markers between user messages and date ranges on history_segments.
@@ -422,7 +425,7 @@ export const EidnaraConfigSchema = z
                 "original language until naturally rewritten.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
-            "HistorySummarizer agent configuration (model, fallback_models, variant, temperature, maxTokens, permission, etc.)",
+            "HistorySummarizer agent configuration (model, fallback_models, variant, maxTokens, permission, etc.)",
         ),
         cache_ttl: z
             .union([z.string(), z.strictObject({ default: z.string() }).catchall(z.string())])
@@ -554,13 +557,13 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "When false, NO injection happens for ANY agent — global escape hatch. (default: true)",
+                        "When false, Eidnara adds no guidance to any system prompt (default: true). It does not change the blocks in messages.",
                     ),
                 skip_signatures: z
                     .array(z.string())
                     .default(["<!-- eidnara: skip -->"])
                     .describe(
-                        "Substring opt-out list. If the agent's system prompt contains any of these strings, skip ALL Eidnara injection for that call. Default \"<!-- eidnara: skip -->\" is meant to be added inside a user's custom agent prompt to opt that agent out.",
+                        "When this call's own system prompt contains one of these nonempty strings, Eidnara adds no guidance to it. Message blocks are unchanged. Put the default \"<!-- eidnara: skip -->\" in a custom agent's system prompt to opt that agent out of guidance.",
                     ),
             })
             .default({
@@ -568,7 +571,7 @@ export const EidnaraConfigSchema = z
                 skip_signatures: ["<!-- eidnara: skip -->"],
             })
             .describe(
-                "Controls whether and where Eidnara augments the system prompt. Lets users opt specific agents out of the Eidnara guidance and the surrounding project-docs / user-profile blocks. OpenCode's internal hidden agents — title, summary, and compaction — are always skipped automatically.",
+                "Controls only Eidnara's system-prompt guidance. It does not turn off message blocks such as <project-memory>. Use memory.auto_inject.enabled to switch automatic project-memory and user-profile delivery off for every session. OpenCode's hidden title and summary agents get no guidance. OpenCode's compaction agent gets none in the session of a subagent; the compaction of your own session has it.",
             ),
         sqlite: z
             .strictObject({
@@ -735,7 +738,7 @@ export const EidnaraConfigSchema = z
             })
             .default({ enabled: true })
             .describe(
-                "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change.",
+                "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change. A session that is open makes no new summary from the moment that the file says false.",
             ),
         todowrite: z
             .strictObject({
@@ -808,7 +811,7 @@ export const EidnaraConfigSchema = z
                             .boolean()
                             .default(true)
                             .describe(
-                                "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
+                                "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). While Eidnara manages the context window, an OpenCode subagent receives the <project-memory> block alone, chosen at its first request and again when a rule in it is withdrawn or the session moves to another project. System-prompt opt-outs do not suppress the block. Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
                             ),
                     })
                     .default({ enabled: true })
@@ -825,7 +828,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture.",
+                        "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture: what a session says while your own file has it false is not read later either, once it is true again.",
                     ),
                 pasted_text: z
                     .strictObject({
@@ -1025,6 +1028,7 @@ export class UnknownConfigKeyError extends Error {
                 shown.keys,
                 shown.total - shown.keys.length,
                 shown.namesWithheld,
+                shown.keys.length > 0 && groups.some(namesWithADot),
             ),
         );
         this.name = "UnknownConfigKeyError";
@@ -1057,11 +1061,24 @@ function shownUnknownKeys(
     return { keys, total, namesWithheld: written === undefined };
 }
 
+/** Whether `group` stands at the top and holds a key such as `"memory.auto_capture"`, as texts write the name of a setting. */
+function namesWithADot({ parentPath, keys }: UnknownConfigKeyGroup): boolean {
+    return (
+        parentPath.length === 0 &&
+        keys.some(
+            (key) =>
+                key.includes(".") &&
+                Object.hasOwn(EidnaraConfigSchema.in.shape, key.split(".", 1)[0] ?? ""),
+        )
+    );
+}
+
 function unknownConfigKeyMessage(
     configPath: string | undefined,
     keys: readonly string[],
     unnamedCount: number,
     namesWithheld: boolean,
+    hasDot: boolean,
 ): string {
     const plural = keys.length + unnamedCount > 1;
     const noun = plural ? "keys" : "key";
@@ -1073,6 +1090,9 @@ function unknownConfigKeyMessage(
         : "";
     return (
         `Unknown Eidnara configuration ${noun}${named}${where}.${withheld} ` +
+        (hasDot
+            ? 'A name with a dot is no key: write "block": { "key": … } for "block.key". '
+            : "") +
         `Remove or rename the ${noun}, or update Eidnara to a version that recognizes ${plural ? "them" : "it"}.`
     );
 }

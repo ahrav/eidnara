@@ -47,6 +47,7 @@ use host_runtime::model_execution::backend::{
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 use host_runtime::model_execution::subprocess::canonical_provider;
+use tokio_util::sync::CancellationToken;
 
 /// `HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS` sets a 60-second cooldown after an abandoned history_summarizer firing.
 pub const HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS: i64 = 60_000;
@@ -433,10 +434,11 @@ pub fn abandon_with_detail(
     next
 }
 
-/// The count behind one more `fault` of the chunk `range` under `key`; a count kept for a chunk starting elsewhere, or under another chain or budget, starts over. The end is the failed firing's own, so a later re-adoption knows which messages the count describes.
+/// The count behind one more `fault` of the chunk `range` under `key`; a count kept for a chunk starting elsewhere, or under another chain or budget, starts over. The end is the failed firing's own, so a later re-adoption knows which messages the count describes. `head` is the message it began with, by which a pass knows that another one has come to its place.
 fn count_on_chunk(
     kept: Option<&HistorySummarizerChunkRetry>,
     range: &HistorySummarizerChunkRange,
+    head: Option<&str>,
     key: &HistorySummarizerRetryKey,
     fault: ChunkFault,
 ) -> HistorySummarizerChunkRetry {
@@ -446,6 +448,7 @@ fn count_on_chunk(
     HistorySummarizerChunkRetry {
         chunk_start: range.from_ordinal,
         chunk_end: range.to_ordinal,
+        chunk_head: head.map(str::to_owned),
         failures: failures.saturating_add(u32::from(fault == ChunkFault::Failed)),
         overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran)),
         model_chain_digest: key.model_chain_digest.clone(),
@@ -687,7 +690,10 @@ fn counted_fault(
     selected
         .iter()
         .all(|message| stored.get(&message.mid) == Some(&message.block_identities))
-        .then(|| count_on_chunk(durable.chunk_retry.as_ref(), range, key, fault))
+        .then(|| {
+            let kept = durable.chunk_retry.as_ref();
+            count_on_chunk(kept, range, mids.first().copied(), key, fault)
+        })
 }
 
 #[cfg(test)]
@@ -843,8 +849,6 @@ pub struct ValidatedPublishRequest<'a> {
     /// User observations are stored only when the privacy collection gate is enabled.
     pub collect_user_memory_candidates: bool,
     pub publication_floor_ordinal: u64,
-    pub chunk_transcript: &'a str,
-
     /// When the publication was first attempted; every row it publishes is dated by it, and a republication keeps it.
     pub created_at_ms: i64,
     /// The present, for the reservation's deadline and the job's activation; a republication supplies its own.
@@ -951,7 +955,6 @@ pub fn publish_validated_chunk(
         primer_candidates: &primer_candidates,
         user_memory_candidates: &user_memory_candidates,
         publication_floor_ordinal: request.publication_floor_ordinal,
-        chunk_transcript: Some(request.chunk_transcript),
         memory_reviewer_nonadmission: request.memory_reviewer_nonadmission,
         memory_reviewer_activation: request.memory_reviewer_activation.map(|prepared| {
             MemoryReviewerActivation {
@@ -1202,7 +1205,7 @@ pub struct RepublishRequest<'a> {
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
     /// The privacy gate as configured now; user observations the firing retained are written only if it was open then and is open still.
     pub collect_user_memory_candidates: bool,
-    /// The memory gate as configured now. Facts accepted under a configuration that has since disabled memory are not handed to the MemoryReviewer: the reservation settles and the firing refires under the current configuration, as the producer reattach drops them through its validation options.
+    /// The memory gate as configured now, off where the recovering pass carries `memory_enabled` as `false`. Facts accepted under a configuration that has since disabled memory are not handed to the MemoryReviewer: the reservation settles and the run goes idle under a backoff, and a later eligible trigger fires by its own gate. The producer reattach drops such facts through its validation options.
     pub memory_enabled: bool,
     /// Told of a model's summary once it is published.
     pub(crate) summarizer_run: Option<&'a AdmittedRun>,
@@ -1286,7 +1289,7 @@ pub fn republish_reserved(
             });
         }
     };
-    // Recovery publishes only against the job the reservation names, as this firing reserved it. A job that is gone under the current authority, reserved for another firing (which adopted it), or already past reservation is not replaced, rebound, or waited for: the reservation settles and the firing refires under the current configuration. Past the deadline a job the sweep already closed still publishes, recording the expiry.
+    // Recovery publishes only against the job the reservation names, as this firing reserved it. A job that is gone under the current authority, reserved for another firing (which adopted it), or already past reservation is not replaced, rebound, or waited for: the reservation settles and the run goes idle under a backoff. Past the deadline a job the sweep already closed still publishes, recording the expiry.
     let names_reserved_job = swept_expired
         || job.as_ref().is_some_and(|job| {
             job.state == MemoryReviewerJobState::Reserved
@@ -1388,7 +1391,6 @@ pub fn republish_reserved(
             collect_user_memory_candidates: pending.collect_user_memory_candidates
                 && collect_user_memory_candidates,
             publication_floor_ordinal: pending.publication_floor_ordinal,
-            chunk_transcript: &pending.chunk_transcript,
             boundary_dates: &pending.boundary_dates,
             created_at_ms: pending.created_at_ms,
             now_ms,
@@ -1613,12 +1615,10 @@ pub trait HistorySummarizerProducerDriver: Send {
         prompt: &str,
         model: &str,
         _max_output_tokens: u32,
-        _temperature: f64,
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         self.start(session_id, system, prompt, model).await
     }
     /// [`Self::start_with_generation`] under a send gate: `gate` is asked just before each send of the request's bytes, a replay included, and a send it refuses queues nothing. A driver that sends once asks it once, here.
-    #[allow(clippy::too_many_arguments)]
     async fn start_with_generation_gated(
         &mut self,
         session_id: &str,
@@ -1626,21 +1626,13 @@ pub trait HistorySummarizerProducerDriver: Send {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         if !gate() {
             return Err(crate::history_summarizer_producer::send_refused());
         }
-        self.start_with_generation(
-            session_id,
-            system,
-            prompt,
-            model,
-            max_output_tokens,
-            temperature,
-        )
-        .await
+        self.start_with_generation(session_id, system, prompt, model, max_output_tokens)
+            .await
     }
     async fn await_output(
         &mut self,
@@ -1709,7 +1701,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         HistorySummarizerProducer::start_with_generation(
             self,
@@ -1718,7 +1709,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
             prompt,
             model,
             max_output_tokens,
-            temperature,
         )
         .await
     }
@@ -1730,7 +1720,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         HistorySummarizerProducer::start_with_generation_gated(
@@ -1740,7 +1729,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
             prompt,
             model,
             max_output_tokens,
-            temperature,
             gate,
         )
         .await
@@ -1807,8 +1795,6 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub project_slug: &'a str,
     /// The awaiting state records `harness` so recovery reattaches to the run's ModelExecution identity.
     pub harness: &'a str,
-    /// The credential fingerprints the session presented, by canonical provider; `None` where the caller does not know them.
-    pub credentials: Option<&'a BTreeMap<String, String>>,
     /// Told how the firing ended as soon as the session's row holds it, ahead of any cleanup that a cancellation can cut off. It is told nothing of the daemon's own placeholder, which is no run of a model.
     pub(crate) summarizer_run: Option<&'a AdmittedRun>,
     /// The producer sends `HISTORY_SUMMARIZER_SYSTEM_PROMPT` through `system`, never concatenates it into `prompt`, and omits `system` when the value is empty.
@@ -1823,8 +1809,6 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub history_segment_set_generation: HistorySegmentSetGeneration,
     pub observed_chunk_fingerprint: &'a str,
     pub validation_chunk: &'a HistorySummarizerChunk,
-    pub chunk_transcript: &'a str,
-
     pub boundary_dates: &'a BTreeMap<String, String>,
     pub prior_history_segments: &'a [StoredHistorySegmentRange],
     pub validate_options: ValidateOptions,
@@ -1832,6 +1816,8 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub failure_backoff_at_ms: i64,
     pub completion_now_ms: fn() -> i64,
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
+    /// Cancelled once `publication_fence` refuses for good, so that the run ends there and not with its model call.
+    pub retired: Option<&'a CancellationToken>,
     /// The MemoryReviewer handoff an accepted fact set is reserved and staged through; `None` records the candidates as not admitted for an unavailable MemoryReviewer.
     pub memory_reviewer_handoff: Option<&'a HandoffTarget>,
     /// Set to true once a producer run starts.
@@ -1850,8 +1836,6 @@ pub struct HistorySummarizerReattachRequest<'a> {
     pub project_path: &'a str,
     pub observed_chunk_fingerprint: &'a str,
     pub validation_chunk: &'a HistorySummarizerChunk,
-    pub chunk_transcript: &'a str,
-
     pub boundary_dates: &'a BTreeMap<String, String>,
     pub prior_history_segments: &'a [StoredHistorySegmentRange],
     pub validate_options: ValidateOptions,
@@ -2068,19 +2052,11 @@ fn decide_producer_failure<'m>(
     }
 }
 
-/// What can be said of a send of `model` that the host refused as `harness_unavailable`. The host's client drops the reason, so this tells what is known beside it: a provider that no run can call, or a session that presented no credential for it in `credentials`. Neither proves which of the host's checks refused the run.
-fn refused_send_cause(
-    harness: &str,
-    model: &str,
-    credentials: Option<&BTreeMap<String, String>>,
-) -> ModelFailureCause {
-    let Ok(provider) = canonical_provider(harness, provider_prefix(model)) else {
-        return ModelFailureCause::ProviderUnsupported;
-    };
-    if credentials.is_some_and(|presented| !presented.contains_key(provider)) {
-        ModelFailureCause::CredentialMissing
-    } else {
-        ModelFailureCause::HarnessUnavailable
+/// What can be said of a send of `model` that the host refused for its credential. The host's client drops the reason, so this tells what is known beside it: a provider that no run can call. For every other one the daemon has no credential, or another than the session.
+fn refused_send_cause(harness: &str, model: &str) -> ModelFailureCause {
+    match canonical_provider(harness, provider_prefix(model)) {
+        Ok(_) => ModelFailureCause::CredentialMissing,
+        Err(_) => ModelFailureCause::ProviderUnsupported,
     }
 }
 
@@ -2099,7 +2075,6 @@ fn model_failure_cause(
     err: &HistorySummarizerProducerError,
     harness: &str,
     model: &str,
-    credentials: Option<&BTreeMap<String, String>>,
 ) -> ModelFailureCause {
     let mut run = err;
     while let HistorySummarizerProducerError::CleanupFailed {
@@ -2112,9 +2087,14 @@ fn model_failure_cause(
     match run {
         HistorySummarizerProducerError::TimedOut => return ModelFailureCause::Unavailable,
         HistorySummarizerProducerError::Call(failure)
+            if failure.code == HistorySummarizerProducerError::CREDENTIAL_UNAVAILABLE_CODE =>
+        {
+            return refused_send_cause(harness, model);
+        }
+        HistorySummarizerProducerError::Call(failure)
             if failure.code == HARNESS_UNAVAILABLE_CODE =>
         {
-            return refused_send_cause(harness, model, credentials);
+            return ModelFailureCause::HarnessUnavailable;
         }
         HistorySummarizerProducerError::Call(failure) if failure.code == INVALID_MODEL_CODE => {
             return ModelFailureCause::Refused;
@@ -2399,6 +2379,50 @@ where
     error.into()
 }
 
+/// What the fence of a wrapup's run answers once a later pass has begun.
+pub(crate) fn retired_snapshot() -> HistorySummarizerPublishError {
+    HistorySummarizerPublishError::CallerFenceRejected {
+        reason: "transform snapshot generation changed before publication".to_string(),
+    }
+}
+
+/// Resolves once `retired` is cancelled, and never without one.
+async fn retirement(retired: Option<&CancellationToken>) {
+    match retired {
+        Some(retired) => retired.cancelled().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Ends the run that `awaiting` waits for, since its summary can be stored nowhere. The row goes to idle without a
+/// cooldown, so the next pass can begin a run, and only while it holds this run. A cancel that failed can leave the
+/// model at work with nothing else that names the run, so the log does.
+async fn end_retired_run<P>(
+    producer: &mut P,
+    store: &MemoryStore,
+    session_id: &str,
+    run_id: &str,
+    awaiting: &HistorySummarizerDurableState,
+) -> HistorySummarizerDriveError
+where
+    P: HistorySummarizerProducerDriver + ?Sized,
+{
+    let cancelled = producer.cancel(run_id).await;
+    log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
+    let refusal = HistorySummarizerStateError::from(retired_snapshot());
+    let written = publish_predicate(awaiting).and_then(|predicate| {
+        Ok(store.abandon_history_summarizer_run_if_matching(
+            session_id,
+            &predicate,
+            None,
+            Some(&refusal.to_string()),
+            AbandonClass::CallerFenceRejected,
+        )?)
+    });
+    close_and_log(producer, session_id).await;
+    written.err().unwrap_or(refusal).into()
+}
+
 /// Returns true only when cancellation proves the provider run stopped.
 ///
 /// Fallback requires proof that cancellation stopped the provider run because a second run may be billable.
@@ -2580,7 +2604,7 @@ where
                 model_failures.note(
                     index,
                     model,
-                    model_failure_cause(&err, request.harness, model, request.credentials),
+                    model_failure_cause(&err, request.harness, model),
                 );
                 let behind = PassesBehindAttempt::read(request.store, request.session_id);
                 let falls_back =
@@ -2643,7 +2667,16 @@ where
             run.started();
         }
 
-        let output = match producer.await_output(&handle.run_id).await {
+        let awaited = tokio::select! { biased;
+            () = retirement(request.retired) => {
+                let (store, session_id) = (request.store, request.session_id);
+                return Err(
+                    end_retired_run(producer, store, session_id, &handle.run_id, &awaiting).await,
+                );
+            }
+            awaited = producer.await_output(&handle.run_id) => awaited,
+        };
+        let output = match awaited {
             Ok(output) => output,
             Err(HistorySummarizerProducerError::TimedOut) => {
                 match producer.redrain_output(&handle.run_id).await {
@@ -2668,12 +2701,8 @@ where
                             ),
                         );
                         // The first wait did time out, so that is what is known where the second look does not tell the run's end.
-                        let cause = match model_failure_cause(
-                            &recovery_err,
-                            request.harness,
-                            model,
-                            request.credentials,
-                        ) {
+                        let cause = match model_failure_cause(&recovery_err, request.harness, model)
+                        {
                             ModelFailureCause::Unknown if !tells_the_runs_end(&recovery_err) => {
                                 ModelFailureCause::Unavailable
                             }
@@ -2736,7 +2765,7 @@ where
                 model_failures.note(
                     index,
                     model,
-                    model_failure_cause(&err, request.harness, model, request.credentials),
+                    model_failure_cause(&err, request.harness, model),
                 );
                 let behind = PassesBehindAttempt::read(request.store, request.session_id);
                 let falls_back = decision.try_next_model
@@ -2799,8 +2828,6 @@ where
             falls_back,
             observed_chunk_fingerprint: request.observed_chunk_fingerprint,
             validation_chunk: request.validation_chunk,
-            chunk_transcript: request.chunk_transcript,
-
             boundary_dates: request.boundary_dates,
             prior_history_segments: request.prior_history_segments,
             validate_options: request.validate_options,
@@ -3005,8 +3032,6 @@ where
         falls_back: false,
         observed_chunk_fingerprint: request.observed_chunk_fingerprint,
         validation_chunk: request.validation_chunk,
-        chunk_transcript: request.chunk_transcript,
-
         boundary_dates: request.boundary_dates,
         prior_history_segments: request.prior_history_segments,
         validate_options: request.validate_options,
@@ -3050,8 +3075,6 @@ struct PublishOutputRequest<'a> {
     falls_back: bool,
     observed_chunk_fingerprint: &'a str,
     validation_chunk: &'a HistorySummarizerChunk,
-    chunk_transcript: &'a str,
-
     boundary_dates: &'a BTreeMap<String, String>,
     prior_history_segments: &'a [StoredHistorySegmentRange],
     validate_options: ValidateOptions,
@@ -3102,8 +3125,6 @@ fn publish_output_from_awaiting(
         falls_back,
         observed_chunk_fingerprint,
         validation_chunk,
-        chunk_transcript,
-
         boundary_dates,
         prior_history_segments,
         validate_options,
@@ -3194,7 +3215,6 @@ fn publish_output_from_awaiting(
             aliases_json: serde_json::to_string(&retained_aliases).map_err(|error| {
                 HistorySummarizerStateError::Store(MemoryStoreError::Serde(error.to_string()))
             })?,
-            chunk_transcript: chunk_transcript.to_string(),
             boundary_dates: retained_boundary_dates(&validated, boundary_dates),
             publication_floor_ordinal: validated.unprocessed_from,
             collect_user_memory_candidates: validate_options.user_memory_collection_enabled,
@@ -3222,8 +3242,6 @@ fn publish_output_from_awaiting(
             validated: &validated,
             collect_user_memory_candidates: validate_options.user_memory_collection_enabled,
             publication_floor_ordinal: validated.unprocessed_from,
-            chunk_transcript,
-
             boundary_dates,
             created_at_ms,
             now_ms: created_at_ms,
@@ -3551,7 +3569,7 @@ mod tests {
             to_ordinal,
         };
         let key = retry_key(model_chain, token_budget);
-        let counted = count_on_chunk(current.chunk_retry.as_ref(), &range, &key, fault);
+        let counted = count_on_chunk(current.chunk_retry.as_ref(), &range, None, &key, fault);
         HistorySummarizerDurableState {
             chunk_retry: Some(counted),
             ..current.clone()
@@ -3627,6 +3645,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 5,
                 chunk_end: 7,
+                chunk_head: None,
                 failures: 2,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&chain),
@@ -3638,6 +3657,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 9,
                 chunk_end: 11,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&chain),
@@ -3651,6 +3671,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 5,
                 chunk_end: 7,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&other_chain),
@@ -3663,6 +3684,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 5,
                 chunk_end: 7,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&chain),
@@ -4380,8 +4402,6 @@ mod tests {
             history_segment_set_generation,
             observed_chunk_fingerprint: "fp",
             validation_chunk: chunk,
-            chunk_transcript: "U: transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: prior,
             validate_options: validate_options(),
@@ -4389,9 +4409,9 @@ mod tests {
             failure_backoff_at_ms: 999,
             completion_now_ms: || 123,
             publication_fence: None,
+            retired: None,
             memory_reviewer_handoff: None,
             producer_started: None,
-            credentials: None,
             summarizer_run: None,
             trigger: Default::default(),
         }
@@ -4408,8 +4428,6 @@ mod tests {
             project_path: "git:proj",
             observed_chunk_fingerprint: "fp",
             validation_chunk: chunk,
-            chunk_transcript: "U: transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: prior,
             validate_options: validate_options(),
@@ -4636,7 +4654,6 @@ mod tests {
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 4,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 30,
@@ -4807,6 +4824,7 @@ mod tests {
             chunk_retry: Some(HistorySummarizerChunkRetry {
                 chunk_start: 2,
                 chunk_end: 4,
+                chunk_head: None,
                 failures: 7,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -4861,6 +4879,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 2,
                 chunk_end: 4,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -4879,6 +4898,8 @@ mod tests {
             ("pending_rewrite", NoFireReason::PendingRewrite),
             ("trigger_false{eligible~3k}", NoFireReason::TriggerFalse),
             ("no_models", NoFireReason::NoModels),
+            ("compaction_off", NoFireReason::Other),
+            ("config_unread", NoFireReason::Other),
             ("missing_boundary", NoFireReason::MissingBoundary),
             ("backoff", NoFireReason::Backoff),
             ("assemble:EmptyChunk", NoFireReason::AssembleNoFire),
@@ -5074,12 +5095,6 @@ mod tests {
         assert_eq!(loaded.meta.history_summarizer.failure_backoff_at_ms, None);
         assert_eq!(loaded.meta.publication_floor_ordinal, None);
         assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
-        assert!(
-            store
-                .load_chunk_transcripts_for_range("ses", 2, 4)
-                .unwrap()
-                .is_empty()
-        );
     }
 
     /// Commits the session's row as a pass does, with nothing of the firing changed.
@@ -5416,6 +5431,7 @@ mod tests {
                 assert_eq!(state.retry_key, None, "no firing is in flight");
                 let counted = state.chunk_retry.unwrap();
                 let key = retry_key(&["prov/model-a".to_string()], 8_000);
+                assert_eq!(counted.chunk_head.as_deref(), Some("m2"));
                 assert_eq!(counted.model_chain_digest, key.model_chain_digest);
                 assert_eq!(
                     (counted.chunk_start, counted.chunk_end, counted.token_budget),
@@ -7458,19 +7474,9 @@ mod tests {
                 "opencode provider reported an error",
             )
         };
-        let unavailable = || {
-            use crate::history_summarizer_producer::{
-                HistorySummarizerCallFailure, HistorySummarizerSendOutcome,
-            };
-            HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
-                HistorySummarizerSendOutcome::Terminal,
-                "host.harness_unavailable",
-                "host returned a terminal error (message redacted)",
-            ))
-        };
-        let openai = BTreeMap::from([("openai".to_owned(), "fingerprint".to_owned())]);
+        use crate::history_summarizer_producer::host_terminal_for_test;
         let cause = |err: &HistorySummarizerProducerError, model: &str| {
-            model_failure_cause(err, "opencode", model, Some(&openai))
+            model_failure_cause(err, "opencode", model)
         };
         for (class, expected) in [
             (
@@ -7574,21 +7580,21 @@ mod tests {
             assert_eq!(cause(&refused, "gpt-6"), ModelFailureCause::Refused);
         }
 
-        // One answer of the host for a missing copy, other credentials and a missing key: it is told as what is known
-        // of the session beside it.
+        // One answer of the host for another key, a missing one and a provider it cannot call.
+        let unadmitted = host_terminal_for_test("credential_unavailable");
         for (model, expected) in [
-            ("openai/a", ModelFailureCause::HarnessUnavailable),
-            ("anthropic/a", ModelFailureCause::CredentialMissing),
+            ("openai/a", ModelFailureCause::CredentialMissing),
             ("openrouter/a", ModelFailureCause::ProviderUnsupported),
         ] {
-            assert_eq!(cause(&unavailable(), model), expected, "{model}");
+            assert_eq!(cause(&unadmitted, model), expected, "{model}");
+            // A harness that cannot run refuses whatever the credential is.
+            assert_eq!(
+                cause(&host_terminal_for_test("harness_unavailable"), model),
+                ModelFailureCause::HarnessUnavailable,
+                "{model}"
+            );
         }
-        assert_eq!(
-            model_failure_cause(&unavailable(), "opencode", "anthropic/a", None),
-            ModelFailureCause::HarnessUnavailable,
-            "credentials that nobody knows are not called missing"
-        );
-        // A run that ends names its reason, whatever the session presented.
+        // A run that ends names its reason.
         for (reason, expected) in [
             ("closure_incomplete", ModelFailureCause::HarnessUnavailable),
             ("credential_missing", ModelFailureCause::CredentialMissing),
@@ -7982,6 +7988,52 @@ mod tests {
         assert_eq!(state.model_failures, failures);
     }
 
+    /// The host refuses a send before a model runs, for its provider's credential or for the harness. The firing ends
+    /// there: the text goes to no other provider that the chain names, since the user has not asked for that. The
+    /// refusals take the conversion that a real connection's failures take.
+    #[tokio::test]
+    async fn a_refused_send_ends_the_firing_at_the_first_model() {
+        use crate::history_summarizer_producer::host_terminal_for_test;
+        for (code, cause) in [
+            (
+                "credential_unavailable",
+                ModelFailureCause::CredentialMissing,
+            ),
+            ("harness_unavailable", ModelFailureCause::HarnessUnavailable),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            seed_prior_history_segment(&store);
+            let chunk = history_summarizer_chunk();
+            let prior = prior_ranges();
+            let models = ["openai/model-a", "openai/model-b", "anthropic/model-c"]
+                .map(str::to_owned)
+                .to_vec();
+            let mut producer = ScriptedProducer::default()
+                .with_start(Err(host_terminal_for_test(code)))
+                .with_start(Ok(run_handle("run-answered")))
+                .with_output(Ok(producer_output(history_summarizer_xml(
+                    "the other provider's summary",
+                ))));
+            run_history_summarizer_firing(
+                &mut producer,
+                fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
+            )
+            .await
+            .unwrap_err();
+            let started: Vec<&str> = producer
+                .observed_starts
+                .iter()
+                .map(|(_, model)| model.as_str())
+                .collect();
+            assert_eq!(started, ["openai/model-a"], "{code}");
+            let state = store.load("ses").unwrap().meta.history_summarizer;
+            let failures = state.model_failures.expect("the send was refused");
+            assert_eq!(failures.models.len(), 1, "{code}");
+            assert_eq!(failures.models[0].cause, cause, "{code}");
+        }
+    }
+
     #[tokio::test]
     async fn auth_required_all_same_provider_records_marker() {
         let dir = tempfile::tempdir().unwrap();
@@ -8295,8 +8347,6 @@ mod tests {
             project_path: "git:proj",
             observed_chunk_fingerprint: "fp",
             validation_chunk: &chunk,
-            chunk_transcript: "U: left transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: &prior,
             validate_options: validate_options(),
@@ -8314,8 +8364,6 @@ mod tests {
             project_path: "git:proj",
             observed_chunk_fingerprint: "fp",
             validation_chunk: &chunk,
-            chunk_transcript: "U: right transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: &prior,
             validate_options: validate_options(),
@@ -8930,8 +8978,6 @@ mod tests {
             project_path: "git:proj",
             observed_chunk_fingerprint: "fp-changed",
             validation_chunk: &chunk,
-            chunk_transcript: "U: transcript",
-
             boundary_dates: empty_boundary_dates(),
             prior_history_segments: &prior,
             validate_options: validate_options(),
@@ -9383,8 +9429,6 @@ mod tests {
                 validated: &validated,
                 collect_user_memory_candidates: true,
                 publication_floor_ordinal: 4,
-                chunk_transcript: "U: transcript",
-
                 boundary_dates: empty_boundary_dates(),
                 created_at_ms: 123,
                 now_ms: 123,
@@ -9547,7 +9591,6 @@ mod tests {
                 output,
                 observed_chunk_fingerprint: "fp",
                 validation_chunk,
-                chunk_transcript: "U: transcript",
                 boundary_dates: empty_boundary_dates(),
                 prior_history_segments: &prior(&store),
                 validate_options,
@@ -9868,8 +9911,6 @@ mod tests {
                 validated: &ValidatedChunk::default(),
                 collect_user_memory_candidates: false,
                 publication_floor_ordinal: 5,
-                chunk_transcript: "U: transcript",
-
                 boundary_dates: empty_boundary_dates(),
                 created_at_ms: 0,
                 now_ms: 0,
@@ -9974,8 +10015,6 @@ mod tests {
                 validated: &ValidatedChunk::default(),
                 collect_user_memory_candidates: false,
                 publication_floor_ordinal: 5,
-                chunk_transcript: "U: transcript",
-
                 boundary_dates: empty_boundary_dates(),
                 created_at_ms: 0,
                 now_ms: 0,
@@ -10070,8 +10109,6 @@ mod tests {
                 validated: &validated,
                 collect_user_memory_candidates: false,
                 publication_floor_ordinal: 5,
-                chunk_transcript: "U: transcript",
-
                 boundary_dates: empty_boundary_dates(),
                 created_at_ms: 0,
                 now_ms: 0,
@@ -10257,6 +10294,7 @@ mod tests {
         awaiting.chunk_retry = Some(HistorySummarizerChunkRetry {
             chunk_start: 1,
             chunk_end: 3,
+            chunk_head: None,
             failures: 8,
             overruns: 0,
             model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -10284,6 +10322,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 1,
                 chunk_end: 3,
+                chunk_head: None,
                 failures: 8,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -10321,7 +10360,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 5,
-                chunk_transcript: Some("U: transcript"),
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,

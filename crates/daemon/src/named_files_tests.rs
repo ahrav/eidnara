@@ -512,10 +512,19 @@ async fn a_call_uses_a_file_the_last_typed_message_names() {
     messages.extend(read("a1", 2, NOTES));
     messages.push(ck("s4-u1", 3, "Thanks."));
     assert_eq!(pass(&handler, &fork, &window("s4", &messages)), 0);
+
+    // The window can also end ahead of the message typed in the fork, which then follows it. The
+    // same rows as the whole session are its own turn.
+    messages.pop();
+    let mut request = window("s4", &messages);
+    request.suffix_follows = true;
+    assert_eq!(pass(&handler, &fork, &request), 0);
     assert_eq!(
         stored_paths(&handler, &project),
         ["docs/plan.md", "docs/plan.md"]
     );
+    request.suffix_follows = false;
+    assert_eq!(pass(&handler, &fork, &request), 1);
 }
 
 /// A session records files while its working directory is the project root, where the
@@ -1571,16 +1580,16 @@ async fn serve_pi(
     session: &str,
     rows: &[Value],
 ) -> Result<Value, String> {
-    serve_pi_from(handler, channel, session, rows, Value::Null).await
+    serve_pi_with(handler, channel, session, rows, json!({})).await
 }
 
-/// [`serve_pi`] for a window that declares `boundary` as the anchor its rows follow.
-async fn serve_pi_from(
+/// [`serve_pi`] for a request that also carries `members`.
+async fn serve_pi_with(
     handler: &Handler,
     channel: u16,
     session: &str,
     rows: &[Value],
-    boundary: Value,
+    members: Value,
 ) -> Result<Value, String> {
     let shared: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
     let messages = codec::pi::decode_pi_rows(&shared).unwrap().messages;
@@ -1589,14 +1598,65 @@ async fn serve_pi_from(
     request["native_messages"] = json!(rows);
     request["session_id"] = json!(session);
     request["working_directory"] = json!("");
-    request["boundary"] = boundary;
-    request.as_object_mut().unwrap().remove("base_revision");
+    let body = request.as_object_mut().unwrap();
+    body.remove("base_revision");
+    body.extend(members.as_object().unwrap().clone());
     match handler
         .handle_transform_applied_for_test(test_route(channel), request)
         .await
     {
         PreparedOutcome::Error { code, .. } => Err(code),
         served => Ok(tool_body(served)),
+    }
+}
+
+/// The user named the file while capture was off, and the agent read it: no record, also once
+/// capture is on again. A row that says no sure time of its input records nothing behind an off
+/// time and as before without one: the message that a handler changed, whose row has no `type`,
+/// and the one that the plugin could lay to no input.
+#[tokio::test]
+async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
+    let message = || json!({ "type": "message", "parentId": null });
+    let with = |members: Value| {
+        let mut row = message();
+        let members = members.as_object().unwrap().clone();
+        row.as_object_mut().unwrap().extend(members);
+        row
+    };
+    for (since, made_at, members, records) in [
+        (Some(1), 1, message(), 0),
+        (Some(0), 1, message(), 1),
+        (Some(1), 2, message(), 1),
+        (Some(1), 2, with(json!({ "typedAt": 1 })), 0),
+        (Some(1), 2, with(json!({ "typedAt": "1" })), 0),
+        (Some(1), 2, json!({}), 0),
+        (None, 2, json!({}), 1),
+        (Some(1), 3, with(json!({ "userTyped": false })), 0),
+        (None, 3, with(json!({ "userTyped": false })), 1),
+        (
+            Some(1),
+            3,
+            with(json!({ "userTyped": false, "typedAt": 2 })),
+            1,
+        ),
+    ] {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let store = handler.store().unwrap();
+        let mark = memory_store::CaptureMark {
+            on_since_ms: since,
+            ..Default::default()
+        };
+        store.keep_capture_mark(mark).unwrap();
+        let mut turn = pi_turn(true);
+        turn[0]["message"]["timestamp"] = json!(made_at);
+        let case = format!("since {since:?}, made at {made_at}, {members}");
+        let opener = turn[0].as_object_mut().unwrap();
+        opener.extend(members.as_object().unwrap().clone());
+        let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        assert_eq!(stored_records(&handler, &project).len(), records, "{case}");
     }
 }
 
@@ -1629,8 +1689,8 @@ async fn a_pi_turn_served_over_the_routes_is_recorded_and_delivered() {
 
     // A window that follows an anchor the session's coverage does not hold is observed, shows
     // the read, and is refused when its window is resolved: the refused pass hands off nothing.
-    let unknown = json!({ "mid": "1a2b3c4d", "sequence": 99 });
-    let refused = serve_pi_from(&handler, WRITER, "writer", &pi_turn(true), unknown)
+    let unknown = json!({ "boundary": { "mid": "1a2b3c4d", "sequence": 99 } });
+    let refused = serve_pi_with(&handler, WRITER, "writer", &pi_turn(true), unknown)
         .await
         .unwrap();
     assert_eq!(refused["status"], "boundary_unknown", "{refused}");
@@ -1677,6 +1737,22 @@ async fn a_pi_turn_served_over_the_routes_is_recorded_and_delivered() {
         "{served}"
     );
     assert!(!served.contains("Tag the release"), "{served}");
+}
+
+/// A pass that carries `memory_enabled` as `false` records no named file; the same pass with no
+/// member records the file its calls used.
+#[tokio::test]
+async fn a_pass_that_carries_memory_off_records_no_named_file() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    for (members, recorded) in [(json!({ "memory_enabled": false }), 0), (json!({}), 1)] {
+        let served = serve_pi_with(&handler, WRITER, "writer", &pi_turn(true), members)
+            .await
+            .unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        assert_eq!(stored_records(&handler, &project).len(), recorded);
+    }
 }
 
 /// Stores a memory under `id` with the shape capture gives a statement of the user that
@@ -1792,6 +1868,55 @@ fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
         Instant::now() + Duration::from_secs(5),
     )
     .unwrap();
+}
+
+/// The records of the files are read under caps of their own. A read that those cut short while it
+/// reached each fact still proves that a statement was withdrawn, and says nothing of one that stands.
+#[tokio::test]
+async fn a_read_that_cuts_the_files_alone_short_disproves_a_withdrawn_statement() {
+    let (handler, _dir, project) = project_with(&[("src/a.rs", "a"), ("src/b.rs", "b")]).await;
+    let bound = session_binding(&project, "child").kernel_project;
+    let read =
+        || match canonical_memory::read_project_memory(&handler.kernel, &bound, "child", 4_000.0) {
+            canonical_memory::CanonicalMemoryRead::Available(read) => read,
+            canonical_memory::CanonicalMemoryRead::Withheld(outcome) => panic!("{outcome:?}"),
+        };
+    for (id, text) in [("mem_kept", "Use pnpm."), ("mem_gone", "Never use npm.")] {
+        store_statement(&handler, &project, (id, "writer", text), false);
+    }
+    for (session, path) in [("s1", "src/a.rs"), ("s2", "src/b.rs")] {
+        record_use(&handler, &project, session, path);
+    }
+    let whole = read();
+    assert!(!whole.truncated());
+    let served = whole.memory_inventory();
+    assert_eq!(served.lines.len(), 2);
+
+    let of_files = canonical_memory::Capped::NamedFiles;
+    canonical_memory::cap_for_test(of_files, &bound, (1, 1 << 20));
+    let cut = read();
+    assert!(
+        cut.truncated(),
+        "the cap cuts the records of the files short"
+    );
+    assert!(!cut.disproves(&served), "both statements stand");
+
+    block_order_tests::withdraw(&handler, "mem_gone");
+    let cut = read();
+    assert!(cut.truncated());
+    let facts = delivered_facts(&handler, &project, "child");
+    assert_eq!(facts.len(), 1, "the read of the facts is whole: {facts:?}");
+    assert!(cut.disproves(&served));
+
+    // The control: a read whose own cap leaves a fact out proves nothing.
+    store_statement(
+        &handler,
+        &project,
+        ("mem_new", "writer", "Use Hugo."),
+        false,
+    );
+    canonical_memory::cap_reads_for_test(&bound, (1, 1 << 20));
+    assert!(!read().disproves(&served));
 }
 
 const USED: &str = "(the agent used it in 1 earlier session, last on 1970-01-02";

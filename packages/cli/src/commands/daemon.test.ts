@@ -668,6 +668,54 @@ describe("daemon command contract", () => {
         }
     });
 
+    test("a start that the policy refuses over the AWS selection names its cause", async () => {
+        const h = harness((command) => result(command));
+        const env = { XDG_DATA_HOME: "/srv/data", HOME: "/home/u", AWS_PROFILE: "corp" };
+        h.dependencies.env = env;
+        const refusing = (startupRefusal: DaemonReason) => () =>
+            new HostLifecyclePolicy({ env, startupRefusal });
+        const cause =
+            "The AWS source selection is not admissible (AWS_REGION: missing). Set AWS_REGION, or unset AWS_PROFILE.";
+
+        h.dependencies.createPolicy = refusing("harness_unavailable");
+        expect(await runDaemonCommand(["start"], h.dependencies)).toBe(1);
+        expect((h.stdout.pop() ?? "").split("\n").slice(0, 2)).toEqual([
+            "Daemon start: unavailable (harness_unavailable)",
+            cause,
+        ]);
+        expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(1);
+        expect((h.stdout.pop() ?? "").split("\n").slice(0, 3)).toEqual([
+            "Daemon restart: unavailable (harness_unavailable)",
+            cause,
+            "Effects: stop_committed=false start_committed=false",
+        ]);
+        await runDaemonCommand(["start", "--json"], h.dependencies);
+        const json = h.stdout.pop() ?? "";
+        expect(hostContract.parseDaemonResult(json).reason).toBe("harness_unavailable");
+        expect(json).not.toContain("AWS");
+
+        h.dependencies.createPolicy = refusing("native_payload_missing");
+        expect(await runDaemonCommand(["start"], h.dependencies)).toBe(1);
+        expect((h.stdout.pop() ?? "").split("\n").slice(0, 2)).toEqual([
+            "Daemon start: unavailable (native_payload_missing)",
+            "Remediation: install_native_payload",
+        ]);
+
+        const refused = { ok: false, reason: "harness_unavailable" } as const;
+        for (const [command, answer] of [
+            ["start", { ...refused, state: "stopped" }],
+            ["start", { ...refused, state: "running" }],
+            ["restart", { state: "starting", bedrock_endpoint: "https://gw.corp" }],
+        ] as const) {
+            const other = harness((asked) => result(asked, answer));
+            other.dependencies.env = env;
+            expect(await runDaemonCommand([command], other.dependencies)).toBe(1);
+            const text = other.stdout.pop() ?? "";
+            expect(text).toStartWith(`Daemon ${command}: ${answer.state} (harness_unavailable)\n`);
+            expect(text).not.toContain(cause);
+        }
+    });
+
     test("doctor names the daemon's proxy and certificates, and what this terminal has beside them", async () => {
         const network = {
             taken: ["HTTPS_PROXY"],
@@ -752,6 +800,7 @@ describe("daemon command contract", () => {
     test("a restart in the place of another build's daemon says that its settings were not read", async () => {
         for (const [reason, made] of [
             ["incompatible_daemon", true],
+            ["incompatible_module", true],
             ["incompatible_daemon", false],
             ["healthy", true],
         ] as const) {
@@ -763,8 +812,39 @@ describe("daemon command contract", () => {
             );
             expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(made ? 0 : 1);
             expect(h.calls).toEqual(["status", "restart"]);
-            const told = h.stdout.pop()?.includes("settings were not read");
-            expect(told).toBe(reason === "incompatible_daemon" && made);
+            const told = h.stdout.pop()?.includes("and did not tell its");
+            expect(told).toBe(reason !== "healthy" && made);
+        }
+    });
+
+    test("a restart that would lose the address of another build's daemon is not made", async () => {
+        for (const reason of ["incompatible_daemon", "incompatible_module"] as const) {
+            let network: DaemonResultV1["network"] = { taken: [], left_out: {} };
+            const h = harness((command) =>
+                result(command, {
+                    ...(command === "status" && {
+                        ok: false,
+                        reason,
+                        bedrock_endpoint: "https://gw.corp",
+                        ...(network && { network }),
+                    }),
+                }),
+            );
+            h.dependencies.env = {};
+            expect(await runDaemonCommand(["restart", "--json"], h.dependencies)).toBe(1);
+            expect(h.calls).toEqual(["status"]);
+            expect(JSON.parse(h.stdout.pop() ?? "")).toMatchObject({
+                ok: false,
+                reason: "harness_unavailable",
+                bedrock_endpoint: "https://gw.corp",
+                effects: { stop_committed: false, start_committed: false },
+            });
+            h.dependencies.env = { AWS_ENDPOINT_URL: "https://gw.corp" };
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(0);
+            expect(h.stdout.pop()).not.toContain("did not tell its");
+            network = undefined;
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(0);
+            expect(h.stdout.pop()).toContain("did not tell its network settings. ");
         }
     });
 
@@ -843,6 +923,7 @@ describe("daemon command contract", () => {
                     proof: "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
                     daemon: `${root}/daemon`,
                     context: `eidnara-host/0.1.0 (payload ${root}/eidnara/bin)`,
+                    wire: `${root}/wire`,
                     local_embeddings: null,
                     model_execution: null,
                 },

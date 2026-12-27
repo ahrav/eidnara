@@ -1,7 +1,9 @@
 //! Native serving of the `pi` serializer profile through the typed transform handler against a
 //! real store.
 
-use super::fold_authority_handler_tests::{assert_native_state, native_config};
+use super::fold_authority_handler_tests::{
+    assert_native_state, bind_with, native_config, restarted,
+};
 use super::*;
 
 const SYNTHETIC_ID_PREFIX: &str = "eidnara:synthetic:";
@@ -2126,4 +2128,134 @@ async fn a_listed_file_keeps_native_pi_m0_at_rank_32_and_rebuilds_it_at_rank_33(
         rebuilt["materialize_reason"], "project_memory_epoch",
         "{rebuilt}"
     );
+}
+
+/// The answer of a Pi pass and `session.status` name each configured model that Pi does not have, and say whether the summarizer has another. A name the user has changed is gone from both while the Pi backend still remembers it, and an OpenCode session hears nothing of Pi's models.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pi_session_is_told_which_configured_models_pi_does_not_have() {
+    let summarizers = |chain: &[&str]| DaemonConfig {
+        model_chain: chain.iter().map(|model| (*model).to_owned()).collect(),
+        ..default_test_config()
+    };
+    let missing = "openai/gpt-6";
+    let whole = "openai/gpt-6.3-astra";
+    let mut stage1 = summarizers(&[whole]);
+    stage1.memory_reviewer.stage1_model = Some(missing.to_owned());
+    let native = DaemonConfig {
+        compaction_enabled: false,
+        ..summarizers(&[missing])
+    };
+    let told = |summarizer_stopped: bool| {
+        json!({
+            "models": [{ "named": missing, "taken": whole }],
+            "summarizer_stopped": summarizer_stopped,
+        })
+    };
+    for (case, harness, config, expected) in [
+        (
+            "a fallback is left",
+            "pi",
+            summarizers(&[missing, whole]),
+            Some(told(false)),
+        ),
+        (
+            "no model is left",
+            "pi",
+            summarizers(&[missing]),
+            Some(told(true)),
+        ),
+        ("the reviewer's own model", "pi", stage1, Some(told(false))),
+        ("Pi compacts by itself", "pi", native, Some(told(false))),
+        ("the name was changed", "pi", summarizers(&[whole]), None),
+        (
+            "another harness",
+            "opencode",
+            summarizers(&[missing, whole]),
+            None,
+        ),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) = handler_with_store(producer, config);
+        let refused = host_runtime::model_execution::pi::RefusedModels::default();
+        let handler = handler.with_refused_models(refused.clone());
+        // The route was opened while the configuration named the missing model alone.
+        let mut bound = binding_with_harness(project.to_str().unwrap(), harness, "ses");
+        bound.config = summarizers(&[missing]);
+        handler.bind_route(test_route(7), bound);
+        let rows = pi_rows(&[ck("m1", 1, "hello")]);
+        let status = || {
+            tool_body(handler.handle_session_status_value(
+                test_route(7),
+                &json!({ "method": "session.status", "session_id": "ses" }),
+            ))
+        };
+
+        let before = serve(&handler, &rows, 100, 50_000).await;
+        assert!(
+            before["history_summarizer"].get("refused_models").is_none(),
+            "{case}: {before}"
+        );
+        assert!(status().get("refused_models").is_none(), "{case}");
+
+        refused.record(missing, whole);
+        refused.record("openai/gpt-6.1", "openai/gpt-6.1-terra");
+        let pass = serve(&handler, &rows, 100, 50_000).await;
+        assert_eq!(
+            pass["history_summarizer"].get("refused_models"),
+            expected.as_ref(),
+            "{case}"
+        );
+        assert_eq!(status().get("refused_models"), expected.as_ref(), "{case}");
+    }
+}
+
+/// Under Eidnara's fold authority a session is served at a second root. Its first root's note is not, and that root
+/// still is served it, also by the handler behind a restart. A third root that a notes authority binds to the first
+/// root's notes project is served the note as well: the handler asks with the project that the authority names.
+#[tokio::test(flavor = "current_thread")]
+async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
+    const LOW: (u64, u64) = (1_000, 200_000);
+    assert!(default_test_config().eidnara_folds());
+    let (mut handler, mut store, dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let [other, bound] = ["other", "bound"].map(|name| dir.path().join(name));
+    for root in [&other, &bound] {
+        std::fs::create_dir(root).unwrap();
+    }
+    let notes_project = project.to_str().unwrap();
+    activate_module_authority(
+        &store,
+        "ctx",
+        notes_project,
+        bound.to_str().unwrap(),
+        "notes",
+    );
+    crate::transform::deferred_notes::ready_note(&store, notes_project, "alpha note");
+    let rows = pi_rows(&[ck("m1", 1, "hello"), ck("m2", 2, "again")]);
+    let first = serve(&handler, &rows, LOW.0, LOW.1).await;
+    assert_eq!(first["action"], "HARD", "{first}");
+    assert_eq!(store.load("ses").unwrap().meta.eidnara_folds, Some(true));
+    let notes = &synthetic_texts(&first["native_messages"])[1];
+    assert!(notes.contains("alpha note"), "{notes}");
+
+    for restart in [false, true] {
+        if restart {
+            drop((handler, store));
+            (handler, store) = restarted(&dir).await;
+            bind_with(&handler, &project, 7, default_test_config());
+        }
+        bind_with(&handler, &other, 8, default_test_config());
+        bind_with(&handler, &bound, 9, default_test_config());
+        let own = serve(&handler, &rows, LOW.0, LOW.1).await;
+        let second = serve_on(&handler, 8, &rows, LOW).await;
+        let third = serve_on(&handler, 9, &rows, LOW).await;
+        for response in [&own, &second, &third] {
+            assert_eq!(response["action"], "SOFT+", "{response}");
+        }
+        assert_eq!(own["native_messages"], first["native_messages"]);
+        let native = &second["native_messages"];
+        assert_eq!(synthetic_texts(native)[1], memory_render::M1_PLACEHOLDER);
+        assert!(!second.to_string().contains("alpha note"), "{second}");
+        assert_eq!(&synthetic_texts(&third["native_messages"])[1], notes);
+    }
 }

@@ -26,7 +26,9 @@ import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/own
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
-    MEMORY_EXTRACTION_WAITS_NOTICE,
+    type CaptureMessage,
+    MEMORY_EXTRACTION_OFF_STATUS,
+    MEMORY_EXTRACTION_WAITS_STATUS,
     piCaptureMessages,
 } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
@@ -72,6 +74,12 @@ const originalEnv = {
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
     XDG_DATA_HOME: process.env.XDG_DATA_HOME,
 };
+
+/** What the body of a `memory.capture` request offers, without the messages' times. */
+function offeredIn(body: unknown): CaptureMessage[] {
+    const { messages } = JSON.parse(JSON.stringify(body)) as { messages: CaptureMessage[] };
+    return messages.map(({ id, role, text }) => ({ id, role, text }));
+}
 
 function restoreEnv() {
     for (const [key, value] of Object.entries(originalEnv)) {
@@ -324,13 +332,22 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     it.each([
-        ["names the summarizer setup with no summarizer chain", undefined, true],
         [
-            "clears the key under a summarizer chain",
-            { history_summarizer: { model: "provider/summarizer" } },
-            false,
+            "names the summarizer setup with no summarizer chain",
+            undefined,
+            MEMORY_EXTRACTION_WAITS_STATUS,
         ],
-    ] as const)("the footer's memory key at session start %s", async (_name, userConfig, named) => {
+        [
+            "names the key that turns the summarizer off",
+            { history_summarizer: { model: "provider/summarizer", disable: true } },
+            MEMORY_EXTRACTION_OFF_STATUS,
+        ],
+        [
+            "is cleared under a summarizer chain",
+            { history_summarizer: { model: "provider/summarizer" } },
+            undefined,
+        ],
+    ] as const)("the footer's memory key at session start %s", async (_name, userConfig, line) => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
             state: "disabled",
         }));
@@ -345,7 +362,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await (handler as SessionHandler)({ reason: "startup" }, ctx);
             }
             expect(setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY)).toEqual([
-                [MEMORY_STATUS_KEY, named ? MEMORY_EXTRACTION_WAITS_NOTICE : undefined],
+                [MEMORY_STATUS_KEY, line],
             ]);
             await shutdown({ reason: "quit" }, ctx);
         } finally {
@@ -795,6 +812,37 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it.each([
+        true,
+        false,
+    ])("tells once of a configuration file that the daemon cannot read, with an interface: %s", async (hasUI) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "disabled",
+            unread: true,
+        }));
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const model = { provider: "openai", id: "test" };
+            const ctx = { ...captureContext({ model }), hasUI };
+            for (let turn = 0; turn < 2; turn++) {
+                await agentEnd({}, ctx);
+                await __test.settleMemoryCapture();
+            }
+            expect(call.mock.calls.length).toBeGreaterThan(2);
+            const times = () =>
+                JSON.stringify(ctx.ui.notify.mock.calls).split("cannot read your configuration")
+                    .length - 1;
+            expect(times()).toBe(hasUI ? 1 : 0);
+            // Nobody was shown it so far without an interface.
+            ctx.hasUI = true;
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(times()).toBe(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("returns from agent_end while the drain is still waiting on the daemon", async () => {
         const next = Promise.withResolvers<unknown>();
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -810,6 +858,39 @@ describe("Pi daemon transport across runtime teardown", () => {
             next.resolve({ state: "ready" });
             await __test.settleMemoryCapture();
             expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", undefined);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("tells of the messages that the daemon gave up, on stderr where Pi has no interface", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture.next"
+                    ? { state: "ready", given_up: 2 }
+                    : { state: "accepted" },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const model = { provider: "openai", id: "test" };
+            const stderr = spyOn(console, "error").mockImplementation(() => undefined);
+            const headless = { ...captureContext({ model }), hasUI: false, mode: "print" };
+            try {
+                await agentEnd({}, headless);
+                await __test.settleMemoryCapture();
+                expect(headless.ui.notify).not.toHaveBeenCalled();
+                expect(stderr.mock.calls as unknown[]).toEqual([
+                    [expect.stringContaining("[eidnara] Eidnara gave up on 2 messages")],
+                ]);
+            } finally {
+                stderr.mockRestore();
+            }
+            const ctx = captureContext({ model });
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
+                [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],
+            ]);
         } finally {
             call.mockRestore();
         }
@@ -832,6 +913,39 @@ describe("Pi daemon transport across runtime teardown", () => {
                 "Memory capture: unconfirmed",
             );
         } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["shows it where Pi has a screen", true, 1],
+        ["keeps it where Pi has none", false, 0],
+    ] as const)("the notice that no model reads what waits: %s", async (_name, hasUI, times) => {
+        const shown = globalThis as Record<symbol, unknown>;
+        const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+        delete shown[UNREAD_NOTICE_SHOWN];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture"
+                    ? { state: "accepted" }
+                    : {
+                          state: "pending",
+                          pending: 1,
+                          oldest_unread_at_ms: Date.now() - 5 * DAY_MS,
+                      },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const ctx = { ...captureContext({}), hasUI };
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            const said = (ctx.ui.notify.mock.calls as unknown[][]).filter(([text]) =>
+                String(text).includes("The oldest message has waited 5 days"),
+            );
+            expect(said).toHaveLength(times);
+            expect(shown[UNREAD_NOTICE_SHOWN] === true).toBe(hasUI);
+        } finally {
+            delete shown[UNREAD_NOTICE_SHOWN];
             call.mockRestore();
         }
     });
@@ -898,7 +1012,14 @@ describe("Pi daemon transport across runtime teardown", () => {
             await __test.settleMemoryCapture();
             expect(bodies).toEqual([
                 expect.objectContaining({
-                    messages: [{ id: "recent", role: "user", text: "Production uses port 4567." }],
+                    messages: [
+                        {
+                            id: "recent",
+                            role: "user",
+                            text: "Production uses port 4567.",
+                            created_at_ms: now,
+                        },
+                    ],
                 }),
             ]);
         } finally {
@@ -917,8 +1038,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         const offered: Array<{ role: string; text: string }> = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
-                if (input.method === "memory.capture")
-                    offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+                if (input.method === "memory.capture") offered.push(...offeredIn(input.body));
                 return { state: input.method === "memory.capture" ? "accepted" : "ready" };
             },
         );
@@ -981,12 +1101,32 @@ describe("Pi daemon transport across runtime teardown", () => {
         };
     }
 
+    /** The records on `branch`, each without its time. */
+    function textRecords(branch: readonly unknown[]) {
+        return branch.flatMap((entry) => {
+            const { type, customType, data } = entry as {
+                type: string;
+                customType?: unknown;
+                data?: { entry: string; text?: string; at?: number };
+            };
+            if (type !== "custom" || !data) return [];
+            const { at: _at, ...record } = data;
+            return [{ customType, data: record }];
+        });
+    }
+
+    /** The messages of every `memory.capture` call, whole. */
+    function captured(call: ReturnType<typeof captureCalls>["call"]): CaptureMessage[] {
+        return call.mock.calls.flatMap(([{ method, body }]) =>
+            method === "memory.capture" ? (body as { messages: CaptureMessage[] }).messages : [],
+        );
+    }
+
     function captureCalls() {
         const offered: Array<{ id: string; role: string; text: string }> = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
-                if (input.method === "memory.capture")
-                    offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+                if (input.method === "memory.capture") offered.push(...offeredIn(input.body));
                 return { state: input.method === "memory.capture" ? "accepted" : "ready" };
             },
         );
@@ -1084,6 +1224,8 @@ describe("Pi daemon transport across runtime teardown", () => {
      * entry must be the same text: the early offer and the run's end send one. `checkpoints`
      * holds, for each checkpoint in turn, the records on the branch as its handler returned, and
      * what it then offered under the role `user`: a run that stops there sends and writes no more.
+     * `times` holds when each offer says its entry was said, those of a later process that reads
+     * the stored entries alone among them.
      */
     async function pairingOutcome(steps: readonly PairingStep[]) {
         const { offered, call } = captureCalls();
@@ -1104,15 +1246,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 }
             };
             const left: unknown[] = [];
-            const records = () =>
-                [...left, ...branch].flatMap((entry) => {
-                    const { type, customType, data } = entry as {
-                        type: string;
-                        customType?: unknown;
-                        data?: unknown;
-                    };
-                    return type === "custom" ? [{ customType, data }] : [];
-                });
+            const records = () => textRecords([...left, ...branch]);
             const checkpoints: Array<{ offered: Record<string, string>; records: unknown[] }> = [];
             const users: string[] = [];
             for (const step of steps) {
@@ -1183,7 +1317,12 @@ describe("Pi daemon transport across runtime teardown", () => {
                     throw new Error(`${id} was offered ${earlier} and ${text}`);
                 offers.set(id, text);
             }
-            return { offers: Object.fromEntries(offers), records: records(), checkpoints };
+            const stored = JSON.parse(JSON.stringify([...left, ...branch])) as unknown[];
+            const times = [...captured(call), ...piCaptureMessages(stored)]
+                .filter(({ id, text }) => offers.get(id) === text)
+                .map(({ id, created_at_ms }) => ({ id, at: Number(created_at_ms) - base }));
+            const said = { offers: Object.fromEntries(offers), records: records(), checkpoints };
+            return { said, times };
         } finally {
             call.mockRestore();
         }
@@ -1207,6 +1346,23 @@ describe("Pi daemon transport across runtime teardown", () => {
             const data =
                 offer === null ? { entry: step.entry } : { entry: step.entry, text: offer };
             return [{ customType: "eidnara-typed", data }];
+        });
+    }
+    /**
+     * When an entry of a row can have been said: at an input of the line that it offers, or at its message's stamp (the
+     * entry's own time where it has none) where that is earlier, where it comes within a second of the input of a text
+     * that is offered as stored, and where no pairing takes the entry.
+     */
+    function timesOf({ steps, offers, unpaired = [] }: PairingRow, id: string): number[] {
+        return steps.flatMap((step) => {
+            if (!("entry" in step) || step.entry !== id) return [];
+            const made = Number.isNaN(step.stamp) ? step.at : step.stamp;
+            const given = steps.flatMap((input) => {
+                if (!("input" in input) || input.input !== offers[id]) return [];
+                if (offers[id] === step.text && step.stamp - input.at <= 1_000) return [made];
+                return [Number.isNaN(made) ? input.at : Math.min(input.at, made)];
+            });
+            return given.length === 0 || unpaired.includes(id) ? [made] : given;
         });
     }
     /**
@@ -3199,11 +3355,13 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
         it(`offers each message of row ${row.row} its own typed line or nothing: ${row.order}`, async () => {
-            expect(await pairingOutcome(row.steps)).toEqual({
+            const { said, times } = await pairingOutcome(row.steps);
+            expect(said).toEqual({
                 offers: row.offers,
                 records: recordsOf(row),
                 checkpoints: checkpointsOf(row),
             });
+            for (const { id, at } of times) expect(timesOf(row, id), id).toContain(at);
         });
 
     it("offers no text under the user role that a typing event did not carry, in any order of events", async () => {
@@ -3334,11 +3492,8 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("expanded", body));
             // A model call writes the record too, where the run may never end.
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
-            expect(branch.slice(1)).toEqual([
-                expect.objectContaining({
-                    customType: "eidnara-typed",
-                    data: { entry: "expanded", text: typed },
-                }),
+            expect(textRecords(branch)).toEqual([
+                { customType: "eidnara-typed", data: { entry: "expanded", text: typed } },
             ]);
             await input({ type: "input", text: "Note the deploy.", source: "extension" }, ctx);
             branch.push(userEntry("extension", "Note the deploy."));
@@ -3350,11 +3505,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         } finally {
             first.call.mockRestore();
         }
-        const records = branch.filter(
-            (entry) => (entry as { type: string }).type === "custom",
-        ) as Array<{ customType: string; data: unknown }>;
         // One record for each message whose stored text is not what was typed, in no order.
-        const written = records.map(({ customType, data }) => ({ customType, data }));
+        const written = textRecords(branch);
         expect(written).toHaveLength(2);
         expect(written).toContainEqual({
             customType: "eidnara-typed",
@@ -3406,13 +3558,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { id: "damaged", role: "user", text: "An entry with a damaged time." },
                 { id: "expanded", role: "user", text: "/release v2" },
             ]);
-            expect(
-                branch.flatMap((entry) =>
-                    (entry as { type: string }).type === "custom"
-                        ? [(entry as { data: unknown }).data]
-                        : [],
-                ),
-            ).toEqual([{ entry: "expanded", text: "/release v2" }]);
+            expect(textRecords(branch).map(({ data }) => data)).toEqual([
+                { entry: "expanded", text: "/release v2" },
+            ]);
         } finally {
             call.mockRestore();
         }
@@ -3442,16 +3590,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ role }) => role === "user")).toEqual([
                 { id: "unreadable", role: "user", text: "An entry whose time is no string." },
             ]);
-            expect(
-                branch.flatMap((entry) => {
-                    const { type, customType, data } = entry as {
-                        type: string;
-                        customType?: unknown;
-                        data?: unknown;
-                    };
-                    return type === "custom" ? [{ customType, data }] : [];
-                }),
-            ).toEqual([{ customType: "eidnara-typed", data: { entry: "sent" } }]);
+            expect(textRecords(branch)).toEqual([
+                { customType: "eidnara-typed", data: { entry: "sent" } },
+            ]);
         } finally {
             call.mockRestore();
         }
@@ -3492,7 +3633,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                     const refused = new Error("the daemon refused the early offer");
                     throw Object.defineProperty(refused, "cause", cause);
                 }
-                offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+                offered.push(...offeredIn(input.body));
             }
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
@@ -3534,10 +3675,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         const { offered, call } = captureCalls();
         call.mockImplementation(async (input) => {
             if (input.method === "memory.capture") {
-                const { messages } = JSON.parse(JSON.stringify(input.body));
+                const messages = offeredIn(input.body);
                 offered.push(...messages);
-                if (messages.some((message: { id: string }) => message.id === "steer"))
-                    steerSent.resolve();
+                if (messages.some((message) => message.id === "steer")) steerSent.resolve();
             }
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
@@ -3622,13 +3762,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 },
                 { id: "deployed", role: "user", text: "/deploy" },
             ]);
-            expect(
-                branch.flatMap((entry) =>
-                    (entry as { type: string }).type === "custom"
-                        ? [(entry as { data: unknown }).data]
-                        : [],
-                ),
-            ).toEqual([
+            expect(textRecords(branch).map(({ data }) => data)).toEqual([
                 { entry: "expanded", text: "/release v2" },
                 { entry: "deployed", text: "/deploy" },
             ]);
@@ -3646,12 +3780,11 @@ describe("Pi daemon transport across runtime teardown", () => {
         const calls: string[] = [];
         call.mockImplementation(async (input) => {
             if (input.method === "memory.capture") {
-                const { messages } = JSON.parse(JSON.stringify(input.body));
-                const ids = messages.map((message: { id: string }) => message.id);
-                calls.push(...ids);
+                const messages = offeredIn(input.body);
+                calls.push(...messages.map((message) => message.id));
                 offered.push(...messages);
                 offeredEarly.resolve();
-                if (calls.length === ids.length) await held.promise;
+                if (calls.length === messages.length) await held.promise;
             }
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
@@ -4007,7 +4140,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         call.mockImplementation(async (input) => {
             if (input.method !== "memory.capture") return { state: "ready" };
             if (away) throw new Error("no daemon runs");
-            offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+            offered.push(...offeredIn(input.body));
             return { state: "accepted" };
         });
         try {
@@ -4178,8 +4311,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         const { offered, call } = captureCalls();
         call.mockImplementation(async (input) => {
             if (input.method !== "memory.capture") return { state: "ready" };
-            const { messages } = JSON.parse(JSON.stringify(input.body));
-            if (messages.some(({ id }: { id: string }) => id === "refused"))
+            const messages = offeredIn(input.body);
+            if (messages.some(({ id }) => id === "refused"))
                 throw Object.assign(new Error("refused"), { code: "invalid_params" });
             entered.resolve();
             await held.promise;
@@ -4318,9 +4451,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         const { offered, call } = captureCalls();
         call.mockImplementation(async (input) => {
             if (input.method === "memory.capture") {
-                const { messages } = JSON.parse(JSON.stringify(input.body));
                 const first = offered.length === 0;
-                offered.push(...messages);
+                offered.push(...offeredIn(input.body));
                 if (first) await held.promise;
             }
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
@@ -4560,7 +4692,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         let captures = 0;
         call.mockImplementation(async (input) => {
             if (input.method === "memory.capture") {
-                offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+                offered.push(...offeredIn(input.body));
                 captures += 1;
                 if (captures === 1) {
                     entered.resolve();
@@ -4669,11 +4801,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { id: "failed", role: "user", text: "/release v1" },
                 { id: "quit", role: "user", text: "/release v2" },
             ]);
-            expect(
-                branch
-                    .filter((entry) => (entry as { type: string }).type === "custom")
-                    .map((entry) => (entry as { data: unknown }).data),
-            ).toEqual([
+            expect(textRecords(branch).map(({ data }) => data)).toEqual([
                 { entry: "failed", text: "/release v1" },
                 { entry: "quit", text: "/release v2" },
             ]);
@@ -4754,11 +4882,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             failing = false;
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(
-                branch
-                    .filter((entry) => (entry as { type: string }).type === "custom")
-                    .map((entry) => (entry as { data: unknown }).data),
-            ).toEqual([
+            expect(textRecords(branch).map(({ data }) => data)).toEqual([
                 { entry: "first", text: "/release v1" },
                 { entry: "second", text: "/release v2" },
             ]);
@@ -4847,6 +4971,85 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("dates each message by its input event where Pi stamps it more than a second later, also for a later process", async () => {
+        const { call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        const capture = call.getMockImplementation() as typeof HostModuleTransport.prototype.call;
+        call.mockImplementation(async (input) => {
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method !== "transform") return capture(input);
+            rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
+            throw new Error("no reply");
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
+            Object.assign(ctx, { getSystemPrompt: () => "" });
+            const base = Date.now() - 600_000;
+            const plain = "Use port 4321 for staging.";
+            const messages: unknown[] = [];
+            // What Pi was given, when its `input` event came, what it stored, the message's stamp and the entry's time. A
+            // compaction stands between the event and the stamp of the first three.
+            for (const [id, source, given, at, stored, stamp, appended] of [
+                ["plain", "interactive", plain, 10_000, plain, 99_000, 99_001],
+                ["template", "interactive", "/release", 100_000, "Cut it.", 199_000, 199_001],
+                ["sent", "extension", "Look at it.", 200_000, "Look at it.", 299_000, 299_001],
+                // A second, and a bit more.
+                ["soon", "interactive", plain, 300_000, plain, 301_000, 301_001],
+                ["late", "interactive", plain, 310_000, plain, 311_001, 311_002],
+                // The clock stepped back ahead of the stamp.
+                ["stepped", "interactive", plain, 330_000, plain, 320_000, 330_001],
+            ] as const) {
+                const clock = spyOn(Date, "now").mockReturnValue(base + at);
+                try {
+                    await handlerOf(registrations, "input")(
+                        { type: "input", text: given, source },
+                        ctx,
+                    );
+                } finally {
+                    clock.mockRestore();
+                }
+                const message = {
+                    role: "user",
+                    content: [{ type: "text", text: stored }],
+                    timestamp: base + stamp,
+                };
+                messages.push(message);
+                const timestamp = new Date(base + appended).toISOString();
+                branch.push({ type: "message", id, timestamp, message });
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+            }
+            const dated = (offers: Iterable<CaptureMessage>) =>
+                [...offers].map(({ id, created_at_ms }) => [id, Number(created_at_ms) - base]);
+            const said = [
+                ["plain", 10_000],
+                ["template", 100_000],
+                ["soon", 301_000],
+                ["late", 310_000],
+                ["stepped", 320_000],
+            ];
+            expect(dated(captured(call))).toEqual(said);
+            const reloaded = JSON.parse(JSON.stringify(branch)) as unknown[];
+            expect(dated(piCaptureMessages(reloaded))).toEqual(said);
+            const typedAt = [
+                ["plain", base + 10_000],
+                ["template", base + 100_000],
+                ["sent", base + 200_000],
+                ["soon", undefined],
+                ["late", base + 310_000],
+                ["stepped", undefined],
+            ];
+            const context = { type: "context", messages: structuredClone(messages) };
+            await handlerOf(registrations, "context")(context, ctx);
+            expect(rows.map((row) => [row.id, row.typedAt])).toEqual(typedAt);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("offers nothing under the user role for a prompt of a session with no interface, and records so", async () => {
         // Pi 1.10.0 gives a prompt that names no source the source `interactive`: a print-mode prompt,
         // piped input and a brief to a child session reach `input` so, with `hasUI` false.
@@ -4895,8 +5098,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 first.call.mockRestore();
             }
-            const records = branch.filter((entry) => (entry as { type: string }).type === "custom");
-            expect(records.length, name).toBe(hasUI ? 0 : 1);
+            expect(textRecords(branch).length, name).toBe(hasUI ? 0 : 1);
             // The session as Pi stores it, read again by another process's extension.
             const stored = JSON.parse(JSON.stringify(branch)) as unknown[];
             const second = captureCalls();
@@ -4926,8 +5128,13 @@ describe("Pi daemon transport across runtime teardown", () => {
      * run's settle, and its `input` event with it: `world.defers` holds each send's events back.
      */
     async function augExtension(result: unknown, hasUI: boolean, ahead: string[] = []) {
+        const run = async () => {
+            await Bun.sleep(5);
+            world.researchedAt = Date.now();
+            return result;
+        };
         const runner = spyOn(subagentModule, "PiSubagentRunner").mockImplementation(
-            () => ({ harness: "pi", run: mock(async () => result) }) as never,
+            () => ({ harness: "pi", run: mock(run) }) as never,
         );
         const branch: unknown[] = [];
         isolateXdgEnv();
@@ -4942,7 +5149,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         const registrations = createCountingPi();
         const commands = new Map<string, { handler: (args: string, ctx: unknown) => unknown }>();
         const sent: string[] = [];
-        const world = { defers: false };
+        const world = { defers: false, researchedAt: 0 };
         const ctx = {
             ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
             hasUI,
@@ -4964,10 +5171,14 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
         await eidnaraPiExtension(registrations.pi);
         const aug = async (args: string) => {
-            await commands.get("eidnara-aug")?.handler(args, {
+            // The user gives the command two seconds ahead of all else, and it reads the clock before it waits.
+            const clock = spyOn(Date, "now").mockReturnValue(Date.now() - 2_000);
+            const augmented = commands.get("eidnara-aug")?.handler(args, {
                 ...ctx,
                 sessionManager: { ...ctx.sessionManager, getBranch: () => [] },
             });
+            clock.mockRestore();
+            await augmented;
             const prompt = sent.at(-1);
             if (prompt === undefined) throw new Error("/eidnara-aug sent nothing");
             return prompt;
@@ -5018,7 +5229,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         // prompt.
         const given =
             "tidy the README\n\n<context_researcher-augmentation>\nas pasted\n</context_researcher-augmentation>";
-        const { registrations, branch, ctx, aug, records, runner } = await augExtension(
+        const { registrations, branch, ctx, aug, records, runner, world } = await augExtension(
             result,
             true,
             [`${given}\n\nSummarize the open issues.`],
@@ -5028,6 +5239,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The command leaves the blanks around its arguments out of what it sends, and the
             // offer holds none of them.
             const text = await aug(` ${given}\n`);
+            const { researchedAt } = world;
             const next = await aug("rename the package");
             if (augmented) expect(text).toContain("Memory context.");
             else expect(text).toBe(given);
@@ -5041,17 +5253,32 @@ describe("Pi daemon transport across runtime teardown", () => {
             await __test.settleMemoryCapture();
             const offer = { id: "sent", role: "user", text: given };
             expect(offered).toEqual([offer]);
-            const record = augmented ? [{ entry: "sent", text: given }] : [];
+            const at = expect.any(Number);
+            const record = [{ entry: "sent", text: given, at }];
             expect(records()).toEqual(record);
+            const [{ at: typedAt }] = records() as [{ at: number }];
+            expect(typedAt).toBeLessThan(researchedAt);
             expect(
-                rows.map(({ id, userTyped, typedLine }) => ({ id, userTyped, typedLine })),
+                rows.map(({ id, userTyped, typedLine, typedAt }) => ({
+                    id,
+                    userTyped,
+                    typedLine,
+                    typedAt,
+                })),
             ).toEqual([
                 {
                     id: "sent",
                     userTyped: augmented ? false : undefined,
                     typedLine: augmented ? given : undefined,
+                    typedAt,
                 },
             ]);
+            // Each offer dates the prompt by its typing: this process's by the pairing, a later one's by the record.
+            const inProcess = captured(call);
+            const [again] = piCaptureMessages(JSON.parse(JSON.stringify(branch)));
+            expect(
+                [...inProcess, again].map((message) => [message?.id, message?.created_at_ms]),
+            ).toEqual(Array.from({ length: inProcess.length + 1 }, () => ["sent", typedAt]));
             // The command's own event spent the name: another extension's message of the same
             // text types nothing. The second send's entry is offered the second prompt.
             await handlerOf(registrations, "input")(
@@ -5065,14 +5292,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered).toEqual([offer, later]);
             expect(records()).toEqual([
                 ...record,
-                { entry: "repeated" },
-                ...(augmented ? [{ entry: "next", text: later.text }] : []),
+                { entry: "repeated", at },
+                { entry: "next", text: later.text, at },
             ]);
             // The serialized branch alone must reproduce the offers.
-            expect([...piCaptureMessages(JSON.parse(JSON.stringify(branch)))]).toEqual([
-                offer,
-                later,
-            ]);
+            const messages = [...piCaptureMessages(JSON.parse(JSON.stringify(branch)))];
+            expect(offeredIn({ messages })).toEqual([offer, later]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
@@ -5090,7 +5315,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
             expect(offered.filter(({ role }) => role === "user")).toEqual([]);
-            expect(records()).toEqual([{ entry: "sent" }]);
+            expect(records()).toEqual([{ entry: "sent", at: expect.any(Number) }]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
@@ -5111,7 +5336,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
             expect(offered).toEqual([{ id: "sent", role: "user", text: "tidy the README" }]);
-            expect(records()).toEqual([{ entry: "sent", text: "tidy the README" }]);
+            expect(records()).toEqual([
+                { entry: "sent", text: "tidy the README", at: expect.any(Number) },
+            ]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
@@ -5145,7 +5372,11 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered).toEqual(
                 kept.map(({ entry, text }) => ({ id: entry, role: "user", text })),
             );
-            expect(records()).toEqual([{ entry: "sent-0" }, ...kept]);
+            const at = expect.any(Number);
+            expect(records()).toEqual([
+                { entry: "sent-0", at },
+                ...kept.map((record) => ({ ...record, at })),
+            ]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
@@ -5677,8 +5908,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
                 throw new Error("no reply");
             }
-            if (input.method === "memory.capture")
-                offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+            if (input.method === "memory.capture") offered.push(...offeredIn(input.body));
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
         const failed = spyOn(loggerModule.sessionLog, "info");

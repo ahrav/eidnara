@@ -13,12 +13,13 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
+import { installedPluginEntry } from "../adapters/opencode";
 import { MissingPackageError } from "../lib/installed-package";
 import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
@@ -66,8 +67,8 @@ class MockPrompts implements PromptIO {
     interactive?: boolean;
     /** The answer on pasted blocks. Unset, it is the one that setup gives to Enter. */
     keepPasted?: boolean;
-    /** Asks for another summarizer model where a chain stands. */
-    choosesModel = false;
+    /** The answer on the summarizer. Unset, a chain that stands is kept, and where none does a model is chosen. */
+    summarizer?: "keep" | "model" | "remove";
     beforeConfirm?: (message: string) => void;
     readonly asked: string[] = [];
     readonly summarizerNotesAtQuestion: string[][] = [];
@@ -80,9 +81,12 @@ class MockPrompts implements PromptIO {
     }
 
     readonly log = {
+        lines: this.messages,
         info: (message: string) => this.messages.push(`info:${message}`),
         success: (message: string) => this.messages.push(`success:${message}`),
-        warn: (message: string) => this.messages.push(`warn:${message}`),
+        warn(message: string) {
+            this.lines.push(`warn:${message}`);
+        },
         error: (message: string) => this.messages.push(`error:${message}`),
         message: (message: string) => this.messages.push(`message:${message}`),
         step: (message: string) => this.messages.push(`step:${message}`),
@@ -132,8 +136,9 @@ class MockPrompts implements PromptIO {
 
     async selectOne(message: string, options: SelectOption[]): Promise<string> {
         this.recordSummarizerQuestion(message);
-        if (this.choosesModel && message === "History summarizer") return "model";
         const recommended = options.find((option) => option.recommended);
+        if (message === "History summarizer")
+            return this.summarizer ?? recommended?.value ?? "model";
         return (recommended ?? options[0]).value;
     }
 
@@ -260,7 +265,8 @@ describe("Pi settings rollback", () => {
                 const newer = `{ "packages": [${JSON.stringify(installedPiPackage())}], "theme": "dark" }`;
                 // Setup reports the registration as soon as it is written, ahead of the write that fails.
                 prompts.log.success = (message) => {
-                    writeFileSync(settingsPath, newer);
+                    if (!message.startsWith("HistorySummarizer:"))
+                        writeFileSync(settingsPath, newer);
                     return prompts.messages.push(`success:${message}`);
                 };
 
@@ -568,7 +574,7 @@ describe("runSetup", () => {
         };
         // The confirmations are configurePi=true and context_researcherEnabled=false.
         const prompts = new MockPrompts({ confirms: [true, false] });
-        prompts.choosesModel = true;
+        prompts.summarizer = "model";
 
         const code = await runSetup({ prompts, env });
 
@@ -803,7 +809,10 @@ describe("runSetup", () => {
         }
     });
 
-    it("reports a project memory opt-out and not a project-level disable", async () => {
+    it.each([
+        ".",
+        "sub",
+    ])("reports a project memory opt-out and not a project-level disable, started in %s of the checkout", async (start) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -816,7 +825,9 @@ describe("runSetup", () => {
             JSON.stringify({ enabled: false, memory: { enabled: false } }),
         );
         const originalCwd = process.cwd();
-        process.chdir(project);
+        mkdirSync(join(project, ".git"));
+        mkdirSync(join(project, start), { recursive: true });
+        process.chdir(join(project, start));
 
         try {
             const env: SetupEnvironment = {
@@ -1007,9 +1018,11 @@ describe("runSetup", () => {
             return question.includes("history_summarizer.model") ? picked : normal;
         });
         expect(await runSetup({ prompts, env })).toBe(0);
-        expect(prompts.summarizerNotesAtQuestion).toEqual([
-            [expect.stringContaining(direct ? "ChatGPT login" : "not an Antigravity login")],
-        ]);
+        // The question what becomes of the chain, and the one for the model.
+        const note = [
+            expect.stringContaining(direct ? "ChatGPT login" : "not an Antigravity login"),
+        ];
+        expect(prompts.summarizerNotesAtQuestion).toEqual([note, note]);
         expect(prompts.summarizerNotesAtQuestion[0]?.[0]).toContain("already queued and due");
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
             history_summarizer: { model: string };
@@ -1108,7 +1121,7 @@ describe("runSetup", () => {
             },
         };
         const prompts = new MockPrompts({ confirms: [true, false], texts: [copilot] });
-        prompts.choosesModel = true;
+        prompts.summarizer = "model";
         const typed = spyOn(prompts, "text");
 
         expect(await runSetup({ prompts, env, dryRun })).toBe(1);
@@ -1134,6 +1147,7 @@ describe("runSetup", () => {
         ["on without a level that Copilot asks for", { model: COPILOT, thinking_level: undefined }],
         ["off", { disable: true }],
         ["off in the old spelling", { enabled: false }],
+        ["off in a wrong form", { disable: "true" }],
     ])("a run by Enter leaves the file of a chain and a researcher that is %s", async (_state, own, more = {}) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
@@ -1188,8 +1202,8 @@ describe("runSetup", () => {
         const says = picks.mock.calls.some(([question]) => question.includes(NO_ANTIGRAVITY));
         expect(says).toBe(standing.startsWith("google-antigravity/"));
         const written = readFileSync(configPath, "utf-8");
-        if ("enabled" in own) {
-            // Setup takes the old key out, and the no stays.
+        if ("enabled" in own || own.disable === "true") {
+            // Setup takes the old key out and writes the value in its right form, and the no stays.
             const { enabled: _old, ...rest } = { enabled: false, ...saved.context_researcher };
             const context_researcher = { ...rest, disable: true };
             const values = JSON.parse(JSON.stringify(parseJsonc(written)));
@@ -1313,6 +1327,221 @@ describe("runSetup", () => {
         expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
     });
 
+    it.each([
+        ["Enter alone", undefined, {}, {}],
+        [
+            "Enter alone, with the summarizer turned off",
+            undefined,
+            { model: "openai/gpt-6", disable: true },
+            { model: "openai/gpt-6", disable: true },
+        ],
+        [
+            "No summarizer",
+            "remove",
+            {
+                model: "openai/gpt-6",
+                fallback_models: ["openai/gpt-6-mini"],
+                module_model: "openai/gpt-6",
+                module_fallback_models: "openai/gpt-6-mini",
+                variant: "high",
+            },
+            { variant: "high" },
+        ],
+    ] as const)("names no summarizer model by %s, and says what waits then", async (_name, answer, block, written) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(configPath), { recursive: true });
+        mkdirSync(agentDir, { recursive: true });
+        writeFileSync(configPath, JSON.stringify({ history_summarizer: block }));
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5", "openai/gpt-6"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts =
+            answer === undefined
+                ? new EnterPrompts()
+                : new MockPrompts({ confirms: [false, false] });
+        prompts.summarizer = answer;
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        const config = parseJsonc(readFileSync(configPath, "utf-8"));
+        expect(config.history_summarizer).toEqual(written);
+        const said = prompts.messages.join("\n");
+        expect(said).toMatch(/warn:The proposed user configuration .* memory extraction waits\./);
+        expect(said).not.toContain("existing chain kept");
+        expect(said.includes("it takes out history_summarizer.module_model and ")).toBe(
+            answer === "remove",
+        );
+        // What is missing is the last line of all, behind the one that ends each run.
+        const again = 'run this again and choose "Choose a summarizer model".';
+        const none = "Eidnara makes no summaries and no memories.";
+        expect(prompts.messages.slice(-2)).toEqual([
+            "message:Start a Pi session",
+            answer === undefined && "disable" in block
+                ? `outro:history_summarizer.disable is true: ${none} To have them, take that key out of the file, or ${again}`
+                : `outro:No summarizer model is named: ${none} To name one, ${again}`,
+        ]);
+        expect(prompts.asked.some((message) => message.startsWith("Keep pasted blocks"))).toBe(
+            false,
+        );
+    });
+
+    it("says nothing of a missing model where one stands, also in a file that does not load", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(configPath), { recursive: true });
+        mkdirSync(agentDir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const named = { history_summarizer: { model: "openai/gpt-6" } };
+        for (const document of [named, { ...named, future_option: 1 }, { enabled: false }]) {
+            writeFileSync(configPath, JSON.stringify(document));
+            const prompts = new EnterPrompts();
+
+            expect(await runSetup({ prompts, env })).toBe(0);
+
+            expect(prompts.messages.at(-1)).toBe("outro:Start a Pi session");
+            expect(prompts.messages.join("\n")).not.toContain("names no summarizer model");
+        }
+    });
+
+    it("says that OpenCode needs its setup too where the first summarizer meets OpenCode's own compaction", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const openCode = join(root, ".config", "opencode");
+        const project = join(root, "project");
+        for (const dir of [agentDir, openCode, project]) mkdirSync(dir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: getSharedUserConfigPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const entry = [installedPluginEntry()];
+        const config = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(config), { recursive: true });
+        const user = { plugin: entry, compaction: { auto: true } };
+        const run = async (
+            {
+                openCodeUser = user,
+                openCodeProject = {},
+                eidnara = {},
+                summarizer,
+            }: {
+                openCodeUser?: object;
+                openCodeProject?: object;
+                eidnara?: object;
+                summarizer?: "remove";
+            },
+            dryRun = false,
+            savedMeanwhile?: object,
+        ) => {
+            const files = [
+                [join(openCode, "opencode.json"), JSON.stringify(openCodeUser)],
+                [join(project, "opencode.json"), JSON.stringify(openCodeProject)],
+            ] as const;
+            for (const [path, text] of files) writeFileSync(path, text);
+            writeFileSync(config, JSON.stringify(eidnara));
+            const prompts = new MockPrompts({ confirms: [false, false] });
+            prompts.summarizer = summarizer;
+            // Behind the moment at which setup has taken the file.
+            prompts.beforeConfirm = (message) => {
+                if (savedMeanwhile && message.startsWith("Enable context_researcher"))
+                    writeFileSync(config, JSON.stringify(savedMeanwhile));
+            };
+            expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+            for (const [path, text] of files) expect(readFileSync(path, "utf-8")).toBe(text);
+            return prompts.messages.join("\n").includes("eidnara setup --harness opencode");
+        };
+        // The test preload names a config directory of OpenCode's, which would hide the one of this home.
+        const names = [
+            "OPENCODE_CONFIG_DIR",
+            "OPENCODE_CONFIG",
+            "OPENCODE_CONFIG_CONTENT",
+            "OPENCODE_DISABLE_AUTOCOMPACT",
+            "OPENCODE_DISABLE_PROJECT_CONFIG",
+        ];
+        const saved = names.map((name) => [name, process.env[name]] as const);
+        for (const name of names) delete process.env[name];
+        const originalCwd = process.cwd();
+        process.chdir(project);
+        try {
+            expect(await run({})).toBe(true);
+            expect(await run({ openCodeUser: { ...user, compaction: { auto: false } } })).toBe(
+                false,
+            );
+            expect(await run({ openCodeUser: { ...user, plugin: [] } })).toBe(false);
+            // The last chain goes: OpenCode compacts by itself, or its setup had turned that off and nothing does.
+            const last = {
+                eidnara: { history_summarizer: { model: "anthropic/claude-haiku-4-5" } },
+                summarizer: "remove",
+            } as const;
+            expect(await run(last)).toBe(false);
+            const off = { openCodeUser: { ...user, compaction: { auto: false } } };
+            expect(await run({ ...last, ...off })).toBe(true);
+            expect(await run({ ...off, summarizer: "remove" })).toBe(false);
+            // A block that names no model is no chain, so this one is the first.
+            expect(await run({ eidnara: { history_summarizer: { variant: "high" } } })).toBe(true);
+            // Registered by the project alone, as OpenCode loads it too.
+            const elsewhere = {
+                openCodeUser: { ...user, plugin: [] },
+                openCodeProject: { plugin: entry },
+            };
+            expect(await run(elsewhere)).toBe(true);
+            // Beside a project file that does not load, the setup for OpenCode would stop too.
+            const own = join(project, ".eidnara");
+            mkdirSync(own);
+            writeFileSync(join(own, "eidnara.jsonc"), '{ "compaction": { "bogus": true } }');
+            expect(await run(elsewhere)).toBe(false);
+            // From a subdirectory both go by the file at the checkout's root.
+            const sub = join(project, "sub");
+            for (const dir of [join(project, ".git"), sub]) mkdirSync(dir);
+            process.chdir(sub);
+            expect(await run({})).toBe(false);
+            rmSync(own, { recursive: true });
+            expect(await run({})).toBe(true);
+            process.chdir(project);
+            // Setup takes the old key out. Any other unknown key stays, and the file does not load.
+            expect(await run({ eidnara: { context_researcher: { enabled: false } } })).toBe(true);
+            expect(await run({ eidnara: { future_option: 1 } })).toBe(false);
+            expect(await run({ eidnara: { enabled: false } })).toBe(false);
+            const model = "anthropic/claude-haiku-4-5";
+            expect(await run({ eidnara: { history_summarizer: { model } } })).toBe(false);
+            expect(await run({}, true)).toBe(false);
+            // The user saves a chain of their own while a dry run asks.
+            expect(await run({}, true, { history_summarizer: { model } })).toBe(false);
+        } finally {
+            process.chdir(originalCwd);
+            for (const [name, value] of saved)
+                if (value === undefined) delete process.env[name];
+                else process.env[name] = value;
+        }
+    });
+
     it("updates an existing eidnara.json instead of shadowing it with a new eidnara.jsonc", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
@@ -1392,6 +1621,155 @@ describe("runSetup", () => {
         expect(config.history_summarizer?.thinking_level).toBeUndefined();
         expect(config.context_researcher?.disable).toBe(true);
         expect(config.context_researcher).not.toHaveProperty("enabled");
+    });
+
+    it("does not end by sending the user to /eidnara-aug when it left the researcher off", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        expect(prompts.messages.join("\n")).toContain("ContextResearcher: disabled");
+        // The command answers "ContextResearcher is not configured" for a researcher that is off.
+        const closing = prompts.messages.filter((message) => message.startsWith("outro:"));
+        expect(closing.join("\n")).not.toContain("/eidnara-aug");
+    });
+
+    /** Setup over the user's file as `config` has it. */
+    function setupOver(config: unknown) {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, "own\u001b[2K", "eidnara.jsonc");
+        mkdirSync(dirname(configPath));
+        const text = JSON.stringify(config);
+        writeFileSync(configPath, text);
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        return { env, configPath, text };
+    }
+
+    it.each([
+        [
+            "turns off",
+            { context_researcher: { model: "anthropic/claude-haiku-4-5" } },
+            [false],
+            "disabled",
+            "",
+        ],
+        [
+            "keeps without a model",
+            { context_researcher: {} },
+            [false],
+            "kept as it stands, without a model",
+            "",
+        ],
+        [
+            "keeps",
+            { context_researcher: { model: "anthropic/claude-haiku-4-5" } },
+            [true],
+            "kept as it stands (anthropic/claude-haiku-4-5)",
+            " and try /eidnara-aug",
+        ],
+        [
+            "keeps while Eidnara is off",
+            { enabled: false, context_researcher: { model: "anthropic/claude-haiku-4-5" } },
+            [true],
+            "kept as it stands (anthropic/claude-haiku-4-5)",
+            "",
+        ],
+        [
+            "keeps while memory is off",
+            {
+                memory: { enabled: false },
+                context_researcher: { model: "anthropic/claude-haiku-4-5" },
+            },
+            [true],
+            "kept as it stands (anthropic/claude-haiku-4-5)",
+            " and try /eidnara-aug",
+        ],
+        [
+            "turns on while Eidnara is off",
+            { enabled: false, context_researcher: { disable: true } },
+            [true],
+            "anthropic/claude-haiku-4-5",
+            "",
+        ],
+        [
+            "turns on",
+            { context_researcher: { disable: true } },
+            [true],
+            "anthropic/claude-haiku-4-5",
+            " and try /eidnara-aug",
+        ],
+    ])("names /eidnara-aug last where it can run: a researcher that setup %s", async (_what, config, answers, said, pointer) => {
+        const { env } = setupOver(config);
+        const prompts = new MockPrompts({ confirms: [true, ...answers] });
+        expect(await runSetup({ prompts, env })).toBe(0);
+        expect(prompts.messages.join("\n")).toContain(`ContextResearcher: ${said}`);
+        expect(prompts.messages.at(-1)).toBe(`outro:Start a Pi session${pointer}`);
+    });
+
+    it("names the keys of the module's chain that it takes out of the user's file", async () => {
+        const fallback = { fallback_models: ["openai/gpt-5.6"] };
+        const module_model = "google/gemini-3.5-pro";
+        const module_fallback_models = ["google/gemini-3.5-flash"];
+        const run = async (block: object, dryRun: boolean) => {
+            const { env, configPath, text } = setupOver({ history_summarizer: block });
+            const prompts = new MockPrompts({ confirms: [true, false] });
+            prompts.summarizer = "model";
+            expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+            const lines = prompts.messages
+                .filter((line) => line.includes("your answer on the summarizer"))
+                .map((line) => line.replace(configPath.replace("\u001b", "\\u001b"), "<file>"));
+            const after = readFileSync(configPath, "utf-8");
+            return { lines, after, text };
+        };
+        const one =
+            "warn:When setup writes <file>, it takes out history_summarizer.module_model, by your answer on the summarizer.";
+        const real = await run({ ...fallback, module_model }, false);
+        expect(real.lines).toEqual([one]);
+        expect(parseJsonc(real.after)).toHaveProperty("history_summarizer", {
+            ...fallback,
+            model: "anthropic/claude-haiku-4-5",
+        });
+        const dry = await run({ ...fallback, module_model }, true);
+        expect(dry.lines).toEqual([one]);
+        expect(dry.after).toBe(dry.text);
+        const both = await run({ module_model, module_fallback_models }, false);
+        expect(both.lines).toEqual([
+            "warn:When setup writes <file>, it takes out history_summarizer.module_model and history_summarizer.module_fallback_models, by your answer on the summarizer.",
+        ]);
+        const alone = await run({ ...fallback, module_fallback_models }, false);
+        expect(alone.lines).toEqual([one.replace("module_model", "module_fallback_models")]);
+        expect(alone.after).not.toContain("module_fallback_models");
+        // A key that holds null is in the file as well, and setup took it out before it said so.
+        const empty = await run({ ...fallback, module_model: null }, false);
+        expect(empty.lines).toEqual([one]);
+        expect(empty.after).not.toContain("module_model");
+        expect((await run({ ...fallback, model: "openai/gpt-5.5" }, false)).lines).toEqual([]);
     });
 
     it("refuses a malformed target during a dry run, matching a real run", async () => {

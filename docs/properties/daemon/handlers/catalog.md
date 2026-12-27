@@ -669,7 +669,7 @@ constructed (`lib.rs`, `MemoryClassifierRuntime::run_memory_classifier_task`), s
 receipt replays and an `in_progress` one goes to `resume_memory_classifier_receipt`
 before any connect. The digest includes the kernel scope of the bound root,
 sorted `object_ids`, model chain, requested timeout, await ceiling, output-token
-limit, temperature, template and schema versions, and system-prompt hash, but
+limit, template and schema versions, and system-prompt hash, but
 not memory bodies or a recovery timeout; the receipt is keyed by authority
 project, and several roots can hold one project, so a completed receipt does not
 answer a request from another root's scope. `ClassifyRequest::parse` rejects caller-rendered `prompt_body` and
@@ -761,8 +761,9 @@ the budget and a chain whose first model fails. The probe bound needs the
 scripted producer's `status` blocked under a `timeout_ms` both request legs
 share, since the digest covers `timeout_ms`.
 Confidence: high - [evidence](evidence/memory_classifier-dispatched-attempt-always-settles-through-the-receipt.md).
-The default route dispatches `memory_classifier.run_task` without a feature or configuration
-gate (`crates/daemon/src/lib.rs`, `dispatch_value_with_inbound_bytes`). The
+The default route dispatches `memory_classifier.run_task` without a feature gate
+(`crates/daemon/src/lib.rs`, `dispatch_value_with_inbound_bytes`); its handler refuses a route
+whose memory is off with `authority_not_module`, ahead of the store. The
 exhausted-chain, success, and unknown receipt completions distinguish all three
 transition results; the known-result
 fallback accepts only `Applied` and otherwise tries unknown settlement
@@ -960,7 +961,7 @@ Exercised: partial - `status_diagnostics_surface_pending_history_summarizer_side
 Guarantee: A history_summarizer side-channel delivery that the module attempts and fails is reportable, with the attempted and succeeded counts distinguished.
 Check: `always` - whenever `drain_history_summarizer_side_channels` reports `failed > 0` for a session, some surface reports that drain's `attempted` and `succeeded` as **separate values**. `always` because the reporting obligation attaches to every drain that fails, not to one per campaign. The separation is a correction applied this disposition (F5): the earlier form asked only that some surface report a nonzero pending or failed count, and a pending count is a backlog depth that cannot separate a pass which attempted ten and succeeded zero from one that attempted ten and succeeded ten, which is exactly the loss the `Impact` line describes. The store already computes all three counters per row (`memory-store:9572`, `:9575`, `:9581`), so the check compares a surface against values that exist and are discarded.
 Fault/timing angle: No interleaving needed. `:8252` binds the result to `let _`, discarding `attempted`, `succeeded`, and `failed`, which the store computes per row at `crates/memory-store/src/lib.rs:9572-9581`. A drain that fails every row on every pass produces no per-pass signal.
-Required faults and enabling state: A due history_summarizer side-channel row plus a delivery failure. The store has a test seam for exactly this, `fail_next_history_summarizer_side_channel_for_test` (`memory-store:5249`), used at `:30041`.
+Required faults and enabling state: A due history_summarizer side-channel row plus a delivery failure. The store has a test seam for exactly this, `fail_next_history_summarizer_side_channel_for_test` (`memory-store:5249`), used at `:30126`.
 Confidence: high - [evidence](evidence/h4c-side-channel-drain-result-is-discarded-by-the-caller.md). Read the store function signature and its counter arithmetic; read the module call site and confirmed `let _`. Read the status test and confirmed the operator surface exists, which bounds this finding rather than inflating it.
 Existing check: `:30037` covers the operator surface via `status`. No check covers the discarded per-drain result.
 Impact: Bounded by the operator surface, so this is an observability gap rather than silent loss. What is lost is the per-pass rate: `attempted` versus `succeeded` on a given pass cannot be recovered from a pending count, so a drain that is failing on every pass and one that succeeded look identical from the transform path. METHOD.md's effect-accounting rule wants attempted and acknowledged tracked separately; the store does track them and the module drops both.
@@ -1011,7 +1012,7 @@ Check: `always` - every `todo_state.set` response distinguishes `Updated` from `
 Fault/timing angle: None. This is a pure response-shaping gap, visible on the second delivery of any identical request with no fault at all.
 Required faults and enabling state: None. Two identical `todo_state.set` requests.
 Confidence: high - [evidence](evidence/h4c-todo-state-set-cannot-distinguish-a-repeat-from-a-first-write.md). Read the collapsed match arm at `:5966-5968`, the store's two-variant enum at `crates/memory-store/src/lib.rs:2738-2741`, and the `Noop` predicate at `crates/memory-store/src/lib.rs:6737-6740`, which requires both `owner_message_id` and `state_hash` to match. Confirmed the discarded `row_version` in `Updated { row_version }`.
-Existing check: `:27182` asserts the current collapsed behaviour, so a fix would need that assertion updated. Recording that explicitly: the existing test locks in the shape this record questions.
+Existing check: `:27267` asserts the current collapsed behaviour, so a fix would need that assertion updated. Recording that explicitly: the existing test locks in the shape this record questions.
 Impact: Lowest severity in this part, and deliberately kept because the question asked is idempotency observability. The store's no-op is genuinely content-keyed, so no double-apply exists. What the caller loses is the `row_version` from `Updated`, which it could otherwise use as a local fence, and the ability to detect that its owner or hash did not match what it expected.
 Open questions:
 
@@ -1284,7 +1285,7 @@ reachability classes all differ.
 Type: liveness
 Reachability: default-production - same paging evidence; abandonment needs only
 a sender that stops mid-series, which the plugin's own retry path can produce
-(`rust-mode-transform.test.ts:1718` observes a failed page id mid-series).
+(`rust-mode-transform.test.ts:1846` observes a failed page id mid-series).
 Status: active
 Exercised: not yet - no test stops a page series and then asserts the staged
 bytes were released without a route teardown.

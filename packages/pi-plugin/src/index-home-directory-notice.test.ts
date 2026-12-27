@@ -90,6 +90,24 @@ afterEach(() => {
     for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
+describe("Pi's notice of a summarizer that is turned off", () => {
+    it("is shown once for a user, in a session with a UI, also behind a reload", async () => {
+        isolateUserConfig({ history_summarizer: { model: "openai/gpt-6", disable: true } });
+        const cwd = tempDir("eidnara-pi-summarizer-off-");
+        const off = (notices: Array<[string, string]>) =>
+            notices.filter(([text]) => text.startsWith("history_summarizer.disable is true"));
+        const handlers = await sessionStartHandlers();
+
+        expect(off(await startSession(handlers, cwd, { hasUI: false, mode: "print" }))).toEqual([]);
+        expect(off(await startSession(handlers, cwd, { failNotify: true }))).toHaveLength(1);
+        expect(off(await startSession(handlers, cwd))).toEqual([
+            [expect.stringContaining("Pi compacts by itself unless"), "warning"],
+        ]);
+        expect(off(await startSession(handlers, cwd))).toEqual([]);
+        expect(off(await startSession(await sessionStartHandlers(), cwd))).toEqual([]);
+    });
+});
+
 describe("Pi home-directory notice", () => {
     it("warns once per process in a home-directory session with a UI and names the setting", async () => {
         const configPath = isolateUserConfig();
@@ -104,12 +122,23 @@ describe("Pi home-directory notice", () => {
                     "checkpoint and memory extraction for this session, and the eidnara_search, eidnara_memory " +
                     "and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still " +
                     "reach the daemon. To give this session a project, set " +
-                    `"allow_home_project": true in ${configPath}, then run /reload.`,
+                    `"allow_home_project": true in ${configPath}, then run /reload. To end this notice, set it to false.`,
                 "warning",
             ],
         ]);
         expect(homeNotices(await startSession(handlers, home))).toEqual([]);
         expect(homeNotices(await startSession(await sessionStartHandlers(), home))).toEqual([]);
+    });
+
+    it("reads the user's no once for a runtime, and anew behind a reload", async () => {
+        const configPath = isolateUserConfig({ allow_home_project: false });
+        const home = fakeHome();
+        __setProjectIdentityTestHooks({ homeDirectory: () => home });
+        const handlers = await sessionStartHandlers();
+        expect(homeNotices(await startSession(handlers, home))).toEqual([]);
+        writeFileSync(configPath, "{}");
+        expect(homeNotices(await startSession(handlers, home))).toEqual([]);
+        expect(homeNotices(await startSession(await sessionStartHandlers(), home))).toHaveLength(1);
     });
 
     it("warns a session whose nearest Git repository is the home directory", async () => {
@@ -135,7 +164,7 @@ describe("Pi home-directory notice", () => {
         const [notice] = homeNotices(
             await startSession(await sessionStartHandlers(), home, { mode }),
         );
-        expect(notice?.[0]).toEndWith(", then restart Pi.");
+        expect(notice?.[0]).toContain(", then restart Pi. ");
     });
 
     it("keeps the warning for the next session when the notification throws", async () => {
@@ -161,6 +190,7 @@ describe("Pi home-directory notice", () => {
     it.each([
         ["outside the home directory", {}, false],
         ["with allow_home_project on", { allow_home_project: true }, true],
+        ["with allow_home_project set to false", { allow_home_project: false }, true],
         ["with memory off", { memory: { enabled: false } }, true],
     ] as const)("shows nothing %s", async (_case, userConfig, inHome) => {
         isolateUserConfig(userConfig);

@@ -10,7 +10,7 @@ use serde::Deserialize;
 pub use crate::local_embeddings::protocol::RequestError;
 
 use super::backend::{BackendError, FinishReason, Harness};
-use super::config::{MAX_OUTPUT_TOKENS_BOUND, MAX_SEND_BODY_BYTES, TEMPERATURE_RANGE};
+use super::config::{MAX_OUTPUT_TOKENS_BOUND, MAX_SEND_BODY_BYTES};
 
 const MAX_BODY_DEPTH: usize = 8;
 /// The encoder caps error-unit diagnostics at 512 bytes to preserve terminal replay headroom.
@@ -41,8 +41,6 @@ pub struct SendRequest {
     pub provider: String,
     pub model: String,
     pub max_output_tokens: u64,
-    /// None leaves decoding to the model's native policy.
-    pub temperature: Option<f64>,
 }
 
 impl SendRequest {
@@ -64,7 +62,6 @@ impl std::fmt::Debug for SendRequest {
             .field("provider_len", &self.provider.len())
             .field("model_len", &self.model.len())
             .field("max_output_tokens", &self.max_output_tokens)
-            .field("temperature", &self.temperature)
             .finish()
     }
 }
@@ -105,14 +102,6 @@ struct ModelParams {
 #[serde(deny_unknown_fields)]
 struct GenerationParams {
     max_output_tokens: u64,
-    #[serde(default, deserialize_with = "present_temperature")]
-    temperature: Option<f64>,
-}
-
-fn present_temperature<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<f64>, D::Error> {
-    f64::deserialize(deserializer).map(Some)
 }
 
 #[derive(serde::Deserialize)]
@@ -259,27 +248,26 @@ fn parse_send(params: SendParams) -> Result<Request, RequestError> {
     if generation.max_output_tokens == 0 || generation.max_output_tokens > MAX_OUTPUT_TOKENS_BOUND {
         return Err(schema("max_output_tokens out of bounds"));
     }
-    // `-0.0` satisfies `contains` under IEEE 754 but some providers reject it.
-    if generation.temperature.is_some_and(|temperature| {
-        !temperature.is_finite()
-            || !TEMPERATURE_RANGE.contains(&temperature)
-            || temperature.is_sign_negative()
-    }) {
-        return Err(schema("temperature out of bounds"));
-    }
     Ok(Request::Send(SendRequest {
         prompt: params.prompt,
         system,
         provider: model.provider,
         model: model.model,
         max_output_tokens: generation.max_output_tokens,
-        temperature: generation.temperature,
     }))
 }
 
 // ---------------------------------------------------------------------------
 // Response and event field names must remain compatible with `HistorySummarizerProducer`'s `unit_*` helpers and `classify_run_state`.
 // ---------------------------------------------------------------------------
+
+/// The error code of a `session.send` that a host which verifies credentials does not admit for its
+/// credential: the host holds no usable row for the provider the send names, it supports none for
+/// that provider on this harness, or the route claims no row or another one, as one does whose
+/// harness calls the provider at another address. No model runs and no session is made. A caller
+/// sends the text to no other provider for it: the user has not asked for that. A harness that
+/// cannot run is refused before this check, as `harness_unavailable`.
+pub const CREDENTIAL_UNAVAILABLE_CODE: &str = "credential_unavailable";
 
 pub fn send_response_body(run_id: &str) -> Vec<u8> {
     serde_json::to_vec(&serde_json::json!({ "run_id": run_id })).expect("send response serializes")

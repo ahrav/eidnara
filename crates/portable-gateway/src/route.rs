@@ -2,9 +2,9 @@
 //! `kernel.read` of the explicit-search surface and a chain lookup through `kernel.chain`, and nothing else; and
 //! [`Wire`], the seam over the internal client.
 //!
-//! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
-//! contract reaches, sends its commit through a [`Route`] of its own: one of [`Wire`], or in the seeding mode one
-//! of a client whose single discovery the mode's latch checks.
+//! The serving path reaches the daemon through the seam alone. The seeding function and an operator's erase, which no
+//! request of the contract reaches, each send their commit through a [`Route`] of their own: one of [`Wire`], or in the
+//! seeding mode one of a client whose single discovery the mode's latch checks.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -76,7 +76,7 @@ pub enum Cause {
     ConnectionRetired,
     /// The connect failed with a code the gateway does not know.
     ConnectFailed,
-    /// The connect succeeded, and no usable route stood behind it.
+    /// The connect succeeded, and `host.status` or `route.open` failed.
     RouteNotOpened,
     /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's or with
     /// none. No route was asked for.

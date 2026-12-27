@@ -1,7 +1,16 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    realpathSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    utimesSync,
+    writeFileSync,
+} from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,6 +21,7 @@ import {
     registeredPluginRoot,
     renderDiagnosticsMarkdown,
 } from "./diagnostics-opencode";
+import { NO_TARGET } from "./paths";
 
 setDefaultTimeout(15_000);
 
@@ -43,7 +53,7 @@ afterEach(() => {
 });
 
 function isolatedRoot(): { root: string; configHome: string; cwd: string } {
-    const root = mkdtempSync(join(tmpdir(), "eidnara-opencode-diagnostics-"));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-opencode-diagnostics-")));
     tempRoots.push(root);
     const configHome = join(root, "config");
     const cwd = join(root, "workspace");
@@ -316,6 +326,26 @@ describe("collectDiagnostics Eidnara config tiers", () => {
         expect(report.projectConfig.flags).toEqual({ context_researcher: { disable: true } });
     });
 
+    it("names a link without a target as the file that counts, also beside a `.json` that reads", async () => {
+        const { configHome, cwd } = isolatedRoot();
+        const user = join(configHome, "eidnara", "eidnara.jsonc");
+        symlinkSync("gone", user);
+        writeFileSync(join(configHome, "eidnara", "eidnara.json"), '{ "enabled": true }');
+
+        const report = await collectDiagnostics(cwd);
+
+        expect(report.eidnaraConfig).toEqual({
+            path: user,
+            exists: true,
+            parseError: NO_TARGET,
+            refusal: "unreadable",
+            shown: { settings: [], unknown: 0 },
+            flags: {},
+        });
+        expect(report.projectConfig.exists).toBe(false);
+        expect(report.projectConfig.parseError).toBeUndefined();
+    });
+
     it("captures a project parse error and renders it sanitized", async () => {
         const { cwd } = isolatedRoot();
         writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), "{ not valid jsonc");
@@ -343,6 +373,37 @@ describe("collectDiagnostics Eidnara config tiers", () => {
         expect(markdown).toContain(
             "- User config: `/home/<USER>/.config/eidnara/eidnara.jsonc` (missing)",
         );
+    });
+
+    it("goes by the project's file at the checkout's root from a subdirectory, as the plugin does", async () => {
+        const { cwd } = isolatedRoot();
+        const atRoot = join(cwd, ".eidnara", "eidnara.jsonc");
+        writeFileSync(atRoot, JSON.stringify({ no_such_key: 1 }));
+        for (const dir of [".git", "sub"]) mkdirSync(join(cwd, dir));
+
+        const report = await collectDiagnostics(join(cwd, "sub"));
+
+        expect(report.projectConfig).toMatchObject({ path: atRoot, exists: true });
+        expect(report.conflicts.foldAuthority.reason).toContain(`"no_such_key" in ${atRoot}.`);
+
+        // The daemon refuses a file of the session's own directory, whatever stands at the root.
+        writeFileSync(atRoot, "{}");
+        mkdirSync(join(cwd, "sub", ".eidnara"));
+        writeFileSync(join(cwd, "sub", ".eidnara", "eidnara.jsonc"), "{");
+        const { foldAuthority } = (await collectDiagnostics(join(cwd, "sub"))).conflicts;
+        expect(foldAuthority.kind).toBe("unresolved");
+
+        // Under another user's root the plugin keeps the session's own directory, and so does the report.
+        const user = spyOn(process, "getuid").mockReturnValue(statSync(cwd).uid + 1);
+        try {
+            const ofTheSession = await collectDiagnostics(join(cwd, "sub"));
+            expect(ofTheSession.projectConfig).toMatchObject({
+                path: join(cwd, "sub", ".eidnara", "eidnara.jsonc"),
+                exists: true,
+            });
+        } finally {
+            user.mockRestore();
+        }
     });
 
     it("renders an unknown project key with Markdown punctuation as literal text", async () => {

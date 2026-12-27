@@ -19,7 +19,6 @@ import {
     KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
-    SESSION_STATE_UNSUPPORTED_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./start-notice";
 
@@ -455,6 +454,7 @@ describe("managed start notice", () => {
         expect(root).toStartWith(
             `Eidnara refuses its data root '/srv/data' or a directory above it. ${shows("'/srv/data'")} ` +
                 "Where a group may write one and must not, `chmod g-w <directory>` takes that away. " +
+                "You must be able to open each. " +
                 `Each must belong to you or to root, and be ${others}The ${counts} ` +
                 "That does not hold for a directory with an access list of its own, which `getfacl` shows. ",
         );
@@ -545,13 +545,13 @@ describe("managed start notice", () => {
         announcer.storageUnavailable();
         expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
         expect(seen[0]).toContain("its daemon is running, but its memory store did not open");
-        expect(seen[0]).toContain("`eidnara daemon doctor`, and find the `store open failed` line");
+        expect(seen[0]).toContain("The `store open failed` line in ~/.local/share/");
+        expect(seen[0]).toContain("once that is repaired, run `eidnara daemon restart`.");
         expect(seen[0]).toContain(
             "The Memory Store reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/",
         );
         expect(seen[0]).toContain(
-            "applies to a store created under an earlier baseline and discards the Memory Store's " +
-                "stored memories for every project.",
+            "is for a store of an earlier baseline; it discards session summaries and notes, not your statements.",
         );
         expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
     });
@@ -564,8 +564,10 @@ describe("managed start notice", () => {
         announcer.kernelRefused("store_unsupported");
         expect(seen).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
         expect(seen[0]).toContain("(kernel_unavailable: store_unsupported)");
-        expect(seen[0]).toContain("`eidnara daemon doctor` shows the store's state");
-        expect(seen[0]).toContain("Section 5 of https://github.com/ahrav/eidnara/blob/main/docs/");
+        expect(seen[0]).toContain("The `kernel store open failed` line in ~/.local/share/");
+        expect(seen[0]).toContain(
+            "If it offers an empty store, the Kernel reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/",
+        );
 
         announcer.kernelRefused("store_unavailable");
         announcer.kernelRefused("store_unavailable");
@@ -591,15 +593,20 @@ describe("managed start notice", () => {
         expect(seen[0]).toContain("host.connection_file names is of another build");
     });
 
-    it("announces a session whose stored state the daemon does not know once for each session", () => {
-        const announcer = createStartRefusalAnnouncer(() => ({}));
-        const seen: string[] = [];
-        announcer.sessionStateUnsupported("a");
-        announcer.listen((notice) => seen.push(notice));
-        for (const session of ["a", "b", "a", "b"]) announcer.sessionStateUnsupported(session);
-        expect(seen).toEqual([SESSION_STATE_UNSUPPORTED_NOTICE, SESSION_STATE_UNSUPPORTED_NOTICE]);
-        expect(seen[0]).toContain("(session_state_unsupported)");
-        expect(seen[0]).toContain("Run that build's daemon, or begin a new session.");
+    it("names a reset by a heading of the document that it sends the user to", () => {
+        const document = readFileSync(
+            new URL("../../../../../docs/memory-reviewer-operations.md", import.meta.url),
+            "utf8",
+        );
+        const section = document.slice(document.indexOf("\n## 5."), document.indexOf("\n## 6."));
+        for (const [notice, reset] of [
+            [STORAGE_UNAVAILABLE_NOTICE, "Memory Store reset"],
+            [KERNEL_UNSUPPORTED_NOTICE, "Kernel reset"],
+        ] as const) {
+            expect(notice).toContain(` ${reset} in section 5 of `);
+            expect(section).toContain(`\n### ${reset}\n`);
+            expect(notice.length).toBeLessThanOrEqual(512);
+        }
     });
 
     it("announces a Kernel notice beside a start refusal of the same reason, in either order", () => {

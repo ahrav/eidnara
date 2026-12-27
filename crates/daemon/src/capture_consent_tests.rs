@@ -1,0 +1,1114 @@
+//! The user's consent to capture in a session that is open. The route keeps the configuration of its bind, in which
+//! capture is on, and the user's own file is asked anew.
+
+use super::*;
+use std::sync::atomic::Ordering::SeqCst;
+
+async fn capturing() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+    let state = Arc::new(ProducerState::default());
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(state, default_test_config()).await;
+    handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+    (handler, store, dir, project)
+}
+
+/// The answer of `method` on route 7.
+async fn answer(handler: &HandlerCore, method: &str, fields: Value) -> Value {
+    let mut request = json!({"method": method, "session_id": "ses"});
+    let fields = fields.as_object().unwrap().clone();
+    request.as_object_mut().unwrap().extend(fields);
+    let route = test_route(7);
+    tool_body(match method {
+        "memory.capture" => handler.handle_memory_capture(route, &request).await,
+        "memory.capture.next" => handler.handle_native_capture_next(route, &request).await,
+        "memory.capture.submit" => handler.handle_native_capture_submit(route, &request).await,
+        other => panic!("no such method: {other}"),
+    })
+}
+
+fn rule() -> Value {
+    let text = "From now on always run clippy before a commit.";
+    json!({"messages": [{"id": "native-user-1", "role": "user", "text": text}]})
+}
+
+#[tokio::test]
+async fn an_open_session_stores_no_message_once_the_user_turned_capture_off() {
+    for (yeses, state, count) in [(0, "disabled", 0), (usize::MAX, "accepted", 1)] {
+        let (handler, store, _dir, project) = capturing().await;
+        handler.capture_yeses.store(yeses, SeqCst);
+        let offered = answer(&handler, "memory.capture", rule()).await;
+        assert_eq!(offered["state"], state, "{offered}");
+        let reply = [capture_ingress("m1", "assistant", "Use port 4321.", 1)];
+        let request = capture_transform_request(&reply);
+        let pi = capture_binding(&project, "pi");
+        let checkpointed = handler
+            .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+            .await;
+        assert_eq!(checkpointed, count);
+        let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+        assert_eq!(status.pending, 2 * i64::try_from(count).unwrap());
+    }
+}
+
+/// The no can come while the batch is made ready: the first look says yes then, and the last one no. That one stands
+/// behind the record of the dispatch, which can wait for another writer. The batch goes to nobody, so the record is
+/// taken back, and no source comes nearer to the number of tries at which it is given up.
+#[tokio::test]
+async fn an_open_session_is_handed_no_extraction_once_the_user_turned_capture_off() {
+    for yeses in [0, 1] {
+        let (handler, store, _dir, project) = capturing().await;
+        let attempts = || {
+            let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
+            let attempts: Vec<_> = queued.unwrap().iter().map(|job| job.attempts).collect();
+            attempts
+        };
+        let offered = answer(&handler, "memory.capture", rule()).await;
+        assert_eq!(offered["state"], "accepted", "{offered}");
+
+        // Where nothing can be taken back, the record shows that it came ahead of the last look.
+        let kept = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs
+                    WHEN NEW.attempts<OLD.attempts BEGIN SELECT RAISE(ABORT,'kept'); END";
+        for (trigger, counted) in [("DROP TRIGGER IF EXISTS kept", 0), (kept, yeses)] {
+            store.execute_tag_sql_for_test(trigger).unwrap();
+            handler.capture_yeses.store(yeses, SeqCst);
+            let next = answer(&handler, "memory.capture.next", json!({})).await;
+            assert_eq!(next, json!({"state": "disabled"}), "{yeses}");
+            assert_eq!(attempts(), [u32::try_from(counted).unwrap()], "{yeses}");
+        }
+    }
+}
+
+/// A file system that does not answer. The first look never ends, nobody waits for it, or behind it, longer than a short
+/// time, and no other one begins.
+#[test]
+fn a_file_of_the_user_that_does_not_answer_is_a_no_in_time_for_each_that_asks() {
+    static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn hangs(_: &mut (), _: Option<&str>, _: Option<&str>) -> bool {
+        LOOKS.fetch_add(1, SeqCst);
+        std::thread::sleep(Duration::from_secs(60));
+        true
+    }
+    let consent = crate::memory_capture::UserConsent::of_user_tier(|| (None, None), hangs);
+    let began = Instant::now();
+    let askers: Vec<_> = (0..3)
+        .map(|_| {
+            let consent = consent.clone();
+            std::thread::spawn(move || consent.enabled())
+        })
+        .collect();
+    for asker in askers {
+        assert!(!asker.join().unwrap());
+    }
+    // Two seconds for all three, and not for one behind the other.
+    assert!(began.elapsed() < Duration::from_secs(5));
+    assert_eq!(LOOKS.load(SeqCst), 1);
+}
+
+/// Who asks while a look runs waits for the next one: the one under way can have read the file ahead of a change.
+#[test]
+fn nobody_takes_the_answer_of_a_look_that_began_ahead_of_the_question() {
+    static SAYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+    static READ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn slow(_: &mut (), _: Option<&str>, _: Option<&str>) -> bool {
+        let says = SAYS.load(SeqCst);
+        READ.fetch_add(1, SeqCst);
+        std::thread::sleep(Duration::from_millis(200));
+        says
+    }
+    let consent = crate::memory_capture::UserConsent::of_user_tier(|| (None, None), slow);
+    let first = consent.clone();
+    let first = std::thread::spawn(move || first.enabled());
+    while READ.load(SeqCst) == 0 {
+        std::thread::yield_now();
+    }
+    SAYS.store(false, SeqCst);
+    assert!(!consent.enabled());
+    assert!(first.join().unwrap(), "the first look read the yes");
+    assert_eq!(READ.load(SeqCst), 2);
+}
+
+/// A file that answers behind the bound. Whoever asked has given up by then, and what the look has read changes nothing: not
+/// a typing error that is put right since, and not a yes. The same answers in time do.
+#[test]
+fn a_look_that_ends_late_changes_nothing() {
+    use crate::config::{CaptureModels, CaptureSetting, Changed};
+    use crate::memory_capture::switch::{CaptureSwitch, CaptureWord};
+    let no = CaptureSetting::No {
+        in_jsonc: true,
+        unread: true,
+    };
+    let yes = CaptureSetting::Yes {
+        in_jsonc: true,
+        changed: Changed::at((1, 1)),
+        models: CaptureModels::Any,
+    };
+    for (in_time, late) in [(yes.clone(), no.clone()), (no.clone(), yes.clone())] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
+        let switch = CaptureSwitch::new(Arc::new(Mutex::new(Some(Arc::clone(&store)))));
+        // What the file says, and whether its reading lasts.
+        let file = Arc::new(Mutex::new((in_time.clone(), false)));
+        let (lets_go, let_go) = std::sync::mpsc::channel();
+        let (ends, ended) = std::sync::mpsc::channel();
+        let (read, let_go) = (Arc::clone(&file), Mutex::new(let_go));
+        let consent = crate::memory_capture::UserConsent::of_user_tier(
+            || (None, None),
+            move |_: &mut (), _, _| {
+                let word = switch.look(|| {
+                    let (setting, lasts) = read.lock().unwrap().clone();
+                    if lasts {
+                        let_go.lock().unwrap().recv().unwrap();
+                    }
+                    setting
+                });
+                ends.send(()).unwrap();
+                word
+            },
+        );
+        let word = consent.word();
+        ended.recv().unwrap();
+        assert_eq!(word.is_yes(), in_time != no);
+        let mark = store.capture_mark().unwrap();
+        assert_eq!(mark.off_ms.is_some(), in_time == no);
+
+        *file.lock().unwrap() = (late.clone(), true);
+        assert_eq!(consent.word(), CaptureWord::Unanswered);
+        // The look has begun a moment behind the question.
+        std::thread::sleep(Duration::from_millis(200));
+        lets_go.send(()).unwrap();
+        ended.recv().unwrap();
+        assert_eq!(store.capture_mark().unwrap(), mark, "{late:?}");
+
+        *file.lock().unwrap() = (late.clone(), false);
+        assert_eq!(consent.word().is_yes(), late != no);
+        assert_ne!(store.capture_mark().unwrap(), mark, "{late:?} in time");
+    }
+}
+
+/// The user's no stands in `eidnara.jsonc`, and an `eidnara.json` beside it is edited meanwhile, which nobody reads. Then the
+/// first one goes, and the other says yes by a time that lies ahead of what was said under the no. The look that finds it
+/// counts, also for a daemon that has started in between.
+#[tokio::test]
+async fn a_file_that_the_no_had_hidden_counts_from_the_look_and_not_from_its_edit() {
+    use crate::memory_capture::UserConsent;
+    use crate::memory_capture::switch::CaptureSwitch;
+    let a_moment = || tokio::time::sleep(Duration::from_millis(60));
+    for (is_renamed, starts_anew) in [(false, false), (true, true)] {
+        let (mut handler, _store, _dir, _project) = capturing().await;
+        let home = tempfile::tempdir().unwrap();
+        let at = home.path().join("eidnara");
+        std::fs::create_dir(&at).unwrap();
+        let (jsonc, json) = (at.join("eidnara.jsonc"), at.join("eidnara.json"));
+        std::fs::write(&jsonc, r#"{"memory":{"auto_capture":false}}"#).unwrap();
+        // Each daemon has a switch and a consent of its own.
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let slot = Arc::clone(&core.store);
+        let base = home.path().to_str().map(str::to_owned);
+        let starts = move || {
+            let base = base.clone();
+            let switch = CaptureSwitch::new(Arc::clone(&slot));
+            UserConsent::of_user_file(move || (base.clone(), None), &switch).of_capture()
+        };
+        let daemon = Arc::new(Mutex::new(starts()));
+        let asked = Arc::clone(&daemon);
+        core.capture_consent = UserConsent::of(move || {
+            let consent = asked.lock().unwrap().clone();
+            consent.word()
+        });
+
+        let first = said("first", Some(now_ms()));
+        let refused = offer(&handler, &[first]).await;
+        assert_eq!(refused, ("disabled".to_owned(), 0));
+        a_moment().await;
+        std::fs::write(&json, "{}").unwrap();
+        a_moment().await;
+        let hidden = said("hidden", Some(now_ms()));
+        a_moment().await;
+        if is_renamed {
+            std::fs::rename(&jsonc, at.join("away")).unwrap();
+        } else {
+            std::fs::remove_file(&jsonc).unwrap();
+        }
+        if starts_anew {
+            *daemon.lock().unwrap() = starts();
+        }
+        let accepted = |taken| ("accepted".to_owned(), taken);
+        assert_eq!(offer(&handler, &[hidden]).await, accepted(0));
+        a_moment().await;
+        let behind = said("behind", Some(now_ms()));
+        assert_eq!(offer(&handler, &[behind]).await, accepted(1));
+    }
+}
+
+/// The file does not answer, and each pass of a session that was opened with capture off is due to look. One of them does,
+/// and the others start none. Behind that the next one looks again.
+#[tokio::test]
+async fn passes_start_one_look_at_a_time() {
+    let (mut handler, _store, _dir, project) = capturing().await;
+    let (looks, looked) = std::sync::mpsc::channel();
+    let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let let_go = Mutex::new(let_go);
+    core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+        looks.send(()).unwrap();
+        let_go.lock().unwrap().recv().unwrap();
+        crate::memory_capture::switch::CaptureWord::Unanswered
+    });
+    let off = SessionBinding {
+        config: default_test_config(),
+        ..capture_binding(&project, "pi")
+    };
+    for _ in 0..2 {
+        for _ in 0..3 {
+            handler.look_at_the_switch(&off);
+        }
+        lets_go.send(()).unwrap();
+        settled(&handler).await;
+        assert_eq!(looked.try_iter().count(), 1);
+    }
+}
+
+/// The last look lasts, and the request is cancelled meanwhile. The batch goes to nobody, so the record of its dispatch and
+/// its lease are given back: the next claim gets it, as its first attempt.
+#[tokio::test]
+async fn a_batch_whose_request_is_cancelled_during_the_last_look_is_given_back() {
+    let (mut handler, store, _dir, project) = capturing().await;
+    let (looks_last, last_look) = std::sync::mpsc::channel();
+    let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let (file, let_go) = (core.capture_consent.clone(), Mutex::new(let_go));
+    let looks = std::sync::atomic::AtomicUsize::new(0);
+    core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+        // The offer has one look, and the claim two.
+        if looks.fetch_add(1, SeqCst) == 2 {
+            looks_last.send(()).unwrap();
+            let_go.lock().unwrap().recv().unwrap();
+        }
+        file.word()
+    });
+    answer(&handler, "memory.capture", rule()).await;
+    let core = Arc::clone(&handler.core);
+    let claim = tokio::spawn(async move { answer(&core, "memory.capture.next", json!({})).await });
+    tokio::task::spawn_blocking(move || last_look.recv().unwrap())
+        .await
+        .unwrap();
+    claim.abort();
+    assert!(claim.await.unwrap_err().is_cancelled());
+    lets_go.send(()).unwrap();
+
+    let mut next = Value::Null;
+    for _ in 0..200 {
+        next = answer(&handler, "memory.capture.next", json!({})).await;
+        if next["state"] != "pending" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(next["state"], "work", "{next}");
+    let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
+    let attempts: Vec<_> = queued.unwrap().iter().map(|job| job.attempts).collect();
+    assert_eq!(attempts, [1]);
+}
+
+#[tokio::test]
+async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
+    let (handler, store, _dir, project) = capturing().await;
+    answer(&handler, "memory.capture", rule()).await;
+    let work = answer(&handler, "memory.capture.next", json!({})).await;
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": []});
+    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output});
+
+    handler.capture_yeses.store(0, SeqCst);
+    let submitted = answer(&handler, "memory.capture.submit", submission).await;
+
+    assert_eq!(submitted["state"], "disabled", "{submitted}");
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!(
+        (status.pending, status.prepared, status.completed),
+        (1, 0, 0)
+    );
+}
+
+/// Has `handler` ask the user's file under `home`, as the daemon does.
+fn asks_the_file_under(handler: &mut Handler, home: &Path) {
+    let base = home.to_str().map(str::to_owned);
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let base = move || (base.clone(), None);
+    core.capture_consent =
+        crate::memory_capture::UserConsent::of_user_file(base, &core.capture_switch).of_capture();
+}
+
+/// A typing error in the user's file stops capture as their no does, also one in the name of a key. The answer to each call says which of the two it is.
+#[tokio::test]
+async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
+    let off = r#"{"memory":{"auto_capture":false}}"#;
+    for (document, no) in [
+        ("{", json!({"state": "disabled", "unread": true})),
+        (
+            r#"{"memory.auto_capture":false}"#,
+            json!({"state": "disabled", "unread": true}),
+        ),
+        (off, json!({"state": "disabled"})),
+    ] {
+        let (mut handler, _store, _dir, _project) = capturing().await;
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        asks_the_file_under(&mut handler, home.path());
+        let named = r#"{"history_summarizer":{"model":"test/model"}}"#;
+        std::fs::write(&file, named).unwrap();
+        answer(&handler, "memory.capture", rule()).await;
+        let work = answer(&handler, "memory.capture.next", json!({})).await;
+        assert_eq!(work["state"], "work", "{work}");
+        let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}"});
+
+        std::fs::write(&file, document).unwrap();
+        for (method, fields) in [
+            ("memory.capture", rule()),
+            ("memory.capture.submit", submission),
+            ("memory.capture.next", json!({})),
+        ] {
+            assert_eq!(answer(&handler, method, fields).await, no, "{method}");
+        }
+    }
+}
+
+/// An offered message of the user, said at `at`.
+fn said(id: &str, at: Option<i64>) -> Value {
+    let mut message =
+        json!({"id": id, "role": "user", "text": format!("Always deploy {id} on Mondays.")});
+    if let Some(at) = at {
+        message["created_at_ms"] = json!(at);
+    }
+    message
+}
+
+/// The state of an offer of `messages`, and how many of them the queue took or held before.
+async fn offer(handler: &HandlerCore, messages: &[Value]) -> (String, usize) {
+    let reply = answer(handler, "memory.capture", json!({ "messages": messages })).await;
+    let taken = reply["jobs"].as_array().map_or(0, Vec::len);
+    (reply["state"].as_str().unwrap().to_owned(), taken)
+}
+
+/// One evening. The user turns capture off, says something, turns it on again the next morning and goes on in the same
+/// session, whose plugin offers all of it. The morning begins with the file and not with the first look behind it,
+/// which comes with a message, and a later change of the file moves nothing. A change counts 20 ms behind its stamp.
+#[tokio::test]
+async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() {
+    let (handler, store, _dir, project) = capturing().await;
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    let a_moment = || tokio::time::sleep(Duration::from_millis(5));
+    let evening = now_ms();
+    let before = [said("before", Some(evening)), said("undated", None)];
+    assert_eq!(offer(&handler, &before).await, accepted(2));
+
+    handler.capture_yeses.store(0, SeqCst);
+    let late = said("late", Some(evening));
+    let refused = offer(&handler, std::slice::from_ref(&late)).await;
+    assert_eq!(refused, ("disabled".to_owned(), 0));
+    a_moment().await;
+
+    let morning = now_ms();
+    handler.capture_yeses.store(usize::MAX, SeqCst);
+    handler.capture_changed_ms.store(morning, SeqCst);
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    let in_the_tick = said("in-the-tick", Some(morning + 20));
+    let first = said("first", Some(morning + 21));
+    let all = [late, said("another-undated", None), in_the_tick, first];
+    assert_eq!(offer(&handler, &all).await, accepted(1));
+
+    handler.capture_changed_ms.store(now_ms(), SeqCst);
+    let second = said("second", Some(morning + 22));
+    assert_eq!(offer(&handler, &[second]).await, accepted(1));
+
+    let mut replies = [
+        capture_ingress("reply-late", "assistant", "Use port 4321.", 1),
+        capture_ingress("reply-first", "assistant", "Use port 8765.", 2),
+    ];
+    replies[0].ck.meta.created_at_ms = Some(evening);
+    replies[1].ck.meta.created_at_ms = Some(morning + 21);
+    let request = capture_transform_request(&replies);
+    let pi = capture_binding(&project, "pi");
+    let checkpointed = handler
+        .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 2)
+        .await;
+    assert_eq!(checkpointed, 1);
+    let reserve = metered_decode::unbounded_reserve();
+    let again = handler.capture_checkpoint(Arc::clone(&store), &pi, &request, 2, &reserve);
+    assert!(
+        again.is_none(),
+        "what was passed over is not looked at again"
+    );
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!(status.pending, 5);
+}
+
+/// A file that says yes and is older than the no, as one that a disk brought back into its place. Nobody knows when that
+/// was, so the time of the look that found it stands, for this session and for each later one: the first message of a new
+/// session comes ahead of that session's own first look.
+#[tokio::test]
+async fn a_yes_older_than_the_no_counts_from_the_look_that_found_it() {
+    let (handler, _store, _dir, project) = capturing().await;
+    let a_moment = || tokio::time::sleep(Duration::from_millis(5));
+    handler.capture_yeses.store(0, SeqCst);
+    let late = said("late", Some(now_ms()));
+    offer(&handler, std::slice::from_ref(&late)).await;
+    a_moment().await;
+
+    handler.capture_yeses.store(usize::MAX, SeqCst);
+    handler.capture_changed_ms.store(1_000, SeqCst);
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    assert_eq!(
+        offer(&handler, std::slice::from_ref(&late)).await,
+        accepted(0)
+    );
+    a_moment().await;
+    let next = said("next", Some(now_ms()));
+    a_moment().await;
+    assert_eq!(offer(&handler, &[late.clone(), next]).await, accepted(1));
+
+    let another = SessionBinding {
+        session: "another".into(),
+        ..capture_binding(&project, "pi")
+    };
+    handler.bind_route(test_route(7), another);
+    let messages = [late, said("first-of-another", Some(now_ms()))];
+    let request =
+        json!({"method": "memory.capture", "session_id": "another", "messages": messages});
+    let reply = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
+    assert_eq!(reply["jobs"].as_array().map(Vec::len), Some(1), "{reply}");
+}
+
+/// Returns once every job that `handler` has started is over.
+pub(super) async fn settled(handler: &HandlerCore) {
+    handler.tasks.close();
+    tokio::time::timeout(Duration::from_secs(10), handler.tasks.wait())
+        .await
+        .unwrap();
+    handler.tasks.reopen();
+}
+
+/// Has the looks of `handler` at the user's file go without an answer while the switch that this gives says so.
+fn holds_the_file(handler: &mut Handler) -> Arc<std::sync::atomic::AtomicBool> {
+    let holds = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let (file, is_held) = (core.capture_consent.clone(), Arc::clone(&holds));
+    core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+        if is_held.load(SeqCst) {
+            return crate::memory_capture::switch::CaptureWord::Unanswered;
+        }
+        file.word()
+    });
+    holds
+}
+
+/// A session that is opened with capture off offers nothing, so its passes have the user's file looked at: also right
+/// behind a yes that another session has found, and behind a look that the file did not answer. A no does for a minute,
+/// and no pass writes the row of its session for it. What was said until then is read in no session, also in one that was
+/// open all the time and asked nothing.
+#[tokio::test]
+async fn a_pass_of_a_session_that_was_opened_with_capture_off_shows_that_it_is_off() {
+    let (mut handler, store, _dir, project) = capturing().await;
+    let holds = holds_the_file(&mut handler);
+    let ahead = said("ahead", Some(now_ms()));
+    assert_eq!(offer(&handler, &[ahead]).await, ("accepted".to_owned(), 1));
+    let off = SessionBinding {
+        config: default_test_config(),
+        ..capture_binding(&project, "pi")
+    };
+    assert!(!crate::memory_capture::capture_enabled(&off));
+    handler.bind_route(test_route(7), off);
+    handler.capture_yeses.store(0, SeqCst);
+    let pass = async || {
+        let prompt = capture_ingress("m1", "user", "Use port 4321.", 1);
+        let request = request_with_usage(vec![prompt], 1_000, 200_000);
+        let passed = handler
+            .handle_transform_applied_for_test(test_route(7), request)
+            .await;
+        assert!(matches!(passed, PreparedOutcome::Response(_)), "{passed:?}");
+        settled(&handler).await;
+        store.capture_mark().unwrap()
+    };
+    let late = said("late", Some(now_ms()));
+    holds.store(true, SeqCst);
+    assert_eq!(pass().await, memory_store::CaptureMark::default());
+    holds.store(false, SeqCst);
+    let seen = pass().await;
+    assert!(seen.off_ms.is_some(), "{seen:?}");
+    assert_eq!(pass().await, seen, "the next pass is no minute later");
+
+    handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+    handler.capture_yeses.store(usize::MAX, SeqCst);
+    assert_eq!(offer(&handler, &[late]).await, ("accepted".to_owned(), 0));
+}
+
+/// The daemon is started anew while capture is off. The mark is in the store, so the new one passes over what was said as
+/// the old one would have.
+#[tokio::test]
+async fn a_daemon_that_starts_anew_knows_that_capture_was_off() {
+    let mark = memory_store::CaptureMark::default();
+    let asked = now_ms();
+    for (kept, changed_ms, taken) in [
+        (mark, now_ms(), 2),
+        (
+            memory_store::CaptureMark {
+                off_ms: Some(asked + 5),
+                ..mark
+            },
+            1_000,
+            0,
+        ),
+        (
+            memory_store::CaptureMark {
+                off_ms: Some(asked - 5),
+                ..mark
+            },
+            asked,
+            1,
+        ),
+        (
+            memory_store::CaptureMark {
+                on_since_ms: Some(asked),
+                ..mark
+            },
+            1_000,
+            1,
+        ),
+    ] {
+        let (handler, store, _dir, _project) = capturing().await;
+        store.keep_capture_mark(kept).unwrap();
+        handler.capture_changed_ms.store(changed_ms, SeqCst);
+        let messages = [said("ahead", Some(asked)), said("behind", Some(asked + 21))];
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let reply = offer(&handler, &messages).await;
+        assert_eq!(
+            reply,
+            ("accepted".to_owned(), taken),
+            "{kept:?} {changed_ms}"
+        );
+    }
+}
+
+/// A file system that holds the look at the user's file. The question goes without an answer and leaves nothing behind it,
+/// the message stays with its harness, and it is taken at the next offer, also where the file was changed meanwhile.
+#[tokio::test]
+async fn a_slow_disk_costs_no_message() {
+    for is_changed in [false, true] {
+        let (mut handler, store, _dir, _project) = capturing().await;
+        let holds = holds_the_file(&mut handler);
+        handler.capture_changed_ms.store(1_000, SeqCst);
+        let early = [said("early", Some(now_ms()))];
+        holds.store(true, SeqCst);
+        assert_eq!(offer(&handler, &early).await, ("disabled".to_owned(), 0));
+        let mark = store.capture_mark().unwrap();
+        assert_eq!(mark, memory_store::CaptureMark::default());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        if is_changed {
+            handler.capture_changed_ms.store(now_ms(), SeqCst);
+        }
+        holds.store(false, SeqCst);
+        let reply = offer(&handler, &early).await;
+        assert_eq!(reply, ("accepted".to_owned(), 1), "{is_changed}");
+    }
+}
+
+/// The user edits the file and asks the status whether it took, ahead of the next message. No other look comes in between.
+#[tokio::test]
+async fn a_status_tells_a_change_of_the_users_file_ahead_of_the_next_message() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    let offered = answer(&handler, "memory.capture", rule()).await;
+    assert_eq!(offered["state"], "accepted", "{offered}");
+    for (yeses, says) in [(usize::MAX, "on"), (0, "off"), (usize::MAX, "on")] {
+        handler.capture_yeses.store(yeses, SeqCst);
+        let request = json!({"method": "session.status", "session_id": "ses", "looks": true});
+        let status = handler.dispatch_value_for_test(test_route(7), request);
+        let status = tool_body(status.await);
+        assert_eq!(status["capture"], says, "{yeses}");
+    }
+}
+
+/// Capture takes nothing of a session that was deleted, so its status calls capture on no more, also in a harness that has
+/// it open still. It can say that it is off.
+#[tokio::test]
+async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    let ask = async |request: Value| {
+        tool_body(
+            handler
+                .dispatch_value_for_test(test_route(7), request)
+                .await,
+        )
+    };
+    let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
+    assert_eq!(ask(status.clone()).await["capture"], "on");
+    ask(json!({"method": "session.delete", "session_id": "ses"})).await;
+    assert_eq!(ask(status.clone()).await.get("capture"), None);
+    handler.capture_yeses.store(0, SeqCst);
+    assert_eq!(ask(status).await["capture"], "off");
+}
+
+/// A harness asks the status for its own purposes too, some of them each second. No look at the user's file comes with that,
+/// and nothing is written: the status goes by the last no, and says nothing of a yes.
+#[tokio::test]
+async fn a_status_that_the_user_did_not_ask_for_looks_at_no_file() {
+    let (handler, store, _dir, _project) = capturing().await;
+    let says = async |looks: Option<bool>| {
+        let mut request = json!({"method": "session.status", "session_id": "ses"});
+        if let Some(looks) = looks {
+            request["looks"] = json!(looks);
+        }
+        let status = handler.dispatch_value_for_test(test_route(7), request);
+        tool_body(status.await).get("capture").cloned()
+    };
+    handler.capture_yeses.store(0, SeqCst);
+    let version = || store.capture_mark().unwrap();
+    let before = version();
+    for looks in [None, Some(false)] {
+        assert_eq!(says(looks).await, None, "{looks:?}");
+        assert_eq!(version(), before, "{looks:?}");
+    }
+    assert_eq!(says(Some(true)).await, Some(json!("off")));
+    let no = version();
+    assert_ne!(no, before);
+    handler.capture_yeses.store(usize::MAX, SeqCst);
+    assert_eq!(says(None).await, Some(json!("off")));
+    assert_eq!(version(), no);
+}
+
+/// The status calls capture on where the user's file has just said so. It says of a file that gave no answer that it gave
+/// none, and nothing where the store lost the word or where the session has another key than the daemon.
+#[tokio::test]
+async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() {
+    use crate::memory_capture::switch::CaptureWord;
+    let (handler, store, _dir, project) = capturing().await;
+    let yes = handler.capture_consent.word();
+    assert!(yes.is_yes());
+    for (looked, with_our_key, with_another) in [
+        (Some(yes), Some("on"), None),
+        (Some(CaptureWord::Unanswered), Some("unanswered"), None),
+        (Some(CaptureWord::Failed), None, None),
+        (
+            Some(CaptureWord::No { unread: false }),
+            Some("off"),
+            Some("off"),
+        ),
+        (None, None, None),
+    ] {
+        let mut binding = capture_binding(&project, "pi");
+        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
+        assert_eq!(says, with_our_key, "{looked:?}");
+        binding.config.keep_text_from_models();
+        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
+        assert_eq!(says, with_another, "{looked:?}");
+    }
+}
+
+/// The mark is the user's, so a store that does not give or take it is told as that, and not as the user's no. Nothing is
+/// taken meanwhile. A no is one all the same, and it counts once the store is well again.
+#[tokio::test]
+async fn a_store_that_does_not_keep_the_mark_is_no_wish_of_the_users() {
+    let (handler, store, _dir, project) = capturing().await;
+    let queued = || {
+        store
+            .memory_capture_status(&capture_key(&project))
+            .unwrap()
+            .pending
+    };
+    let refuses = "CREATE TRIGGER refuses BEFORE INSERT ON cache_state
+                   BEGIN SELECT RAISE(ABORT,'full'); END;
+                   CREATE TRIGGER refuses_too BEFORE UPDATE ON cache_state
+                   BEGIN SELECT RAISE(ABORT,'full'); END";
+    let takes = "DROP TRIGGER refuses; DROP TRIGGER refuses_too";
+    let late = said("late", Some(now_ms()));
+
+    store.execute_tag_sql_for_test(refuses).unwrap();
+    handler.capture_yeses.store(0, SeqCst);
+    let refused = answer(&handler, "memory.capture", json!({"messages": [late]})).await;
+    assert_eq!(refused, json!({"state": "disabled"}));
+    handler.capture_yeses.store(usize::MAX, SeqCst);
+    let failed = answer(&handler, "memory.capture", json!({"messages": [late]})).await;
+    assert_eq!(failed, json!({"state": "store_failed", "accepted": []}));
+    let next = answer(&handler, "memory.capture.next", json!({})).await;
+    assert_eq!(next, json!({"state": "store_failed"}));
+    assert_eq!(queued(), 0);
+
+    store.execute_tag_sql_for_test(takes).unwrap();
+    assert_eq!(offer(&handler, &[late]).await, ("accepted".to_owned(), 0));
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let first = said("first", Some(now_ms()));
+    assert_eq!(offer(&handler, &[first]).await, ("accepted".to_owned(), 1));
+}
+
+/// A session that was deleted stays open and goes on, so its passes hold what its agent said. Nothing of that waits for a
+/// model while the daemon knows of the deletion. Another session, and one that comes back once the daemon knows of none,
+/// are captured.
+#[tokio::test]
+async fn a_pass_of_a_deleted_session_stores_nothing_for_capture() {
+    let (handler, store, _dir, project) = capturing().await;
+    let reply = [capture_ingress("m1", "assistant", "Use port 4321.", 1)];
+    let request = capture_transform_request(&reply);
+    let pass = async |session: &str| {
+        let binding = SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(&project, "pi")
+        };
+        handler
+            .checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 1)
+            .await
+    };
+    let pending = || {
+        let status = store.memory_capture_status(&capture_key(&project));
+        status.unwrap().pending
+    };
+    assert_eq!((pass("ses").await, pending()), (1, 1));
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    for _ in 0..2 {
+        assert_eq!((pass("ses").await, pending()), (0, 0));
+    }
+    assert_eq!((pass("another").await, pending()), (1, 1));
+    *handler.capture_commit_gate.lock().unwrap() = Default::default();
+    assert_eq!((pass("ses").await, pending()), (1, 2));
+}
+
+/// The route was opened with three models of three providers, and the user has taken two of them out since. What waits in
+/// the queue goes to the one that the file still names, also where a session of the new file has queued it. The first
+/// model is gone in the first case, and in the second the whole chain is: nothing is handed out then, no attempt is
+/// counted, and the message stays in the queue. So it is where the file names the first model to read statements alone. A
+/// look at the models of the route alone sends the text to the first one.
+///
+/// In the fourth case the user takes the model out while the batch is made ready. It goes to nobody, and the record of the
+/// dispatch is taken back.
+#[tokio::test]
+async fn an_open_session_gives_no_message_to_a_model_that_the_user_has_taken_out() {
+    let named = |models: &[&str]| config::CaptureModels::Named {
+        chain: models.iter().map(|model| (*model).into()).collect(),
+        reader: None,
+        reviewers: Vec::new(),
+    };
+    let to_read = config::CaptureModels::Named {
+        chain: ["new/d".to_owned()].into(),
+        reader: Some("gone/a".into()),
+        reviewers: Vec::new(),
+    };
+    for (looks, model) in [
+        (vec![named(&["kept/b", "new/d"])], Some("kept/b")),
+        (vec![named(&["new/d"])], None),
+        (vec![to_read], None),
+        (vec![named(&["gone/a"]), named(&["new/d"])], None),
+        (vec![named(&["gone/a", "kept/b"])], Some("gone/a")),
+    ] {
+        let case = format!("{looks:?}");
+        let (handler, store, _dir, project) = capturing().await;
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.model_chain = ["gone/a", "kept/b", "gone/c"].map(String::from).to_vec();
+        handler.bind_route(test_route(7), binding);
+        answer(&handler, "memory.capture", rule()).await;
+        *handler.named_models.lock().unwrap() = looks.into();
+        let next = answer(&handler, "memory.capture.next", json!({})).await;
+        assert_eq!(next["model"].as_str(), model, "{case}: {next}");
+        let state = if model.is_some() { "work" } else { "pending" };
+        assert_eq!(next["state"], state, "{case}: {next}");
+        let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
+        let attempts: Vec<_> = queued.unwrap().iter().map(|job| job.attempts).collect();
+        assert_eq!(attempts, [u32::from(model.is_some())], "{case}");
+    }
+}
+
+/// The user drops a message while a claim that holds it asks their file for the last time. It goes to no model, not with
+/// the other one of its batch and not for the statement reading. The other one has no try counted and is handed out next.
+/// A question whether to drop takes nothing from the claim.
+#[tokio::test]
+async fn a_message_that_is_dropped_while_a_claim_asks_the_file_goes_to_no_model() {
+    for (reads_statements, drops) in [(false, true), (true, true), (false, false), (true, false)] {
+        let case = format!("reads {reads_statements}, drops {drops}");
+        let (mut handler, store, _dir, project) = capturing().await;
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.statement_reading.enabled = reads_statements;
+        handler.bind_route(test_route(7), binding);
+        let begun = Arc::new(tokio::sync::Notify::new());
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let (begins, held, looks) = (Arc::clone(&begun), Mutex::new(held), Mutex::new(0));
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let file = core.capture_consent.clone();
+        core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+            let look = {
+                let mut looks = looks.lock().unwrap();
+                *looks += 1;
+                *looks
+            };
+            // Each of the two offers has one look. A claim asks at its begin, and once more ahead of the hand-out.
+            if look == 4 {
+                begins.notify_one();
+                let _ = held.lock().unwrap().recv();
+            }
+            file.word()
+        });
+
+        let drop_waiting = |fields: Value| {
+            let mut request =
+                json!({"method": "memory.capture.drop", "session_id": "ses", "all": false});
+            let fields = fields.as_object().unwrap().clone();
+            request.as_object_mut().unwrap().extend(fields);
+            handler.dispatch_value_for_test(test_route(7), request)
+        };
+        answer(&handler, "memory.capture", rule()).await;
+        let counted = tool_body(drop_waiting(json!({"preview": true})).await);
+        let text = "From now on never push on a Friday.";
+        let second = json!({"messages": [{"id": "native-user-2", "role": "user", "text": text}]});
+        answer(&handler, "memory.capture", second).await;
+
+        let mut claim = Box::pin(answer(&handler, "memory.capture.next", json!({})));
+        tokio::select! {
+            claimed = &mut claim => panic!("{case}: the claim is held, {claimed}"),
+            () = begun.notified() => {}
+        }
+        if drops {
+            let yes = json!({"preview": false, "through": counted["through"]});
+            let dropped = tool_body(drop_waiting(yes).await);
+            assert_eq!(
+                (&dropped["count"], &dropped["since"]),
+                (&json!(1), &json!(1)),
+                "{case}"
+            );
+        } else {
+            let counted = tool_body(drop_waiting(json!({"preview": true})).await);
+            assert_eq!(counted["count"], 2, "{case}: {counted}");
+        }
+        release.send(()).unwrap();
+        let mut claimed = claim.await;
+        let holds = |work: &Value, said: &str| work["prompt"].as_str().unwrap().contains(said);
+        if drops {
+            assert_eq!(claimed, json!({"state": "pending"}), "{case}");
+            let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
+            let queued: Vec<_> = (queued.unwrap().iter())
+                .map(|job| (job.message_id.clone(), job.attempts))
+                .collect();
+            assert_eq!(queued, [("native-user-2".to_owned(), 0)], "{case}");
+            claimed = answer(&handler, "memory.capture.next", json!({})).await;
+            assert!(holds(&claimed, "on a Friday"), "{case}: {claimed}");
+        }
+        assert_eq!(claimed["state"], "work", "{case}: {claimed}");
+        assert_eq!(holds(&claimed, "clippy"), !drops, "{case}: {claimed}");
+        // Without the reading both are of one batch.
+        if !reads_statements {
+            assert!(holds(&claimed, "on a Friday"), "{case}: {claimed}");
+        }
+    }
+}
+
+/// A claim has asked the queue for the last time and is about to issue what it holds. A drop, or the deletion of the session,
+/// waits until it has: nothing is issued behind a drop that the user has been told of. That holds for a batch, and for each
+/// of the two readings.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_work() {
+    let (batch, reading, changes) = (
+        crate::memory_capture::CAPTURE_SYSTEM_PROMPT,
+        crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT,
+        crate::memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT,
+    );
+    for (name, work, deletes) in [("batch", batch), ("reading", reading), ("changes", changes)]
+        .into_iter()
+        .flat_map(|(name, work)| [(name, work, false), (name, work, true)])
+    {
+        let case = format!("{name}, deletes {deletes}");
+        let (mut handler, store, _dir, project) = capturing().await;
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.statement_reading = crate::config::StatementReadingConfig {
+            enabled: work != batch,
+            changes: work == changes,
+            ..Default::default()
+        };
+        handler.bind_route(test_route(7), binding);
+        let (asks_last, asked_last) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let looks = Arc::new(Mutex::new(None::<(std::thread::ThreadId, u32)>));
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let (file, leases) = (
+            core.capture_consent.clone(),
+            Arc::clone(&core.native_capture),
+        );
+        let (held, counted) = (Mutex::new(Some(held)), Arc::clone(&looks));
+        core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+            let mut looks = counted.lock().unwrap();
+            // The claim asks at its begin, and once more ahead of the issue, which needs the leases that are taken
+            // here. The sorting of what the project holds, which an empty queue starts, asks as well, and is not
+            // counted.
+            if let Some((claim, looks)) = looks.as_mut()
+                && *claim == std::thread::current().id()
+            {
+                *looks += 1;
+                if *looks == 2 {
+                    let leases = Arc::clone(&leases);
+                    let held = held.lock().unwrap().take().unwrap();
+                    let (holds, holding) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let _leases = leases.lock().unwrap();
+                        holds.send(()).unwrap();
+                        let _ = held.recv();
+                    });
+                    holding.recv().unwrap();
+                    asks_last.send(()).unwrap();
+                }
+            }
+            file.word()
+        });
+        let submit = async |work: &Value, output: Value| {
+            let fields = json!({"lease": work["lease"], "model": work["model"], "output": output.to_string()});
+            answer(&handler, "memory.capture.submit", fields).await
+        };
+        let offer = async |id: &str, text: &str| {
+            let messages = json!({"messages": [{"id": id, "role": "user", "text": text}]});
+            let taken = answer(&handler, "memory.capture", messages).await;
+            assert_eq!(taken["state"], "accepted", "{case}: {taken}");
+        };
+        let next = async || answer(&handler, "memory.capture.next", json!({})).await;
+        offer("u1", "House rules:\n- squash before merging").await;
+        if work == changes {
+            // A change is read where a stored statement can be meant.
+            let said = json!({"statements": [{"quote": "squash before merging", "holds": "lasting",
+                "speaker": "user", "category": "PROJECT_RULES"}]});
+            submit(&next().await, said).await;
+            let nothing =
+                json!({"version": 1, "decisions": [{"message_id": "source_1", "memories": []}]});
+            submit(&next().await, nothing).await;
+            assert_eq!(next().await["state"], "ready", "{case}");
+            offer("u2", "no squash before merging from now on").await;
+            submit(&next().await, json!({"statements": []})).await;
+        } else if work == batch {
+            offer("u2", "Releases are cut on Mondays from now on.").await;
+        }
+        let queued = || {
+            let queued = store.unprepared_in_queue(&capture_key(&project), "pi");
+            queued.unwrap().0
+        };
+        let waiting = queued();
+        assert_eq!(waiting, if work == batch { 2 } else { 1 }, "{case}");
+
+        // The whole claim runs on the thread that gets it ready.
+        let gets_ready = move || {
+            *looks.lock().unwrap() = Some((std::thread::current().id(), 0));
+        };
+        handler.native_capture.lock().unwrap().preparing_for_test = Some(Arc::new(gets_ready));
+        let handler = Arc::new(handler);
+        let claim = {
+            let handler = Arc::clone(&handler);
+            tokio::spawn(async move { answer(&handler, "memory.capture.next", json!({})).await })
+        };
+        tokio::task::block_in_place(|| asked_last.recv().unwrap());
+        // The claim comes first however slow the host is: what follows waits until it holds what waits unread.
+        let until = Instant::now() + Duration::from_secs(30);
+        while !store.unread_captures_are_held() {
+            assert!(
+                Instant::now() < until,
+                "{case}: the claim issues its work and holds nothing"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let ends = {
+            let handler = Arc::clone(&handler);
+            let request = if deletes {
+                json!({"method": "session.delete", "session_id": "ses"})
+            } else {
+                json!({"method": "memory.capture.drop", "session_id": "ses", "all": false,
+                    "preview": false})
+            };
+            tokio::spawn(async move {
+                tool_body(
+                    handler
+                        .dispatch_value_for_test(test_route(7), request)
+                        .await,
+                )
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let ahead_of_the_issue = queued();
+        release.send(()).unwrap();
+        let (claimed, ended) = (claim.await.unwrap(), ends.await.unwrap());
+        assert_eq!(claimed["system"], work, "{case}: {claimed}");
+        assert_eq!(
+            ahead_of_the_issue, waiting,
+            "{case}: taken out of the queue ahead of the issue"
+        );
+        let expected = if deletes { json!(true) } else { json!(waiting) };
+        assert_eq!(
+            ended[if deletes { "ok" } else { "count" }],
+            expected,
+            "{case}: {ended}"
+        );
+        assert_eq!(queued(), 0, "{case}");
+    }
+}
+
+/// The user's file has said yes, and the last look at the queue waits for the store for longer than that word holds: the
+/// user can have said no since. The batch goes to nobody, no try is counted, and the next claim is handed it.
+#[tokio::test]
+async fn a_yes_that_is_older_than_a_second_when_the_queue_has_answered_hands_out_nothing() {
+    let (mut handler, store, _dir, project) = capturing().await;
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let (file, looks) = (core.capture_consent.clone(), Mutex::new(0));
+    let held_store = Arc::clone(&store);
+    // The test's own handlers let a word hold for longer than the product does.
+    let of_the_product = crate::memory_capture::CaptureWaits::default();
+    (core.native_capture.lock().unwrap()).set_waits_for_test(of_the_product);
+    core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+        let word = file.word();
+        let mut looks = looks.lock().unwrap();
+        *looks += 1;
+        // The offer has one look. The claim asks at its begin, and once more ahead of the hand-out.
+        if *looks == 3 {
+            let (holds, held) = std::sync::mpsc::channel();
+            let store = Arc::clone(&held_store);
+            std::thread::spawn(move || {
+                let hold = store.with_conn_for_test(|_| {
+                    holds.send(()).unwrap();
+                    std::thread::sleep(Duration::from_secs(3));
+                    Ok(())
+                });
+                hold.unwrap();
+            });
+            held.recv().unwrap();
+        }
+        word
+    });
+    let attempts = || {
+        let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
+        let attempts: Vec<_> = queued.unwrap().iter().map(|job| job.attempts).collect();
+        attempts
+    };
+    answer(&handler, "memory.capture", rule()).await;
+    let next = answer(&handler, "memory.capture.next", json!({})).await;
+    assert_eq!(next, json!({"state": "pending"}));
+    assert_eq!(attempts(), [0]);
+    let next = answer(&handler, "memory.capture.next", json!({})).await;
+    assert_eq!(next["state"], "work", "{next}");
+    assert_eq!(attempts(), [1]);
+}
+
+/// The statement reading has a model of its own, which the user has taken out. The chain reads the message in its place.
+#[tokio::test]
+async fn a_statement_reading_whose_model_is_taken_out_is_asked_of_the_chain() {
+    for (reader, model) in [("test/reader", "test/reader"), ("new/reader", "test/model")] {
+        let (handler, _store, _dir, project) = capturing().await;
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.statement_reading = config::StatementReadingConfig {
+            enabled: true,
+            model: Some("test/reader".into()),
+            ..Default::default()
+        };
+        handler.bind_route(test_route(7), binding);
+        answer(&handler, "memory.capture", rule()).await;
+        let named = config::CaptureModels::Named {
+            chain: ["test/model".to_owned()].into(),
+            reader: Some(reader.into()),
+            reviewers: Vec::new(),
+        };
+        *handler.named_models.lock().unwrap() = [named].into();
+        let next = answer(&handler, "memory.capture.next", json!({})).await;
+        assert_eq!(next["state"], "work", "{next}");
+        assert_eq!(next["model"], model, "{next}");
+    }
+}

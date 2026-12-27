@@ -50,26 +50,33 @@ type ResolveContextResearcherConfig = (ctx: {
 }) => PiContextResearcherConfig | undefined;
 
 /**
- * `sent` learns each text the command sends, and the prompt the command was given for it, before
- * Pi's `input` event carries the text with the source `extension`: the prompt alone counts as
+ * `sent` learns each text the command sends, and the prompt the command was given for it and when,
+ * before Pi's `input` event carries the text with the source `extension`: the prompt alone counts as
  * typed, where its session has an interface. Pi names no source to a command's handler, so this
  * includes a prompt another extension dispatched with `expandPromptTemplates: true`.
  */
 export function registerCtxAugCommand(
     pi: ExtensionAPI,
     config: PiContextResearcherConfig | undefined | ResolveContextResearcherConfig,
-    sent?: (text: string, prompt: string, ctx: ExtensionCommandContext) => void,
+    sent?: (
+        text: string,
+        typed: { prompt: string; at: number },
+        ctx: ExtensionCommandContext,
+    ) => void,
 ): void {
     const runner = new PiSubagentRunner();
-    const send = (text: string, ctx: ExtensionCommandContext, prompt = text): void => {
-        sent?.(text, prompt, ctx);
-        pi.sendUserMessage(text);
-    };
 
     pi.registerCommand("eidnara-aug", {
         description: "Augment your prompt with relevant project context (context_researcher)",
         handler: async (args, ctx) => {
             const prompt = args.trim();
+            const typed = { prompt, at: Date.now() };
+            const send = (text: string): void => {
+                sent?.(text, typed, ctx);
+                // The agent can be at work by now, or it was already as the command was typed. Pi refuses a text
+                // that does not say where it goes then, and nobody would have the prompt. Enter says the same.
+                pi.sendUserMessage(text, { deliverAs: "steer" });
+            };
 
             // The session label uses the branch's last entry ID to correlate logs.
             const branch = ctx.sessionManager.getBranch();
@@ -134,7 +141,7 @@ export function registerCtxAugCommand(
                     sessionLabel,
                     "/eidnara-aug: no project identity and no UI; sending prompt without augmentation",
                 );
-                send(prompt, ctx);
+                send(prompt);
                 return;
             }
             sessionLog(sessionLabel, "/eidnara-aug: project identity", projectIdentity);
@@ -179,7 +186,7 @@ export function registerCtxAugCommand(
                         "warning",
                     );
                 }
-                send(prompt, ctx);
+                send(prompt);
                 return;
             }
 
@@ -190,12 +197,12 @@ export function registerCtxAugCommand(
             );
 
             if (isEmptyContextResearcherResult(context_researcherText)) {
-                send(prompt, ctx);
+                send(prompt);
                 return;
             }
 
             const augmentedPrompt = `${prompt}\n\n<context_researcher-augmentation>\n${context_researcherText}\n</context_researcher-augmentation>`;
-            send(augmentedPrompt, ctx, prompt);
+            send(augmentedPrompt);
         },
     });
 }

@@ -36,6 +36,7 @@ pub struct ConnectionInfo {
     pub pid: u32,
     pub daemon_ver: String,
     /// The host's wire word (protocol §1); `None` where the file names none, or one of another form, which rejects no file.
+    /// A file that repeats the member is rejected, as for every other member.
     #[serde(
         default,
         deserialize_with = "crate::wire_digest::published",

@@ -1,10 +1,11 @@
 use context_core::canonical_json::is_lower_hex;
 use lease::{FileLeaseStore, HeldFileLease, LeaseError, LeaseKey, protect_file};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
-use rustix::fs::OFlags;
+use rustix::fs::{Advice, OFlags};
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{BufReader, ErrorKind, Read, Sink, sink};
+use std::io::{ErrorKind, Read, Sink, sink};
+use std::num::NonZeroU64;
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -16,6 +17,7 @@ use super::schema::{
     kernel_schema_object_inventory,
 };
 use crate::commit_record::{COMMIT_RECORD_NAME, CommitRecord};
+use crate::durable_fs::sync_directory;
 use crate::pooled::{PooledConnection, SlotState};
 use crate::sqlite_runtime::{
     SqliteEngineIdentity, compute_marker_digest, evaluate_sqlite_runtime_gate,
@@ -155,6 +157,8 @@ pub struct KernelStore {
     writer: Mutex<Connection>,
     pub(super) commit_record: Mutex<CommitRecord>,
     pub(super) purge_intent_log: Mutex<File>,
+    #[cfg(feature = "test-support")]
+    writer_wait_polls: AtomicUsize,
     /// What the writer's slot and each reader's slot remember between hand-outs: `reader_slots[i]` is that of
     /// `readers[i]`.
     writer_slot: Mutex<SlotState>,
@@ -270,11 +274,16 @@ impl KernelStore {
     /// Opening acquires the exclusive writer lease, resumes interrupted restore
     /// work, rolls back the journal of an interrupted first open, validates
     /// SQLite identity, activates WAL, stamps the writer fence, and runs
-    /// artifact recovery. Beside the database it can remove what has the form of a killed restore's leftovers, whoever made it: an unlocked file `kernel.sqlite.restore-<number>.tmp`, and an unlocked directory `kernel.sqlite.restore-<number>` of mode 0700 that holds nothing but files of the database's names. A copy to keep belongs outside `root`. Failures use redacted [`KernelError`] classes. A
+    /// artifact recovery. The calling process must hold no other connection to the
+    /// store's file, under whatever name, while it opens: the header's read and the
+    /// read ahead of the page check each close a descriptor of that file, which
+    /// drops every SQLite lock the process holds on it. Beside the database it can remove what has the form of a killed restore's leftovers, whoever made it: an unlocked file `kernel.sqlite.restore-<number>.tmp`, and an unlocked directory `kernel.sqlite.restore-<number>` of mode 0700 that holds nothing but files of the database's names. A copy to keep belongs outside `root`. Failures use redacted [`KernelError`] classes. A
     /// structurally valid kernel family with a different build identity is
     /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
-    /// content is left untouched. Where the read of the store's header fails, but
-    /// for a link in its place and a file too short for a header, or the engine
+    /// content is left untouched. A link in the place of the store's file, an
+    /// entry seen there to be no regular file, and a file that holds bytes but too
+    /// few for a header are inconclusive too ([`KernelError::Inconclusive`]). Where
+    /// the read of the store's header fails otherwise, or the engine
     /// reports that an I/O failure, a lack of memory or a lock stopped a check
     /// of the identity, that is no verdict on the store and answers
     /// [`KernelError::Io`] or [`KernelError::Busy`]. A family that stands below its
@@ -302,6 +311,11 @@ impl KernelStore {
     /// the copy counts as many pages and its source's schema takes one change
     /// fewer. A restore cut inside its own switch to WAL is resumed by its
     /// marker ahead of any such rollback.
+    ///
+    /// The open answers [`KernelError::Io`] where a directory that holds the
+    /// name of `root`, or the name of an ancestor that this open makes, cannot
+    /// be opened for reading and synced: a commit answered there could go with
+    /// that name behind a power cut.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -513,6 +527,8 @@ impl KernelStore {
             writer: Mutex::new(writer),
             commit_record: Mutex::new(commit_record),
             purge_intent_log: Mutex::new(purge_intent_log),
+            #[cfg(feature = "test-support")]
+            writer_wait_polls: AtomicUsize::new(0),
             writer_slot: Mutex::default(),
             reader_slots: readers.iter().map(|_| Mutex::default()).collect(),
             store_file: Mutex::new(regular_entry_identity(
@@ -606,7 +622,7 @@ impl KernelStore {
     /// later write. Dropping a rusqlite `Transaction` rolls it back, so the
     /// recovered connection has no in-flight statement.
     pub(super) fn lock_writer(&self) -> Result<PooledConnection<'_>, KernelError> {
-        self.hand_out_writer(self.lock_writer_as_it_stands()?, None)
+        self.hand_out_writer(self.lock_writer_as_it_stands()?, None, None)
     }
 
     /// The writer as it stands, for a restore, which installs new connections itself: a replacement here would
@@ -647,16 +663,42 @@ impl KernelStore {
         self.writer.try_lock().is_ok()
     }
 
+    /// Failed acquisitions of the writer mutex or the cancellable SQLite BEGIN, before retrying.
+    #[cfg(feature = "test-support")]
+    pub fn writer_wait_polls_for_test(&self) -> usize {
+        self.writer_wait_polls.load(Ordering::SeqCst)
+    }
+
+    fn note_writer_wait(&self) {
+        #[cfg(feature = "test-support")]
+        self.writer_wait_polls.fetch_add(1, Ordering::SeqCst);
+    }
+
     /// `Mutex::lock` has no timeout, so a bounded caller polls instead of
     /// blocking behind an operation that may outlive its own budget.
     pub(crate) fn lock_writer_within(
         &self,
         limit: &AcquireLimit,
     ) -> Result<PooledConnection<'_>, KernelError> {
-        let (_, writer) = self.acquire_within(std::slice::from_ref(&self.writer), 0, limit)?;
-        let writer = self.hand_out_writer(writer, Some(limit));
-        // A replacement runs outside the limit's polls, so the limit is asked behind it, whatever it answered.
-        limit.check()?;
+        self.lock_writer_with_stop(limit, None)
+    }
+
+    pub(super) fn lock_writer_with_stop(
+        &self,
+        limit: &AcquireLimit,
+        stopped: Option<&dyn Fn() -> bool>,
+    ) -> Result<PooledConnection<'_>, KernelError> {
+        let check = || {
+            limit.check()?;
+            check_direct_stop(stopped)
+        };
+        let (_, writer) =
+            self.acquire_within(std::slice::from_ref(&self.writer), 0, check, || {
+                self.note_writer_wait();
+            })?;
+        let writer = self.hand_out_writer(writer, Some(limit), stopped);
+        // Check again after replacement, whatever it answered.
+        check()?;
         writer
     }
 
@@ -680,7 +722,7 @@ impl KernelStore {
         self.plain_reader_acquisitions
             .fetch_add(1, Ordering::SeqCst);
         let start = self.next_reader.fetch_add(1, Ordering::Relaxed);
-        let (index, reader) = self.acquire_within(&self.readers, start, limit)?;
+        let (index, reader) = self.acquire_within(&self.readers, start, || limit.check(), || {})?;
         let reader = self.hand_out_reader(index, reader);
         limit.check()?;
         reader
@@ -692,8 +734,9 @@ impl KernelStore {
         &'a self,
         writer: std::sync::MutexGuard<'a, Connection>,
         limit: Option<&AcquireLimit>,
+        stopped: Option<&dyn Fn() -> bool>,
     ) -> Result<PooledConnection<'a>, KernelError> {
-        let replace = || self.replacement_writer(limit);
+        let replace = || self.replacement_writer(limit, stopped);
         #[cfg(feature = "test-support")]
         let replace = || self.writer_replacements.count(replace);
         PooledConnection::hand_out(writer, &self.writer_slot, replace)
@@ -752,8 +795,12 @@ impl KernelStore {
     /// limit, and a busy lock is tried again under the limit, as a bounded use's first statement is: a limit that
     /// stops answers [`KernelError::Deadline`]. The fence is read inside a write transaction that is rolled back,
     /// which shows that the engine can write the log and writes no byte of it.
-    fn replacement_writer(&self, limit: Option<&AcquireLimit>) -> Result<Connection, KernelError> {
-        let limit = limit.filter(|limit| limit.has_control());
+    fn replacement_writer(
+        &self,
+        limit: Option<&AcquireLimit>,
+        stopped: Option<&dyn Fn() -> bool>,
+    ) -> Result<Connection, KernelError> {
+        let limit = limit.filter(|limit| limit.has_control() || stopped.is_some());
         let started = Instant::now();
         self.assert_held_store_file()?;
         let writer = Connection::open_with_flags(
@@ -777,7 +824,7 @@ impl KernelStore {
         {
             return Err(KernelError::Io);
         }
-        let mode: String = replacement_step(limit, started, || {
+        let mode: String = replacement_step(limit, stopped, started, || {
             writer.query_row("PRAGMA journal_mode", [], |row| row.get(0))
         })?;
         if !mode.eq_ignore_ascii_case("wal") {
@@ -786,7 +833,9 @@ impl KernelStore {
         writer
             .pragma_update(None, "synchronous", "FULL")
             .map_err(|_| KernelError::Io)?;
-        replacement_step(limit, started, || writer.execute_batch("BEGIN IMMEDIATE"))?;
+        replacement_step(limit, stopped, started, || {
+            writer.execute_batch("BEGIN IMMEDIATE")
+        })?;
         let durable = durable_fence_epoch(&writer).map_err(|_| KernelError::Io);
         writer
             .execute_batch("ROLLBACK")
@@ -801,6 +850,31 @@ impl KernelStore {
                 .map_err(|_| KernelError::Io)?;
         }
         Ok(writer)
+    }
+
+    /// Runs a truncating checkpoint of the write-ahead log on the writer and returns whether it was held back by no
+    /// one and left the log file empty. The wait for the writer ends at `deadline`; the checkpoint itself waits for a
+    /// reader or a lock no longer than the store's busy wait. One that was held back is not tried again here; the
+    /// caller repeats.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::Deadline`] when `deadline` passed ahead of the checkpoint and [`KernelError::Io`] when
+    /// it could not run.
+    pub fn checkpoint_truncate(&self, deadline: Instant) -> Result<bool, KernelError> {
+        let writer = self.lock_writer_within(&AcquireLimit::until(deadline))?;
+        let held_back: bool = writer
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+            .map_err(super::map_sqlite)?;
+        if held_back {
+            return Ok(false);
+        }
+        // SQLite does not sync the truncation, and a power cut could bring the frames back. The writer holds the log
+        // open, so a name that is gone or leads to no regular file is not the file it truncated. The length is read
+        // ahead of the writer's release, so no later commit of this store stands in the log.
+        let log = open_main_file(&suffix_path(&self.db_path, "-wal"))
+            .and_then(|log| log.sync_all().and_then(|()| log.metadata()));
+        log.map(|log| log.len() == 0).map_err(|_| KernelError::Io)
     }
 
     /// Opens a window in which stored artifact classification may change.
@@ -846,21 +920,22 @@ impl KernelStore {
         }
     }
 
-    /// Polls `candidates` from `start` until one is free or `limit` says stop,
+    /// Polls `candidates` from `start` until one is free or `check` says stop,
     /// so every bounded acquisition shares one poison-check order and one
     /// backoff. Answers the index of the candidate it took with its guard.
     fn acquire_within<'pool>(
         &self,
         candidates: &'pool [Mutex<Connection>],
         start: usize,
-        limit: &AcquireLimit,
+        check: impl Fn() -> Result<(), KernelError>,
+        on_wait: impl Fn(),
     ) -> Result<(usize, std::sync::MutexGuard<'pool, Connection>), KernelError> {
         loop {
             if self.poisoned.load(Ordering::Acquire) {
                 return Err(KernelError::InvalidRestore);
             }
             for offset in 0..candidates.len() {
-                limit.check()?;
+                check()?;
                 let index = (start + offset) % candidates.len();
                 let guard = match candidates[index].try_lock() {
                     Ok(guard) => guard,
@@ -870,12 +945,11 @@ impl KernelStore {
                 if self.poisoned.load(Ordering::Acquire) {
                     return Err(KernelError::InvalidRestore);
                 }
-                limit.check()?;
+                check()?;
                 return Ok((index, guard));
             }
-            if limit.should_stop() {
-                return Err(KernelError::Deadline);
-            }
+            check()?;
+            on_wait();
             std::thread::sleep(WRITER_ACQUIRE_POLL);
         }
     }
@@ -958,6 +1032,7 @@ impl KernelStore {
     ) -> Result<T, KernelError> {
         let mut writer = self.hand_out_writer(
             self.writer.lock().unwrap_or_else(PoisonError::into_inner),
+            None,
             None,
         )?;
         // `BEGIN IMMEDIATE` blocks a competing writer until this transaction ends.
@@ -1047,8 +1122,9 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     classify_header(&read_header(path).map_err(map_unread_header)?)
 }
 
-/// The answer to a failed [`read_header`]. A link, an entry that is no regular file, and a file too short for a header
-/// are no store's file; any other failure is one of the read and says nothing of what the file holds.
+/// The answer to a failed [`read_header`]. A link, an entry that the read found to be no regular file, and a file too
+/// short for a header are no store's file; any other failure is one of the read and says nothing of what the file
+/// holds.
 fn map_unread_header(error: std::io::Error) -> KernelError {
     let link = error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error());
     // The kind alone would take a call that failed with `EINVAL` as well.
@@ -1090,22 +1166,99 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
     Ok(header)
 }
 
-/// Reads the main file once from its start to the length it had at its open, in pieces of 1 MiB, and returns
-/// what took them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the
-/// page cache.
+/// Reads the main file once from its start to the length it had at its open, in pieces of 1 MiB, and returns what took
+/// them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the page
+/// cache. Where no log with content stands beside the file, the read ends with the pages that the file's header counts
+/// where that comes first ([`database_end`]): SQLite reads no page past them, and a tail that some tool left there is
+/// a hole as long as the tool chose. Beside a log the header's count ends nothing. The log can hold a newer first page
+/// with a larger count, and the file can hold pages past its own count, which a checkpoint wrote while the first page
+/// stayed behind, because the checkpoint was cut or because a reader held it back. A connection that rebuilds the
+/// log's index reads those pages from the log; one that joins an index another connection keeps reads them from the
+/// file, and the lease keeps no plain SQLite connection of another process off the store.
 ///
 /// `quick_check` reads the pages of the database's trees in the trees' order, one page to a read at scattered
 /// offsets. With the file out of the cache such reads mostly wait for the device one by one, where reads in the file's
-/// order let the system read ahead of them. A `posix_fadvise` with `WILLNEED` does not stand in for the reads: one
-/// call brings a bounded window of the file. The `-wal` is left out, since SQLite reads it in order itself where it
+/// order let the system read ahead of them. The `-wal` is left out, since SQLite reads it in order itself where it
 /// rebuilds the log's index.
+///
+/// The read names the bytes ahead of each piece to the system ([`read_advised`]) by `posix_fadvise`, so that the
+/// system can work on the file ahead of the piece that is taken. A failed advice is passed over, and the advice does
+/// not stand in for the reads: the system may bring a part of what an advice names, and the read takes every byte up
+/// to its end whatever an advice brought.
 fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> {
     let file = open_main_file(path)?;
-    let length = file.metadata()?.len();
-    let mut file = BufReader::with_capacity(1 << 20, file.take(length));
+    let mut length = file.metadata()?.len();
+    // A log that cannot be looked at counts as one with content.
+    let no_log = match fs::symlink_metadata(suffix_path(path, "-wal")) {
+        Ok(log) => log.len() == 0,
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    };
+    if no_log {
+        length = length.min(database_end(&file)?);
+    }
+    read_advised(&file, length, |at, bytes, advice| {
+        let _ = rustix::fs::fadvise(&file, at, Some(bytes), advice);
+    })
+}
+
+/// Takes `length` bytes of `file` in pieces of 1 MiB into what it returns. Ahead of each piece it has `advise` name
+/// the bytes not yet named up to [`ASKED_AHEAD`] past the piece's start, or up to `length` where that comes first, in
+/// the file's order, each range of [`ADVICE_BYTES`] at most and each as `WILLNEED`.
+fn read_advised<W: std::io::Write + Default>(
+    file: impl Read,
+    length: u64,
+    mut advise: impl FnMut(u64, NonZeroU64, Advice),
+) -> std::io::Result<W> {
+    let mut file = file.take(length);
     let mut taken = W::default();
-    std::io::copy(&mut file, &mut taken)?;
-    Ok(taken)
+    let mut piece = vec![0_u8; 1 << 20];
+    let mut advised = 0;
+    loop {
+        let ahead = length.min(length - file.limit() + ASKED_AHEAD);
+        while let Some(bytes) = NonZeroU64::new(ADVICE_BYTES.min(ahead - advised)) {
+            advise(advised, bytes, Advice::WillNeed);
+            advised += bytes.get();
+        }
+        match file.read(&mut piece) {
+            Ok(0) => return Ok(taken),
+            Ok(count) => taken.write_all(&piece[..count])?,
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// How far past the start of the piece it is about to take [`read_advised`] has named the file to the system: a fixed
+/// distance, 64 advices of [`ADVICE_BYTES`], chosen on one Linux volume and read from no device. The count of advices
+/// says nothing of how many requests a device works on at once.
+const ASKED_AHEAD: u64 = 8 << 20;
+
+/// The most bytes that one advice of [`read_advised`] names. On Linux an advice that names more than the larger of
+/// the device's readahead window and its largest request is cut there, and its rest is not read ahead unless the file
+/// system widens it; 128 KiB is the least readahead window that Linux gives a device where nothing has set another,
+/// so an advice of this size is not cut there. Where a device takes larger requests, advices of this size can make
+/// more requests of it than the reads alone would, which may cost time on a volume that is held to a count of
+/// requests in a second.
+const ADVICE_BYTES: u64 = 128 << 10;
+
+/// Where the database in `file` ends by its header's page size and count of pages, for a file that has no log with
+/// content beside it. SQLite goes by that count where it is not 0 and the header's two change counters agree, and by
+/// the file's length otherwise; so does this, which then gives no bound, as it gives none for a page size that SQLite
+/// refuses. A header that cannot be read is an error, which ends the read ahead.
+fn database_end(file: &File) -> std::io::Result<u64> {
+    let mut header = [0_u8; 100];
+    file.read_exact_at(&mut header, 0)?;
+    // A page size of 65,536 bytes is written as 1; the others that SQLite takes are the powers of two from 512 on.
+    let page = match u16::from_be_bytes([header[16], header[17]]) {
+        1 => 65_536,
+        bytes if bytes >= 512 && bytes.is_power_of_two() => u64::from(bytes),
+        _ => return Ok(u64::MAX),
+    };
+    let pages = u32::from_be_bytes([header[28], header[29], header[30], header[31]]);
+    if pages == 0 || header[24..28] != header[92..96] {
+        return Ok(u64::MAX);
+    }
+    Ok(u64::from(pages) * page)
 }
 
 /// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
@@ -1658,6 +1811,10 @@ pub(super) fn apply_preclassification_profile(conn: &Connection) -> rusqlite::Re
     // REPLACE deletes the conflicting row, which fires its BEFORE DELETE trigger
     // only when recursive_triggers is ON.
     conn.pragma_update(None, "recursive_triggers", "ON")?;
+    // Set for every write and not for an erase alone: a delete or a shorter update ahead of the erase would else
+    // leave a copy of a text that no later statement reaches. `FAST` leaves a page that joins the free list as it is.
+    // One kind of copy outlasts the setting: where balancing repacks a page or moves a row to another, the gap can keep one.
+    conn.pragma_update(None, "secure_delete", "ON")?;
     Ok(())
 }
 
@@ -1802,16 +1959,48 @@ pub(super) fn suffix_path(path: &Path, suffix: &str) -> PathBuf {
 /// `read_valid_restore_marker` compares the marker's `database_path` against
 /// the live path by value. The returned descriptor is the directory whose mode
 /// was set, so the caller can hold that directory rather than reopen the name.
+///
+/// Each directory made here and the root have a durable name before anything is
+/// made below them: see [`make_named`].
 fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
-    // Only the ancestors are created here. `create_dir_all` would create the
-    // root itself under the process umask, and the owner-only creation in
-    // `prepare_private_dir` would then find it already present.
-    if let Some(parent) = root.parent() {
-        fs::create_dir_all(parent).map_err(|_| KernelError::Io)?;
+    // The path above a relative root such as `.` is empty, and nothing opens or makes it.
+    let root = &std::path::absolute(root).map_err(|_| KernelError::Io)?;
+    // The ancestors alone are created under the process umask; the root is created
+    // owner-only by `prepare_private_dir`.
+    let missing: Vec<&Path> = (root.ancestors().skip(1))
+        .take_while(|path| !path.exists())
+        .collect();
+    for path in missing.into_iter().rev() {
+        make_named(path, || match fs::create_dir(path) {
+            Err(_) if !path.is_dir() => Err(KernelError::Io),
+            _ => Ok(()),
+        })?;
     }
-    let directory = prepare_private_dir(root)?;
+    // A root that stands goes the same way: its maker may have ended before the
+    // sync.
+    let directory = make_named(root, || prepare_private_dir(root))?;
     let canonical = fs::canonicalize(root).map_err(|_| KernelError::Io)?;
     Ok((canonical, directory))
+}
+
+/// Makes the directory `path` with `make` and syncs the directory that holds its
+/// name. A power cut keeps a name only once the directory that holds it is synced,
+/// and takes every synced file below a name it loses.
+///
+/// The holder is opened ahead of `make` too, so where it cannot be read nothing is made
+/// that the next open would take for a synced directory. The one synced is the `..` of
+/// what stands at `path` behind `make`: it holds the name also where `path` ends in `..`
+/// itself, or where the first was moved meanwhile.
+fn make_named<T>(
+    path: &Path,
+    make: impl FnOnce() -> Result<T, KernelError>,
+) -> Result<T, KernelError> {
+    // The dot refuses a holder that is no directory; the open of a FIFO would wait.
+    File::open(path.parent().unwrap_or(path).join(".")).map_err(|_| KernelError::Io)?;
+    let made = make()?;
+    let holder = File::open(path.join("..")).map_err(|_| KernelError::Io)?;
+    sync_directory(&holder).map_err(|_| KernelError::Io)?;
+    Ok(made)
 }
 
 /// A point during `KernelStore::open` at which a test hook runs. The open path
@@ -1907,6 +2096,26 @@ fn map_lease_error(error: LeaseError) -> KernelError {
 mod tests {
     use super::*;
 
+    /// A holder that is moved between its open and the creation leaves the new directory under another one, whose sync
+    /// is the one that keeps the name.
+    #[cfg(feature = "test-support")]
+    #[test]
+    fn a_directory_made_under_a_holder_moved_meanwhile_is_kept_by_a_sync_of_the_new_one() {
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let [holder, moved] = ["holder", "moved"].map(|name| dir.path().join(name));
+        fs::create_dir(&holder).unwrap();
+        let path = holder.join("made");
+        make_named(&path, || {
+            fs::rename(&holder, &moved).unwrap();
+            fs::create_dir_all(&path).map_err(|_| KernelError::Io)
+        })
+        .unwrap();
+        let second = fs::metadata(&holder).unwrap();
+        let synced = crate::durable_fs::last_synced_directory_for_test();
+        assert_eq!(synced, Some((second.dev(), second.ino())));
+    }
+
     /// The header is read through no link and without a wait: a link or a FIFO put in the main file's place behind
     /// the check of its kind is refused at once.
     #[test]
@@ -1928,7 +2137,8 @@ mod tests {
     }
 
     /// The read ahead of the page check takes the main file's bytes up to the length it had at the open. A link or a
-    /// FIFO put in the file's place behind the check of its kind is refused: neither followed nor waited on.
+    /// FIFO put in the file's place behind the check of its kind is refused: neither followed nor waited on. The
+    /// pattern's header holds two change counters that differ, so its count of pages bounds nothing here.
     #[test]
     fn the_read_ahead_of_the_check_takes_the_file_to_its_length_and_refuses_a_link_and_a_fifo() {
         let dir = tempfile::tempdir().unwrap();
@@ -1951,6 +2161,150 @@ mod tests {
         std::thread::spawn(move || answer.send(read_through::<Sink>(&fifo).is_err()));
         let waited = std::time::Duration::from_secs(30);
         assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// The read ahead of the page check ends with the pages that the file's header counts, where no log stands beside
+    /// the file and SQLite goes by that count: it is not 0, the header's change counter stands in its "version valid
+    /// for" field too, and the page size is one that SQLite takes. SQLite reads no page of such a file past those
+    /// pages, so a tail there, a hole of any length among them, is not read. Where SQLite goes by the file's length
+    /// the read does too, and a count past the file's end bounds nothing.
+    #[test]
+    fn the_read_ahead_of_the_check_ends_with_the_pages_that_the_header_counts() {
+        const WRITTEN: usize = 100_000;
+        // The page size as the header holds it, the change counter, the count of pages, the counter that the count
+        // is valid for, and the bytes that the read takes.
+        let cases: [(&str, u16, u32, u32, u32, usize); 10] = [
+            ("three pages of 4,096 bytes", 4_096, 7, 3, 7, 12_288),
+            ("three pages of 8,192 bytes", 8_192, 7, 3, 7, 24_576),
+            ("one page of 65,536 bytes", 1, 7, 1, 7, 65_536),
+            ("a count of no page", 4_096, 7, 0, 7, WRITTEN),
+            ("a count of another change", 4_096, 8, 3, 7, WRITTEN),
+            (
+                "a count of a change that differs above its last byte",
+                4_096,
+                0x0100_0007,
+                3,
+                7,
+                WRITTEN,
+            ),
+            ("a count past the end", 4_096, 7, 0x0100_0001, 7, WRITTEN),
+            ("pages of no byte", 0, 7, 3, 7, WRITTEN),
+            ("pages of 256 bytes", 256, 7, 3, 7, WRITTEN),
+            (
+                "pages of a size that is no power of two",
+                1_000,
+                7,
+                3,
+                7,
+                WRITTEN,
+            ),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("file");
+        for (case, page, change, pages, valid_for, taken) in cases {
+            let mut bytes: Vec<u8> = (0..WRITTEN).map(|at| (at % 251) as u8).collect();
+            bytes[16..18].copy_from_slice(&page.to_be_bytes());
+            bytes[24..28].copy_from_slice(&change.to_be_bytes());
+            bytes[28..32].copy_from_slice(&pages.to_be_bytes());
+            bytes[92..96].copy_from_slice(&valid_for.to_be_bytes());
+            fs::write(&file, &bytes).unwrap();
+            let read: Vec<u8> = read_through(&file).unwrap();
+            assert!(read == bytes[..taken], "{case}: {} bytes read", read.len());
+        }
+    }
+
+    /// A header that cannot be read ends the read ahead, which then takes nothing: the file's length stands in for a
+    /// count that the header does not give, and not for a header that gave none.
+    #[test]
+    fn the_read_ahead_of_the_check_ends_where_the_header_cannot_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("file");
+        fs::write(&file, [7; 99]).unwrap();
+        let short = read_through::<Vec<u8>>(&file).unwrap_err();
+        assert_eq!(short.kind(), ErrorKind::UnexpectedEof);
+        fs::write(&file, [7; 100]).unwrap();
+        let unread = fs::OpenOptions::new().write(true).open(&file).unwrap();
+        assert!(database_end(&unread).is_err());
+    }
+
+    /// Beside a log with content the header's count ends nothing, and the read takes the file to its length. Here a
+    /// reader holds a checkpoint back: the pages that the first growth appended reach the file, and the first page,
+    /// which the change behind the reader's snapshot wrote again, stays in the log, so the file is longer than the
+    /// pages that its own header counts.
+    #[test]
+    fn the_read_ahead_of_the_check_takes_the_file_to_its_length_beside_a_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("store");
+        let writer = Connection::open(&path).unwrap();
+        let grown =
+            "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE grown(value);
+            PRAGMA wal_checkpoint(TRUNCATE); INSERT INTO grown VALUES(zeroblob(200000));";
+        writer.execute_batch(grown).unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader
+            .execute_batch("BEGIN; SELECT count(*) FROM grown;")
+            .unwrap();
+        let held_back = "CREATE TABLE other(value); PRAGMA wal_checkpoint(PASSIVE);";
+        writer.execute_batch(held_back).unwrap();
+
+        let length = fs::metadata(&path).unwrap().len();
+        let counted = database_end(&File::open(&path).unwrap()).unwrap();
+        assert!(
+            counted < length,
+            "the header counts {counted} bytes of a file of {length}"
+        );
+        let read: Vec<u8> = read_through(&path).unwrap();
+        assert_eq!(read.len() as u64, length);
+        drop(reader);
+    }
+
+    /// The read names each byte up to its bound to the system once, in the file's order and as `WILLNEED`, in ranges
+    /// of `ADVICE_BYTES` at most. When it takes a piece, the ranges named so far end `ASKED_AHEAD` past the piece's
+    /// start, or at the bound where that comes first. Both hold with whole pieces and with reads that give fewer bytes
+    /// than were asked, by a count that is no whole number of advices. The reader has no end, as a file that is longer
+    /// than the bound has none there.
+    #[test]
+    fn the_read_ahead_of_the_check_names_each_byte_to_its_bound_once_and_a_window_ahead_of_each_piece()
+     {
+        struct Pieces<'a> {
+            most: usize,
+            bound: u64,
+            given: u64,
+            named: &'a std::cell::Cell<u64>,
+        }
+        impl Read for Pieces<'_> {
+            fn read(&mut self, piece: &mut [u8]) -> std::io::Result<usize> {
+                let ahead = self.bound.min(self.given + ASKED_AHEAD);
+                assert_eq!(
+                    self.named.get(),
+                    ahead,
+                    "ahead of the piece at {}",
+                    self.given
+                );
+                let count = piece.len().min(self.most);
+                self.given += count as u64;
+                Ok(count)
+            }
+        }
+        // Past the first window, and no whole number of advices.
+        let bound = ASKED_AHEAD + (3 << 20) + 4_097;
+        for most in [usize::MAX, 100_000] {
+            let named = std::cell::Cell::new(0);
+            let (given, named) = (0, &named);
+            let file = Pieces {
+                most,
+                bound,
+                given,
+                named,
+            };
+            let taken: Vec<u8> = read_advised(file, bound, |at, bytes, advice| {
+                assert_eq!((at, advice), (named.get(), Advice::WillNeed));
+                assert!(bytes.get() <= ADVICE_BYTES);
+                named.set(at + bytes.get());
+            })
+            .unwrap();
+            assert_eq!((taken.len() as u64, named.get()), (bound, bound));
+        }
     }
 
     /// A FIFO that holds the bytes of a header is refused by its kind, and no byte of it is taken.
@@ -2591,7 +2945,8 @@ impl KernelStore {
             let (index, reader) = self.acquire_within(
                 &self.readers,
                 self.next_reader.fetch_add(1, Ordering::Relaxed),
-                limit,
+                || limit.check(),
+                || {},
             )?;
             // Handed out as `lock_reader_within` hands a reader out, without its count of a plain acquisition.
             let reader = self.hand_out_reader(index, reader);
@@ -2615,7 +2970,7 @@ impl KernelStore {
         self.limited_connection(connection, limit)
     }
 
-    fn limited_connection<'a>(
+    pub(crate) fn limited_connection<'a>(
         &self,
         connection: PooledConnection<'a>,
         limit: &AcquireLimit,
@@ -2689,19 +3044,30 @@ impl<'a> LimitedConnection<'a> {
     }
 }
 
-/// Runs one statement of a writer's replacement. A busy lock fails a replacement with no limit, whose engine has
-/// waited its busy timeout, and is tried again under `limit`, for as long as that timeout and until the limit stops.
+fn check_direct_stop(stopped: Option<&dyn Fn() -> bool>) -> Result<(), KernelError> {
+    if stopped.is_some_and(|stop| stop()) {
+        Err(KernelError::Deadline)
+    } else {
+        Ok(())
+    }
+}
+
+/// Runs one statement of a writer's replacement. A busy lock fails a replacement with no limit after the
+/// engine's busy timeout. Under `limit`, it is tried again until that timeout, the limit, or `stopped` ends the wait.
 fn replacement_step<T>(
     limit: Option<&AcquireLimit>,
+    stopped: Option<&dyn Fn() -> bool>,
     started: Instant,
     statement: impl Fn() -> rusqlite::Result<T>,
 ) -> Result<T, KernelError> {
     loop {
+        check_direct_stop(stopped)?;
         match (statement(), limit) {
             (Ok(value), _) => return Ok(value),
             (Err(error), Some(limit))
                 if error.sqlite_error_code() == Some(rusqlite::ffi::ErrorCode::DatabaseBusy) =>
             {
+                check_direct_stop(stopped)?;
                 busy_backoff(limit, Some(BUSY_TIMEOUT_MS), started).map_err(|stop| match stop {
                     KernelError::Deadline => stop,
                     _ => KernelError::Io,
@@ -2709,6 +3075,48 @@ fn replacement_step<T>(
             }
             (Err(_), _) => return Err(KernelError::Io),
         }
+    }
+}
+
+impl KernelStore {
+    /// Polls for the SQLite writer lock while the caller still wants to start a write.
+    /// Restores the connection's busy timeout before the admitted transaction runs.
+    pub(crate) fn begin_immediate_until<'c>(
+        &self,
+        connection: &'c Connection,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Transaction<'c>, KernelError> {
+        struct RestoreBusy<'c>(&'c Connection, std::time::Duration);
+        impl Drop for RestoreBusy<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.busy_timeout(self.1);
+            }
+        }
+
+        let timeout_ms: i32 = connection
+            .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+            .map_err(super::map_sqlite)?;
+        let timeout = std::time::Duration::from_millis(u64::try_from(timeout_ms).unwrap_or(0));
+        connection
+            .busy_timeout(std::time::Duration::ZERO)
+            .map_err(super::map_sqlite)?;
+        let _restore = RestoreBusy(connection, timeout);
+        let started = Instant::now();
+        while !stopped() {
+            match Transaction::new_unchecked(connection, TransactionBehavior::Immediate) {
+                Ok(tx) if !stopped() => return Ok(tx),
+                Ok(_) => break,
+                Err(error)
+                    if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)
+                        && started.elapsed() < timeout =>
+                {
+                    self.note_writer_wait();
+                    std::thread::sleep(WRITER_ACQUIRE_POLL);
+                }
+                Err(error) => return Err(super::map_sqlite(error)),
+            }
+        }
+        Err(KernelError::Deadline)
     }
 }
 
@@ -2847,9 +3255,9 @@ impl KernelStore {
             .all(|reader| reader.try_lock().is_ok_and(|reader| reader.is_autocommit()))
     }
 
-    /// The writer's `foreign_keys`, `trusted_schema`, `recursive_triggers`, `busy_timeout` and `synchronous`, so a
-    /// test can check the profile of a writer that was replaced.
-    pub fn writer_profile_for_test(&self) -> [i64; 5] {
+    /// The writer's `foreign_keys`, `trusted_schema`, `recursive_triggers`, `busy_timeout`, `synchronous` and
+    /// `secure_delete`, so a test can check the profile of a writer that was replaced.
+    pub fn writer_profile_for_test(&self) -> [i64; 6] {
         let writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         let setting = |name| writer.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0));
         [
@@ -2858,6 +3266,7 @@ impl KernelStore {
             "recursive_triggers",
             "busy_timeout",
             "synchronous",
+            "secure_delete",
         ]
         .map(|name| setting(name).unwrap_or(-1))
     }

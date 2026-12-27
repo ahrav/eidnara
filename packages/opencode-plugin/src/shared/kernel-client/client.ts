@@ -336,6 +336,9 @@ function isDaemonAbsent(error: unknown): boolean {
     return isConnectTransient(error) || errorCodeOf(error) === "EIDNARA_HOST_CONNECTION_BACKOFF";
 }
 
+/** The host ends a cancelled request with this code. A commit that was under way can have gone through behind it (host wire protocol §9.2). */
+const CANCELLED_CODE = "cancelled";
+
 /** The kernel routes refuse an over-limit or malformed envelope with this transport code; it is the caller's input, not a daemon fault. */
 const INVALID_PARAMS_CODE = "invalid_params";
 
@@ -475,12 +478,21 @@ export class KernelClient {
                 // A refused identity means the tokens this body carried belong to a daemon that is gone; they are dropped before any exit, including a cancellation, so the caller's next body is not built from them.
                 const identityChanged = error instanceof ConnectionIdentityChangedError;
                 if (identityChanged) this.tokens.dropProject(this.projectRoot);
-                // An `outcome_unknown` thrown from a write while cancellation or the deadline fires must keep its classification: the daemon may have committed, and reporting an ordinary cancellation would claim a definitively unapplied request.
-                const unknownOutcome = isHostCallError(error) && error.kind === "outcome_unknown";
+                // An `outcome_unknown` thrown from a write while cancellation or the deadline fires must keep its classification: the daemon may have committed, and reporting an ordinary cancellation would claim a definitively unapplied request. The host's own `cancelled` says no more of a write.
+                const isWriteEndedByHost =
+                    options.mutating === true &&
+                    isHostCallError(error) &&
+                    error.kind === "terminal" &&
+                    error.code === CANCELLED_CODE;
+                const unknownOutcome =
+                    isWriteEndedByHost ||
+                    (isHostCallError(error) && error.kind === "outcome_unknown");
                 if (options.signal?.aborted || options.deadline.isExpired()) {
                     return interrupted(unknownOutcome);
                 }
                 if (identityChanged) return failed(unavailable("snapshot_diverged"));
+                // Whoever cancelled it wants no second send.
+                if (isWriteEndedByHost) return interrupted(true);
                 if (isHostCallError(error)) {
                     if (error.kind === "not_sent") return absent();
                     if (error.kind === "outcome_unknown") {
@@ -699,7 +711,8 @@ export class KernelClient {
             ...(args.assertedTaintClass === undefined
                 ? {}
                 : { asserted_taint_class: args.assertedTaintClass }),
-            // The daemon spends `deadline_ms` waiting for its writer, so each attempt sends what is left of the caller's budget after the refresh read, an earlier attempt, or a reissue consumed part of it; the original total would let a late attempt park a daemon thread past the client's own deadline.
+            // `deadline_ms` covers the daemon's blocking queue and pre-write lock waits, not an admitted write.
+            // Send the caller's remaining time after any refresh, earlier attempt, or reissue.
             ...(args.deadlineMs === undefined
                 ? {}
                 : { deadline_ms: Math.max(1, Math.floor(deadline.remainingMs())) }),

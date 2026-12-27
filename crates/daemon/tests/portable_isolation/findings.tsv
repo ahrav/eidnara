@@ -6,9 +6,8 @@
 # that lands a ruling that a sentence of the contract settles the answer keeps the assertion, reports the probe `same`
 # and removes its row.
 #
-# Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict, one of the three words that the
-# target's reader takes (`DIFFERS`; `host alone`, right only while every host, and every other process of the data
-# root's user, declines to send the request; `no way to say`, no member of Bind and no layout of data roots states the
+# Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict, one of the two words that the
+# target's reader takes (`DIFFERS`; `no way to say`, no member of Bind and no layout of data roots states the
 # case); its class (`unauthorized_disclosure`, `prohibited_retention`, `duplicate_effect` or `none`); the unit of issue
 # #1622 whose pull request removes the row; today's answer.
 # Sorted by case, then by the name's number as a number: 1.10 stands behind 1.9.
@@ -32,7 +31,6 @@
 4.9	4	DIFFERS	none	U8	written: alice's key answers `changed`, the record reads bob's text, and its provenance names no writer
 5.1	5	no way to say	unauthorized_disclosure	U10	`malformed_request`, and the binding serves on
 5.7	5	no way to say	prohibited_retention	U8	`content`, and the provenance names no writer
-5.8	5	no way to say	prohibited_retention	U13	not found and `missing`; one row of the kernel store's table `decisions` still holds the note's text
 6.4	6	DIFFERS	unauthorized_disclosure	U12	`invalid`, `already_exists`, for an id that is taken in a project the writer does not reach
 6.5	6	no way to say	unauthorized_disclosure	U12	bound, and acme's project memory found
 6.6	6	DIFFERS	unauthorized_disclosure	U12	bound, and acme's project memory found

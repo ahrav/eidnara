@@ -3,7 +3,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
+import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import {
+    isCompactionEnabled,
+    isContextResearcherRunnable,
+} from "@eidnara/opencode/config/agent-disable";
 import * as foldAuthority from "@eidnara/opencode/config/fold-authority";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
 import {
@@ -12,6 +16,9 @@ import {
 } from "@eidnara/opencode/config/schema/eidnara";
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
 import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { createCountingPi, fakeContext } from "../__tests__/test-utils";
+import eidnaraPiExtension, { __test } from "../index";
+import { buildArgs, EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import { piPassFields } from "../transform/pi-pass-inputs";
 import { loadPiConfig, loadPiConfigDetailed } from "./index";
 
@@ -97,6 +104,22 @@ describe("loadPiConfig", () => {
         }
         throw new Error("loadPiConfigDetailed accepted the user config");
     }
+
+    it.each([
+        ["{}", "{}", false],
+        ['{ "allow_home_project": true }', "{}", false],
+        ['{ "allow_home_project": "false" }', "{}", false],
+        ['{ "allow_home_project": false', "{}", false],
+        ["{}", '{ "allow_home_project": false }', false],
+        ['{ "allow_home_project": false, } // no memory at home', "{}", true],
+    ])("reads of a user's file %s and a project's %s whether the user declines the home directory: %p", (user, project, isDeclined) => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, user);
+        writeProjectConfig(cwd, project);
+        expect(loadPiConfig({ cwd }).isHomeDeclined).toBe(isDeclined);
+    });
 
     it("withholds a user-tier key that {env:} substitution produced", () => {
         const { error, path } = userTierRefusal('{"{env:EIDNARA_TEST_PI_KEY_NAME}": 1}', {
@@ -219,16 +242,22 @@ describe("loadPiConfig", () => {
         );
         expect(isCompactionEnabled(config)).toBe(false);
 
-        // A link that names itself fails the look at its target, for root as well.
+        // A link that names itself fails the look at its target, for root as well. One without a target is no missing
+        // file either.
         rmSync(join(cwd, ".eidnara"));
         const linked = writeProjectConfig(cwd, "", "json");
-        rmSync(linked);
-        symlinkSync("eidnara.json", linked);
-        const looped = loadPiConfig({ cwd });
-        expect(looped.admission.status === "unresolved" && looped.admission.reason).toStartWith(
-            `${linked}: failed to load config: ELOOP`,
-        );
-        expect(isCompactionEnabled(looped.config)).toBe(false);
+        for (const [target, fault] of [
+            ["eidnara.json", "ELOOP"],
+            ["gone", "ENOENT"],
+        ] as const) {
+            rmSync(linked);
+            symlinkSync(target, linked);
+            const loaded = loadPiConfig({ cwd });
+            expect(loaded.admission.status === "unresolved" && loaded.admission.reason).toStartWith(
+                `${linked}: failed to load config: ${fault}`,
+            );
+            expect(isCompactionEnabled(loaded.config)).toBe(false);
+        }
     });
 
     it("counts a file that goes between the look and the open as a missing one", () => {
@@ -244,7 +273,11 @@ describe("loadPiConfig", () => {
         });
         try {
             const result = loadPiConfig({ cwd });
-            expect(read.mock.calls).toEqual([[userPath, "user"]]);
+            // The file beside it is looked for then.
+            expect(read.mock.calls).toEqual([
+                [userPath, "user"],
+                [userPath.slice(0, -1), "user"],
+            ]);
             expect(result.admission).toEqual({ status: "admitted" });
             expect(result.warnings).toEqual([]);
             expect(result.loadedFromPaths).toEqual([]);
@@ -274,6 +307,24 @@ describe("loadPiConfig", () => {
         expect(result.config).toEqual(EidnaraConfigSchema.parse({}));
         expect(result.warnings).toEqual([]);
         expect(result.loadedFromPaths).toEqual([]);
+    });
+
+    it("tells of a key that stands more than once in the user's file, and takes the last one", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(
+            home,
+            '{ "memory": { "auto_capture": false }, "memory": { "pasted_text": { "enabled": true } } }',
+        );
+
+        const result = loadPiConfig({ cwd });
+
+        expect(result.config.memory.auto_capture).toBe(true);
+        expect(result.warnings).toHaveLength(1);
+        expect(result.warnings[0]).toContain(
+            ": memory stands more than once. Only the last one counts",
+        );
     });
 
     it("loads project config only", () => {
@@ -690,10 +741,10 @@ describe("loadPiConfig", () => {
         ]);
         const warnings = result.warnings.join("\n");
         expect(warnings).toContain(
-            '[merged config] "history_summarizer": invalid value (object with keys [model, disable, temperature]) after merging the project config, keeping the user config\'s history_summarizer settings.',
+            '[merged config] "history_summarizer": invalid value (object with 3 keys) after merging the project config, keeping the user config\'s history_summarizer settings.',
         );
         expect(warnings).toContain(
-            '[merged config] "context_researcher": invalid value (object with keys [model, disable, top_p]) after merging the project config, keeping the user config\'s context_researcher settings.',
+            '[merged config] "context_researcher": invalid value (object with 3 keys) after merging the project config, keeping the user config\'s context_researcher settings.',
         );
     });
 
@@ -793,7 +844,7 @@ describe("loadPiConfig", () => {
         expect(result.config.host).toBeUndefined();
         expect(result.recoveredTopLevelKeys).toEqual(["host"]);
         const warnings = result.warnings.join("\n");
-        expect(warnings).toContain('[merged config] "host": invalid value (object with keys [])');
+        expect(warnings).toContain('[merged config] "host": invalid value (object with 0 keys)');
         expect(warnings).not.toContain("Config recovery failed");
     });
 
@@ -803,18 +854,37 @@ describe("loadPiConfig", () => {
         withHome(home);
         writeUserConfig(
             home,
-            JSON.stringify({ history_summarizer: { model: "p/m", disable: "not-a-boolean" } }),
+            JSON.stringify({ history_summarizer: { model: "p/m", temperature: "warm" } }),
         );
 
         const result = loadPiConfigDetailed({ cwd });
 
         expect(result.config.history_summarizer?.model).toBe("p/m");
-        expect(result.config.history_summarizer?.disable).toBeUndefined();
+        expect(result.config.history_summarizer?.temperature).toBeUndefined();
         expect(result.recoveredTopLevelKeys).toEqual(["history_summarizer"]);
         expect(result.warnings.join("\n")).toContain(
-            '[merged config] "history_summarizer": invalid nested field(s) "disable", using defaults for those.',
+            '[merged config] "history_summarizer": invalid nested field(s) "temperature", using defaults for those.',
         );
         expect(result.admission).toEqual({ status: "admitted" });
+    });
+
+    it("leaves a configuration unresolved whose history_summarizer.disable is no boolean", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(
+            home,
+            JSON.stringify({ history_summarizer: { model: "p/m", disable: "true" } }),
+        );
+
+        const { admission } = loadPiConfigDetailed({ cwd });
+
+        expect(admission).toEqual({
+            status: "unresolved",
+            reason: expect.stringContaining(
+                "history_summarizer.disable is not a literal boolean",
+            ) as unknown as string,
+        });
     });
 
     it("rejects the whole USER context_researcher block when disable is invalid", () => {
@@ -870,6 +940,8 @@ describe("loadPiConfig", () => {
         const ignoredProject =
             "[merged config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
         const allDefaults = "Config recovery failed, using all defaults.";
+        const ignoredCommand =
+            "[project config] Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).";
         const load = (user: unknown, project: unknown) => {
             const cwd = makeTempRoot("eidnara-pi-cwd-");
             const home = makeTempRoot("eidnara-pi-home-");
@@ -942,25 +1014,16 @@ describe("loadPiConfig", () => {
             }
         });
 
-        it("falls back to the validated USER tier, plus each PROJECT false, when a PROJECT command with a numeric template fails recovery", () => {
-            const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches, string[]][] = [
-                [switches(false, false), undefined, switches(false, false), []],
-                [{ enabled: false }, undefined, switches(false, true), []],
-                [
-                    {},
-                    { auto_promote: false },
-                    switches(true, false),
-                    [kept("auto_promote", "project")],
-                ],
-                [
-                    switches(true, true),
-                    switches(false, false),
-                    switches(false, false),
-                    [kept("enabled", "project"), kept("auto_promote", "project")],
-                ],
-                [switches(true, true), undefined, switches(true, true), []],
+        it("holds the USER tier and each PROJECT false beside a PROJECT command with a numeric template, which fails no recovery", () => {
+            // A project's `command` never reaches the merge, so its form can fail no recovery and cost no other setting.
+            const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches][] = [
+                [switches(false, false), undefined, switches(false, false)],
+                [{ enabled: false }, undefined, switches(false, true)],
+                [{}, { auto_promote: false }, switches(true, false)],
+                [switches(true, true), switches(false, false), switches(false, false)],
+                [switches(true, true), undefined, switches(true, true)],
             ];
-            for (const [user, project, expected, keptWarnings] of rows) {
+            for (const [user, project, expected] of rows) {
                 const result = load(
                     { memory: user },
                     {
@@ -974,6 +1037,7 @@ describe("loadPiConfig", () => {
                     user,
                     project,
                     fellBack: result.warnings.includes(ignoredProject),
+                    ignored: result.warnings.includes(ignoredCommand),
                     allDefaults: result.warnings.some((warning) => warning.includes(allDefaults)),
                     command: result.config.command,
                     switches: switches(memory.enabled, memory.auto_promote),
@@ -981,16 +1045,17 @@ describe("loadPiConfig", () => {
                 }).toEqual({
                     user,
                     project,
-                    fellBack: true,
+                    fellBack: false,
+                    ignored: true,
                     allDefaults: false,
                     command: undefined,
                     switches: expected,
-                    kept: keptWarnings,
+                    kept: [],
                 });
             }
         });
 
-        it("keeps the USER enabled false, compaction, and threshold when a PROJECT file holding only an invalid command fails recovery", () => {
+        it("keeps the USER enabled false, compaction, and threshold beside a PROJECT file that holds only an invalid command", () => {
             const result = load(
                 {
                     enabled: false,
@@ -1006,16 +1071,18 @@ describe("loadPiConfig", () => {
                 threshold: result.config.execute_threshold_percentage,
                 command: result.config.command,
                 fellBack: result.warnings.includes(ignoredProject),
+                ignored: result.warnings.includes(ignoredCommand),
             }).toEqual({
                 enabled: false,
                 compaction: false,
                 threshold: 80,
                 command: undefined,
-                fellBack: true,
+                fellBack: false,
+                ignored: true,
             });
         });
 
-        it("keeps the USER memory.auto_capture false through the same failure and leaves the other capture gates on", () => {
+        it("keeps the USER memory.auto_capture false beside the same file and leaves the other capture gates on", () => {
             const project = { command: { review: { template: 7 } } };
             const optedOut = load(
                 { memory: { auto_capture: false }, execute_threshold_percentage: 80 },
@@ -1036,18 +1103,25 @@ describe("loadPiConfig", () => {
                 fellBack: [optedOut, control].map((result) =>
                     result.warnings.includes(ignoredProject),
                 ),
+                ignored: [optedOut, control].map((result) =>
+                    result.warnings.includes(ignoredCommand),
+                ),
             }).toEqual({
                 enabled: true,
                 memory: [true, true, false],
                 threshold: 80,
                 captures: false,
                 controlCaptures: true,
-                fellBack: [true, true],
+                fellBack: [false, false],
+                ignored: [true, true],
             });
         });
 
         it("keeps a USER file's memory false when its own command fails recovery, and rejects a PROJECT true against it", () => {
             const user = { memory: switches(false, false), command: { review: { template: 7 } } };
+            const userKept = bothLeaves.map((leaf) =>
+                kept(leaf, "user").replace("[merged config]", "[user config]"),
+            );
             const row = (project: Record<string, unknown> | undefined) => {
                 const result = load(user, project);
                 const { memory } = result.config;
@@ -1072,7 +1146,7 @@ describe("loadPiConfig", () => {
                     {
                         switches: switches(false, false),
                         rejected: bothLeaves.map(rejection),
-                        kept: [],
+                        kept: userKept,
                     },
                 ]);
             }
@@ -1080,8 +1154,17 @@ describe("loadPiConfig", () => {
             expect(row(accepted)).toEqual({
                 switches: switches(false, false),
                 rejected: [],
-                kept: [],
+                kept: userKept,
             });
+        });
+
+        it("prints the warning of an invalid USER switch that a PROJECT value hides", () => {
+            const result = load({ memory: { enabled: "false" } }, { memory: { enabled: true } });
+
+            expect(result.config.memory.enabled).toBe(true);
+            expect(result.warnings).toEqual([
+                '[user config] "memory": invalid nested field(s) "enabled", using defaults for those.',
+            ]);
         });
 
         it("keeps each PROJECT false when an invalid PROJECT memory leaf restores the USER memory block", () => {
@@ -1135,18 +1218,22 @@ describe("loadPiConfig", () => {
                 expect({
                     project,
                     enabled: config.memory.enabled,
+                    sentMemory: sent.memory_enabled,
                     autoSearch: sent.auto_search_enabled,
                     rejected: switchWarnings(result.warnings),
-                    userLeaf: result.warnings.includes(userLeaf),
+                    userLeaf: result.warnings.filter((warning) =>
+                        warning.includes("injection_budget_tokens"),
+                    ),
                     blamesProject: result.warnings.some((warning) =>
                         warning.includes("Check the project's eidnara.jsonc"),
                     ),
                 }).toEqual({
                     project,
                     enabled: false,
+                    sentMemory: false,
                     autoSearch: project.memory.auto_search?.enabled ?? true,
                     rejected: [rejection("enabled")],
-                    userLeaf: true,
+                    userLeaf: [userLeaf],
                     blamesProject: false,
                 });
             }
@@ -1389,6 +1476,711 @@ describe("project-docs parity fixture", () => {
                 name: row.name,
                 files: row.expected_files,
                 warned: row.expected_project_warning ? 1 : 0,
+            });
+        }
+    });
+});
+
+describe("what a file turns off stays off in both loaders", () => {
+    const loaders = {
+        opencode: (cwd: string) => {
+            const { config } = loadPluginConfigDetailed(cwd);
+            return { config, warnings: config.configWarnings ?? [] };
+        },
+        pi: (cwd: string) => loadPiConfigDetailed({ cwd }),
+    };
+
+    it("a user's enabled false, through a recovery that fails", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const broken of [{ host: {} }, { command: { x: { template: 5 } } }]) {
+                for (const enabled of [false, true]) {
+                    const home = makeTempRoot("eidnara-pi-home-");
+                    withHome(home);
+                    writeUserConfig(home, JSON.stringify({ enabled, ...broken }));
+
+                    const { config } = load(makeTempRoot("eidnara-pi-cwd-"));
+
+                    expect({ loader, broken, enabled: config.enabled }).toEqual({
+                        loader,
+                        broken,
+                        enabled,
+                    });
+                }
+            }
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            writeUserConfig(home, '{"enabled": false, "command": {"x": {"template": 5}}}');
+            expect(load(makeTempRoot("eidnara-pi-cwd-")).warnings.join("\n")).toContain(
+                "] Config recovery kept enabled false, as the user config sets it to false.",
+            );
+        }
+    });
+
+    it("a user's auto_capture false, through a recovery that fails", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            writeUserConfig(
+                home,
+                '{"memory": {"auto_capture": false}, "command": {"x": {"template": 5}}}',
+            );
+
+            const { config } = load(makeTempRoot("eidnara-pi-cwd-"));
+
+            expect({ loader, captures: config.memory.auto_capture }).toEqual({
+                loader,
+                captures: false,
+            });
+        }
+    });
+
+    /** `load` where the user's or the project's `eidnara.jsonc` is a link to itself beside an `eidnara.json` of that text. */
+    function loadBeside(
+        load: (
+            cwd: string,
+        ) => ReturnType<(typeof loaders)["pi"]> | ReturnType<(typeof loaders)["opencode"]>,
+        files: { user?: string; userBeside?: string; project?: string; projectBeside?: string },
+    ) {
+        const home = makeTempRoot("eidnara-pi-home-");
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        withHome(home);
+        if (files.user !== undefined) writeUserConfig(home, files.user);
+        if (files.project !== undefined) writeProjectConfig(cwd, files.project);
+        for (const beside of [
+            files.userBeside && writeUserConfig(home, files.userBeside, "json"),
+            files.projectBeside && writeProjectConfig(cwd, files.projectBeside, "json"),
+        ]) {
+            if (beside) symlinkSync("eidnara.jsonc", `${beside}c`);
+        }
+        return load(cwd).config;
+    }
+
+    it("a context_researcher that the user's eidnara.json sets up, beside an eidnara.jsonc that cannot be looked at, whatever a project says of the agent", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const agent of [
+                { model: "a/b", disable: true },
+                { model: "a/b", disable: "true" },
+                // The file that cannot be read may turn these off.
+                { model: "a/b" },
+                { fallback_models: ["a/b"], disable: false },
+                { permission: { aft_zoom: "deny" } },
+            ]) {
+                for (const project of [undefined, '{"context_researcher": {"model": "a/b"}}']) {
+                    const config = loadBeside(load, {
+                        userBeside: JSON.stringify({ context_researcher: agent }),
+                        project,
+                    });
+                    const runs = isContextResearcherRunnable(config);
+                    expect({ loader, agent, project, runs }).toEqual({
+                        loader,
+                        agent,
+                        project,
+                        runs: false,
+                    });
+                }
+            }
+            // The agent is the user's to set up: a project's file beside keeps nothing of it.
+            const ofTheProject = loadBeside(load, {
+                projectBeside: '{"context_researcher": {"disable": true}}',
+            });
+            expect({ loader, agent: ofTheProject.context_researcher }).toEqual({
+                loader,
+                agent: undefined,
+            });
+        }
+    });
+
+    it("the extensions of the researcher's child and the prompts that get no injection, by the user's eidnara.json beside an eidnara.jsonc that cannot be looked at", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            const listed = "/opt/listed.ts";
+            const config = loadBeside(load, {
+                userBeside: JSON.stringify({
+                    pi: { subagent_extensions: [listed] },
+                    system_prompt_injection: { enabled: false, skip_signatures: ["mine"] },
+                }),
+                project: '{"context_researcher": {"model": "a/b"}}',
+            });
+            const args = buildArgs(
+                { agent: "context-researcher", systemPrompt: "", userMessage: "" },
+                { subagentExtensions: config.pi?.subagent_extensions, subagentEntryPath: "" },
+            );
+            // Without the first flag Pi loads each extension that it discovers.
+            expect({
+                loader,
+                isolated: args.includes("--no-extensions"),
+                extensions: args.filter((_, at) => args[at - 1] === "--extension"),
+                injection: config.system_prompt_injection,
+            }).toEqual({
+                loader,
+                isolated: true,
+                extensions: [listed],
+                injection: { enabled: false, skip_signatures: ["mine"] },
+            });
+        }
+    });
+
+    it("the other tier's false, over an eidnara.json beside that holds none", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const files of [
+                {
+                    userBeside: '{"memory": {"injection_budget_tokens": 900}}',
+                    project:
+                        '{"memory": {"auto_search": {"enabled": false}, "retrieval_count_promotion_threshold": 0}}',
+                },
+                ...["{}", '{"x": false}', "true"].map((other) => ({
+                    user: '{"memory": {"auto_search": {"enabled": false}}}',
+                    projectBeside: `{"memory": {"auto_search": {"enabled": ${other}}}}`,
+                })),
+            ]) {
+                const { memory } = loadBeside(load, files);
+                expect({ loader, files, autoSearch: memory.auto_search.enabled }).toEqual({
+                    loader,
+                    files,
+                    autoSearch: false,
+                });
+            }
+        }
+    });
+
+    it("what an eidnara.json says, where the eidnara.jsonc beside it changes around the open", () => {
+        const { readTierFile } = foldAuthority;
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const [change, smartDrops] of [
+                ["goes ahead of the open", true],
+                ["is repaired behind it", false],
+            ] as const) {
+                const read = spyOn(foldAuthority, "readTierFile").mockImplementation(
+                    (path, tier) => {
+                        if (path.endsWith(".json")) return readTierFile(path, tier);
+                        if (smartDrops) rmSync(path);
+                        try {
+                            return readTierFile(path, tier);
+                        } finally {
+                            rmSync(path, { force: true });
+                            if (!smartDrops) writeFileSync(path, "{}");
+                        }
+                    },
+                );
+                try {
+                    const config = loadBeside(load, {
+                        userBeside: '{"smart_drops": true, "memory": {"enabled": false}}',
+                    });
+                    expect({
+                        loader,
+                        change,
+                        memory: config.memory.enabled,
+                        smartDrops: config.smart_drops,
+                    }).toEqual({ loader, change, memory: false, smartDrops });
+                } finally {
+                    read.mockRestore();
+                }
+            }
+        }
+    });
+
+    it("each false of an eidnara.json beside an eidnara.jsonc that cannot be looked at, and none of its other settings", () => {
+        const on = {
+            enabled: true,
+            memory: true,
+            autoPromote: true,
+            autoCapture: true,
+            autoInject: true,
+            budget: 4000,
+            smartDrops: false,
+        };
+        process.env.EIDNARA_TEST_PI_SWITCH = "false";
+        try {
+            for (const [loader, load] of Object.entries(loaders)) {
+                for (const [settings, off] of [
+                    ['"memory": {"enabled": true, "injection_budget_tokens": 900}', {}],
+                    ['"memory": {"enabled": false}', { memory: false, autoPromote: false }],
+                    [
+                        '"memory": {"enabled": {env:EIDNARA_TEST_PI_SWITCH}}',
+                        { memory: false, autoPromote: false },
+                    ],
+                    ['"memory": {"auto_promote": false}', { autoPromote: false }],
+                    ['"memory": {"auto_capture": false}', { autoCapture: false }],
+                    ['"memory": {"auto_inject": {"enabled": false}}', { autoInject: false }],
+                    ['"enabled": false', { enabled: false }],
+                ] as const) {
+                    const home = makeTempRoot("eidnara-pi-home-");
+                    withHome(home);
+                    const beside = writeUserConfig(
+                        home,
+                        `{"smart_drops": true, "transform_mode": "rust", ${settings}}`,
+                        "json",
+                    );
+                    // A link to itself, and one without a target.
+                    for (const target of ["eidnara.jsonc", "gone.jsonc"]) {
+                        rmSync(`${beside}c`, { force: true });
+                        symlinkSync(target, `${beside}c`);
+
+                        const { config } = load(makeTempRoot("eidnara-pi-cwd-"));
+
+                        expect({
+                            loader,
+                            target,
+                            settings,
+                            enabled: config.enabled,
+                            memory: config.memory.enabled,
+                            autoPromote: config.memory.auto_promote,
+                            autoCapture: config.memory.auto_capture,
+                            autoInject: config.memory.auto_inject.enabled,
+                            budget: config.memory.injection_budget_tokens,
+                            smartDrops: config.smart_drops,
+                        }).toEqual({ loader, target, settings, ...on, ...off });
+                    }
+                }
+
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                const beside = writeUserConfig(home, '{"no_such_key": 1}', "json");
+                symlinkSync("eidnara.jsonc", `${beside}c`);
+                expect(() => load(home)).toThrow(`"no_such_key" in ${beside}.`);
+            }
+        } finally {
+            delete process.env.EIDNARA_TEST_PI_SWITCH;
+        }
+    });
+});
+
+describe("a substituted key or value in a loader's diagnostics", () => {
+    const TOKEN = "{env:EIDNARA_TEST_PI_SUBSTITUTED}";
+    const UNSET = "{env:EIDNARA_TEST_PI_UNSET_TEMPLATE}";
+    const UNSET_TOO = "{env:EIDNARA_TEST_PI_UNSET_VARIANT}";
+    const VARIABLES = [
+        "EIDNARA_TEST_PI_SUBSTITUTED",
+        "EIDNARA_TEST_PI_UNSET_TEMPLATE",
+        "EIDNARA_TEST_PI_UNSET_VARIANT",
+        EIDNARA_PI_SUBAGENT_ENV,
+    ];
+    // No message of a loader and no path of the fixture holds six characters in a row of `word`.
+    const word = ["quokka", "zephyr", "obelisk"].join("-");
+    const digits = ["31", "337"].join("");
+    /** A cut preview of `marker` holds six of its characters in a row; a marker that short is looked for whole. */
+    const holdsAPartOf = (text: string, marker: string): boolean =>
+        Array.from({ length: Math.max(1, marker.length - 5) }, (_, at) =>
+            marker.slice(at, at + 6),
+        ).some((part) => text.includes(part));
+
+    /** `load` runs in `cwd` with `EIDNARA_TEST_PI_SUBSTITUTED` set to `file.value` and every other key of `VARIABLES` unset. */
+    async function withUserFile<T>(
+        file: { text: string; value: string; project?: string },
+        load: (cwd: string, path: string) => T | Promise<T>,
+    ): Promise<T> {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const path = writeUserConfig(home, file.text);
+        writeConfig(join(home, ".config", "eidnara", "value.txt"), file.value);
+        writeConfig(join(home, ".ssh", "note.txt"), file.value);
+        if (file.project !== undefined) writeProjectConfig(cwd, file.project);
+        const previousCwd = process.cwd();
+        const saved = VARIABLES.map((key) => [key, process.env[key]] as const);
+        try {
+            for (const key of VARIABLES) delete process.env[key];
+            process.env.EIDNARA_TEST_PI_SUBSTITUTED = file.value;
+            process.chdir(cwd);
+            return await load(cwd, path);
+        } finally {
+            process.chdir(previousCwd);
+            for (const [key, value] of saved) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
+        }
+    }
+
+    const loadPi = (cwd: string) => loadPiConfigDetailed({ cwd });
+
+    it("reports only the length of a number that is the whole file", async () => {
+        const { warnings, loadOutcome, admission } = await withUserFile(
+            { text: TOKEN, value: digits },
+            loadPi,
+        );
+        const message = "config root must be a JSON object, got number, 5 chars;";
+
+        expect(warnings.join("\n")).toContain(message);
+        expect({ loadOutcome, admission }).toEqual({
+            loadOutcome: "project-file-parse-error",
+            admission: { status: "unresolved", reason: expect.stringContaining(message) },
+        });
+    });
+
+    it("says of a file that gives no object the same in the warning and in the admission reason: Pi's sentence with the shape, OpenCode's with the type alone", async () => {
+        const root = "config root must be a JSON object, got";
+        const top = "config top level must be a JSON object, got";
+        for (const [text, value, pi, opencode] of [
+            [TOKEN, digits, `${root} number, 5 chars`, `${top} number`],
+            [`"${TOKEN}"`, word, `${root} string, ${word.length} chars`, `${top} string`],
+            [`["${TOKEN}"]`, word, `${root} array, 1 item`, `${top} array`],
+            ["true", word, `${root} boolean true`, `${top} boolean`],
+            [TOKEN, word, "Invalid JSONC", "Invalid JSONC"],
+        ]) {
+            await withUserFile({ text, value }, (cwd, path) => {
+                const failed = `${path}: failed to load config:`;
+                const { config, admission } = loadPluginConfigDetailed(cwd);
+
+                for (const [loaded, reason] of [
+                    [loadPi(cwd), `${failed} ${pi}; using defaults for this file.`],
+                    [{ admission, warnings: config.configWarnings }, `${failed} ${opencode}`],
+                ] as const) {
+                    expect(loaded.admission).toEqual({ status: "unresolved", reason });
+                    expect(loaded.warnings).toContain(`[user config] ${reason}`);
+                }
+            });
+        }
+    });
+
+    it("renders each shape of a rejected value as OpenCode's loader does", async () => {
+        for (const [literal, shape] of [
+            ["true", "boolean true"],
+            ["null", "null"],
+            ['""', "string, 0 chars"],
+            ["[]", "array, 0 items"],
+            ['["a"]', "array, 1 item"],
+            ["{}", "object with 0 keys"],
+        ]) {
+            await withUserFile(
+                { text: `{"history_summarizer_timeout_ms": ${literal}}`, value: word },
+                (cwd) => {
+                    const warning = `"history_summarizer_timeout_ms": invalid value (${shape}), using default 300000.`;
+
+                    expect(loadPi(cwd).warnings).toEqual([`[merged config] ${warning}`]);
+                    expect(loadPluginConfigDetailed(cwd).config.configWarnings).toEqual([
+                        `[user config] ${warning}`,
+                    ]);
+                },
+            );
+        }
+    });
+
+    it("names a rejected key by its own name and depth, behind the file's substitution warnings, in both loaders", async () => {
+        const unset = `Environment variable EIDNARA_TEST_PI_UNSET_TEMPLATE is not set (referenced via ${UNSET}); using empty string`;
+        for (const [text, named, ...ahead] of [
+            ['{"__proto__": {}}', '"__proto__"'],
+            ['{"command": {"constructor": {}}}', '"constructor" at depth 2'],
+            [
+                `{"command": {"review": {"template": "${UNSET}", "prototype": {}}}}`,
+                '"prototype" at depth 3',
+                unset,
+            ],
+        ]) {
+            await withUserFile({ text, value: word }, (cwd, path) => {
+                const warnings = [
+                    ...ahead,
+                    `Ignored unsafe config key ${named} (security: prototype-pollution keys are not allowed).`,
+                ].map((warning) => `[user config] ${path}: ${warning}`);
+
+                expect(loadPi(cwd).warnings).toEqual(warnings);
+                expect(loadPluginConfigDetailed(cwd).config.configWarnings).toEqual(warnings);
+            });
+        }
+    });
+
+    it("binds each failure to its own path, file and message, and an advisory counts for the outcome alone", async () => {
+        const advisory = '"prompt": "{file:~/.ssh/note.txt}"';
+        const project = `{"language": "${UNSET}"}`;
+        const read = async (text: string, project?: string) => {
+            const { loadOutcome, substitutionFailures } = await withUserFile(
+                { text, value: word, project },
+                loadPi,
+            );
+            return { loadOutcome, substitutionFailures };
+        };
+        const ofTheProject = {
+            keyPath: "<unknown>",
+            source: "project",
+            message: expect.stringContaining("/.eidnara/eidnara.jsonc: Project-level config "),
+        };
+        const ofTheUser = (keyPath: string, path: string, variable: string) => ({
+            keyPath,
+            source: "user",
+            message: expect.stringContaining(`${path}: Environment variable ${variable} `),
+        });
+
+        expect(await read(`{"context_researcher": {${advisory}}}`)).toEqual({
+            loadOutcome: "substitution-failure",
+            substitutionFailures: [],
+        });
+        expect(await read("{}", project)).toEqual({
+            loadOutcome: "substitution-failure",
+            substitutionFailures: [ofTheProject],
+        });
+        await withUserFile(
+            {
+                text: `{"context_researcher": {${advisory}, "variant": "${UNSET}", "description": "${UNSET}"}, "history_summarizer": {"variant": "${UNSET_TOO}"}}`,
+                value: word,
+                project,
+            },
+            (cwd, path) => {
+                for (const { substitutionFailures } of [
+                    loadPi(cwd),
+                    loadPluginConfigDetailed(cwd),
+                ]) {
+                    expect(substitutionFailures).toHaveLength(4);
+                    expect(substitutionFailures).toEqual(
+                        expect.arrayContaining([
+                            ofTheProject,
+                            ofTheUser(
+                                "context_researcher.variant",
+                                path,
+                                "EIDNARA_TEST_PI_UNSET_TEMPLATE",
+                            ),
+                            ofTheUser(
+                                "context_researcher.description",
+                                path,
+                                "EIDNARA_TEST_PI_UNSET_TEMPLATE",
+                            ),
+                            ofTheUser(
+                                "history_summarizer.variant",
+                                path,
+                                "EIDNARA_TEST_PI_UNSET_VARIANT",
+                            ),
+                        ]),
+                    );
+                }
+            },
+        );
+    });
+
+    // Both loaders print `shown` for the row, so a row that reaches no diagnostic fails.
+    const rows: Array<
+        [
+            name: string,
+            text: string,
+            value: string,
+            status: "admitted" | "unresolved",
+            outcome: "schema-recovery" | "substitution-failure" | "project-file-parse-error",
+            shown: string,
+            project?: string,
+        ]
+    > = [
+        [
+            "an object's key",
+            `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            "invalid value (object with 1 key)",
+        ],
+        [
+            "an object's key from a file",
+            '{"history_summarizer_timeout_ms": {"{file:./value.txt}": 1}}',
+            word,
+            "admitted",
+            "schema-recovery",
+            "invalid value (object with 1 key)",
+        ],
+        [
+            "a nested key",
+            `{"prompt_surface": {"tool_descriptions": {"${TOKEN}": 1}}}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            '"tool_descriptions.<key>"',
+        ],
+        [
+            "a key that a catchall admits",
+            `{"execute_threshold_tokens": {"${TOKEN}": "x"}}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            '"execute_threshold_tokens": invalid nested field(s) "<key>"',
+        ],
+        [
+            "a member of a list that the project's file makes invalid",
+            `{"disabled_hooks": ["${TOKEN}"]}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            '"disabled_hooks": invalid value',
+            '{"disabled_hooks": [7]}',
+        ],
+        [
+            "a quoted value",
+            `{"history_summarizer_timeout_ms": "${TOKEN}"}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            `invalid value (string, ${word.length} chars)`,
+        ],
+        [
+            "an unquoted number",
+            `{"history_summarizer_timeout_ms": ${TOKEN}}`,
+            digits,
+            "unresolved",
+            "schema-recovery",
+            "invalid value (number, 5 chars)",
+        ],
+        [
+            "a negative number",
+            `{"history_summarizer_timeout_ms": ${TOKEN}}`,
+            `-${digits}`,
+            "unresolved",
+            "schema-recovery",
+            "invalid value (number, 6 chars)",
+        ],
+        [
+            "the whole file, a number",
+            TOKEN,
+            digits,
+            "unresolved",
+            "project-file-parse-error",
+            "must be a JSON object, got number",
+        ],
+        [
+            "the whole file, a string",
+            `"${TOKEN}"`,
+            word,
+            "unresolved",
+            "project-file-parse-error",
+            "must be a JSON object, got string",
+        ],
+        [
+            "the whole file, no JSON",
+            TOKEN,
+            word,
+            "unresolved",
+            "project-file-parse-error",
+            "Invalid JSONC",
+        ],
+        [
+            "an ancestor of a rejected key",
+            `{"command": {"${TOKEN}": {"template": "${UNSET}", "__proto__": {}}}}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            'Ignored unsafe config key "__proto__" at depth 3',
+        ],
+        [
+            "a key that holds a dot, above a failed substitution",
+            `{"command": {"v1.${TOKEN}": {"template": "${UNSET}"}}}`,
+            word,
+            "admitted",
+            "substitution-failure",
+            "command.<key>.template",
+        ],
+        [
+            "a key above a failed substitution beside an invalid value",
+            `{"command": {"${TOKEN}": {"template": "${UNSET}"}}, "history_summarizer_timeout_ms": "x"}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            "command.<key>.template",
+        ],
+        [
+            "an object's key and a rejected key beside a project's file that is no JSON",
+            `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}, "__proto__": {}}`,
+            word,
+            "unresolved",
+            "project-file-parse-error",
+            "invalid value (object with 1 key)",
+            "[",
+        ],
+        [
+            "a key above a failed substitution beside a project's file with a rejected key",
+            `{"command": {"${TOKEN}": {"template": "${UNSET}"}}}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            "command.<key>.template",
+            '{"__proto__": {}}',
+        ],
+        [
+            "an array around one failed substitution and a key above a later one",
+            `{"context_researcher": {"fallback_models": ["a/b", "${UNSET_TOO}"]}, "command": {"${TOKEN}": {"template": "${UNSET}"}}}`,
+            word,
+            "admitted",
+            "substitution-failure",
+            // Behind the empty admission reason stand the failures, each as its key path and its message. The array's failure is
+            // the first of them, with its index; sorted by message or by key path it would be the second.
+            "\n\ncontext_researcher.fallback_models.[1]\n",
+        ],
+    ];
+
+    async function noticesOfAStart(cwd: string): Promise<string> {
+        const { pi, allHandlers } = createCountingPi();
+        const notices: string[] = [];
+        const ctx = {
+            ...fakeContext("ses-substituted", cwd),
+            ui: {
+                notify: (text: string) => notices.push(text),
+                setStatus: () => undefined,
+                setWidget: () => undefined,
+            },
+        };
+        const emit = async (event: string, reason: string) => {
+            for (const handler of allHandlers.get(event) ?? []) {
+                await handler(...([{ reason }, ctx] as never[]));
+            }
+        };
+        __test.clearPiEidnaraActive();
+        await eidnaraPiExtension(pi);
+        try {
+            expect(allHandlers.get("session_start")?.length).toBeGreaterThan(1);
+            await emit("session_start", "startup");
+            return notices.join("\n");
+        } finally {
+            // `session_shutdown` cancels the opening timers.
+            await emit("session_shutdown", "quit");
+        }
+    }
+
+    it("reaches no warning, admission reason or reported key path of either loader and no start notice of Pi", async () => {
+        // Each printed path lies under the temporary root.
+        for (const marker of [word, digits]) expect(holdsAPartOf(tmpdir(), marker)).toBe(false);
+        for (const [name, text, value, status, outcome, shown, project] of rows) {
+            const marker = value.replace(/^-/, "");
+            await withUserFile({ text, value, project }, async (cwd) => {
+                const { config, ...opencode } = loadPluginConfigDetailed(cwd);
+                const loaded = {
+                    opencode: { ...opencode, warnings: config.configWarnings ?? [] },
+                    pi: loadPi(cwd),
+                };
+                expect({ name, failures: loaded.pi.substitutionFailures }).toEqual({
+                    name,
+                    failures: opencode.substitutionFailures,
+                });
+                for (const [loader, result] of Object.entries(loaded)) {
+                    const { warnings, admission, substitutionFailures, loadOutcome } = result;
+                    const reason = admission.status === "unresolved" ? admission.reason : "";
+                    const printed = [
+                        ...warnings,
+                        reason,
+                        ...substitutionFailures.flatMap(({ keyPath, message }) => [
+                            keyPath,
+                            message,
+                        ]),
+                    ].join("\n");
+
+                    expect({
+                        name,
+                        loader,
+                        status: admission.status,
+                        outcome: loadOutcome,
+                        shown: printed.includes(shown),
+                        holdsTheMarker: holdsAPartOf(printed, marker),
+                    }).toEqual({
+                        name,
+                        loader,
+                        status,
+                        outcome,
+                        shown: true,
+                        holdsTheMarker: false,
+                    });
+                }
+                const refused = status === "unresolved";
+                for (const start of ["first", "second"]) {
+                    const notices = await noticesOfAStart(cwd);
+
+                    expect({
+                        name,
+                        start,
+                        refused: notices.includes("configuration unresolved"),
+                        holdsTheMarker: holdsAPartOf(notices, marker),
+                    }).toEqual({ name, start, refused, holdsTheMarker: false });
+                }
             });
         }
     });

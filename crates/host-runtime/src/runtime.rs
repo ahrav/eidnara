@@ -860,7 +860,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
             .guard_mut()
             .register_setup_socket(&setup_socket)
             .map_err(HostError::Instance)?;
-        cleanup.guard_mut().wire_digest = config.wire_digest.clone();
+        cleanup.guard_mut().wire_digest = config.published_wire_digest();
         cleanup
             .guard_mut()
             .publish(&setup_socket, &config.daemon_ver)
@@ -969,7 +969,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         auth_key,
         daemon_id,
         daemon_ver: config.daemon_ver.clone(),
-        wire_digest: config.wire_digest.clone(),
+        wire_digest: config.published_wire_digest(),
     });
 
     let mut abandon_guard = AbandonGuard {
@@ -1179,6 +1179,10 @@ async fn shutdown_sequence<H: HostHandler>(
     guard: &mut InstanceGuard,
 ) -> bool {
     let deadline = Instant::now() + shared.timing.shutdown_deadline;
+    // The drain waits for each writer to finish, so it is a wait of the stall rule, also where no other connection
+    // waits: a peer that leaves a frame with egress bytes, or its full pending set, unread for the stall bound is
+    // retired then. The deadline above still ends the whole drain, and comes first for a frame taken late.
+    let _drain = shared.egress_budget.wait_to_drain();
 
     // `accept_loop` has returned before shutdown freezes admission.
     // route opens and new routed dispatch observe `draining`.

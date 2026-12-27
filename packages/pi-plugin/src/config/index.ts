@@ -6,6 +6,7 @@ import {
 import {
     type ConfigAdmission,
     findTierFile,
+    isMissingTier,
     readTierFile,
     rejectedAuthorityKeys,
     screenUserTier,
@@ -16,7 +17,9 @@ import {
     constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    loadBeside,
     type MemoryOptOutTier,
+    optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "@eidnara/opencode/config/project-security";
@@ -29,8 +32,15 @@ import {
     EidnaraConfigSchema,
     parseEidnaraConfig,
 } from "@eidnara/opencode/config/schema/eidnara";
-import { redactConfigIssuePath } from "@eidnara/opencode/config/schema/issue-path";
-import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
+import {
+    describeRejectedKeyPath,
+    redactConfigIssuePath,
+    redactConfigValue,
+} from "@eidnara/opencode/config/schema/issue-path";
+import {
+    type SubstituteFailure,
+    substituteConfigVariables,
+} from "@eidnara/opencode/config/variable";
 import { isPrototypePollutionKey, parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { setOutputReserveConfig } from "@eidnara/opencode/shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
@@ -46,6 +56,8 @@ export interface LoadPiConfigResult {
     config: EidnaraConfig;
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
+    /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
+    isHomeDeclined: boolean;
     warnings: string[];
     loadedFromPaths: string[];
     admission: ConfigAdmission;
@@ -57,6 +69,10 @@ export interface LoadPiConfigResultDetailed extends LoadPiConfigResult {
         userConfig: LoadOutcome;
         projectConfig: LoadOutcome;
     };
+    /**
+     * `substitutionFailures` records only `{env:}` and `{file:}` failures. A sensitive-path advisory
+     * alone sets `loadOutcome` to `substitution-failure` and leaves this list empty.
+     */
     substitutionFailures: Array<{
         keyPath: string;
         source: "user" | "project";
@@ -69,6 +85,7 @@ interface LoadedConfigFile extends ConfigKeySource {
     scope: "user" | "project";
     config: Record<string, unknown>;
     warnings: string[];
+    substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
 }
@@ -102,7 +119,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         const config = parsed;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
-                `Ignored unsafe config key "${keyPath.join(".")}" (security: prototype-pollution keys are not allowed).`,
+                `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
         );
         return {
             path,
@@ -113,11 +130,13 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
                 (warning) => `${path}: ${warning}`,
             ),
+            substitutionFailures: substituted.failures,
             authorityRejections: [
                 ...refusals,
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map((rejection) => `${path}: ${rejection}`),
+            // A sensitive-path advisory in `substituted.warnings` alone sets `loadOutcome` to `substitution-failure`.
             loadOutcome:
                 rejectedKeyPaths.length > 0
                     ? "schema-recovery"
@@ -127,7 +146,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         };
     } catch (error) {
         // A file that went between the look and the open is a missing one, as for the daemon.
-        if (read === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        const beside = read ? null : loadBeside(path, (json) => loadConfigFile(json, scope));
+        if (read === undefined && isMissingTier(error, path)) return beside;
         const failure = error instanceof Error ? error.message : String(error);
         const message = [...(read?.rejections ?? []), failure].join("; ");
         const warning = `${path}: failed to load config: ${message}; using defaults for this file.`;
@@ -137,7 +157,9 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             tokensSubstituted: scope === "user",
             scope,
             config: {},
+            ...optOutsBeside(beside),
             warnings: [warning],
+            substitutionFailures: [],
             authorityRejections: [warning],
             loadOutcome:
                 typeof (error as { code?: unknown }).code === "string"
@@ -145,22 +167,6 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                     : "project-file-parse-error",
         };
     }
-}
-
-function redactConfigValue(value: unknown): string {
-    if (value === undefined) return "<missing>";
-    if (value === null) return "null";
-    if (typeof value === "string") {
-        return `string, ${value.length} char${value.length === 1 ? "" : "s"}`;
-    }
-    if (typeof value === "number") return `number ${value}`;
-    if (typeof value === "boolean") return `boolean ${value}`;
-    if (Array.isArray(value)) return `array, ${value.length} item${value.length === 1 ? "" : "s"}`;
-    if (typeof value === "object") {
-        const keys = Object.keys(value as Record<string, unknown>);
-        return `object with keys [${keys.join(", ")}]`;
-    }
-    return typeof value;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -260,6 +266,8 @@ function overlaySuppliesIssue(
     }
     return depth > 0 && hasOwnPath(overlay, path.slice(0, depth));
 }
+
+const OWNED_BY_USER = " in the user config";
 
 function parsePiConfig(
     rawConfig: Record<string, unknown>,
@@ -369,7 +377,7 @@ function parsePiConfig(
             }
             if (prunedBlock !== undefined) {
                 patched[key] = prunedBlock;
-                const owner = merged !== undefined && !projectIssue ? " in the user config" : "";
+                const owner = merged !== undefined && !projectIssue ? OWNED_BY_USER : "";
                 warnings.push(
                     `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}${owner}, using defaults for those.`,
                 );
@@ -400,50 +408,36 @@ function parsePiConfig(
 }
 
 export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult {
-    const { config, registrationPromptSurface, warnings, loadedFromPaths, admission } =
-        loadPiConfigDetailed(opts);
-    return { config, registrationPromptSurface, warnings, loadedFromPaths, admission };
-}
-
-function collectEmptyStringPaths(value: unknown, prefix = ""): string[] {
-    if (typeof value === "string") {
-        return value === "" && prefix ? [prefix] : [];
-    }
-    if (Array.isArray(value) || value === null || typeof value !== "object") {
-        return [];
-    }
-
-    const paths: string[] = [];
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-        const nextPrefix = prefix ? `${prefix}.${key}` : key;
-        paths.push(...collectEmptyStringPaths(child, nextPrefix));
-    }
-    return paths;
+    const {
+        config,
+        registrationPromptSurface,
+        isHomeDeclined,
+        warnings,
+        loadedFromPaths,
+        admission,
+    } = loadPiConfigDetailed(opts);
+    return {
+        config,
+        registrationPromptSurface,
+        isHomeDeclined,
+        warnings,
+        loadedFromPaths,
+        admission,
+    };
 }
 
 function bindSubstitutionFailures(
     loaded: LoadedConfigFile,
 ): Array<{ keyPath: string; source: "user" | "project"; message: string }> {
-    if (loaded.warnings.length === 0 || loaded.loadOutcome !== "substitution-failure") {
-        return [];
-    }
-    const emptyPaths = collectEmptyStringPaths(loaded.config);
-    return loaded.warnings.map((message) => {
-        const matchedPath = emptyPaths.find((path) => {
-            const tail = path.split(".").at(-1) ?? path;
-            return message.includes(path) || message.toLowerCase().includes(tail.toLowerCase());
-        });
-        return {
-            keyPath: matchedPath ?? "<unknown>",
-            source: loaded.scope,
-            message,
-        };
-    });
+    return loaded.substitutionFailures.map(({ message, path }) => ({
+        keyPath: path === undefined ? "<unknown>" : redactConfigIssuePath(path).join("."),
+        source: loaded.scope,
+        message: `${loaded.path}: ${message}`,
+    }));
 }
 
 function combinedOutcome(args: {
     sources: LoadPiConfigResultDetailed["sources"];
-    substitutionFailures: LoadPiConfigResultDetailed["substitutionFailures"];
     recoveredTopLevelKeys: string[];
 }): LoadOutcome {
     const sourceOutcomes = Object.values(args.sources);
@@ -452,7 +446,7 @@ function combinedOutcome(args: {
     if (args.recoveredTopLevelKeys.length > 0 || sourceOutcomes.includes("schema-recovery")) {
         return "schema-recovery";
     }
-    if (args.substitutionFailures.length > 0) return "substitution-failure";
+    if (sourceOutcomes.includes("substitution-failure")) return "substitution-failure";
     return "ok";
 }
 
@@ -490,7 +484,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         );
     }
     // A cloned repository may delay compaction but must not lower thresholds enough to increase history_summarizer work for the user's account.
-    const trustedBaseConfig = parsePiConfig(userRaw ?? {}, { source: userLoaded }).config;
+    const trustedBase = parsePiConfig(userRaw ?? {}, { source: userLoaded });
+    const trustedBaseConfig = trustedBase.config;
     let merged: ParsePiConfigOptions["merged"];
     let projectRaw: Record<string, unknown> = {};
 
@@ -542,6 +537,11 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     });
     setOutputReserveConfig(parsed.config.output_reserve);
     setWindowOverlayPath(parsed.config.models?.window_overlay_path);
+    // A project override can hide an invalid user field from the merged parse, which names one that it sees as the user's.
+    const told = new Set(parsed.warnings.map((warning) => warning.replace(OWNED_BY_USER, "")));
+    for (const warning of trustedBase.warnings) {
+        if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
+    }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
     for (const warning of keepMemorySwitchOptOuts(parsed.config, [
         { tier: "user", raw: userRaw ?? {} },
@@ -566,11 +566,11 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     return {
         config: parsed.config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
+        isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,
         loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
         loadOutcome: combinedOutcome({
             sources,
-            substitutionFailures,
             recoveredTopLevelKeys,
         }),
         admission,

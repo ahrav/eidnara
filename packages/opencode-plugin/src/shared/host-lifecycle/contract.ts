@@ -281,6 +281,14 @@ function serverProofMessageBytes(daemonVer: string): number {
     );
 }
 
+function nullableWireDigest(value: unknown): string | null {
+    if (value === null) return null;
+    if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {
+        fail("versions.wire is not a SHA-256 digest");
+    }
+    return value;
+}
+
 function nullableDaemonVersion(value: unknown): string | null {
     if (value === null || value === undefined) return null;
     if (
@@ -593,7 +601,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         release: nullableString(rawVersions.release, "versions.release"),
         proof,
         daemon: nullableDaemonVersion(rawVersions.daemon),
-        ...(wire === undefined ? {} : { wire: nullableString(wire, "versions.wire") }),
+        ...(wire === undefined ? {} : { wire: nullableWireDigest(wire) }),
         context: nullableString(rawVersions.context, "versions.context"),
         local_embeddings: nullableString(rawVersions.local_embeddings, "versions.local_embeddings"),
         model_execution: nullableString(rawVersions.model_execution, "versions.model_execution"),

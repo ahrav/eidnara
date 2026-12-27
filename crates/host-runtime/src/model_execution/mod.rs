@@ -51,6 +51,8 @@ pub struct ModelExecutionComponent {
     route_fingerprints: Arc<Mutex<HashMap<RouteHandle, BTreeMap<String, String>>>>,
     credential_verifier: Option<Arc<CredentialVerifier>>,
     first_claims: FirstClaims,
+    /// See [`Self::taking_moved_claims`].
+    takes_moved_claims: bool,
     source_health: SourceHealthCell,
     /// The selected profile source's owner, closed and joined with the runs at shutdown.
     aws_owner: Option<SourceOwner>,
@@ -111,9 +113,18 @@ impl FirstClaims {
     }
 }
 
+/// Whether `presented` has [`source_claim::MOVED_CLAIM`] for `provider`.
+fn is_moved(presented: &BTreeMap<String, String>, provider: &str) -> bool {
+    presented
+        .get(provider)
+        .is_some_and(|claim| claim == source_claim::MOVED_CLAIM)
+}
+
 struct CredentialVerifier {
     env: EnvSnapshot,
     aws_source: Option<AwsProfileSource>,
+    /// See [`ModelExecutionComponent::taking_moved_claims`].
+    takes_moved_claims: bool,
     /// The verifier caches claims under the first installed connection key; `env` and
     /// `aws_source` stay fixed for its lifetime.
     claims: OnceLock<ClaimTable>,
@@ -142,6 +153,12 @@ impl CredentialVerifier {
         });
     }
 
+    /// Whether the claim in `presented` for `provider` is `held`, the host's own.
+    fn holds(&self, held: &str, presented: &BTreeMap<String, String>, provider: &str) -> bool {
+        source_claim::presented_claim_matches(held, presented, provider)
+            || (self.takes_moved_claims && is_moved(presented, provider))
+    }
+
     /// `None` before the connection key is installed, and so before any route binds.
     fn differences(
         &self,
@@ -153,9 +170,7 @@ impl CredentialVerifier {
             let difference = match (held, presented.contains_key(provider)) {
                 (Ok(_), false) => CredentialDifference::AbsentOnRoute,
                 (Err(_), true) => CredentialDifference::AbsentOnHost,
-                (Ok(held), true)
-                    if !source_claim::presented_claim_matches(held, presented, provider) =>
-                {
+                (Ok(held), true) if !self.holds(held, presented, provider) => {
                     CredentialDifference::Differs
                 }
                 _ => return None,
@@ -187,7 +202,7 @@ impl CredentialVerifier {
         let expected = claims.row(harness)[slot]
             .as_deref()
             .map_err(|reason| *reason)?;
-        if source_claim::presented_claim_matches(expected, presented, canonical) {
+        if self.holds(expected, presented, canonical) {
             Ok(())
         } else {
             Err("credential_snapshot_mismatch")
@@ -203,6 +218,7 @@ impl ModelExecutionComponent {
             route_fingerprints: Arc::new(Mutex::new(HashMap::new())),
             credential_verifier: None,
             first_claims: FirstClaims::default(),
+            takes_moved_claims: false,
             source_health: SourceHealthCell::new(SourceObservation::unknown(SourceKind::None)),
             aws_owner: None,
             is_keyless: false,
@@ -237,9 +253,11 @@ impl ModelExecutionComponent {
             credential_verifier: Some(Arc::new(CredentialVerifier {
                 env,
                 aws_source,
+                takes_moved_claims: false,
                 claims: OnceLock::new(),
             })),
             first_claims: FirstClaims::default(),
+            takes_moved_claims: false,
             aws_owner: None,
             is_keyless: false,
             bedrock_endpoint: None,
@@ -247,6 +265,19 @@ impl ModelExecutionComponent {
             state_root,
             sweeps: tokio_util::task::TaskTracker::new(),
         }
+    }
+
+    /// Takes `source_claim::MOVED_CLAIM` for a credential like another, and for the host's own where the host has one.
+    /// It is for a test whose harness and host both call the test's own peers. A session of a harness that calls a
+    /// provider elsewhere differs from every other host, so that host calls no model for it and keeps none of its text
+    /// for one.
+    #[must_use]
+    pub fn taking_moved_claims(mut self) -> Self {
+        self.takes_moved_claims = true;
+        if let Some(verifier) = self.credential_verifier.as_mut().and_then(Arc::get_mut) {
+            verifier.takes_moved_claims = true;
+        }
+        self
     }
 
     /// Reports in this component's health where the Pi children's Bedrock calls go.
@@ -360,7 +391,8 @@ impl CompositeComponent for ModelExecutionComponent {
 
     /// A component without a verifier was started without credentials, so the host lacks every credential that the
     /// route claims. Where the host lacks one and another route of the harness claimed another one first, the route reads
-    /// as one that differs from the host.
+    /// as one that differs from the host. So does one whose harness calls the provider elsewhere, whether the host has a
+    /// credential or not, and that claim takes no place of a first one.
     fn credential_differences(&self, identity: &RouteIdentity) -> Option<CredentialDifferences> {
         let harness = Harness::parse(&identity.harness)?;
         let presented = &identity.credential_fingerprints;
@@ -374,7 +406,8 @@ impl CompositeComponent for ModelExecutionComponent {
         };
         for (provider, difference) in &mut differences {
             if *difference == CredentialDifference::AbsentOnHost
-                && !self.first_claims.is_first(harness, provider, presented)
+                && ((is_moved(presented, provider) && !self.takes_moved_claims)
+                    || !self.first_claims.is_first(harness, provider, presented))
             {
                 *difference = CredentialDifference::Differs;
             }
@@ -494,7 +527,7 @@ impl CompositeComponent for ModelExecutionComponent {
                         .unwrap_or_default();
                     if let Err(reason) = verifier.verify(key.harness, &send.provider, &fingerprints)
                     {
-                        return app_error("harness_unavailable", reason);
+                        return app_error(protocol::CREDENTIAL_UNAVAILABLE_CODE, reason);
                     }
                 }
                 match self.supervisor.send(&key, send, &ctx.body) {
@@ -974,6 +1007,7 @@ mod tests {
             let verifier = CredentialVerifier {
                 env: env.clone(),
                 aws_source: aws_source.clone(),
+                takes_moved_claims: false,
                 claims: OnceLock::new(),
             };
             assert_eq!(

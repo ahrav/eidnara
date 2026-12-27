@@ -26,6 +26,10 @@ const KNOWN_SLOTS: Record<string, KnownSlot> = {
             classification: "VERDICT",
             reason: "Correct by contract: the first persisted user message freezes that session's tool surface.",
         },
+    "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:reduceBySubagent": {
+        classification: "VERDICT",
+        reason: "Correct by contract: the first read of a subagent's rules that succeeds freezes its tool surface, and a failed read stores nothing.",
+    },
     "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:permissionDeniedBySession":
         {
             classification: "DIAGNOSTIC",
@@ -95,7 +99,11 @@ describe("latch permanence classification guard", () => {
             }
         }
 
-        expect(inlineTestBlocks).toEqual([]);
+        // A preload replaces a module through `bun:test`, and the runner takes none that is a test file.
+        expect(inlineTestBlocks.sort()).toEqual([
+            "packages/pi-plugin/src/config/__tests__/opencode-through-pi.ts",
+            "packages/pi-plugin/src/config/__tests__/pi-through-opencode.ts",
+        ]);
         const unclassified = [...discovered].filter((slot) => !(slot in KNOWN_SLOTS)).sort();
         expect(
             unclassified,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as config from "./config";
@@ -9,6 +9,9 @@ import {
 } from "./features/context/project-identity";
 import * as moduleTransport from "./hooks/context/module-transport";
 import * as sessionNotification from "./hooks/context/send-session-notification";
+import * as conflictWarning from "./plugin/conflict-warning-hook";
+import { DCP_CONFLICT_REASON, noFoldAuthorityReason } from "./shared/conflict-detector";
+import * as foldAuthorityStatus from "./shared/fold-authority-status";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 import {
@@ -79,7 +82,7 @@ describe("plugin factory with a config file that holds an unknown key", () => {
     let restoreEnv: () => void;
 
     beforeEach(() => {
-        directory = mkdtempSync(join(tmpdir(), "eidnara-refusal-project-"));
+        directory = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-refusal-project-")));
         configHome = mkdtempSync(join(tmpdir(), "eidnara-refusal-config-"));
         dataHome = mkdtempSync(join(tmpdir(), "eidnara-refusal-data-"));
         restoreEnv = isolateEnv(HOST_CONFIG_ENV);
@@ -173,6 +176,50 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         expect(lines[0]).toEndWith(" Restart OpenCode after fixing the file.");
     });
 
+    test("an instance in a subdirectory goes by the file at the checkout's root, at its start and at each later read", async () => {
+        const sub = join(directory, "sub");
+        mkdirSync(join(directory, ".git"));
+        const atRoot = join(directory, ".eidnara", "eidnara.jsonc");
+        writeConfig(atRoot, { future_feature_flag: true });
+        writeConfig(join(sub, ".eidnara", "eidnara.jsonc"), {});
+        const server = await freshPluginServer();
+
+        expect(await server({ directory: sub, client: fakeClient().client })).toEqual({});
+        expect(refusalLogLines()).toEqual([expect.stringContaining(` in ${atRoot}. `)]);
+
+        writeConfig(atRoot, {});
+        const left = writeConfig(join(sub, ".eidnara", "eidnara.jsonc"), {
+            future_feature_flag: true,
+        });
+        const warned = spyOn(logger.log, "warn").mockImplementation(() => {});
+        const authority = spyOn(foldAuthorityStatus, "pluginFoldAuthority");
+        const started = await server({ directory: sub, client: fakeClient().client });
+        try {
+            expect(rpcStartSpy).toHaveBeenCalledTimes(1);
+            const { readDisk } = authority.mock.results[0]?.value ?? {};
+            // The daemon refuses the file of the session's own directory, and folds nothing new there.
+            expect(readDisk().reason).toContain(` in ${left}. `);
+            writeConfig(left, {});
+            expect(readDisk().kind).toBe("native");
+            writeConfig(atRoot, { future_feature_flag: true });
+            expect(readDisk().reason).toContain(` in ${atRoot}. `);
+            // Under another user's root the later reads keep the session's own directory, as the start does.
+            const user = spyOn(process, "getuid").mockReturnValue(statSync(directory).uid + 1);
+            try {
+                expect(readDisk().kind).toBe("native");
+            } finally {
+                user.mockRestore();
+            }
+            expect(warned.mock.calls.map(([message]) => String(message))).toContainEqual(
+                expect.stringContaining(`${left} is not the project's file`),
+            );
+        } finally {
+            warned.mockRestore();
+            authority.mockRestore();
+            await disposeInstance(started, sub);
+        }
+    });
+
     test("the timer recorder sees a timer that is set while it runs", async () => {
         const [, delays] = await withRecordedTimers(async () => void setTimeout(() => {}, 7));
         expect(delays).toEqual([7]);
@@ -221,8 +268,74 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         }
     });
 
+    const REFUSED = "configuration unresolved. While it is refused, Eidnara folds no new session";
+    test.each([
+        ["a refused file, and nobody compacts", "{", false, [], [REFUSED]],
+        ["a refused file, and OpenCode compacts", "{", true, [], undefined],
+        [
+            "a refused file beside DCP",
+            "{",
+            false,
+            ["@tarquinen/opencode-dcp"],
+            [DCP_CONFLICT_REASON],
+        ],
+        [
+            "an admitted file, and nobody compacts",
+            "{}",
+            false,
+            [],
+            [noFoldAuthorityReason("no summarizer model is configured")],
+        ],
+        [
+            "a summarizer that is turned off, and nobody compacts",
+            '{"history_summarizer":{"model":"openai/gpt-6","disable":true}}',
+            false,
+            [],
+            [noFoldAuthorityReason("history_summarizer.disable is true")],
+        ],
+        [
+            "a summarizer that is turned off, and OpenCode compacts",
+            '{"history_summarizer":{"model":"openai/gpt-6","disable":true}}',
+            true,
+            [],
+            [],
+        ],
+        ["an admitted file, and OpenCode compacts", "{}", true, [], []],
+    ])("Desktop is told what stands: %s", async (_name, written, auto, plugin, told) => {
+        const file = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {});
+        writeFileSync(file, written);
+        writeConfig(join(directory, "opencode.json"), {
+            plugin,
+            compaction: { auto, prune: false },
+        });
+        const sent = spyOn(conflictWarning, "sendConflictWarning").mockImplementation(
+            async () => {},
+        );
+        const cleaned = spyOn(conflictWarning, "cleanupConflictWarnings").mockImplementation(
+            async () => {},
+        );
+        const levels = { ...logger.log };
+        const logged = Object.assign(spyOn(logger, "log"), levels);
+        try {
+            const server = await freshPluginServer();
+            const hooks = await server({ directory, client: fakeClient().client });
+            const reasons = sent.mock.calls.flatMap(([, , warning]) => warning.reasons);
+            expect(reasons).toEqual((told ?? []).map((reason) => expect.stringContaining(reason)));
+            // Both say that Eidnara runs as it should.
+            const allIsWell = told?.length === 0 ? 1 : 0;
+            expect(cleaned).toHaveBeenCalledTimes(allIsWell);
+            const lines = logged.mock.calls.map(([line]) => String(line));
+            expect(lines.filter((line) => line.includes("no conflicts detected"))).toHaveLength(
+                allIsWell,
+            );
+            await disposeInstance(hooks, directory);
+        } finally {
+            for (const spy of [sent, cleaned, logged]) spy.mockRestore();
+        }
+    });
+
     test("any other config load error still rejects the factory", async () => {
-        const loadSpy = spyOn(config, "loadPluginConfigDetailed").mockImplementation(() => {
+        const loadSpy = spyOn(config, "loadSessionConfigDetailed").mockImplementation(() => {
             throw new Error("config read exploded");
         });
         try {

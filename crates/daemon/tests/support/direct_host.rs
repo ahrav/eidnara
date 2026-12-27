@@ -177,7 +177,15 @@ impl Launch {
 /// A command that runs `program` under the soft limit `descriptors` on open files, set by a shell ahead of it. The
 /// shell becomes the program, so the command's process is the program's.
 pub fn under_descriptor_limit(descriptors: u64, program: &Path) -> Command {
-    let lowered = format!("ulimit -S -n {descriptors} && exec \"$0\" \"$@\"");
+    under_descriptor_limits(descriptors, None, program)
+}
+
+/// [`under_descriptor_limit`] under the soft limit `soft`, with the hard limit lowered to `hard` where one is given:
+/// the program raises its soft limit no further than that.
+pub fn under_descriptor_limits(soft: u64, hard: Option<u64>, program: &Path) -> Command {
+    // The soft limit first: a shell refuses a hard limit below the soft one that stands.
+    let hard = hard.map_or_else(String::new, |hard| format!(" && ulimit -H -n {hard}"));
+    let lowered = format!("ulimit -S -n {soft}{hard} && exec \"$0\" \"$@\"");
     let mut shell = Command::new("/bin/sh");
     shell.args(["-c", &lowered]).arg(program);
     shell
@@ -209,7 +217,10 @@ pub fn write_summarizer_user_tier(root: &Path) -> PathBuf {
 
 impl FixtureProcess {
     pub fn start() -> Self {
-        Self::start_in(tempfile::tempdir().expect("fixture state root"))
+        // Owner-only from its first moment: discovery refuses a root that others can write, as an open umask makes one.
+        let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        let root = tempfile::Builder::new().permissions(owner_only).tempdir();
+        Self::start_in(root.expect("fixture state root"))
     }
 
     pub fn start_in(root: tempfile::TempDir) -> Self {
@@ -420,11 +431,12 @@ impl FixtureProcess {
         assert!(status.success(), "SIGTERM delivery failed");
     }
 
-    /// SIGKILL terminates the fixture before its exit handlers run.
-    pub fn kill(&mut self) {
+    /// SIGKILL terminates the fixture before its exit handlers run. Returns how it ended, which names another end than the
+    /// signal where the fixture had ended by itself.
+    pub fn kill(&mut self) -> ExitStatus {
         let mut child = self.child.take().expect("fixture child");
         child.kill().expect("send SIGKILL");
-        child.wait().expect("reap the fixture");
+        child.wait().expect("reap the fixture")
     }
 
     pub fn shutdown(self) -> CapturedOutput {
@@ -619,7 +631,7 @@ pub fn send_body(prompt: &str) -> Value {
             "prompt": prompt,
             "model": {"provider": "fixture", "model": "deterministic"},
             "tools": [],
-            "generation": {"max_output_tokens": 1_024, "temperature": 0.1}
+            "generation": {"max_output_tokens": 1_024}
         }
     })
 }

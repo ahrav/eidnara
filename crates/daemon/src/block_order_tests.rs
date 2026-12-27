@@ -6,7 +6,10 @@ use super::memory_auto_delivery_tests::{body, capture, classed, offered_id, repl
 use super::*;
 use crate::block_order::{self, Mark};
 use crate::canonical_memory::CanonicalMemory;
-use crate::history_summarizer_producer::{ErrorClass, ErrorClassification};
+use crate::history_summarizer_producer::{
+    ErrorClass, ErrorClassification, HistorySummarizerCallFailure, HistorySummarizerSendOutcome,
+    host_terminal_for_test,
+};
 use host_runtime::model_execution::protocol::ErrorScope;
 
 const WRITER: u16 = 61;
@@ -372,9 +375,9 @@ async fn a_drained_queue_answers_ready_and_its_run_records_the_replys_marks() {
         "the execution session is purged after the call"
     );
     assert_eq!(
-        *producer.generations.lock().unwrap(),
-        [(4096, 0.1)],
-        "the call asks for 4,096 output tokens at the classifier's temperature"
+        *producer.output_bounds.lock().unwrap(),
+        [4096],
+        "the call asks for 4,096 output tokens"
     );
     let waits = producer.await_timeouts.lock().unwrap().clone();
     assert_eq!(waits.len(), 1);
@@ -776,6 +779,7 @@ async fn a_reply_is_recorded_under_the_kernel_writer_within_its_wait() {
         crate::memory_capture::CaptureWaits {
             plan_commit_budget: Duration::from_secs(10),
             commit_wait: Duration::from_millis(100),
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
     seed(&handler, &project, 0..1);
@@ -865,7 +869,7 @@ async fn a_row_withdrawn_while_the_call_connects_is_in_no_prompt() {
 }
 
 /// Withdraws a memory from the automatic surfaces, as a user's rejection does.
-fn withdraw(handler: &Handler, memory: &str) {
+pub(super) fn withdraw(handler: &Handler, memory: &str) {
     withdraw_in(&handler.kernel, memory);
 }
 
@@ -924,7 +928,8 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
     settle(&handler).await;
     assert_eq!(connects(&producer), 0, "a source awaits extraction");
     // A route of another harness holds no lease and has no source of its own, so its claim
-    // finds no plan and answers by the project's count: one source pending, no run.
+    // finds no plan. It has nothing to come back for, and the project's count says that one
+    // source is pending, so no run begins.
     bind_as(
         &handler,
         OTHER_HARNESS,
@@ -933,7 +938,7 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
         capture_config(),
     );
     let waiting = next(&handler, OTHER_HARNESS, "other").await;
-    assert_eq!(waiting["state"], "pending", "{waiting}");
+    assert_eq!(waiting["state"], "ready", "{waiting}");
     assert_eq!(waiting["pending"], 1, "{waiting}");
     settle(&handler).await;
     assert_eq!(
@@ -1011,6 +1016,90 @@ async fn a_run_names_the_chain_model_and_a_route_with_no_chain_starts_none() {
         .map(|(_, _, rationale)| rationale["model"].clone())
         .collect();
     assert_eq!(models, [json!(CHAIN_MODEL)]);
+}
+
+/// The host refuses the first model for its provider's credential, or the call's 90 seconds end before its request left. The
+/// statements go to no other provider that the chain names, no model has seen them, and the next drain asks about them. A
+/// request that had left can have arrived, so its statements stay out of later calls, also where the end of the wait held
+/// back its repeat.
+#[tokio::test]
+async fn a_call_that_no_model_has_seen_leaves_its_rows_to_a_later_run() {
+    let lost = || {
+        HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+            HistorySummarizerSendOutcome::OutcomeUnknown,
+            "connection_lost",
+            "the connection ended behind the send",
+        ))
+    };
+    let beyond_the_wait = Duration::from_secs(91);
+    for (case, class, sent, is_asked_again) in [
+        ("the credential is refused", "model_failed", 1, true),
+        ("the route is not open", "timed_out", 0, true),
+        (
+            "the look at the file outlasts the wait",
+            "timed_out",
+            0,
+            true,
+        ),
+        ("the request is out", "timed_out", 1, false),
+        ("the repeat is due", "timed_out", 1, false),
+    ] {
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..1);
+        let config = DaemonConfig {
+            model_chain: ["test/model", "other/model"].map(str::to_owned).to_vec(),
+            ..capture_config()
+        };
+        bind(&handler, NO_CHAIN, &project, "chain", config);
+        let answers = |answer| producer.start_errors.lock().unwrap().push_back(Err(answer));
+        let look_ms = &handler.capture_look_ms;
+        match case {
+            "the credential is refused" => {
+                answers(host_terminal_for_test("credential_unavailable"));
+            }
+            "the route is not open" => producer.block_route.store(true, Ordering::SeqCst),
+            "the look at the file outlasts the wait" => {
+                look_ms.store(beyond_the_wait.as_millis() as u64, Ordering::SeqCst);
+            }
+            "the request is out" => producer.block_start.store(true, Ordering::SeqCst),
+            _ => {
+                producer.repeats_unknown.store(true, Ordering::SeqCst);
+                answers(lost());
+                let passes = move || crate::pass_paused_time(beyond_the_wait);
+                *producer.on_start.lock().unwrap() = Some(Box::new(passes));
+            }
+        }
+        tokio::time::pause();
+        let reply = next(&handler, NO_CHAIN, "chain").await;
+        assert_eq!(reply["state"], "ready", "{case}: {reply}");
+        handler.tasks.close();
+        tokio::time::timeout(Duration::from_secs(900), handler.tasks.wait())
+            .await
+            .expect("the run ends");
+        handler.tasks.reopen();
+        look_ms.store(0, Ordering::SeqCst);
+        tokio::time::resume();
+        assert_eq!(handler.block_order.failed(), [class], "{case}");
+        assert_eq!(attempts(&producer).len(), sent, "{case}");
+        assert_eq!(producer.purges.lock().unwrap().len(), 1, "{case}");
+        assert!(stored_marks(&handler, &project).is_empty(), "{case}");
+
+        for held in [&producer.block_route, &producer.block_start] {
+            held.store(false, Ordering::SeqCst);
+        }
+        script(&producer, "1 standing\n");
+        let reply = next(&handler, NO_CHAIN, "chain").await;
+        assert_eq!(reply["state"], "ready", "{case}: {reply}");
+        settle(&handler).await;
+        let again = usize::from(is_asked_again);
+        assert_eq!(attempts(&producer).len(), sent + again, "{case}");
+        assert!(
+            attempts(&producer)
+                .iter()
+                .all(|call| call.model == "test/model")
+        );
+        assert_eq!(stored_marks(&handler, &project).len(), again, "{case}");
+    }
 }
 
 #[tokio::test]
@@ -1146,6 +1235,160 @@ async fn a_kernel_caller_changes_no_block_order_mark() {
     let subject = crate::claim_sources::ClaimSubject::from_object(&read.rows[0].object).unwrap();
     let claims = crate::claim_sources::claim_units(&subject, &read.decisions[&mark]).unwrap();
     assert!(claims.units.is_empty(), "search publishes no mark");
+}
+
+/// The judging sends stored statements to a model, behind the answer to the drain that starts it. The user's file is
+/// asked as the drain is let in, as the run starts, ahead of each batch and ahead of the marks of each reply. A run that
+/// ends by it has not failed, and the next one asks about the rows that it left.
+#[tokio::test]
+async fn judging_ends_where_the_user_turned_capture_off_or_took_the_model_out() {
+    use crate::config::CaptureModels;
+    // The model that the drain is given stands in the file for the reading of statements alone.
+    let named_to_read = || CaptureModels::Named {
+        chain: Arc::from([]),
+        reader: Some("test/model".into()),
+        reviewers: Vec::new(),
+    };
+    let on = usize::MAX;
+    // How many looks find a yes, how many of these find the model in the chain, the requests that go out and the marks kept.
+    for (yeses, named, calls, marks) in [
+        (1, on, 0, 0),
+        (2, on, 0, 0),
+        (3, on, 1, 0),
+        (4, on, 1, 40),
+        (5, on, 2, 40),
+        (6, on, 2, 41),
+        (on, 0, 0, 0),
+        (on, 2, 0, 0),
+        (on, 4, 1, 40),
+        (on, 5, 2, 41),
+    ] {
+        let case = format!("{yeses} {named}");
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..41);
+        let all: String = (1..=40).map(|n| format!("{n} standing\n")).collect();
+        for reply in [all.as_str(), "1 standing\n"] {
+            script(&producer, reply);
+        }
+        handler.capture_yeses.store(yeses, Ordering::SeqCst);
+        if named != on {
+            let mut models = handler.named_models.lock().unwrap();
+            models.push_back(named_to_read());
+            for _ in 1..named {
+                models.push_front(CaptureModels::Any);
+            }
+            if named == 0 {
+                models.pop_front();
+            }
+        }
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(attempts(&producer).len(), calls, "{case}");
+        assert_eq!(mark_records(&handler, &project).len(), marks, "{case}");
+        assert!(handler.block_order.failed().is_empty(), "{case}");
+
+        handler.capture_yeses.store(on, Ordering::SeqCst);
+        *handler.named_models.lock().unwrap() = [CaptureModels::Any].into();
+        producer.await_results.lock().unwrap().clear();
+        for reply in [all.as_str(), "1 standing\n"] {
+            script(&producer, reply);
+        }
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(mark_records(&handler, &project).len(), 41, "{case}");
+    }
+}
+
+/// The parts of a refused batch go out behind the same question, and what a reply says is kept behind it. A run that ends
+/// by it has not failed, and the next one asks about each row that it left, also those of a part that it had not come to.
+#[tokio::test]
+async fn a_refused_batch_is_not_asked_about_in_halves_once_the_user_turned_capture_off() {
+    for (yeses, calls) in [(3, 1), (4, 2)] {
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..2);
+        refuse_run(&producer);
+        script(&producer, "1 standing\n");
+        handler.capture_yeses.store(yeses, Ordering::SeqCst);
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(attempts(&producer).len(), calls, "{yeses}");
+        assert!(mark_records(&handler, &project).is_empty(), "{yeses}");
+        assert!(handler.block_order.failed().is_empty(), "{yeses}");
+
+        handler.capture_yeses.store(usize::MAX, Ordering::SeqCst);
+        producer.await_results.lock().unwrap().clear();
+        script(&producer, "1 standing\n2 standing\n");
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(mark_records(&handler, &project).len(), 2, "{yeses}");
+    }
+}
+
+/// A send whose end nobody knows is repeated where the file still permits it. Where it does not, the run ends as at any
+/// other no and has not failed. The rows of that send can have been asked about, so no later run asks again, and those of
+/// the half behind it are asked.
+#[tokio::test]
+async fn a_repeat_that_is_not_permitted_leaves_the_other_half_to_a_later_run() {
+    let rows = |range: std::ops::Range<usize>| numbered(&range.map(convention).collect::<Vec<_>>());
+    // Whether it is the send of the batch, or that of its first half, and how many looks find a yes.
+    for (is_half, yeses) in [(false, 3), (true, 4)] {
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..2);
+        producer.repeats_unknown.store(true, Ordering::SeqCst);
+        let mut expected = vec![rows(0..2)];
+        if is_half {
+            refuse_run(&producer);
+            let started = RunHandle {
+                run_id: "batch".to_owned(),
+            };
+            producer.start_errors.lock().unwrap().push_back(Ok(started));
+            expected.push(rows(0..1));
+        }
+        let lost = HistorySummarizerCallFailure::untagged(
+            HistorySummarizerSendOutcome::OutcomeUnknown,
+            "connection_lost",
+            "the connection ended behind the send".to_owned(),
+        );
+        let lost = HistorySummarizerProducerError::Call(lost);
+        producer.start_errors.lock().unwrap().push_back(Err(lost));
+        handler.capture_yeses.store(yeses, Ordering::SeqCst);
+        drained_next(&handler).await;
+        settle(&handler).await;
+        let asked = || -> Vec<String> {
+            let calls = attempts(&producer).into_iter();
+            calls.map(|call| call.prompt).collect()
+        };
+        assert_eq!(asked(), expected);
+        assert!(handler.block_order.failed().is_empty(), "half: {is_half}");
+
+        handler.capture_yeses.store(usize::MAX, Ordering::SeqCst);
+        script(&producer, "1 standing\n");
+        drained_next(&handler).await;
+        settle(&handler).await;
+        expected.extend(is_half.then(|| rows(1..2)));
+        assert_eq!(asked(), expected);
+    }
+}
+
+/// A row that left the block since the batch is in no half's request. Where a no ends the run at that half it is no more
+/// noted as asked than the others, so it is asked about once the block serves it again.
+#[tokio::test]
+async fn a_row_that_a_half_no_longer_shows_is_not_noted_as_asked_behind_a_no() {
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..4);
+    let kernel = Arc::clone(&handler.kernel);
+    let withdraws = move || withdraw_in(&kernel, &convention_id(0));
+    *producer.on_await_output.lock().unwrap() = Some(Box::new(withdraws));
+    refuse_run(&producer);
+    handler.capture_yeses.store(3, Ordering::SeqCst);
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 1);
+    let noted = [0, 1, 2, 3].map(|index| {
+        let mark = crate::block_order::mark_id(&scope(&project), &convention_id(index));
+        handler.block_order.asked(&mark)
+    });
+    assert_eq!(noted, [false; 4]);
 }
 
 /// Stores one convention per commit, oldest first, so the serving order of
@@ -2443,6 +2686,35 @@ async fn a_run_that_failed_for_another_reason_is_not_asked_again() {
             1,
             "{case}: the scripted reply stays unread"
         );
+    }
+}
+
+/// Pi does not have the model that the call named, so nothing was sent. The
+/// rows are asked about again behind the next drained queue, by the model that
+/// the user has named by then. In the control the model itself failed, and its
+/// rows are asked about no more.
+#[tokio::test]
+async fn the_rows_of_a_call_whose_model_pi_lacks_are_asked_about_again() {
+    let lacks = "pi has no model test/model; it would use test/model-mini";
+    for (detail, calls) in [(lacks, 2), ("run failed", 1)] {
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..2);
+        run_failure(
+            &producer,
+            detail,
+            Some((ErrorClass::Permanent, ErrorScope::Model)),
+        );
+        script(&producer, "1 standing\n2 standing\n");
+        for _ in 0..2 {
+            drained_next(&handler).await;
+            settle(&handler).await;
+        }
+        let asked = attempts(&producer);
+        assert_eq!(asked.len(), calls, "{detail}");
+        assert_eq!(asked[0].prompt, asked[calls - 1].prompt, "{detail}");
+        let marked = stored_marks(&handler, &project).len();
+        assert_eq!(marked, 2 * (calls - 1), "{detail}");
+        assert_eq!(handler.block_order.failed(), ["model_failed"], "{detail}");
     }
 }
 

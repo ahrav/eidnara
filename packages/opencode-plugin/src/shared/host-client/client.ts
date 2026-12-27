@@ -15,6 +15,7 @@
  */
 
 import { access } from "node:fs/promises";
+import { evaluateWire } from "../host-lifecycle/compatibility";
 import { type AwsSourceSelection, selectAwsSource } from "./aws-source";
 import {
     type ConnectionDiagnosticEvent,
@@ -536,6 +537,8 @@ export class HostClient {
         options: Pick<RequestOptions, "expectedDaemonId" | "sendBy"> & {
             credentialSource?: Record<string, string | undefined>;
             awsSource?: AwsSourceSelection;
+            /** The providers that the harness calls elsewhere, or may; see `MOVED_CLAIM`. */
+            moved?: readonly string[];
             /** `null` omits the ambient `EIDNARA_MODULE_ID` / `EIDNARA_LAUNCH_NONCE` pair for this bind only; absent, the pair is read from the process environment. */
             consumerIdentity?: null;
         } = {},
@@ -548,7 +551,13 @@ export class HostClient {
         return this.controlRouteOpen(
             active,
             target,
-            this.identityForConnection(active, opened, options.credentialSource, options.awsSource),
+            this.identityForConnection(
+                active,
+                opened,
+                options.credentialSource,
+                options.awsSource,
+                options.moved,
+            ),
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
             sendBy,
@@ -1251,7 +1260,8 @@ export class HostClient {
             if (typeof channel !== "number" || typeof epoch !== "number") {
                 throw new RangeError("route.open response carried no numeric route handle");
             }
-            handle = createRouteHandle(channel, epoch, active.token, readRouteAnswer(parsed));
+            const answer = readRouteAnswer(parsed, identity.credential_fingerprints);
+            handle = createRouteHandle(channel, epoch, active.token, answer);
         } catch (error) {
             // The host may have bound a route the client cannot name, so it cannot send route Goodbye for it. Retiring
             // the generation obliges the host to settle every route on it instead of stranding the binding.
@@ -1583,6 +1593,7 @@ export class HostClient {
         identity: BindIdentity,
         credentialSource: Record<string, string | undefined> | undefined = this.credentialSource,
         awsSource: AwsSourceSelection | undefined = this.awsSource,
+        moved: readonly string[] = [],
     ): BindIdentity {
         if (
             credentialSource === undefined ||
@@ -1595,6 +1606,7 @@ export class HostClient {
             identity.harness,
             credentialSource,
             awsSource ?? ENVIRONMENT_SOURCE,
+            moved,
         );
         const { credential_fingerprints: _supplied, ...base } = identity;
         return Object.keys(fingerprints).length === 0
@@ -1752,6 +1764,18 @@ function requireOpArray(value: unknown, field: string, allowEmpty: boolean): str
 }
 
 function parseHostStatusResponse(parsed: Record<string, unknown>): HostStatusSnapshot {
+    const word = parsed.wire_digest;
+    const named =
+        typeof word === "string" && /^[0-9a-f]{64}$/.test(word) ? { wireDigest: word } : {};
+    try {
+        return { ...parseReadiness(parsed), ...named };
+    } catch (error) {
+        if (parsed.op !== "host.status" || evaluateWire(named.wireDigest).ok) throw error;
+        return { health: "failing", metrics: { components: {} }, ...named };
+    }
+}
+
+function parseReadiness(parsed: Record<string, unknown>): HostStatusSnapshot {
     if (parsed.op !== "host.status") {
         throw new HostCallError(
             "terminal",
@@ -1798,11 +1822,9 @@ function parseHostStatusResponse(parsed: Record<string, unknown>): HostStatusSna
             "malformed_control_response",
         );
     }
-    const word = parsed.wire_digest;
     return {
         health,
         metrics: parsed.metrics as Record<string, unknown>,
-        ...(typeof word === "string" && /^[0-9a-f]{64}$/.test(word) ? { wireDigest: word } : {}),
         ...(sharedMemory === undefined
             ? {}
             : { sharedMemory: sharedMemory as Record<string, unknown> }),

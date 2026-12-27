@@ -565,6 +565,55 @@ fn log_transactions(log: &[u8]) -> Vec<std::ops::Range<usize>> {
     transactions
 }
 
+/// A truncating checkpoint empties the log file, says so, and says that it was held back while a read transaction
+/// stands on an earlier snapshot, and while another connection writes, also where the log file is empty. A deadline
+/// that has passed runs none. Its answer reads the file that stands under the log's name: one that is not empty is no
+/// empty log, though the checkpoint was held back by no one.
+#[cfg(feature = "test-support")]
+#[test]
+fn a_truncating_checkpoint_says_whether_it_left_an_empty_log() {
+    use std::time::{Duration, Instant};
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let log = || fs::metadata(wal_path(root.path())).unwrap().len();
+    commit_domain(&store, "a").unwrap();
+    let reader = Connection::open(core_path(root.path())).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let tip = |row: &rusqlite::Row<'_>| row.get::<_, i64>(0);
+    let commits = "SELECT COUNT(*) FROM commit_log";
+    reader.query_row(commits, [], tip).unwrap();
+    commit_domain(&store, "b").unwrap();
+
+    let later = || Instant::now() + Duration::from_secs(5);
+    assert_eq!(store.checkpoint_truncate(later()), Ok(false));
+    assert!(log() > 0);
+    reader.execute_batch("COMMIT").unwrap();
+    assert_eq!(
+        store.checkpoint_truncate(Instant::now()),
+        Err(KernelError::Deadline)
+    );
+    assert!(log() > 0);
+    assert_eq!(store.checkpoint_truncate(later()), Ok(true));
+    assert_eq!(log(), 0);
+    reader.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert_eq!(store.checkpoint_truncate(later()), Ok(false));
+    assert_eq!(log(), 0);
+    reader.execute_batch("COMMIT").unwrap();
+    // Another entry under the log's name is not the file that was truncated.
+    let moved = root.path().join("moved");
+    fs::rename(wal_path(root.path()), &moved).unwrap();
+    assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
+    // A regular file there is read for its length: the answer says that no empty log stands under the name.
+    fs::write(wal_path(root.path()), b"frames").unwrap();
+    assert_eq!(store.checkpoint_truncate(later()), Ok(false));
+    fs::remove_file(wal_path(root.path())).unwrap();
+    let fifo = std::process::Command::new("mkfifo")
+        .arg(wal_path(root.path()))
+        .status();
+    assert!(fifo.unwrap().success());
+    assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
+}
+
 /// A2 and A3: behind a writer that ended with no close, a store that lost an acknowledged commit with a part of its
 /// log is refused and left as it is, and the store with its log whole opens. Once on a store whose log was never
 /// checkpointed, and once on one whose log started over behind a checkpoint, so that frames of the log before stand
@@ -667,6 +716,45 @@ fn a_clean_close_behind_a_read_leaves_every_commit_in_the_store_file_and_no_log(
     let alone = tempfile::tempdir().unwrap();
     fs::copy(core_path(dir.path()), core_path(alone.path())).unwrap();
     assert_eq!(highest_commit(alone.path()), committed);
+}
+
+/// The open of an existing store reads its file through ahead of the page check, and no further than the pages that
+/// its header counts. When the check's connection stands, set up and with no statement on the store run on it, the
+/// opening thread has read at least as many bytes as those pages hold and fewer than twice as many, though a tail
+/// that no page of the header counts makes the file three times as long. The count is the thread's, of all its reads
+/// since the open began, the header's among them. The system counts the bytes that a thread takes by its reads,
+/// whatever serves them, so the count holds on a shared runner.
+///
+/// Fails an open that hands the classification no read, one that reads the file behind the check, one that reads it
+/// twice, and one that reads the tail.
+#[test]
+fn an_open_reads_the_store_through_ahead_of_its_page_check() {
+    fn read_by_this_thread() -> u64 {
+        let io = fs::read_to_string("/proc/thread-self/io")
+            .expect("the system counts each thread's reads (CONFIG_TASK_IO_ACCOUNTING)");
+        let count = io.lines().find_map(|line| line.strip_prefix("rchar: "));
+        count.expect("a count of the bytes read").parse().unwrap()
+    }
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let store = core_path(dir.path());
+    let length = fs::metadata(&store).unwrap().len();
+    let lengthened = fs::OpenOptions::new().write(true).open(&store).unwrap();
+    lengthened.set_len(3 * length).unwrap();
+    drop(lengthened);
+
+    let at_the_check = std::rc::Rc::new(std::cell::Cell::new(None));
+    let seen = std::rc::Rc::clone(&at_the_check);
+    KernelStore::before_next_classification_for_test(move |_| {
+        seen.set(Some(read_by_this_thread()));
+    });
+    let before = read_by_this_thread();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let read = at_the_check.get().expect("the open classified no store") - before;
+    assert!(
+        (length..2 * length).contains(&read),
+        "{read} bytes read ahead of the check of {length} bytes of pages"
+    );
 }
 
 /// The record's form: two slots written in turn, so that the bytes behind each of three commits are these; a slot cut
@@ -2323,6 +2411,27 @@ fn a_cut_first_open_whose_rollback_fails_is_an_io_failure_and_keeps_its_bytes() 
     assert_eq!(open_over(&root), (Some(KernelError::Io), true));
     mode(0o600).unwrap();
     drop(KernelStore::open(&root).unwrap());
+}
+
+/// A root is refused where the directory that holds it, or the highest one the open would make, cannot be opened for the
+/// sync of the name: a commit answered there could go with the name behind a power cut. A refused first open makes
+/// nothing, so that the next one is refused as well.
+#[test]
+fn a_root_whose_holder_cannot_be_read_is_an_io_failure() {
+    if rustix::process::geteuid().is_root() {
+        return; // Root reads a directory of any mode.
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (stands, fresh) = (dir.path().join("kernel"), dir.path().join("made/kernel"));
+    drop(KernelStore::open(&stands).unwrap());
+    let mode = |mode| fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o300);
+    let refused = [&stands, &fresh, &fresh].map(|root| KernelStore::open(root).map(drop));
+    mode(0o700);
+    assert_eq!(refused, [Err(KernelError::Io); 3]);
+    for root in [&stands, &fresh] {
+        drop(KernelStore::open(root).unwrap());
+    }
 }
 
 /// The incarnation of the store below `root`, whose schema is this build's and whose journal is gone.

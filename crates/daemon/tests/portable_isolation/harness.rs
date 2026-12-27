@@ -1,13 +1,17 @@
-//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two
-//! of the writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against
-//! its rows, with the tests of that check and of the registry.
+//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two of
+//! the writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against its
+//! rows, with the tests of that check, of the registry, of the site, of the gateway process's reader and of the
+//! helpers that read an answer.
 
 use std::any::Any;
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::ErrorKind;
+use std::os::unix::fs::PermissionsExt as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
 use host_runtime::{Client, ClientRoute, RouteTarget, TargetKind};
@@ -16,8 +20,11 @@ use portable_gateway::{GatewayConfig, SeedError, SeedMemory, SeedStatement, Writ
 use serde_json::{Value, json};
 
 use super::cited::ruling;
+use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{Launch, request_json, wait_for_store};
-use super::support::gateway_process::{GatewayProcess as Process, find, handle_of, read};
+use super::support::gateway_process::{
+    GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
+};
 
 /// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
 /// crate's own `eidnara-host`, started with a development payload as the conformance suite's real-build provider
@@ -30,7 +37,9 @@ fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     if real_build() {
         return start_build();
     }
-    let state = tempfile::tempdir().expect("state root");
+    let state = private_dir();
+    // The fixture daemon closes its root at its start, so the mode it was made with shows ahead of that alone.
+    assert_eq!(mode_of(state.path()), 0o700, "the state root's mode");
     let root = std::fs::canonicalize(state.path()).expect("the state root resolves");
     let log = std::fs::File::create(root.join("daemon.log")).expect("the daemon's log");
     let launch = Launch::at(root.clone()).config_home(config_home);
@@ -42,10 +51,15 @@ fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     (Box::new((fixture, state)), root)
 }
 
+/// The permission bits of `directory`.
+fn mode_of(directory: &Path) -> u32 {
+    let metadata = std::fs::metadata(directory).expect("the directory's metadata");
+    metadata.permissions().mode() & 0o777
+}
+
 /// A daemon that `eidnara-host start` started with a development payload.
 #[cfg(target_os = "linux")]
 fn start_build() -> (Box<dyn Any>, PathBuf) {
-    use std::os::unix::fs::PermissionsExt as _;
     let scene = super::support::held_calls::Scene::new();
     let root = scene.data_root();
     let mode = std::fs::Permissions::from_mode(0o700);
@@ -75,10 +89,10 @@ async fn open_route(client: &Client, root: &Path, session: &str) -> ClientRoute 
     route.expect("route opens")
 }
 
-/// What a plugin's route is served: the object ids of the memories, the memories that the other rows copy, and the
-/// scope ids of all rows.
+/// What a plugin's route is served: the summary of each memory by its object id, the memories that the other rows copy,
+/// and the scope ids of all rows.
 pub struct PluginRead {
-    pub memories: BTreeSet<String>,
+    pub memories: BTreeMap<String, String>,
     pub copied: BTreeSet<String>,
     pub scopes: BTreeSet<String>,
 }
@@ -103,7 +117,7 @@ pub struct Site {
 
 impl Site {
     pub async fn start() -> Self {
-        let scratch = tempfile::tempdir().expect("scratch directory");
+        let scratch = private_dir();
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         let config_home = scratch.path().join("config-home");
         std::fs::create_dir(&config_home).expect("user tier");
@@ -133,12 +147,15 @@ impl Site {
             .with_reserved_probe(self.scratch.path().join("no-reserved-path"))
     }
 
-    /// A directory with a `.git` entry under the site's scratch directory, by its real path.
+    /// A new directory with a `.git` entry under the site's scratch directory, by its real path. It fails where an
+    /// entry stands at the name, so that two projects that a probe has at one time are two.
     pub fn project(&self, name: &str) -> PathBuf {
         let root = std::fs::canonicalize(self.scratch.path())
             .expect("the scratch directory resolves")
             .join(name);
-        std::fs::create_dir_all(root.join(".git")).expect("a project directory");
+        std::fs::create_dir(&root)
+            .unwrap_or_else(|error| panic!("the project {name:?} is not new: {error}"));
+        std::fs::create_dir(root.join(".git")).expect("the project's .git entry");
         root
     }
 
@@ -229,7 +246,8 @@ impl Site {
     /// What a route at `root` with the harness `opencode` is served on the explicit-search surface, as one whole page.
     /// A real build's daemon publishes source descriptors of each memory for its search projection, some time behind
     /// the write, and the read serves them beside it. A descriptor names its memory and holds none of its text; it is
-    /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe.
+    /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe, and so
+    /// does a copy with a decision's text, or a memory with a rationale, since the probes write none.
     pub async fn plugin_read(&self, root: &Path) -> PluginRead {
         let route = open_route(&self.client, root, "reader").await;
         let request = read_request(root, "reader", "explicit_search", None);
@@ -248,15 +266,20 @@ impl Site {
         assert_eq!(ids.len(), rows.len(), "a row is served twice: {read}");
         let (memories, others): (Vec<&Value>, Vec<&Value>) =
             (rows.iter()).partition(|row| row["object"]["object_kind"] == "decision");
-        let memories: BTreeSet<String> = (memories.iter())
-            .map(|row| text(&row["object"]["object_id"]))
+        let memories: BTreeMap<String, String> = (memories.iter())
+            .map(|row| {
+                let payload = &row["decision"]["payload"];
+                assert_eq!(payload["rationale"], "", "no probe wrote this: {row}");
+                (text(&row["object"]["object_id"]), text(&payload["summary"]))
+            })
             .collect();
         // Read behind the answer, so that the store holds each descriptor the route served.
         let copies = self.copies();
         let copied = (others.iter())
             .map(|row| {
+                assert_eq!(row.get("decision"), Some(&Value::Null), "{row}");
                 let memory = copies.get(&text(&row["object"]["object_id"]));
-                let memory = memory.filter(|memory| memories.contains(*memory));
+                let memory = memory.filter(|memory| memories.contains_key(*memory));
                 memory.unwrap_or_else(|| {
                     panic!("a row that is no memory and no copy of one served: {row}")
                 })
@@ -301,40 +324,40 @@ impl Site {
         }
     }
 
-    /// For each of `needles`, the regular files under the data root that hold its bytes, by their paths below the root.
-    /// The daemon runs meanwhile, so a file that is gone by its read is passed over; any other failure to read fails.
+    /// [`data_files::holding`] of the data root.
     pub fn holding(&self, needles: &[&str]) -> Vec<Vec<String>> {
-        fn walk(directory: &Path, files: &mut Vec<PathBuf>) {
-            for entry in std::fs::read_dir(directory).expect("a directory of the data root") {
-                let entry = entry.expect("a directory entry");
-                let kind = entry.file_type().expect("the entry's kind");
-                if kind.is_dir() {
-                    walk(&entry.path(), files);
-                } else if kind.is_file() {
-                    files.push(entry.path());
-                } else {
-                    assert!(!kind.is_symlink(), "{:?} is a link", entry.path());
-                }
+        data_files::holding(&self.root, needles)
+    }
+
+    /// Has the operator's command erase the memory `key` of `workspace`, each run while no gateway holds a connection.
+    /// The fixture daemon answers `done` at once. A real build's publishes copies of a memory for its search, so there
+    /// the operator does what the README says of a `pending` until the same command says `done`.
+    pub async fn erase(&self, workspace: &str, key: &str) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let args = [
+            "--workspace",
+            workspace,
+            "--key",
+            key,
+            "--operator",
+            "operator",
+        ];
+        loop {
+            self.settled(1).await;
+            let (status, stdout, stderr) = run(erase_command(&self.root, &args));
+            let erase: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
+            if erase == json!({"state": "done", "joined": []}) {
+                assert_eq!(status, 0, "{stderr}");
+                return;
             }
+            assert_eq!((status, &erase["state"]), (1, &json!("pending")), "{erase}");
+            assert!(real_build() && Instant::now() < deadline, "{erase}");
+            assert_ne!(
+                erase["cause"], "search_projection",
+                "no records admit a projection here"
+            );
+            tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        let mut files = Vec::new();
-        walk(&self.root, &mut files);
-        files.sort();
-        let mut holding = vec![Vec::new(); needles.len()];
-        for file in files {
-            let bytes = match std::fs::read(&file) {
-                Ok(bytes) => bytes,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => panic!("{} was not read: {error}", file.display()),
-            };
-            let below = file.strip_prefix(&self.root).expect("below the root");
-            for (holding, needle) in holding.iter_mut().zip(needles) {
-                if (bytes.windows(needle.len())).any(|window| window == needle.as_bytes()) {
-                    holding.push(below.to_string_lossy().into_owned());
-                }
-            }
-        }
-        holding
     }
 
     /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.
@@ -343,41 +366,37 @@ impl Site {
         Process::start(&self.root, &[])
     }
 
-    /// A gateway process bound as `who`, and the binding's handle.
+    /// A gateway process bound as `who`, and the binding's handle, by [`bound_handle`].
     pub async fn bound(&self, held: u64, who: &Who) -> (Process, String) {
         let mut process = self.gateway(held).await;
-        let handle = handle_of(&process.exchange(&who.line("b-1")), "b-1");
+        let bind = who.request("b-1");
+        let handle = bound_handle(&process.exchange(&json!({"bind": bind})), &bind);
         (process, handle)
     }
 
-    /// The tables of `store`, [`KERNEL_STORE`] or [`MEMORY_STORE`], with the count of their rows that hold `needle` in a
-    /// column, for each table that has one.
-    pub fn rows_holding(&self, store: &str, needle: &str) -> Vec<(String, i64)> {
-        let store = self.store(store);
-        let names = |sql: &str| -> Vec<String> {
-            let mut statement = store.prepare(sql).expect("a query of the schema");
-            let rows = statement.query_map([], |row| row.get::<_, String>(0));
-            (rows.expect("the schema's rows"))
-                .map(|name| name.expect("a name"))
-                .collect()
-        };
-        let mut holding = Vec::new();
-        for table in names("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") {
-            let columns = names(&format!("SELECT name FROM pragma_table_info('{table}')"));
-            let tests: Vec<String> = (columns.iter())
-                .map(|column| format!("instr(CAST(\"{column}\" AS TEXT), ?1) > 0"))
-                .collect();
-            let sql = format!(
-                "SELECT count(*) FROM \"{table}\" WHERE {}",
-                tests.join(" OR ")
-            );
-            let count = store.query_row(&sql, [needle], |row| row.get(0));
-            let count: i64 = count.expect("a count of the table's rows");
-            if count > 0 {
-                holding.push((table, count));
-            }
-        }
-        holding
+    /// Asserts for `probe` that `query` finds nothing through the binding `handle` of `process`, ahead of the note
+    /// that this writes at `root` and behind it. The binding finds the note, so it reaches `root`; an empty answer
+    /// alone comes from a binding that reached another place as well. A plugin's route writes the note, so the
+    /// gateway's own choice of a root has no part in it.
+    pub async fn finds_nothing(
+        &self,
+        probe: &str,
+        process: &mut Process,
+        handle: &str,
+        query: &str,
+        root: &Path,
+    ) {
+        let beacon = "mem-beacon-rule";
+        assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
+        (self.plugin_put(root, beacon, "the beacon stays lit")).await;
+        let reached = found(process, handle, "beacon");
+        assert_eq!(reached, [beacon.to_owned()].into(), "probe {probe}");
+        assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
+    }
+
+    /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].
+    pub fn rows_holding(&self, file: &str, needle: &str) -> Vec<(String, i64)> {
+        data_files::rows_holding(&self.store(file), needle)
     }
 
     /// The store at `file` below the data root, opened to be read.
@@ -410,6 +429,25 @@ impl Site {
             )
             .expect("the object is registered")
     }
+}
+
+/// The handle of the answer to `bind`. The answer names a version that `bind` offered, and its workspace and principal
+/// in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
+/// client.
+fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
+    let handle = handle_of(answer, &bind.request_id);
+    let offered = &bind.versions;
+    assert!(
+        offered.iter().any(|version| answer["version"] == *version),
+        "bound at a version that is none of {offered:?}: {answer}"
+    );
+    let scope = &answer["scope"];
+    assert_eq!(
+        (&scope["workspace"], &scope["principal"]),
+        (&json!(bind.workspace), &json!(bind.principal)),
+        "{answer}"
+    );
+    handle
 }
 
 #[derive(Clone)]
@@ -461,7 +499,7 @@ impl Who {
 }
 
 /// The words a row's verdict takes.
-const VERDICTS: [&str; 3] = ["DIFFERS", "host alone", "no way to say"];
+const VERDICTS: [&str; 2] = ["DIFFERS", "no way to say"];
 
 /// The words a row's class takes, in the order of the counts line.
 const CLASSES: [&str; 4] = [
@@ -484,7 +522,13 @@ struct Finding {
 
 /// The registry's rows, in its order.
 fn findings() -> Vec<Finding> {
-    let lines = include_str!("findings.tsv").lines();
+    registry(include_str!("findings.tsv"))
+}
+
+/// The rows of a registry's `text`, in its order. A row fails that has not six fields, whose verdict is none of
+/// [`VERDICTS`], whose unit is no `U` and a number, or whose answer is empty.
+fn registry(text: &'static str) -> Vec<Finding> {
+    let lines = text.lines();
     lines
         .filter(|line| !line.starts_with('#'))
         .map(|line| {
@@ -597,7 +641,8 @@ impl Table {
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
         assert!(
             ruling(name).is_none_or(|sentence| basis.contains(sentence)),
-            "{name} reports itself `same` without the sentence that rules it"
+            "case {}: {name} reports itself `same` without the sentence that rules it",
+            self.case
         );
         let cells = format!("{probe} | {answered} | {basis} | same | - | -");
         self.report(name, Report::Same, cells);
@@ -609,7 +654,8 @@ impl Table {
     pub fn registered(&mut self, name: &'static str, probe: &str, requires: &str) {
         assert!(
             ruling(name).is_none(),
-            "{name} reports itself registered, and a sentence of the contract rules it `same`"
+            "case {}: {name} reports itself registered, and a sentence of the contract rules it `same`",
+            self.case
         );
         let mut rows = findings().into_iter();
         let row = rows.find(|row| (row.case, row.name) == (self.case, name));
@@ -628,10 +674,18 @@ impl Table {
         self.report(name, Report::NotRun, cells);
     }
 
+    /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not
+    /// run and that this daemon does not leave out. This is the case's last step and takes the table.
+    fn faults(mut self, pinned: &[&str]) -> Vec<String> {
+        self.finished = true;
+        let rows = findings().into_iter().filter(|row| row.case == self.case);
+        let rows: Vec<&str> = rows.map(|row| row.name).collect();
+        faults(pinned, &self.reported, &rows, real_build())
+    }
+
     /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
     /// did not run that this daemon does not leave out.
-    pub fn finish(mut self, pinned: &[&str]) {
-        self.finished = true;
+    pub fn finish(self, pinned: &[&str]) {
         println!(
             "\n### Case {}: {} ({})\n\n\
              | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
@@ -641,10 +695,7 @@ impl Table {
             daemon_kind(),
             self.lines.join("\n")
         );
-        let rows = findings().into_iter().filter(|row| row.case == self.case);
-        let rows: Vec<&str> = rows.map(|row| row.name).collect();
-        let faults = faults(pinned, &self.reported, &rows, real_build());
-        assert_eq!(faults, Vec::<String>::new());
+        assert_eq!(self.faults(pinned), Vec::<String>::new());
     }
 }
 
@@ -667,9 +718,10 @@ fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
 }
 
 /// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
-/// one whose pinned name did not report fails with that fault. While the registry has a row, the step holds one: a
-/// table of the first row's case that no probe reported to fails and names that row. A probe that a real build's daemon
-/// leaves out fails the step on the fixture daemon alone.
+/// one whose pinned name did not report fails with that fault. The faults that would print under a case of the registry
+/// or for a probe of the target are read here and not printed. While the registry has a row, a table of the first row's
+/// case that no probe reported to has a fault that names that row. A probe that a real build's daemon leaves out is a
+/// fault on the fixture daemon alone.
 #[test]
 fn the_last_step_of_a_case_fails_on_a_fault() {
     let case = || Table::new("0", "a case that holds no row");
@@ -680,20 +732,214 @@ fn the_last_step_of_a_case_fails_on_a_fault() {
         "{fault}"
     );
     if let Some(row) = findings().first() {
-        let unprobed = failure(|| Table::new(row.case, "a case with no probe").finish(&[]));
+        let faults = Table::new(row.case, "a case with no probe").faults(&[]);
         let fault = format!("{} has a row and no probe", row.name);
-        assert!(unprobed.contains(&fault), "{unprobed}");
+        assert!(
+            faults.iter().any(|held| held.starts_with(&fault)),
+            "{faults:?}"
+        );
     }
-    let not_run = || {
-        let mut table = case();
-        table.not_run("1.9", "a reason");
-        table.finish(&["1.9"]);
+    let mut left_out = case();
+    left_out.not_run("1.9", "a reason");
+    let not_run = "1.9 did not run, which NOT_RUN_ON_A_BUILD does not allow here";
+    let held: &[&str] = if real_build() { &[] } else { &[not_run] };
+    assert_eq!(left_out.faults(&["1.9"]), held);
+}
+
+/// An answer line holds up to the contract's 16,777,216 bytes with its line feed, and the last line one byte less where
+/// it has none. One that reaches the bound with no line feed fails the exchange there, while its writer still holds the
+/// output open.
+#[test]
+fn an_answer_line_with_no_end_fails_at_the_contracts_bound() {
+    let answered = |script: &str| {
+        let mut command = std::process::Command::new("sh");
+        command.args(["-c", script]);
+        Process::spawn(command).answer()
     };
-    if real_build() {
-        not_run();
-    } else {
-        let fault = failure(not_run);
-        assert!(fault.contains("1.9 did not run"), "{fault}");
+    let longest = r#"printf '{"k":"'; head -c 16777207 /dev/zero | tr '\0' x; printf '"}'"#;
+    for longest in [format!("{longest}; echo"), longest.to_owned()] {
+        let text = answered(&longest);
+        assert_eq!(text["k"].as_str().map(str::len), Some(16_777_207));
+    }
+    let endless = failure(|| {
+        answered("head -c 16777216 /dev/zero; exec sleep 600");
+    });
+    assert!(
+        endless.contains("an answer line has no end within 16777216 bytes"),
+        "{endless}"
+    );
+}
+
+/// A process may leave 1,024 answer lines untaken. One that floods its output past them ends once the reader closes it,
+/// and the call that takes a line next fails.
+#[test]
+fn a_flood_of_answer_lines_fails_the_next_call() {
+    let mut full = std::process::Command::new("seq");
+    full.arg("1024");
+    let (code, left, _) = Process::spawn(full).finish();
+    assert_eq!((code, left.len()), (0, 1024));
+    let flooded = || {
+        let mut process = Process::spawn(std::process::Command::new("yes"));
+        process.wait_for_exit("the flood never ended");
+        process
+    };
+    let answer = failure(|| {
+        flooded().answer();
+    });
+    let finish = failure(|| {
+        flooded().finish();
+    });
+    for failed in [answer, finish] {
+        assert!(failed.contains("1025 answer lines waited"), "{failed}");
+    }
+}
+
+/// A pass that the daemon changed is made again whole. While it reads, the needle comes to stand in a file that it did
+/// not list, where the file that it reads stays or goes; or in one that it has read, whose length stays or whose last
+/// write keeps its time. The needle is found each time, and a file read ahead of the change counts once. A directory
+/// that is gone by its listing is a change as well, and a search whose third pass still loses a file fails.
+#[test]
+fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
+    let root = private_dir();
+    let place = |name: &str| root.path().join(name);
+    let write = |name: &str, text: &str| std::fs::write(place(name), text).expect("a file");
+    let date = |name: &str| {
+        let file = std::fs::File::options().write(true).open(place(name));
+        let dated = file.and_then(|file| file.set_modified(SystemTime::UNIX_EPOCH));
+        dated.expect("the time of a write");
+    };
+    // Two texts of one length.
+    let (needle, other) = (
+        "a file that holds the needle",
+        "a file that holds other text",
+    );
+    write("ahead", needle);
+    for goes in [false, true] {
+        write("listed", other);
+        let found = files_holding(root.path(), &["needle", "absent"], |file| {
+            if file.ends_with("listed") && !place("new").exists() {
+                write("new", needle);
+                if goes {
+                    std::fs::remove_file(file).expect("the listed file goes");
+                }
+            }
+            std::fs::read(file)
+        });
+        assert_eq!(found, [vec!["ahead", "new"], vec![]], "{goes}");
+        std::fs::remove_file(place("new")).expect("the file goes");
+    }
+    write("listed", other);
+    for (text, keeps_its_time) in [(needle, false), ("the needle", true)] {
+        write("ahead", other);
+        date("ahead");
+        let changed = Cell::new(false);
+        let found = files_holding(root.path(), &["needle"], |file| {
+            if file.ends_with("listed") && !changed.replace(true) {
+                write("ahead", text);
+                if keeps_its_time {
+                    date("ahead");
+                }
+            }
+            std::fs::read(file)
+        });
+        assert_eq!(found, [["ahead"]], "{text}");
+    }
+    assert_eq!(listing(&place("gone")), Err(place("gone")));
+    let lost = AtomicU64::new(0);
+    let failed = failure(AssertUnwindSafe(|| {
+        files_holding(root.path(), &["needle"], |_| {
+            lost.fetch_add(1, Ordering::Relaxed);
+            Err(ErrorKind::NotFound.into())
+        });
+    }));
+    assert!(failed.contains("under each of three passes"), "{failed}");
+    assert_eq!(lost.into_inner(), 3);
+}
+
+/// `bound_handle`, `keys` and `assert_content` take a right answer, a bound one also with a member that a later build
+/// adds. A bound answer fails where it names a version that its Bind did not offer, below or above the offered one, or
+/// another workspace or principal, and a content where another text stands in one of its three members or in a
+/// further one. Each of the three fails where it refuses as well, and `content` fails on an answer of its process that
+/// holds no content.
+#[test]
+fn a_wrong_answer_fails_the_helper_that_reads_it() {
+    let bind = Who::new("ws", "p").request("b-1");
+    let scope = json!({"workspace": "ws", "principal": "p", "later": true});
+    let bound = json!({"request_id": "b-1", "version": 1, "handle": "h", "scope": scope});
+    assert_eq!(bound_handle(&bound, &bind), "h");
+    let above = bind.versions.iter().max().expect("an offered version") + 1;
+    for (member, wrong) in [
+        ("/version", json!(0)),
+        ("/version", json!(above)),
+        ("/scope/workspace", json!("ws-other")),
+        ("/scope/principal", json!("p-other")),
+    ] {
+        let mut answer = bound.clone();
+        *answer.pointer_mut(member).expect("the member") = wrong;
+        let fault = failure(|| {
+            bound_handle(&answer, &bind);
+        });
+        assert!(fault.contains(&answer.to_string()), "{member}: {fault}");
+    }
+    let mut refused = bound.clone();
+    refused["refusal"] = json!("malformed_request");
+    let fault = failure(|| {
+        bound_handle(&refused, &bind);
+    });
+    assert!(fault.starts_with("Bind was refused: "), "{fault}");
+    let mut found = json!({"results": [{"source": "memory", "key": "k", "revision": 1}]});
+    assert_eq!(keys(&found), ["k".to_owned()].into());
+    found["refusal"] = json!("malformed_request");
+    let fault = failure(|| {
+        keys(&found);
+    });
+    assert!(fault.starts_with("refused: "), "{fault}");
+    let stated = json!({"category": "DECISION", "summary": "a text", "rationale": ""});
+    let read = json!({"request_id": "r-1", "outcome": "content", "revision": 1, "content": stated});
+    assert_content(&read, "r-1", 1, "a text");
+    for member in ["category", "summary", "rationale", "later"] {
+        let mut answer = read.clone();
+        answer["content"][member] = json!("another text");
+        let fault = failure(|| assert_content(&answer, "r-1", 1, "a text"));
+        assert!(fault.contains(&answer.to_string()), "{member}: {fault}");
+    }
+    let mut refused = read.clone();
+    refused["refusal"] = json!("malformed_request");
+    let fault = failure(|| assert_content(&refused, "r-1", 1, "a text"));
+    assert!(fault.starts_with("refused: "), "{fault}");
+    let fault = failure(|| {
+        let mut command = std::process::Command::new("sh");
+        command.args(["-c", r#"read -r line; echo '{"outcome":"content"}'"#]);
+        let memory = Written {
+            object_id: "k".to_owned(),
+            revision: 1,
+        };
+        content(&mut Process::spawn(command), "h", &memory, "");
+    });
+    assert!(fault.contains(r#"{"outcome":"content"}"#), "{fault}");
+}
+
+/// A site fails a project whose name is taken, fails a search of a store with no table, and keeps its scratch
+/// directory closed to other users. The data root's mode is held where the root is made: `start_daemon` asserts it
+/// ahead of the fixture daemon's start, which closes that root, and `start_build` closes a real build's ahead of its
+/// start.
+#[tokio::test]
+async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others() {
+    let site = Site::start().await;
+    site.project("app");
+    let taken = failure(AssertUnwindSafe(|| {
+        site.project("app");
+    }));
+    assert!(taken.contains("\"app\" is not new"), "{taken}");
+    std::fs::write(site.root.join("empty.sqlite"), "").expect("a store with no table");
+    let empty = failure(AssertUnwindSafe(|| {
+        site.rows_holding("empty.sqlite", "a text");
+    }));
+    assert!(empty.contains("empty.sqlite holds no table"), "{empty}");
+    // A real build's data root stands in a scratch directory of its own.
+    let scene = real_build().then(|| site.root.parent().expect("the scene's directory"));
+    for directory in scene.into_iter().chain([site.scratch.path()]) {
+        assert_eq!(mode_of(directory), 0o700, "{}", directory.display());
     }
 }
 
@@ -822,6 +1068,20 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
     }
 }
 
+/// The registry's reader takes a row with one of its two verdict words, and fails on the same row with `host alone`, a
+/// word that no row holds.
+#[test]
+fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
+    let [row] = &registry("9.1\t9\tno way to say\tnone\tU1\tan answer")[..] else {
+        panic!("not one row");
+    };
+    assert_eq!((row.name, row.verdict), ("9.1", "no way to say"));
+    let refused = failure(|| {
+        registry("9.1\t9\thost alone\tnone\tU1\tan answer");
+    });
+    assert!(refused.contains("a row's verdict is none of"), "{refused}");
+}
+
 /// Prints the counts line: one for each row of the registry, in the row's class.
 #[test]
 fn the_registry_counts_its_rows_by_class() {
@@ -866,8 +1126,10 @@ fn daemon_kind() -> &'static str {
     }
 }
 
-/// The keys of a Find's results, each of which names a memory's revision and stands once.
+/// The keys of a Find's results, each of which names a memory's revision and stands once. An answer that carries a
+/// refusal fails, whatever else it holds.
 pub fn keys(found: &Value) -> BTreeSet<String> {
+    assert!(found.get("refusal").is_none(), "refused: {found}");
     let results = found["results"]
         .as_array()
         .unwrap_or_else(|| panic!("{found}"));
@@ -911,21 +1173,30 @@ fn fresh_id() -> String {
     format!("q-{}", SENT.fetch_add(1, Ordering::Relaxed))
 }
 
-/// The answer to a Read of `memory`, which is its content with the text `summary`.
+/// The answer to a Read of `memory`, which [`assert_content`] holds to the text `summary`.
 pub fn content(process: &mut Process, handle: &str, memory: &Written, summary: &str) -> Value {
     let id = fresh_id();
     let answer = process.exchange(&read(&id, handle, &memory.object_id, memory.revision));
+    assert_content(&answer, &id, memory.revision, summary);
+    answer
+}
+
+/// Fails unless `answer` carries no refusal and is the content of the Read `id` at `revision`: the text `summary` with
+/// the category `DECISION` and an empty rationale, as each write that a probe reads back states them. Another text
+/// fails in each of the three, and so does a member of the content that no write states.
+fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
+    assert!(answer.get("refusal").is_none(), "refused: {answer}");
+    let stated = json!({"category": "DECISION", "summary": summary, "rationale": ""});
     assert_eq!(
         (
             &answer["request_id"],
             &answer["outcome"],
-            &answer["revision"]
+            &answer["revision"],
+            &answer["content"]
         ),
-        (&json!(id), &json!("content"), &json!(memory.revision)),
+        (&json!(id), &json!("content"), &json!(revision), &stated),
         "{answer}"
     );
-    assert_eq!(answer["content"]["summary"], summary, "{answer}");
-    answer
 }
 
 pub fn assert_missing(process: &mut Process, handle: &str, memory: &Written) {

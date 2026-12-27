@@ -11,8 +11,9 @@ import {
 import { createServer, type Server, Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HostClient } from "@eidnara/opencode/shared/host-client";
+import type { HostClient } from "@eidnara/opencode/shared/host-client";
 import { COMPRESSION_FIDELITY_CORPUS_SHA256 } from "../compression-fidelity/corpus";
+import { dialDaemon } from "./dial";
 import {
     __hermeticHostTest,
     buildDirectHostFixture,
@@ -47,7 +48,7 @@ function model_executionCall(client: HostClient, prompt: string): Promise<Record
             prompt,
             model: { provider: "fixture", model: "deterministic" },
             tools: [],
-            generation: { max_output_tokens: 1_024, temperature: 0.1 },
+            generation: { max_output_tokens: 1_024 },
         },
         { targetKind: "management_surface" },
     );
@@ -298,7 +299,7 @@ describe("direct host fixture contract", () => {
                 expect(await stack.backendCounters()).toEqual(before);
 
                 const callFor = async (session: string, prompt: string): Promise<void> => {
-                    const client = await HostClient.connect({
+                    const client = await dialDaemon({
                         connectionFile: stack.connectionFile,
                         identity: { project_root: root, harness: "opencode", session },
                         targetKind: "management_surface",
@@ -369,7 +370,7 @@ describe("direct host fixture contract", () => {
             temporaryRoots.push(root);
             const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
             const send = async (session: string, prompt: string): Promise<void> => {
-                const client = await HostClient.connect({
+                const client = await dialDaemon({
                     connectionFile: stack.connectionFile,
                     identity: { project_root: root, harness: "opencode", session },
                     targetKind: "management_surface",
@@ -575,7 +576,7 @@ describe("direct host fixture contract", () => {
             const root = mkdtempSync(join(tmpdir(), "opencode-e2e-direct-host-keys-"));
             temporaryRoots.push(root);
             const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
-            const client = await HostClient.connect({ connectionFile: stack.connectionFile });
+            const client = await dialDaemon({ connectionFile: stack.connectionFile });
             try {
                 const open = async (harness: string, credentialSource: Record<string, string>) => {
                     const route = await client.routeOpen(
@@ -610,7 +611,7 @@ describe("direct host fixture contract", () => {
             temporaryRoots.push(root);
             const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
             await stack.blockNextBackendCall();
-            const client = await HostClient.connect({
+            const client = await dialDaemon({
                 connectionFile: stack.connectionFile,
                 identity: { project_root: root, harness: "opencode", session: "sigterm" },
                 targetKind: "management_surface",

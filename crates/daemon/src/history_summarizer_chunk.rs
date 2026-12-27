@@ -1,8 +1,9 @@
 //! Production history_summarizer chunk assembly from CK flat blocks.
 
 use crate::chunk_text::{
-    clean_user_text, compact_role, compact_text_for_summary, extract_key_arg, format_block_line,
-    is_system_directive, is_typed_text, merge_commit_hashes, normalize_text, user_text_ranges,
+    clean_user_text, compact_role, compact_text_for_summary, extract_command, extract_key_arg,
+    format_block_line, is_system_directive, is_typed_text, merge_commit_hashes, normalize_text,
+    shown_text, user_text_ranges,
 };
 use std::collections::BTreeMap;
 
@@ -542,31 +543,33 @@ pub fn build_history_summarizer_chunk(
         token_budget,
         eligible_end_ordinal,
         None,
-        crate::tool_outcome::output_outcome,
+        format_answered_call,
     )
     .0
 }
 
-/// The text of `chunk` with each tool result rendered by [`crate::tool_outcome::stored_output_outcome`]. `messages` and `blocks` must be the inputs used to build `chunk`.
-pub fn stored_chunk_transcript(
+/// The messages of `chunk` rendered with `digest_call`, whatever their size.
+fn whole_range(
     messages: &[Arc<IngressMessage>],
     blocks: &[FlatBlock],
     chunk: &HistorySummarizerChunk,
-) -> String {
+    digest_call: CallDigest,
+) -> HistorySummarizerBuiltChunk {
+    let end = chunk.end_index.saturating_add(1);
     build_chunk(
         messages,
         blocks,
         chunk.start_index,
         usize::MAX,
-        chunk.end_index.saturating_add(1),
+        end,
         None,
-        crate::tool_outcome::stored_output_outcome,
+        digest_call,
     )
     .0
-    .text
 }
 
-type OutcomeDigest = fn(&memory_store::ToolOutput) -> String;
+/// How a chunk renders the call of a tool result.
+type CallDigest = fn(&str, &Value) -> String;
 
 fn build_chunk<'a>(
     messages: &'a [Arc<IngressMessage>],
@@ -575,7 +578,7 @@ fn build_chunk<'a>(
     token_budget: usize,
     eligible_end_ordinal: u64,
     identities: Option<IdentitySelection<'a>>,
-    outcome: OutcomeDigest,
+    digest_call: CallDigest,
 ) -> (HistorySummarizerBuiltChunk, Option<IdentitySelection<'a>>) {
     let total_count = messages
         .iter()
@@ -624,7 +627,7 @@ fn build_chunk<'a>(
         |(), message| {
             (
                 message_meta(&message),
-                message_part(&message, &tool_pairs, outcome),
+                message_part(&message, &tool_pairs, digest_call),
             )
         },
         |(meta, part)| {
@@ -706,7 +709,7 @@ fn build_chunk<'a>(
             token_budget,
             end,
             anew,
-            outcome,
+            digest_call,
         );
         ahead.has_more = true;
         return (ahead, identities);
@@ -736,7 +739,7 @@ pub struct HistorySummarizerAssemblerConfig {
     pub fold_is_only_reclaim: bool,
     pub failure_backoff_at_ms: i64,
     pub min_chunk_tokens: usize,
-    /// Whether a placeholder may take the place of messages that no model summarized. `false` keeps them in the request and goes on trying, since the consumer leaves out only what a segment covers.
+    /// Whether a placeholder may take the place of messages that no model summarized. `false` keeps them in the request and goes on trying, since the consumer leaves out only what a segment covers. A message that fills its window alone then stays as well where the budget would cut its end off, or where four runs over it met their time limit.
     pub placeholder_allowed: bool,
 }
 
@@ -759,6 +762,13 @@ pub enum HistorySummarizerNoFireReason {
         serialized_bytes: usize,
         budget: usize,
     },
+    /// The last message of the window, or the call that ends on it, is longer than a model is given, and the request still fits with it.
+    OverBudget {
+        token_estimate: usize,
+        budget: usize,
+    },
+    /// Four runs over such a message met their time limit, and the request still fits with it.
+    OverrunLimit,
 }
 
 #[derive(Debug, Clone)]
@@ -767,12 +777,9 @@ pub struct AssembledHistorySummarizerFiring {
     pub model_chain: Vec<String>,
     /// The configured chunk token budget this firing was assembled under, before any retry shrink.
     pub configured_token_budget: usize,
-    /// The budget the prompt was presented under: the chunk budget after the retry shrink, or twice the configured one for a chunk that holds a host summary message.
+    /// The budget the prompt was presented under: the chunk budget after the retry shrink, the configured one for a message that has to be read whole, or twice that for a chunk that holds a host summary message.
     pub token_budget: usize,
     pub chunk: HistorySummarizerBuiltChunk,
-    /// The transcript the store keeps for `chunk`, built by [`stored_chunk_transcript`].
-    pub chunk_transcript: String,
-
     pub chunk_fingerprint: String,
     pub selected_range_identities: Vec<HistorySummarizerSelectedMessageIdentity>,
     pub expected_revert_epoch: u64,
@@ -810,9 +817,11 @@ fn seed_session_key(session_id: &str, failures: u32) -> String {
     }
 }
 
+/// The halvings that a model is asked under at the most, and the runs over the time limit behind which a message that is kept whole gets no further one.
+const MODEL_HALVINGS: u32 = PLACEHOLDER_AFTER_FAILURES - SHRINK_CHUNK_AFTER_FAILURES;
+
 /// The chunk token budget after `failures` failed firings and `overruns` that ran into their time limit: halved per failure from [`SHRINK_CHUNK_AFTER_FAILURES`] on, and at once per overrun, since the same length would run as long again. Overruns alone take it no lower than the last try ahead of a placeholder. A model is asked at the size of the placeholder only where the consumer keeps the messages.
 fn retry_token_budget(token_budget: usize, failures: u32, overruns: u32) -> usize {
-    const MODEL_HALVINGS: u32 = PLACEHOLDER_AFTER_FAILURES - SHRINK_CHUNK_AFTER_FAILURES;
     let by_failures =
         (failures.min(PLACEHOLDER_AFTER_FAILURES) + 1).saturating_sub(SHRINK_CHUNK_AFTER_FAILURES);
     let halvings = by_failures.max(by_failures.saturating_add(overruns).min(MODEL_HALVINGS));
@@ -1000,8 +1009,6 @@ impl AssembledHistorySummarizerFiring {
             history_segment_set_generation: self.history_segment_set_generation,
             observed_chunk_fingerprint: &self.chunk_fingerprint,
             validation_chunk: &self.chunk.chunk,
-            chunk_transcript: &self.chunk_transcript,
-
             boundary_dates: &self.boundary_dates,
             prior_history_segments: &self.prior_history_segments,
             validate_options: self.validate_options,
@@ -1009,9 +1016,9 @@ impl AssembledHistorySummarizerFiring {
             failure_backoff_at_ms: self.failure_backoff_at_ms,
             completion_now_ms: crate::now_ms,
             publication_fence: None,
+            retired: None,
             memory_reviewer_handoff: None,
             producer_started: None,
-            credentials: None,
             summarizer_run: None,
             presented_token_budget: self.token_budget,
             configured_token_budget: self.configured_token_budget,
@@ -1096,7 +1103,7 @@ pub fn assemble_history_summarizer_firing(
         token_budget,
         eligible_end,
         Some(IdentitySelection::new(block_identities_by_mid)),
-        crate::tool_outcome::output_outcome,
+        format_answered_call,
     );
     // The head cap or the live prompt can end the head behind a host summary message, or right ahead of one. The chunk then goes on to the first later message ahead of the protected tail that a segment can end on, else it stops at its own last such message.
     if !ends_on_anchor(&chunk) && messages.iter().any(|message| message.ck.meta.summary) {
@@ -1108,7 +1115,7 @@ pub fn assemble_history_summarizer_firing(
                 token_budget,
                 end,
                 Some(IdentitySelection::new(block_identities_by_mid)),
-                crate::tool_outcome::output_outcome,
+                format_answered_call,
             )
         };
         let (ahead_of_tail, _) = build_to(config.boundary.protected_start_ordinal);
@@ -1151,12 +1158,39 @@ pub fn assemble_history_summarizer_firing(
             HistorySummarizerNoFireReason::EmptyChunk,
         ));
     }
+    // A run ends on the last message it is given only where that one fills its window alone and more of the session stand behind it. The segment would stand for the whole of it, and nobody would ever read what a cut leaves out. So it is presented whole, or it stays in the request while that fits.
+    let last_ordinal = messages
+        .iter()
+        .filter(|message| !message.ck.meta.synthetic)
+        .map(|message| message.ordinal)
+        .max();
+    let is_kept_whole = !config.placeholder_allowed && last_ordinal == Some(chunk.chunk.end_index);
+    // One run over the time limit can be the provider's fault. Several are the length's, and each more would be a paid run for nothing, however short the text is.
+    if is_kept_whole && chunk_overruns >= MODEL_HALVINGS {
+        return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
+            HistorySummarizerNoFireReason::OverrunLimit,
+        ));
+    }
     // The chunk covers the summary and the block behind it, so both are presented where each fits the configured budget; a retry shrink could drop neither of them.
-    let presented_budget = match chunk.chunk.lines.iter().any(is_host_summary) {
-        true => config.token_budget.saturating_mul(2),
-        false => token_budget,
+    let presented_budget = if chunk.chunk.lines.iter().any(is_host_summary) {
+        config.token_budget.saturating_mul(2)
+    } else if is_kept_whole {
+        config.token_budget
+    } else {
+        token_budget
     };
-    let input_source = presented_input(&mut chunk, presented_budget);
+    if is_kept_whole {
+        let token_estimate = fitted_tokens(messages, live, &mut chunk, presented_budget);
+        if token_estimate > presented_budget {
+            return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
+                HistorySummarizerNoFireReason::OverBudget {
+                    token_estimate,
+                    budget: presented_budget,
+                },
+            ));
+        }
+    }
+    let input_source = presented_chunk(messages, live, &mut chunk, presented_budget);
     if chunk.token_estimate < config.min_chunk_tokens
         && chunk_failures < SHRINK_CHUNK_AFTER_FAILURES
         && chunk_overruns == 0
@@ -1241,7 +1275,6 @@ pub fn assemble_history_summarizer_firing(
             placeholder_output: is_placeholder
                 .then(|| placeholder_output(&chunk.chunk, chunk_failures)),
             chunk_failures,
-            chunk_transcript: stored_chunk_transcript(messages, live, &chunk.chunk),
             chunk,
             project_memory: project_memory.map(CanonicalMemoryRead::composition),
         },
@@ -1353,7 +1386,7 @@ fn message_meta(message: &FlatMessage<'_>) -> MessageMeta {
 fn message_part(
     message: &FlatMessage<'_>,
     pairs: &crate::tool_outcome::ToolPairs<'_>,
-    outcome: OutcomeDigest,
+    digest_call: CallDigest,
 ) -> MessagePart {
     if message.role == "system" {
         return MessagePart::Noise;
@@ -1361,7 +1394,7 @@ fn message_part(
     if (message.role == "tool" && !has_text_parts(message))
         || (message.role == "user" && !has_meaningful_user_text(message))
     {
-        let summaries = tool_parts(message, pairs, true, outcome)
+        let summaries = tool_parts(message, pairs, true, digest_call)
             .into_iter()
             .map(|(part, _)| part)
             .collect::<Vec<_>>();
@@ -1376,7 +1409,7 @@ fn message_part(
     let user_text = user_text_ranges(message.role, message.mid, &text_parts);
     // A message with narrative shows the digests of the tool results it holds; one without also shows its calls that have no result here. Digests follow the compacted narrative and bare calls.
     let (calls, digests): (Vec<_>, Vec<_>) =
-        tool_parts(message, pairs, narrative_parts == 0, outcome)
+        tool_parts(message, pairs, narrative_parts == 0, digest_call)
             .into_iter()
             .partition(|(_, digest)| !digest);
     let mut all_parts: Vec<String> = text_parts.into_iter().map(|(part, _)| part).collect();
@@ -1458,12 +1491,12 @@ fn has_meaningful_user_text(message: &FlatMessage<'_>) -> bool {
         .any(|(text, _)| !text.is_empty() && !is_system_directive(text))
 }
 
-/// `tool_parts` returns summaries and result digests in block order; each tuple's boolean marks a result digest ([`crate::tool_outcome::digest`]). A result's call half comes from `pairs` and its outcome half from `outcome`. With `bare_calls`, a call paired with no result in its own message contributes its summary.
+/// `tool_parts` returns summaries and result digests in block order; each tuple's boolean marks a result digest ([`crate::tool_outcome::digest`]). A result's call comes from `pairs`, and `digest_call` renders it. With `bare_calls`, a call paired with no result in its own message contributes its summary.
 fn tool_parts(
     message: &FlatMessage<'_>,
     pairs: &crate::tool_outcome::ToolPairs<'_>,
     bare_calls: bool,
-    outcome: OutcomeDigest,
+    digest_call: CallDigest,
 ) -> Vec<(String, bool)> {
     let mut parts = Vec::new();
     for block in &message.blocks {
@@ -1476,8 +1509,11 @@ fn tool_parts(
             BlockKind::ToolResult {
                 tool_name, output, ..
             } => {
-                let call = crate::tool_outcome::call_summary(pairs, &block.id, tool_name);
-                let outcome = outcome(output);
+                let (name, input) = crate::tool_outcome::answered_call(pairs, &block.id, tool_name);
+                let (call, outcome) = (
+                    digest_call(name, input),
+                    crate::tool_outcome::output_outcome(output),
+                );
                 parts.push((crate::tool_outcome::digest(&call, &outcome), true));
             }
             _ => {}
@@ -1514,16 +1550,26 @@ thread_local! {
 /// The `TC:` summary scans the complete displayed argument before clipping or normalizing it.
 /// [`normalize_text`] keeps the summary on one transcript line.
 pub(crate) fn format_tool_summary(name: &str, input: &Value) -> String {
+    format_call(name, input, || extract_key_arg(input))
+}
+
+/// The call half of a result's digest. It alone shows a shell call's command line and the address of a fetched page: the summary of a call that stands apart from its result would repeat it. A call that no result ever answers shows neither.
+pub(crate) fn format_answered_call(name: &str, input: &Value) -> String {
+    format_call(name, input, || {
+        extract_key_arg(input).or_else(|| extract_command(input))
+    })
+}
+
+fn format_call(name: &str, input: &Value, argument: impl FnOnce() -> Option<String>) -> String {
     #[cfg(test)]
     TOOL_SUMMARY_CALLS.with(|calls| calls.set(calls.get() + 1));
     let summary = if let Some(description) = input
         .get("description")
         .and_then(Value::as_str)
-        .filter(|v| !v.is_empty())
+        .filter(|v| !v.trim().is_empty())
     {
-        let description = context_core::redaction::redact_durable_text(description).text;
-        format!("TC: {description}")
-    } else if let Some(key_arg) = extract_key_arg(input) {
+        format!("TC: {}", shown_text(description))
+    } else if let Some(key_arg) = argument() {
         format!("TC: {name}({key_arg})")
     } else {
         format!("TC: {name}")
@@ -1548,6 +1594,46 @@ fn format_block(block: &ChunkBlock, markers: &[Option<String>], count: usize) ->
         &block.commit_hashes(count),
         &parts,
     )
+}
+
+/// [`presented_input`] for a chunk of `messages` and `blocks`. Where the budget would cut its text, commands and addresses are left out first, so that they take no output and no words out at its end.
+pub fn presented_chunk(
+    messages: &[Arc<IngressMessage>],
+    blocks: &[FlatBlock],
+    built: &mut HistorySummarizerBuiltChunk,
+    token_budget: usize,
+) -> String {
+    let presented = presented_input(built, token_budget);
+    if presented == built.text {
+        return presented;
+    }
+    leave_commands_out(messages, blocks, built);
+    presented_input(built, token_budget)
+}
+
+/// The size of `built` in tokens. Where that is over `token_budget`, commands and addresses are left out of it first.
+fn fitted_tokens(
+    messages: &[Arc<IngressMessage>],
+    blocks: &[FlatBlock],
+    built: &mut HistorySummarizerBuiltChunk,
+    token_budget: usize,
+) -> usize {
+    let tokens = estimate_tokens(&built.text);
+    if tokens <= token_budget {
+        return tokens;
+    }
+    leave_commands_out(messages, blocks, built);
+    estimate_tokens(&built.text)
+}
+
+fn leave_commands_out(
+    messages: &[Arc<IngressMessage>],
+    blocks: &[FlatBlock],
+    built: &mut HistorySummarizerBuiltChunk,
+) {
+    let shorter = whole_range(messages, blocks, &built.chunk, format_tool_summary);
+    built.text = shorter.text;
+    built.chunk.aliases = shorter.chunk.aliases;
 }
 
 /// The text the prompt presents for `built` under `token_budget`. Truncation cuts the joined text after the fact, so every alias whose marker and presented bytes do not both survive inside the kept prefix is withdrawn from the chunk: a citation can only name bytes the model saw whole.
@@ -3138,12 +3224,26 @@ mod tests {
         failures: u32,
         overruns: u32,
     ) -> AssembledHistorySummarizerFiring {
+        let outcome = outcome_after(messages, failures, overruns, |_| {});
+        let AssembleHistorySummarizerFiringOutcome::Fire(firing) = outcome else {
+            panic!("expected the chunk to fire after {failures} failures, got {outcome:?}");
+        };
+        *firing
+    }
+
+    pub(super) fn outcome_after(
+        messages: Vec<Arc<IngressMessage>>,
+        failures: u32,
+        overruns: u32,
+        adjust: impl FnOnce(&mut HistorySummarizerAssemblerConfig),
+    ) -> AssembleHistorySummarizerFiringOutcome {
         let (_dir, store) = store_for_tests();
         let loaded = store.load("ses-retry").unwrap();
         let mut meta = loaded.meta;
         meta.history_summarizer.chunk_retry = Some(memory_store::HistorySummarizerChunkRetry {
             chunk_start: 0,
             chunk_end: 3,
+            chunk_head: None,
             failures,
             overruns,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[
@@ -3155,47 +3255,77 @@ mod tests {
             .commit("ses-retry", loaded.row_version, &loaded.core, &meta)
             .unwrap();
         let projection = project_messages(&messages).unwrap();
-        let outcome = assemble_history_summarizer_firing(
+        let mut config = HistorySummarizerAssemblerConfig {
+            session_id: "ses-retry".to_string(),
+            project_path: "/proj".to_string(),
+            project_slug: "proj".to_string(),
+            model_chain: vec!["prov/model".to_string()],
+            token_budget: 8_000,
+            boundary: crate::boundary::BoundaryResolution {
+                protected_start_ordinal: 40,
+                eligible_head: 0..40,
+                n_tokens: 0.0,
+                floored_by_live_prompt: false,
+                fenced_by_open_arc: false,
+                true_raw_eligible_tokens: 10_000.0,
+                oversize_atomic_unit: false,
+                raw_message_count: 40,
+                boundary_reason: "test".to_string(),
+            },
+            memory_enabled: false,
+            project_memory: None,
+            auto_promote: true,
+            user_memory_collection_enabled: false,
+            extraction_free: false,
+            in_emergency: false,
+            force_keep_last_history_segment: false,
+            fold_is_only_reclaim: false,
+            failure_backoff_at_ms: 0,
+            min_chunk_tokens: 2_000,
+            placeholder_allowed: true,
+        };
+        adjust(&mut config);
+        assemble_history_summarizer_firing(
             &store,
             &messages,
             &projection.blocks,
             &projection.identity_by_mid,
-            HistorySummarizerAssemblerConfig {
-                session_id: "ses-retry".to_string(),
-                project_path: "/proj".to_string(),
-                project_slug: "proj".to_string(),
-                model_chain: vec!["prov/model".to_string()],
-                token_budget: 8_000,
-                boundary: crate::boundary::BoundaryResolution {
-                    protected_start_ordinal: 40,
-                    eligible_head: 0..40,
-                    n_tokens: 0.0,
-                    floored_by_live_prompt: false,
-                    fenced_by_open_arc: false,
-                    true_raw_eligible_tokens: 10_000.0,
-                    oversize_atomic_unit: false,
-                    raw_message_count: 40,
-                    boundary_reason: "test".to_string(),
-                },
-                memory_enabled: false,
-                project_memory: None,
-                auto_promote: true,
-                user_memory_collection_enabled: false,
-                extraction_free: false,
-                in_emergency: false,
-                force_keep_last_history_segment: false,
-                fold_is_only_reclaim: false,
-                failure_backoff_at_ms: 0,
-                min_chunk_tokens: 2_000,
-                placeholder_allowed: true,
-            },
+            config,
             1,
         )
-        .unwrap();
-        let AssembleHistorySummarizerFiringOutcome::Fire(firing) = outcome else {
-            panic!("expected the chunk to fire after {failures} failures, got {outcome:?}");
-        };
-        *firing
+        .unwrap()
+    }
+
+    /// A message that is kept whole gets no fifth run behind four that met their time limit, however short its text is, and
+    /// neither where a host summary stands ahead of it. Four failures do not stop it, and at the limit of the request one
+    /// more run is worth its price.
+    #[test]
+    fn a_message_that_is_kept_whole_gets_no_fifth_run_over_the_time_limit() {
+        let short = |ordinal| msg("short", ordinal, "user", vec![text("a short one")]);
+        for messages in [vec![short(0)], vec![host_summary("before", 0), short(1)]] {
+            for (failures, overruns, placeholder_allowed, stops) in [
+                (0, 3, false, false),
+                (4, 0, false, false),
+                (0, 4, false, true),
+                (0, 40, false, true),
+                (0, 4, true, false),
+            ] {
+                let outcome = outcome_after(messages.clone(), failures, overruns, |config| {
+                    config.placeholder_allowed = placeholder_allowed;
+                });
+                let is_as_expected = match outcome {
+                    AssembleHistorySummarizerFiringOutcome::Fire(_) => !stops,
+                    AssembleHistorySummarizerFiringOutcome::NoFire(ref reason) => {
+                        stops && *reason == HistorySummarizerNoFireReason::OverrunLimit
+                    }
+                };
+                assert!(
+                    is_as_expected,
+                    "{} messages, {failures} failures, {overruns} overruns, {placeholder_allowed}: {outcome:?}",
+                    messages.len()
+                );
+            }
+        }
     }
 
     /// The same length would run into the same time limit, so one overrun halves the chunk. However many follow, a model is asked, with no less than behind failures.
@@ -3290,171 +3420,6 @@ mod tests {
             placeholder.to_ordinal
         );
         assert_eq!(validated.unprocessed_from, placeholder.to_ordinal + 1);
-    }
-
-    /// The trailing user text makes the session exceed the assembler's minimum chunk size.
-    fn session_reading(output: &str) -> Vec<Arc<IngressMessage>> {
-        vec![
-            msg("m0", 0, "user", vec![text("Read the configuration.")]),
-            msg(
-                "m1",
-                1,
-                "assistant",
-                vec![
-                    BlockKind::ToolCall {
-                        id: "call".to_string(),
-                        name: "read".to_string(),
-                        input: json!({"filePath":"app.config"}),
-                        provider_executed: false,
-                    },
-                    BlockKind::ToolResult {
-                        id: "call".to_string(),
-                        tool_name: "read".to_string(),
-                        output: memory_store::ToolOutput::bare(memory_store::OutputKind::Text {
-                            text: output.to_string(),
-                        }),
-                        provider_executed: false,
-                    },
-                    text("I read the configuration."),
-                ],
-            ),
-            msg(
-                "m2",
-                2,
-                "user",
-                vec![text(&format!("Continue. {}", "word ".repeat(2_500)))],
-            ),
-        ]
-    }
-
-    fn fire_request_transcript(firing: &AssembledHistorySummarizerFiring) -> String {
-        let (_dir, store) = store_for_tests();
-        firing
-            .as_fire_request(
-                &store,
-                "ses-retry",
-                "/proj",
-                "proj",
-                "opencode",
-                memory_store::summarizer_timeline::FiringTrigger::default(),
-            )
-            .chunk_transcript
-            .to_string()
-    }
-
-    #[test]
-    fn the_stored_transcript_holds_no_credential_the_scan_removes_from_a_tool_output() {
-        let filler = "plain line\n".repeat(crate::tool_outcome::WHOLE_OUTPUT_MAX_BYTES / 11 + 1);
-        for (output, secret, presented) in [
-            (
-                "<configuration>\n  <add key=\"Username\" value=\"ci\" />\n  <add key=\"ClearTextPassword\" value=\"Q7m9Pv2Lr8Wk4Zd6\" />\n</configuration>\n".to_string(),
-                "Q7m9Pv2Lr8Wk4Zd6",
-                "output=\"<configuration> <add key='Username' value='ci' /> <add key='ClearTextPassword' value='Q7m9Pv2Lr8Wk4Zd6' /> </configuration>\"".to_string(),
-            ),
-            (
-                "first\nDB_PASSWORD=\"Xk7'Qm2Lr8Wv4Zd6Pn9\"\nlast\n".to_string(),
-                "Qm2Lr8Wv4Zd6Pn9",
-                "output=\"first DB_PASSWORD='Xk7'Qm2Lr8Wv4Zd6Pn9' last\"".to_string(),
-            ),
-            (
-                "first\napi_token='Xk7\"Qm2!Lr8#Wv4'\nlast\n".to_string(),
-                "Qm2!Lr8#Wv4",
-                "output=\"first api_token='Xk7'Qm2!Lr8#Wv4' last\"".to_string(),
-            ),
-            (
-                format!("DB_PASSWORD=\"Xk7'Qm2Lr8Wv4Zd6Pn9\"\n{filler}"),
-                "Qm2Lr8Wv4Zd6Pn9",
-                "head=\"DB_PASSWORD='Xk7'Qm2Lr8Wv4Zd6Pn9'\"; tail=\"plain line\"".to_string(),
-            ),
-            (
-                format!("{filler}DB_PASSWORD=\"Xk7'Qm2Lr8Wv4Zd6Pn9\"\n"),
-                "Qm2Lr8Wv4Zd6Pn9",
-                "head=\"plain line\"; tail=\"DB_PASSWORD='Xk7'Qm2Lr8Wv4Zd6Pn9'\"".to_string(),
-            ),
-            (
-                format!(
-                    "{} DB_PASSWORD=\"Xk7Qm2Lr8Wv4Zd6Pn9Aa1Bb2Cc3Dd4Ee5\"\n{filler}",
-                    "x".repeat(100)
-                ),
-                "Xk7Qm2Lr8Wv",
-                format!(
-                    "head=\"{} DB_PASSWORD='Xk7Qm2Lr8Wv…\"; tail=\"plain line\"",
-                    "x".repeat(100)
-                ),
-            ),
-        ] {
-            assert!(
-                !context_core::redaction::redact_durable_text(&output)
-                    .text
-                    .contains(secret),
-                "the scan removes the credential from the output as printed: {output}"
-            );
-            let firing = assemble_messages_after_failures(session_reading(&output), 0);
-            assert!(
-                firing.chunk.text.contains(&presented),
-                "{}",
-                firing.chunk.text
-            );
-            let transcript = fire_request_transcript(&firing);
-            assert!(!transcript.contains(secret), "{transcript}");
-            assert!(transcript.contains("<REDACTED:"), "{transcript}");
-            let stored = context_core::redaction::redact_durable_text(&transcript).text;
-            assert!(!stored.contains(secret), "{stored}");
-        }
-    }
-
-    #[test]
-    fn the_stored_transcript_is_the_chunk_text_when_the_scan_finds_nothing() {
-        let messages: Vec<_> = (0..40)
-            .map(|ordinal| {
-                if ordinal % 2 == 0 {
-                    return msg(
-                        &format!("m{ordinal}"),
-                        ordinal,
-                        "user",
-                        vec![text(&format!("Read \"file {}\".", ordinal + 1))],
-                    );
-                }
-                let small = format!(
-                    "{{\"ordinal\": {ordinal}, \"note\": \"it's «quoted»\"}}\n{}",
-                    "word ".repeat(300)
-                );
-                let large = format!("{small}{}", "more words\n".repeat(400));
-                msg(
-                    &format!("m{ordinal}"),
-                    ordinal,
-                    "assistant",
-                    vec![
-                        BlockKind::ToolCall {
-                            id: format!("call{ordinal}"),
-                            name: "read".to_string(),
-                            input: json!({"filePath": format!("file \"{ordinal}\".json")}),
-                            provider_executed: false,
-                        },
-                        BlockKind::ToolResult {
-                            id: format!("call{ordinal}"),
-                            tool_name: "read".to_string(),
-                            output: memory_store::ToolOutput::bare(
-                                memory_store::OutputKind::Text {
-                                    text: if ordinal % 4 == 1 { small } else { large },
-                                },
-                            ),
-                            provider_executed: false,
-                        },
-                        text(&format!("I read it. {}", "word ".repeat(300))),
-                    ],
-                )
-            })
-            .collect();
-        let firing = assemble_messages_after_failures(messages, 0);
-        assert!(
-            (3..39).contains(&firing.to_ordinal),
-            "the chunk holds a whole output and an excerpted one and stops at its budget: {}",
-            firing.to_ordinal
-        );
-        assert!(firing.chunk.text.contains("; output=\"{'ordinal': 1,"));
-        assert!(firing.chunk.text.contains("; head=\"{'ordinal': 3,"));
-        assert_eq!(fire_request_transcript(&firing), firing.chunk.text);
     }
 
     /// No placeholder that stops between a call and its result is taken, so the chunk goes on to a result that even the full budget cannot hold. Its text is cut to the budget.
@@ -4102,7 +4067,7 @@ mod digest_chunk_tests {
             .unwrap();
         assert!(
             line.ends_with(
-                "TC: bash; completed; bytes=90; output=\"wave 1: 7/12 services migrated billing-worker: error: connection refused (10.4.2.17:5433)\""
+                "TC: bash(migrate --wave 1); completed; bytes=90; output=\"wave 1: 7/12 services migrated billing-worker: error: connection refused (10.4.2.17:5433)\""
             ),
             "{line}"
         );
@@ -4351,11 +4316,375 @@ mod digest_chunk_tests {
         let shown = &built.text;
         assert!(shown.contains("TC: Read the selected file."), "{shown}");
         assert!(!shown.contains("Read the protected file."), "{shown}");
+    }
 
-        let before = calls();
-        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
-        assert_eq!(calls() - before, 1, "stored transcript");
-        assert_eq!(stored, built.text);
+    /// Pi's shell call has no description. Its command stands once, beside its outcome, in the text that the summarizer reads.
+    #[test]
+    fn a_shell_call_shows_its_command_beside_its_outcome() {
+        let rows = [
+            json!({ "id": "1a2b3c4d", "message": {
+                "role": "user", "content": "start the server", "timestamp": 1
+            } }),
+            json!({ "id": "2b3c4d5e", "message": {
+                "role": "assistant",
+                "content": [{ "type": "toolCall", "id": "call-1", "name": "bash",
+                    "arguments": { "command": "cd web &&\n  npm start &", "timeout": 30 } }],
+                "usage": {}, "stopReason": "toolUse", "timestamp": 2
+            } }),
+            json!({ "id": "3c4d5e6f", "message": {
+                "role": "toolResult", "toolCallId": "call-1", "toolName": "bash",
+                "content": [{ "type": "text", "text": "[1] 4242" }],
+                "isError": false, "timestamp": 3
+            } }),
+        ]
+        .map(Arc::new);
+        let messages: Vec<Arc<IngressMessage>> = crate::codec::pi::decode_pi_rows(&rows)
+            .unwrap()
+            .messages
+            .into_iter()
+            .map(Arc::new)
+            .collect();
+        let built = build(&messages, 10_000);
+        let shown = "TC: bash(cd web && npm start &); completed; bytes=8; output=\"[1] 4242\"";
+        assert!(built.text.ends_with(shown), "{}", built.text);
+        assert_eq!(built.text.matches("npm start").count(), 1, "{}", built.text);
+    }
+
+    /// A longer command shows its start. A cut of the typed command would halve a token that only its last characters give away. The value of the lines is found by the end of its own.
+    #[test]
+    fn a_command_redacts_before_it_is_cut() {
+        let shown = |command: &str| format_answered_call("bash", &json!({ "command": command }));
+        let whole = "é".repeat(140);
+        assert_eq!(shown(&whole), format!("TC: bash({whole})"));
+        assert_eq!(shown(&format!("{whole}z")), format!("TC: bash({whole}…)"));
+        assert_eq!(shown(" \n"), "TC: bash");
+
+        let start = format!("{} npm publish ", "x".repeat(107));
+        assert_eq!(start.len(), 120);
+        let shown = shown(&format!("{start}{} --tag next", npm_token()));
+        assert_eq!(shown, format!("TC: bash({start}<NPM_TOKEN_REDACTED>…)"));
+
+        // The scan finds this value by the end of its line, so it reads the lines before they are one.
+        let value = ["Zx9", "!kq7"].concat();
+        let lines = json!({ "command": format!("printf a\n{}: {value}\nmake", "password") });
+        let shown = format_answered_call("bash", &lines);
+        assert!(
+            shown.starts_with("TC: bash(printf a password: <REDACTED"),
+            "{shown}"
+        );
+        assert!(shown.ends_with(" make)"), "{shown}");
+        assert!(!shown.contains("kq7"), "{shown}");
+
+        // The scan reads no longer text than this, in whatever argument it stands.
+        let bound = context_core::redaction::MAX_REDACTABLE_BYTES;
+        for (key, start, fill, shown, hidden) in [
+            ("command", "", "make ", "TC: bash(make make", "TC: bash"),
+            (
+                "url",
+                "https://h.dev/a?",
+                "b&",
+                "TC: bash(https://h.dev/a)",
+                "TC: bash",
+            ),
+            (
+                "description",
+                "",
+                "make ",
+                "TC: make make",
+                "TC: <REDACTED:secret>",
+            ),
+        ] {
+            let mut value = start.to_owned() + &fill.repeat(bound / fill.len() + 1);
+            value.truncate(bound);
+            let longest = format_answered_call("bash", &json!({ key: value }));
+            assert!(longest.starts_with(shown), "{key}");
+            value.push('m');
+            assert_eq!(format_answered_call("bash", &json!({ key: value })), hidden);
+        }
+    }
+
+    /// The last six characters are the checksum of the 30 before them, so no part of it is a token to the scan.
+    fn npm_token() -> String {
+        ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat()
+    }
+
+    #[test]
+    fn a_blank_description_or_argument_hides_no_command() {
+        for (input, shown) in [
+            (
+                json!({ "description": " \n", "command": "make" }),
+                "TC: bash(make)",
+            ),
+            (
+                json!({ "path": "", "pattern": " ", "cmd": "make" }),
+                "TC: bash(make)",
+            ),
+            (
+                json!({ "filePath": " ", "path": "a.rs", "command": "make" }),
+                "TC: bash(a.rs)",
+            ),
+            (
+                json!({ "path": "", "url": "https://example.com/a" }),
+                "TC: bash(https://example.com/a)",
+            ),
+            (
+                json!({ "description": "Build", "command": "make" }),
+                "TC: Build",
+            ),
+            (
+                json!({ "description": "", "path": "\t", "action": " " }),
+                "TC: bash",
+            ),
+        ] {
+            assert_eq!(format_answered_call("bash", &input), shown, "{input}");
+        }
+    }
+
+    /// One message of `count` shell calls with their results, and a request ahead of it.
+    fn many_calls(count: usize, input: &Value, output: &str) -> [Arc<IngressMessage>; 2] {
+        let blocks = (0..count).flat_map(|at| {
+            let id = format!("call-{at}");
+            let call = BlockKind::ToolCall {
+                id: id.clone(),
+                name: "bash".to_owned(),
+                input: input.clone(),
+                provider_executed: false,
+            };
+            let said = OutputKind::Text {
+                text: format!("{output}{at}"),
+            };
+            [call, result(&id, said)]
+        });
+        [
+            msg("u1", 1, "user", vec![text("go")]),
+            msg("a2", 2, "assistant", blocks.collect()),
+        ]
+    }
+
+    #[test]
+    fn the_commands_are_left_out_where_the_chunk_does_not_fit_its_budget_with_them() {
+        let bare = many_calls(5, &json!({}), "result ");
+        let bare = project_and_build_from(&bare, 2, 10_000).0.text;
+        let budget = estimate_tokens(&bare);
+        let messages = many_calls(5, &json!({ "command": "run this ".repeat(20) }), "result ");
+        let (built, blocks) = project_and_build_from(&messages, 2, budget);
+        assert_eq!(built.text.matches("bash(run this").count(), 5);
+        let last = "output=\"result 4\"";
+        assert!(!presented_input(&mut built.clone(), budget).contains(last));
+
+        let mut roomy = built.clone();
+        let presented = presented_chunk(&messages, &blocks, &mut roomy, 10_000);
+        assert_eq!((&presented, &roomy), (&built.text, &built));
+
+        let mut tight = built.clone();
+        assert_eq!(
+            presented_chunk(&messages, &blocks, &mut tight, budget),
+            bare
+        );
+        assert!(bare.contains(last), "{bare}");
+        assert_eq!(tight.chunk.end_index, 2);
+        let [alias] = tight.chunk.aliases.aliases.as_slice() else {
+            panic!("one message, one alias");
+        };
+        assert!(bare.ends_with(&alias.presented), "{bare}");
+
+        // A run that begins presents the same text and cites from the same table.
+        let outcome = super::tests::outcome_after(messages[1..].to_vec(), 0, 0, |config| {
+            config.token_budget = budget;
+            config.min_chunk_tokens = 0;
+        });
+        let AssembleHistorySummarizerFiringOutcome::Fire(firing) = outcome else {
+            panic!("expected the message to fire, got {outcome:?}");
+        };
+        assert!(firing.prompt.contains(&bare), "{}", firing.prompt);
+        assert_eq!(firing.chunk.chunk.aliases, tight.chunk.aliases);
+    }
+
+    /// The last message of a window stays in the request where no run can read it whole. Its commands do not count for that.
+    #[test]
+    fn the_last_message_is_read_whole_without_its_commands_where_it_does_not_fit_with_them() {
+        let bare = many_calls(5, &json!({}), "result ");
+        let bare = estimate_tokens(&project_and_build_from(&bare, 2, 10_000).0.text);
+        let messages = many_calls(5, &json!({ "command": "run this ".repeat(20) }), "result ");
+        let assembled = |budget| {
+            super::tests::outcome_after(messages[1..].to_vec(), 0, 0, |config| {
+                config.token_budget = budget;
+                config.min_chunk_tokens = 0;
+                config.placeholder_allowed = false;
+            })
+        };
+        for (budget, shown) in [(10_000, 5), (bare, 0)] {
+            let AssembleHistorySummarizerFiringOutcome::Fire(firing) = assembled(budget) else {
+                panic!("expected the message to fire under {budget} tokens");
+            };
+            assert_eq!(firing.prompt.matches("bash(run this").count(), shown);
+            assert!(firing.prompt.contains("output=\"result 4\""), "{budget}");
+            assert_eq!((firing.from_ordinal, firing.to_ordinal), (2, 2));
+        }
+        let outcome = assembled(bare - 1);
+        let AssembleHistorySummarizerFiringOutcome::NoFire(reason) = outcome else {
+            panic!("expected the message to stay, got {outcome:?}");
+        };
+        assert_eq!(
+            reason,
+            HistorySummarizerNoFireReason::OverBudget {
+                token_estimate: bare,
+                budget: bare - 1,
+            }
+        );
+    }
+
+    fn project_and_build_from(
+        messages: &[Arc<IngressMessage>],
+        start: u64,
+        budget: usize,
+    ) -> (HistorySummarizerBuiltChunk, Vec<FlatBlock>) {
+        let blocks = project_messages(messages).unwrap().blocks;
+        let built = build_history_summarizer_chunk(messages, &blocks, start, budget, 100);
+        (built, blocks)
+    }
+
+    /// The scan ends the first value at the `&`, and the last 60 characters of the second path begin inside its token.
+    #[test]
+    fn a_path_with_a_secret_is_not_shown() {
+        let halved = format!("/srv/{}/{}/{}", "d".repeat(40), npm_token(), "f".repeat(30));
+        let value = ["Zx9", "!kq7"].concat();
+        let named = format!("/srv/{}/{}={value}&canary.txt", "d".repeat(40), "password");
+        for key in ["filePath", "path"] {
+            for path in [&named, &halved] {
+                assert_eq!(
+                    format_tool_summary("read", &json!({ key: path })),
+                    "TC: read"
+                );
+                let calls = [
+                    json!({ key: path, "command": "make" }),
+                    json!({ key: path }),
+                ];
+                let [with_command, alone] = calls.map(|input| format_answered_call("read", &input));
+                assert_eq!(with_command, "TC: read(make)");
+                assert_eq!(alone, "TC: read");
+            }
+            let clean = format!("/srv/{}/notes.txt", "d".repeat(60));
+            assert_eq!(
+                format_tool_summary("read", &json!({ key: clean })),
+                format!("TC: read(…{}/notes.txt)", "d".repeat(50))
+            );
+        }
+    }
+
+    /// A line's end would halve the first value for the scan, and the body of a heredoc has no name that shows it.
+    #[test]
+    fn a_command_shows_no_continued_value_and_no_heredoc() {
+        let shown = |command: &str| format_answered_call("bash", &json!({ "command": command }));
+        let token = npm_token();
+        let (start, rest) = token.split_at(20);
+        assert_eq!(
+            shown(&format!("npm publish \\\n  {start}\\\n{rest} --now")),
+            "TC: bash(npm publish <NPM_TOKEN_REDACTED> --now)"
+        );
+        // A shell joins no lines inside of single quotes, in a comment, or ahead of a carriage return.
+        for (command, text) in [
+            ("sed 's/,/\\\n/g' a.csv", "sed 's/,/…"),
+            ("grep 'a\nb' c && ls \\\n  -l", "grep 'a b' c && ls …"),
+            ("make # build \\\nrm -rf out", "make # build …"),
+            ("make;# build \\\nrm -rf out", "make;# build …"),
+            ("echo a \\\r\necho b", "echo a …"),
+            ("# all\nmake \\\n  a#b \\\n  'c'", "# all make a#b 'c'"),
+        ] {
+            assert_eq!(shown(command), format!("TC: bash({text})"));
+        }
+        // The scan finds this value by the end of the line on which it was typed, and not in the joined text. The last command has one finding in each of the two.
+        let value = ["Zx9", "!kq7"].concat();
+        for behind in ["  --now", "Wv4mB2 --now", &format!(" {start}\\\n{rest}")] {
+            let command = format!("cat a\n{}: {value}\\\n{behind}", "password");
+            assert_eq!(shown(&command), "TC: bash");
+        }
+        // A value is masked where it stands, and not where the same letters stand elsewhere.
+        assert_eq!(
+            shown("API_KEY=test pytest tests/ -k test_login"),
+            "TC: bash(API_KEY=<REDACTED:api_key> pytest tests/ -k test_login)"
+        );
+        // What is quoted goes on behind the place at which the text ends. The scan passes over a value that holds the word "example".
+        for end in ["https://h.dev/?canary\" make", "<<canary\" make"] {
+            let shown = shown(&format!("{}=\"gentle winter {end}", "token"));
+            assert!(shown.starts_with("TC: bash(token="), "{shown}");
+            assert!(
+                !shown.contains("winter") && !shown.contains("make"),
+                "{shown}"
+            );
+        }
+        assert_eq!(shown("echo a\\\\\nls"), "TC: bash(echo a\\\\ ls)");
+        assert_eq!(
+            shown("cat > .env <<'EOF'\ncanary\nEOF\nmake"),
+            "TC: bash(cat > .env <<…)"
+        );
+        assert_eq!(shown("wc -c <<<canary"), "TC: bash(wc -c <<…)");
+        // An address ends as a whole word, and what stands in a heredoc moves no end.
+        for (command, text) in [
+            ("ls # see https://bob:12<<34@h.dev", "ls # see https://…"),
+            ("ls ${A:-https://h.dev/a<<canary}", "ls ${A:-https://…"),
+            ("ls https://<<canary", "ls https://…"),
+            (
+                "curl https://h.dev/a <<'EOF'\nhttps://h.dev?canary\nEOF",
+                "curl https://h.dev/a <<…",
+            ),
+        ] {
+            assert_eq!(shown(command), format!("TC: bash({text})"));
+        }
+    }
+
+    /// A key of an address is in no text of a chunk, neither where a page is fetched nor inside another argument of a call. The cut at 140 characters falls into the token of the last page.
+    #[test]
+    fn an_address_shows_no_key_of_its_own() {
+        let long = format!("https://example.com/{}/{}", "d".repeat(100), npm_token());
+        let calls = [
+            json!({ "url": "https://example.com/a.pdf?sig=canary#canary" }),
+            json!({ "url": "https://canary@example.com/a.pdf" }),
+            json!({ "command": "curl 'https://example.com/a.pdf?x=1&sig=canary' canary" }),
+            json!({ "filePath": "https://example.com/b.pdf?sig=canary" }),
+            json!({ "query": "a query http://example.com/a?sig=canary canary" }),
+            json!({ "pattern": "a pattern https://canary@example.com/a canary" }),
+            json!({ "module": "a module https://example.com/a#canary canary" }),
+            json!({ "description": "Get HTTPS://example.com/a;canary canary" }),
+            json!({ "url": long }),
+        ];
+        let mut messages = vec![msg("u1", 1, "user", vec![text("fetch them")])];
+        for (at, input) in (2..).step_by(2).zip(calls) {
+            let id = format!("call-{at}");
+            let call = BlockKind::ToolCall {
+                id: id.clone(),
+                name: "fetch".to_owned(),
+                input,
+                provider_executed: false,
+            };
+            let said = OutputKind::Text {
+                text: "done".to_owned(),
+            };
+            messages.push(msg(&format!("a{at}"), at, "assistant", vec![call]));
+            messages.push(msg(
+                &format!("t{at}"),
+                at + 1,
+                "tool",
+                vec![result(&id, said)],
+            ));
+        }
+        let built = build(&messages, 10_000);
+        let shown = &built.text;
+        for call in [
+            "TC: fetch(https://example.com/a.pdf); completed",
+            "TC: fetch; completed",
+            "TC: fetch(curl 'https://…); completed",
+            "TC: fetch(https://…); completed",
+            "TC: fetch(a query http://…); completed",
+            "TC: fetch(a pattern https://…); completed",
+            "TC: fetch(a module https://…); completed",
+            "TC: Get HTTPS://…; completed",
+            "TC: fetch(https://example.com…); completed",
+        ] {
+            assert_eq!(shown.matches(call).count(), 1, "{call} in {shown}");
+        }
+        assert!(!shown.contains("canary"), "{shown}");
+        assert!(!shown.contains("A1b2"), "{shown}");
     }
 
     #[test]
@@ -4743,47 +5072,5 @@ mod digest_chunk_tests {
             "{}",
             built.text
         );
-    }
-
-    #[test]
-    fn the_stored_transcript_of_a_later_chunk_starts_at_the_chunk() {
-        let messages = [
-            msg(
-                "u0",
-                0,
-                "user",
-                vec![BlockKind::Text {
-                    text: "EARLIER".to_owned(),
-                }],
-            ),
-            msg(
-                "u1",
-                1,
-                "user",
-                vec![BlockKind::Text {
-                    text: "go".to_owned(),
-                }],
-            ),
-            msg(
-                "a2",
-                2,
-                "assistant",
-                vec![
-                    call("c1"),
-                    result(
-                        "c1",
-                        OutputKind::Text {
-                            text: "built\n".to_owned(),
-                        },
-                    ),
-                ],
-            ),
-        ];
-        let projection = project_messages(&messages).unwrap();
-        let built = build(&messages, 10_000);
-        assert_eq!(built.chunk.start_index, 1);
-        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
-        assert_eq!(stored, built.text);
-        assert!(!stored.contains("EARLIER"), "{stored}");
     }
 }

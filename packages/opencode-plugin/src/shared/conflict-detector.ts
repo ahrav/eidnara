@@ -4,6 +4,7 @@ import { detectConfigFile, parseConfigJsonc, readJsoncFile } from "./jsonc-parse
 import { log } from "./logger";
 import { getOpenCodeConfigPaths } from "./opencode-config-dir";
 import { isRecord } from "./record-type-guard";
+import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "./setup-answers";
 
 /** `readJsoncFile` does not validate parsed JSON, so consumers check runtime types before iterating. */
 interface OpenCodeConfig {
@@ -71,9 +72,15 @@ export interface ResolvedCompaction {
  * `compaction.auto=true` and `compaction.prune=true` do not disable Eidnara.
  * DCP and the three OMO conflict classes remain conflicts in both modes.
  * modes.
+ *
+ * Under a refused configuration nobody knows who folds. With `authorityUnknown` OpenCode's compaction
+ * settings are no conflict in either direction, and no repair touches them.
  */
 export interface DetectConflictsOptions {
     compactionEnabled?: boolean;
+    /** Why `compactionEnabled` is false, where the caller knows. */
+    offCause?: string;
+    authorityUnknown?: boolean;
     resolvedCompaction?: ResolvedCompaction;
 }
 
@@ -89,7 +96,7 @@ export function detectConflicts(
     directory: string,
     options?: DetectConflictsOptions,
 ): ConflictResult {
-    const compactionEnabled = options?.compactionEnabled ?? true;
+    const folds = options?.authorityUnknown ? undefined : (options?.compactionEnabled ?? true);
     const conflicts: ConflictResult["conflicts"] = {
         compactionAuto: false,
         compactionPrune: false,
@@ -104,20 +111,24 @@ export function detectConflicts(
     const resolvedSuffix = options?.resolvedCompaction ? " (resolved config)" : "";
 
     const compactionResult = options?.resolvedCompaction ?? checkCompaction(directory);
-    if (compactionEnabled && compactionResult.auto) {
+    if (folds === true && compactionResult.auto) {
         conflicts.compactionAuto = true;
         target.auto = false;
         reasons.push(`OpenCode auto-compaction is enabled (compaction.auto=true)${resolvedSuffix}`);
     }
-    if (compactionEnabled && compactionResult.prune) {
+    if (folds === true && compactionResult.prune) {
         conflicts.compactionPrune = true;
         target.prune = false;
         reasons.push(`OpenCode prune is enabled (compaction.prune=true)${resolvedSuffix}`);
     }
-    if (!compactionEnabled && !compactionResult.auto) {
+    if (folds === false && !compactionResult.auto) {
         conflicts.noFoldAuthority = true;
         target.auto = true;
-        reasons.push(NO_FOLD_AUTHORITY_REASON);
+        reasons.push(
+            options?.offCause === undefined
+                ? NO_FOLD_AUTHORITY_REASON
+                : noFoldAuthorityReason(options.offCause),
+        );
     }
     const { compactionPatch, unresolved } = splitCompactionPatch(
         target,
@@ -160,8 +171,13 @@ export function detectConflicts(
     };
 }
 
+/** The same with its one cause, and what brings a compaction back. Setup turns OpenCode's own on where Eidnara's is off. */
+export function noFoldAuthorityReason(cause: string): string {
+    return `nothing compacts a session: ${cause}, and OpenCode's compaction.auto is false. Run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session`;
+}
+
 export const NO_FOLD_AUTHORITY_REASON =
-    "no fold authority: Eidnara compaction is off (no summarizer model is configured, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false";
+    "no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false";
 
 export function conflictDisposition(conflicts: ConflictResult["conflicts"]): ConflictDisposition {
     const { noFoldAuthority, ...disabling } = conflicts;

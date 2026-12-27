@@ -38,7 +38,9 @@ use super::settlement::TaskClaim;
 use super::stage_one::{Decider, StageOneBook};
 use crate::HistorySummarizerProducerFactory;
 use crate::claim_sources::ClaimProgress;
-use crate::config::{ReviewApply, Stage1Model};
+use crate::config::{ReviewApply, ReviewReads, Stage1Model};
+use crate::memory_capture::UserConsent;
+use crate::memory_capture::switch::CaptureWord;
 
 /// The pause between two stage-1 attempts of one run after one ended without an answer.
 #[cfg(not(test))]
@@ -54,7 +56,7 @@ const MAX_REPORTED_OWNER_ROOTS: usize = 64;
 pub const IDLE_INTERVAL: Duration = Duration::from_secs(30);
 /// Runs per project per pass. Ready jobs the pass skips (no bound root owns the subject, another worker holds it, already settled) do not count, so a deadline-ordered prefix of them cannot starve the jobs behind it.
 pub const JOBS_PER_PASS: usize = 8;
-/// Output budget and sampling every MemoryReviewer request carries; the model id comes from the activation record.
+/// Output budget of every MemoryReviewer request; the model id comes from the activation record.
 pub const MAX_TOKENS: u32 = 4096;
 /// Credential variables the host may hand the daemon: every name the startup envelope admits.
 pub const MAX_CREDENTIALS: usize = CREDENTIAL_VARIABLES.len();
@@ -130,6 +132,10 @@ pub struct SwitchedReview {
     serial: tokio::sync::Mutex<()>,
     /// Where typed-classifier requests wait for the harness; the daemon's `memory.review.classify` handlers hold the same exchange.
     pub classifiers: Arc<ClassifierExchange>,
+    /// The user's consent to capture, which a session review asks for as capture does.
+    capture_consent: UserConsent<CaptureWord>,
+    /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
+    pub(crate) review_reads: UserConsent<ReviewReads>,
     /// Each review's stage-1 record until its proposal is applied, and each project's last stage-1 failure.
     stage_one: Arc<StageOneBook>,
     derived_defaults: Mutex<DerivedDefaults>,
@@ -149,14 +155,18 @@ impl SwitchedReview {
             .walk_within(walk);
     }
 
-    /// Reviews switched projects through `producers`. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
-    pub fn through(
+    /// Reviews switched projects through `producers` while `review_reads` names their review, and sessions while `capture_consent` holds too. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
+    pub(crate) fn through(
         producers: Arc<dyn HistorySummarizerProducerFactory>,
+        capture_consent: UserConsent<CaptureWord>,
+        review_reads: UserConsent<ReviewReads>,
         claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
         classifiers: Arc<ClassifierExchange>,
     ) -> Self {
         Self {
             producers: Some(producers),
+            capture_consent,
+            review_reads,
             claims_published,
             classifiers,
             ..Self::default()
@@ -718,6 +728,8 @@ impl Worker {
                     &self.switched.detection,
                     super::change_detection::PassSettings {
                         moment,
+                        consent: &self.switched.capture_consent,
+                        review_reads: &self.switched.review_reads,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,
                         writes: super::change_detection::Writes {
@@ -767,7 +779,6 @@ impl Worker {
                 profile: ModelProfile {
                     model: switch.model_ref.clone(),
                     max_tokens: MAX_TOKENS,
-                    temperature: None,
                 },
                 credential_id: HOST_CREDENTIAL_ID.to_string(),
                 permits: Arc::clone(&self.permits),
@@ -857,10 +868,13 @@ impl Worker {
             // A selection numbers its jobs in its own order, the automatically delivered memories first and the newest evidence first among them; the jobs of one selection share a queue deadline, so its order decides which run first.
             ready.sort_by_key(|job| (job.queue_deadline_ms, job.producer.ordinal));
             let mut runs = 0;
+            // Asked ahead of each review and not of each of its requests, so the one under way goes on behind a no.
+            let is_on = || self.switched.review_reads.word() == ReviewReads::Memories;
             for job in ready {
                 if cancel.is_cancelled()
                     || runs == JOBS_PER_PASS.min(holds_left)
                     || stage_one_failing()
+                    || !tokio::task::block_in_place(is_on)
                 {
                     break;
                 }
@@ -945,6 +959,8 @@ impl Worker {
                                             kernel_incarnation: &kernel_incarnation,
                                             memstore_incarnation: &memstore_incarnation,
                                             walk,
+                                            #[cfg(test)]
+                                            before_dispute_for_test: None,
                                         },
                                         &job.causal_identity,
                                         mode,
@@ -1033,7 +1049,6 @@ impl Worker {
             profile: ModelProfile {
                 model: activation.approval.model.clone(),
                 max_tokens: MAX_TOKENS,
-                temperature: None,
             },
             credential_id: activation.approval.credential_id.clone(),
             permits: Arc::clone(&self.permits),

@@ -8,8 +8,8 @@ use std::cell::Cell;
 
 use portable_contract::{
     BindAnswer, BindBody, Client, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES,
-    MAX_TEXT_FIELD_BYTES, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Reply, SourceReport, decode_answer,
+    MAX_TEXT_FIELD_BYTES, MemoryContent, ReachAnswer, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Reply, SourceReport, decode_answer,
 };
 
 /// Counts the bytes each thread asks for; a `realloc` counts its new size, since it may be a new block.
@@ -67,12 +67,13 @@ fn grown<T>(entries: Vec<T>) -> usize {
     .1
 }
 
-/// Whether the line decodes as Bind, as Find and as Read, each with the bytes it asked for.
-fn as_each(line: &[u8]) -> [(bool, usize); 3] {
+/// Whether the line decodes as Bind, as Find, as Read and as `reach`, each with the bytes it asked for.
+fn as_each(line: &[u8]) -> [(bool, usize); 4] {
     [
         asked(|| decode_answer::<BindAnswer>(line).is_some()),
         asked(|| decode_answer::<FindAnswer>(line).is_some()),
         asked(|| decode_answer::<ReadAnswer>(line).is_some()),
+        asked(|| decode_answer::<ReachAnswer>(line).is_some()),
     ]
 }
 
@@ -127,9 +128,9 @@ fn a_line_at_the_bound_costs_its_answer_alone_whatever_its_other_members_hold() 
     assert_eq!(bytes, 3 + grown(vec![0u64; 3]));
     // A member the outcome does not carry, at its full size and with escapes, and a word spelled with escapes:
     // nothing is taken of the one, and the other is compared where it stands.
-    let text = "x".repeat(MAX_TEXT_FIELD_BYTES);
+    let (key, text) = ("x".repeat(511), "x".repeat(MAX_TEXT_FIELD_BYTES - 1));
     let line = format!(
-        r#"{{"request_id":"r-1","outcome":"m\u0069ssing","key":"{text}\n","content":{{"summary":"{text}\n"}}}}"#
+        r#"{{"request_id":"r-1","outcome":"m\u0069ssing","key":"{key}\n","content":{{"summary":"{text}\n"}}}}"#
     );
     let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
     assert_eq!(answer, missing());
@@ -175,9 +176,10 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
         format!(r#"{{{bound},"capabilities":[]}} x"#),
         format!(r#"{{"request_id":"{id}","results":[],"sources":[]}} x"#),
         format!(r#"{{"request_id":"{id}","outcome":"changed","key":"k","revision":1}} x"#),
+        format!(r#"{{"request_id":"{id}","outcome":"reached"}} x"#),
     ];
     for line in late {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 3], "{line}");
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 4], "{line}");
     }
 }
 
@@ -187,7 +189,7 @@ fn a_line_whose_root_is_no_object_costs_nothing() {
     let deep = "[".repeat(8_300_000) + &"]".repeat(8_300_000);
     let long = format!("[{}1]", "1,".repeat(8_000_000));
     for line in [deep, long] {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 3]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 4]);
     }
 }
 
@@ -195,41 +197,49 @@ fn a_line_whose_root_is_no_object_costs_nothing() {
 fn a_find_answer_costs_nothing_behind_a_result_that_is_none() {
     let result = |key: &str| format!(r#"{{"source":"memory","key":"{key}","revision":1}}"#);
     let small = vec![result("k"); 100_000].join(",");
-    for results in [result(&"k".repeat(15 * 1024 * 1024)), small] {
+    for results in [result(&"k".repeat(512)), small] {
         let line = format!(r#"{{"request_id":"r-1","results":[null,{results}],"sources":[]}}"#);
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 3]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 4]);
     }
 }
 
 #[test]
 fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
-    // A list of versions as long as the line allows, ahead of the refusal and behind it.
-    let versions = "1,".repeat(100_000) + "1";
-    let lines = [
-        format!(r#"{{"request_id":"r-1","refusal":"malformed_request","versions":[{versions}]}}"#),
-        format!(r#"{{"versions":[{versions}],"request_id":"r-1","refusal":"malformed_request"}}"#),
-    ];
-    for line in lines {
-        let (find, bytes) = asked(|| decode_answer::<FindAnswer>(line.as_bytes()));
-        let refused = FindBody::Refused {
-            refusal: Refusal::MalformedRequest,
-        };
-        assert_eq!(find.map(|find| find.body), Some(refused));
-        assert_eq!(bytes, 3, "a Find refusal keeps no versions");
-        let (read, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
-        let refused = ReadBody::Refused {
-            refusal: Refusal::MalformedRequest,
-        };
-        assert_eq!(read.map(|read| read.body), Some(refused));
-        assert_eq!(bytes, 3, "a Read refusal keeps no versions");
-        let (bind, bytes) = asked(|| decode_answer::<BindAnswer>(line.as_bytes()));
-        let kept = vec![1u32; 100_001];
-        let refused = BindBody::Refused {
-            refusal: Refusal::MalformedRequest,
-            versions: Some(kept.clone()),
-        };
-        assert_eq!(bind.map(|bind| bind.body), Some(refused));
-        assert_eq!(bytes, 3 + grown(kept), "a Bind refusal keeps its versions");
+    // The longest list a refusal may hold, and one as long as the line allows, of which Bind reads the 16 it may
+    // hold and keeps none; each ahead of the refusal and behind it.
+    for (count, kept) in [(16, Some(vec![1u32; 16])), (100_001, None)] {
+        let versions = vec!["1"; count].join(",");
+        let lines = [
+            format!(
+                r#"{{"request_id":"r-1","refusal":"malformed_request","versions":[{versions}]}}"#
+            ),
+            format!(
+                r#"{{"versions":[{versions}],"request_id":"r-1","refusal":"malformed_request"}}"#
+            ),
+        ];
+        for line in lines {
+            let (find, bytes) = asked(|| decode_answer::<FindAnswer>(line.as_bytes()));
+            let refused = FindBody::Refused {
+                refusal: Refusal::MalformedRequest,
+            };
+            assert_eq!(find.map(|find| find.body), Some(refused));
+            assert_eq!(bytes, 3, "a Find refusal keeps no versions");
+            let (read, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
+            let refused = ReadBody::Refused {
+                refusal: Refusal::MalformedRequest,
+            };
+            assert_eq!(read.map(|read| read.body), Some(refused));
+            assert_eq!(bytes, 3, "a Read refusal keeps no versions");
+            let (reach, bytes) = asked(|| decode_answer::<ReachAnswer>(line.as_bytes()).is_some());
+            assert_eq!((reach, bytes), (true, 3), "nor does a `reach`'s");
+            let (bind, bytes) = asked(|| decode_answer::<BindAnswer>(line.as_bytes()));
+            let refused = BindBody::Refused {
+                refusal: Refusal::MalformedRequest,
+                versions: kept.clone(),
+            };
+            assert_eq!(bind.map(|bind| bind.body), Some(refused));
+            assert_eq!(bytes, 3 + grown(vec![1u32; 16]), "{count} versions");
+        }
     }
 }
 

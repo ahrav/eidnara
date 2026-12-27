@@ -44,6 +44,10 @@ const PRODUCTION_INPUTS_LOCK_SHA256: &str =
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 const KEY_NAME: &str = "OPENAI_API_KEY";
 
+/// The line of a command whose output a full device refused.
+#[cfg(target_os = "linux")]
+const NOT_PRINTED: &str = "eidnara-host: the result was not printed: no storage space\n";
+
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
     format!("{:x}", sha2::Sha256::digest(bytes))
@@ -128,10 +132,16 @@ fn run_with_envelope_and_env(
     }
 }
 
+/// Holds one result line of `command`; that of `probe` names `status`.
 #[cfg(target_os = "linux")]
 fn assert_result(value: &Value, command: &str, ok: bool, state: &str, reason: &str) {
+    let named = if command == "probe" {
+        "status"
+    } else {
+        command
+    };
     assert_eq!(value["schema"], "eidnara.daemon/v1");
-    assert_eq!(value["command"], command);
+    assert_eq!(value["command"], named);
     assert_eq!(value["ok"], ok);
     assert_eq!(value["state"], state);
     assert_eq!(value["reason"], reason);
@@ -152,6 +162,52 @@ fn assert_result(value: &Value, command: &str, ok: bool, state: &str, reason: &s
         value["versions"]["release"],
         daemon::release_contract::RELEASE_VERSION
     );
+}
+
+/// Standard error holds one line that says why a result has its `reason`: that word behind the prefix, a cause, and
+/// `path` last. The cause is the answer.
+#[cfg(target_os = "linux")]
+fn assert_cause_line<'a>(out: &'a CliOutput, reason: &str, path: &Path) -> &'a str {
+    let cause = out
+        .stderr
+        .strip_prefix(&format!("eidnara-host: {reason}: "))
+        .and_then(|rest| rest.strip_suffix(&format!(": {}\n", path.display())))
+        .filter(|cause| !cause.trim().is_empty() && !cause.contains('\n'));
+    cause.unwrap_or_else(|| {
+        panic!(
+            "no one line of {reason} that ends in {}: {:?}",
+            path.display(),
+            out.stderr
+        )
+    })
+}
+
+/// What no line may hold of a running daemon's two files under `running`: each string of them of eight bytes or more,
+/// and each array of bytes, which are the key and the daemon's id of the connection file, in hexadecimal digits.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn values_of_the_daemons_files(running: &Path) -> Vec<String> {
+    let mut held = Vec::new();
+    for name in [
+        host_runtime::CONNECTION_FILE_NAME,
+        host_runtime::LIFECYCLE_RECORD_NAME,
+    ] {
+        let file = std::fs::read(running.join(name)).expect("a file of the daemon");
+        let file: Value = serde_json::from_slice(&file).expect("JSON");
+        for value in file.as_object().expect("an object").values() {
+            match value {
+                // A shorter one, such as the phase, can stand in a path by chance.
+                Value::String(text) if text.len() >= 8 => held.push(text.clone()),
+                Value::Array(bytes) => held.push(
+                    bytes
+                        .iter()
+                        .map(|byte| format!("{:02x}", byte.as_u64().expect("a byte")))
+                        .collect(),
+                ),
+                _ => {}
+            }
+        }
+    }
+    held
 }
 
 #[cfg(target_os = "linux")]
@@ -188,6 +244,70 @@ fn require_debug_build() {
 #[cfg(target_os = "linux")]
 fn coordination_dir(root: &Path) -> PathBuf {
     root.join(host_runtime::COORDINATION_DIR_NAME)
+}
+
+/// The first line of the log of the daemon under `root` that holds `words`, waited for up to [`BUDGET`].
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn wait_for_log_line(root: &Path, words: &str) -> String {
+    let log = coordination_dir(root).join("eidnara.log");
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let text = std::fs::read_to_string(&log).expect("the daemon's log");
+        // A last line with no line feed is one the daemon still writes.
+        let mut lines = text
+            .split_inclusive('\n')
+            .filter(|line| line.ends_with('\n'));
+        if let Some(line) = lines.find(|line| line.contains(words)) {
+            return line.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no line of the log holds {words:?}: {text}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Holds that the portable contract's "Deployment" has each of `sentences`, with the section's white space joined.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn assert_deployment_says(sentences: &[String]) {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let section = document
+        .split("\n## ")
+        .find_map(|section| section.strip_prefix("Deployment\n"));
+    let section = section.expect("the contract's Deployment section");
+    let section = section.split_whitespace().collect::<Vec<_>>().join(" ");
+    for sentence in sentences {
+        assert!(section.contains(sentence), "Deployment lacks: {sentence}");
+    }
+}
+
+/// Asks `status` of the daemon under `root`, whose open of one store was refused, for up to [`BUDGET`] until it exits
+/// other than 0, and holds the answer: exit 1 with `reason`, and the failing check `id` alone behind the lifecycle's two.
+/// The daemon answers `host.status` from its last health sample, which can be of the moment ahead of the refusal.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn assert_status_fails(root: &Path, id: &str, reason: &str) {
+    let deadline = Instant::now() + BUDGET;
+    let out = loop {
+        let out = run(root, &["status"]);
+        if out.code != 0 || Instant::now() >= deadline {
+            break out;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let status = out.json();
+    assert_eq!(out.code, 1, "{status}");
+    assert_result(&status, "status", false, "running", reason);
+    assert_eq!(status["remediation"], "inspect_storage", "{status}");
+    assert_eq!(
+        status["checks"],
+        serde_json::json!([
+            {"id": "lifecycle.fences", "status": "pass", "reason": "healthy", "remediation": null},
+            {"id": "lifecycle.publication", "status": "pass", "reason": "healthy", "remediation": null},
+            {"id": id, "status": "fail", "reason": reason, "remediation": "inspect_storage"},
+        ]),
+        "{status}"
+    );
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -273,14 +393,69 @@ fn version_and_release_info_are_side_effect_free() {
 
     let version = run(&data, &["--version"]);
     assert_eq!(version.code, 0);
-    assert_eq!(
-        version.stdout,
-        format!(
-            "eidnara-host {} ({})\n",
-            daemon::release_contract::RELEASE_VERSION,
-            daemon::release_contract::DAEMON_VERSION
-        )
+    let release = format!(
+        "eidnara-host {} ({})\n",
+        daemon::release_contract::RELEASE_VERSION,
+        daemon::release_contract::DAEMON_VERSION
     );
+    let sum = |program: &Path| format!("{release}sha256: {}\n", file_sha256(program));
+    assert_eq!(version.stdout, sum(Path::new(BIN)));
+
+    // A copy with one more byte at its end is the same build and another program file.
+    #[cfg(target_os = "linux")]
+    {
+        let copy = root.path().join("copy");
+        std::fs::copy(BIN, &copy).expect("a copy");
+        let longer = std::fs::OpenOptions::new().append(true).open(&copy);
+        longer
+            .and_then(|mut copy| copy.write_all(b"\n"))
+            .expect("a longer copy");
+        let sum_of_copy = sum(&copy);
+        let version_of_copy = |mode| {
+            std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(mode)).expect("mode");
+            let asked = Command::new(&copy).arg("--version").output();
+            asked.expect("the copy runs")
+        };
+        let full = std::fs::OpenOptions::new().write(true).open("/dev/full");
+        let full = full.expect("/dev/full opens for writing");
+        let printed = version_of_copy(0o700);
+        assert_eq!(String::from_utf8_lossy(&printed.stdout), sum_of_copy);
+        // The superuser reads a file of any mode.
+        if !rustix::process::geteuid().is_root() {
+            let unread = version_of_copy(0o100);
+            assert_eq!(unread.status.code(), Some(1), "{unread:?}");
+            assert_eq!(String::from_utf8_lossy(&unread.stdout), release);
+            assert_eq!(String::from_utf8_lossy(&unread.stderr).lines().count(), 1);
+            // An output that is refused as well keeps the status and that line, and gets its own.
+            let mut refused = Command::new(&copy);
+            let refused = refused.arg("--version").stdout(full).output();
+            let refused = refused.expect("the copy runs");
+            assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+            let said = [&unread.stderr[..], NOT_PRINTED.as_bytes()].concat();
+            assert_eq!(refused.stderr, said);
+        }
+
+        // The image that runs is hashed, also where no file stands at its path any more.
+        std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        let held = std::fs::File::open(&copy).expect("the copy opens");
+        std::fs::remove_file(&copy).expect("the copy goes");
+        let held = format!(
+            "/proc/{}/fd/{}",
+            std::process::id(),
+            std::os::fd::AsRawFd::as_raw_fd(&held)
+        );
+        let gone = Command::new(held).arg("--version").output().expect("runs");
+        assert_eq!(String::from_utf8_lossy(&gone.stdout), sum_of_copy);
+    }
+    // Under the dynamic loader the image that runs is the loader, whose sum is no build's.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+    {
+        let mut loader = Command::new("/lib64/ld-linux-x86-64.so.2");
+        let loaded = loader.args([BIN, "--version"]).output().expect("runs");
+        assert_eq!(loaded.status.code(), Some(1), "{loaded:?}");
+        assert_eq!(String::from_utf8_lossy(&loaded.stdout), release);
+        assert_eq!(String::from_utf8_lossy(&loaded.stderr).lines().count(), 1);
+    }
 
     let info = run(&data, &["release-info"]);
     assert_eq!(info.code, 0);
@@ -361,6 +536,7 @@ fn start_without_staged_payload_fails_closed_in_production_mode() {
     let value = out.json();
     assert_result(&value, "start", false, "stopped", "native_payload_missing");
     assert_eq!(value["remediation"], "install_native_payload");
+    assert_eq!(out.stderr, "", "a root that holds no payload gets no line");
     // The failed start acquired the transaction lock but staged nothing.
     assert!(!data.join("eidnara").join("run").exists());
 }
@@ -389,6 +565,7 @@ fn restart_start_failure_from_stopped_reports_false_false() {
         "native_payload_invalid",
     );
     assert_eq!(effects(&value), (false, false));
+    cause_of(&out, Path::new("/nonexistent-eidnara-host-payload"));
 }
 
 /// A permanently held transaction lock is reported as `lifecycle_busy` once the lock wait expires.
@@ -521,6 +698,7 @@ fn emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedg
     let wedged = wedged_out.json();
     assert_result(&wedged, "stop", false, "wedged", "wedged");
     assert_eq!(wedged["remediation"], "inspect_daemon_process");
+    assert_cause_line(&wedged_out, "wedged", &data.join("eidnara/run"));
     // Cleanup must not unlink or signal; the quarantined lock file must survive.
     assert!(lock_path.exists());
     let wedged_checks = checks(&wedged);
@@ -558,6 +736,7 @@ fn dev_payload_without_explicit_test_self_exec_fails_closed() {
         "stopped",
         "native_payload_invalid",
     );
+    cause_of(&out, &data.join("eidnara/lifecycle"));
 }
 
 #[cfg(target_os = "linux")]
@@ -737,19 +916,11 @@ async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
     serde_json::from_slice(&response.body).expect("status JSON")
 }
 
-/// The row of a process's status with the kernel's flag for transparent huge pages, which passes from a launcher to the
-/// daemon it starts. A kernel ahead of 5.0 has no such row.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-fn huge_page_flag(process: &str) -> Option<String> {
-    let status = std::fs::read_to_string(format!("/proc/{process}/status"));
-    let status = status.expect("the process's status");
-    let row = status.lines().find(|row| row.starts_with("THP_enabled:"));
-    row.map(str::to_owned)
-}
-
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn full_dev_mode_lifecycle_roundtrip() {
+    use support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
+
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
     let data = root.path().join("data");
@@ -824,11 +995,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         );
     };
     launcher_keeps_huge_pages();
-    if huge_page_flag("self").as_deref() != Some("THP_enabled:\t1") {
-        let unexercised = "this test runs with huge pages off or on a kernel that does not say, so it shows nothing of the launcher's setting";
-        assert!(std::env::var_os("CI").is_none(), "{unexercised}");
-        eprintln!("{unexercised}");
-    }
+    require_own_huge_page_flag();
     client.close().await.expect("client closes");
     // The daemon's store sits under the contract layout, at the file the direct-host development descriptor opens.
     let contract = release_contract();
@@ -997,11 +1164,22 @@ async fn a_peer_of_the_shipped_host_asks_for_pages_and_stops() {
     support::stopped_peer::ask_and_stop().await;
 }
 
+/// The most the shipped host's `stop` may take beside a stopped peer: the 2 s stall bound, the rest of the teardown and
+/// a loaded machine's scheduling, short of the 10 s shutdown deadline.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const STOP_BESIDE_A_PEER: Duration = Duration::from_secs(8);
+
+/// What the daemon's log says of a client that the stall rule retired.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const STALL_LINE: &str = "eidnara-host: closed a connection that left answers unread past the stall bound while another \
+                          answer or the host's stop waited";
+
 /// The shipped host end to end: beside a client that is stopped with page answers it never reads, which hold the
-/// daemon's shared egress budget, `stop` exits 0 and the daemon is stopped. On the base the stop's answer waited
-/// behind the stopped client for its 30 s frame deadline; here the stall rule retires the client, and the answer
-/// draws on the terminal reserve. `host_shutdown_is_answered_while_the_egress_budget_is_spent` in the host
-/// runtime's dispatch tests separates the second from the first.
+/// daemon's shared egress budget, `stop` exits 0 inside [`STOP_BESIDE_A_PEER`] and the daemon is stopped, with nobody
+/// but the drain waiting behind that client. A daemon whose drain is no wait of the stall rule keeps the client to its
+/// 10 s shutdown deadline. Nothing here asks for bytes of that budget ahead of the stop, since such a wait would retire
+/// the client first. `host_shutdown_is_answered_while_the_egress_budget_is_spent` in the host runtime's dispatch tests
+/// holds the stop's answer to the terminal reserve.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
@@ -1037,32 +1215,46 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
     support::direct_host::wait_for_store(&client, readiness, "readiness").await;
     support::stopped_peer::fill_workspaces(&client).await;
 
-    let peer = support::stopped_peer::StoppedPeer::start(
+    let mut peer = support::stopped_peer::StoppedPeer::start(
         "a_peer_of_the_shipped_host_asks_for_pages_and_stops",
         &publication,
     )
     .await;
-    // The stall is met once a route open, whose answer is charged to the egress budget, waits on it.
-    let deadline = tokio::time::Instant::now() + BUDGET;
-    while let Ok(route) = tokio::time::timeout(
-        Duration::from_millis(200),
-        support::stopped_peer::plugin_route(&client, support::stopped_peer::SMALL, "probe"),
-    )
-    .await
-    {
-        client.close_route(route).await.expect("route closes");
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the stopped peer's answers never held the egress budget"
-        );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    // The daemon builds the pages that the peer asked for before it stopped, more than its ring takes. A stop that comes
+    // ahead of them cancels them and meets no stall. The wait is no proof that they are built, which the line below is;
+    // it is short of the frame deadline, and past the stall bound, so the drain retires the peer at once.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let log = coordination_dir(&janitor.root).join("eidnara.log");
+    let retired = || {
+        let log = std::fs::read_to_string(&log).expect("the daemon's log");
+        let texts = log.lines().filter_map(support::log_time::text_of);
+        texts.filter(|text| *text == STALL_LINE).count()
+    };
+    assert_eq!(retired(), 0, "the peer stands until the stop");
 
+    let asked = std::time::Instant::now();
     let stopped = tokio::task::spawn_blocking(move || run(&data, &["stop"]));
     let out = stopped.await.expect("stop runs");
+    let took = asked.elapsed();
+    eprintln!("the stop beside the stopped peer took {took:?}");
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     assert_result(&out.json(), "stop", true, "stopped", "stopped");
     janitor.active = false;
+    assert!(
+        peer.stands(),
+        "the peer's process stands stopped to the end"
+    );
+    assert!(
+        took < STOP_BESIDE_A_PEER,
+        "the stop beside the stopped peer took {took:?}"
+    );
+    // Nobody but the drain waited, so this line shows that the peer held the budget and that the drain retired it. The
+    // daemon writes it on a thread that the stop does not wait for, and that its exit can cut short.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while retired() == 0 && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(retired(), 1, "the drain retires the stopped peer");
     drop(peer);
     assert!(!publication.exists(), "publication removed at teardown");
     let probe = host_runtime::probe_lifecycle(
@@ -1606,6 +1798,12 @@ fn serve_unlaunched(data: &Path, digest: &str, credentials: Value) -> std::proce
         .write_all(&serde_json::to_vec(&envelope).expect("startup envelope serializes"))
         .expect("startup envelope writes");
     drop(stdin);
+    // Behind a daemon that was killed, its record and its publication still match and read as running.
+    let deadline = Instant::now() + BUDGET;
+    while observed(data).record.map(|record| record.pid) != Some(child.id()) {
+        assert!(Instant::now() < deadline, "the daemon writes no record");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     await_state(data, host_runtime::LifecycleState::Running);
     child
 }
@@ -1938,9 +2136,10 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
             .expect("daemon log");
         let version = pi["version"].as_str().expect("Pi release");
         let runs = format!(
-            "pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}\n"
+            "eidnara-host serve: pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}"
         );
-        assert_eq!(log.matches(&runs).count(), 1, "{log}");
+        let texts = log.lines().filter_map(support::log_time::text_of);
+        assert_eq!(texts.filter(|text| *text == runs).count(), 1, "{log}");
 
         let restarted = run_with_envelope(
             &data,
@@ -2131,7 +2330,8 @@ enum AfterWitness {
 }
 
 /// Has the daemon under `data` call `model`, a provider and a name, for a session of `harness` that holds the daemon's
-/// own `credentials`. Waits for a request that begins with `wanted` at `door`, then settles the run if requested.
+/// own `credentials`. Waits for a request that begins with `wanted` at `door`, then settles the run if requested. Gives
+/// the requests that came in ahead of it.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn await_model_call(
     data: &Path,
@@ -2141,7 +2341,7 @@ fn await_model_call(
     door: &Door,
     wanted: &str,
     after_witness: AfterWitness,
-) {
+) -> Vec<String> {
     use host_runtime::model_execution::subprocess::EnvSnapshot;
     use std::ffi::OsString;
     let publication = host_runtime::runtime_dir_path(Some(data))
@@ -2213,7 +2413,8 @@ fn await_model_call(
             );
         }
         client.close().await.expect("client closes");
-    });
+        others
+    })
 }
 
 /// A daemon that `first` starts and `second` joins, each envelope with the same credentials.
@@ -2294,6 +2495,7 @@ fn a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start() {
 
 /// Each harness's provider CONNECT reaches the proxy of the daemon's starter in both start orders.
 /// After the run settles, neither retry nor a queued observation can hide a request to the join proxy.
+/// Up to its cancel behind the first provider CONNECT, OpenCode sends the starter's proxy no other request.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
@@ -2324,9 +2526,8 @@ fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
                 &through(first, &started),
                 &through(second, &joined),
             );
-            // OpenCode can ask for its list of models first.
             let wanted = "CONNECT api.anthropic.com:443 ";
-            await_model_call(
+            let mut asked = await_model_call(
                 &data,
                 harness,
                 model,
@@ -2339,7 +2540,17 @@ fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
             assert_eq!(stopped.code, 0, "{starter} start, {harness} call");
             assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
             janitor.active = false;
-            let _ = drain_door(started);
+            asked.extend(drain_door(started));
+            // No fetch of the list of models and no question to the npm registry comes ahead of the cancel. What a
+            // run asks behind an answer, or past the proxy, is not seen here. The host's `/etc/opencode` is read, and an
+            // address among its `instructions` fails this.
+            if harness == "opencode" {
+                asked.retain(|line| !line.starts_with(wanted));
+                assert!(
+                    asked.is_empty(),
+                    "{starter} start, {harness} call asked a host beside the provider: {asked:?}"
+                );
+            }
             let other = drain_door(joined);
             assert!(
                 other.is_empty(),
@@ -2584,9 +2795,24 @@ fn a_start_makes_a_copy_anew_that_a_power_failure_tore() {
     }
 }
 
+/// The words between the reason and `path` in the one line that a refused command writes beside its JSON line.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn cause_of(refused: &CliOutput, path: &Path) -> String {
+    let answer = refused.json();
+    let reason = answer["reason"].as_str().expect("a reason");
+    let line = refused.stderr.strip_suffix('\n').expect("a whole line");
+    assert_eq!(line.lines().count(), 1, "{line}");
+    line.strip_prefix(&format!("eidnara-host: {reason}: "))
+        .and_then(|line| line.strip_suffix(&format!(": {}", path.display())))
+        .filter(|cause| !cause.is_empty())
+        .unwrap_or_else(|| panic!("no line of {reason} over {}: {line}", path.display()))
+        .to_owned()
+}
+
 /// A launcher starts or restarts into a retained generation only when the generation records the launcher's own
 /// production inputs lock. Another build's generation, with this binary as its launcher and another lock, is
-/// refused before the incumbent stops, and a start finds it refused with no daemon.
+/// refused before the incumbent stops, and a start finds it refused with no daemon. The answer is the one for a missing
+/// payload, with the cause on standard error, and changes to the one for an invalid payload once a staged file changes.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_retained_generation_of_another_inputs_lock_is_refused() {
@@ -2610,7 +2836,9 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
         started.stdout, started.stderr
     );
     let first_id = daemon_id(&data);
-    {
+    // A whole generation whose launcher is `source` and whose recorded identity is the caller's, made the root's
+    // current one.
+    let stage = |source: &Path, target: &str, release_contract: &str, inputs_lock: &str| {
         let _transaction = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
             .expect("lifecycle transaction");
         let store = GenerationStore::open(Some(&data)).expect("generation store");
@@ -2622,22 +2850,28 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
             .stage_and_promote(
                 &[SourceSpec {
                     rel_path: "payload/bin/eidnara-host".to_owned(),
-                    source: PathBuf::from(BIN),
+                    source: source.to_owned(),
                     executable: true,
                     expected_size: None,
                     expected_sha256: None,
                 }],
                 &StageMeta {
-                    target: "linux-x64-gnu".to_owned(),
-                    release_contract_sha256: daemon::release_contract::release_contract_sha256()
-                        .to_owned(),
-                    inputs_lock_sha256: "b".repeat(64),
+                    target: target.to_owned(),
+                    release_contract_sha256: release_contract.to_owned(),
+                    inputs_lock_sha256: inputs_lock.to_owned(),
                     source_payload_manifest_sha256: "c".repeat(64),
                 },
                 &protected,
             )
             .expect("stage another build's generation");
-    }
+    };
+    let own_contract = daemon::release_contract::release_contract_sha256();
+    stage(
+        Path::new(BIN),
+        "linux-x64-gnu",
+        own_contract,
+        &"b".repeat(64),
+    );
     let restarted = run(&data, &["restart"]);
     assert_eq!(
         restarted.code, 1,
@@ -2650,8 +2884,11 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
         "restart",
         false,
         "running",
-        "native_payload_invalid",
+        "native_payload_missing",
     );
+    assert_eq!(value["remediation"], "install_native_payload");
+    let store = data.join("eidnara/lifecycle");
+    let another_build = cause_of(&restarted, &store);
     assert_eq!(effects(&value), (false, false));
     assert_eq!(daemon_id(&data), first_id, "the incumbent keeps serving");
     let stopped = run(&data, &["stop"]);
@@ -2716,8 +2953,10 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
         "start",
         false,
         "stopped",
-        "native_payload_invalid",
+        "native_payload_missing",
     );
+    assert_eq!(refused["remediation"], "install_native_payload");
+    assert_eq!(cause_of(&start, &store), another_build);
     assert!(
         refused["checks"]
             .as_array()
@@ -2725,9 +2964,69 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
             .iter()
             .any(|check| check["id"] == "artifact.current_generation"
                 && check["status"] == "fail"
-                && check["reason"] == "native_payload_invalid"),
+                && check["reason"] == "native_payload_missing"),
         "the refused start reports the failing generation check: {refused}"
     );
+    // A restart that finds no daemon shares the arm and the answer.
+    let restart = run(&data, &["restart"]);
+    let answer = restart.json();
+    assert_result(
+        &answer,
+        "restart",
+        false,
+        "stopped",
+        "native_payload_missing",
+    );
+    assert_eq!(answer["remediation"], "install_native_payload");
+    assert_eq!(effects(&answer), (false, false));
+    assert_eq!(cause_of(&restart, &store), another_build);
+
+    // A start that names a digest names a payload, so it keeps the answer for one that does not fit.
+    let named = run(
+        &data,
+        &["start", "--payload-manifest-digest", &"c".repeat(64)],
+    );
+    let invalid = |out: &CliOutput, command: &str| {
+        let value = out.json();
+        assert_result(&value, command, false, "stopped", "native_payload_invalid");
+        assert_eq!(value["remediation"], "reinstall_eidnara");
+        cause_of(out, &store)
+    };
+    assert_eq!(invalid(&named, "start"), another_build);
+    // With one staged file changed the generation is no whole one of another build.
+    let staged = store.join("generations").join(current_digest(&data));
+    let launcher = staged.join("payload/bin/eidnara-host");
+    let staged = std::fs::OpenOptions::new().write(true).open(&launcher);
+    let staged = staged.expect("the staged launcher");
+    let last = staged.metadata().expect("its size").len() - 1;
+    // The binary ends in its section table, whose last byte is no 'X'.
+    std::os::unix::fs::FileExt::write_all_at(&staged, b"X", last).expect("a changed last byte");
+    for command in ["start", "restart"] {
+        let cause = invalid(&run(&data, &[command]), command);
+        assert!(cause.contains("hash diverges"), "{command}: {cause}");
+    }
+    // Each of the three comparisons with this build has a cause of its own: a line that named one of them for
+    // every generation of another build would print one cause here. The refusal stands ahead of the launcher's
+    // open, so a small file is the launcher of these two.
+    let own_lock = daemon::production_inputs::production_inputs_lock_sha256();
+    let small = payload.join("bin/tool");
+    let mut causes = BTreeSet::from([another_build]);
+    for (target, release_contract) in [
+        ("linux-arm64-gnu", own_contract),
+        ("linux-x64-gnu", &*"d".repeat(64)),
+    ] {
+        stage(&small, target, release_contract, own_lock);
+        let start = run(&data, &["start"]);
+        assert_result(
+            &start.json(),
+            "start",
+            false,
+            "stopped",
+            "native_payload_missing",
+        );
+        causes.insert(cause_of(&start, &store));
+    }
+    assert_eq!(causes.len(), 3, "{causes:?}");
     janitor.active = false;
     assert!(
         retained.0.validate(&retained.1).is_ok(),
@@ -2775,7 +3074,7 @@ fn serve_logs_why_it_refuses_an_unqualified_ready_snapshot() {
         let served = run_with_envelope(&data, &["serve"], Some(&envelope));
         assert_eq!(served.code, 1, "{}", served.stderr);
         assert_eq!(
-            served.stderr,
+            support::log_time::texts_of(&served.stderr),
             format!(
                 "eidnara-host serve: ready {harness} harness closure refused: descriptor_invalid\n\
                  eidnara-host serve: ready harness closure failed revalidation\n"
@@ -3298,45 +3597,6 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
     );
 }
 
-/// The C library reads the first value of a name that stands twice in the environment, and the standard library's map,
-/// by which the gateway runs itself again, keeps the last. The gateway keeps both entries, and with them the first data
-/// root: it does not run again. The standard library starts no process with such an environment, so `execve` does.
-#[cfg(target_os = "linux")]
-#[test]
-fn a_gateway_whose_environment_holds_a_name_twice_keeps_it() {
-    use std::ffi::CString;
-    use std::os::unix::process::CommandExt as _;
-    use support::gateway_process::{GatewayProcess, bind};
-
-    let root = tempfile::tempdir().expect("root");
-    let first = format!("XDG_DATA_HOME={}", root.path().display());
-    let given = format!("{first}\0XDG_DATA_HOME=relative\0");
-    let text = |text: &str| CString::new(text).expect("no NUL");
-    let (program, argument) = (text(BIN), text("gateway"));
-    let (first, second) = (text(&first), text("XDG_DATA_HOME=relative"));
-    let start = move || {
-        let end = std::ptr::null();
-        let arguments = [program.as_ptr(), argument.as_ptr(), end];
-        let environment = [first.as_ptr(), second.as_ptr(), end];
-        // SAFETY: each pointer names a string that outlives the call, and each list ends with a null pointer.
-        unsafe { libc::execve(program.as_ptr(), arguments.as_ptr(), environment.as_ptr()) };
-        Err(std::io::Error::last_os_error())
-    };
-    let mut command = Command::new("true");
-    // SAFETY: between `fork` and `exec` the closure makes one system call and allocates nothing.
-    unsafe { command.pre_exec(start) };
-    let mut gateway = GatewayProcess::spawn(command);
-    assert_eq!(
-        gateway.exchange(&bind("b-1", "ws-twice")),
-        serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
-    );
-    let environment = std::fs::read(format!("/proc/{}/environ", gateway.pid()));
-    assert_eq!(
-        String::from_utf8_lossy(&environment.expect("the environment")),
-        given
-    );
-}
-
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running() {
@@ -3368,12 +3628,7 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
             let out = launch(&[command]);
             assert_eq!(out.status.code(), Some(1), "{command} {quoted}: {out:?}");
             let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
-            let answered = if command == "probe" {
-                "status"
-            } else {
-                command
-            };
-            assert_result(&answer, answered, false, "unavailable", "no_data_dir");
+            assert_result(&answer, command, false, "unavailable", "no_data_dir");
             assert_eq!(answer["remediation"], "set_data_directory");
             if command == "restart" {
                 assert_eq!(effects(&answer), (false, false));
@@ -3468,6 +3723,65 @@ fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory
     assert!(home.is_symlink(), "the link was replaced");
 }
 
+/// The launcher hands the daemon a configuration home whose name is no UTF-8 as its bytes. A gateway bound there finds
+/// nothing while the user's file turns memory off, and the memory once the file says `true`, which is the control. A
+/// launcher that takes the name through `std::env::var` leaves the variable out, and the daemon finds no user file.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of, put};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let config_home = root
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"config-\xff"));
+    let file = config_home.join("eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).expect("the user's directory");
+    std::fs::write(&file, r#"{ "memory": { "enabled": false } }"#).expect("the user's file");
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let start = [
+        "start",
+        "--payload-dir",
+        payload.to_str().expect("payload path"),
+    ];
+    let started = host_command(&data, &start)
+        .env("XDG_CONFIG_HOME", &config_home)
+        .stdin(Stdio::null())
+        .output()
+        .expect("eidnara-host runs");
+    assert!(started.status.success(), "{started:?}");
+    wait_for_storage(&data, root.path()).await;
+    std::fs::write(data.join("eidnara/portable-seeding.marker"), b"").expect("marker");
+    let seed = put(
+        "ws-home",
+        "ledger",
+        "the ledger sits under the north window",
+    );
+    let seeded = run(&data, &["gateway", "--seed", &seed]);
+    assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+
+    let found = || {
+        let mut session = GatewayProcess::start(&data, &[]);
+        let handle = handle_of(&session.exchange(&bind("b-1", "ws-home")), "b-1");
+        let found = session.exchange(&find("f-1", &handle, "ledger window"));
+        let (status, _, log) = session.finish();
+        assert_eq!(status, 0, "{log}");
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+        found["results"].as_array().expect("results").len()
+    };
+    assert_eq!(found(), 0, "a memory behind the user's `false`");
+    std::fs::write(&file, r#"{ "memory": { "enabled": true } }"#).expect("the user's file");
+    assert_eq!(found(), 1, "the control: the memory is there");
+}
+
 /// The closed words cannot say which directory a root was refused for, so standard error must.
 #[cfg(target_os = "linux")]
 #[test]
@@ -3552,14 +3866,73 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
     );
 }
 
-/// A standard error that is full and that nobody reads costs a command that answers an instance error neither its
-/// result nor its exit. `stop` maps this error with the lifecycle lock held, so a command that waited for the reader
+/// A file system that stalls under a look that only explains a refusal costs the line its words and not the command its
+/// answer: the refused directory is named without what stands there, and a statement with no daemon gets no second line.
+/// The gate that each look waits at opens for nobody.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_look_that_stalls_withholds_no_refusal() {
+    let root = tempfile::tempdir().expect("root");
+    let gate = support::command_gate::gate_in(root.path());
+    let stalled = [("EIDNARA_LOOK_GATE", gate.to_str().expect("gate"))];
+    let ends = |data: &Path, args: &[&str]| {
+        let read = run(data, args);
+        let began = Instant::now();
+        let held = run_with_envelope_and_env(data, args, None, &stalled);
+        // Two looks at most of two seconds each, and a loaded host.
+        let took = began.elapsed();
+        assert!(took < Duration::from_secs(20), "{args:?} took {took:?}");
+        assert_eq!((held.code, &held.stdout), (read.code, &read.stdout));
+        assert_eq!(held.code, 1);
+        (read.stderr, held.stderr)
+    };
+    let shared = root.path().join("shared");
+    std::fs::create_dir(&shared).expect("directory");
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).expect("its mode");
+    for command in ["status", "stop", "start"] {
+        let (read, held) = ends(&shared, &[command]);
+        assert_ne!(held, read, "{command}: the look did not wait at the gate");
+        let named = format!(": {}\n", shared.display());
+        assert!(held.starts_with("eidnara-host: data_dir_insecure: ") && held.ends_with(&named));
+    }
+    let marked = root.path().join("marked");
+    std::fs::create_dir_all(marked.join("eidnara")).expect("managed directory");
+    std::fs::write(marked.join("eidnara/portable-seeding.marker"), b"").expect("marker");
+    let statement = support::gateway_process::put("ws-stalled", "name", "summary");
+    let before = tree_snapshot(&marked);
+    let (read, held) = ends(&marked, &["gateway", "--seed", &statement]);
+    assert_eq!((read.lines().count(), held.lines().count()), (2, 1));
+    assert_eq!(read.lines().next(), held.lines().next());
+    // The look behind the second line makes nothing and changes no mode under the root.
+    assert_eq!(tree_snapshot(&marked), before);
+}
+
+/// A pipe that holds as much as it takes, whose writer waits for room again.
+#[cfg(target_os = "linux")]
+fn full_pipe() -> (std::io::PipeReader, std::io::PipeWriter) {
+    use rustix::fs::{OFlags, fcntl_setfl};
+
+    let (reader, mut writer) = std::io::pipe().expect("a pipe");
+    fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
+    let refused = loop {
+        if let Err(error) = writer.write(&[b'.'; 4096]) {
+            break error;
+        }
+    };
+    assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
+    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
+    (reader, writer)
+}
+
+/// A standard error that is full and that nobody reads costs a command that answers an instance error, or a probe's
+/// `wedged`, neither its result nor its exit. `stop` writes both lines with the lifecycle lock held, so a command that
+/// waited for the reader
 /// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
+/// A `start` writes the cause of a refused payload under the same lock, and is held to the same on the target that
+/// it stages a payload for.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
-    use rustix::fs::{OFlags, fcntl_setfl};
-
     let root = tempfile::tempdir().expect("root");
     let data = root.path().join("data");
     std::fs::create_dir(&data).expect("data root");
@@ -3569,18 +3942,21 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     assert!(read.stderr.starts_with("eidnara-host: "), "{}", read.stderr);
     assert!(coordination_dir(&data).join("transaction.lock").exists());
 
-    let (_unread, mut writer) = std::io::pipe().expect("a pipe");
-    fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
-    let refused = loop {
-        if let Err(error) = writer.write(&[b'.'; 4096]) {
-            break error;
-        }
-    };
-    assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
-    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
-    let stop = || {
+    // A held lifetime fence without a runtime directory is the probe's `wedged`.
+    let fenced = root.path().join("fenced");
+    assert_eq!(run(&fenced, &["stop"]).code, 0);
+    let fence = std::fs::File::open(coordination_dir(&fenced).join("lifetime.lock"))
+        .expect("the lifetime lock");
+    rustix::fs::flock(&fence, rustix::fs::FlockOperation::NonBlockingLockExclusive)
+        .expect("the lifetime fence");
+    let wedged = run(&fenced, &["stop"]);
+    assert_result(&wedged.json(), "stop", false, "wedged", "wedged");
+
+    let (_unread, writer) = full_pipe();
+    let ends = |data: &Path, args: &[&str], read: &CliOutput| {
         let began = Instant::now();
-        let mut child = host_command(&data, &["stop"])
+        let mut child = host_command(data, args)
+            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(writer.try_clone().expect("the full pipe"))
             .spawn()
@@ -3600,11 +3976,34 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         took
     };
     // A loaded host can slow a run, and a command that gives the line a second or more is never under one.
-    let took: Vec<Duration> = (0..3).map(|_| stop()).collect();
-    assert!(
-        took.iter().any(|took| *took < Duration::from_secs(1)),
-        "each of three commands took a second or more behind a full standard error: {took:?}"
-    );
+    let within_a_second = |data: &Path, args: &[&str], read: &CliOutput| {
+        let took: Vec<Duration> = (0..3).map(|_| ends(data, args, read)).collect();
+        assert!(
+            took.iter().any(|took| *took < Duration::from_secs(1)),
+            "each of three commands took a second or more behind a full standard error: {args:?} {took:?}"
+        );
+    };
+    within_a_second(&data, &["stop"], &read);
+    let looked = run(&fenced, &["status"]);
+    for (command, read) in [("stop", &wedged), ("status", &looked), ("probe", &looked)] {
+        within_a_second(&fenced, &[command], read);
+    }
+    // On another target a `start` is refused for the platform, ahead of its payload and with no line.
+    if cfg!(all(target_arch = "x86_64", target_env = "gnu")) {
+        let fresh = root.path().join("fresh");
+        let named = [
+            "start",
+            "--payload-dir",
+            "/nonexistent-eidnara-host-payload",
+        ];
+        let invalid = run(&fresh, &named);
+        let answer = invalid.json();
+        assert_result(&answer, "start", false, "stopped", "native_payload_invalid");
+        let cause = "eidnara-host: native_payload_invalid: ";
+        assert!(invalid.stderr.starts_with(cause), "{}", invalid.stderr);
+        assert!(coordination_dir(&fresh).join("transaction.lock").exists());
+        within_a_second(&fresh, &named, &invalid);
+    }
 }
 
 /// A path of `bytes` bytes below `root`, which is not created.
@@ -3625,6 +4024,52 @@ fn serve(root: &Path, digest: &str) -> CliOutput {
     let envelope =
         serde_json::json!({"schema": 3, "data_dir": root, "payload_manifest_digest": digest});
     run_with_envelope(root, &["serve"], Some(&envelope))
+}
+
+/// `serve` writes its own lines itself, on the thread that ends the process: while nobody reads a full standard error
+/// it waits there, and both lines arrive once the pipe is read. A line that is handed to the log's writer thread is
+/// lost here, since the process ends while that thread waits for room.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn serve_writes_its_lines_itself_and_waits_for_a_reader_of_a_full_standard_error() {
+    use std::io::Read as _;
+
+    let root = tempfile::tempdir().expect("root");
+    let too_long = data_root_of(root.path(), 85);
+    let (mut reader, writer) = full_pipe();
+    let envelope = serde_json::json!({
+        "schema": 3,
+        "data_dir": too_long,
+        "payload_manifest_digest": "a".repeat(64),
+    });
+    let mut child = host_command(&too_long, &["serve"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(writer)
+        .spawn()
+        .expect("eidnara-host spawns");
+    let envelope = serde_json::to_vec(&envelope).expect("launcher envelope serializes");
+    let mut input = child.stdin.take().expect("launcher stdin");
+    input
+        .write_all(&envelope)
+        .expect("launcher envelope writes");
+    drop(input);
+    // A `serve` that hands its lines over ends within this time; one that writes them itself waits past any time.
+    std::thread::sleep(Duration::from_secs(2));
+    let mut written = String::new();
+    reader
+        .read_to_string(&mut written)
+        .expect("standard error reads to its end");
+    let written = written.trim_start_matches('.');
+    let status = child.wait().expect("serve ends");
+    assert_eq!(status.code(), Some(1), "{written}");
+    let cause = format!(
+        "data directory {too_long:?} is 85 bytes long; the daemon's setup socket allows at most 84 bytes\n"
+    );
+    assert_eq!(
+        support::log_time::texts_of(written),
+        format!("eidnara-host serve: {cause}eidnara-host serve: generation store probe failed\n")
+    );
 }
 
 /// The daemon binds its setup socket at `<data root>/eidnara/run/setup.sock`, 23 bytes past the data root, and a Unix
@@ -3689,7 +4134,7 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
     let served = serve(&too_long, &"a".repeat(64));
     assert_eq!(served.code, 1);
     assert_eq!(
-        served.stderr,
+        support::log_time::texts_of(&served.stderr),
         format!("eidnara-host serve: {cause}eidnara-host serve: generation store probe failed\n")
     );
     let statement = support::gateway_process::put("ws-long", "name", "summary");
@@ -3746,11 +4191,12 @@ fn assert_insecure_root(refused: &CliOutput, command: &str, directory: &Path) {
     if command == "restart" {
         assert_eq!(effects(&answer), (false, false));
     }
-    let named = format!(" at {}: ", directory.display());
+    // Each caller refuses a directory of its own user that everybody may write.
+    let cause = cause_of(refused, directory);
+    let owner = rustix::process::geteuid().as_raw().to_string();
     assert!(
-        refused.stderr.contains(&named),
-        "{command} names no refused directory: {:?}",
-        refused.stderr
+        cause.contains(&owner) && cause.contains("0777"),
+        "{command}: {cause}"
     );
 }
 
@@ -3809,15 +4255,25 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     let second = serve(&data, &digest);
     assert_eq!(second.code, 1);
     assert_eq!(
-        second.stderr,
+        support::log_time::texts_of(&second.stderr),
         "eidnara-host serve: instance startup failed: another eidnara-host instance holds the lock\n\
          eidnara-host serve: host runtime exited with an error\n"
     );
 
     let others_write = OthersWrite::start(root.path());
-    for command in ["status", "stop", "start", "restart"] {
-        assert_insecure_root(&run(&data, &[command]), command, root.path());
+    let mut lines = std::collections::BTreeSet::new();
+    for (command, answered) in [
+        ("status", "status"),
+        ("probe", "status"),
+        ("stop", "stop"),
+        ("start", "start"),
+        ("restart", "restart"),
+    ] {
+        let refused = run(&data, &[command]);
+        assert_insecure_root(&refused, answered, root.path());
+        lines.insert(refused.stderr);
     }
+    assert_eq!(lines.len(), 1, "one line in every command: {lines:?}");
     let mut gateway = GatewayProcess::start(&data, &[]);
     assert_eq!(
         gateway.exchange(&bind("b-1", "ws-refused")),
@@ -3845,8 +4301,13 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
         .expect("an occupant of the socket's name");
     let third = serve(&data, &digest);
     assert_eq!(third.code, 1);
+    // The daemon initialized ahead of the refused bind, so its own line on the user's file can stand among these.
+    let told: String = support::log_time::texts_of(&third.stderr)
+        .split_inclusive('\n')
+        .filter(|text| !text.starts_with("daemon: the user's configuration file "))
+        .collect();
     assert_eq!(
-        third.stderr,
+        told,
         "eidnara-host serve: host I/O failure: refusing insecure setup socket occupant\n\
          eidnara-host serve: host runtime exited with an error\n"
     );
@@ -3874,8 +4335,24 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     make(&shared, 0o777);
     assert_insecure_root(&run(&shared, &start), "start", &shared);
     assert_insecure_root(&run(&shared, &["status"]), "status", &shared);
+    // Each command names a root without the separators that its spelling has too many.
+    for command in ["start", "status"] {
+        assert_insecure_root(&run(&shared.join(""), &[command]), command, &shared);
+    }
     let left = std::fs::read_dir(&shared).expect("data root").count();
     assert_eq!(left, 0, "a refused data root was written to");
+
+    // The look reads a link itself, whose mode is always 0777.
+    let link = root.path().join("link");
+    std::os::unix::fs::symlink(&link, &link).expect("a link that leads nowhere");
+    assert_insecure_root(&run(&link, &["status"]), "status", &link);
+    // The mode that the look reads holds the bits above the nine of the permissions.
+    let set_id = root.path().join("set-id");
+    make(&set_id, 0o4777);
+    let refused = run(&set_id, &["status"]);
+    assert_eq!(refused.json()["reason"], "data_dir_insecure");
+    let cause = cause_of(&refused, &set_id);
+    assert!(cause.ends_with(" 4777"), "{cause}");
 
     let beneath = root.path().join("beneath");
     let lifecycle = beneath.join("eidnara").join("lifecycle");
@@ -3910,6 +4387,159 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
         assert_result(&failed.json(), "start", false, state, reason);
         assert!(failed.stderr.contains(&cause), "{:?}", failed.stderr);
     }
+}
+
+/// A data root, or a directory above it, that the user closed stays closed under each command, nothing is written below it,
+/// and the answer names it. The superuser opens such a directory all the same.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_closed_directory_on_the_way_to_the_data_root_is_named_and_stays_closed() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let root = tempfile::tempdir().expect("root");
+    let set = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+    };
+    // A repair by name alone opens the one that is named as the product's own directory is. A parent of mode 0600 opens
+    // and lets nobody in, so the root below it is the one that does not open.
+    for (closed, data, shut, named) in [
+        ("parent", "parent/data", 0o000, "parent"),
+        ("eidnara", "eidnara/data", 0o000, "eidnara"),
+        ("data", "data", 0o000, "data"),
+        ("parent", "parent/data", 0o600, "parent/data"),
+    ] {
+        let [closed, data, named] = [closed, data, named].map(|path| root.path().join(path));
+        std::fs::create_dir_all(&data).expect("data root");
+        for command in ["status", "probe", "start", "stop", "restart"] {
+            set(&closed, shut);
+            let out = run(&data, &[command]);
+            let mode = std::fs::metadata(&closed).expect("metadata").permissions();
+            set(&closed, 0o700);
+            assert_eq!(mode.mode() & 0o7777, shut, "{command} opened {closed:?}");
+            let written = std::fs::read_dir(&data).expect("data root").count();
+            assert_eq!(written, 0, "{command} wrote below {closed:?}");
+            assert_eq!(out.code, 1, "{command}: {}", out.stdout);
+            let answer = out.json();
+            assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
+            assert_eq!(answer["remediation"], "secure_data_directory");
+            assert_cause_line(&out, "data_dir_insecure", &named);
+        }
+    }
+}
+
+/// The product's own directory below the root, which a crash can leave closed, is no refusal of the root: a look names
+/// it and leaves it, and a command under the lock restores it and goes on.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_closed_coordination_directory_below_the_root_is_restored() {
+    let root = tempfile::tempdir().expect("root");
+    let coordination = coordination_dir(root.path());
+    std::fs::create_dir(&coordination).expect("coordination directory");
+    std::fs::set_permissions(&coordination, std::fs::Permissions::from_mode(0o000))
+        .expect("its mode");
+    let mode = || {
+        let metadata = std::fs::metadata(&coordination).expect("metadata");
+        metadata.permissions().mode() & 0o7777
+    };
+    // The superuser opens it all the same.
+    if !rustix::process::geteuid().is_root() {
+        let looked = run(root.path(), &["status"]);
+        assert_result(&looked.json(), "status", false, "wedged", "internal_error");
+        assert!(
+            looked.stderr.contains(coordination.to_str().expect("path"))
+                && !looked.stderr.contains("data_dir_insecure"),
+            "{:?}",
+            looked.stderr
+        );
+        assert_eq!(mode(), 0, "a look changes no mode");
+    }
+    let out = run(root.path(), &["stop"]);
+    assert_result(&out.json(), "stop", true, "stopped", "already_stopped");
+    assert_eq!(mode(), 0o700);
+}
+
+/// A file of a running daemon that others can read, or the directory that holds it, makes each command answer `wedged`, and
+/// the command names it. With that one closed the same daemon reads healthy: no command touched it. The two files have
+/// two causes, so a line with one word for every wedge fails here, and no line holds one of
+/// [`values_of_the_daemons_files`], so a cause that quotes the daemon's id or its key does.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload = payload.to_str().expect("payload");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(&data, &["start", "--payload-dir", payload]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    let incumbent = daemon_id(&data);
+
+    let running = data.join("eidnara/run");
+    let held = values_of_the_daemons_files(&running);
+    // The search below would find the daemon's id, in the digits that the lifecycle record holds it in.
+    let id: String = incumbent.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(held.iter().filter(|value| **value == id).count(), 2);
+    // The cause that each command gave for the connection file, and then for the lifecycle record.
+    let mut causes = Vec::new();
+    for (open, wide, closed) in [
+        (
+            running.join(host_runtime::CONNECTION_FILE_NAME),
+            0o644,
+            0o600,
+        ),
+        (
+            running.join(host_runtime::LIFECYCLE_RECORD_NAME),
+            0o644,
+            0o600,
+        ),
+        (running, 0o755, 0o700),
+    ] {
+        let set = |mode| {
+            std::fs::set_permissions(&open, std::fs::Permissions::from_mode(mode)).expect("mode");
+        };
+        // The mode goes back ahead of the checks, so the janitor's `stop` reaches the daemon.
+        set(wide);
+        let outs = ["status", "probe", "stop", "start", "restart"]
+            .map(|command| (command, run(&data, &[command])));
+        set(closed);
+        for (command, out) in outs {
+            assert_eq!(out.code, 1, "{command}: {}", out.stdout);
+            let answer = out.json();
+            assert_result(&answer, command, false, "wedged", "wedged");
+            assert_eq!(answer["remediation"], "inspect_daemon_process");
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
+            if open.is_file() {
+                causes.push(assert_cause_line(&out, "wedged", &open).to_owned());
+            } else {
+                // The look at a directory fails ahead of the probe's verdict, with the error's own words.
+                let named = format!(" at {}: ", open.display());
+                assert!(out.stderr.contains(&named), "{command}: {}", out.stderr);
+            }
+            let quoted = held
+                .iter()
+                .find(|value| out.stderr.contains(value.as_str()));
+            assert_eq!(quoted, None, "{command}: {}", out.stderr);
+        }
+        let healthy = run(&data, &["status"]).json();
+        assert_result(&healthy, "status", true, "running", "healthy");
+        assert_eq!(daemon_id(&data), incumbent, "another daemon");
+    }
+    let (connection, record) = causes.split_at(5);
+    assert_eq!(record.len(), 5);
+    for (connection, record) in connection.iter().zip(record) {
+        assert_ne!(connection, record, "one cause for two files");
+    }
+    let stopped = run(&data, &["stop"]);
+    assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
 }
 
 /// Where no daemon runs, the look answers what a start answers on the same tree, and changes no mode. A coordination
@@ -3979,7 +4609,8 @@ fn a_look_without_a_daemon_judges_the_directories_as_a_start_does() {
 /// A caller that keeps its end of standard input open is refused an insecure data root as a caller that hands the
 /// command no input is: `start` and `restart` wait for no launcher envelope and answer the root's reason and
 /// remediation, with the directory in the one line of standard error. A command that looks at the root only behind
-/// the envelope answers `internal_error` after the five seconds it waits for one.
+/// the envelope answers `internal_error` after the five seconds it waits for one. A directory above the root that does
+/// not open is refused by the same look, so a look that takes the rule's refusals alone waits there for an envelope.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once() {
@@ -3989,12 +4620,12 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     std::fs::create_dir(&shared).expect("directory");
     std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).expect("its mode");
 
-    for command in ["start", "restart"] {
+    let ask = |command: &str, data: &Path| {
         let asked = Instant::now();
         let mut child = Command::new(BIN)
             .arg(command)
             .env_clear()
-            .env("XDG_DATA_HOME", &shared)
+            .env("XDG_DATA_HOME", data)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -4009,22 +4640,49 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
             stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
             stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
         };
-        assert_insecure_root(&refused, command, &shared);
-        assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
-        // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
+        (refused, took)
+    };
+    // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
+    let at_once = |command: &str, took: Duration| {
         assert!(
             took < Duration::from_millis(4500),
             "{command} took {took:?}"
         );
+    };
+    for command in ["start", "restart"] {
+        let (refused, took) = ask(command, &shared);
+        assert_insecure_root(&refused, command, &shared);
+        assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
+        at_once(command, took);
     }
     let left = std::fs::read_dir(&shared).expect("data root").count();
     assert_eq!(left, 0, "a refused data root was written to");
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let closed = root.path().join("closed");
+    let below = closed.join("data");
+    std::fs::create_dir_all(&below).expect("directories");
+    for command in ["start", "restart"] {
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
+        let (refused, took) = ask(command, &below);
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
+        assert_eq!(refused.code, 1, "{command}: {}", refused.stdout);
+        let answer = refused.json();
+        assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
+        assert_cause_line(&refused, "data_dir_insecure", &closed);
+        at_once(command, took);
+    }
 }
 
 /// The seeding mode refuses a data root that the rule of owner, mode and link refuses, and names the directory: a
 /// root that everybody may write, with and without the seeding marker in its managed directory, and a link to a
 /// marked root in such a directory. A seeding mode that takes no look at the root says of the first that the marker is
-/// absent and of the other two that the publication is foreign. Nothing is written under any of them.
+/// absent and of the other two that the publication is foreign. Nothing is written under any of them. It names a
+/// directory above the root that does not open as well, where one that takes the rule's refusals alone says in two
+/// lines that the marker is absent.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
@@ -4078,6 +4736,28 @@ fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
         .map(|path| entries(path)),
         [0, 1, 1, 1]
     );
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let closed = root.path().join("closed");
+    let below = closed.join("data");
+    std::fs::create_dir_all(&below).expect("directories");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
+    let refused = run(&below, &["gateway", "--seed", &statement]);
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
+    assert_eq!((refused.code, &*refused.stdout), (1, ""));
+    // The error's words end in the directory, where the marker's path goes on behind it.
+    let named = format!(" {}: ", closed.display());
+    assert!(
+        refused.stderr.starts_with("eidnara-host gateway: ")
+            && refused.stderr.contains(&named)
+            && refused.stderr.lines().count() == 1,
+        "{:?}",
+        refused.stderr
+    );
+    assert_eq!(entries(&below), 0);
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -4369,7 +5049,6 @@ async fn retained_generation_restarts_after_source_payload_deletion() {
 }
 
 /// The sha256 of a file's bytes, streamed through `std::io::copy`.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn file_sha256(path: &Path) -> String {
     use sha2::Digest as _;
     let mut file = std::fs::File::open(path).expect("payload file opens");
@@ -4378,14 +5057,20 @@ fn file_sha256(path: &Path) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// Writes a development payload bound by `payload-manifest.json`: this build's `eidnara-host` as the launcher and
-/// one notices file. Returns the digest of the manifest's bytes.
+/// [`write_payload_bound_to`] this build's `eidnara-host`.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn write_bound_payload(dir: &Path) -> String {
+    write_payload_bound_to(dir, Path::new(BIN))
+}
+
+/// Writes a development payload bound by `payload-manifest.json`: `program` as the launcher and one notices file.
+/// Returns the digest of the manifest's bytes.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn write_payload_bound_to(dir: &Path, program: &Path) -> String {
     let launcher = dir.join("payload/bin/eidnara-host");
     let notices = dir.join("payload/notices.txt");
     std::fs::create_dir_all(launcher.parent().expect("launcher parent")).expect("payload dirs");
-    std::fs::copy(BIN, &launcher).expect("copy the real launcher into the payload");
+    std::fs::copy(program, &launcher).expect("copy the launcher into the payload");
     std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755))
         .expect("launcher mode");
     std::fs::write(&notices, b"bound notices").expect("payload notices");
@@ -4464,6 +5149,19 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
     assert_eq!(stop.code, 0, "stop failed: {} {}", stop.stdout, stop.stderr);
     janitor.active = false;
 
+    let zeros = "0".repeat(64);
+    let another = ["start", "--payload-manifest-digest", &zeros];
+    janitor.active = true;
+    let stopped = run(&data, &another);
+    assert_result(
+        &stopped.json(),
+        "start",
+        false,
+        "stopped",
+        "native_payload_invalid",
+    );
+    janitor.active = false;
+
     // The retained launch of the intact generation starts without `--payload-dir`.
     let retained = run(&data, &named);
     janitor.active = true;
@@ -4506,6 +5204,34 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         assert_eq!(daemon_id(&data), daemon, "the same daemon answers {when}");
     };
     warm("with intact staged files");
+    let running = run(&data, &another);
+    assert_result(
+        &running.json(),
+        "start",
+        false,
+        "running",
+        "native_payload_invalid",
+    );
+    let told_of_running = cause_of(&running, store.root());
+    assert_ne!(
+        told_of_running,
+        cause_of(&stopped, store.root()),
+        "the current payload is one cause and the running daemon's another"
+    );
+    // A running daemon from under which the staged payloads went has a cause apart from that one.
+    let generations = store.root().join("generations");
+    let aside = root_path.join("aside");
+    std::fs::rename(&generations, &aside).expect("the staged payloads go");
+    let unstaged = run(&data, &another);
+    std::fs::rename(&aside, &generations).expect("the staged payloads are back");
+    assert_result(
+        &unstaged.json(),
+        "start",
+        false,
+        "running",
+        "native_payload_invalid",
+    );
+    assert_ne!(cause_of(&unstaged, store.root()), told_of_running);
     // Same size and mode, so the change is in content alone.
     std::fs::write(&notices, b"BOUND NOTICES").expect("change the staged notices in place");
     warm("after a staged file changed");
@@ -4536,6 +5262,133 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         current,
         "the refused launch keeps the current selector"
     );
+}
+
+/// Each way in which a payload is refused has a cause of its own beside the one JSON line, with the path of what was
+/// refused, and no cause repeats a byte of the manifest. The digest is of the manifest without its last newline, so
+/// the sum of the whole file is refused as any other wrong digest, and the right one passes that check.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("source");
+    // Nothing here is to start, so the launcher is a file that starts no daemon.
+    let program = root.path().join("program");
+    std::fs::write(&program, b"no program").expect("a launcher that does not run");
+    let digest = write_payload_bound_to(&payload, &program);
+    let manifest_path = payload.join("payload-manifest.json");
+    let manifest = std::fs::read(&manifest_path).expect("manifest");
+    let cause = |dir: &Path, digest: &str, path: &Path| {
+        let dir = dir.to_str().expect("payload path");
+        let named = [
+            "start",
+            "--payload-dir",
+            dir,
+            "--payload-manifest-digest",
+            digest,
+        ];
+        let refused = run(&data, &named);
+        let answer = refused.json();
+        assert_result(&answer, "start", false, "stopped", "native_payload_invalid");
+        assert_eq!(answer["remediation"], "reinstall_eidnara");
+        cause_of(&refused, path)
+    };
+
+    let with_newline = [&manifest[..], b"\n"].concat();
+    std::fs::write(&manifest_path, &with_newline).expect("a manifest with its last newline");
+    let whole_file = cause(&payload, &sha256_hex(&with_newline), &manifest_path);
+    let zeros = cause(&payload, &"0".repeat(64), &manifest_path);
+    assert_eq!(whole_file, zeros);
+    let inner = payload.join("payload");
+    let no_manifest = cause(&inner, &digest, &inner.join("payload-manifest.json"));
+    let notices = payload.join("payload/notices.txt");
+    std::fs::write(&notices, b"BOUND NOTICES").expect("a changed file of the same size");
+    let changed = cause(&payload, &digest, &payload);
+    assert!(changed.contains("hash differs"), "{changed}");
+
+    // Of a path, a character that a terminal acts on reads as a question mark, and a quote as it is.
+    let odd = root.path().join("no\n\u{1b}'ne");
+    let told = root.path().join("no??'ne/payload-manifest.json");
+    assert_eq!(cause(&odd, &digest, &told), no_manifest);
+    std::fs::write(&manifest_path, b"").expect("an empty manifest");
+    let empty = cause(&payload, &sha256_hex(b""), &manifest_path);
+
+    let mut causes = vec![zeros, no_manifest, changed, empty];
+    let bound: Value = serde_json::from_slice(&manifest).expect("manifest");
+    let canary = "zebrine";
+    let mut files = bound["files"].clone();
+    files[0]["path"] = Value::from(canary);
+    let cause_with = |member: &str, value: Value| {
+        let mut manifest = bound.clone();
+        match member.split_once('.') {
+            Some((of, member)) => manifest[of][member] = value,
+            None => manifest[member] = value,
+        }
+        let bytes = serde_json::to_vec(&manifest).expect("manifest");
+        std::fs::write(&manifest_path, &bytes).expect("another manifest");
+        cause(&payload, &sha256_hex(&bytes), &manifest_path)
+    };
+    for (member, value) in [
+        (canary, Value::from(1)),
+        ("production_inputs_lock_sha256", Value::from(canary)),
+        ("mode", Value::from(canary)),
+        ("files", files),
+    ] {
+        causes.push(cause_with(member, value));
+    }
+    // Each other member that the launcher compares is refused, with the cause of its group.
+    let [.., unread, another_build, _, _] = &causes[..] else {
+        panic!("{causes:?}");
+    };
+    for (members, group) in [
+        (
+            &["release.version", "release_contract_sha256"][..],
+            another_build,
+        ),
+        (
+            &[
+                "schema",
+                "release.id",
+                "package.name",
+                "package.version",
+                "package.target",
+                "launcher",
+            ],
+            unread,
+        ),
+    ] {
+        for member in members {
+            assert_eq!(&cause_with(member, canary.into()), group, "{member}");
+        }
+    }
+    // The build is compared ahead of the product and the package, so a manifest of another build that is of another
+    // product as well is told as another build's.
+    let of_both = serde_json::json!({"id": canary, "version": canary});
+    assert_eq!(&cause_with("release", of_both), another_build);
+    let told = causes.join("\n");
+    assert!(
+        !told.contains(canary) && !told.contains("notices"),
+        "{told}"
+    );
+    let distinct = causes.iter().collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(distinct.len(), causes.len(), "{told}");
+}
+
+/// A `serve` that got no startup envelope says under its line which command starts a daemon.
+#[test]
+fn a_serve_with_nothing_on_its_standard_input_names_the_command_to_run() {
+    let root = tempfile::tempdir().expect("root");
+    let typed = run(root.path(), &["serve"]);
+    assert_eq!((typed.code, typed.stdout.as_str()), (1, ""));
+    let texts = support::log_time::texts_of(&typed.stderr);
+    let lines: Vec<&str> = texts.lines().collect();
+    let [failed, hint] = lines[..] else {
+        panic!("{}", typed.stderr);
+    };
+    assert_eq!(failed, "eidnara-host serve: startup envelope is malformed");
+    assert!(hint.ends_with(": eidnara-host start"), "{hint}");
 }
 
 /// A data home in which a start staged the payload of [`write_bound_payload`] and a stop ended its daemon: the
@@ -4867,7 +5720,7 @@ fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
 /// Every entry under `root` with its size, modification time and mode, and a regular file's SHA-256, in path order.
 /// A directory's time moves when an entry is added to it or removed from it, so a file that was written and removed
 /// again shows too.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(target_os = "linux")]
 fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64, u32, Option<String>)> {
     use std::os::unix::fs::MetadataExt as _;
     let mut entries = Vec::new();
@@ -4897,7 +5750,7 @@ fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64, u32, Option<String
 
 /// The connections the daemon has activated since it started, as `host.status` counts them. Every connection the
 /// daemon admits and sets up adds one, as a gateway's Bind and the probe of a `start` command do; a client it
-/// authenticates and gives no connection adds none, and `status` opens no connection.
+/// authenticates and gives no connection adds none, and `status` of a running daemon opens one for its query.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 async fn activated_connections(observer: &host_runtime::Client) -> u64 {
     let status = observer.host_status().await.expect("host.status");
@@ -5298,7 +6151,8 @@ fn end_and_wait(data: &Path, end: impl FnOnce(&str)) {
 /// in `kernel.sqlite` and no log is left to lose, so the next start answers each record as before. Behind a kill they
 /// stand in the log, and with the log removed a Find and a Read answer `unavailable`, where SQLite reads the older
 /// store with no error; the daemon's log names the store's file and the record that refused it, and no text of a
-/// memory or a workspace. With that record removed the next start serves the store as it stands, which is the way back
+/// memory or a workspace, and `status` fails with the Kernel store's reason. With that record removed the next start
+/// serves the store as it stands, which is the way back
 /// that the line names. The fault was found by the outside seat `outside-attack-hardening` (h81) of the portable memory
 /// interface campaign.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -5313,7 +6167,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     write_payload(&payload);
     let mut janitor = DaemonJanitor {
         root: data.clone(),
-        active: false,
+        active: true,
     };
     let start = |args: &[&str]| {
         let out = run(&data, &[&["start"], args].concat());
@@ -5326,7 +6180,6 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
         assert_result(&out.json(), "stop", true, "stopped", "stopped");
     };
     start(&["--payload-dir", payload.to_str().expect("path")]);
-    janitor.active = true;
     wait_for_storage(&data, root.path()).await;
 
     let kernel = data.join("eidnara/context/kernel");
@@ -5382,20 +6235,17 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     });
     std::fs::remove_file(&log).expect("the killed daemon's log is removed");
     start(&[]);
-    let logged = coordination_dir(&data).join("eidnara.log");
-    let deadline = Instant::now() + BUDGET;
-    let line = loop {
-        let text = std::fs::read_to_string(&logged).expect("the daemon's log");
-        let mut lines = text.lines();
-        if let Some(line) = lines.find(|line| line.contains("kernel store open failed after ")) {
-            break line.to_owned();
-        }
-        assert!(
-            Instant::now() < deadline,
-            "no failed open is logged: {text}"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    };
+    // The check, its reason and the log's words are held as the contract gives them to an operator.
+    let (check, reason, words) = (
+        "readiness.kernel",
+        "kernel_unavailable",
+        "kernel store open failed",
+    );
+    assert_deployment_says(&[
+        format!("`status` shows the failing check `{check}`, whose reason is `{reason}`"),
+        format!("the daemon's log has a line that holds the words `{words}`"),
+    ]);
+    let line = wait_for_log_line(&data, &format!("{words} after "));
     for path in [&store, &record] {
         assert!(line.contains(path.to_str().expect("path")), "{line}");
     }
@@ -5412,6 +6262,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
         content,
         serde_json::json!({"request_id": "r-1", "outcome": "unavailable"})
     );
+    assert_status_fails(&data, check, reason);
 
     end_and_wait(&data, stop);
     std::fs::remove_file(&record).expect("the record is removed");
@@ -5423,14 +6274,16 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
 }
 
 /// `serve` ends at a temporary directory of SQLite's that it cannot secure. Its envelope names a harness that `serve`
-/// refuses further on, so a `serve` that passed over the directory would end with that refusal's words.
+/// refuses further on, so a `serve` that passed over the directory would end with that refusal's words. The data root's
+/// name holds a line feed and an escape character, which stand escaped in the line that names the directory, so the
+/// line stays one.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
     use host_runtime::generation::{CurrentProfile, GenerationStore};
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
-    let data = root.path().join("data");
+    let data = root.path().join("da\n\u{1b}ta");
     let payload = root.path().join("payload");
     write_payload(&payload);
     let mut janitor = DaemonJanitor {
@@ -5461,12 +6314,14 @@ fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
     let served = run_with_envelope(&data, &["serve"], Some(&envelope));
     assert_eq!(served.code, 1, "{}", served.stderr);
     assert_eq!(
-        served.stderr,
+        support::log_time::texts_of(&served.stderr),
         format!(
             "eidnara-host serve: SQLite temporary directory could not be secured: refusing insecure \
              runtime directory was writable by other principals at {}: wrong type, owner, mode, or link count\n\
              eidnara-host serve: SQLite temporary directory is unavailable\n",
-            directory.display()
+            (directory.display().to_string())
+                .replace('\n', "\\n")
+                .replace('\u{1b}', "\\u{1b}")
         )
     );
     let mode = std::fs::symlink_metadata(&directory)
@@ -5546,6 +6401,99 @@ async fn a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not() {
         assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
         janitor.active = false;
     }
+}
+
+/// The memory store's baseline before #1242, byte for byte: the one `crates/memory-store/baseline.sql` of the
+/// default branch held up to `aa24ff383` (24 November 2026), and so the baseline of a store that build wrote.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const BASELINE_OF_AN_EARLIER_BUILD: &str =
+    include_str!("../../memory-store/tests/fixtures/prior_baseline.sql");
+
+/// A data root whose `eidnara/context/store.db` a build of another baseline wrote: the open refuses the store, the
+/// daemon runs on with no store and answers a Find `unavailable`, and the store holds its bytes behind the daemon's
+/// end. An operator sees it where the portable contract says: in the failing check `readiness.storage` of `status`,
+/// whose reason is `storage_unavailable`, and in the log's line, which names the store's file.
+///
+/// Fails a `status` that asks the running daemon for the artifact store's latch alone, and one whose query got no
+/// reply, which warns of that instead.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote() {
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+
+    // The store as the earlier build left it at a clean stop: its main file alone.
+    let descriptor = daemon::managed_store_descriptor(&data).expect("the store's descriptor");
+    drop(
+        storage::open_sqlite(&descriptor, BASELINE_OF_AN_EARLIER_BUILD)
+            .expect("the earlier build's store is laid down"),
+    );
+    let store = data.join("eidnara/context/store.db");
+    let family = || {
+        ["", "-wal", "-shm", "-journal"].map(|suffix| {
+            match std::fs::read(format!("{}{suffix}", store.display())) {
+                Ok(bytes) => Some(bytes),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => panic!("store.db{suffix}: {error}"),
+            }
+        })
+    };
+    let before = family();
+    assert_eq!(
+        before.each_ref().map(Option::is_some),
+        [true, false, false, false]
+    );
+
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let out = run(&data, &["start", "--payload-dir", payload_arg]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+
+    // The refusal stands in the log. The log's words, the check and its reason are held as the contract gives them to
+    // an operator.
+    let (check, reason, words) = (
+        "readiness.storage",
+        "storage_unavailable",
+        "store open failed",
+    );
+    assert_deployment_says(&[
+        format!(
+            "the failing check `{check}` of the host's `status` command, whose reason is `{reason}`"
+        ),
+        format!("a line of the daemon's log that holds the words `{words}`"),
+    ]);
+    let refusal = wait_for_log_line(&data, words);
+    assert!(
+        refusal.contains("database does not match the baseline")
+            && refusal.contains(store.to_str().expect("the store's path")),
+        "the refusal is the baseline's and names the store: {refusal}"
+    );
+
+    // What a caller meets: a Bind is bound, and its Find answers that the memory could not be searched.
+    let mut gateway = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&gateway.exchange(&bind("b-1", "ws-h101")), "b-1");
+    let found = gateway.exchange(&find("f-1", &handle, "anything"));
+    assert_eq!(
+        found["sources"],
+        serde_json::json!([{"source": "memory", "outcome": "unavailable"}]),
+        "{found}"
+    );
+    let (code, _, stderr) = gateway.finish();
+    assert_eq!(code, 0, "{stderr}");
+
+    assert_status_fails(&data, check, reason);
+    let stopped = run(&data, &["stop"]);
+    janitor.active = stopped.code != 0;
+    assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
+    assert!(family() == before, "the refused store's files changed");
 }
 
 /// Runs the host binary under `root` as [`run`] does, with its standard error on `/dev/full`, which refuses every
@@ -5728,10 +6676,9 @@ fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
             .write(true)
             .open("/dev/full")
             .expect("/dev/full opens for writing");
-        let refused = "eidnara-host: the result was not printed: no storage space\n";
         for (output, code, said, place) in [
             (Stdio::from(writer), code, "", "with no reader"),
-            (Stdio::from(full), 1, refused, "on a full device"),
+            (Stdio::from(full), 1, NOT_PRINTED, "on a full device"),
         ] {
             let out = host_command(&root, &[name])
                 .stdin(Stdio::null())
@@ -5744,5 +6691,18 @@ fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
                 "`{name}` {place}"
             );
         }
+    }
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    let full = std::fs::OpenOptions::new().write(true).open("/dev/full");
+    let full = full.expect("/dev/full opens for writing");
+    for (output, code, line) in [
+        (Stdio::from(writer), 0, ""),
+        (Stdio::from(full), 1, NOT_PRINTED),
+    ] {
+        let mut version = host_command(&root, &["--version"]);
+        let out = version.stdout(output).output().expect("eidnara-host runs");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!((out.status.code(), &*said), (Some(code), line), "--version");
     }
 }

@@ -313,11 +313,11 @@ impl HandlerCore {
         channel: RouteHandle,
         request: Value,
     ) -> PreparedOutcome {
-        let (scope, parsed) = match self.kernel_request::<BatchRequest>(channel, request, OPERATION)
-        {
-            Ok(bound) => bound,
-            Err(outcome) => return outcome,
-        };
+        let (scope, parsed) =
+            match self.kernel_memory_request::<BatchRequest>(channel, request, OPERATION) {
+                Ok(bound) => bound,
+                Err(outcome) => return outcome,
+            };
         let Some(destination) = parse_destination(&parsed.destination) else {
             return crate::invalid_params_error(format!(
                 "{OPERATION} destination must be local or remote"
@@ -345,6 +345,18 @@ impl HandlerCore {
                 "{OPERATION} artifact_digest must be lowercase sha256 hex"
             ));
         }
+        let Some(scope) = scope else {
+            let candidates = parsed.candidates.iter();
+            let verdicts: Vec<Value> = candidates
+                .map(|candidate| {
+                    json!({"object_id": candidate.object_id, "verdict": Verdict::Retracted})
+                })
+                .collect();
+            return kernel_response(
+                &KernelOutcome::Available,
+                json!({"known_as_of": 0, "verdicts": verdicts, "cache_hits": 0}),
+            );
+        };
         let store = scope.store;
         let project = scope.project;
         let coordinator = self.kernel.clone();

@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
-import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import {
+    parseRefusedModels,
+    type RustModeModuleClient,
+} from "@eidnara/opencode/hooks/context/transform-session-client";
+import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import {
     awsCredentialsHealth,
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
-import { summarizerNotice } from "@eidnara/opencode/shared/summarizer-failure";
+import { refusedModelNotices, summarizerNotice } from "@eidnara/opencode/shared/summarizer-failure";
 import type { CtxStatusLevel } from "./pi-command-utils";
 
 export const COMPACTION_OFF_COMMAND_UNAVAILABLE = `Unavailable: eidnara is in compaction-off mode (${COMPACTION_ENABLED_PATH}=false).`;
@@ -15,6 +19,10 @@ export interface DaemonSessionDeps {
     moduleClient: RustModeModuleClient;
     /** Command paths use boot-resolved mode and must not reread configuration. */
     compactionOff?: boolean;
+    /** What the daemon does not call for this process's sessions, by its answer to their latest route. */
+    unservedAddresses?: () => UnservedAddresses | undefined;
+    /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
+    isNamedDaemon?: boolean;
 }
 
 export type DaemonSessionMethod = Parameters<RustModeModuleClient["call"]>[0]["method"];
@@ -98,14 +106,25 @@ export function statusContextLimitTokens(value: Record<string, unknown>): number
     return typeof limit === "number" && limit > 0 ? limit : undefined;
 }
 
-export function formatRustStatusText(value: Record<string, unknown>): string {
+export function formatRustStatusText(
+    value: Record<string, unknown>,
+    unserved?: UnservedAddresses,
+    isNamedDaemon?: boolean,
+): string {
     const tokens = statusInputTokens(value);
     const limit = statusContextLimitTokens(value);
     const coverage = value.coverage_ordinal == null ? "none" : String(value.coverage_ordinal);
     const boundary = value.boundary_present === true ? "present" : "absent";
     const history_segments =
         typeof value.history_segment_count === "number" ? value.history_segment_count : 0;
-    const notice = summarizerNotice(value.history_summarizer, "Pi");
+    const refused = parseRefusedModels(value.refused_models);
+    const notice = summarizerNotice(
+        value.history_summarizer,
+        "Pi",
+        refused,
+        unserved,
+        isNamedDaemon,
+    );
     return [
         "### Module Cache",
         `- Usage: ${tokens.toLocaleString()}${limit === undefined ? " tokens" : ` / ${limit.toLocaleString()} tokens`}`,
@@ -114,6 +133,7 @@ export function formatRustStatusText(value: Record<string, unknown>): string {
         `- HistorySegments: ${history_segments}`,
         `- AWS credentials: ${formatAwsCredentialsHealth(awsCredentialsHealth(value.aws_credentials))}`,
         ...(notice === undefined ? [] : [`- ⚠ HistorySummarizer: ${notice.text}`]),
+        ...(refused ? refusedModelNotices(refused).map(({ text }) => `- ${text}`) : []),
     ].join("\n");
 }
 

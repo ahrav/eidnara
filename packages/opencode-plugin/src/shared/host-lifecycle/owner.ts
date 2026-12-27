@@ -78,7 +78,7 @@ export interface PrepareManagedLaunchTargetOptions {
     explicitExternalRoot?: string;
 }
 
-export type ResolveManagedPayloadDirOptions = Omit<
+type ResolveVerifiedPayloadOptions = Omit<
     PrepareManagedLaunchTargetOptions,
     "dataRoot" | "allowStaging"
 >;
@@ -380,7 +380,7 @@ function payloadPackageFor(target: PayloadTarget): string {
 }
 
 /** `runNativeLifecycle` rejects a relative `--payload-dir`; the daemon it spawns runs with `cwd: "/"`. */
-function resolveVerifiedPayload(options: ResolveManagedPayloadDirOptions): VerifiedPayload {
+export function resolveVerifiedPayload(options: ResolveVerifiedPayloadOptions): VerifiedPayload {
     const resolution = resolvePayloadPackageDir({
         packageName: payloadPackageFor(options.target),
         ...(options.declaringParentRoot === undefined
@@ -440,8 +440,4 @@ export function prepareManagedLaunchTarget(
         payload.payloadManifestDigest,
         payload.payloadDir,
     );
-}
-
-export function resolveManagedPayloadDir(options: ResolveManagedPayloadDirOptions): string {
-    return resolveVerifiedPayload(options).payloadDir;
 }

@@ -41,7 +41,6 @@ fn send_pair(prompt: &str) -> (SendRequest, Vec<u8>) {
         provider: "prov".to_owned(),
         model: "model-a".to_owned(),
         max_output_tokens: 1_000,
-        temperature: Some(0.1),
     };
     let body = serde_json::to_vec(&serde_json::json!({
         "method": "session.send",
@@ -1721,10 +1720,10 @@ fn a_published_symlink_and_a_record_past_the_read_cap_fail_the_registry_read() {
     };
     clear();
 
-    // A symlink to a directory resolves to no record and is passed over; one to a regular file is read and refused.
+    // A symlink is no record, whatever it leads to: one to a directory is refused as one to a regular file is.
     let linked = registry.join("linked");
     std::os::unix::fs::symlink(state.path(), &linked).expect("symlink to a directory");
-    clear();
+    assert!(group_registry::own_residue(&root).is_err());
     std::fs::remove_file(&linked).expect("symlink removed");
     let target = state.path().join("target");
     std::fs::write(&target, &record_text).expect("link target");

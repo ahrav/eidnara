@@ -151,9 +151,6 @@ fn inline_config(request: &BackendRequest, base_url: Option<&str>) -> String {
         // zero-tool contract.
         "tools": { "*": false },
     });
-    if let Some(temperature) = request.temperature {
-        agent["temperature"] = serde_json::json!(temperature);
-    }
     if let Some(system) = &request.system {
         // The agent prompt is the caller's text; a directive that opens it is addressed to the adapter and is left out. OpenCode appends its environment block, which names the working directory and the date, after the agent prompt, so the directive's promise holds on the Pi adapter.
         let system = super::backend::plain_system(system).1;
@@ -328,6 +325,17 @@ async fn run_opencode(
         OsString::from("OPENCODE_DISABLE_SHARE"),
         OsString::from("1"),
     ));
+    // Under the fresh `HOME` of a run OpenCode fetches its list of models and asks the npm registry
+    // for a package of the empty configuration directory. The first setting ends the fetch, the
+    // second the question to the registry while npm can load its configuration. OpenCode then has
+    // the list compiled into it. A model that this list lacks runs by its entry in `inline_config`,
+    // under the provider's own client library. The addresses that `instructions` in a machine-wide
+    // `/etc/opencode` name are still fetched.
+    child_env.push((
+        OsString::from("OPENCODE_DISABLE_MODELS_FETCH"),
+        OsString::from("1"),
+    ));
+    child_env.push((OsString::from("npm_config_offline"), OsString::from("true")));
     child_env.push((
         OsString::from(EIDNARA_MODEL_EXECUTION_CHILD_ENV),
         OsString::from("1"),
@@ -608,7 +616,6 @@ mod tests {
             provider: "{env:P}".into(),
             model: "{file:/x}".into(),
             max_output_tokens: 1,
-            temperature: Some(0.0),
             harness: Harness::OpenCode,
             session: String::new(),
             run_id: String::new(),
@@ -643,7 +650,6 @@ mod tests {
             provider: "prov".into(),
             model: "model".into(),
             max_output_tokens: 1,
-            temperature: None,
             harness: Harness::OpenCode,
             session: String::new(),
             run_id: String::new(),
@@ -664,7 +670,6 @@ mod tests {
             provider: "amazon-bedrock".into(),
             model: "us.anthropic.claude-sonnet-4-5-20250929-v1:0".into(),
             max_output_tokens: 64,
-            temperature: None,
             harness: Harness::OpenCode,
             session: String::new(),
             run_id: String::new(),

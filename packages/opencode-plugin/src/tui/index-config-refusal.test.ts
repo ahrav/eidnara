@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as notificationSocket from "./data/notification-socket";
@@ -115,7 +115,7 @@ let liveEndpoint: ReturnType<typeof spyOn>;
 const savedEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), "eidnara-tui-config-project-"));
+    directory = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-tui-config-project-")));
     configHome = mkdtempSync(join(tmpdir(), "eidnara-tui-config-home-"));
     for (const key of HOST_ENV) savedEnv[key] = process.env[key];
     for (const key of HOST_ENV) delete process.env[key];
@@ -179,6 +179,21 @@ describe("TUI entry with a config file that holds an unknown key", () => {
         expect(fake.registerLayer).not.toHaveBeenCalled();
         expect(fake.pathGet).not.toHaveBeenCalled();
         expect(fake.accessed).toEqual(["state", "ui", "ui"]);
+    });
+
+    test("a TUI in a subdirectory reads the file at the checkout's root, as the server does", async () => {
+        const configPath = writeProjectConfig(directory, { future_feature_flag: true });
+        const sub = join(directory, "sub");
+        mkdirSync(join(directory, ".git"));
+        writeProjectConfig(sub, {});
+        const fake = fakeApi({ directory: sub });
+
+        await plugin.tui(fake.api as never, undefined, undefined as never);
+
+        expect(fake.alerts.map(({ message }) => message)).toEqual([
+            fileNotice("future_feature_flag", configPath),
+        ]);
+        expect(liveEndpoint.mock.calls).toEqual([[sub]]);
     });
 
     test("an admitted server that answers for the directory keeps the sidebar and commands", async () => {
@@ -339,6 +354,60 @@ describe("TUI entry config warnings", () => {
         }
     });
 
+    test("a file left in a subdirectory of the checkout is named first, and a session with none there shows no toast", async () => {
+        writeProjectConfig(directory, { toast_duration_ms: 4000 });
+        mkdirSync(join(directory, ".git"));
+        for (const [name, shown] of [
+            ["with", 1],
+            ["without", 0],
+        ] as const) {
+            const sub = join(directory, name);
+            mkdirSync(sub);
+            const left = shown ? writeProjectConfig(sub, { memory: { enabled: false } }) : "";
+            const fake = fakeApi({ directory: sub });
+            await plugin.tui(fake.api as never, undefined, undefined as never);
+            try {
+                await fake.mountApp();
+
+                expect(fake.toast).toHaveBeenCalledTimes(shown);
+                const message = fake.toast.mock.calls[0]?.[0].message ?? "";
+                expect(message).toContain(
+                    shown ? `- [config] ${left} is not the project's file` : "",
+                );
+            } finally {
+                fake.dispose();
+            }
+        }
+    });
+
+    // The repair turns OpenCode's compaction on, which would be a conflict once the file is mended.
+    test("a refused config offers no repair of OpenCode's compaction, and one without a summarizer does", async () => {
+        const chain = '"history_summarizer": { "model": "openai/gpt-5.6" }';
+        for (const [text, toasts, confirms] of [
+            [`{ ${chain} "language": "fr" }`, 1, []],
+            ['{ "language": "fr" }', 0, ["⚠️ Eidnara Warning"]],
+        ] as const) {
+            writeUserConfig(text);
+            const fake = await startEntry();
+            try {
+                await fake.mountApp();
+                expect(fake.confirms).toEqual([...confirms]);
+                expect(fake.toast).toHaveBeenCalledTimes(toasts);
+            } finally {
+                fake.dispose();
+            }
+        }
+        writeUserConfig(`{ ${chain}, "langauge": "fr" }`);
+        liveEndpoint.mockImplementation(async () => true);
+        const fake = await startEntry();
+        try {
+            expect(fake.alerts).toHaveLength(1);
+            expect(fake.confirms).toEqual([]);
+        } finally {
+            fake.dispose();
+        }
+    });
+
     test("a clean config registers only the sidebar slot and shows no toast", async () => {
         writeProjectConfig(directory, { toast_duration_ms: 4000 });
         const fake = await startEntry();
@@ -397,14 +466,44 @@ describe("TUI entry config warnings", () => {
         }
     });
 
-    test("a disabled plugin lists five clipped, escaped warnings under the remedy and count, and starts no socket", async () => {
+    test("a plugin that the user file turns off shows no config warning and starts no socket", async () => {
+        writeUserConfig(JSON.stringify({ enabled: false, toast_duration_ms: "slow" }));
+        writeProjectConfig(directory, { allow_home_project: true });
+        const fake = await startEntry();
+        try {
+            await fake.mountApp();
+
+            expect(fake.toast).not.toHaveBeenCalled();
+            expect(fake.slotRegister).not.toHaveBeenCalled();
+            expect(socketStart).not.toHaveBeenCalled();
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("a project file that sets enabled to false leaves the plugin on and is told", async () => {
+        writeProjectConfig(directory, { enabled: false });
+        const fake = await startEntry();
+        try {
+            await fake.mountApp();
+
+            expect(fake.toast).toHaveBeenCalledTimes(1);
+            expect(toastLines(fake)[0]?.at(-1)).toStartWith(
+                "- [project config] Ignoring enabled from project config",
+            );
+            expect(socketStart).toHaveBeenCalledTimes(1);
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("six warnings are listed as five clipped, escaped ones under the remedy and count", async () => {
         const names = ["A".repeat(600), "B\u{e0041}", "C", "D", "E", "F"].map(
             (suffix) => `EIDNARA_TUI_WARNING_UNSET_${suffix}`,
         );
         unsetEnv(names);
         writeUserConfig(
             JSON.stringify({
-                enabled: false,
                 cache_ttl: `5m${names.map((name) => `{env:${name}}`).join("")}`,
             }),
         );
@@ -427,10 +526,7 @@ describe("TUI entry config warnings", () => {
             expect(listed[0]?.length).toBeGreaterThan(2 + 500);
             expect(listed[1]).toContain(String.raw`EIDNARA_TUI_WARNING_UNSET_B\u{e0041}`);
             expect(listed.join("\n")).not.toContain(names[5]);
-            expect(socketStart).not.toHaveBeenCalled();
-            expect(
-                fake.slotRegister.mock.calls.map(([plugin]) => Object.keys(plugin.slots)),
-            ).toEqual([["app"]]);
+            expect(socketStart).toHaveBeenCalledTimes(1);
         } finally {
             fake.dispose();
         }

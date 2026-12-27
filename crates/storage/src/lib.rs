@@ -33,8 +33,9 @@ pub enum StoreError {
     #[error("storage backend '{0}' is not supported by this build (missing feature)")]
     UnsupportedBackend(String),
     /// A baseline text that cannot be used, a store's file that is not one plain file of its own through the open,
-    /// residue behind a removal, or a connection that `verify_baseline` refuses. The text can hold a path or SQLite's own
-    /// message, both uncut.
+    /// residue behind a removal, or a connection that `verify_baseline` refuses. From `open_sqlite_by_header` also a
+    /// file that is no database, which `open_sqlite` answers as [`StoreError::Backend`]. The text can hold a path or
+    /// SQLite's own message, both uncut.
     #[error("database does not match the baseline: {0}")]
     Baseline(String),
     /// The store's file is neither pristine nor identical to this build's baseline identity. The message is one line:
@@ -53,7 +54,9 @@ pub enum StoreError {
     /// A bounded write that reaches its deadline before `BEGIN` runs applies nothing.
     #[error("storage operation did not complete before its deadline or was stopped by its caller")]
     Deadline,
-    /// An io failure preparing the store location.
+    /// An io failure preparing the store location. The daemon tries an open again only where the error has a number of
+    /// the system's, on itself or on its direct source, so one that names the file of a refused call keeps the system's
+    /// error as its source.
     #[error("storage io: {0}")]
     Io(#[source] std::io::Error),
     /// The family's files were removed and the directory sync after the removal failed, so the removal is visible but may not survive power loss.
@@ -199,6 +202,8 @@ mod sqlite_backend {
     pub struct SqliteStore {
         conn: Mutex<Connection>,
         holder: Mutex<Option<ThreadId>>,
+        #[cfg(any(test, feature = "test-support"))]
+        fenced_write_wait_polls: std::sync::atomic::AtomicUsize,
         epoch: u64,
         /// The connection's only authorizer reads this gate; a callback switches its mode
         /// rather than installing a policy.
@@ -363,6 +368,8 @@ mod sqlite_backend {
             SqliteStore {
                 conn: Mutex::new(claimed.conn),
                 holder: Mutex::new(None),
+                #[cfg(any(test, feature = "test-support"))]
+                fenced_write_wait_polls: Default::default(),
                 epoch,
                 gate: claimed.gate,
                 _lease: lease,
@@ -381,7 +388,7 @@ mod sqlite_backend {
 
         /// Acquires the connection by polling until `deadline` rather than blocking past the caller's budget; a deadline that has already passed is refused before the first attempt.
         fn lock_conn_within(&self, deadline: Instant) -> Result<ConnGuard<'_>, StoreError> {
-            self.lock_conn_until(deadline, &mut || false)
+            self.lock_conn_until(deadline, &mut || false, || {})
         }
 
         /// `stop` ends connection acquisition at the next polling iteration, rather than waiting until `deadline`.
@@ -389,6 +396,7 @@ mod sqlite_backend {
             &self,
             deadline: Instant,
             stop: &mut impl FnMut() -> bool,
+            on_wait: impl Fn(),
         ) -> Result<ConnGuard<'_>, StoreError> {
             self.refuse_reentry()?;
             loop {
@@ -400,7 +408,7 @@ mod sqlite_backend {
                     Err(std::sync::TryLockError::Poisoned(poisoned)) => {
                         return Ok(self.guard(poisoned.into_inner()));
                     }
-                    Err(std::sync::TryLockError::WouldBlock) => {}
+                    Err(std::sync::TryLockError::WouldBlock) => on_wait(),
                 }
                 thread::sleep(CONN_ACQUIRE_POLL);
             }
@@ -484,7 +492,7 @@ mod sqlite_backend {
             mut stop: impl FnMut() -> bool + Send + 'static,
             f: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<T>,
         ) -> Result<T, StoreError> {
-            let guard = self.lock_conn_until(deadline, &mut stop)?;
+            let guard = self.lock_conn_until(deadline, &mut stop, || {})?;
             self.read_on(guard, Some(stop), f)
         }
 
@@ -615,6 +623,63 @@ mod sqlite_backend {
             self.fenced_write(&guard, Some(deadline), f)
         }
 
+        /// Failed connection or SQLite BEGIN attempts by cancellable fenced writers, before retrying.
+        #[cfg(any(test, feature = "test-support"))]
+        pub fn fenced_write_wait_polls_for_test(&self) -> usize {
+            self.fenced_write_wait_polls
+                .load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        fn note_fenced_write_wait(&self) {
+            #[cfg(any(test, feature = "test-support"))]
+            self.fenced_write_wait_polls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+
+        /// A fenced write whose connection and SQLite write-lock waits also observe `stop`.
+        /// Only admission is stoppable; an admitted transaction runs through commit or rollback.
+        ///
+        /// # Errors
+        ///
+        /// Returns [`StoreError::Deadline`] if admission stops, before applying `f`. Other
+        /// errors are as for [`Self::with_conn_fenced_within`].
+        pub fn with_conn_fenced_until<T>(
+            &self,
+            deadline: Instant,
+            mut stop: impl FnMut() -> bool,
+            f: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<T>,
+        ) -> Result<T, StoreError> {
+            // The stock SQLite busy sleep does not poll the signal. Only retry setup and
+            // BEGIN: retrying the write itself would lose track of whether it committed.
+            const BUSY_SLICE: Duration = Duration::from_millis(10);
+            let guard =
+                self.lock_conn_until(deadline, &mut stop, || self.note_fenced_write_wait())?;
+            let busy_until = deadline.min(Instant::now() + BUSY_TIMEOUT);
+            let tx = loop {
+                let now = Instant::now();
+                if stop() || now >= busy_until {
+                    return Err(StoreError::Deadline);
+                }
+                let slice = busy_until.min(now + BUSY_SLICE);
+                let attempt = prepare_fenced_within(&guard, &self.gate, self.epoch, slice)
+                    .and_then(|()| {
+                        if stop() {
+                            return Err(StoreError::Deadline);
+                        }
+                        begin_immediate_within(&guard, slice, || self.note_fenced_write_wait())
+                    });
+                match attempt {
+                    Ok(tx) => break tx,
+                    Err(StoreError::Deadline) => thread::sleep(CONN_ACQUIRE_POLL),
+                    Err(error) => return Err(error),
+                }
+            };
+            if stop() || Instant::now() >= deadline {
+                return Err(StoreError::Deadline);
+            }
+            self.apply_fenced_write(&guard, tx, f)
+        }
+
         /// [`Self::with_conn_fenced`] followed by one synchronous handoff. `f` runs under the
         /// fenced transaction; after it commits, and while this store still holds its
         /// connection, `handoff` runs at most once with a read-only view of the connection and
@@ -682,10 +747,18 @@ mod sqlite_backend {
                 }
                 Some(deadline) => {
                     prepare_fenced_within(conn, &self.gate, self.epoch, deadline)?;
-                    begin_immediate_within(conn, deadline)?
+                    begin_immediate_within(conn, deadline, || {})?
                 }
             };
+            self.apply_fenced_write(conn, tx, f)
+        }
 
+        fn apply_fenced_write<T>(
+            &self,
+            _conn: &Connection,
+            tx: rusqlite::Transaction<'_>,
+            f: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<T>,
+        ) -> Result<T, StoreError> {
             claim_fence(&tx, self.epoch)?;
 
             let scope = CallbackScope::install(&tx, &self.gate)?;
@@ -700,7 +773,7 @@ mod sqlite_backend {
             #[cfg(feature = "test-support")]
             AFTER_COMMIT.with(|hook| {
                 if let Some(hook) = hook.borrow_mut().take() {
-                    hook(&MaintenanceConn::new(conn));
+                    hook(&MaintenanceConn::new(_conn));
                 }
             });
             Ok(out)
@@ -740,10 +813,17 @@ mod sqlite_backend {
     fn begin_immediate_within(
         conn: &Connection,
         deadline: Instant,
+        on_busy: impl FnOnce(),
     ) -> Result<rusqlite::Transaction<'_>, StoreError> {
         with_busy_timeout_until(conn, deadline, |conn| {
             rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)
-                .map_err(deadline_on_lock_wait)
+                .map_err(|error| {
+                    let error = deadline_on_lock_wait(error);
+                    if matches!(&error, StoreError::Deadline) {
+                        on_busy();
+                    }
+                    error
+                })
         })
     }
 
@@ -2024,6 +2104,60 @@ mod sqlite_backend {
         Ok(())
     }
 
+    /// Creates the store's directory and its missing ancestors, the highest first, and syncs the directory that holds
+    /// the name of each before it makes the next: a power cut keeps a name only once the directory that holds it is
+    /// synced, and takes every synced file below a name it loses. Other systems than Unix open no directory as a file.
+    fn create_store_directory(directory: &Path) -> Result<(), StoreError> {
+        // The lease refuses a directory another principal can rename in, so a directory
+        // this crate creates is owner-only from the start rather than left to the umask.
+        #[cfg(not(unix))]
+        return std::fs::create_dir_all(directory).map_err(StoreError::Io);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            let mut builder = std::fs::DirBuilder::new();
+            builder.mode(0o700);
+            let missing: Vec<&Path> = (directory.ancestors().skip(1))
+                .take_while(|path| !path.exists())
+                .collect();
+            let failed = |call: &str, holder: &Path, error: std::io::Error| {
+                let named = holder.canonicalize();
+                StoreError::Io(std::io::Error::new(
+                    error.kind(),
+                    RefusedHolder {
+                        call: format!(
+                            "{call} of {}, whose sync keeps the store's directory",
+                            named.as_deref().unwrap_or(holder).display()
+                        ),
+                        source: error,
+                    },
+                ))
+            };
+            let open = |holder: &Path| {
+                let opened = std::fs::File::open(holder.join("."));
+                opened.map_err(|error| failed("open", holder, error))
+            };
+            // A store's directory that stands goes the same way: its maker may have ended before the sync.
+            for path in missing.into_iter().rev().chain([directory]) {
+                // The holder is opened ahead of the creation too, so where it cannot be read nothing is made that the
+                // next open would take for a synced directory. The dot refuses a holder that is no directory; the open
+                // of a FIFO would wait.
+                open(path.parent().unwrap_or(path))?;
+                if let Err(error) = builder.create(path)
+                    && !path.is_dir()
+                {
+                    return Err(StoreError::Io(error));
+                }
+                // The dots of what stands there now hold its name also where `path` ends in dots itself, or where the
+                // holder was moved behind the open above.
+                let holder = path.join("..");
+                let synced = open(&holder)?.sync_all();
+                synced.map_err(|error| failed("sync", &holder, error))?;
+            }
+            Ok(())
+        }
+    }
+
     /// Open a module's SQLite store from its descriptor and its baseline DDL.
     ///
     /// `baseline` is the consumer's complete schema as one DDL text; the store's own
@@ -2058,8 +2192,12 @@ mod sqlite_backend {
     /// # Errors
     ///
     /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors.
-    /// Returns [`StoreError::Io`] when the parent directory or file cannot be created, or when the copy
-    /// an existing file is inspected on is refused; that error names the file and the bytes the copy needed.
+    /// Returns [`StoreError::Io`] when the parent directory or file cannot be created; when the directory that holds
+    /// the parent directory's name, or that of an ancestor made here, cannot be opened or synced, and that error names
+    /// the directory and the call and keeps the system's error as its source (on Unix alone: another system's open
+    /// syncs no directory, so a power cut there may take a directory it made); or when the copy an existing file is
+    /// inspected on is refused; that error names the file and the bytes the copy needed, and keeps the system's error
+    /// as its source.
     /// Returns [`StoreError::Lease`] when lease acquisition fails, except ahead of the retry, where
     /// the refused copy's error is returned.
     /// Returns [`StoreError::OtherBaseline`] when the file is neither pristine nor identical to the baseline identity.
@@ -2071,6 +2209,27 @@ mod sqlite_backend {
     pub fn open_sqlite(
         descriptor: &StorageDescriptor,
         baseline: &str,
+    ) -> Result<SqliteStore, StoreError> {
+        open_inspected(descriptor, baseline, false)
+    }
+
+    /// Opens as [`open_sqlite`] does, and refuses a nonempty file that does not begin with SQLite's header as
+    /// [`StoreError::Baseline`] ahead of the engine. The engine would answer it as [`StoreError::Backend`], as it does
+    /// any failed call, or would take a file of one byte for an empty one and fill it; the `S` that SQLite itself leaves
+    /// alone in a new file on some file systems of macOS is refused with the others. A file with a `-wal` or a
+    /// `-journal` beside it is left to the engine, which can restore the first page of a file that has pages from either;
+    /// one of a single byte has none, and the engine fills it there too.
+    pub fn open_sqlite_by_header(
+        descriptor: &StorageDescriptor,
+        baseline: &str,
+    ) -> Result<SqliteStore, StoreError> {
+        open_inspected(descriptor, baseline, true)
+    }
+
+    fn open_inspected(
+        descriptor: &StorageDescriptor,
+        baseline: &str,
+        by_header: bool,
     ) -> Result<SqliteStore, StoreError> {
         let expected = ExpectedIdentity::for_baseline(baseline)?;
         let path = match &descriptor.backend {
@@ -2090,16 +2249,7 @@ mod sqlite_backend {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| PathBuf::from("."));
-        // The lease refuses a directory another principal can rename in, so a directory
-        // this crate creates is owner-only from the start rather than left to the umask.
-        let mut builder = std::fs::DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        builder.create(&parent).map_err(StoreError::Io)?;
+        create_store_directory(&parent)?;
 
         refuse_unfit_store_files(Path::new(&path))?;
         let db_file_name = Path::new(&path)
@@ -2118,7 +2268,7 @@ mod sqlite_backend {
         // lease leaves the persisted epoch alone, and its epoch, 0 for an empty sidecar, is unused.
         let inspect = || {
             let _guard = leases.acquire_shared(&key).map_err(StoreError::Lease)?;
-            expected.inspect_existing(Path::new(&path))
+            expected.inspect_existing(Path::new(&path), by_header)
         };
         let sweep = || {
             let mut swept = false;
@@ -2161,7 +2311,7 @@ mod sqlite_backend {
         // pristine one. The read-write connection would recover and checkpoint that store's log ahead of its refusal,
         // so the path is inspected again under this lease, which every cooperating writer needs.
         let inspected = match epoch_floor {
-            0 => expected.inspect_existing(Path::new(&path))?.1,
+            0 => expected.inspect_existing(Path::new(&path), by_header)?.1,
             _ => inspected,
         };
 
@@ -2347,6 +2497,26 @@ mod sqlite_backend {
         Ok(())
     }
 
+    /// The I/O error that refused an inspection copy, with the store's file and the bytes the copy needed. It keeps the
+    /// error as its source, so a caller still reads the operating system's number.
+    #[derive(Debug, thiserror::Error)]
+    #[error("{} needs a copy of {needed} bytes beside it to be inspected: {source}", path.display())]
+    struct RefusedCopy {
+        path: PathBuf,
+        needed: u64,
+        source: std::io::Error,
+    }
+
+    /// The I/O error of a call on the directory that holds the name of a store's directory. It keeps the error as its
+    /// source, so a caller still reads the operating system's number.
+    #[cfg(unix)]
+    #[derive(Debug, thiserror::Error)]
+    #[error("{call}: {source}")]
+    struct RefusedHolder {
+        call: String,
+        source: std::io::Error,
+    }
+
     /// Names the store's file and the bytes its copy needed in the I/O error that refused the copy.
     /// The caller's lease holds the family's sizes still between the copy and this read.
     fn name_refused_copy(path: &Path, error: StoreError) -> StoreError {
@@ -2362,10 +2532,11 @@ mod sqlite_backend {
             .fold(0, u64::saturating_add);
         StoreError::Io(std::io::Error::new(
             error.kind(),
-            format!(
-                "{} needs a copy of {needed} bytes beside it to be inspected: {error}",
-                path.display()
-            ),
+            RefusedCopy {
+                path: path.to_path_buf(),
+                needed,
+                source: error,
+            },
         ))
     }
 
@@ -2608,6 +2779,17 @@ mod sqlite_backend {
             }
         }
         Ok(())
+    }
+
+    /// Whether the file at `path` holds bytes and does not begin with the ones every SQLite database file begins with.
+    fn is_no_database(path: &Path) -> std::io::Result<bool> {
+        use std::io::Read;
+        const HEADER: &[u8] = b"SQLite format 3\0";
+        let mut head = Vec::with_capacity(HEADER.len());
+        open_no_follow(path)?
+            .take(HEADER.len() as u64)
+            .read_to_end(&mut head)?;
+        Ok(!head.is_empty() && head != HEADER)
     }
 
     /// Refuses final symlinks and opens without waiting on FIFOs.
@@ -2938,8 +3120,13 @@ mod sqlite_backend {
         /// A read-only connection neither recovers nor checkpoints a WAL, so a refused file
         /// keeps its database, `-wal`, and `-shm` bytes; the epoch is read only after the
         /// file is known to be this store's, so a foreign `fence` row cannot raise the lease
-        /// floor.
-        fn inspect_existing(&self, path: &Path) -> Result<(u64, Option<FileIdentity>), StoreError> {
+        /// floor. With `by_header` a file is refused by its first bytes ahead of the engine, as
+        /// [`open_sqlite_by_header`] says.
+        fn inspect_existing(
+            &self,
+            path: &Path,
+            by_header: bool,
+        ) -> Result<(u64, Option<FileIdentity>), StoreError> {
             if !path.try_exists().map_err(StoreError::Io)? {
                 return Ok((0, None));
             }
@@ -2971,6 +3158,12 @@ mod sqlite_backend {
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
                 self.floor_of(&conn)
             } else {
+                if by_header && is_no_database(path).map_err(StoreError::Io)? {
+                    return Err(StoreError::Baseline(format!(
+                        "{}: file is not a database",
+                        path.display()
+                    )));
+                }
                 let conn = Connection::open_with_flags(
                     immutable_uri(path),
                     OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -3560,8 +3753,8 @@ pub use sqlite_backend::{
     APPLICATION_ID, CachedStatement, GuardedConn, HandoffOutcome, INFRASTRUCTURE_TABLES,
     MaintenanceConn, SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND, STORE_BASELINE, SchemaObject,
     SqliteStore, USER_VERSION, baseline_digest, delete_sqlite_family, immutable_uri,
-    inspection_scratch_tag, is_interrupted, open_sqlite, schema_inventory, verify_baseline,
-    verify_sqlite_family_removed,
+    inspection_scratch_tag, is_interrupted, open_sqlite, open_sqlite_by_header, schema_inventory,
+    verify_baseline, verify_sqlite_family_removed,
 };
 pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-support` and unix.
 #[cfg(all(test, feature = "sqlite"))]
@@ -3809,6 +4002,34 @@ mod tests {
                 && error.to_string().contains("store.db needs a copy of")),
             "{refused:?}"
         );
+    }
+
+    /// A caller tells a call that the system refused from an error the code made by the number, which the error that
+    /// names the copy keeps as its source.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_copy_keeps_the_systems_error_number() {
+        let (root, d, path, _) = store_beside_left_copies(0);
+        std::fs::write(format!("{}-wal", path.display()), b"").expect("plant a log");
+        AT_EACH_COPY.set(Some(Box::new(|_| {
+            Err(std::io::Error::from_raw_os_error(libc::EIO))
+        })));
+        let refused = open_sqlite(&d, KV_BASELINE).map(drop);
+        AT_EACH_COPY.set(None);
+        assert_refused_for_room(
+            &refused,
+            std::io::Error::from_raw_os_error(libc::EIO).kind(),
+        );
+        let Err(StoreError::Io(error)) = &refused else {
+            panic!("{refused:?}");
+        };
+        let source = std::error::Error::source(error)
+            .and_then(|source| source.downcast_ref::<std::io::Error>());
+        assert_eq!(
+            source.and_then(std::io::Error::raw_os_error),
+            Some(libc::EIO)
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Rejects a second copy of the store behind a sweep that removed nothing, which would meet the same refusal.
@@ -4604,6 +4825,30 @@ mod tests {
         }
     }
 
+    /// A file of another kind that is laid down once the inspection has met no file is refused by its header, with every
+    /// byte it had.
+    ///
+    /// Fails an open whose second inspection leaves such a file to the engine, which fills the one of a single byte.
+    #[test]
+    fn a_file_of_another_kind_laid_down_behind_the_inspection_is_refused_by_its_header() {
+        for bytes in [&b"S"[..], &[b'x'; 200]] {
+            let (root, d) = tmp();
+            let path = sqlite_path(&d);
+            let laid = path.clone();
+            BETWEEN_LEASES.set(Some(Box::new(move || {
+                std::fs::write(laid, bytes).expect("lay down");
+            })));
+            let refused = open_sqlite_by_header(&d, KV_BASELINE).map(drop);
+            assert!(
+                matches!(&refused, Err(StoreError::Baseline(cause))
+                    if *cause == format!("{path}: file is not a database")),
+                "{refused:?}"
+            );
+            assert_eq!(std::fs::read(&path).expect("the file"), bytes);
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
     /// A foreign database with committed WAL frames is refused without SQLite recovering or
     /// checkpointing it: the database, `-wal`, and `-shm` bytes are untouched.
     #[test]
@@ -4785,6 +5030,59 @@ mod tests {
             "the lease was never raised by the foreign row"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A store is refused where the directory that holds its own, or the highest one the open would make, cannot be
+    /// opened for the sync, and the error says so: a write answered there could go with the name behind a power cut.
+    /// A refused first open makes nothing, so that the next one is refused as well.
+    #[cfg(unix)]
+    #[test]
+    fn a_store_whose_holder_cannot_be_read_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let holder = tempfile::tempdir().expect("a directory");
+        let at = |path: &str| StorageDescriptor {
+            backend: StorageBackend::Sqlite {
+                path: holder.path().join(path).to_string_lossy().into_owned(),
+            },
+            ..tmp().1
+        };
+        let (stands, fresh) = (at("module/store.db"), at("made/twice/store.db"));
+        drop(open_sqlite(&stands, "").expect("first open"));
+        let mode = |mode| {
+            std::fs::set_permissions(holder.path(), std::fs::Permissions::from_mode(mode))
+                .expect("the holder's mode");
+        };
+        mode(0o300);
+        let read_all_the_same = std::fs::File::open(holder.path()).is_ok();
+        let refused = [&stands, &fresh, &fresh].map(|d| open_sqlite(d, "").map(drop));
+        mode(0o700);
+        if read_all_the_same {
+            return; // Root reads a directory of any mode.
+        }
+        for refused in refused {
+            match refused {
+                Err(StoreError::Io(error)) => {
+                    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+                    let named = format!(
+                        "open of {}, ",
+                        holder.path().canonicalize().unwrap().display()
+                    );
+                    assert!(error.to_string().starts_with(&named), "{error}");
+                    // A caller tells a call that the system refused by the number, which the source alone has.
+                    let source = std::error::Error::source(&error)
+                        .and_then(|source| source.downcast_ref::<std::io::Error>());
+                    let numbers = (
+                        error.raw_os_error(),
+                        source.and_then(std::io::Error::raw_os_error),
+                    );
+                    assert_eq!(numbers, (None, Some(libc::EACCES)));
+                }
+                other => panic!("the open must be refused, got {other:?}"),
+            }
+        }
+        for d in [&stands, &fresh] {
+            drop(open_sqlite(d, "").expect("an open once the holder can be read"));
+        }
     }
 
     /// A relative database path is refused before any directory or file is created, since
@@ -6668,6 +6966,64 @@ mod tests {
         release_tx.send(()).expect("release");
         thread.join().expect("holder thread");
         drop(held);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_cancelled_fenced_writer_does_not_run_its_callback_behind_sqlite_contention() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let (root, descriptor) = tmp();
+        let store = open_sqlite(&descriptor, KV_BASELINE).unwrap();
+        // Warm the durability setup so only BEGIN contends once the other writer enters.
+        store.with_conn_fenced(|_| Ok(())).unwrap();
+        let blocker = rusqlite::Connection::open(sqlite_path(&descriptor)).unwrap();
+        blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let stopped = AtomicBool::new(false);
+        let attempts = store.fenced_write_wait_polls_for_test();
+        let (finished, result) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                // Without a stop the write ends here with the same error. SQLite's busy timeout allows no later end.
+                let ends = Instant::now() + Duration::from_secs(5);
+                let write = store.with_conn_fenced_until(
+                    ends,
+                    || stopped.load(Ordering::Acquire),
+                    |tx| tx.execute("INSERT INTO kv (k, v) VALUES ('stopped', '1')", []),
+                );
+                let is_ahead_of_its_end = Instant::now() < ends;
+                finished.send((write, is_ahead_of_its_end)).unwrap();
+            });
+            let wait_by = Instant::now() + Duration::from_secs(4);
+            while store.fenced_write_wait_polls_for_test() == attempts && Instant::now() < wait_by {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let began_waiting = store.fenced_write_wait_polls_for_test() > attempts;
+            stopped.store(true, Ordering::Release);
+            // The lock is still held. What the write says of its end tells the stop from it, and not the time that this takes.
+            let outcome = result.recv_timeout(Duration::from_secs(10));
+            blocker.execute_batch("ROLLBACK").unwrap();
+            assert!(
+                began_waiting,
+                "SQLite must refuse BEGIN before the test sends stop"
+            );
+            assert!(
+                matches!(outcome, Ok((Err(StoreError::Deadline), true))),
+                "{outcome:?}"
+            );
+        });
+        let rows: i64 = store
+            .with_conn(|tx| tx.query_row("SELECT COUNT(*) FROM kv", [], |row| row.get(0)))
+            .unwrap();
+        assert_eq!(rows, 0);
+        store
+            .with_conn_fenced_until(
+                Instant::now() + Duration::from_secs(5),
+                || false,
+                |tx| tx.execute("INSERT INTO kv (k, v) VALUES ('admitted', '1')", []),
+            )
+            .expect("the same connection can still write");
+        drop(store);
         let _ = std::fs::remove_dir_all(&root);
     }
 

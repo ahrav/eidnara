@@ -126,6 +126,7 @@ function fitBySections(
     total: number,
     blockAt: (index: number) => string,
     noticeFor: (omitted: number) => string,
+    budget: number,
 ): Fit | null {
     const newlineTokens = estimateTokens("\n");
     let used = 0;
@@ -139,7 +140,7 @@ function fitBySections(
     while (prefix.length < total) {
         const tokens = separatedTokens(blockAt(prefix.length - 1), newlineTokens);
         if (tokens === null) return null;
-        if (used + tokens > MAX_RENDERED_RESULT_TOKENS) break;
+        if (used + tokens > budget) break;
         used += tokens;
         prefix.push(used);
     }
@@ -147,11 +148,11 @@ function fitBySections(
         const last = blockAt(total - 1);
         if (!isWellFormed(last)) return null;
         const tokenCount = used + estimateTokens(last);
-        if (tokenCount <= MAX_RENDERED_RESULT_TOKENS) return { kept: total, tokenCount };
+        if (tokenCount <= budget) return { kept: total, tokenCount };
     }
     for (let kept = prefix.length - 1; kept >= 1; kept -= 1) {
         const tokenCount = (prefix[kept] as number) + estimateTokens(noticeFor(total - kept));
-        if (tokenCount <= MAX_RENDERED_RESULT_TOKENS) return { kept, tokenCount };
+        if (tokenCount <= budget) return { kept, tokenCount };
     }
     return { kept: 0, tokenCount: (prefix[0] as number) + estimateTokens(noticeFor(total)) };
 }
@@ -164,6 +165,7 @@ function fitWhole(
     head: readonly string[],
     total: number,
     blockAt: (index: number) => string,
+    budget: number,
 ): { text: string; tokenCount: number } | null {
     const sections = [...head];
     let units = 0;
@@ -176,17 +178,17 @@ function fitWhole(
     }
     const text = assemble(sections);
     const tokenCount = estimateTokens(text);
-    return tokenCount <= MAX_RENDERED_RESULT_TOKENS ? { text, tokenCount } : null;
+    return tokenCount <= budget ? { text, tokenCount } : null;
 }
 
 /** Counts each assembled candidate whole: the full text, then a binary search over kept prefixes. */
-function fitByText(total: number, count: (kept: number) => number): Fit {
+function fitByText(total: number, count: (kept: number) => number, budget: number): Fit {
     const fullTokens = count(total);
-    if (fullTokens <= MAX_RENDERED_RESULT_TOKENS) return { kept: total, tokenCount: fullTokens };
+    if (fullTokens <= budget) return { kept: total, tokenCount: fullTokens };
     let fit: Fit = { kept: 0, tokenCount: -1 };
     binarySearchLargestFit(total - 2, (index) => {
         const tokenCount = count(index + 1);
-        if (tokenCount > MAX_RENDERED_RESULT_TOKENS) return false;
+        if (tokenCount > budget) return false;
         fit = { kept: index + 1, tokenCount };
         return true;
     });
@@ -209,13 +211,15 @@ export interface PackedSearchResults {
  * The packer appends an omission notice when it excludes result blocks.
  * Empty results and failure to fit any block produce an empty delivery rather than an error.
  *
- * `preamble` renders ahead of the results and counts against `MAX_RENDERED_RESULT_TOKENS`;
- * `tokenCount` includes `preamble` and all rendered result content.
+ * `preamble` renders ahead of the results and counts against `budget`, which is less than
+ * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. `tokenCount` includes
+ * `preamble` and all rendered result content.
  */
 export function packSearchResults(
     query: string,
     results: KernelMemorySearchResult[],
     preamble?: string,
+    budget = MAX_RENDERED_RESULT_TOKENS,
 ): PackedSearchResults {
     const boundedQuery = boundDynamicField(query);
     const lead = preamble ? [preamble] : [];
@@ -247,7 +251,7 @@ export function packSearchResults(
         if (kept < results.length) sections.push(noticeFor(results.length - kept));
         return sections;
     };
-    const whole = fitWhole([...lead, header], results.length, blockAt);
+    const whole = fitWhole([...lead, header], results.length, blockAt, budget);
     if (whole) {
         return {
             text: whole.text,
@@ -258,8 +262,8 @@ export function packSearchResults(
         };
     }
     const fit =
-        fitBySections([...lead, header], results.length, blockAt, noticeFor) ??
-        fitByText(results.length, (kept) => estimateTokens(assemble(sectionsFor(kept))));
+        fitBySections([...lead, header], results.length, blockAt, noticeFor, budget) ??
+        fitByText(results.length, (kept) => estimateTokens(assemble(sectionsFor(kept))), budget);
     return {
         text: assemble(sectionsFor(fit.kept)),
         delivered: results.slice(0, fit.kept),

@@ -1,4 +1,4 @@
-//! The context application protocol's review operations: a bounded list of a project's completed review outcomes, the read of one selected proposal, the explicit acceptance of one, and the use-outcome counts of one decision. List and read are local reads over the bound route's project; acceptance applies the selected proposal through the Kernel only while the owner's acceptance record admits it. An unbound root or an unready Kernel answers with the kernel routes' `state`, also on a route whose memory is off; an uninstalled Memory Store or a root whose memories authority is not MODULE answers `disabled`, the terminal the lane's other methods use while they are not installed. A receipt lists from its row alone; a read goes through the same receipt-selected path every reader uses, so a proposal is visible only while its receipt is complete, its selection matches, and its review hold is live.
+//! The context application protocol's review operations: a bounded list of a project's completed review outcomes, the read of one selected proposal, the explicit acceptance of one, and the use-outcome counts of one decision. List and read are local reads over the bound route's project; acceptance applies the selected proposal through the Kernel only while the owner's acceptance record admits it. An unbound root or an unready Kernel answers with the kernel routes' `state`; on a route whose memory is off, list and read answer `disabled` and the counts are 0, whatever state the Kernel is in, and acceptance asks nothing of the memory switch; an uninstalled Memory Store or a root whose memories authority is not MODULE answers `disabled`, the terminal the lane's other methods use while they are not installed. A receipt lists from its row alone; a read goes through the same receipt-selected path every reader uses, so a proposal is visible only while its receipt is complete, its selection matches, and its review hold is live.
 
 use std::sync::Arc;
 
@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 use context_core::canonical_json::is_lower_hex;
 
 use crate::dispatch::{PreparedOutcome, PreparedOutput};
-use crate::kernel_routes::blocking;
 use crate::kernel_routes::commit::scoped_object_state;
 use crate::kernel_routes::eligibility::MAX_OBJECT_ID_BYTES;
 use crate::kernel_routes::project::ScopeFilter;
+use crate::kernel_routes::{RouteScope, blocking};
 use crate::{HandlerCore, MemoriesAuthority, memories_authority_for_route};
 use host_runtime::RouteHandle;
 use memory_store::memory_reviewer_ledger::{MAX_RECEIPT_PAGE, MemoryReviewerReceipt};
@@ -203,24 +203,27 @@ impl Bound {
 }
 
 impl HandlerCore {
+    /// Binds list and read, which memory off refuses. Acceptance asks nothing of the switch and binds by itself.
     fn bind_review<T: serde::de::DeserializeOwned>(
         &self,
         channel: RouteHandle,
         request: Value,
         operation: &str,
     ) -> Result<(Bound, T), PreparedOutcome> {
-        let (scope, parsed) = self.kernel_request::<T>(channel, request, operation)?;
-        let Some(ledger) = self.store() else {
-            return Err(terminal("disabled"));
-        };
-        Ok((
-            Bound {
-                kernel: scope.store,
-                ledger,
-                root: scope.project_root.to_string_lossy().to_string(),
-            },
-            parsed,
-        ))
+        let (scope, parsed) =
+            self.kernel_request_behind_switch::<T>(channel, request, operation, |_| {
+                Some(terminal("disabled"))
+            })?;
+        Ok((self.with_ledger(scope)?, parsed))
+    }
+
+    fn with_ledger(&self, scope: RouteScope) -> Result<Bound, PreparedOutcome> {
+        let ledger = self.store().ok_or_else(|| terminal("disabled"))?;
+        Ok(Bound {
+            kernel: scope.store,
+            ledger,
+            root: scope.project_root.to_string_lossy().to_string(),
+        })
     }
 
     pub(crate) async fn handle_review_list(
@@ -307,14 +310,14 @@ impl HandlerCore {
 }
 
 impl HandlerCore {
-    /// `review.use_outcome`: the exact served and disputed-after-serve counts of one decision object within the bound project, at one Kernel snapshot. It binds through the kernel-route scope alone, so it needs no Memory Store, and an unready Kernel or a failed read answers its kernel state with no count.
+    /// `review.use_outcome`: the exact served and disputed-after-serve counts of one decision object within the bound project, at one Kernel snapshot. It binds through the kernel-route scope alone, so it needs no Memory Store, and an unready Kernel or a failed read answers its kernel state with no count. A route whose memory is off counts 0 and reads nothing.
     pub(crate) async fn handle_review_use_outcome(
         &self,
         channel: RouteHandle,
         request: Value,
     ) -> PreparedOutcome {
         let (scope, parsed) =
-            match self.kernel_request::<UseOutcomeRequest>(channel, request, USE_OUTCOME) {
+            match self.kernel_memory_request::<UseOutcomeRequest>(channel, request, USE_OUTCOME) {
                 Ok(bound) => bound,
                 Err(outcome) => return outcome,
             };
@@ -323,6 +326,11 @@ impl HandlerCore {
                 "{USE_OUTCOME} requires an object_id of 1 to {MAX_OBJECT_ID_BYTES} bytes"
             ));
         }
+        let Some(scope) = scope else {
+            return response(
+                json!({"kind": "counts", "object_id": parsed.object_id, "served_sessions": 0, "disputed_after_serve": 0}),
+            );
+        };
         let budget = kernel::applicability::EvalBudget::new(
             Some(std::time::Instant::now() + USE_OUTCOME_READ_BUDGET),
             Arc::default(),
@@ -360,7 +368,11 @@ impl HandlerCore {
         channel: RouteHandle,
         request: Value,
     ) -> PreparedOutcome {
-        let (bound, parsed) = match self.bind_review::<AcceptRequest>(channel, request, ACCEPT) {
+        let (scope, parsed) = match self.kernel_request::<AcceptRequest>(channel, request, ACCEPT) {
+            Ok(bound) => bound,
+            Err(outcome) => return outcome,
+        };
+        let bound = match self.with_ledger(scope) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };

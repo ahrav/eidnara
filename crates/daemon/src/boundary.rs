@@ -1845,7 +1845,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
         .collect()
 }
 
-/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_tool_summary`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone.
+/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_answered_call`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone ([`crate::history_summarizer_chunk::format_tool_summary`]).
 fn tool_call_parts(
     blocks: &[BoundaryBlock],
     pairs: &ToolPairs,

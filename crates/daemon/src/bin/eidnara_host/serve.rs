@@ -43,7 +43,7 @@ use host_runtime::model_execution::bedrock::BedrockSettings;
 use host_runtime::model_execution::config::AVAILABILITY_PROBE_BUDGET;
 use host_runtime::model_execution::network::NetworkSettings;
 use host_runtime::model_execution::opencode::{OpenCodeBackend, OpenCodeRuntime};
-use host_runtime::model_execution::pi::{PiBackend, PiRuntimeDescriptor};
+use host_runtime::model_execution::pi::{PiBackend, PiRuntimeDescriptor, RefusedModels};
 use host_runtime::model_execution::source_health::{
     SourceHealthCell, SourceKind, SourceObservation,
 };
@@ -1495,23 +1495,35 @@ fn aws_refresh(
     ))
 }
 
+/// What Pi's backend is given beside its closure, also where a later join brings that.
+#[derive(Clone)]
+struct PiSettings {
+    bedrock: BedrockSettings,
+    /// The backend writes here which models Pi does not have.
+    refused_models: RefusedModels,
+}
+
 fn harness_backend(
     envelope: &StartupEnvelope,
     env: &EnvSnapshot,
     aws: Option<&AwsDispatch>,
     state_root: &StateRoot,
+    refused_models: &RefusedModels,
     committed: &Arc<OnceLock<u128>>,
 ) -> Result<HarnessDispatchBackend, &'static str> {
     let closure_root = closure_root(&envelope.data_dir);
     let backend = |harness: Harness, snapshot: Option<&HarnessSnapshot>| {
         let build = {
-            let (root, env, aws, bedrock, state_root) = (
+            let (root, env, aws, state_root) = (
                 closure_root.clone(),
                 env.clone(),
                 aws.cloned(),
-                envelope.bedrock.clone(),
                 state_root.clone(),
             );
+            let pi = PiSettings {
+                bedrock: envelope.bedrock.clone(),
+                refused_models: refused_models.clone(),
+            };
             move |snapshot: Option<&HarnessSnapshot>| {
                 open_backend(
                     harness,
@@ -1519,7 +1531,7 @@ fn harness_backend(
                     &root,
                     &env,
                     aws.as_ref(),
-                    &bedrock,
+                    &pi,
                     &state_root,
                 )
             }
@@ -1528,7 +1540,7 @@ fn harness_backend(
             Ok(backend) => Ok(backend),
             // A snapshot the launcher marked `Ready` that no longer validates here is a startup failure: publishing would advertise a harness the daemon cannot execute while the committed selection records it as ready. Only an explicitly `Unavailable` or absent snapshot leaves the harness to a later join.
             Err(reason) if matches!(snapshot, Some(HarnessSnapshot::Ready { .. })) => {
-                log_cause(&format_args!(
+                log_line(&format_args!(
                     "ready {} harness closure refused: {reason}",
                     harness.as_str()
                 ));
@@ -1566,7 +1578,7 @@ fn open_backend(
     closure_root: &Path,
     env: &EnvSnapshot,
     aws: Option<&AwsDispatch>,
-    bedrock: &BedrockSettings,
+    pi: &PiSettings,
     state_root: &StateRoot,
 ) -> Result<Arc<dyn LlmExecutionBackend>, &'static str> {
     let store = HarnessClosureStore::open(closure_root).ok();
@@ -1606,7 +1618,8 @@ fn open_backend(
                     state_root.clone(),
                 )
                 .with_aws_source(aws.cloned())
-                .with_bedrock(bedrock.clone()),
+                .with_bedrock(pi.bedrock.clone())
+                .with_refused_models(pi.refused_models.clone()),
             )
         }
     };
@@ -1642,10 +1655,9 @@ fn open_snapshot(
             let ClosureManifest {
                 package, version, ..
             } = closure.manifest();
-            let _ = writeln!(
-                std::io::stderr(),
-                "eidnara-host serve: {harness} model calls run on {package} {version}, closure {manifest_sha256}"
-            );
+            log_line(&format_args!(
+                "{harness} model calls run on {package} {version}, closure {manifest_sha256}"
+            ));
             Ok(Arc::new(closure))
         }
     }
@@ -1833,9 +1845,10 @@ fn local_embeddings_from_manifest(
     })
 }
 
-/// Writes the cause of a stable error on standard error, the daemon's log.
-fn log_cause(error: &impl std::fmt::Display) {
-    let _ = writeln!(std::io::stderr(), "eidnara-host serve: {error}");
+/// Writes one line of `serve` on standard error, the daemon's log, behind its time.
+pub fn log_line(text: &impl std::fmt::Display) {
+    let line = format!("eidnara-host serve: {text}");
+    errln!("{}", host_runtime::dated_line(&line));
 }
 
 /// Revalidates startup state and runs the fixed host profile until shutdown.
@@ -1845,7 +1858,9 @@ fn log_cause(error: &impl std::fmt::Display) {
 pub fn run() -> Result<(), &'static str> {
     daemon::process_memory::limit_c_heap_arenas();
     daemon::descriptor_table::reserve();
-    let envelope = read_envelope()?;
+    let envelope = read_envelope()
+        .inspect_err(log_line)
+        .map_err(|_| "start hands it that envelope; run: eidnara-host start")?;
     let root = envelope.data_dir.clone();
 
     // The daemon serves only the generation selected by the envelope. This is the one full validation of the
@@ -1853,7 +1868,7 @@ pub fn run() -> Result<(), &'static str> {
     // The embedding lane loads its staged files at most once, when something first needs it, and holds them to
     // their recorded digests then; the AWS credential helper runs the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
-        .inspect_err(log_cause)
+        .inspect_err(log_line)
         .map_err(|_| "generation store probe failed")?
         .ok_or("generation store is missing")?;
     let generation = store
@@ -1865,7 +1880,7 @@ pub fn run() -> Result<(), &'static str> {
         .join(host_runtime::CONNECTION_FILE_NAME);
     let init = storage_init(&root)?;
     daemon::name_sqlite_temporary_directory(&root)
-        .inspect_err(log_cause)
+        .inspect_err(log_line)
         .map_err(|_| "SQLite temporary directory is unavailable")?;
 
     let mut network = envelope.network.clone();
@@ -1888,11 +1903,13 @@ pub fn run() -> Result<(), &'static str> {
         .map(|selector| aws_dispatch(selector, &model_execution_state, &network))
         .transpose()?;
     let committed = Arc::new(OnceLock::new());
+    let refused_models = RefusedModels::default();
     let backend: Arc<dyn LlmExecutionBackend> = Arc::new(harness_backend(
         &envelope,
         &env,
         aws.as_ref(),
         &model_execution_state,
+        &refused_models,
         &committed,
     )?);
     let capability_source = Arc::new(daemon::context_capabilities::BackendDeclarations::new(
@@ -1939,6 +1956,7 @@ pub fn run() -> Result<(), &'static str> {
         .with_connection_key_hook(on_instance)
         .with_capability_source(capability_source)
         .with_source_health(model_execution.source_health())
+        .with_refused_models(refused_models)
         .with_local_embeddings(local_embeddings.clone())
         .with_memory_reviewer_host(memory_reviewer_host);
     // The query route serves under #825 D23's limits; admission still decides whether a request reaches the projection.
@@ -1967,8 +1985,11 @@ pub fn run() -> Result<(), &'static str> {
     };
 
     let open_files = host_runtime::OpenFiles::raise(&config.limits);
+    // The first act reserved under the soft limit of that moment, 1,024 slots at the most. A limit raised here gets its
+    // table here as well, with the runtime's threads still to start; one that stands finds the table grown.
+    daemon::descriptor_table::reserve();
     if open_files.falls_short() {
-        log_cause(&open_files);
+        log_line(&open_files);
     }
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -1998,7 +2019,7 @@ pub fn run() -> Result<(), &'static str> {
         let result = host_runtime::run(composite, config, shutdown.clone()).await;
         signal_task.abort();
         let _ = signal_task.await;
-        let result = result.inspect_err(log_cause);
+        let result = result.inspect_err(log_line);
         result.map_err(|_| "host runtime exited with an error")
     })
 }
@@ -3282,7 +3303,6 @@ mod tests {
                 provider: "anthropic".to_owned(),
                 model: "claude".to_owned(),
                 max_output_tokens: 64,
-                temperature: None,
                 harness: Harness::OpenCode,
                 session: "session".to_owned(),
                 run_id: "run".to_owned(),
@@ -3427,7 +3447,15 @@ mod tests {
         let env = EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot");
         let written = Arc::new(OnceLock::new());
         let backend: Arc<dyn LlmExecutionBackend> = Arc::new(
-            harness_backend(&envelope, &env, None, &state_root, &written).expect("backends"),
+            harness_backend(
+                &envelope,
+                &env,
+                None,
+                &state_root,
+                &RefusedModels::default(),
+                &written,
+            )
+            .expect("backends"),
         );
         let ask =
             || [Harness::OpenCode, Harness::Pi].map(|harness| backend.unavailable_reason(harness));

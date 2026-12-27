@@ -184,6 +184,9 @@ export function getPiCacheRoot(): string {
     return join(dirname(getPiAgentDir()), "cache");
 }
 
+/** Why a configuration file that `leadsNowhere` cannot be read. */
+export const NO_TARGET = "a link that stands there, or at a directory above it, has no target";
+
 /**
  * Shared Eidnara user config, independent of any harness agent settings dir; `undefined` when the environment provides no
  * absolute home. It is the file that the loaders and the daemon choose, also where that one cannot be looked at, and

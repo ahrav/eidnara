@@ -60,7 +60,7 @@
       "pattern": "^\\s*(?:[aA][aA]|[aA][bB]|[aA][eE]|[aA][fF]|[aA][kK]|[aA][mM]|[aA][nN]|[aA][rR]|[aA][sS]|[aA][vV]|[aA][yY]|[aA][zZ]|[bB][aA]|[bB][eE]|[bB][gG]|[bB][hH]|[bB][iI]|[bB][mM]|[bB][nN]|[bB][oO]|[bB][rR]|[bB][sS]|[cC][aA]|[cC][eE]|[cC][hH]|[cC][oO]|[cC][rR]|[cC][sS]|[cC][uU]|[cC][vV]|[cC][yY]|[dD][aA]|[dD][eE]|[dD][vV]|[dD][zZ]|[eE][eE]|[eE][lL]|[eE][nN]|[eE][oO]|[eE][sS]|[eE][tT]|[eE][uU]|[fF][aA]|[fF][fF]|[fF][iI]|[fF][jJ]|[fF][oO]|[fF][rR]|[fF][yY]|[gG][aA]|[gG][dD]|[gG][lL]|[gG][nN]|[gG][uU]|[gG][vV]|[hH][aA]|[hH][eE]|[hH][iI]|[hH][oO]|[hH][rR]|[hH][tT]|[hH][uU]|[hH][yY]|[hH][zZ]|[iI][aA]|[iI][dD]|[iI][eE]|[iI][gG]|[iI][iI]|[iI][kK]|[iI][nN]|[iI][oO]|[iI][sS]|[iI][tT]|[iI][uU]|[iI][wW]|[jJ][aA]|[jJ][iI]|[jJ][vV]|[jJ][wW]|[kK][aA]|[kK][gG]|[kK][iI]|[kK][jJ]|[kK][kK]|[kK][lL]|[kK][mM]|[kK][nN]|[kK][oO]|[kK][rR]|[kK][sS]|[kK][uU]|[kK][vV]|[kK][wW]|[kK][yY]|[lL][aA]|[lL][bB]|[lL][gG]|[lL][iI]|[lL][nN]|[lL][oO]|[lL][tT]|[lL][uU]|[lL][vV]|[mM][gG]|[mM][hH]|[mM][iI]|[mM][kK]|[mM][lL]|[mM][nN]|[mM][oO]|[mM][rR]|[mM][sS]|[mM][tT]|[mM][yY]|[nN][aA]|[nN][bB]|[nN][dD]|[nN][eE]|[nN][gG]|[nN][lL]|[nN][nN]|[nN][oO]|[nN][rR]|[nN][vV]|[nN][yY]|[oO][cC]|[oO][jJ]|[oO][mM]|[oO][rR]|[oO][sS]|[pP][aA]|[pP][iI]|[pP][lL]|[pP][sS]|[pP][tT]|[qQ][uU]|[rR][mM]|[rR][nN]|[rR][oO]|[rR][uU]|[rR][wW]|[sS][aA]|[sS][cC]|[sS][dD]|[sS][eE]|[sS][gG]|[sS][hH]|[sS][iI]|[sS][kK]|[sS][lL]|[sS][mM]|[sS][nN]|[sS][oO]|[sS][qQ]|[sS][rR]|[sS][sS]|[sS][tT]|[sS][uU]|[sS][vV]|[sS][wW]|[tT][aA]|[tT][eE]|[tT][gG]|[tT][hH]|[tT][iI]|[tT][kK]|[tT][lL]|[tT][nN]|[tT][oO]|[tT][rR]|[tT][sS]|[tT][tT]|[tT][wW]|[tT][yY]|[uU][gG]|[uU][kK]|[uU][rR]|[uU][zZ]|[vV][eE]|[vV][iI]|[vV][oO]|[wW][aA]|[wW][oO]|[xX][hH]|[yY][iI]|[yY][oO]|[zZ][aA]|[zZ][hH]|[zZ][uU])\\s*$"
     },
     "history_summarizer": {
-      "description": "HistorySummarizer agent configuration (model, fallback_models, variant, temperature, maxTokens, permission, etc.)",
+      "description": "HistorySummarizer agent configuration (model, fallback_models, variant, maxTokens, permission, etc.)",
       "type": "object",
       "properties": {
         "model": {
@@ -68,7 +68,7 @@
           "type": "string"
         },
         "temperature": {
-          "description": "Sampling temperature (0-2)",
+          "description": "Accepted without effect: the Eidnara daemon asks the summarizer's model for no temperature.",
           "type": "number",
           "minimum": 0,
           "maximum": 2
@@ -94,7 +94,7 @@
           }
         },
         "disable": {
-          "description": "Disable this agent",
+          "description": "USER-LEVEL ONLY. true turns the history summarizer off, whatever models the other keys name: no history is folded, and no memory is taken from new messages. The harness's own compaction may be off as well. Takes a literal true or false.",
           "type": "boolean"
         },
         "description": {
@@ -537,19 +537,19 @@
           "<!-- eidnara: skip -->"
         ]
       },
-      "description": "Controls whether and where Eidnara augments the system prompt. Lets users opt specific agents out of the Eidnara guidance and the surrounding project-docs / user-profile blocks. OpenCode's internal hidden agents — title, summary, and compaction — are always skipped automatically.",
+      "description": "Controls only Eidnara's system-prompt guidance. It does not turn off message blocks such as <project-memory>. Use memory.auto_inject.enabled to switch automatic project-memory and user-profile delivery off for every session. OpenCode's hidden title and summary agents get no guidance. OpenCode's compaction agent gets none in the session of a subagent; the compaction of your own session has it.",
       "type": "object",
       "properties": {
         "enabled": {
           "default": true,
-          "description": "When false, NO injection happens for ANY agent — global escape hatch. (default: true)",
+          "description": "When false, Eidnara adds no guidance to any system prompt (default: true). It does not change the blocks in messages.",
           "type": "boolean"
         },
         "skip_signatures": {
           "default": [
             "<!-- eidnara: skip -->"
           ],
-          "description": "Substring opt-out list. If the agent's system prompt contains any of these strings, skip ALL Eidnara injection for that call. Default \"<!-- eidnara: skip -->\" is meant to be added inside a user's custom agent prompt to opt that agent out.",
+          "description": "When this call's own system prompt contains one of these nonempty strings, Eidnara adds no guidance to it. Message blocks are unchanged. Put the default \"<!-- eidnara: skip -->\" in a custom agent's system prompt to opt that agent out of guidance.",
           "type": "array",
           "items": {
             "type": "string"
@@ -757,7 +757,7 @@
       "default": {
         "enabled": true
       },
-      "description": "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change.",
+      "description": "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change. A session that is open makes no new summary from the moment that the file says false.",
       "type": "object",
       "properties": {
         "enabled": {
@@ -881,7 +881,7 @@
           "properties": {
             "enabled": {
               "default": true,
-              "description": "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
+              "description": "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). While Eidnara manages the context window, an OpenCode subagent receives the <project-memory> block alone, chosen at its first request and again when a rule in it is withdrawn or the session moves to another project. System-prompt opt-outs do not suppress the block. Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
               "type": "boolean"
             }
           },
@@ -894,7 +894,7 @@
         },
         "auto_capture": {
           "default": true,
-          "description": "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture.",
+          "description": "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture: what a session says while your own file has it false is not read later either, once it is true again.",
           "type": "boolean"
         },
         "pasted_text": {

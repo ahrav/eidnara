@@ -4,10 +4,11 @@
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import { loadSessionConfigDetailed, sessionConfigRoot } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    findTierFile,
 } from "@eidnara/opencode/config/config-paths";
 import {
     describeFoldAuthority,
@@ -19,7 +20,6 @@ import {
     type ConflictDisposition,
     type ConflictResult,
     detectConflicts,
-    NO_FOLD_AUTHORITY_REASON,
     pluginEntriesOutside,
     projectConfigDisabled,
     projectOpenCodeConfigPaths,
@@ -28,7 +28,6 @@ import {
     getDataDir,
     getProjectEidnaraHistorySummarizerDir,
 } from "@eidnara/opencode/shared/data-path";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { markdownCodeSpan } from "@eidnara/opencode/shared/markdown-code-span";
 import { resolveOpenCodeDatabaseCandidates } from "@eidnara/opencode/shared/opencode-database-path";
 import {
@@ -111,7 +110,7 @@ export interface DiagnosticReport {
     projectOpencodeConfig: ProjectOpenCodeConfigReport;
     /** User tier under `$XDG_CONFIG_HOME/eidnara/`. */
     eidnaraConfig: EidnaraConfigTier;
-    /** Project tier under `<cwd>/.eidnara/`; its overrides win over the user tier. */
+    /** Project tier under `.eidnara/` at the root of the checkout that holds `cwd`; its overrides win over the user tier. */
     projectConfig: EidnaraConfigTier;
     conflicts: {
         disposition: ConflictDisposition;
@@ -310,11 +309,12 @@ function readConfig(path: string): {
 }
 
 function readEidnaraConfigTier(basePath: string, tier: "user" | "project"): EidnaraConfigTier {
-    const detected = detectConfigFile(basePath);
-    const { written, ...told } = readConfigurationTier(detected.path, tier);
+    const found = findTierFile(basePath);
+    const path = found ?? `${basePath}.jsonc`;
+    const { written, ...told } = readConfigurationTier(path, tier);
     return {
-        path: detected.path,
-        exists: detected.format !== "none",
+        path,
+        exists: found !== undefined,
         ...told,
         flags: (sanitizeValue(written) as Record<string, unknown>) ?? {},
     };
@@ -529,7 +529,8 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const opencodeConfig = readUserOpenCodeConfigs(configPaths.configDir);
     const tuiConfig = configPaths.tuiConfig ? readConfig(configPaths.tuiConfig) : { value: null };
     const eidnaraConfig = readUserEidnaraConfigTier();
-    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(cwd), "project");
+    const root = sessionConfigRoot(cwd);
+    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");
 
     const logPath = getEidnaraLogPath("opencode");
     // A link is measured as itself: nothing reads the log through one, and what it points to is no log of ours.
@@ -544,7 +545,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     let eidnaraEnabled = true;
     let configurationLoads = false;
     try {
-        const { config, admission } = loadPluginConfigDetailed(cwd);
+        const { config, admission } = loadSessionConfigDetailed(cwd);
         configurationLoads = true;
         eidnaraEnabled = config.enabled !== false;
         foldAuthority = foldAuthorityOf({ config, admission });
@@ -554,7 +555,10 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
             reason: error instanceof Error ? error.message : String(error),
         };
     }
-    const compactionEnabled = foldAuthority.kind === "eidnara";
+    const mode = {
+        compactionEnabled: foldAuthority.kind === "eidnara",
+        authorityUnknown: foldAuthority.kind === "unresolved",
+    };
     // `detectConflicts` reads the `.omo` config through an unguarded home lookup; a host without a
     // home directory must still get the rest of the report.
     let conflictResult: Pick<
@@ -563,7 +567,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     > & { conflicts: Partial<ConflictResult["conflicts"]> };
     let conflictsError: string | undefined;
     try {
-        conflictResult = detectConflicts(cwd, { compactionEnabled });
+        conflictResult = detectConflicts(cwd, mode);
     } catch (error) {
         conflictsError = error instanceof Error ? error.message : String(error);
         conflictResult = {
@@ -575,23 +579,11 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
         };
     }
     // With `enabled: false`, the plugin leaves context and memory management to the host and its integrations.
-    // The native-folds warning and its repair targets assume a resolved authority.
-    const authorityKnown = foldAuthority.kind !== "unresolved";
-    const reasons = !eidnaraEnabled
-        ? []
-        : authorityKnown
-          ? [...conflictResult.reasons, ...conflictResult.unresolved]
-          : conflictResult.reasons.filter((reason) => reason !== NO_FOLD_AUTHORITY_REASON);
+    const reasons = eidnaraEnabled ? [...conflictResult.reasons, ...conflictResult.unresolved] : [];
     const found = CONFLICT_NAMES.filter(
-        (name) =>
-            eidnaraEnabled &&
-            conflictResult.conflicts[name] === true &&
-            (authorityKnown || name !== "noFoldAuthority"),
+        (name) => eidnaraEnabled && conflictResult.conflicts[name] === true,
     );
-    const disposition =
-        !eidnaraEnabled || (!authorityKnown && conflictResult.disposition === "warn")
-            ? "none"
-            : conflictResult.disposition;
+    const disposition = eidnaraEnabled ? conflictResult.disposition : "none";
     const discovery = await collectRecentSessions();
     const recentSessions = discovery.sessions;
     const opencodeInstallations = describeOpenCodeInstallations(detectOpenCodeInstallations());
@@ -630,7 +622,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
             reasons,
             found,
             eidnaraEnabled: configurationLoads ? eidnaraEnabled : null,
-            compactionEnabled,
+            compactionEnabled: mode.compactionEnabled,
             foldAuthority,
             nativeCompaction: conflictResult.nativeCompaction,
             ...(conflictsError ? { detectionError: conflictsError } : {}),
