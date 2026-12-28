@@ -2160,7 +2160,7 @@ Recorded model/output failures are capped at nine per source across owners: the
 ninth abandons the source. A dispatch that records none, as one submitted as
 `cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
 the nine. It is still counted as a dispatch, for the retry delay. The two bounds of a frozen plan that follow read another count, the plan count, which the daemon
-keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. A restart of the daemon begins that count again. An extraction submitted as
+keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. A restart of the daemon begins that count again at zero; for a plan that is frozen across it, the first refused publication behind the restart sets the count to the source's dispatch count, that publication included, so each earlier dispatch of the source, also one that stored no plan, then counts towards both bounds. An extraction submitted as
 `provider_unavailable` was too large for a slow model, was refused with no fault of
 the model named, or reached nobody. It moves the failure stage of each of its
 sources as a recorded failure does, in the daemon's memory: the next extraction of

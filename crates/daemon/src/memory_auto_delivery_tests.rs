@@ -13356,6 +13356,51 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
     );
 }
 
+/// A plan that is frozen across a restart of the daemon and that the Kernel then refuses is given up by the refusal
+/// that makes nine dispatches of its source. Seven dispatches that nobody reported lie ahead of the one that froze
+/// it, so the first publication behind the restart ends the source: the status counts it as given up, and it holds
+/// the refusal's word. With no restart the same refusal leaves the plan waiting.
+#[tokio::test]
+async fn a_plan_frozen_across_a_restart_is_given_up_by_the_refusal_that_makes_nine_dispatches() {
+    for is_restarted in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let digest = kernel_routes::ProjectBinding::new(&project)
+            .digest()
+            .to_owned();
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+        let job = jobs[0].as_str();
+        let row = store.capture_row_for_test(&digest, job);
+        for _ in 0..8 {
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        }
+        let plan = json!({"version": 3, "model": "test/model", "memories": [{
+            "category": "PROJECT_RULES",
+            "content": stated(THURSDAY),
+            "quote": THURSDAY,
+            "speaker": "user",
+            "replaces": "mem_never_offered",
+        }]})
+        .to_string();
+        assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
+        if is_restarted {
+            store.restart_memory_capture_for_test();
+        }
+        let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+        let answer = handler
+            .handle_native_capture_next(test_route(FIRST), &next)
+            .await;
+        let state = if is_restarted { "ready" } else { "pending" };
+        assert_eq!(body(answer)["state"], state);
+        let (attempts, _, error, abandoned, ..) = queue_row(&store, job);
+        let refused = (9, Some("kernel_write_refused"));
+        assert_eq!((attempts, error.as_deref()), refused);
+        assert_eq!(abandoned.is_some(), is_restarted);
+        handler.sample_capture_queue_for_test().await;
+        let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+        assert_eq!(queue["given_up"], u64::from(is_restarted), "{queue}");
+    }
+}
+
 /// One user message states as many facts as one extraction may return. Each
 /// gets its own statement record on the message's lineage, and the Kernel
 /// approves every one.
