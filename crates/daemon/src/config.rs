@@ -8988,6 +8988,33 @@ mod memory_switch {
                 }
             }
         }
+        // Where both files hold a wrong form of one switch, each is told of with its own file. A load that tells of the first alone fails here.
+        let text = r#"{ "memory": { "auto_promote": "value-of-the-file" } }"#;
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let users = tier_dir(true, home.path(), project.path());
+        write_tier(users.clone(), Some(text), 1_000);
+        write_tier(
+            tier_dir(false, home.path(), project.path()),
+            Some(text),
+            1_000,
+        );
+        let (config, warnings) =
+            ConfigCache::default().effective_for_env(home.path().to_str(), None, project.path());
+        let told = |tier: &str, file: &str| {
+            format!(
+                "/memory/auto_promote in the {tier} tier is not a literal boolean; {FALSE} (config file {file})"
+            )
+        };
+        let own = users.join("eidnara.jsonc").display().to_string();
+        let both = vec![
+            told("user", &own),
+            told("project", ".eidnara/eidnara.jsonc of the bound project"),
+        ];
+        assert_eq!(
+            (switches(&config), warnings),
+            ([true, false, true, true], both)
+        );
     }
 
     /// Of a key that an object holds twice the last value counts, as for the plugins, and the load says so of either tier's file. A daemon that keeps the first value or says nothing fails here, and so does one that tells of a key in a value that was itself replaced.

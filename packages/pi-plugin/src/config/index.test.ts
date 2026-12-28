@@ -1674,6 +1674,26 @@ describe("what a file turns off stays off in both loaders", () => {
                     expect(warnings.join("\n")).not.toContain("value-of-the-file");
                 }
             }
+            // Where both files hold a wrong form of one switch, each is told of with its own file. Rejects a guard that
+            // tells of the first alone.
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            const text = '{"memory": {"auto_promote": "value-of-the-file"}}';
+            const paths = [writeUserConfig(home, text), writeProjectConfig(cwd, text)];
+
+            const { config, warnings } = load(cwd);
+
+            const told = warnings.filter((warning) => warning.includes(" is no boolean"));
+            expect({ loader, reads: switches(config), told }).toEqual({
+                loader,
+                reads: [true, false, true, true],
+                told: ["user", "project"].map((tier, at) =>
+                    expect.stringContaining(
+                        `] ${paths[at]}: memory.auto_promote is no boolean, so the ${tier} config counts as setting it to false.`,
+                    ),
+                ),
+            });
         }
     });
 
