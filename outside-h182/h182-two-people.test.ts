@@ -476,6 +476,7 @@ describe("h182: two people on one project and one data root", () => {
             await open(A);
             await command(A, "eidnara-memory-mark", `mark_stale ${idOf(rows, "N1")} --yes`);
             await command(A, "eidnara-memory-mark", `quarantine ${idOf(rows, "N2")} --yes`);
+            await command(A, "eidnara-memory-mark", `explicit_reject ${idOf(rows, "N5")}`);
             await tool(A, "agent-archive-project", "eidnara_memory", { action: "archive", objectId: idOf(rows, "N3"), reason: "h182 probe" });
             await tool(A, "agent-revise-project", "eidnara_memory", { action: "revise", objectId: idOf(rows, "N4"), category: "PROJECT_RULES", content: "Build Ostrel images on the runner named crane, token zqn04x." });
             for (const p of [A, B, N]) {
