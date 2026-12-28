@@ -198,7 +198,28 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
 
 function rowText(row: ReadRow): string {
     const decision = row.decision;
-    return decision ? `${decision.payload.summary}\n${decision.payload.rationale}` : "";
+    return decision ? `${decision.payload.summary}\n${saidOf(decision.payload.rationale)}` : "";
+}
+
+/**
+ * What a query is matched against in a rationale. A rationale that is the record capture keeps of a memory, a JSON object
+ * whose `source` is `memory_capture`, gives what was said: its `lead` and its `quote`, as `said` of the portable gateway
+ * (`crates/portable-gateway/src/find.rs`) gives them to Find. The record's other members name the model that read the
+ * message, the session and the message; a query that holds a word or a piece of one of those is about none of the
+ * memories it would match. Every other rationale is matched as stored.
+ */
+function saidOf(rationale: string): string {
+    if (!rationale.includes('"memory_capture"')) return rationale;
+    let record: unknown;
+    try {
+        record = JSON.parse(rationale);
+    } catch {
+        return rationale;
+    }
+    if (!isRecord(record) || record.source !== CAPTURE_SOURCE_ID) return rationale;
+    return [record.lead, record.quote]
+        .filter((text) => typeof text === "string")
+        .join(" [\u2026] ");
 }
 
 /** The parsed payload of a rejected-approach row: `null` when its summary is not the field-labeled anti-memory text form, and `undefined` for every other row. */

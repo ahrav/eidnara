@@ -243,6 +243,33 @@ describe("searchKernelMemoryRows captured failure reports", () => {
             ),
         ).toEqual([OBJECT_A]);
     });
+
+    test("a word of capture's own record, such as the model's name or the session's id, finds no captured memory", () => {
+        // None of these words stands in what was said; each stands in the record beside it, as a member's name or its value.
+        for (const query of [
+            "model",
+            "custom-native",
+            "session",
+            "memory_capture",
+            "which model reads a message",
+        ]) {
+            const hits = searchKernelMemoryRows({ rows: [captured, unrelated], query, limit: 5 });
+            expect({ query, hits }).toEqual({ query, hits: null });
+        }
+        // A rationale that is no record of capture is matched as stored: a memory the tool wrote keeps its words.
+        const written = readRow({
+            objectId: OBJECT_B,
+            decisionKind: "ARCHITECTURE",
+            summary: "The gateway ranks by terms.",
+            rationale: "The model of the ranking is the reference function.",
+            seq: 2,
+        });
+        expect(
+            searchKernelMemoryRows({ rows: [captured, written], query: "model", limit: 5 })?.map(
+                (hit) => hit.objectId,
+            ),
+        ).toEqual([OBJECT_B]);
+    });
 });
 
 describe("searchKernelMemoryRows anti-memory expiry", () => {

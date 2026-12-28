@@ -131,12 +131,12 @@ describe("eidnara_search through the fused route", () => {
                     rejectionReason: "it creates split ownership",
                 }),
             });
-            // A capture's rationale names the session it read, so each rule holds that word.
+            // Each rule holds one of the three words in what was said; the record beside it is not matched.
             for (let index = 1; index <= 10; index += 1) {
                 kernel.seedDecision({
                     object_id: id(index),
                     decision_kind: "PROJECT_RULES",
-                    summary: `User stated: Rule ${index}.`,
+                    summary: `User stated: Rule ${index} of a session.`,
                     rationale: JSON.stringify({ source: "memory_capture", session: "s1" }),
                     source_id: "memory_capture",
                     labeled: false,
