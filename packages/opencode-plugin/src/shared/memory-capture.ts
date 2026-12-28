@@ -10,6 +10,7 @@ import {
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "../config/fold-authority";
+import type { LoadedOffSources } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
@@ -259,28 +260,64 @@ export function countsParts(count: number): string {
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
-/**
- * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, and then `notice`.
- * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
- * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
- * matter. What the store of sources and the reviews do goes by switches of their own, of which this says nothing.
- */
-export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
+/** `waiting_messages` of a `session.status`, and the words for its count; `undefined` where none waits. */
+function waitingIn(status: unknown) {
     const {
         count,
         oldest_at_ms: oldest,
         in_other_sessions: others,
     } = record(record(status)?.waiting_messages) ?? {};
-    const isOff = record(status)?.capture === "off";
-    const off = "Automatic capture is off: it takes nothing from what you say in this session now.";
-    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") {
-        return isOff ? off : notice;
-    }
+    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
     const since = new Date(oldest).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
     });
+    const text = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}`;
+    return { count, since, others, text };
+}
+
+/** How many messages wait for a model and since when, for the start of a sentence; `undefined` also while capture is off. */
+export function waitingMessagesText(status: unknown): string | undefined {
+    return record(status)?.capture === "off" ? undefined : waitingIn(status)?.text;
+}
+
+/**
+ * What a status says while capture is off where the project's file alone turned it off, as the plugin's own load read it:
+ * what is said then can be read once the line is gone. `undefined` beside a no in the user's own file, and for a file that
+ * gave no object and so holds no such line. With `isStored` the file goes by its name alone, as in
+ * {@link storedMemoryOffNotice}.
+ */
+export function projectCaptureOffText(
+    { memoryOffSources = [], captureOffSources = [], isOffByUser }: LoadedOffSources,
+    isStored = false,
+): string | undefined {
+    const [no] = [...memoryOffSources, ...captureOffSources];
+    if (isOffByUser || no?.tier !== "project" || no.unread) return undefined;
+    const what = memoryOffSources.length > 0 ? "Memory" : "Automatic capture";
+    const file = isStored ? basename(no.shownPath) : no.shownPath;
+    return `${what} is off for this project (${file}). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.`;
+}
+
+/**
+ * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
+ * `session.status`, how many of them this session does not get, and then `notice`.
+ * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
+ * has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one. This
+ * session gives nothing to a model for it then, so a model that is missing does not matter. What the store
+ * of sources and the reviews do goes by switches of their own, of which this says nothing.
+ */
+export function memoryStatusText(
+    status: unknown,
+    notice: string | undefined,
+    projectOff?: string,
+): string | undefined {
+    const isOff = record(status)?.capture === "off";
+    const off =
+        projectOff ??
+        "Automatic capture is off: it takes nothing from what you say in this session now.";
+    const waits = waitingIn(status);
+    if (waits === undefined) return isOff ? off : notice;
+    const { count, since, others } = waits;
     const elsewhere =
         typeof others === "number" && others > 0
             ? ` ${others} of ${count} ${others === 1 ? "waits for its" : "wait for their"} own session, since this one ${OTHER_KEY}.`
@@ -289,7 +326,7 @@ export function memoryStatusText(status: unknown, notice: string | undefined): s
         const [messages, them] = count === 1 ? ["message is", "it"] : ["messages are", "them"];
         return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
     }
-    const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
+    const waiting = `${waits.text}.${countsParts(count)}${elsewhere}`;
     return notice === undefined ? waiting : `${waiting} ${notice}`;
 }
 
