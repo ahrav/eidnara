@@ -412,9 +412,10 @@ fn each_unknown_word_decodes_to_its_fallback() {
     };
     assert_eq!(provenance.scope, Scope::Unrecognized);
 
-    // An unknown retention word and an absent one read as `durable`; the known word is the control.
+    // An unknown retention word and an absent one read as `durable`, the absent one also of a source that takes
+    // candidates, of which a provider keeps nothing; the two other known words are the control, each read as itself.
     let bound: BindAnswer = decoded(
-        &r#"{"request_id":"b-1","version":2,"handle":"h","capabilities":[{"source":"later","operations":["find"],"retention":"LONG"},{"source":"absent","operations":["find"]},{"source":"known","operations":["find"],"retention":"transient"}],"scope":{"workspace":"ws","principal":"p"}}"#.replace("LONG", &long),
+        &r#"{"request_id":"b-1","version":2,"handle":"h","capabilities":[{"source":"later","operations":["find"],"retention":"LONG"},{"source":"host_records","operations":["find"],"candidates":true},{"source":"known","operations":["find"],"retention":"transient"},{"source":"cited","operations":["find"],"retention":"reference"}],"scope":{"workspace":"ws","principal":"p"}}"#.replace("LONG", &long),
     );
     let read = capabilities(bound).into_iter();
     assert_eq!(
@@ -423,7 +424,8 @@ fn each_unknown_word_decodes_to_its_fallback() {
         [
             (Some(Retention::Durable), Retention::Durable),
             (None, Retention::Durable),
-            (Some(Retention::Transient), Retention::Transient)
+            (Some(Retention::Transient), Retention::Transient),
+            (Some(Retention::Reference), Retention::Reference)
         ]
     );
 }
@@ -785,8 +787,10 @@ fn a_word_that_is_not_a_string_is_no_word() {
 }
 
 /// `retention` is a member of version 2 alone. An answer of version 1 reads as without it, whatever it holds and
-/// however often it stands; one of version 2 takes the word, drops the entry of a value that is no string, and does not
-/// decode where the member stands twice or its string is no text. `version` counts on both sides of the list.
+/// however often it stands, and so does one of version 3; one of version 2 takes the word, drops the entry of a value
+/// that is no string, and does not decode where the member stands twice or its string is no text. `version` counts on
+/// both sides of the list.
+/// Rejects a decoder that reads the class from version 2 upward, which passes the rows of versions 1 and 2.
 #[test]
 fn a_retention_class_is_read_under_version_2_alone() {
     let member = r#""retention":"transient""#;
@@ -807,7 +811,9 @@ fn a_retention_class_is_read_under_version_2_alone() {
         (r#""retention":"\ud800""#.to_owned(), None),
     ];
     for (written, of_version_2) in rows {
-        for (version, expected) in [(1, Some(vec![classed(None)])), (2, of_version_2)] {
+        let unclassed = || Some(vec![classed(None)]);
+        let versions = [(1, unclassed()), (2, of_version_2), (3, unclassed())];
+        for (version, expected) in versions {
             let list = format!(
                 r#""capabilities":[{{"source":"memory","operations":["read"],{written}}}]"#
             );
