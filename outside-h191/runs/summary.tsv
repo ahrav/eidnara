@@ -69,6 +69,11 @@ opencode-on-paced	closure-h1	history_summarizer_fold	1	27376	0	0	712	109504	1	an
 opencode-on-paced	main-h1	capture_extraction	30	109903	0	0	944	439547	30	answered
 opencode-on-paced	main-h1	harness_title	1	709	0	0	7	2835	1	answered
 opencode-on-paced	main-h1	harness_turn	30	74000	0	0	210	2837248	30	answered
+opencode-on-readings	closure-h1	history_summarizer_fold	1	28706	0	0	716	114824	1	answered
+opencode-on-readings	main-h1	capture_extraction	28	103883	0	0	930	415465	28	answered
+opencode-on-readings	main-h1	capture_statement_reading	30	43714	0	0	245	174846	30	answered
+opencode-on-readings	main-h1	harness_title	1	709	0	0	7	2835	1	answered
+opencode-on-readings	main-h1	harness_turn	30	74000	0	0	210	2837563	30	answered
 opencode-on-review	closure-h1	history_summarizer_fold	1	21742	0	0	936	86967	1	answered
 opencode-on-review	closure-h1	judging_run_sorting	2	1819	0	0	83	7273	2	answered
 opencode-on-review	main-h1	capture_extraction	11	45844	0	0	2651	183363	11	answered
@@ -135,6 +140,10 @@ pi-on-nousage	main-h2	harness_turn	30	74000	0	0	210	2119073	30	answered
 pi-on-paced	closure-h2	history_summarizer_fold	1	28781	0	0	846	115122	1	answered
 pi-on-paced	main-h2	capture_extraction	30	105529	0	0	944	422096	30	answered
 pi-on-paced	main-h2	harness_turn	30	74000	0	0	210	1585092	30	answered
+pi-on-readings	closure-h2	history_summarizer_fold	1	29307	0	0	853	117225	1	answered
+pi-on-readings	main-h2	capture_extraction	30	105543	0	0	944	422131	30	answered
+pi-on-readings	main-h2	capture_statement_reading	30	39363	0	0	245	157416	30	answered
+pi-on-readings	main-h2	harness_turn	30	74000	0	0	210	1585662	30	answered
 pi-on-restart	closure-h2	history_summarizer_fold	1	29002	0	0	849	116006	1	answered
 pi-on-restart	main-h2	capture_extraction	52	170046	0	0	1098	680094	52	answered
 pi-on-restart	main-h2	harness_turn	30	74000	0	0	210	2118680	30	answered
