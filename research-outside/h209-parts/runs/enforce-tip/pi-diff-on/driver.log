@@ -1,0 +1,49 @@
+[pi-diff-on] 2026-12-28T20:19:47.914Z meter up on 24530
+[pi-diff-on] 2026-12-28T20:19:49.091Z daemon up, data root /data/tsw/tmp/h209.Ny0bfa/c/153/d-bdMKsO (40 bytes)
+[pi-diff-on] 2026-12-28T20:19:50.046Z session 01a2be4f-2d1d-75b4-bdbb-3f6dfdeeabdf in /data/tsw/tmp/h209.Ny0bfa/c/153/pi-e2e-1798489187915-8sju7t/work
+[pi-diff-on] 2026-12-28T20:19:50.230Z turn 1 183 ms
+[pi-diff-on] 2026-12-28T20:19:50.298Z turn 2 67 ms
+[pi-diff-on] 2026-12-28T20:19:50.359Z turn 3 61 ms
+[pi-diff-on] 2026-12-28T20:19:50.785Z turn 4 403 ms
+[pi-diff-on] 2026-12-28T20:19:50.850Z turn 5 53 ms
+[pi-diff-on] 2026-12-28T20:19:50.898Z turn 6 48 ms
+[pi-diff-on] 2026-12-28T20:19:50.958Z turn 7 60 ms
+[pi-diff-on] 2026-12-28T20:19:52.073Z turn 8 1115 ms
+[pi-diff-on] 2026-12-28T20:19:52.145Z turn 9 72 ms
+[pi-diff-on] 2026-12-28T20:19:52.204Z turn 10 58 ms
+[pi-diff-on] 2026-12-28T20:19:52.254Z turn 11 50 ms
+[pi-diff-on] 2026-12-28T20:19:52.323Z turn 12 69 ms
+[pi-diff-on] 2026-12-28T20:19:52.384Z turn 13 60 ms
+[pi-diff-on] 2026-12-28T20:19:52.438Z turn 14 54 ms
+[pi-diff-on] 2026-12-28T20:19:52.492Z turn 15 54 ms
+[pi-diff-on] 2026-12-28T20:19:52.547Z turn 16 54 ms
+[pi-diff-on] 2026-12-28T20:19:52.603Z turn 17 56 ms
+[pi-diff-on] 2026-12-28T20:19:52.661Z turn 18 57 ms
+[pi-diff-on] 2026-12-28T20:19:52.720Z turn 19 59 ms
+[pi-diff-on] 2026-12-28T20:19:52.786Z turn 20 65 ms
+[pi-diff-on] 2026-12-28T20:19:52.844Z turn 21 58 ms
+[pi-diff-on] 2026-12-28T20:19:52.906Z turn 22 62 ms
+[pi-diff-on] 2026-12-28T20:19:52.962Z turn 23 56 ms
+[pi-diff-on] 2026-12-28T20:19:53.053Z turn 24 91 ms
+[pi-diff-on] 2026-12-28T20:19:53.120Z turn 25 67 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:53.183Z turn 26 63 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:53.252Z turn 27 69 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:53.324Z turn 28 72 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:53.389Z turn 29 65 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:53.507Z turn 30 118 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:53.628Z turn 31 121 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:53.747Z turn 32 119 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:53.858Z turn 33 111 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:53.989Z turn 34 131 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:54.102Z turn 35 113 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:54.225Z turn 36 123 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:54.341Z turn 37 116 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:54.470Z turn 38 129 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:54.606Z turn 39 136 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:54.734Z turn 40 128 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:54.867Z turn 41 133 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:54.991Z turn 42 124 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:55.119Z turn 43 128 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:55.257Z turn 44 138 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:19:55.388Z turn 45 130 ms ERROR Validation error: Input is too long for requested model.
+[pi-diff-on] 2026-12-28T20:20:04.037Z done

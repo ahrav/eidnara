@@ -1,0 +1,71 @@
+{"turn":0,"method":"setStatus","text":"eidnara: 0 (0%)"}
+{"turn":0,"method":"setStatus"}
+{"turn":1,"method":"setStatus"}
+{"turn":1,"method":"setStatus"}
+{"turn":1,"method":"setStatus","text":"eidnara: 0 (0%) · on"}
+{"turn":1,"method":"setStatus","text":"eidnara: 3K (13%) · on"}
+{"turn":1,"method":"setStatus"}
+{"turn":2,"method":"setStatus"}
+{"turn":2,"method":"setStatus"}
+{"turn":3,"method":"setStatus"}
+{"turn":3,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":3,"method":"setStatus"}
+{"turn":4,"method":"setStatus"}
+{"turn":4,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":4,"method":"setStatus"}
+{"turn":4,"method":"setStatus","text":"eidnara: 3K (13%) · off"}
+{"turn":4,"method":"notify","message":"Eidnara's memory and project documents do not fit this model's context window beside this session, so its requests go out without them. They can come back with a later message or once a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, makes them take less of it."}
+{"turn":4,"method":"setStatus"}
+{"turn":5,"method":"setStatus"}
+{"turn":5,"method":"setStatus"}
+{"turn":5,"method":"setStatus"}
+{"turn":6,"method":"setStatus"}
+{"turn":6,"method":"setStatus","text":"eidnara: 3K (13%) · on"}
+{"turn":6,"method":"setStatus"}
+{"turn":7,"method":"setStatus"}
+{"turn":7,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":7,"method":"setStatus"}
+{"turn":8,"method":"setStatus"}
+{"turn":8,"method":"setStatus"}
+{"turn":9,"method":"setStatus"}
+{"turn":9,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":9,"method":"setStatus"}
+{"turn":10,"method":"setStatus"}
+{"turn":10,"method":"setStatus"}
+{"turn":11,"method":"setStatus"}
+{"turn":11,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":11,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":11,"method":"setStatus"}
+{"turn":12,"method":"setStatus"}
+{"turn":12,"method":"setStatus"}
+{"turn":13,"method":"setStatus"}
+{"turn":13,"method":"setStatus"}
+{"turn":14,"method":"setStatus"}
+{"turn":14,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":14,"method":"setStatus","text":"eidnara: 27K (120%) · on"}
+{"turn":14,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus","text":"eidnara: 523 (2%) · on"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"event":"compaction_start","reason":"manual"}
+{"turn":16,"method":"setStatus","text":"eidnara: -- (--) · on"}
+{"turn":16,"event":"compaction_end","reason":"manual"}
+{"turn":16,"method":"setStatus"}
+{"turn":16,"method":"setStatus","text":"eidnara: 523 (2%) · on"}
+{"turn":16,"method":"setStatus"}
+{"turn":17,"method":"setStatus"}
+{"turn":17,"method":"setStatus"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus","text":"eidnara: 505 (2%) · on"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus","text":"eidnara: 523 (2%) · on"}
+{"turn":18,"method":"setStatus"}
+{"turn":19,"method":"setStatus"}
+{"turn":19,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}

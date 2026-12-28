@@ -1,0 +1,175 @@
+{"turn":0,"method":"setStatus","text":"eidnara: 0 (0%)"}
+{"turn":0,"method":"setStatus"}
+{"turn":1,"method":"setStatus"}
+{"turn":1,"method":"setStatus"}
+{"turn":1,"method":"setStatus","text":"eidnara: 0 (0%) · on"}
+{"turn":1,"method":"setStatus","text":"eidnara: 4.8K (2%) · on"}
+{"turn":1,"method":"setStatus"}
+{"turn":2,"method":"setStatus"}
+{"turn":2,"method":"setStatus","text":"eidnara: 14.8K (8%) · on"}
+{"turn":2,"method":"setStatus"}
+{"turn":3,"method":"setStatus"}
+{"turn":3,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":3,"method":"setStatus","text":"eidnara: 24.9K (13%) · on"}
+{"turn":3,"method":"setStatus"}
+{"turn":4,"method":"setStatus"}
+{"turn":4,"method":"setStatus","text":"eidnara: 25K (13%) · on"}
+{"turn":4,"method":"setStatus","text":"eidnara: 76.8K (40%) · on"}
+{"turn":4,"method":"setStatus"}
+{"turn":5,"method":"setStatus"}
+{"turn":5,"method":"setStatus","text":"eidnara: 76.9K (40%) · on"}
+{"turn":5,"method":"setStatus"}
+{"turn":6,"method":"setStatus"}
+{"turn":6,"method":"setStatus","text":"eidnara: 86.9K (45%) · on"}
+{"turn":6,"method":"setStatus"}
+{"turn":7,"method":"setStatus"}
+{"turn":7,"method":"setStatus","text":"eidnara: 97K (51%) · on"}
+{"turn":7,"method":"setStatus"}
+{"turn":8,"method":"setStatus"}
+{"turn":8,"method":"setStatus","text":"eidnara: 107.1K (56%) · on"}
+{"turn":8,"method":"setStatus"}
+{"turn":9,"method":"setStatus"}
+{"turn":9,"method":"setStatus","text":"eidnara: 117.1K (61%) · on"}
+{"turn":9,"method":"setStatus"}
+{"turn":10,"method":"setStatus"}
+{"turn":10,"method":"setStatus","text":"eidnara: 127.2K (66%) · on"}
+{"turn":10,"method":"setStatus"}
+{"turn":11,"method":"setStatus"}
+{"turn":11,"method":"setStatus","text":"eidnara: 137.2K (72%) · on"}
+{"turn":11,"method":"setStatus"}
+{"turn":12,"method":"setStatus"}
+{"turn":12,"method":"setStatus","text":"eidnara: 147.3K (77%) · on"}
+{"turn":12,"method":"setStatus"}
+{"turn":13,"method":"setStatus"}
+{"turn":13,"method":"setStatus","text":"eidnara: 157.3K (82%) · on"}
+{"turn":13,"method":"setStatus"}
+{"turn":14,"method":"setStatus"}
+{"turn":14,"method":"setStatus","text":"eidnara: 167.4K (87%) · on"}
+{"turn":14,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus","text":"eidnara: 177.5K (93%) · on"}
+{"turn":15,"method":"setStatus"}
+{"turn":16,"method":"setStatus"}
+{"turn":16,"method":"setStatus","text":"eidnara: 187.5K (98%) · on"}
+{"turn":16,"method":"setStatus"}
+{"turn":17,"method":"setStatus"}
+{"turn":17,"method":"setStatus"}
+{"turn":17,"method":"setStatus"}
+{"turn":17,"method":"setStatus","text":"eidnara: 125.7K (66%) · on"}
+{"turn":17,"method":"setStatus"}
+{"turn":18,"event":"compaction_start","reason":"manual"}
+{"turn":18,"method":"setStatus","text":"eidnara: -- (--) · on"}
+{"turn":18,"event":"compaction_end","reason":"manual"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus","text":"eidnara: 135.7K (71%) · on"}
+{"turn":18,"method":"setStatus"}
+{"turn":19,"method":"setStatus"}
+{"turn":19,"method":"setStatus","text":"eidnara: 145.8K (76%) · on"}
+{"turn":19,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus","text":"eidnara: 155.8K (81%) · on"}
+{"turn":20,"method":"setStatus"}
+{"turn":21,"method":"setStatus"}
+{"turn":21,"method":"setStatus","text":"eidnara: 165.9K (86%) · on"}
+{"turn":21,"method":"setStatus"}
+{"turn":22,"method":"setStatus"}
+{"turn":22,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":22,"method":"setStatus","text":"eidnara: 176K (92%) · on"}
+{"turn":22,"method":"setStatus"}
+{"turn":23,"method":"setStatus"}
+{"turn":23,"method":"setStatus","text":"eidnara: 186K (97%) · on"}
+{"turn":23,"method":"setStatus"}
+{"turn":24,"method":"setStatus"}
+{"turn":24,"method":"notify","message":"This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most."}
+{"turn":24,"method":"setStatus"}
+{"turn":24,"method":"setStatus"}
+{"turn":24,"method":"setStatus","text":"eidnara: 146.1K (76%) · on"}
+{"turn":24,"method":"setStatus"}
+{"turn":25,"method":"setStatus"}
+{"turn":25,"method":"setStatus","text":"eidnara: 156.2K (81%) · on"}
+{"turn":25,"method":"setStatus"}
+{"turn":26,"method":"setStatus"}
+{"turn":26,"method":"setStatus","text":"eidnara: 166.2K (87%) · on"}
+{"turn":26,"method":"setStatus"}
+{"turn":27,"method":"setStatus"}
+{"turn":27,"method":"setStatus","text":"eidnara: 176.3K (92%) · on"}
+{"turn":27,"method":"setStatus"}
+{"turn":28,"method":"setStatus"}
+{"turn":28,"method":"setStatus","text":"eidnara: 186.3K (97%) · on"}
+{"turn":28,"method":"setStatus"}
+{"turn":29,"method":"setStatus"}
+{"turn":29,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":29,"method":"setStatus"}
+{"turn":29,"method":"setStatus","text":"eidnara: 146.5K (76%) · on"}
+{"turn":29,"method":"setStatus"}
+{"turn":30,"event":"compaction_start","reason":"manual"}
+{"turn":30,"method":"setStatus","text":"eidnara: -- (--) · on"}
+{"turn":30,"event":"compaction_end","reason":"manual"}
+{"turn":30,"method":"setStatus"}
+{"turn":30,"method":"setStatus","text":"eidnara: 156.5K (82%) · on"}
+{"turn":30,"method":"setStatus"}
+{"turn":31,"method":"setStatus"}
+{"turn":31,"method":"setStatus","text":"eidnara: 166.6K (87%) · on"}
+{"turn":31,"method":"setStatus"}
+{"turn":32,"method":"setStatus"}
+{"turn":32,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":32,"method":"setStatus","text":"eidnara: 176.6K (92%) · on"}
+{"turn":32,"method":"setStatus"}
+{"turn":33,"method":"setStatus"}
+{"turn":33,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":33,"method":"setStatus","text":"eidnara: 186.7K (97%) · on"}
+{"turn":33,"method":"setStatus"}
+{"turn":34,"method":"setStatus"}
+{"turn":34,"method":"setStatus"}
+{"turn":34,"method":"setStatus"}
+{"turn":34,"method":"setStatus","text":"eidnara: 146.8K (77%) · on"}
+{"turn":34,"method":"setStatus"}
+{"turn":35,"method":"setStatus"}
+{"turn":35,"method":"setStatus","text":"eidnara: 156.9K (82%) · on"}
+{"turn":35,"method":"setStatus"}
+{"turn":36,"method":"setStatus"}
+{"turn":36,"method":"setStatus","text":"eidnara: 166.9K (87%) · on"}
+{"turn":36,"method":"setStatus"}
+{"turn":37,"event":"compaction_start","reason":"manual"}
+{"turn":37,"method":"setStatus","text":"eidnara: -- (--) · on"}
+{"turn":37,"event":"compaction_end","reason":"manual"}
+{"turn":37,"method":"setStatus"}
+{"turn":37,"method":"setStatus","text":"eidnara: 177K (92%) · on"}
+{"turn":37,"method":"setStatus"}
+{"turn":38,"method":"setStatus"}
+{"turn":38,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":38,"method":"setStatus","text":"eidnara: 187K (98%) · on"}
+{"turn":38,"method":"setStatus"}
+{"turn":39,"method":"setStatus"}
+{"turn":39,"method":"setStatus"}
+{"turn":39,"method":"setStatus"}
+{"turn":39,"method":"setStatus","text":"eidnara: 147.1K (77%) · on"}
+{"turn":39,"method":"setStatus"}
+{"turn":40,"method":"setStatus"}
+{"turn":40,"method":"setStatus","text":"eidnara: 157.2K (82%) · on"}
+{"turn":40,"method":"setStatus"}
+{"turn":41,"event":"compaction_start","reason":"manual"}
+{"turn":41,"method":"setStatus","text":"eidnara: -- (--) · on"}
+{"turn":41,"event":"compaction_end","reason":"manual"}
+{"turn":41,"method":"setStatus"}
+{"turn":41,"method":"setStatus","text":"eidnara: 167.2K (87%) · on"}
+{"turn":41,"method":"setStatus"}
+{"turn":42,"method":"setStatus"}
+{"turn":42,"method":"setStatus","text":"eidnara: 177.3K (92%) · on"}
+{"turn":42,"method":"setStatus"}
+{"turn":43,"method":"setStatus"}
+{"turn":43,"method":"setStatus","text":"eidnara: 187.3K (98%) · on"}
+{"turn":43,"method":"setStatus"}
+{"turn":44,"method":"setStatus"}
+{"turn":44,"method":"setStatus"}
+{"turn":44,"method":"setStatus"}
+{"turn":44,"method":"setStatus","text":"eidnara: 147.5K (77%) · on"}
+{"turn":44,"method":"setStatus"}
+{"turn":45,"event":"compaction_start","reason":"manual"}
+{"turn":45,"method":"setStatus","text":"eidnara: -- (--) · on"}
+{"turn":45,"event":"compaction_end","reason":"manual"}
+{"turn":45,"method":"setStatus"}
+{"turn":45,"method":"setStatus","text":"eidnara: 157.5K (82%) · on"}
+{"turn":45,"method":"setStatus"}
+{"turn":45,"method":"setStatus"}
+{"turn":45,"method":"setStatus"}

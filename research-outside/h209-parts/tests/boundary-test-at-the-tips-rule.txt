@@ -1,0 +1,6 @@
+test boundary::tests::an_arc_over_the_cap_that_opens_the_head_is_taken_whole ... FAILED
+thread 'boundary::tests::an_arc_over_the_cap_that_opens_the_head_is_taken_whole' (1200638) panicked at crates/daemon/src/boundary.rs:2650:9:
+  left: 3..3
+ right: 3..5
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4276 filtered out; finished in 0.03s
+exit 101

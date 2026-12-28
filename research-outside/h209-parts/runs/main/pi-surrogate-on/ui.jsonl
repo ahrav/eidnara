@@ -1,0 +1,60 @@
+{"turn":0,"method":"setStatus","text":"eidnara: 0 (0%)"}
+{"turn":0,"method":"setStatus"}
+{"turn":1,"method":"setStatus"}
+{"turn":1,"method":"setStatus"}
+{"turn":1,"method":"setStatus","text":"eidnara: 0 (0%) · on"}
+{"turn":1,"method":"setStatus","text":"eidnara: 3K (13%) · on"}
+{"turn":1,"method":"setStatus"}
+{"turn":2,"method":"setStatus"}
+{"turn":2,"method":"setStatus"}
+{"turn":3,"method":"setStatus"}
+{"turn":3,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":3,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":3,"method":"setStatus"}
+{"turn":4,"method":"setStatus"}
+{"turn":4,"method":"setStatus","text":"eidnara: 3K (13%) · off"}
+{"turn":4,"method":"notify","message":"Eidnara can take in nothing more of this session, since a message in it holds half of a character, as where a program cut an emoji in two. It gets no new summary and no memory from here on; the conversation itself stays as it was. While that message is near, /tree goes back to before it. Otherwise a new session has both again."}
+{"turn":4,"method":"setStatus"}
+{"turn":5,"method":"setStatus"}
+{"turn":5,"method":"setStatus"}
+{"turn":6,"method":"setStatus"}
+{"turn":6,"method":"setStatus"}
+{"turn":7,"method":"setStatus"}
+{"turn":7,"method":"setStatus"}
+{"turn":8,"method":"setStatus"}
+{"turn":8,"method":"setStatus"}
+{"turn":9,"method":"setStatus"}
+{"turn":9,"method":"setStatus"}
+{"turn":10,"method":"setStatus"}
+{"turn":10,"method":"setStatus"}
+{"turn":11,"method":"setStatus"}
+{"turn":11,"method":"setStatus"}
+{"turn":12,"method":"setStatus"}
+{"turn":12,"method":"setStatus"}
+{"turn":13,"method":"setStatus"}
+{"turn":13,"method":"setStatus"}
+{"turn":14,"method":"setStatus"}
+{"turn":14,"method":"setStatus","text":"eidnara: 27K (120%) · off"}
+{"turn":14,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus","text":"eidnara: 523 (2%) · off"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":16,"method":"setStatus"}
+{"turn":16,"method":"setStatus"}
+{"turn":16,"method":"setStatus"}
+{"turn":17,"method":"setStatus"}
+{"turn":17,"method":"setStatus"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus","text":"eidnara: 506 (2%) · off"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus","text":"eidnara: 523 (2%) · off"}
+{"turn":18,"method":"setStatus"}
+{"turn":19,"method":"setStatus"}
+{"turn":19,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}

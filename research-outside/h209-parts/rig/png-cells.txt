@@ -1,0 +1,4 @@
+91 pi readfile on png60 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --read-file png60.png --fixture $H209_SCRATCH/fixture-tip
+92 pi readfile on png82 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --read-file png82.png --fixture $H209_SCRATCH/fixture-tip
+93 pi readfile on png100 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --read-file png100.png --fixture $H209_SCRATCH/fixture-tip
+94 pi readfile on png115 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --read-file png115.png --fixture $H209_SCRATCH/fixture-tip

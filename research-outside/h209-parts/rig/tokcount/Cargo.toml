@@ -1,0 +1,8 @@
+[package]
+name = "tokcount"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+tokenizer = { path = "../../../../crates/tokenizer" }
+base64 = "0.22"

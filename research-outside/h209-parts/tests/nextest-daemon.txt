@@ -1,0 +1,14 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 57s
+    Starting 7028 tests across 152 binaries (114 tests skipped)
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        SLOW [> 60.000s] (─────────) daemon tests::fold_authority_handler_tests::bounded_operation_histories_follow_the_authority_model
+        SLOW [>120.000s] (─────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        SLOW [> 60.000s] (─────────) daemon::portable_gateway draws::calls_across_restarts_answer_alike
+        SLOW [> 60.000s] (─────────) daemon::portable_gateway race::calls_that_writes_race_answer_from_one_state
+        SLOW [> 60.000s] (─────────) daemon::search_projection_soak a_grown_store_stays_caught_up_through_commits_clock_steps_and_searches
+        SLOW [> 60.000s] (─────────) daemon::search_projection_soak a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_status_says_why_not
+        SLOW [> 60.000s] (─────────) daemon::session_memory_soak anonymous_memory_plateaus_across_sessions_and_session_state_ends_with_its_route
+        SLOW [>120.000s] (─────────) daemon::session_memory_soak anonymous_memory_plateaus_across_sessions_and_session_state_ends_with_its_route
+     Summary [ 981.328s] 7028 tests run: 7028 passed (8 slow), 114 skipped
+exit 0

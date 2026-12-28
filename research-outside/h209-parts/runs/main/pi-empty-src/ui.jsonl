@@ -1,0 +1,70 @@
+{"turn":0,"method":"setStatus","text":"eidnara: 0 (0%)"}
+{"turn":0,"method":"setStatus"}
+{"turn":1,"method":"setStatus"}
+{"turn":1,"method":"setStatus"}
+{"turn":1,"method":"setStatus","text":"eidnara: 0 (0%) · on"}
+{"turn":1,"method":"setStatus","text":"eidnara: 3K (13%) · on"}
+{"turn":1,"method":"setStatus"}
+{"turn":2,"method":"setStatus"}
+{"turn":2,"method":"setStatus"}
+{"turn":3,"method":"setStatus"}
+{"turn":3,"method":"setStatus"}
+{"turn":4,"method":"setStatus"}
+{"turn":4,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":4,"method":"setStatus"}
+{"turn":5,"method":"setStatus"}
+{"turn":5,"method":"setStatus"}
+{"turn":6,"method":"setStatus"}
+{"turn":6,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":6,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":6,"method":"setStatus"}
+{"turn":7,"method":"setStatus"}
+{"turn":7,"method":"setStatus"}
+{"turn":8,"method":"setStatus"}
+{"turn":8,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":8,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":8,"method":"setStatus"}
+{"turn":9,"method":"setStatus"}
+{"turn":9,"method":"setStatus"}
+{"turn":10,"method":"setStatus"}
+{"turn":10,"method":"setStatus"}
+{"turn":11,"method":"setStatus"}
+{"turn":11,"method":"setStatus"}
+{"turn":12,"method":"setStatus"}
+{"turn":12,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":12,"method":"setStatus"}
+{"turn":13,"method":"setStatus"}
+{"turn":13,"method":"setStatus"}
+{"turn":14,"method":"setStatus"}
+{"turn":14,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":14,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":14,"method":"setStatus","text":"eidnara: 27K (120%) · on"}
+{"turn":14,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"method":"setStatus","text":"eidnara: 523 (2%) · on"}
+{"turn":15,"method":"setStatus"}
+{"turn":15,"event":"compaction_start","reason":"manual"}
+{"turn":15,"event":"compaction_end","reason":"manual","errorMessage":"Compaction failed: Nothing to compact (session too small)"}
+{"turn":16,"method":"setStatus"}
+{"turn":16,"method":"setStatus"}
+{"turn":17,"method":"setStatus"}
+{"turn":17,"method":"setStatus","text":"Memory capture: pending"}
+{"turn":17,"method":"setStatus"}
+{"turn":18,"event":"compaction_start","reason":"manual"}
+{"turn":18,"event":"compaction_end","reason":"manual","errorMessage":"Compaction failed: Nothing to compact (session too small)"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus","text":"eidnara: 505 (2%) · on"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus"}
+{"turn":18,"method":"setStatus","text":"eidnara: 523 (2%) · on"}
+{"turn":18,"method":"setStatus"}
+{"turn":19,"method":"setStatus"}
+{"turn":19,"method":"setStatus"}
+{"turn":20,"event":"compaction_start","reason":"manual"}
+{"turn":20,"event":"compaction_end","reason":"manual","errorMessage":"Compaction failed: Nothing to compact (session too small)"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}
+{"turn":20,"method":"setStatus"}

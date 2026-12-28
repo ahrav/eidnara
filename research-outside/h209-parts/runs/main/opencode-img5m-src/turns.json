@@ -1,0 +1,104 @@
+[
+  {
+    "turn": 1,
+    "ms": 972,
+    "stated": 3000
+  },
+  {
+    "turn": 2,
+    "ms": 113,
+    "stated": 3000
+  },
+  {
+    "turn": 3,
+    "ms": 423,
+    "stated": 3000
+  },
+  {
+    "turn": 4,
+    "ms": 1382,
+    "stated": 3000,
+    "dataRootBytesBefore": 5982780,
+    "dataRootBytesAfter": 19502722
+  },
+  {
+    "turn": 5,
+    "ms": 201,
+    "stated": 3000
+  },
+  {
+    "turn": 6,
+    "ms": 215,
+    "stated": 3000
+  },
+  {
+    "turn": 7,
+    "ms": 227,
+    "stated": 3000
+  },
+  {
+    "turn": 8,
+    "ms": 217,
+    "stated": 3000
+  },
+  {
+    "turn": 9,
+    "ms": 235,
+    "stated": 3000
+  },
+  {
+    "turn": 10,
+    "ms": 215,
+    "stated": 3000
+  },
+  {
+    "turn": 11,
+    "ms": 213,
+    "stated": 3000
+  },
+  {
+    "turn": 12,
+    "ms": 218,
+    "stated": 3000
+  },
+  {
+    "turn": 13,
+    "ms": 210,
+    "stated": 3000
+  },
+  {
+    "turn": 14,
+    "ms": 208,
+    "stated": 27000
+  },
+  {
+    "turn": 15,
+    "ms": 2438,
+    "stated": 500
+  },
+  {
+    "turn": 16,
+    "ms": 204,
+    "stated": 500
+  },
+  {
+    "turn": 17,
+    "ms": 226,
+    "stated": 500
+  },
+  {
+    "turn": 18,
+    "ms": 312,
+    "stated": 500
+  },
+  {
+    "turn": 19,
+    "ms": 215,
+    "stated": 500
+  },
+  {
+    "turn": 20,
+    "ms": 133,
+    "stated": 500
+  }
+]

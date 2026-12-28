@@ -1,0 +1,4 @@
+101 pi usershot3 on shot3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip
+102 pi usershot3 none shot3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip
+103 opencode usershot3 on shot3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip
+104 opencode usershot3 none shot3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip

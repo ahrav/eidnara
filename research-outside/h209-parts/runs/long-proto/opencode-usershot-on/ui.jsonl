@@ -1,0 +1,1 @@
+{"turn":23,"event":"tui.toast.show","properties":"{\"title\":\"Eidnara memory\",\"message\":\"This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most.\",\"variant\":\"info\",\"duration\":20000}"}

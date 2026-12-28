@@ -1,0 +1,226 @@
+[
+  {
+    "file": "eidnara/rust-e2e-pids.json",
+    "bytes": 152
+  },
+  {
+    "file": "eidnara/run/host-lifecycle.json",
+    "bytes": 248
+  },
+  {
+    "file": "eidnara/run/connection.json",
+    "bytes": 711
+  },
+  {
+    "file": "eidnara/direct-host.log",
+    "bytes": 7886
+  },
+  {
+    "file": "eidnara/context/98cd9ba2453a56b5.lease",
+    "bytes": 20
+  },
+  {
+    "file": "eidnara/context/store.db",
+    "bytes": 946176
+  },
+  {
+    "file": "eidnara/context/store.db-wal",
+    "bytes": 4169472
+  },
+  {
+    "file": "eidnara/context/store.db-shm",
+    "bytes": 32768
+  },
+  {
+    "file": "eidnara/context/kernel/leases/668a306215d86862.lease",
+    "bytes": 20
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/c1/bac41e6012b3cc71e0147047ff339180e3d6b83647d3ec250c55b3f0a3f389",
+    "bytes": 64
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/be/959cc804e688334f5493a214b20ef6fc0a3ad4c3e348e087294f301c9874cc",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/ca/1c94fc75d200e2baa3c274c7180cc8623cca6f353a8250025300ae68a987ba",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/30/d306cba6cffedde992c9f8c503a22ace80d302a7c73e2007d3cd1527879ab1",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/f1/c637828b8a9e246a9462758c610f0f095f2741172b10899c81a2481401adc4",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/55/377a32b383405aa951d792f36caa68be07dc479a2e52c571fbef791b522399",
+    "bytes": 119
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/fe/a2ab1243db8342ef30ca9445578f387ba2c43ad50ed260ec384caf43eecb77",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite",
+    "bytes": 892928
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite-wal",
+    "bytes": 3308392
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite-shm",
+    "bytes": 32768
+  },
+  {
+    "file": "eidnara/context/kernel/acknowledged-commits",
+    "bytes": 32
+  },
+  {
+    "file": "eidnara/context/kernel/purge-intent.jsonl",
+    "bytes": 0
+  },
+  {
+    "file": "eidnara/context/rpc/bd8008e08d9197f0/port-39250-6639ef8f76c96f40.json",
+    "bytes": 186
+  },
+  {
+    "file": "eidnara/context/model-context-limits/opencode-bd8008e08d9197f0.json",
+    "bytes": 25650
+  },
+  {
+    "file": "fixture-config/eidnara/eidnara.jsonc",
+    "bytes": 252
+  },
+  {
+    "file": ".eidnara-coordination/transaction.lock",
+    "bytes": 0
+  },
+  {
+    "file": ".eidnara-coordination/lifetime.lock",
+    "bytes": 0
+  },
+  {
+    "file": "opencode/log/opencode.log",
+    "bytes": 39667
+  },
+  {
+    "file": "opencode/opencode.db",
+    "bytes": 696320
+  },
+  {
+    "file": "opencode/opencode.db-wal",
+    "bytes": 4165352
+  },
+  {
+    "file": "opencode/opencode.db-shm",
+    "bytes": 32768
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/applypatch-msg.sample",
+    "bytes": 482
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/commit-msg.sample",
+    "bytes": 900
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/post-update.sample",
+    "bytes": 193
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/pre-applypatch.sample",
+    "bytes": 428
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/pre-commit.sample",
+    "bytes": 1653
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/pre-merge-commit.sample",
+    "bytes": 420
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/pre-push.sample",
+    "bytes": 1378
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/pre-receive.sample",
+    "bytes": 548
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/push-to-checkout.sample",
+    "bytes": 2787
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/sendemail-validate.sample",
+    "bytes": 2312
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/update.sample",
+    "bytes": 3654
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/fsmonitor-watchman.sample",
+    "bytes": 4726
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/pre-rebase.sample",
+    "bytes": 4902
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/hooks/prepare-commit-msg.sample",
+    "bytes": 1496
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/info/exclude",
+    "bytes": 0
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/info/refs",
+    "bytes": 0
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/description",
+    "bytes": 73
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/config",
+    "bytes": 318
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/HEAD",
+    "bytes": 23
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/objects/pack/pack-5d8f11db58347a34aeb2f93c5279b62eb4a121b4.pack",
+    "bytes": 4459
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/objects/pack/pack-5d8f11db58347a34aeb2f93c5279b62eb4a121b4.rev",
+    "bytes": 60
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/objects/pack/pack-5d8f11db58347a34aeb2f93c5279b62eb4a121b4.idx",
+    "bytes": 1128
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/objects/info/alternates",
+    "bytes": 67
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/objects/info/packs",
+    "bytes": 54
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/index",
+    "bytes": 388
+  },
+  {
+    "file": "opencode/snapshot/global/23248823074346a14226a07aa2577ffd7d595f23/packed-refs",
+    "bytes": 46
+  }
+]

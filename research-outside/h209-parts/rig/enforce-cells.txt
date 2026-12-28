@@ -1,0 +1,11 @@
+151 pi text on enforce-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-tip
+152 pi toolimg on enforce-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-tip
+153 pi diff on enforce-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-tip
+154 pi text5m on enforce-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-tip
+155 pi text on enforce-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-proto2
+156 pi toolimg on enforce-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-proto2
+157 pi diff on enforce-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-proto2
+158 pi text5m on enforce-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-proto2
+159 pi text none enforce-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000
+160 pi toolimg none enforce-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000
+161 pi text5m none enforce-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000

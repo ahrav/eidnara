@@ -1,0 +1,6 @@
+111 pi nul on long-nul --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip
+112 pi nonutf8 on long-nul --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip
+113 pi empty on long-nul --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip
+114 opencode nul on long-nul --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip
+115 opencode nonutf8 on long-nul --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip
+116 opencode empty on long-nul --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-tip

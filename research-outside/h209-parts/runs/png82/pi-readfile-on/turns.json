@@ -1,0 +1,229 @@
+[
+  {
+    "turn": 1,
+    "ms": 220,
+    "stated": 3000
+  },
+  {
+    "turn": 2,
+    "ms": 260,
+    "stated": 3000
+  },
+  {
+    "turn": 3,
+    "ms": 708,
+    "stated": 3000
+  },
+  {
+    "turn": 4,
+    "ms": 422,
+    "stated": 3000,
+    "dataRootBytesBefore": 4698361,
+    "dataRootBytesAfter": 6439101
+  },
+  {
+    "turn": 5,
+    "ms": 276,
+    "stated": 3000
+  },
+  {
+    "turn": 6,
+    "ms": 478,
+    "stated": 3000
+  },
+  {
+    "turn": 7,
+    "ms": 300,
+    "stated": 3000
+  },
+  {
+    "turn": 8,
+    "ms": 166,
+    "stated": 3000
+  },
+  {
+    "turn": 9,
+    "ms": 169,
+    "stated": 3000
+  },
+  {
+    "turn": 10,
+    "ms": 180,
+    "stated": 3000
+  },
+  {
+    "turn": 11,
+    "ms": 689,
+    "stated": 3000
+  },
+  {
+    "turn": 12,
+    "ms": 329,
+    "stated": 3000
+  },
+  {
+    "turn": 13,
+    "ms": 253,
+    "stated": 3000
+  },
+  {
+    "turn": 14,
+    "ms": 363,
+    "stated": 27000
+  },
+  {
+    "turn": 15,
+    "ms": 341,
+    "stated": 500
+  },
+  {
+    "turn": 16,
+    "ms": 195,
+    "stated": 500
+  },
+  {
+    "turn": 17,
+    "ms": 598,
+    "stated": 500
+  },
+  {
+    "turn": 18,
+    "ms": 417,
+    "stated": 500
+  },
+  {
+    "turn": 19,
+    "ms": 224,
+    "stated": 500
+  },
+  {
+    "turn": 20,
+    "ms": 733,
+    "stated": 500
+  },
+  {
+    "turn": 21,
+    "ms": 268,
+    "stated": 500
+  },
+  {
+    "turn": 22,
+    "ms": 423,
+    "stated": 500
+  },
+  {
+    "turn": 23,
+    "ms": 806,
+    "stated": 500
+  },
+  {
+    "turn": 24,
+    "ms": 1638,
+    "stated": 500
+  },
+  {
+    "turn": 25,
+    "ms": 222,
+    "stated": 500
+  },
+  {
+    "turn": 26,
+    "ms": 278,
+    "stated": 500
+  },
+  {
+    "turn": 27,
+    "ms": 1704,
+    "stated": 500
+  },
+  {
+    "turn": 28,
+    "ms": 343,
+    "stated": 500
+  },
+  {
+    "turn": 29,
+    "ms": 306,
+    "stated": 500
+  },
+  {
+    "turn": 30,
+    "ms": 638,
+    "stated": 500
+  },
+  {
+    "turn": 31,
+    "ms": 186,
+    "stated": 500
+  },
+  {
+    "turn": 32,
+    "ms": 207,
+    "stated": 500
+  },
+  {
+    "turn": 33,
+    "ms": 535,
+    "stated": 500
+  },
+  {
+    "turn": 34,
+    "ms": 1159,
+    "stated": 500
+  },
+  {
+    "turn": 35,
+    "ms": 164,
+    "stated": 500
+  },
+  {
+    "turn": 36,
+    "ms": 235,
+    "stated": 500
+  },
+  {
+    "turn": 37,
+    "ms": 457,
+    "stated": 500
+  },
+  {
+    "turn": 38,
+    "ms": 296,
+    "stated": 500
+  },
+  {
+    "turn": 39,
+    "ms": 430,
+    "stated": 500
+  },
+  {
+    "turn": 40,
+    "ms": 325,
+    "stated": 500
+  },
+  {
+    "turn": 41,
+    "ms": 263,
+    "stated": 500
+  },
+  {
+    "turn": 42,
+    "ms": 497,
+    "stated": 500
+  },
+  {
+    "turn": 43,
+    "ms": 351,
+    "stated": 500
+  },
+  {
+    "turn": 44,
+    "ms": 497,
+    "stated": 500
+  },
+  {
+    "turn": 45,
+    "ms": 172,
+    "stated": 500
+  }
+]

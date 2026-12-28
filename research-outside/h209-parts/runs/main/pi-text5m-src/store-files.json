@@ -1,0 +1,230 @@
+[
+  {
+    "file": "eidnara/rust-e2e-pids.json",
+    "bytes": 152
+  },
+  {
+    "file": "eidnara/run/host-lifecycle.json",
+    "bytes": 248
+  },
+  {
+    "file": "eidnara/run/connection.json",
+    "bytes": 690
+  },
+  {
+    "file": "eidnara/direct-host.log",
+    "bytes": 46800
+  },
+  {
+    "file": "eidnara/context/98cd9ba2453a56b5.lease",
+    "bytes": 20
+  },
+  {
+    "file": "eidnara/context/store.db",
+    "bytes": 1015808
+  },
+  {
+    "file": "eidnara/context/store.db-wal",
+    "bytes": 4202432
+  },
+  {
+    "file": "eidnara/context/store.db-shm",
+    "bytes": 32768
+  },
+  {
+    "file": "eidnara/context/kernel/leases/668a306215d86862.lease",
+    "bytes": 20
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/c1/bac41e6012b3cc71e0147047ff339180e3d6b83647d3ec250c55b3f0a3f389",
+    "bytes": 64
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/c1/56c04d24011c72846531931ae8da027f0eada6e38c5eccde99f3997247079f",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/be/959cc804e688334f5493a214b20ef6fc0a3ad4c3e348e087294f301c9874cc",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/da/18d6049bec1b9532000b1f897543f01acab1689302c30b994c771077d4f321",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/30/d306cba6cffedde992c9f8c503a22ace80d302a7c73e2007d3cd1527879ab1",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/f1/c637828b8a9e246a9462758c610f0f095f2741172b10899c81a2481401adc4",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/97/e5be6f688622d5c4d409f7bb17c5734098a86d05673232864db8570f1c731f",
+    "bytes": 113
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/d8/0f9553a4eca7c77a84e7b41f2e50576fe39e51f5d73f19779653d55bb0c837",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/38/0e1a70c56de9d500abc340f035b546d7de22cacf216c1c35b5f3f603cd10d1",
+    "bytes": 63
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/40/6850503ce8cafff9142212809cc31c533779b144c4c1a0fc05695763b62996",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/b6/59b3b9093f0391b1425cb8508945941291ab835895a6e82d277ae04fb8d985",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/fe/2800dba9f34e018f37b2e7586f19fa041c3c2e52eb711bc46f8e46dee30272",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/cf/9eb35360647d3ac9027108b66b07c40e504f65f1f0b23c18c9e705a061054b",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/78/99a9074f6dc2af91b70d5b79ca57b94ac497a574a933569a410f29279a3df8",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/7d/82033452288a6469d4c40ad66d164752d7007c9461483a1219355d5917df39",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/6a/6b132c473af18b9736f7ef8e7dab38645a74fb860ba50bb4049360b2a55edb",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/6a/d586f14fc053934c743b9c4c006b65618c5724f24211f32de680ae751043b0",
+    "bytes": 5616
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/89/a78eabcc528fe49f37004838a4c8f919624bac3b4eaab17e64cf6f42338f2c",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/1e/092369bf16a3c6f3c542d6c0ca095710780688152b7aeb6b10786eb0a2e976",
+    "bytes": 5616
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/e0/b5b9aa8c6d13c99c0029c28924bcdcb56ea20eaa2fc40ddf1559fb04eb3070",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/d3/6a9c036a41f461ac71ebab26c0b4dffdd04528f9e6047bb08c9952d02016ea",
+    "bytes": 5616
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/ed/b98a9464b6573925646fa334d1ac8ce27664308d3844bc338998020002aa9a",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/df/77f645ec69d1e57fff0db4c202e4569223d88f402d18b3c2830b2f1c7ab3cd",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/cc/cb6207e53da3df5b6ac0eaa4c6c27fbaa82504017ef7330864da999f95a602",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/e4/a9ea8bc5fb1aaac6c01c4efc104e7e7aa47500d4ca3d5f44b2cea65f50f83d",
+    "bytes": 5616
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/6d/4286eba3d12eb2f1f355990de4db939712f1aa6576e5677f7478fea28b7051",
+    "bytes": 5632
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/74/75d9fe8fe630b2ddd75f34656a20adf85a4da0a818b5f5cbf9ce7eacc21712",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/09/3243f51fa7bef24be4e392bbd42bc713c46234d81d5cf72721bb28f73acda0",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/c7/9a6a2271fb57b42d15f7812b77976f7f7285faad5774126f2bc729579f8066",
+    "bytes": 32
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/14/1fb2f65c103a90e1941b89106aced9bb9f74f65958726f39ce6d28c949f5c4",
+    "bytes": 32
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/dc/23574592b9e5f2eace08eca05f8d03d73291a338e8192a7873cdbd1f3908c3",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/ba/5ce387b471012fee16a109da05e912fbb828d1cd8662eb571f5d590939f12e",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/dd/917ab9892e5b590a813f6f1461a3ee4ff6320c67f6cce56cb88c1871e915c3",
+    "bytes": 32
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/7b/a75ee36700670f20245f9805cdb91b93409fc4945d9cf9dae7ccfe8cf8a86d",
+    "bytes": 59
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/b2/a6063797f1573dc368a25aa4a42477ffcc6548a9e5e9df3702390d2850630f",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/8f/87f28aa2a3f1bfe461bd565d55970026619bd9120f068b5f5ce6b9b68462c2",
+    "bytes": 468
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/8d/f63a209bf0751f99e0fd6c641b3ffc8d6e80806cf6af85f277d57b25fbb91f",
+    "bytes": 49
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/ff/a2f4991e2e644cca24a86bd8cec8cbe9b67d599bc5df52eab0a101d50f9e9a",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/b0/aa212f962388e4f3703c26f31ec10958920fcb314c7f22a966a86244a9fc5a",
+    "bytes": 90
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/ea/641bdc1881eb9bb1ff58b3d22308c691d83e0241fa8340695130618692d77b",
+    "bytes": 32
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite",
+    "bytes": 1482752
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite-wal",
+    "bytes": 4227152
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite-shm",
+    "bytes": 32768
+  },
+  {
+    "file": "eidnara/context/kernel/acknowledged-commits",
+    "bytes": 32
+  },
+  {
+    "file": "eidnara/context/kernel/purge-intent.jsonl",
+    "bytes": 0
+  },
+  {
+    "file": "fixture-config/eidnara/eidnara.jsonc",
+    "bytes": 252
+  },
+  {
+    "file": ".eidnara-coordination/transaction.lock",
+    "bytes": 0
+  },
+  {
+    "file": ".eidnara-coordination/lifetime.lock",
+    "bytes": 0
+  }
+]

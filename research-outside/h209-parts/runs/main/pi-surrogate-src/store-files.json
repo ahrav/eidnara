@@ -1,0 +1,98 @@
+[
+  {
+    "file": "eidnara/rust-e2e-pids.json",
+    "bytes": 152
+  },
+  {
+    "file": "eidnara/run/host-lifecycle.json",
+    "bytes": 248
+  },
+  {
+    "file": "eidnara/run/connection.json",
+    "bytes": 688
+  },
+  {
+    "file": "eidnara/direct-host.log",
+    "bytes": 7890
+  },
+  {
+    "file": "eidnara/context/98cd9ba2453a56b5.lease",
+    "bytes": 20
+  },
+  {
+    "file": "eidnara/context/store.db",
+    "bytes": 872448
+  },
+  {
+    "file": "eidnara/context/store.db-wal",
+    "bytes": 4161232
+  },
+  {
+    "file": "eidnara/context/store.db-shm",
+    "bytes": 32768
+  },
+  {
+    "file": "eidnara/context/kernel/leases/668a306215d86862.lease",
+    "bytes": 20
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/c1/bac41e6012b3cc71e0147047ff339180e3d6b83647d3ec250c55b3f0a3f389",
+    "bytes": 64
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/be/959cc804e688334f5493a214b20ef6fc0a3ad4c3e348e087294f301c9874cc",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/da/18d6049bec1b9532000b1f897543f01acab1689302c30b994c771077d4f321",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/30/d306cba6cffedde992c9f8c503a22ace80d302a7c73e2007d3cd1527879ab1",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/f1/c637828b8a9e246a9462758c610f0f095f2741172b10899c81a2481401adc4",
+    "bytes": 5615
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/55/377a32b383405aa951d792f36caa68be07dc479a2e52c571fbef791b522399",
+    "bytes": 119
+  },
+  {
+    "file": "eidnara/context/kernel/artifacts/objects/fe/a2ab1243db8342ef30ca9445578f387ba2c43ad50ed260ec384caf43eecb77",
+    "bytes": 89
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite",
+    "bytes": 892928
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite-wal",
+    "bytes": 3225992
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite-shm",
+    "bytes": 32768
+  },
+  {
+    "file": "eidnara/context/kernel/acknowledged-commits",
+    "bytes": 32
+  },
+  {
+    "file": "eidnara/context/kernel/purge-intent.jsonl",
+    "bytes": 0
+  },
+  {
+    "file": "fixture-config/eidnara/eidnara.jsonc",
+    "bytes": 252
+  },
+  {
+    "file": ".eidnara-coordination/transaction.lock",
+    "bytes": 0
+  },
+  {
+    "file": ".eidnara-coordination/lifetime.lock",
+    "bytes": 0
+  }
+]

@@ -1,0 +1,16 @@
+131 pi text on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+132 pi fileref on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+133 pi toolimg on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+134 pi toolshot on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+135 pi usershot on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+136 pi diff on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+137 pi text5m on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+138 opencode text on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+139 opencode toolshot on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+140 opencode usershot on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+141 opencode diff on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+142 opencode text5m on long-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --fixture $H209_SCRATCH/fixture-proto2
+143 pi textkb on kb200-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 200 --fixture $H209_SCRATCH/fixture-proto2
+144 pi textkb on kb300-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 300 --fixture $H209_SCRATCH/fixture-proto2
+145 pi textkb on kb1000-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 1000 --fixture $H209_SCRATCH/fixture-proto2
+146 pi readfile on png115-proto3 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --read-file png115.png --fixture $H209_SCRATCH/fixture-proto2

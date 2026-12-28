@@ -1,0 +1,49 @@
+[pi-toolimg-on] 2026-12-28T20:19:47.918Z meter up on 24520
+[pi-toolimg-on] 2026-12-28T20:19:49.079Z daemon up, data root /data/tsw/tmp/h209.Ny0bfa/c/152/d-pTDlBY (40 bytes)
+[pi-toolimg-on] 2026-12-28T20:19:50.050Z session 01a2be4f-2d1b-7487-be5e-bda559f2b636 in /data/tsw/tmp/h209.Ny0bfa/c/152/pi-e2e-1798489187918-txz8zw/work
+[pi-toolimg-on] 2026-12-28T20:19:50.236Z turn 1 185 ms
+[pi-toolimg-on] 2026-12-28T20:19:50.310Z turn 2 74 ms
+[pi-toolimg-on] 2026-12-28T20:19:50.593Z turn 3 283 ms
+[pi-toolimg-on] 2026-12-28T20:19:50.869Z turn 4 246 ms
+[pi-toolimg-on] 2026-12-28T20:19:50.919Z turn 5 41 ms
+[pi-toolimg-on] 2026-12-28T20:19:50.965Z turn 6 46 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.011Z turn 7 46 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.066Z turn 8 55 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.131Z turn 9 65 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.200Z turn 10 68 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.260Z turn 11 60 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.306Z turn 12 46 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.366Z turn 13 60 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.422Z turn 14 56 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.478Z turn 15 56 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.552Z turn 16 73 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.613Z turn 17 61 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.667Z turn 18 53 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.725Z turn 19 57 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.790Z turn 20 64 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.865Z turn 21 75 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.927Z turn 22 62 ms
+[pi-toolimg-on] 2026-12-28T20:19:51.987Z turn 23 60 ms
+[pi-toolimg-on] 2026-12-28T20:19:52.519Z turn 24 532 ms
+[pi-toolimg-on] 2026-12-28T20:19:52.586Z turn 25 67 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:52.650Z turn 26 64 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:52.725Z turn 27 75 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:52.792Z turn 28 67 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:52.852Z turn 29 60 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:52.969Z turn 30 117 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:53.076Z turn 31 107 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:53.186Z turn 32 110 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:53.302Z turn 33 116 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:53.411Z turn 34 109 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:53.524Z turn 35 113 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:53.645Z turn 36 120 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:53.769Z turn 37 124 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:53.883Z turn 38 114 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:54.007Z turn 39 124 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:54.132Z turn 40 125 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:54.254Z turn 41 122 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:54.380Z turn 42 126 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:54.503Z turn 43 122 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:54.629Z turn 44 126 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:19:54.749Z turn 45 119 ms ERROR Validation error: Input is too long for requested model.
+[pi-toolimg-on] 2026-12-28T20:20:03.395Z done

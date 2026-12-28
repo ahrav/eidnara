@@ -1,0 +1,9 @@
+41 pi textkb on kb20 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 20
+42 pi textkb on kb40 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 40
+43 pi textkb on kb60 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 60
+44 pi textkb on kb80 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 80
+45 pi textkb on kb100 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 100
+46 pi textkb on kb120 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 120
+47 pi textkb on kb150 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 150
+48 pi textkb on kb200 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 200
+49 pi textkb on kb300 --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --text-kb 300
