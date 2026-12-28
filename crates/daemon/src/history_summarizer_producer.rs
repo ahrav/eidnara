@@ -219,6 +219,23 @@ pub enum RunState {
     Missing { detail: Option<String> },
 }
 
+/// [`RouteIdentity::provider_addresses`] as the daemon holds it for its own calls. An address can hold a secret, so it prints
+/// their number alone.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct StatedAddresses(pub BTreeMap<String, String>);
+
+/// What a route showed of its harness, its claims or its addresses, for a call of another route: none of it where that one
+/// is of another harness (`is_own` is false), of which it would say something untrue.
+pub(crate) fn shown_by<Shown: Clone + Default>(is_own: bool, shown: &Shown) -> Shown {
+    is_own.then_some(shown).cloned().unwrap_or_default()
+}
+
+impl std::fmt::Debug for StatedAddresses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.len().fmt(f)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct HistorySummarizerProducerConfig {
     pub project_root: PathBuf,
@@ -228,6 +245,7 @@ pub struct HistorySummarizerProducerConfig {
     pub await_timeout: Duration,
     pub cancellation: Option<CancellationToken>,
     pub credential_fingerprints: BTreeMap<String, String>,
+    pub provider_addresses: StatedAddresses,
 }
 
 impl HistorySummarizerProducerConfig {
@@ -240,6 +258,7 @@ impl HistorySummarizerProducerConfig {
             await_timeout: DEFAULT_AWAIT_TIMEOUT,
             cancellation: None,
             credential_fingerprints: BTreeMap::new(),
+            provider_addresses: StatedAddresses::default(),
         }
     }
 }
@@ -412,10 +431,18 @@ impl HistorySummarizerProducerError {
             && self.send_outcome() != Some(HistorySummarizerSendOutcome::Terminal)
     }
 
-    /// The host refused the send for the credential of the provider it names. No model ran, and a chain ends here: the text
+    /// The host refused the send for the credential of the provider it names, or for where the session calls it. No model ran, and a chain ends here: the text
     /// goes to no other provider for it, since the user has not asked for that.
     pub(crate) fn is_credential_refusal(&self) -> bool {
         self.is_host_terminal() && self.code() == Some(Self::CREDENTIAL_UNAVAILABLE_CODE)
+    }
+
+    /// No model saw the request: it was not sent, or the host refused it ahead of a run, as [`Self::is_credential_refusal`]
+    /// says or because it cannot run the harness. It asks that of a new run alone, so a first try made none either.
+    pub(crate) fn is_unsent(&self) -> bool {
+        self.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
+            || self.is_credential_refusal()
+            || (self.is_host_terminal() && self.code() == Some("host.harness_unavailable"))
     }
 
     pub fn is_idempotency_conflict(&self) -> bool {
@@ -1331,7 +1358,7 @@ impl HistorySummarizerProducer {
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: self.config.credential_fingerprints.clone(),
-                provider_addresses: Default::default(),
+                provider_addresses: self.config.provider_addresses.0.clone(),
             },
         );
         let handle = match self.config.cancellation.clone() {
@@ -2972,6 +2999,19 @@ mod tests {
             ))
         };
         let code_here = HistorySummarizerProducerError::CREDENTIAL_UNAVAILABLE_CODE;
+        for unsent in [
+            wrapped,
+            host_terminal_for_test("harness_unavailable"),
+            of_call(NotSent, "any"),
+        ] {
+            assert!(unsent.is_unsent(), "{unsent:?}");
+        }
+        for sent in [
+            of_call(OutcomeUnknown, "host.harness_unavailable"),
+            host_terminal_for_test("internal_error"),
+        ] {
+            assert!(!sent.is_unsent(), "{sent:?}");
+        }
         for other in [
             host_terminal_for_test("harness_unavailable"),
             of_call(Terminal, code),

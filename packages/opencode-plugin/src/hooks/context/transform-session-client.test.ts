@@ -3869,6 +3869,7 @@ const CLIENT_MODULES = [
     "shared/source-health.ts",
     "shared/stable-json.ts",
     "shared/summarizer-failure.ts",
+    "shared/with-timeout.ts",
     "shared/write-all.ts",
 ];
 

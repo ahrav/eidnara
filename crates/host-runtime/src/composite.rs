@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use crate::config::HostInit;
 use crate::handler::{
@@ -50,7 +50,7 @@ pub trait CompositeComponent: Send + Sync + 'static {
         ResourceDeclaration::default()
     }
 
-    /// [`crate::handler::HostHandler::route_differences`] by the component that holds the credentials.
+    /// The comparison of [`crate::handler::HostHandler::bind_compared`], by the component that holds the credentials.
     fn route_differences(&self, _identity: &RouteIdentity) -> Option<RouteDifferences> {
         None
     }
@@ -288,13 +288,6 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
         Ok(())
     }
 
-    fn route_differences(&self, identity: &RouteIdentity) -> Option<RouteDifferences> {
-        self.primary
-            .route_differences(identity)
-            .or_else(|| self.secondary.route_differences(identity))
-            .or_else(|| self.tertiary.route_differences(identity))
-    }
-
     /// The components are asked in their order, and the first reason is the answer.
     fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {
         let questions: Vec<RunnerQuestion> = [
@@ -319,6 +312,16 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
         target: RouteTarget,
         identity: RouteIdentity,
     ) -> BindOutcome {
+        self.bind_compared(route, target, identity).await.0
+    }
+
+    /// The primary binds by the comparison that the client is told of.
+    async fn bind_compared(
+        &self,
+        route: RouteHandle,
+        target: RouteTarget,
+        identity: RouteIdentity,
+    ) -> (BindOutcome, Option<RouteDifferences>) {
         let child = if target.module_id == self.primary_id.as_ref() {
             Child::Primary
         } else if target.module_id == self.secondary_id.as_ref() {
@@ -326,10 +329,11 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
         } else if target.module_id == self.tertiary_id.as_ref() {
             Child::Tertiary
         } else {
-            return BindOutcome::Reject {
+            let refused = BindOutcome::Reject {
                 code: crate::control::CODE_TARGET_UNAVAILABLE.to_owned(),
                 message: "target module is not part of this composition".to_owned(),
             };
+            return (refused, None);
         };
         // The map records the target child before `bind` so `route_gone` can dispatch if the route closes while `bind` is pending.
         // The entry remains after a rejected bind because the host invokes `route_gone` for
@@ -338,16 +342,24 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             .lock()
             .expect("composite route map")
             .insert(route, child);
-        match child {
-            Child::Primary => {
-                let shown = identity.clone();
+        let shown = identity.clone();
+        let found = OnceLock::new();
+        let compare = || {
+            let ask = || {
                 self.primary
-                    .bind_compared(route, identity, || self.route_differences(&shown))
-                    .await
-            }
+                    .route_differences(&shown)
+                    .or_else(|| self.secondary.route_differences(&shown))
+                    .or_else(|| self.tertiary.route_differences(&shown))
+            };
+            found.get_or_init(ask).clone()
+        };
+        let outcome = match child {
+            Child::Primary => self.primary.bind_compared(route, identity, compare).await,
             Child::Secondary => self.secondary.bind(route, identity).await,
             Child::Tertiary => self.tertiary.bind(route, identity).await,
-        }
+        };
+        let is_accepted = outcome == BindOutcome::Accept;
+        (outcome, is_accepted.then(compare).flatten())
     }
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
@@ -458,6 +470,7 @@ mod tests {
         reject_bind: bool,
         /// The answer of this component when the host compares a route with itself.
         differences: Option<RouteDifferences>,
+        asked: AtomicUsize,
         compared: std::sync::Mutex<Vec<Option<RouteDifferences>>>,
         panic_in_health: AtomicBool,
         panic_before_future: bool,
@@ -470,6 +483,7 @@ mod tests {
                 id,
                 reject_bind: false,
                 differences: None,
+                asked: AtomicUsize::new(0),
                 compared: std::sync::Mutex::default(),
                 panic_in_health: AtomicBool::new(false),
                 panic_before_future: false,
@@ -510,6 +524,7 @@ mod tests {
         }
 
         fn route_differences(&self, _identity: &RouteIdentity) -> Option<RouteDifferences> {
+            self.asked.fetch_add(1, Ordering::SeqCst);
             self.differences.clone()
         }
 
@@ -602,7 +617,8 @@ mod tests {
     }
 
     /// The component that holds the credentials compares them, and the primary binds with what it found. The host's own
-    /// components bind without it.
+    /// components bind without it. The client is told the same, of one comparison for each route: another route can set a
+    /// first address between two. A refused route is compared by nobody.
     #[tokio::test]
     async fn the_primary_binds_with_what_the_comparison_of_credentials_found() {
         let found = RouteDifferences {
@@ -620,9 +636,18 @@ mod tests {
         .expect("distinct ids");
         for (channel, module) in [(1, "primary"), (2, "secondary"), (3, "tertiary")] {
             let route = RouteHandle { channel, epoch: 1 };
-            let outcome = composite.bind(route, target(module), identity()).await;
-            assert!(matches!(outcome, BindOutcome::Accept));
+            let answer = composite.bind_compared(route, target(module), identity());
+            assert!(matches!(answer.await, (BindOutcome::Accept, Some(told)) if told == found));
+            let asked = composite.tertiary.asked.load(Ordering::SeqCst);
+            assert_eq!(asked, usize::from(channel), "{module}");
         }
+        let nowhere = RouteHandle {
+            channel: 4,
+            epoch: 1,
+        };
+        let answer = composite.bind_compared(nowhere, target("nobody"), identity());
+        assert!(matches!(answer.await, (BindOutcome::Reject { .. }, None)));
+        assert_eq!(composite.tertiary.asked.load(Ordering::SeqCst), 3);
         assert_eq!(
             *composite.primary.compared.lock().unwrap(),
             [Some(found.clone())]

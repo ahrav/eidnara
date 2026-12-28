@@ -2757,7 +2757,7 @@ in this surface discard the `ReleaseIdentity` that
 `ring_transport.rs:615`, `:628`, and `:696`; the first two are
 `reservation.commit(body_len).map_err(|_| ())?`, verified by printing them. The
 three inline tests (`:935`, `:985`, `:1022`) and the three integration helpers
-(`tests/support/raw_client.rs:699`, `:744`, `:801`) discard it too. This was
+(in `crates/host-runtime/tests/support/raw_client.rs#start_ring_stream_bridge` and `#publish_raw`) discard it too. This was
 verified independently by two passes, lens A by enumerating every `.commit(`
 call in the tree and this synthesis by re-printing the six sites in
 `ring_transport.rs`. The consequence is a verdict that carries over rather than
@@ -3061,7 +3061,7 @@ Confidence: high - [evidence](evidence/ring-a-no-producer-retains-a-committed-re
 Verified by enumerating every `.commit(` call in the tree: the three non-test
 producers are `ring_transport.rs:615`, `:628`, `:696`, all of which apply
 `map_err(..)?` and discard the `Ok` value; the inline tests `:935`, `:985`,
-`:1022` and `tests/support/raw_client.rs:699`, `:744`, `:801` also discard it;
+`:1022` and those of `crates/host-runtime/tests/support/raw_client.rs` also discard it;
 `contract_tests.rs:567` and `:600` call the unrelated
 `frame_channel::ProducerReservation::commit`, which returns `ProducedBody`. Also
 re-verified for this disposition: `commit` is
@@ -5307,7 +5307,7 @@ transfer, bounded by `transport_setup_deadline` at 2 seconds
 (`config.rs:227`), is charged to `max_connections` and not to `max_handshakes`.
 Required faults and enabling state: a squatter that authenticates and stalls, and
 a squatter that never speaks; both already exist in the test support
-(`tests/support/raw_client.rs:887` (source-catalog line, not present at HEAD)).
+(`tests/support/raw_client.rs` of the source catalog, at a line not present at HEAD).
 Confidence: high - [evidence](evidence/setup-a-unauthenticated-setup-work-is-bounded-and-every-slot-is-released.md). Verified: `try_acquire_owned` before spawn at `runtime.rs:889-896`, the
 `drop(stream)` on failure at `:891`, and the two pre-swap exits in
 `connection.rs`.
@@ -8516,7 +8516,7 @@ removals is exactly one, and no removal precedes the owning child's `route_gone`
 returning. Per-handle accounting is the primary oracle; total map size is a
 cheap screen, since an insert and an unrelated remove cancel in the total.
 Fault/timing angle: the removal is deliberately after the child callback
-[composite.rs:297-303], so `handle` for a handle mid-`route_gone` still resolves
+[`crates/host-runtime/src/composite.rs#route_gone`], so `handle` for a handle mid-`route_gone` still resolves
 to the correct child [277-287]. That window is intentional and already covered.
 Required faults and enabling state: the three non-success bind outcomes the
 comment at composite.rs:262-265 names - a `BindOutcome::Reject`, a panicking
@@ -8592,19 +8592,21 @@ pins that the other categories deliberately escalate.
 Guarantee: A child panic is contained exactly where the composite can still
 serve the host without that child, and escalates to the runtime's fatal cell
 everywhere else; the set of contained call sites is closed.
-Check: `always` - a panic in an optional child's `health` yields a `Failing`
-report for that child and the primary's report still decides the aggregate; a
+Check: `always` - a panic in a child's `health`, the primary's among them, yields a `Failing`
+report for that child beside the reports of the others; a
 panic in any child's `shutdown` still drains every remaining child; and a panic
 in any other child callback reaches the runtime.
 Fault/timing angle: `catch_child_panic` wraps each individual poll
 [composite.rs:160-171], so a child that panics after an `await` is still caught.
 `shutdown` collects notes and re-raises one aggregate panic only after all three
-drains [composite.rs:370-388], which is what keeps the instance fence held until
+drains [`crates/host-runtime/src/composite.rs#shutdown`], which is what keeps the instance fence held until
 every child's background work has stopped.
-Required faults and enabling state: a panicking child in each of the nine
-uncontained positions listed in O17, plus the two contained ones. The primary's
-`health` at composite.rs:312 is the one asymmetry a test should pin explicitly,
-because the surrounding comment [306-311] only discusses optional children.
+Required faults and enabling state: a panicking child in each of the ten
+uncontained positions (the first eight below, `harness_unavailable` and `route_differences`), plus the contained ones. O17 and the carry-time enumeration below
+count the primary's `health` as a ninth; at HEAD
+`crates/host-runtime/src/composite.rs#health` contains it as it does the others', and
+`crates/host-runtime/src/composite.rs#a_primary_health_panic_at_either_stage_is_a_failing_report_with_healthy_siblings`
+holds that. The record's name keeps the older set.
 Confidence: high - [evidence](evidence/composite-panic-containment-covers-only-optional-health-and-shutdown.md).
 Enumerated every child call in the file and checked each for a
 `catch_child_panic` wrapper. This is deliberately a *containment* property and
@@ -9189,7 +9191,7 @@ and the health task is spawned one line before `accept_loop` (`:935` versus
 (`connection.rs:709-725`), before the first probe returns - for up to
 `lifecycle_callback_deadline`, 30 s at defaults, under a slow `handler.health`.
 The distinguishing signal exists, because `build_target_index` requires one to
-three manifests (`:500`) and `composite.rs:334-348` emits one entry per
+three manifests (`:500`) and `crates/host-runtime/src/composite.rs#health` emits one entry per
 component so a real report is never empty, but it is incidental and unasserted,
 and no field marks "not yet probed". And a closure-store open failure is
 swallowed into `None` at `serve.rs:162` and `:349`, so a permissions or symlink
@@ -9318,9 +9320,9 @@ question".
 
 One asymmetry to state explicitly, because it is the opposite of what the
 `runtime.rs:118-119` comment implies. The reserved admission pools are
-**`default-production` reachable**, not dormant: `model_execution/mod.rs:294-303` returns a
+**`default-production` reachable**, not dormant: `crates/host-runtime/src/model_execution/mod.rs#resources` returns a
 `ResourceDeclaration` with `route_class: RouteClass::Reserved` and 96/96 counts
-(`model_execution/config.rs:182-185`), the comment at `model_execution/mod.rs:171-172` makes it
+(`crates/host-runtime/src/model_execution/config.rs#RESERVED_PENDING_REQUESTS`, `#RESERVED_HANDLER_TASKS`), its comment makes it
 deliberate and unconditional, `composite.rs:10-13` fixes the direct profile's
 tertiary as `model_execution/management_surface`; the daemon that would compose it (`serve.rs:575` in the source repository) is not in this tree, so in this checkout the reserved ModelExecution class is `test-only`, as the ModelExecution records below classify it. So the
 comment's second clause is false and its first clause is true only of a
@@ -9954,8 +9956,8 @@ Open questions: None.
 > written, but the comment at `runtime.rs:117-119` that it verifies against is
 > **false in the composed production host**. The comment says the reserved pools
 > are "Zero-permit when no module declared a reservation, and then unreachable
-> because every route is general-class". `model_execution/mod.rs:294-303` declares
-> `route_class: RouteClass::Reserved` with 96/96 counts (`model_execution/config.rs:182-185`),
+> because every route is general-class". `crates/host-runtime/src/model_execution/mod.rs#resources` declares
+> `route_class: RouteClass::Reserved` with 96/96 counts (`crates/host-runtime/src/model_execution/config.rs#RESERVED_PENDING_REQUESTS`, `#RESERVED_HANDLER_TASKS`),
 > `composite.rs:10-13` fixes the direct profile's tertiary as
 > `model_execution/management_surface`, and `serve.rs:575` composes it. So the second
 > clause is false and the first is true only of a composition that excludes
@@ -10284,7 +10286,7 @@ Open questions: None.
 ### credential-fingerprint-derives-from-the-product-domain
 
 Type: safety
-Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs#new_with_credentials`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1666-1668`, `:1676-1684`), and its first test caller is `crates/host-runtime/tests/model_execution_protocol.rs:461`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs#new`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:487-499`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:6450-6455`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
+Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs#new_with_credentials`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs#verifies_claims`, `#model_execution_component`), and its first test caller is `crates/host-runtime/tests/model_execution_protocol.rs#health_reports_the_cached_source_observation_for_each_mode`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs#new`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs#handle`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs#credential_fingerprint_matches_the_committed_vector`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
 Status: active
 Exercised: yes - the committed vector is asserted, an independent HMAC oracle reproduced it, and a campaign over generated keys, every harness-and-provider pair including both Pi aliases, and value shapes including a multibyte value and two non-UTF-8 byte values agrees with an in-test implementation of the documented derivation and yields distinct fingerprints for distinct rows; field-boundary pairs, including an empty name and an empty harness, are encoded apart by the pure encoder.
 Guarantee: The credential fingerprint is `HMAC(derive(connection_key, "eidnara-model-execution-credential-v3"), canonical_row)` where the canonical row is length-prefixed fields under canonicalization `harness-provider-name-length-value/1`; the committed vector for the documented inputs is `ecac831b...7e80`.

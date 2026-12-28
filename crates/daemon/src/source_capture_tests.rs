@@ -362,7 +362,7 @@ async fn a_session_with_other_keys_publishes_no_source() {
         handler.bind_session(
             test_route(7),
             kernel_route_fixtures::route_identity(&project, "opencode", SESSION),
-            Some(&differences),
+            Some(&keys_found(differences.clone())),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
