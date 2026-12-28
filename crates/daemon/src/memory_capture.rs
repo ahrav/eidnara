@@ -2267,9 +2267,8 @@ fn capture_project(binding: &SessionBinding) -> String {
     binding.kernel_project.digest().to_owned()
 }
 
-/// Takes the texts that a drop, an expiry or a finished read cleared in the queue out of the store's files. A failure,
-/// as behind a reader that holds the truncation off, is a line of the log: the rows are cleared in any case, and the next
-/// pass tries again.
+/// Takes the texts that a write cleared in the queue out of the store's files. A failure, as behind a reader that holds
+/// the truncation off, is a line of the log: the rows are cleared in any case, and the next pass tries again.
 pub(crate) fn truncate_cleared_captures(store: &MemoryStore) {
     if let Err(error) = store.truncate_cleared_captures() {
         reportln!(
