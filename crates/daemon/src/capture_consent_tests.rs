@@ -59,7 +59,7 @@ async fn a_hand_in_outlasts_a_write_that_keeps_the_look_from_the_store() {
     let (mut handler, store, _dir, project) = capturing().await;
     // Without a file capture is on.
     let home = tempfile::tempdir().unwrap();
-    let base = home.path().to_str().map(str::to_owned);
+    let base = Some(home.path().as_os_str().to_owned());
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let switch = CaptureSwitch::new(Arc::clone(&core.store));
     core.capture_consent =
