@@ -249,9 +249,41 @@ describe("summarizerNotice", () => {
         );
         expect(both).toBe(
             "The last try to summarize this session failed. The provider of `openai/gpt-6` gave no answer in time, was busy, " +
-                "or is over a limit of your account. `anthropic/claude-haiku-4-5` answered with a summary that Eidnara " +
-                "could not use. Eidnara tries again by itself. Or choose another model with `eidnara setup`.",
+                "or is over a limit of your account. `anthropic/claude-haiku-4-5` gave no summary that Eidnara could " +
+                "use: its answer did not pass the check, or the provider ended it, as a content filter does. Eidnara " +
+                "tries again by itself. Or choose another model with `eidnara setup`.",
         );
+    });
+
+    // Rejects a text that sends the user to her account, or leaves open what stopped the summary.
+    it("names the provider's content filter where the daemon does", () => {
+        const failure = { model: "openai/gpt-6", cause: "unusable_answer", content_filter: true };
+        const notice = summarizerNotice({ model_failures: [failure] }, "Pi");
+        expect(notice?.text).toBe(
+            "The last try to summarize this session failed. The content filter of the provider of `openai/gpt-6` ended the " +
+                "summary of one part of this session. Eidnara tries again by itself, with a shorter part where it can. " +
+                "Or choose another model with `eidnara setup`.",
+        );
+        expect(notice?.short).toBe(
+            "Last summary failed: the content filter of openai/gpt-6 stopped it",
+        );
+        expect(notice?.text).not.toMatch(/credit|credential|access|account|key/i);
+        for (const content_filter of [false, "true", undefined])
+            expect(
+                summarizerNotice({ model_failures: [{ ...failure, content_filter }] }, "Pi")?.text,
+            ).toBe(text("Pi", ["openai/gpt-6", "unusable_answer"]));
+    });
+
+    // Rejects a text that sends the user to a model with more room, which would be sent no more.
+    it("names the bound of a request where the part was over it, and no other model", () => {
+        const failure = { model: "openai/gpt-6", cause: "too_long", over_host_bound: true };
+        const notice = summarizerNotice({ model_failures: [failure] }, "OpenCode");
+        expect(notice?.text).toBe(
+            "The last try to summarize this session failed. One part of this session is over the 512 KiB that Eidnara " +
+                "sends in one request, so `openai/gpt-6` was not asked. Eidnara tries again by itself, with a shorter " +
+                "part where it can.",
+        );
+        expect(notice?.short).toBe("Last summary failed: one part of the session is over 512 KiB");
     });
 
     it("says each sentence once, whatever the causes and their order", () => {
@@ -354,7 +386,7 @@ describe("summarizerNotice", () => {
         expect(named).toStartWith(
             "The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session.",
         );
-        expect(named).toContain("`anthropic/claude-haiku-4-5` answered with a summary");
+        expect(named).toContain("`anthropic/claude-haiku-4-5` gave no summary");
         expect(named).toContain("Set `OPENAI_API_KEY` in the environment");
         // The doctor cannot ask the harness for its addresses, and the daemon makes no call at a moved one.
         const moved =
@@ -381,7 +413,7 @@ describe("summarizerNotice", () => {
         expect(unnamed).toStartWith(
             "The last try to summarize a session of Pi failed. That run had another model chain than your configuration has now, so its models are not named here. The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session.",
         );
-        expect(unnamed).toContain("Model 2 of your summarizer's chain answered with a summary");
+        expect(unnamed).toContain("Model 2 of your summarizer's chain gave no summary");
         expect(unnamed).toContain("Set the key in the environment");
         expect(unnamed).not.toMatch(/google|gpt-6|haiku|_API_KEY/);
 

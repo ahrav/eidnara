@@ -39,6 +39,10 @@ interface Failure {
     /** The configured `provider/model`. */
     readonly model: string;
     readonly cause: string;
+    /** Whether the provider's content filter ended the answer. */
+    readonly content_filter?: boolean;
+    /** Whether the request was over the host's bound, so that no model was asked. */
+    readonly over_host_bound?: boolean;
 }
 
 /** A run of the model chain with this digest that gave no summary: each model by its place, from 1, and why. */
@@ -163,11 +167,28 @@ const WORDS: Readonly<Record<string, Words>> = {
     },
     unusable_answer: {
         short: (model) => `${model} gives no usable summary`,
-        fact: (model) => `${model} answered with a summary that Eidnara could not use.`,
+        fact: (model) =>
+            `${model} gave no summary that Eidnara could use: its answer did not pass the check, or the provider ended it, as a content filter does.`,
         step: () => TRIES_AGAIN,
         otherModel: true,
     },
     unknown: UNKNOWN_CAUSE,
+};
+
+const TRIES_SHORTER = `${TRIES_AGAIN}, with a shorter part where it can`;
+const FILTERED: Words = {
+    short: (model) => `the content filter of ${model} stopped it`,
+    fact: (model) =>
+        `The content filter of the provider of ${model} ended the summary of one part of this session.`,
+    step: () => TRIES_SHORTER,
+    otherModel: true,
+};
+const OVER_HOST_BOUND: Words = {
+    short: () => "one part of the session is over 512 KiB",
+    fact: (model) =>
+        `One part of this session is over the 512 KiB that Eidnara sends in one request, so ${model} was not asked.`,
+    step: () => TRIES_SHORTER,
+    otherModel: false,
 };
 
 /** A model that Pi calls on a ChatGPT login. The daemon's calls run apart from the user's logins, so no key and no login helps it under this name. */
@@ -203,7 +224,14 @@ function parseFailures(failures: unknown): Failure[] {
     if (!Array.isArray(failures)) return [];
     return failures.flatMap((failure: Partial<Failure> | null) =>
         typeof failure?.model === "string" && typeof failure.cause === "string"
-            ? [{ model: failure.model, cause: failure.cause }]
+            ? [
+                  {
+                      model: failure.model,
+                      cause: failure.cause,
+                      content_filter: failure.content_filter === true,
+                      over_host_bound: failure.over_host_bound === true,
+                  },
+              ]
             : [],
     );
 }
@@ -296,7 +324,7 @@ function movedWords(provider: string, address: string, isNamedDaemon: boolean): 
 }
 
 function byName(
-    { model, cause }: Failure,
+    { model, cause, content_filter, over_host_bound }: Failure,
     moved: MovedAddresses,
     host: SummarizerHost,
     isNamedDaemon = false,
@@ -315,7 +343,8 @@ function byName(
     const provider = name.split("/", 1)[0] ?? "";
     const variable = own(KEY_VARIABLES, provider) ?? "the key";
     const codex = provider === "openai-codex" ? own(CODEX_WORDS, cause) : undefined;
-    return { name, quoted: `\`${name}\``, variable, words: codex ?? wordsOf(cause) };
+    const told = over_host_bound ? OVER_HOST_BOUND : content_filter ? FILTERED : undefined;
+    return { name, quoted: `\`${name}\``, variable, words: told ?? codex ?? wordsOf(cause) };
 }
 
 function byPlace(position: number, cause: string): NamedFailure {

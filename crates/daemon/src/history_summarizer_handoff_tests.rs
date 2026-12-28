@@ -1087,7 +1087,7 @@ fn publish_accepted_chunk_over(
         project_path: PROJECT,
         awaiting: rig.state(),
         failures_if_refused: None,
-        falls_back: false,
+        is_no_fault: false,
         output: ProducerOutput {
             text,
             length_capped: false,
@@ -1502,7 +1502,7 @@ fn the_publication_path_hands_accepted_facts_off_and_records_rejected_ones() {
             project_path: PROJECT,
             awaiting,
             failures_if_refused: None,
-            falls_back: false,
+            is_no_fault: false,
             output,
             observed_chunk_fingerprint: "fp",
             validation_chunk: chunk,
@@ -1910,7 +1910,7 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
         project_path: PROJECT,
         awaiting: rig.state(),
         failures_if_refused: None,
-        falls_back: false,
+        is_no_fault: false,
         output: ProducerOutput {
             text: r#"<output><history_segments><history_segment start="2" end="3" title="arc" episode_type="feature" importance="60"><p1>arc</p1><p2>arc</p2><p3>arc</p3><p4 /></history_segment></history_segments><facts><PROJECT_RULES>
 * [s1:0-11] [s2:0-22] Run bun install before building.

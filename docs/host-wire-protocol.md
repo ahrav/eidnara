@@ -861,8 +861,8 @@ what waits.
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
-one to four objects in the order of the model chain, each with exactly `model`
-and `cause`. It is present from the end of a run that gave no summary until a
+one to four objects in the order of the model chain, each with `model` and
+`cause`, and with `content_filter` or `over_host_bound` where the table says so. It is present from the end of a run that gave no summary until a
 model gives an answer that passes validation, or until a transform pass under
 Eidnara's folds finds no run in flight and a configuration that names another
 model chain. It is absent where the applied fold authority is the harness's own.
@@ -875,7 +875,9 @@ while it is present.
 | field | type | rule |
 | --- | --- | --- |
 | `model` | string | the model as the configuration names it, `provider/id`, with a part that looks like a secret replaced, and then cut at a character boundary to 512 bytes of serialized JSON without the quotes |
-| `cause` | string | `credential_missing`: the run was refused for its credential: the daemon has none for the provider, or another one than the session. `credential_refused`: the provider did not authorize the call: it refused the credential, or the credential has no access to the model. `aws_login`: the daemon's AWS profile needs a new login. `aws_credentials`: the AWS profile gave no credential for another reason. `provider_unsupported`: the daemon calls no model of this provider. `unavailable`: the provider was busy, over a limit, or gave no answer in time. `refused`: the call was refused for good, as for a name the provider does not know, a name that is not in the form `provider/id`, or a model that the account has no access to. `harness_unavailable`: the run was refused for its harness, of which the daemon can lack a verified copy, or did not verify one in time; the reason itself is not reported. `too_long`: the request was longer than the model takes. `unusable_answer`: validation refused the answer. `unknown`: none of these is known, as where the host or the harness lost the run, or the connection to the provider failed or broke off. A consumer treats any other value as `unknown` |
+| `cause` | string | `credential_missing`: the run was refused for its credential: the daemon has none for the provider, or another one than the session. `credential_refused`: the provider did not authorize the call: it refused the credential, or the credential has no access to the model. `aws_login`: the daemon's AWS profile needs a new login. `aws_credentials`: the AWS profile gave no credential for another reason. `provider_unsupported`: the daemon calls no model of this provider. `unavailable`: the provider was busy, over a limit, or gave no answer in time. `refused`: the call was refused for good, as for a name the provider does not know, a name that is not in the form `provider/id`, or a model that the account has no access to. `harness_unavailable`: the run was refused for its harness, of which the daemon can lack a verified copy, or did not verify one in time; the reason itself is not reported. `too_long`: the request was longer than the model takes. `unusable_answer`: validation refused the answer, or the provider ended it, as by its content filter. `unknown`: none of these is known, as where the host or the harness lost the run, or the connection to the provider failed or broke off. A consumer treats any other value as `unknown` |
+| `content_filter` | boolean | present, and then `true`, only where the provider's content filter ended the answer, by a word that is known for one; `cause` is `unusable_answer` there |
+| `over_host_bound` | boolean | present, and then `true`, only where the request was over the 512 KiB that the host takes for a run, so that no model was asked; `cause` is `too_long` there |
 
 A run is made from the messages of one request. Where a later request of the
 session is answered before the run has asked a model, the run gives way, no model

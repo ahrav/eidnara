@@ -161,7 +161,7 @@ pub enum ModelFailureCause {
     HarnessUnavailable,
     /// The request is longer than the model takes.
     TooLong,
-    /// The model answered, and validation refused the answer.
+    /// The model answered, and validation refused the answer, or the provider ended it, as by its content filter.
     UnusableAnswer,
     /// The run ended without a reason that names one of the others.
     Unknown,
@@ -178,6 +178,12 @@ pub const FAILED_MODEL_MAX_BYTES: usize = 512;
 pub struct ModelFailure {
     pub model: String,
     pub cause: ModelFailureCause,
+    /// Whether the provider's content filter ended the answer. A field and no cause of its own: an earlier release passes over a field that it does not know, and could not read the row with such a cause.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub content_filter: bool,
+    /// Whether the request was over the host's bound in bytes, so that no model was asked. `cause` is `too_long` there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub over_host_bound: bool,
 }
 
 impl ModelFailure {
@@ -186,6 +192,8 @@ impl ModelFailure {
         ModelFailure {
             model: crate::redacted_prefix_within_serialized_bytes(model, FAILED_MODEL_MAX_BYTES),
             cause,
+            content_filter: false,
+            over_host_bound: false,
         }
     }
 }
@@ -398,6 +406,32 @@ mod tests {
     fn fired(state: &mut HistorySummarizerDurableState, at: i64) {
         state.firing_seq += 1;
         state.record_fire(FiringTrigger::default(), at, None);
+    }
+
+    /// A row of an earlier release has no such mark, and an earlier release reads a row that has one.
+    #[test]
+    fn a_failures_marks_stand_only_where_they_are_true_and_hinder_no_other_release() {
+        #[derive(Deserialize)]
+        struct Earlier {
+            model: String,
+            cause: ModelFailureCause,
+        }
+        let cause = ModelFailureCause::UnusableAnswer;
+        let without = r#"{"model":"openai/a","cause":"unusable_answer"}"#;
+        let failure = ModelFailure::new("openai/a", cause);
+        assert_eq!(serde_json::to_string(&failure).unwrap(), without);
+        assert_eq!(
+            serde_json::from_str::<ModelFailure>(without).unwrap(),
+            failure
+        );
+        let marked = ModelFailure {
+            content_filter: true,
+            ..failure
+        };
+        let with = serde_json::to_string(&marked).unwrap();
+        assert!(with.contains(r#""content_filter":true"#), "{with}");
+        let read: Earlier = serde_json::from_str(&with).unwrap();
+        assert_eq!((read.model.as_str(), read.cause), ("openai/a", cause));
     }
 
     #[test]
