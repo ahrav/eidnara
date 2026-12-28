@@ -8227,6 +8227,7 @@ mod tests {
                 summary: "User stated: Deploy from main.".to_string(),
                 rationale: rationale.to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
         };
@@ -22122,6 +22123,7 @@ mod tests {
                 summary: summary.to_owned(),
                 rationale: rationale.to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
         };
@@ -22165,6 +22167,7 @@ mod tests {
                 summary: "User stated: Tag every release.".to_owned(),
                 rationale: rationale.to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
         };
@@ -22212,6 +22215,7 @@ mod tests {
                     summary: "User stated: Tag every release.".to_owned(),
                     rationale: rationale.to_string(),
                 },
+                attribution: Default::default(),
                 created_commit_seq: 9,
                 sensitivity: kernel::Sensitivity::Normal,
             };
