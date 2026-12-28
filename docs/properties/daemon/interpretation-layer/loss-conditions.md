@@ -116,7 +116,7 @@ path)` row and leaves it live, so running such a build against a database
 this capture has written leaves two live rows for the path. The next daemon
 incarnation of this capture retires the `(P, P, path)` row on its first pass
 that settles the path and publishes the current text under `git:R`
-(`crates/daemon/src/source_capture_tests.rs#a_legacy_document_row_moves_to_the_derived_repository_identity_after_restart`).
+(`crates/daemon/src/source_capture_tests.rs#a_project_keyed_row_beside_the_derived_row_retires_at_the_next_incarnation`).
 Until then, both rows are retrievable.
 
 ## Capture pre-screen dispositions at HEAD

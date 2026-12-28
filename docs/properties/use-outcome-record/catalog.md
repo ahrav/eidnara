@@ -578,19 +578,23 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: partial - three source-capture tests cover the order, a Kernel that
-is starting, and a stop between the stores and between two pages, two of them
-with the evidence of the session's captures; the use-outcome step runs in the
-same Kernel step. Unexercised: a stop between a page's commit and the hand-over
+Exercised: partial - four source-capture tests cover the order, a Kernel that
+is starting, a stop between the stores and between two pages, and a failed and a
+slow hand-over, three of them with the evidence of the session's captures; the
+use-outcome step runs in the same Kernel step. Unexercised: a stop between a
+page's commit and the hand-over, and a hand-over behind a lock of another process
 Guarantee: `session.delete` holds the capture commit gate, retires the session's
 Kernel sources in pages, each source with its evidence where no other live row
-cites it, then the uncited evidence of sources that ended earlier, hands each
-artifact to the collector, then deletes the Memory Store rows; a Kernel failure
-returns before the Memory Store is touched.
+cites it, then the uncited evidence of sources that ended earlier, then deletes
+the Memory Store rows; a failed inventory read, page commit or use-outcome mark
+returns before the Memory Store is touched. Each artifact's hand-over to the
+collector is best effort and changes no answer.
 Check: `always` - after `ok` the Kernel step and the memory delete both ran in
-that order, and live capture evidence of the session is evidence that a live row
-outside the session's sources cites; after `kernel_unavailable` the memory rows
-are intact.
+that order, and evidence that a live or a retired descriptor of the session
+names was retired unless, as its page's commit or the last inventory read it, a
+live row outside the session's sources cited it; after `kernel_unavailable` the
+memory rows are intact. Evidence whose descriptor's commit failed has none and
+stays until its retention ends.
 Fault/timing angle: A stop between the stores or between two pages, then a
 retry; a Kernel that is starting. A stop between a page's commit and the
 hand-over behind the last page leaves the artifacts to the collector's own run,
@@ -612,6 +616,12 @@ Existing check:
 (`crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`);
 `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`);
+`a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete`
+(`crates/daemon/src/source_capture_tests.rs#a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete`);
+`session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`
+(`crates/daemon/src/source_capture_tests.rs#session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`);
+`session_retirement_pages_are_keyed_by_session_and_ids`
+(`crates/daemon/src/source_capture_tests.rs#session_retirement_pages_are_keyed_by_session_and_ids`);
 `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
 (`crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`

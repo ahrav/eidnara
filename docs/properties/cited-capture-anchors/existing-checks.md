@@ -66,7 +66,7 @@ part.
 | `crates/daemon/tests/harness_sources.rs:3799` `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | same | unaudited |
 | `crates/kernel/src/local_file.rs:806` `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | same | unaudited |
 | `crates/kernel/src/local_file.rs:904` `a_refused_harness_capture_rolls_back_alone_inside_its_page_commit` | same | unaudited |
-| `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`; `crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages` | same, for the deletion of a session | unaudited |
+| `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores` | same, for the deletion of a session | unaudited |
 | `crates/kernel/src/local_file.rs#a_harness_capture_cited_after_it_was_selected_for_expiry_is_kept` | `p2-cited-evidence-is-never-retired-or-swept` | unaudited |
 | `crates/daemon/src/memory_capture.rs:16626` `correction_supersedes_and_replay_or_duplicate_creates_no_extra_memory` | `p2-capture-commit-replays-by-job-key-and-frozen-digest`; `p2-capture-job-and-decision-identity-derive-from-the-source-tuple` | unaudited |
 | `crates/kernel/tests/kernel_envelope.rs:160` `receipt_replay_is_effect_free_and_digest_conflict_is_typed` | `p2-capture-commit-replays-by-job-key-and-frozen-digest` | unaudited |

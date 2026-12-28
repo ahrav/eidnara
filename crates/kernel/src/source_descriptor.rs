@@ -1363,19 +1363,19 @@ pub enum CitingDescriptor {
 }
 
 impl Envelope<'_> {
-    /// The harness captures left without a live descriptor, as a tool call that ran again and a superseded revision leave one: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] that no live row cites and that a retired descriptor names whose identity begins with the three fields of `lead`, beside its artifact's digest, once for each such descriptor. At most `max_rows`, the oldest retention deadline first; a caller that retires each answer reads until one is empty. One call reads the live captures of every session.
+    /// The harness captures left without a live descriptor, as a tool call that ran again and a superseded revision leave one: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] that no live row cites and that a retired descriptor of the session names, `session` its project, harness and session id, beside its artifact's digest, once for each such descriptor. At most `max_rows`, the oldest retention deadline first; a caller that retires each answer reads until one is shorter than that. One call reads the live captures of every session.
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::CorruptCanonicalRow`] when a descriptor that may hold the last field of `lead` does not decode or one that begins with `lead` fails [`Self::source_descriptor_evidence`], and storage errors.
+    /// Returns [`KernelError::CorruptCanonicalRow`] when a descriptor that may hold the session's id does not decode or fails [`Self::source_descriptor_evidence`], and storage errors.
     pub fn captures_without_live_descriptor(
         &self,
-        lead: &[(&str, &str); 3],
+        session: &[&str; 3],
         max_rows: std::num::NonZeroUsize,
     ) -> Result<Vec<(String, String)>, KernelError> {
-        let [_, _, (field, value)] = *lead;
-        let values = [value];
-        let narrowing = Narrowing::new(lead.len() - 1, field, &values);
+        // Both classes of a harness capture begin with the same three fields.
+        let fields = OccurrenceClass::Messages.identity_fields();
+        let narrowing = Narrowing::new(2, fields[2], &session[2..]);
         let sql = format!(
             "SELECT e.artifact_digest,b.object_id,b.observation_payload
              FROM evidence_meta e INDEXED BY idx_evidence_live_retention
@@ -1400,16 +1400,19 @@ impl Envelope<'_> {
             if !narrowing.may_hold(payload) {
                 continue;
             }
-            let identity = stored_detail(payload)?.identity;
-            let named = identity.iter().map(|(name, value)| (&**name, &**value));
-            if !named.take(lead.len()).eq(lead.iter().copied()) {
-                continue;
-            }
             let descriptor: String = row.get(1).map_err(map_sqlite)?;
             let (_, evidence) = self
                 .source_descriptor_evidence(&descriptor)?
                 .ok_or(KernelError::CorruptCanonicalRow)?;
-            found.push((evidence, row.get(0).map_err(map_sqlite)?));
+            let identity = stored_detail(payload)?.identity;
+            let named = identity.iter().map(|(name, value)| (&**name, &**value));
+            let wanted = fields
+                .iter()
+                .zip(session)
+                .map(|(name, value)| (*name, *value));
+            if named.take(session.len()).eq(wanted) {
+                found.push((evidence, row.get(0).map_err(map_sqlite)?));
+            }
         }
         Ok(found)
     }

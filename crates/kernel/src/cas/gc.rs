@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rusqlite::{TransactionBehavior, params};
 use rustix::fs::{self as rfs, AtFlags};
@@ -32,6 +32,8 @@ pub(crate) enum ObjectPresence {
 
 pub(crate) const REFERENCED_GRACE_MS: i64 = 14 * 24 * HOUR_MS;
 const ORPHAN_GRACE_MS: i64 = HOUR_MS;
+/// The least time that the look of a named reclaim waits for a reader: a passed deadline hides no absence.
+const LOOK_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ArtifactGcResult {
@@ -246,12 +248,12 @@ impl KernelStore {
 
     /// Reclaims the artifact `digest` by the collector's own step and returns whether the store holds neither an object
     /// file nor a temporary entry of it. It writes no tombstone, so the same bytes can be published again. Of what the
-    /// collector asks it waives the clocks alone: the two graces, that behind the last reference and that of an orphan,
-    /// and the `retain_until` of a reference that has ended. The artifact stays, as in a collection, under a live
+    /// collector asks it waives the clocks alone: the graces behind the last reference, behind the end of a pin and of an
+    /// orphan, and the `retain_until` of a reference that has ended. The artifact stays, as in a collection, under a live
     /// reference, an active pin, a live reservation, a citing source descriptor that a registered consumer has yet to
     /// pass or that no consumer is registered to pass, and a lost fence, which answers [`KernelError::FenceLost`]. It
-    /// stays too where the writer was not free by `deadline`. A temporary entry ends with its ingest or with the next
-    /// open of the store.
+    /// stays too where the writer was not free by `deadline`, or no reader by then or within a second of the call. A
+    /// temporary entry ends with its ingest or with the next open of the store.
     ///
     /// `now` is Unix epoch milliseconds.
     ///
@@ -270,7 +272,13 @@ impl KernelStore {
             return Err(KernelError::InvalidInput);
         }
         // A call that failed behind its unlink left the digest `Reclaiming`: the bytes are refused until that ends.
-        let owed = artifact_is_reclaiming(&*self.lock_reader()?, digest)?;
+        // Over the whole pool, so that one long read decides nothing.
+        let look = AcquireLimit::until(deadline.max(Instant::now() + LOOK_WAIT));
+        let owed = match self.lock_reader_within(&look) {
+            Ok(reader) => artifact_is_reclaiming(&reader, digest)?,
+            Err(KernelError::Deadline) => return Ok(false),
+            Err(error) => return Err(error),
+        };
         if owed || self.artifact_object_is_present(digest) {
             let candidate = Candidate {
                 digest: digest.to_owned(),

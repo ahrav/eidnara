@@ -1959,6 +1959,8 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
         live_for_session(&store, SESSION).is_empty(),
         "the Kernel step committed"
     );
+    let at_the_stop = (evidence_is_live(&store, &captured), objects(&captured));
+    assert_eq!(at_the_stop.0, vec![false; captured.len()]);
     let tip = store.tip().unwrap();
 
     let retried = delete_session(&handler, SESSION).await;
@@ -1974,7 +1976,7 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
         "another session is untouched"
     );
     let live = |rows: &[LiveDescriptor]| evidence_is_live(&store, rows);
-    assert_eq!(live(&captured), vec![false; captured.len()]);
+    assert_eq!((live(&captured), objects(&captured)), at_the_stop);
     let shared = |row: &LiveDescriptor| {
         let same =
             |other: &LiveDescriptor| other.detail.artifact_digest == row.detail.artifact_digest;
@@ -2003,7 +2005,13 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
         harness: "opencode",
         session_id: SESSION,
     };
-    let (evidence, _) = crate::harness_sources::cited_evidence(&cited.detail).unwrap();
+    let (_, evidence) = store
+        .preview(Instant::now() + Duration::from_secs(5), |preview| {
+            preview.source_descriptor_evidence(&cited.object_id)
+        })
+        .unwrap()
+        .1
+        .unwrap();
     let kept = source_capture::session_page_intent(session, &[evidence]);
     store.commit(kept, |_| Ok(String::new())).unwrap();
     store
@@ -2030,6 +2038,46 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     let refused = source_capture::retire_session_pages(&store, other, one, usize::MAX);
     assert_eq!(refused, Err(kernel::KernelError::Conflict));
     assert!(!object_of(dir.path(), &of_other[0]).exists());
+}
+
+/// What a hand-over to the collector meets fails nothing of the delete. With one unlink refused, the delete answers `ok`, each capture of the session is refused by its evidence id, and one object alone of those that nothing else holds still stands. With the writer busy for a hand-over's whole wait, here in the first one's unlink, the delete answers `ok` behind that one wait and leaves the others to the collector. It rejects a delete that answers the collector's error, hand-overs that end at the first one, and hand-overs that each wait anew.
+#[tokio::test]
+async fn a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete() {
+    for slow in [false, true] {
+        let (handler, dir, _project) = capture_handler(capture_config(true), true).await;
+        let window = [
+            opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+            opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+        ];
+        pass(&handler, transform_with(&window, "base-1")).await;
+        settle(&handler).await;
+        let store = kernel_store(&handler);
+        let captured = live_for_session(&store, SESSION);
+        let objects: BTreeSet<PathBuf> = captured
+            .iter()
+            .map(|row| object_of(dir.path(), row))
+            .collect();
+        assert!(objects.len() >= 3, "{objects:?}");
+        consumers_have_passed(&store);
+        let mut first = true;
+        let unlink = kernel::ArtifactStorageStep::Unlink;
+        store.on_storage_step_for_test(unlink, move || {
+            let refused = std::mem::take(&mut first) && {
+                if slow {
+                    std::thread::sleep(Duration::from_millis(5_100));
+                }
+                !slow
+            };
+            refused.then(|| rustix::io::Errno::NOSPC.raw_os_error())
+        });
+
+        let deleted = delete_session(&handler, SESSION).await;
+        assert_eq!(deleted["ok"], true, "{deleted}");
+        let live = evidence_is_live(&store, &captured);
+        assert_eq!(live, vec![false; captured.len()]);
+        let left = objects.iter().filter(|object| object.exists()).count();
+        assert_eq!(left, if slow { objects.len() - 1 } else { 1 });
+    }
 }
 
 /// `session.delete` through a link, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under the link's spelling has sources under that as well, and they retire too.
@@ -2275,7 +2323,13 @@ async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_betwee
             .unwrap();
     assert!(!done);
     let remaining = live_for_session(&store, SESSION);
-    assert_eq!(remaining.iter().filter(|row| owned(row)).count(), mine - 2);
+    let paged: Vec<LiveDescriptor> = all
+        .iter()
+        .filter(|row| owned(row) && !remaining.contains(row))
+        .cloned()
+        .collect();
+    assert_eq!(paged.len(), 2);
+    assert_eq!(evidence_is_live(&store, &paged), [false, false]);
     assert_eq!(ended(&of_mine), 2, "the page ended its own two captures");
 
     let deleted = delete_session(&handler, SESSION).await;

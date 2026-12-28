@@ -1293,3 +1293,27 @@ fn repeated_captures_keep_references_bounded_by_evidence() {
         0
     );
 }
+
+/// With each pooled reader held, here by two previews of one thread, a named reclaim ends its wait and leaves the artifact, and behind them it takes it. It rejects a look that waits for a reader without an end.
+#[test]
+fn a_named_reclaim_ends_its_wait_for_a_reader() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let ended = store.ingest_artifact(request("ended", b"ended")).unwrap();
+    invalidate(root.path(), &ended.evidence_id, now_ms());
+    let soon = || std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let under_the_readers = store.preview(soon(), |_| {
+        store.preview(soon(), |_| {
+            let passed = std::time::Instant::now();
+            assert_eq!(
+                store.reclaim_artifact(&ended.digest, now_ms(), passed),
+                Ok(false)
+            );
+            Ok(())
+        })
+    });
+    under_the_readers.unwrap();
+    assert!(object_path(root.path(), &ended.digest).exists());
+    assert_eq!(reclaimed(&store, &ended.digest, now_ms()), Ok(true));
+}

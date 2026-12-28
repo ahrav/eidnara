@@ -227,9 +227,9 @@ Open questions: None.
 Type: safety
 Reachability: explicit-config-only - `harness_capture` evidence exists only when source capture is enabled
 Status: active
-Exercised: partial - descriptor and local-file tests retire and sweep cited and uncited evidence, one with a citation that a row gains between the sweep's selection and its check of that row, and the session-delete tests delete a session that holds both. Unexercised: a citation committed between a deletion's listing and its page's commit, which the commit reads again
+Exercised: partial - descriptor and local-file tests retire and sweep cited and uncited evidence, one with a citation that a row gains between the sweep's selection and its check of that row, and the stop-between-stores test deletes a session that holds both. Unexercised: a citation committed between a deletion's listing and its page's commit, which the commit reads again
 Guarantee: `retire_evidence` refuses, and `expire_harness_captures` and `session.delete` keep, an evidence row that a live observation, decision, decision event, or asserted edge cites.
-Check: `always` - after any retirement, sweep, or session deletion, every evidence row cited under `EVIDENCE_CITED_SQL` is live
+Check: `always` - no commit of a retirement, a sweep, or a session deletion ends an evidence row that is cited under `EVIDENCE_CITED_SQL` as that commit ends it
 Fault/timing angle: a citation committed after the sweep selected the row for expiry, or after a deletion listed it
 Required faults and enabling state: `harness_capture` evidence past `retain_until` with one live citing decision event; a pin added after selection; a deleted session one of whose captures a live decision cites
 Confidence: high - [evidence](evidence/p2-cited-evidence-is-never-retired-or-swept.md). Read `crates/kernel/src/slice/write.rs#EVIDENCE_CITED_SQL`, `crates/kernel/src/slice/write.rs#retire_evidence`, `crates/kernel/src/local_file.rs#expire_harness_captures`, and the deletion's `crates/daemon/src/harness_sources.rs#retire_uncited_evidence` and `crates/kernel/src/source_descriptor.rs#captures_without_live_descriptor`

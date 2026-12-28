@@ -1504,25 +1504,10 @@ fn receipt_key(occurrence_id: &str, revision: i64, representation: Representatio
 }
 
 pub(crate) const EVIDENCE_ID_PREFIX: &str = "srcev-object:";
-/// Leads the id a descriptor names its evidence by, before the same receipt key.
-const CITED_ID_PREFIX: &str = "srcev:";
 
 /// The object id of the evidence a unit's receipt key retains its bytes under.
 pub(crate) fn evidence_object_id(key: &str) -> String {
     format!("{EVIDENCE_ID_PREFIX}{key}")
-}
-
-/// The evidence that a descriptor of this module names: the object id the kernel retires it by, and its artifact's digest.
-///
-/// # Errors
-///
-/// Returns [`KernelError::CorruptCanonicalRow`] for an evidence id that no publication here writes.
-pub(crate) fn cited_evidence(
-    detail: &kernel::SourceDescriptorDetail,
-) -> Result<(String, String), KernelError> {
-    let key = detail.evidence_id.strip_prefix(CITED_ID_PREFIX);
-    key.map(|key| (evidence_object_id(key), detail.artifact_digest.clone()))
-        .ok_or(KernelError::CorruptCanonicalRow)
 }
 
 /// Writes inside a commit and returns the result recorded under the write's key.
@@ -2408,7 +2393,7 @@ impl Prepared<'_> {
     }
 
     fn evidence_id(&self) -> String {
-        format!("{CITED_ID_PREFIX}{}", self.key)
+        format!("srcev:{}", self.key)
     }
 
     /// The head a `repository_documents` publication expects. Its producer reads the lineage's historical head ([`kernel::KernelStore::source_lineage_head`]) and proposes exactly the head plus one, 1 for an empty lineage, so the expected head is the revision before the proposal and any gap refuses as a moved head. Every other class names no head.
