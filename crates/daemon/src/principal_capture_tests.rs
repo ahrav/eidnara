@@ -166,7 +166,9 @@ impl Rig {
                 .decisions_for_objects_as_of(&id, tip)
                 .unwrap()
                 .pop()?;
-            let mut said = kernel.decision_attributions_as_of(&id, tip).unwrap();
+            let mut said = kernel
+                .decision_attributions_as_of_for_test(&id, tip)
+                .unwrap();
             decision.payload.summary.contains(text).then(|| {
                 let scope = decision.scope_id.unwrap();
                 (object.domain_id, scope, said.pop().unwrap().1)

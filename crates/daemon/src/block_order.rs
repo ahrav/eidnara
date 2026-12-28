@@ -12,7 +12,8 @@
 //!
 //! A `memory.capture.next` call that finds the capture queue drained starts
 //! model judging for rows that hold no record ([`judging`], [`unjudged`],
-//! [`prompt`]). The statements a prompt shows are data: each is one line
+//! [`prompt`]), where the project's lasting rows can outgrow a block
+//! ([`crowds`]). The statements a prompt shows are data: each is one line
 //! ([`statement_text`]), the instructions say so, and the reply is read by
 //! the numbers the daemon gave ([`parse`]).
 
@@ -27,10 +28,14 @@ use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::canonical_memory::{CanonicalMemory, read_other_sessions};
+use crate::SessionBinding;
+use crate::canonical_memory::{
+    CanonicalMemory, lasting_rows, read_other_sessions, session_row_handle,
+};
 use crate::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS, RowSelection};
 use crate::kernel_routes::{self, ProjectBinding};
-use crate::memory_render::is_positive_memory_category;
+use crate::m0_compose::trim_block_charging;
+use crate::memory_render::{RowHandle, is_positive_memory_category};
 
 /// The domain of the marks. The daemon alone writes and changes its rows:
 /// `kernel.commit` refuses an operation that names the domain, one of its
@@ -173,7 +178,7 @@ pub(crate) fn record(
     };
     kernel.commit_before(deadline, intent, |envelope| {
         let mut domains = HashSet::new();
-        let mut ready = false;
+        let mut ready = [false; 2];
         let mut refusal = None;
         kernel_routes::commit::ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
         let mut written = 0_usize;
@@ -301,6 +306,45 @@ pub(crate) fn order(
 pub(crate) struct Statement {
     pub(crate) memory: String,
     pub(crate) text: String,
+}
+
+/// The share of a block's room that a project's lasting rows take before they are judged. The marks decide only which rows
+/// a block leaves out, so a block that holds every one is the same without them. The rest of the room is for the file lines,
+/// which take up to an eighth ahead of these rows, and for what is stored until the next drain.
+const JUDGED_ABOVE: f64 = 0.75;
+
+/// The room of one session's block: its budget in tokens, and the handle of its lines, which the budget pays for.
+pub(crate) type Room = (f64, RowHandle);
+
+/// The room of the block that the session of `binding` receives, a subagent's among them.
+pub(crate) fn room(binding: &SessionBinding) -> Room {
+    let config = &binding.config;
+    let handle = session_row_handle(config.memory_numbered_block, &binding.harness);
+    (config.memory_budget_tokens, handle)
+}
+
+/// Whether the project's lasting rows take more than [`JUDGED_ABOVE`] of one of `rooms`, as a block that lists a file prints
+/// and charges them.
+/// No session's own rows are left out, as in [`unjudged`].
+pub(crate) fn crowds(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    rooms: &[Room],
+) -> Result<bool, KernelError> {
+    let rows = lasting_rows(store, project)?;
+    let estimate = crate::token_cache::cached_estimate_tokens;
+    Ok(rooms.iter().any(|(budget, handle)| {
+        let kept = trim_block_charging(
+            &[],
+            &[],
+            &rows,
+            &[],
+            budget * JUDGED_ABOVE,
+            estimate,
+            *handle,
+        );
+        kept.len() < rows.len()
+    }))
 }
 
 /// Whether a block delivers the row as a lasting row: a visible

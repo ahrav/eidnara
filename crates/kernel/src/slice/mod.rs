@@ -29,10 +29,10 @@ pub struct DecisionPayload {
     pub rationale: String,
 }
 
-/// Who a decision was written for: two optional members of its stored payload beside those of [`DecisionPayload`],
+/// Who wrote a decision and whom it applies to: two optional members of its stored payload beside those of [`DecisionPayload`],
 /// each absent where none was named and on every row written before the members existed. Who can read the decision
 /// is neither of them: its scope says that.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DecisionAttribution {
     /// The principal in whose name this revision was written.
     pub author: Option<String>,

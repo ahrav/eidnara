@@ -1,6 +1,6 @@
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior};
 
-use super::{DecisionAttribution, DecisionPayload, ObservationPayload};
+use super::{DecisionPayload, ObservationPayload};
 use crate::{CachedSql, KernelError, KernelStore, Sensitivity};
 
 /// Decision visible at a requested commit sequence.
@@ -279,22 +279,32 @@ impl KernelStore {
         .map(|(_, rows)| rows)
     }
 
-    /// The attribution stored with each decision of `object_ids` live at `requested`, with the decision's object id.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::decisions_for_objects_as_of`].
-    pub fn decision_attributions_as_of(
+    /// The attribution stored with each decision of `object_ids` live at `requested`, with its object id. The members
+    /// are read by their names alone, so a payload stored as a list of the two texts names nobody.
+    #[cfg(feature = "test-support")]
+    pub fn decision_attributions_as_of_for_test(
         &self,
         object_ids: &[String],
         requested: i64,
-    ) -> Result<Vec<(String, DecisionAttribution)>, KernelError> {
-        let (_, rows) = self.read_snapshot(requested, |tx, _| {
-            select_decisions_for_objects(tx, requested, object_ids, |row| {
-                Ok((row.get(1)?, payload_from(row)?))
+    ) -> Result<Vec<(String, super::DecisionAttribution)>, KernelError> {
+        const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE object_id=?1";
+        let read = |tx: &Transaction<'_>, _| {
+            let rows = load_decisions_for_objects(tx, requested, object_ids)?.into_iter();
+            rows.map(|row| {
+                let payload = tx.query_row(PAYLOAD_SQL, [&row.object_id], |row| row.get(0));
+                let payload: Vec<u8> = payload.map_err(crate::map_sqlite_to_io)?;
+                let stored: serde_json::Value = serde_json::from_slice(&payload)
+                    .map_err(|_| KernelError::CorruptCanonicalRow)?;
+                let named = |member| Some(stored.get(member)?.as_str()?.to_owned());
+                let attribution = super::DecisionAttribution {
+                    author: named("author"),
+                    applies_to: named("applies_to"),
+                };
+                Ok((row.object_id, attribution))
             })
-        })?;
-        Ok(rows)
+            .collect()
+        };
+        self.read_snapshot(requested, read).map(|(_, rows)| rows)
     }
 
     /// The object ids `observation_id` depends on through `dependency_kind`,
@@ -660,16 +670,6 @@ fn load_decisions_for_objects(
     requested: i64,
     object_ids: &[String],
 ) -> Result<Vec<DecisionRow>, KernelError> {
-    select_decisions_for_objects(tx, requested, object_ids, decision_row_from)
-}
-
-/// The rows of [`load_decisions_for_objects`], each read by `decode` from the shared decision-loader SELECT list.
-fn select_decisions_for_objects<T>(
-    tx: &Transaction<'_>,
-    requested: i64,
-    object_ids: &[String],
-    decode: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
-) -> Result<Vec<T>, KernelError> {
     let ids = serde_json::to_string(object_ids).map_err(|_| KernelError::Io)?;
     let mut statement = tx
         .prepare_cached(
@@ -683,7 +683,7 @@ fn select_decisions_for_objects<T>(
         )
         .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
-        .query_map(rusqlite::params![requested, ids], decode)
+        .query_map(rusqlite::params![requested, ids], decision_row_from)
         .map_err(crate::map_sqlite_to_io)?
         .collect::<rusqlite::Result<_>>()
         .map_err(classify_row_error)?;
@@ -784,6 +784,7 @@ fn load_decision_payload_sizes(
 
 /// Column order matches the shared decision-loader SELECT list.
 fn decision_row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionRow> {
+    let payload = row.get::<_, Vec<u8>>(7)?;
     let sensitivity = row.get::<_, String>(9)?;
     Ok(DecisionRow {
         decision_id: row.get(0)?,
@@ -793,21 +794,15 @@ fn decision_row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionRow> {
         anchor_id: row.get(4)?,
         evidence_id: row.get(5)?,
         decision_kind: row.get(6)?,
-        payload: payload_from(row)?,
+        payload: serde_json::from_slice(&payload).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                payload.len(),
+                rusqlite::types::Type::Blob,
+                Box::new(error),
+            )
+        })?,
         created_commit_seq: row.get(8)?,
         sensitivity: Sensitivity::from_stored(&sensitivity),
-    })
-}
-
-/// The stored payload of a row of the shared decision-loader SELECT list, as the members `T` names.
-fn payload_from<T: serde::de::DeserializeOwned>(row: &rusqlite::Row<'_>) -> rusqlite::Result<T> {
-    let payload = row.get::<_, Vec<u8>>(7)?;
-    serde_json::from_slice(&payload).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(
-            payload.len(),
-            rusqlite::types::Type::Blob,
-            Box::new(error),
-        )
     })
 }
 

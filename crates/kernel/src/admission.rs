@@ -329,8 +329,8 @@ pub struct ChunkDecision {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecisionContent {
     pub decision_kind: String,
-    /// The stored payload bytes, unchecked: for a decision the kernel wrote, the JSON `serde_json` encodes for
-    /// its [`DecisionPayload`](crate::DecisionPayload).
+    /// The stored payload bytes, unchecked: for a decision the kernel wrote, the JSON `serde_json` encodes for its
+    /// [`DecisionPayload`](crate::DecisionPayload), with its [`DecisionAttribution`](crate::DecisionAttribution) behind it.
     pub stored_payload: Vec<u8>,
 }
 
@@ -1517,7 +1517,7 @@ impl Envelope<'_> {
             let survivor = load_subject_facts(self, &replacement.object_id)?;
             self.refuse_barred_lineage(&survivor)?;
         }
-        self.correct_attributed_decision(replaced_object_id, replacement, attribution)
+        self.correct_decision_inner(replaced_object_id, replacement, attribution)
     }
 
     /// A lineage barred by its latest admission decision cannot be corrected or folded.
@@ -3616,7 +3616,7 @@ impl KernelStore {
     /// its own transaction and judges them once, where it meets the scope's first decision in a commit it reaches.
     /// So no payload of another project's scope is read, and a kept scope whose terms do not load fails the walk
     /// that meets one of its decisions, whatever that decision's text holds. Where exactly one scope
-    /// can match the term, the walk reads that scope's decisions through the scope index, newest row first, and
+    /// can match the term, or one alone of those that can names `project`, the walk reads that scope's decisions through the scope index, newest row first, and
     /// reads no row of another scope, so its cost follows the scope's own decisions. That form rests on the rows
     /// of the table standing in the order of their commits, which the one writer keeps by appending. The walk
     /// checks that the commits of the rows it reads do not grow as their rowids fall, and that the scope's newest
@@ -3698,13 +3698,21 @@ impl KernelStore {
                 tested: 0,
                 tested_bytes: 0,
             };
-            let only = matching_scope_ids
-                .as_ref()
-                .filter(|ids| ids.len() == 1)
-                .and_then(|ids| ids.first());
-            let by_scope = match only {
-                Some(scope_id) => walk_one_scope(tx, new_walk(), scope_id, &mut judge, &mut tests)?,
-                None => None,
+            // Of several scopes that can match, those the judge does not admit have no decision tested, so they do not
+            // keep the walk off the one that it does. A scope whose terms do not load counts as admitted: the walk
+            // that meets a decision of it fails.
+            let listed = matching_scope_ids.as_ref();
+            let alone = listed.is_some_and(|ids| ids.len() == 1);
+            let admitted = |id: &&String| alone || judge.admits(id).unwrap_or(true);
+            let read: Vec<_> = listed
+                .into_iter()
+                .flatten()
+                .filter(admitted)
+                .take(2)
+                .collect();
+            let by_scope = match read[..] {
+                [only] => walk_one_scope(tx, new_walk(), only, &mut judge, &mut tests)?,
+                _ => None,
             };
             let (walk, by_scope) = match by_scope {
                 Some(walk) => (walk, true),
@@ -5652,8 +5660,8 @@ fn approval_validity<'a>(
 // policy-digest:serving-end
 
 /// The most bytes of one list a [`ScopeListSlot`] keeps. A list of [`MOST_KEPT_SCOPES`] scopes whose ids a kernel
-/// route wrote takes about 38 KiB. The ids of the matching scopes are among the kept ones, so this bounds both lists.
-const MOST_KEPT_LIST_BYTES: usize = 64 * 1024;
+/// route wrote takes about 38 KiB for projects and 76,801 bytes for principals, whose ids are of 147 bytes. The ids of the matching scopes are among the kept ones, so this bounds both lists.
+const MOST_KEPT_LIST_BYTES: usize = 80 * 1024;
 
 /// The scopes a request under one scope term reads by, listed in one snapshot of one store, with what they are
 /// listed for: a scope's row and its terms are written once, in the commit that creates it, and never changed, so
@@ -5673,7 +5681,7 @@ struct ScopeLists {
 
 /// Where the requests of one route keep the lists of scopes they read by, so that, where the lists fit, they pass
 /// over the store's scope terms once and again only behind a new scope. It starts empty, holds scope ids in memory
-/// alone, at most 512 of them (`MOST_KEPT_SCOPES`) and 64 KiB (`MOST_KEPT_LIST_BYTES`) in each of its two lists,
+/// alone, at most 512 of them (`MOST_KEPT_SCOPES`) and 80 KiB (`MOST_KEPT_LIST_BYTES`) in each of its two lists,
 /// and is gone with its owner.
 #[derive(Debug, Default)]
 pub struct ScopeListSlot(Mutex<Option<Arc<ScopeLists>>>);
@@ -5754,7 +5762,7 @@ impl Preview<'_> {
     /// holds: candidates, since the list keeps a redacted term and one whose operator it does not evaluate, and
     /// reads no term on another dimension. A scope with no term on the dimension is left out. `None` where the
     /// slot keeps no lists for this snapshot: more than 512 scopes can match or hold no term on the dimension, a
-    /// stored set does not evaluate, or their list passes 64 KiB.
+    /// stored set does not evaluate, or their list passes 80 KiB.
     pub fn scopes_that_can_match(
         &self,
         scope: ScopeTermFilter<'_>,
@@ -8068,6 +8076,24 @@ mod tests {
         assert_eq!(listed, [11, 12, 13]);
     }
 
+    /// A slot keeps the lists of as many scopes as its count allows where each id is a principal's, the longest a
+    /// kernel route writes.
+    #[test]
+    fn a_slot_keeps_the_most_scopes_it_may_of_principals_ids() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        fixture_rows(
+            directory.path(),
+            "WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<512)
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             SELECT printf('project:%064d:principal:%064d',0,n),0,'project','exact','one' FROM numbered",
+        );
+        let kept = store.read_snapshot(0, |tx, _| {
+            ScopeListSlot::default().at(tx, store.incarnation(), PROJECT_ONE)
+        });
+        assert!(kept.unwrap().1.is_some());
+    }
+
     /// The scopes a read lists are bounded and a listing's failures are told apart. A domain read lists 512
     /// scopes the prefilter can keep, and one more sends it through the domain's index, as a stored set the
     /// listing cannot evaluate does; an interrupted listing fails the read, where a listing that fell back on
@@ -8852,7 +8878,7 @@ mod tests {
         assert!(held(&slot).is_none());
     }
 
-    /// A slot holds a list of 65,536 bytes and none past them, and nothing of a listing that was stopped, which
+    /// A slot holds a list of 81,920 bytes and none past them, and nothing of a listing that was stopped, which
     /// fails its request. The list is `["scope-one","<id>"]`, 16 bytes beside the further scope's id.
     #[test]
     fn a_slot_holds_no_list_past_its_bytes_and_none_that_was_stopped() {
@@ -8873,7 +8899,7 @@ mod tests {
             assert_eq!(held(slot).is_some(), listed == Ok(true));
             (listed, steps.load(Ordering::Relaxed))
         };
-        let id = "x".repeat(65_521);
+        let id = "x".repeat(81_905);
         let connection = fixture_rows(
             directory.path(),
             &format!(

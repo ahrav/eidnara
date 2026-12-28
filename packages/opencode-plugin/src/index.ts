@@ -66,6 +66,7 @@ import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { networkNoticeTitle } from "./shared/network-report";
+import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { liveNotification } from "./shared/rpc-notifications";
@@ -211,6 +212,10 @@ const server: Plugin = async (ctx) => {
     }
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
+    /** For a notice that is kept beside the queue, whose `show` takes what still holds of it. */
+    const atItsTurn: Turn = { isAhead: true, holds: () => true };
+    const showLong = (toast: TuiToast): boolean =>
+        showTuiToast(toast) && holdScreen(toast.duration);
     let heldRefusal: { toast: TuiToast; managedStartsOk: number | undefined } | undefined;
     startRefusals.listen((notice, logged, saysNoDaemon) => {
         log.error(`[eidnara] ${logged}`);
@@ -218,7 +223,8 @@ const server: Plugin = async (ctx) => {
         const toast = startRefusalToast(notice, unfolded);
         // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
         const refusedAt = networkNoticeTitle(notice) === undefined ? managedStartsOk : undefined;
-        heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk: refusedAt };
+        // It does not wait: a later one says more, and nothing works meanwhile.
+        heldRefusal = showLong(toast) ? undefined : { toast, managedStartsOk: refusedAt };
     });
     const pluginConfig = loadedPluginConfig.config;
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
@@ -322,7 +328,8 @@ const server: Plugin = async (ctx) => {
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
-            routeNotices.deliver((text) => showTuiToast(routeToast(text)));
+            const show = () => routeNotices.deliver((text) => showLong(routeToast(text)));
+            void inTurn(ctx.client, atItsTurn, show);
         },
         addresses,
     );
@@ -332,6 +339,7 @@ const server: Plugin = async (ctx) => {
     const hooks = await createSessionHooksAsync({
         ctx,
         pluginConfig,
+        admission,
         liveSessionState,
         rustModeModuleClient: moduleClient,
         lifetime: lifetime.signal,
@@ -363,6 +371,7 @@ const server: Plugin = async (ctx) => {
         registerRpcHandlers(rpcServer, {
             directory: ctx.directory,
             config: pluginConfig,
+            admission,
             client: ctx.client,
             liveSessionState,
             rustModeModuleClient: moduleClient,
@@ -373,17 +382,15 @@ const server: Plugin = async (ctx) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
         rpcServer.setHelloHandoff((send) => {
-            routeNotices.deliver((text) =>
-                send(liveNotification("toast", { ...routeToast(text) })),
-            );
+            const show = (toast: TuiToast) =>
+                send(liveNotification("toast", { ...toast })) && holdScreen(toast.duration);
+            // It comes at once here too, and what a route was answered with leaves it its time.
             const held = heldRefusal;
-            if (held === undefined) return;
-            if (
-                (held.managedStartsOk !== undefined && held.managedStartsOk !== managedStartsOk) ||
-                send(liveNotification("toast", { ...held.toast }))
-            ) {
-                heldRefusal = undefined;
-            }
+            const isStale =
+                held?.managedStartsOk !== undefined && held.managedStartsOk !== managedStartsOk;
+            if (held !== undefined && (isStale || show(held.toast))) heldRefusal = undefined;
+            const tellRoute = () => routeNotices.deliver((text) => show(routeToast(text)));
+            void inTurn(ctx.client, atItsTurn, tellRoute);
         });
 
         // Startup warms this instance's model context limits from OpenCode's SDK once.
@@ -438,15 +445,19 @@ const server: Plugin = async (ctx) => {
     const offNotice =
         pluginConfig.enabled && eidnara ? summarizerOffNotice(pluginConfig) : undefined;
     if (offNotice !== undefined) log.warn(`[eidnara] ${offNotice}`);
-    const notifySummarizerOff = (): void =>
-        tellSummarizerOff(offNotice, (message) =>
-            showTuiToast({
-                title: "Eidnara: the summarizer is off",
-                message,
-                variant: "warning",
-                duration: LONG_NOTICE_DURATION_MS,
-            }),
-        );
+    const showSummarizerOff = (message: string): boolean =>
+        showLong({
+            title: "Eidnara: the summarizer is off",
+            message,
+            variant: "warning",
+            duration: LONG_NOTICE_DURATION_MS,
+        });
+    const notifySummarizerOff = (): void => {
+        if (offNotice === undefined) return;
+        // The file counts as it was when this process started, so the notice stays true until the next start.
+        const show = () => tellSummarizerOff(offNotice, showSummarizerOff);
+        void inTurn(ctx.client, { isAhead: true, holds: () => true }, show);
+    };
 
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
@@ -457,6 +468,7 @@ const server: Plugin = async (ctx) => {
      */
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
+            endTurns(ctx.client);
             heldRefusal = undefined;
             endModelLimits(liveSessionState.modelLimits);
             try {

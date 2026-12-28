@@ -10,7 +10,9 @@
 //! derived classes, so visibility follows the kernel's admission rules rather
 //! than anything the caller asserts. Each target a commit names is judged by
 //! the route's scope ahead of any other answer about it, and one outside it
-//! answers `not_found`, as an id never written does.
+//! answers as an id never written does in the same request: `not_found`, but
+//! that a new row's evidence and anchor are answered for at the kernel's own
+//! check of them, behind its other checks of the row.
 //!
 //! # Disputes
 //!
@@ -790,29 +792,31 @@ pub(crate) fn decision_scope(
     envelope: &mut Envelope<'_>,
     project: &ProjectBinding,
     principal_only: bool,
-    scope_ready: &mut bool,
+    [shared_ready, hers_ready]: &mut [bool; 2],
     domains_ready: &mut HashSet<String>,
     refused: &mut Option<CommitFailure>,
 ) -> Result<(String, DecisionAttribution), KernelError> {
     let author = project.principal().map(str::to_owned);
     if !principal_only {
-        ensure_scope(envelope, project, scope_ready, domains_ready, refused)?;
+        ensure_scope(envelope, project, shared_ready, domains_ready, refused)?;
         let applies_to = None;
         return Ok((
             project.scope_id(),
             DecisionAttribution { author, applies_to },
         ));
     }
-    let expected = project
-        .principal_scope_spec(PROJECT_SCOPES_DOMAIN_ID)
-        .ok_or(KernelError::InvalidInput)?;
-    let scope_id = expected.scope_id.clone();
-    ensure_scope_object(envelope, expected, domains_ready, refused)?;
-    let applies_to = author.clone();
+    if !*hers_ready {
+        let expected = project
+            .principal_scope_spec(PROJECT_SCOPES_DOMAIN_ID)
+            .ok_or(KernelError::InvalidInput)?;
+        ensure_scope_object(envelope, expected, domains_ready, refused)?;
+        *hers_ready = true;
+    }
+    let (scope_id, applies_to) = (project.reader_id(), author.clone());
     Ok((scope_id, DecisionAttribution { author, applies_to }))
 }
 
-/// An id that no evidence row and no anchor holds: each writer refuses a blank one.
+/// The kernel takes a blank evidence or anchor id for one never written, and reads no table for it.
 const NEVER_WRITTEN: &str = "";
 
 /// Puts [`NEVER_WRITTEN`] in the place of the evidence and the anchor of a new row that the route may not cite, so
@@ -836,7 +840,9 @@ fn hide_citations_outside(
             *id = NEVER_WRITTEN.to_owned();
         }
     }
+    // An id that the kernel refuses as an identity stays, so that the kernel refuses it: no anchor holds it.
     if let Some(id) = anchor_id
+        && kernel::is_clean_identity(id)
         && !envelope.anchor_named_in(id, |scope_id| filter.matches_in(envelope, Some(scope_id)))?
     {
         *id = NEVER_WRITTEN.to_owned();
@@ -1177,8 +1183,7 @@ fn apply(
     plan: &CommitPlan,
     refused: &mut Option<CommitFailure>,
 ) -> Result<String, KernelError> {
-    let scope_id = plan.project.scope_id();
-    let mut scope_ready = false;
+    let mut scopes_ready = [false; 2];
     let mut domains_ready: HashSet<String> = HashSet::new();
     let mut result = CommitResult::default();
     for operation in &plan.operations {
@@ -1194,7 +1199,7 @@ fn apply(
                     envelope,
                     &plan.project,
                     spec.principal_only,
-                    &mut scope_ready,
+                    &mut scopes_ready,
                     &mut domains_ready,
                     refused,
                 )?;
@@ -1219,7 +1224,7 @@ fn apply(
                     envelope,
                     &plan.project,
                     spec.principal_only,
-                    &mut scope_ready,
+                    &mut scopes_ready,
                     &mut domains_ready,
                     refused,
                 )?;
@@ -1262,6 +1267,13 @@ fn apply(
                                     != state.object.sensitivity
                                 {
                                     return Err(KernelError::AdmissionPolicy);
+                                }
+                                // The mark names the survivor's kind of scope,
+                                // as a successor's names its own.
+                                let hers = plan.project.principal().is_some()
+                                    && state.scope_id == Some(plan.project.reader_id());
+                                if spec.principal_only != hers {
+                                    return Err(KernelError::InvalidInput);
                                 }
                                 (true, state.object.source_revision)
                             } else {
@@ -1328,7 +1340,7 @@ fn apply(
                 ensure_scope(
                     envelope,
                     &plan.project,
-                    &mut scope_ready,
+                    &mut scopes_ready[0],
                     &mut domains_ready,
                     refused,
                 )?;
@@ -1336,13 +1348,18 @@ fn apply(
                 // outside the route's scope, live or retired, answers as an id
                 // never written, and so do a scope's row and a domain's row,
                 // which stand under no scope.
-                for dependency in &spec.dependencies {
-                    scoped_object_state(envelope, filter, &dependency.dependency_object_id)?;
+                // Where the kernel takes one for no identity, no row is read.
+                let named = || (spec.dependencies.iter()).map(|named| &named.dependency_object_id);
+                if named().any(|id| id.trim().is_empty() || !kernel::is_clean_identity(id)) {
+                    return Err(KernelError::InvalidInput);
+                }
+                for id in named() {
+                    scoped_object_state(envelope, filter, id)?;
                 }
                 let mut spec = spec.clone();
                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
                 hide_citations_outside(envelope, filter, cited)?;
-                let spec = spec.into_spec(&plan.source_kind, &scope_id);
+                let spec = spec.into_spec(&plan.source_kind, &plan.project.scope_id());
                 let outcome = envelope.insert_observation(spec)?;
                 admit(envelope, &outcome.object_id, plan.classes)?;
                 result.touched.push(outcome.object_id);

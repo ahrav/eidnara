@@ -2511,6 +2511,10 @@ pub struct ModuleMeta {
     /// A withheld composition differs from an empty canonical snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory: Option<ProjectMemoryComposition>,
+    /// The `entity` term of the principal whose read the last HARD composed m0 from; `None` where the route named none,
+    /// as in all metadata written before the member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_memory_reader: Option<String>,
     /// The expiry cutoff FROZEN at the last HARD (the module clock at materialization). A
     /// memory's expiry is judged against THIS, not a live clock, so every later SOFT/defer
     /// compose sees the SAME memory set the m0 baseline was built against — a memory
@@ -3407,12 +3411,6 @@ struct ActiveWriteTransaction<'tx> {
     prepared: std::cell::RefCell<PreparedWrite>,
 }
 
-enum WriteWait<'a> {
-    Unbounded,
-    Deadline(Instant),
-    Cancellable(Instant, &'a dyn Fn() -> bool),
-}
-
 impl PreparedWrite {
     fn new(family: DurableWriteFamily) -> Self {
         Self {
@@ -3745,7 +3743,7 @@ impl PreparedWrite {
         store: &SqliteStore,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
-        self.execute_with_wait(store, WriteWait::Unbounded, operation)
+        self.execute_bounded(store, None, operation)
     }
 
     /// [`Self::execute`] whose connection and write-lock acquisition end at `deadline` when one
@@ -3755,19 +3753,6 @@ impl PreparedWrite {
         self,
         store: &SqliteStore,
         deadline: Option<Instant>,
-        operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
-    ) -> Result<T, MemoryStoreError> {
-        self.execute_with_wait(
-            store,
-            deadline.map_or(WriteWait::Unbounded, WriteWait::Deadline),
-            operation,
-        )
-    }
-
-    fn execute_with_wait<T>(
-        self,
-        store: &SqliteStore,
-        wait: WriteWait<'_>,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
         let redaction_failure = std::cell::Cell::new(None);
@@ -3788,12 +3773,9 @@ impl PreparedWrite {
                 WriteDisposition::Replay(value) => Ok(value),
             }
         };
-        let result = match wait {
-            WriteWait::Unbounded => store.with_conn_fenced(write),
-            WriteWait::Deadline(deadline) => store.with_conn_fenced_within(deadline, write),
-            WriteWait::Cancellable(deadline, stopped) => {
-                store.with_conn_fenced_until(deadline, stopped, write)
-            }
+        let result = match deadline {
+            Some(deadline) => store.with_conn_fenced_within(deadline, write),
+            None => store.with_conn_fenced(write),
         };
         match redaction_failure.get() {
             Some(kind) => Err(MemoryStoreError::Redaction(kind)),
@@ -6085,6 +6067,10 @@ pub struct NoteConditionCompile<'a> {
     pub compile_status: Option<&'a str>,
 }
 
+/// What [`StoredNote::anchor_block_id`] holds once the user has taken back the turn that the note was written in. The
+/// id of a block has a `#`, so none reads so.
+const UNDONE_NOTE_ANCHOR: &str = "undone";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredNote {
     pub id: i64,
@@ -6129,6 +6115,13 @@ pub struct StoredNote {
     pub updated_at_ms: i64,
     pub context_store_uuid: Option<String>,
     pub context_row_id: Option<i64>,
+}
+
+impl StoredNote {
+    /// Whether the user has taken back the turn that the note was written in.
+    pub fn is_undone(&self) -> bool {
+        self.anchor_block_id.as_deref() == Some(UNDONE_NOTE_ANCHOR)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -11584,12 +11577,6 @@ impl MemoryStore {
         f: impl FnOnce(&storage::GuardedConn<'_>) -> rusqlite::Result<T>,
     ) -> Result<T, storage::StoreError> {
         self.inner.with_conn(f)
-    }
-
-    /// Failed connection or SQLite BEGIN attempts by cancellable fenced writers.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fenced_write_wait_polls_for_test(&self) -> usize {
-        self.inner.fenced_write_wait_polls_for_test()
     }
 
     /// Runs `f` inside one fenced write transaction; an `Err` rolls back every statement it ran.
@@ -17515,6 +17502,73 @@ impl MemoryStore {
         })
     }
 
+    /// The notes of a session that name the block they were written behind, each with that block, without those that
+    /// were dismissed or are known to be of a turn that was taken back.
+    pub fn anchored_notes(
+        &self,
+        project_path: &str,
+        session_id: &str,
+    ) -> Result<Vec<(i64, String)>, MemoryStoreError> {
+        let notes = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT id, anchor_block_id FROM notes
+                  WHERE project_path = ?1 AND session_id = ?2 AND status <> 'dismissed'
+                    AND anchor_block_id <> ?3",
+            )?
+            .query_map(params![project_path, session_id, UNDONE_NOTE_ANCHOR], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
+            .collect()
+        })?;
+        Ok(notes)
+    }
+
+    /// Marks a note as of a turn that the user took back, where the message `gone`, behind which it was written, stood
+    /// behind `last_known`, the last message that the undo left. One that stood ahead of that is folded, or an edit
+    /// took it. The order is that of the passes that stored the two. A message that no pass has stored was the newest
+    /// of its own, and one that came with the history of a parent is the oldest. Without `last_known` the undo left
+    /// nothing.
+    ///
+    /// The versions of the note stay as they are: no render and no evaluation depends on the mark, and what a session
+    /// was shown already stays.
+    pub fn mark_undone_note(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        note_id: i64,
+        gone: &str,
+        last_known: Option<&str>,
+    ) -> Result<bool, MemoryStoreError> {
+        let mut write = PreparedWrite::new(DurableWriteFamily::Notes);
+        write.domain_owner("project", project_path, note_id.to_string());
+        write.existing_identity("project_path", project_path)?;
+        write.existing_identity("session_id", session_id)?;
+        self.with_prepared_note_conn_fenced(project_path, write, |coordinated| {
+            let changed = coordinated.tx.execute(
+                "UPDATE notes SET anchor_block_id = ?1
+                  WHERE id = ?2 AND project_path = ?3 AND session_id = ?4
+                    AND NOT EXISTS (
+                        SELECT 1 FROM block_identities gone JOIN block_identities last
+                          ON last.session_id = gone.session_id AND last.mid = ?6
+                         WHERE gone.session_id = ?4 AND gone.mid = ?5
+                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0))",
+                params![
+                    UNDONE_NOTE_ANCHOR,
+                    note_id,
+                    project_path,
+                    session_id,
+                    gone,
+                    last_known
+                ],
+            )?;
+            Ok(if changed == 0 {
+                WriteDisposition::Replay(false)
+            } else {
+                WriteDisposition::Applied(true)
+            })
+        })
+    }
+
     /// Whether the note deliveries of the session show the notes of its stored m1 to be of the project `project_path`. The
     /// session has recorded deliveries, each of them, whatever its disposition, names that project, and one is of
     /// `first_note`, the first note of m1. A delivery recorded with no project names none. The query seeks once for each
@@ -19910,13 +19964,15 @@ const NOTE_INSERT_COLUMNS: &str = note_columns!();
 const NOTE_SELECT_COLUMNS: &str = concat!("id, ", note_columns!());
 
 // ?2 = condition changed, ?5 = compiler-input edit (content or condition). A compiler-input
-// edit advances source_revision and resets compiled evaluation state; ?7..?10 replace the
-// compile authoring metadata only when the condition changed.
+// edit advances source_revision and resets compiled evaluation state, and takes the mark of an
+// undone turn off, since the turn of the edit stands; ?7..?10 replace the compile authoring
+// metadata only when the condition changed.
 const NOTE_CAS_UPDATE_SQL: &str = "UPDATE notes SET content = ?1,
     surface_condition = CASE WHEN ?2 THEN ?3 ELSE surface_condition END,
     status = ?4, status_version = status_version + 1, state_version = state_version + 1,
     source_revision = source_revision + CASE WHEN ?5 THEN 1 ELSE 0 END,
     updated_at_ms = ?6,
+    anchor_block_id = CASE WHEN ?5 THEN nullif(anchor_block_id, 'undone') ELSE anchor_block_id END,
     last_checked_at = CASE WHEN ?5 THEN NULL ELSE last_checked_at END,
     ready_at = CASE WHEN ?5 THEN NULL ELSE ready_at END,
     ready_reason = CASE WHEN ?5 THEN NULL ELSE ready_reason END,

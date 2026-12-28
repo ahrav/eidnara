@@ -390,26 +390,14 @@ impl Envelope<'_> {
         replaced_object_id: &str,
         replacement: DecisionSpec,
     ) -> Result<DecisionWriteOutcome, KernelError> {
-        self.correct_attributed_decision(
-            replaced_object_id,
-            replacement,
-            DecisionAttribution::default(),
-        )
-    }
-
-    /// [`Self::correct_decision`] whose replacement carries `attribution`; a fold keeps the survivor's own.
-    pub(crate) fn correct_attributed_decision(
-        &mut self,
-        replaced_object_id: &str,
-        replacement: DecisionSpec,
-        attribution: DecisionAttribution,
-    ) -> Result<DecisionWriteOutcome, KernelError> {
+        let attribution = DecisionAttribution::default();
         self.guarded(|envelope| {
             envelope.correct_decision_inner(replaced_object_id, replacement, attribution)
         })
     }
 
-    fn correct_decision_inner(
+    /// [`Self::correct_decision`] whose replacement carries `attribution`; a fold keeps the survivor's own.
+    pub(crate) fn correct_decision_inner(
         &mut self,
         replaced_object_id: &str,
         replacement: DecisionSpec,
@@ -1107,7 +1095,7 @@ fn fold_cited_evidence_class(
     evidence_id: Option<&RedactedField>,
     asserted: Sensitivity,
 ) -> Result<Sensitivity, KernelError> {
-    let Some(evidence_id) = evidence_id else {
+    let Some(evidence_id) = evidence_id.filter(|id| !id.text.trim().is_empty()) else {
         return Ok(asserted);
     };
     let stored: Option<String> = tx
@@ -1232,6 +1220,8 @@ fn require_parents(
     require_optional_live(tx, "evidence_meta", "evidence_id", evidence_id)
 }
 
+/// A blank reference names nothing, so it is absent whatever the table holds: no writer lays a blank key down, and a
+/// caller that hides a reference blanks it.
 fn require_optional_live(
     tx: &Transaction<'_>,
     table: &str,
@@ -1239,6 +1229,7 @@ fn require_optional_live(
     value: Option<&RedactedField>,
 ) -> Result<(), KernelError> {
     match value {
+        Some(value) if value.text.trim().is_empty() => Err(KernelError::NotFound),
         Some(value) => require_live(tx, table, column, &value.text),
         None => Ok(()),
     }

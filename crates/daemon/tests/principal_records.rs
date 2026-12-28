@@ -12,18 +12,21 @@ mod targets;
 use std::path::Path;
 
 use daemon::kernel_route_fixtures::{commit_verified_memory, route_identity};
-use daemon::kernel_routes::read::MAX_READ_ROWS;
+use daemon::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS};
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::DecisionAttribution;
 use serde_json::{Value, json};
 use support::applied::applied_messages;
-use support::kernel_daemon::{KernelDaemon, commit_request, object_ids};
+use support::kernel_daemon::{KernelDaemon, candidate, commit_request, object_ids, verdicts};
 
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice' | sha256sum`.
 const ALICE: &str = "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
 /// The same of `Alice`: one name in two spellings is two principals.
 const CAPITAL_ALICE: &str =
     "principal:af5cf5147b86d403a83eb17cee29b9d8e2273c85e4cb1c40ab18d752e5affc42";
+
+/// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob' | sha256sum`.
+const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
 
 /// A route of one session on one project, with the principal it names.
 struct Reader<'a> {
@@ -77,7 +80,8 @@ impl<'a> Reader<'a> {
         self.call("kernel.read", merged(base, body)).await
     }
 
-    /// The messages that a pass of the session serves, as text, and what the pass says of the memory it read.
+    /// The messages that a pass of the session serves, as text, and its answer less what no two passes share: its
+    /// timings and the name of its output.
     async fn pass(&self) -> (String, Value) {
         let request = json!({
             "kind": "transform", "boundary": null, "base_revision": "principal-base",
@@ -86,10 +90,13 @@ impl<'a> Reader<'a> {
                 "role": "user", "content": [{"kind": {"type": "text", "text": "live prompt"}}],
                 "meta": {"harness_id": "m1"}}}],
         });
-        let answer = self.call("transform", request.clone()).await;
+        let mut answer = self.call("transform", request.clone()).await;
         assert_eq!(answer["status"], "ok", "{answer}");
         let text = serde_json::to_string(&applied_messages(&request, &answer)).unwrap();
-        (text, answer["project_memory"].clone())
+        for own in ["timings", "output_revision"] {
+            answer.as_object_mut().unwrap().remove(own).unwrap();
+        }
+        (text, answer)
     }
 }
 
@@ -106,6 +113,10 @@ fn row(id: &str, revision: i64, summary: &str) -> Value {
         "decision_kind": "PROJECT_RULES", "payload": {"summary": summary, "rationale": "as stated"},
         "source_id": "lineage", "source_revision": revision,
     })
+}
+
+fn refused(reason: &str) -> Value {
+    json!({"state": {"kind": "invalid", "reason": reason}})
 }
 
 fn insert(spec: Value) -> Value {
@@ -136,7 +147,8 @@ fn lay_facts(daemon: &KernelDaemon, facts: &[(&str, &str)]) {
 /// Alice's notes: one more than a page of `kernel.read` holds.
 const NOTES: usize = MAX_READ_ROWS + 1;
 
-/// Lays the shared rows of `daemon`'s project down among alice's, which `alice` commits for herself alone.
+/// Lays the shared rows of `daemon`'s project down among alice's, which `alice` commits for herself alone. Her facts
+/// hold more bytes than one page or one pass reads.
 async fn lay_down(daemon: &KernelDaemon, alice: &Reader<'_>) {
     let shared = Reader::open(daemon, 20, daemon.project(), "writer", None).await;
     let one = insert(row("shared-1", 1, "harbor one"));
@@ -154,6 +166,10 @@ async fn lay_down(daemon: &KernelDaemon, alice: &Reader<'_>) {
     let corrected = alone(row("note-0b", 2, "harbor lantern corrected"));
     let correction = supersede("note-0", corrected);
     alice.committed("correct", vec![correction]).await;
+    let wide = "wide ".repeat(MAX_READ_ROW_BYTES / 16 / 5);
+    let ids: Vec<_> = (2..20).map(|index| format!("note-{index}")).collect();
+    let wide: Vec<_> = ids.iter().map(|id| (&**id, &*wide)).collect();
+    lay_facts(daemon, &wide);
     let facts = [
         ("shared-1", "harbor fact"),
         ("note-1", "harbor lantern fact"),
@@ -163,9 +179,8 @@ async fn lay_down(daemon: &KernelDaemon, alice: &Reader<'_>) {
 
 /// What each kernel reader answers `reader`, with the reader's name.
 async fn answers(reader: &Reader<'_>) -> Vec<(&'static str, Value)> {
-    let candidate = |id: &str, revision: i64| json!({"object_id": id, "source_revision": revision});
     let batch = json!({"destination": "local", "candidates": [
-        candidate("shared-1", 1), candidate("note-1", 1), candidate("note-0b", 2)]});
+        candidate("shared-1", 1), candidate("note-1", 1), candidate("note-0b", 2), candidate("never", 1)]});
     let ids = json!(["shared-1", "note-0", "note-0b", "note-1"]);
     let matching = json!({"matching": "harbor lantern", "decisions_of": "memory"});
     let mut told = Vec::new();
@@ -201,8 +216,9 @@ fn of_project(daemon: &KernelDaemon, answer: &Value) -> String {
 }
 
 /// RM1. Alice's notes are more than a page holds and match every query better than the shared rows. Bob, `Alice` in
-/// another spelling and a route that names no principal are answered by each reader byte for byte as on a store that
-/// holds the notes in another project, ahead of alice's asking and behind it. Alice is served them in both sessions.
+/// two other spellings and a route that names no principal are answered by each reader, and by a pass, byte for byte as
+/// on a store that holds the notes in another project, ahead of alice's asking and behind it. Alice is served them in
+/// both sessions.
 #[tokio::test]
 async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     let (with, without) = (KernelDaemon::start().await, KernelDaemon::start().await);
@@ -220,6 +236,7 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
         (30, "bob-1", Some("bob")),
         (31, "none-1", None),
         (32, "capital-1", Some("Alice")),
+        (33, "spaced-1", Some("alice ")),
     ] {
         others.push((
             Reader::open(&with, channel, with.project(), session, principal).await,
@@ -235,6 +252,9 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
                 assert_eq!(told, expected, "{what}, {} {round}", here.session);
                 assert!(told.contains("shared-1"), "{what}: {told}");
             }
+            let judged = verdicts(&told.last().unwrap().1).into_iter();
+            let judged = judged.map(|(_, verdict)| verdict).collect::<Vec<_>>();
+            assert_eq!(judged, ["ok", "wrong_scope", "wrong_scope", "retracted"]);
         }
         let (mut mine, mut later) = (answers(&alice).await, answers(&again).await);
         for told in [&mut mine, &mut later] {
@@ -244,7 +264,10 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
         assert!(mine == later, "her two sessions differ");
         let of = |what: &str| &mine.iter().find(|(name, _)| *name == what).unwrap().1;
         assert_eq!(of("plain page")["truncated"], true);
-        assert_eq!(object_ids(of("automatic page")).len(), 2);
+        let automatic = object_ids(of("automatic page"));
+        assert!(automatic.contains(&"fact-note-1".to_owned()));
+        assert!(automatic.contains(&"fact-shared-1".to_owned()));
+        assert_eq!(of("automatic page")["truncated"], true);
         assert_eq!(
             object_ids(of("page by id")),
             ["note-0b", "note-1", "shared-1"]
@@ -261,9 +284,9 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     // Delivery: the block that a pass composes.
     let hers = "harbor lantern fact";
     for (here, there) in &others {
-        let ((told, read), (expected, expected_read)) = (here.pass().await, there.pass().await);
-        assert_eq!(told, expected, "{}", here.session);
-        assert_eq!(read["truncated"], expected_read["truncated"]);
+        let ((told, answer), (_, expected)) = (here.pass().await, there.pass().await);
+        let (answer, expected) = (of_project(&with, &answer), of_project(&without, &expected));
+        assert_eq!(answer, expected, "{}", here.session);
         assert!(
             told.contains("harbor fact") && !told.contains(hers),
             "{told}"
@@ -323,7 +346,7 @@ async fn author_reader_and_applicability_are_stored_apart_and_taken_from_the_rou
         ),
     ] {
         let ids = [id.to_owned()];
-        let stored = store.decision_attributions_as_of(&ids, daemon.tip());
+        let stored = store.decision_attributions_as_of_for_test(&ids, daemon.tip());
         assert_eq!(stored.unwrap(), [(id.to_owned(), attribution)]);
         let rows = store.decisions_for_objects_as_of(&ids, daemon.tip());
         let scope = rows.unwrap().remove(0).scope_id.unwrap();
@@ -339,8 +362,8 @@ async fn author_reader_and_applicability_are_stored_apart_and_taken_from_the_rou
 
     let tip = daemon.tip();
     let marked = vec![insert(alone(row("marked", 1, "marked")))];
-    let refused = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
-    assert_eq!(none.commit("marked", marked).await, refused);
+    let answer = none.commit("marked", marked).await;
+    assert_eq!(answer, refused("invalid_input"));
     assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
     daemon.shutdown().await;
 }
@@ -360,7 +383,6 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     ];
     alice.committed("rows", rows).await;
     let tip = daemon.tip();
-    let refused = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
     for (way, replaced, successor) in [
         ("widens", "own", row("own-2", 2, "everyone's")),
         ("narrows", "shared", alone(row("shared-2", 2, "hers"))),
@@ -371,31 +393,72 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
             alone(row("shared-later", 2, "f")),
         ),
         ("folds narrower", "shared", row("own-later", 2, "f")),
+        ("folds, unmarked", "own", row("own-later", 2, "f")),
+        (
+            "folds, marked",
+            "shared",
+            alone(row("shared-later", 2, "f")),
+        ),
     ] {
         let answer = alice.commit(way, vec![supersede(replaced, successor)]);
-        assert_eq!(answer.await, refused, "{way}");
+        assert_eq!(answer.await, refused("invalid_input"), "{way}");
     }
     assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
     let taken = vec![
         supersede("own", alone(row("own-later", 2, "f"))),
         supersede("own-later", alone(row("own-3", 3, "own again"))),
-        supersede("shared", row("shared-later", 2, "f")),
     ];
     alice.committed("taken", taken).await;
+    // Bob folds one shared row of hers into another, and corrects that one.
+    let fold = supersede("shared", row("shared-later", 2, "f"));
+    bob.committed("fold", vec![fold]).await;
+    let folded = daemon.tip();
+    let correction = supersede("shared-later", row("bobs", 3, "bob's"));
+    bob.committed("correction", vec![correction]).await;
     let hers = alice.read(json!({})).await;
-    assert_eq!(object_ids(&hers), ["own-3", "shared-later"]);
-    assert_eq!(object_ids(&bob.read(json!({})).await), ["shared-later"]);
+    assert_eq!(object_ids(&hers), ["bobs", "own-3"]);
+    assert_eq!(object_ids(&bob.read(json!({})).await), ["bobs"]);
+    // Her successor is stored as hers and by her, the fold's survivor as she wrote it, and the shared successor as bob's.
+    for (id, at, author, applies_to) in [
+        ("own-3", folded, "alice", Some("alice")),
+        ("shared-later", folded, "alice", None),
+        ("bobs", daemon.tip(), "bob", None),
+    ] {
+        let expected = DecisionAttribution {
+            author: Some(author.to_owned()),
+            applies_to: applies_to.map(str::to_owned),
+        };
+        let stored = (daemon.store()).decision_attributions_as_of_for_test(&[id.to_owned()], at);
+        assert_eq!(stored.unwrap(), [(id.to_owned(), expected)]);
+    }
     daemon.shutdown().await;
 }
 
-/// I2 and I4. A commit is answered from its receipt to the principal that sent it. To another, and to a route that
-/// names none, its key is one never used; a route that names none keeps its receipts where they were.
+/// I2 and I4. A commit is answered from its receipt on a route that names the principal it was applied for. On a route
+/// that names another, or none, the identical commit under the same key is one never sent; a route that names none
+/// keeps its receipts where they were.
 #[tokio::test]
 async fn a_receipt_answers_its_own_reader_alone() {
     let daemon = KernelDaemon::start().await;
     let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
     let again = Reader::open(&daemon, 22, daemon.project(), "a2", Some("alice")).await;
+    let bob = Reader::open(&daemon, 23, daemon.project(), "b", Some("bob")).await;
     let none = Reader::open(&daemon, 24, daemon.project(), "n", None).await;
+    let shared = insert(row("shared", 1, "shared"));
+    none.committed("shared", vec![shared]).await;
+    let mark = vec![json!({"op": "disposition", "object_id": "shared", "event": "mark_stale"})];
+    for (reader, replayed) in [
+        (&alice, false),
+        (&again, true),
+        (&bob, false),
+        (&none, false),
+    ] {
+        let tip = daemon.tip();
+        let marked = reader.commit("mark", mark.clone()).await;
+        assert_eq!(marked["receipt"]["replayed"], replayed, "{marked}");
+        let moved = daemon.tip() - tip;
+        assert_eq!(moved, i64::from(!replayed), "{}", reader.session);
+    }
     let hers = vec![insert(alone(row("hers", 1, "hers")))];
     let first = alice.commit("key", hers.clone()).await;
     assert_eq!(first["receipt"]["replayed"], false, "{first}");
@@ -403,8 +466,9 @@ async fn a_receipt_answers_its_own_reader_alone() {
     let replayed = again.commit("key", hers).await;
     assert_eq!(replayed["receipt"]["replayed"], true, "{replayed}");
     assert_eq!(daemon.tip(), tip, "a replay writes nothing");
-    let ours = vec![insert(row("ours", 1, "ours"))];
-    let ours = none.commit("key", ours).await;
+    let ours = none
+        .commit("key", vec![insert(row("ours", 1, "ours"))])
+        .await;
     assert_eq!(ours["receipt"]["replayed"], false, "{ours}");
 
     let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
@@ -414,6 +478,10 @@ async fn a_receipt_answers_its_own_reader_alone() {
     let keys = keys.query_map([], |row| row.get::<_, String>(0)).unwrap();
     let project = daemon.project_digest();
     let expected = [
+        format!("{project}:commit:shared"),
+        format!("{project}:{ALICE}:commit:mark"),
+        format!("{project}:{BOB}:commit:mark"),
+        format!("{project}:commit:mark"),
         format!("{project}:{ALICE}:commit:key"),
         format!("{project}:commit:key"),
     ];
@@ -534,6 +602,9 @@ fn stored_rows(store: &Path) -> Vec<String> {
     dump
 }
 
+/// The format epoch and the schema digest that the build of `contract-release-1` marks a store with.
+const RELEASE_1_FORMAT: &str = "1 7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03";
+
 /// RM5. A store that the build of `contract-release-1` wrote, laid down here from literals, opens with no row
 /// rewritten; every key, revision and text reads as it was to a route that names a principal and to one that names
 /// none, each record with no author, for the whole workspace; and its lineage goes on under the same scope.
@@ -546,6 +617,10 @@ async fn an_earlier_store_reads_back_as_it_was() {
     let data = first.shutdown_keeping_data().await;
     let rows = include_str!("principal_records/release_1_rows.sql").replace("{P}", &digest);
     let db = rusqlite::Connection::open(&path).unwrap();
+    // The schema that the rows are laid into is that build's own.
+    let format = "SELECT format_epoch || ' ' || schema_digest FROM kernel_format_marker";
+    let format = db.query_row(format, [], |row| row.get::<_, String>(0));
+    assert_eq!(format.unwrap(), RELEASE_1_FORMAT);
     db.execute_batch(&rows).unwrap();
     drop(db);
     let laid = stored_rows(&path);
@@ -555,25 +630,24 @@ async fn an_earlier_store_reads_back_as_it_was() {
     let none = Reader::open(&daemon, 21, daemon.project(), "n", None).await;
     let alice = Reader::open(&daemon, 22, daemon.project(), "a", Some("alice")).await;
     for reader in [&none, &alice] {
-        let page = reader.read(json!({})).await;
-        let rows = page["rows"].as_array().unwrap().iter().map(|row| {
-            let (object, decision) = (&row["object"], &row["decision"]["payload"]);
-            json!([
-                object["object_id"],
-                object["source_revision"],
-                decision["summary"]
-            ])
-        });
-        let expected = [
-            json!(["early-3", 2, "third text"]),
-            json!(["early-2", 4, "second text"]),
-        ];
-        assert_eq!(rows.collect::<Vec<_>>(), expected);
+        for (as_of, first) in [
+            (1, json!(["early-1", 1, "first text", "said in release 1"])),
+            (2, json!(["early-3", 2, "third text", "said in release 1"])),
+        ] {
+            let page = reader.read(json!({"as_of": as_of})).await;
+            let rows = page["rows"].as_array().unwrap().iter().map(|row| {
+                let (object, said) = (&row["object"], &row["decision"]["payload"]);
+                let (id, revision) = (&object["object_id"], &object["source_revision"]);
+                json!([id, revision, said["summary"], said["rationale"]])
+            });
+            let second = json!(["early-2", 4, "second text", "said in release 1"]);
+            assert_eq!(rows.collect::<Vec<_>>(), [first, second]);
+        }
         let chain = reader.call("kernel.chain", json!({"ids": ["early-1"]}));
         assert_eq!(chain.await["chains"][0]["head_id"], "early-3");
     }
     let ids = ["early-2".to_owned()];
-    let named = daemon.store().decision_attributions_as_of(&ids, 2);
+    let named = daemon.store().decision_attributions_as_of_for_test(&ids, 2);
     let unnamed = (ids[0].clone(), DecisionAttribution::default());
     assert_eq!(named.unwrap(), [unnamed]);
     assert_eq!(stored_rows(&path), laid);
@@ -582,33 +656,54 @@ async fn an_earlier_store_reads_back_as_it_was() {
     daemon.shutdown().await;
 }
 
-/// The number of sessions that a record was served in is told to a route that reads the record, and to no other.
+/// The number of sets that a record was served in, and of those a dispute followed, is told to a route that reads the
+/// record, and to no other. The shared record is served alone and then beside alice's in one session, and it counts as
+/// in a history without hers: one set.
 #[tokio::test]
 async fn the_use_count_of_a_record_is_told_to_its_readers_alone() {
     let daemon = KernelDaemon::start().await;
     let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
     let bob = Reader::open(&daemon, 23, daemon.project(), "b", Some("bob")).await;
     let none = Reader::open(&daemon, 24, daemon.project(), "n", None).await;
+    let counts = async |reader: &Reader<'_>, id: &str| {
+        let answer = reader.call("review.use_outcome", json!({"object_id": id}));
+        let answer = answer.await;
+        ["served_sessions", "disputed_after_serve"].map(|count| answer[count].as_u64().unwrap())
+    };
     let hers = insert(alone(row("hers", 1, "hers")));
     let ours = insert(row("ours", 1, "ours"));
     alice.committed("rows", vec![hers, ours]).await;
-    lay_facts(&daemon, &[("hers", "hers"), ("ours", "ours")]);
-    alice.pass().await;
-    let served = async |reader: &Reader<'_>, id: &str| {
-        let answer = reader.call("review.use_outcome", json!({"object_id": id}));
-        answer.await["served_sessions"].as_u64().unwrap()
-    };
-    // The served set is recorded behind the reply.
-    for waited in 0.. {
-        if served(&alice, "fact-hers").await == 1 {
-            break;
+    for (id, text) in [("ours", "fact ours"), ("hers", "fact hers")] {
+        lay_facts(&daemon, &[(id, text)]);
+        let (told, _) = alice.pass().await;
+        assert!(told.contains("fact ours") && told.contains(text), "{told}");
+        // The served set is recorded behind the reply.
+        for waited in 0.. {
+            if counts(&alice, &format!("fact-{id}")).await == [1, 0] {
+                break;
+            }
+            assert!(waited < 500, "the served set was not recorded");
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        assert!(waited < 500, "the served set was not recorded");
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    for other in [&bob, &none] {
-        assert_eq!(served(other, "fact-hers").await, 0, "{}", other.session);
-        assert_eq!(served(other, "fact-ours").await, 1, "{}", other.session);
+    let contradicts = ["fact-hers", "fact-ours"].map(|id| {
+        let file = json!({"path": "src/a.rs", "git_object_id": "a".repeat(40)});
+        json!({"op": "disposition", "object_id": id, "event": "contradict", "evidence_ref": file})
+    });
+    alice.committed("disputes", contradicts.to_vec()).await;
+    for (reader, hers) in [(&alice, [1, 1]), (&bob, [0, 0]), (&none, [0, 0])] {
+        assert_eq!(
+            counts(reader, "fact-hers").await,
+            hers,
+            "{}",
+            reader.session
+        );
+        assert_eq!(
+            counts(reader, "fact-ours").await,
+            [1, 1],
+            "{}",
+            reader.session
+        );
     }
     daemon.shutdown().await;
 }

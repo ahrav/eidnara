@@ -66,16 +66,17 @@ impl ProjectBinding {
     }
 
     /// The same project as a route reads it that names `principal`: its scope names the workspace's rows and the
-    /// rows that `principal` alone reads. With none it is the project as it stands.
+    /// rows that `principal` alone reads. With none it is the project alone, whatever principal it was read by before.
     pub(crate) fn read_by(mut self, principal: Option<&str>) -> Self {
-        if let Some(name) = principal {
-            let term = principal_term(name);
-            self.scope = self.scope.with_entity(&term);
-            self.principal = Some(Principal {
-                name: name.to_owned(),
-                term,
-            });
-        }
+        self.principal = principal.map(|name| Principal {
+            name: name.to_owned(),
+            term: principal_term(name),
+        });
+        let alone = ProjectScope::new(&self.digest).expect("a sha256 hex digest is a project term");
+        self.scope = match &self.principal {
+            Some(principal) => alone.with_entity(&principal.term),
+            None => alone,
+        };
         self
     }
 
@@ -86,6 +87,11 @@ impl ProjectBinding {
     /// The principal that the route names, as the route gave it.
     pub(crate) fn principal(&self) -> Option<&str> {
         self.principal.as_ref().map(|principal| &*principal.name)
+    }
+
+    /// The `entity` term of the principal that the route names.
+    pub(crate) fn principal_term(&self) -> Option<&str> {
+        self.principal.as_ref().map(|principal| &*principal.term)
     }
 
     /// `sha256(root)` as lower hex: the project identity Kernel review inputs and MemoryReviewer holds are scoped under.
@@ -192,18 +198,11 @@ fn scope_id_of(key: &str) -> String {
     format!("project:{key}")
 }
 
+/// The bytes of the longest [`ProjectBinding::reader_id`], a principal's: two digests and what stands around them.
+pub(crate) const READER_ID_BYTES_MAX: usize = "project::principal:".len() + 2 * 64;
+
 /// What a principal's `entity` term opens with.
 const PRINCIPAL_TERM: &str = "principal:";
-
-/// Whether `scope_id` is the id of the scope of rows that one principal alone reads. The daemon alone names scopes,
-/// each by [`ProjectBinding::scope_id`] or [`ProjectBinding::reader_id`], so the id says what the scope's terms say.
-pub(crate) fn is_principal_scope(scope_id: &str) -> bool {
-    let mut parts = scope_id.splitn(3, ':');
-    parts.next() == Some("project")
-        && parts
-            .nth(1)
-            .is_some_and(|rest| rest.starts_with(PRINCIPAL_TERM))
-}
 
 /// The exact `entity` value of a principal's scope: [`PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
 /// length in bytes and the name (`docs/host-wire-protocol.md` Section 7.2). Stores hold it, so it never changes.
@@ -291,7 +290,8 @@ pub(crate) fn stored_terms(
 }
 
 /// Answers whether a row's scope names the bound project, remembering each
-/// scope's verdict for the duration of one request. The decision itself is
+/// scope's verdict for the duration of one request: a scope with an `entity`
+/// term does so for the principal of that term alone. The decision itself is
 /// the kernel's [`ProjectScope::names_project`], so a route and the kernel's
 /// own eligibility judgement cannot disagree about a scope that loads.
 pub(crate) struct ScopeFilter {
@@ -342,7 +342,7 @@ impl ScopeFilter {
     }
 
     /// [`Self::matches`] over the same verdicts, by [`ProjectScope::names_stored`] on the scope as
-    /// `envelope` holds it: `false` where that rule settles the scope by its `exact` project value,
+    /// `envelope` holds it: `false` where that rule settles the scope by its `exact` project or `entity` value,
     /// though the scope does not load and `matches` and the kernel's eligibility judgement fail.
     pub(crate) fn matches_in(
         &mut self,
@@ -368,7 +368,7 @@ pub(crate) mod tests {
     use host_runtime::RouteHandle;
     use kernel::{KernelStore, ProjectScope};
 
-    use super::{ProjectBinding, ScopeFilter, is_principal_scope, stored_terms};
+    use super::{ProjectBinding, ScopeFilter, stored_terms};
     use crate::kernel_route_fixtures::{
         MEMORY_DOMAIN, ensure_domain, intent, memory_decision_spec, verify_decision,
     };
@@ -445,6 +445,7 @@ pub(crate) mod tests {
         assert_eq!(walked(project), ["object-shared"]);
         assert_eq!(walked(&reader), ["object-hers", "object-shared"]);
 
+        assert_eq!(reader.clone().read_by(None), *project);
         let (shared, hers) = (reader.scope_id(), reader.reader_id());
         let names = |mut filter: ScopeFilter| {
             [&shared, &hers].map(|scope| {
@@ -457,9 +458,5 @@ pub(crate) mod tests {
         assert_eq!(names(swept), [true, false]);
         assert_eq!(names(ScopeFilter::new(&reader)), [true, true]);
         assert_eq!(project.reader_id(), project.scope_id());
-        assert_eq!(
-            [&shared, &hers].map(|scope| is_principal_scope(scope)),
-            [false, true]
-        );
     }
 }

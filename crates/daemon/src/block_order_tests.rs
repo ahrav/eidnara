@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 
+use super::candidate_pass_tests::find_file;
 use super::memory_auto_delivery_tests::{body, capture, classed, offered_id, replacing};
+use super::named_files_tests::{record_use, store_statement};
 use super::*;
 use crate::block_order::{self, Mark};
 use crate::canonical_memory::CanonicalMemory;
@@ -10,6 +12,7 @@ use crate::history_summarizer_producer::{
     ErrorClass, ErrorClassification, HistorySummarizerCallFailure, HistorySummarizerSendOutcome,
     host_terminal_for_test,
 };
+use crate::memory_render::RowHandle;
 use host_runtime::model_execution::protocol::ErrorScope;
 
 const WRITER: u16 = 61;
@@ -23,9 +26,11 @@ const DB_SCHEMA: &str = "Run the migration check before every schema change, and
 const RETRY_LOOP: &str = "That retry loop is fine as it is, so leave the three attempts and the fixed delay alone in this change, since the upload client it wraps already backs off on its own and a second backoff on top of it would only make a failed upload take longer to report.";
 const TEST_NAMES: &str = "Name integration test files after the module they cover.";
 
+/// With no room in the block, so that any lasting row is judged.
 fn capture_config() -> DaemonConfig {
     DaemonConfig {
         memory_auto_capture: true,
+        memory_budget_tokens: 1.0,
         ..default_test_config()
     }
 }
@@ -485,7 +490,7 @@ async fn a_run_on_a_persons_route_judges_her_statement_and_marks_it_for_her_alon
     assert_eq!(expected.remove(&her_row), Some(Mark::Episode));
     // The mark of her memory says whom it applies to, and names no author: a model judged it.
     let mark = [block_order::mark_id(&hers, &her_row)];
-    let said = store.decision_attributions_as_of(&mark, store.tip().unwrap());
+    let said = store.decision_attributions_as_of_for_test(&mark, store.tip().unwrap());
     let applies_to = Some("alice".to_owned());
     let author = None;
     assert_eq!(
@@ -1075,6 +1080,238 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
     settle(&handler).await;
     assert_eq!(connects(&producer), 1, "the drained queue starts the run");
     assert_eq!(stored_marks(&handler, &project).len(), 1);
+}
+
+/// The smallest budget of a block that holds each of `rows`.
+fn room_of(rows: &[CanonicalMemory], handle: RowHandle) -> f64 {
+    let estimate = crate::token_cache::cached_estimate_tokens;
+    let holds_all = |budget: &f64| {
+        let kept = m0_compose::trim_block_to_budget_with(&[], rows, &[], *budget, estimate, handle);
+        kept.len() == rows.len()
+    };
+    (1_u32..).map(f64::from).find(holds_all).unwrap()
+}
+
+/// The marks decide only which rows a full block leaves out. So nobody is asked while the project's lasting rows take three
+/// quarters of the smallest block of its open sessions, and with one token more they are judged, whichever session drains
+/// the queue. A session with memory off has no block, one of another project has none of these rows, and one that only looks
+/// on is no session of the project's. Work in progress comes behind the lasting rows and pushes none of them out.
+#[tokio::test]
+async fn rows_are_judged_above_three_quarters_of_the_projects_smallest_block() {
+    let with_room = |budget: f64| DaemonConfig {
+        memory_budget_tokens: budget,
+        ..capture_config()
+    };
+    let numbered = |budget: f64| DaemonConfig {
+        memory_numbered_block: true,
+        ..with_room(budget)
+    };
+    let memory_off = |budget: f64| DaemonConfig {
+        memory_enabled: false,
+        ..with_room(budget)
+    };
+    let (handler, _producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..3);
+    let rows = delivered(&handler, &project, UNBOUNDED);
+    // Three quarters of the first hold the rows, and those of the second are a token short.
+    let around = |handle| {
+        let fits = (room_of(&rows, handle) / 0.75).ceil();
+        (fits, fits - 2.0)
+    };
+    let (fits, crowded) = around(RowHandle::ObjectId);
+    let (fits_numbered, crowded_numbered) = around(RowHandle::Number);
+    assert!(
+        fits < crowded_numbered,
+        "the longer note of a numbered block outweighs three ids"
+    );
+    let open = "I am halfway through moving the upload handler to streaming.";
+    for (case, own, other, is_judged) in [
+        (
+            "the only session, at the line",
+            with_room(fits),
+            None,
+            false,
+        ),
+        ("the only session, above it", with_room(crowded), None, true),
+        (
+            "numbered lines, at the line",
+            numbered(fits_numbered),
+            None,
+            false,
+        ),
+        (
+            "numbered lines, above it",
+            numbered(crowded_numbered),
+            None,
+            true,
+        ),
+        (
+            "a smaller block beside it",
+            with_room(fits),
+            Some(("same", "pi", with_room(crowded))),
+            true,
+        ),
+        (
+            "a larger block beside it",
+            with_room(crowded),
+            Some(("same", "pi", with_room(fits))),
+            true,
+        ),
+        (
+            "a smaller one with memory off",
+            with_room(fits),
+            Some(("same", "pi", memory_off(crowded))),
+            false,
+        ),
+        (
+            "a smaller one that only looks on",
+            with_room(fits),
+            Some(("same", OBSERVATIONAL_HARNESS, with_room(crowded))),
+            false,
+        ),
+        (
+            "a smaller one of another project",
+            with_room(fits),
+            Some(("other", "pi", with_room(crowded))),
+            false,
+        ),
+        (
+            "work in progress beside the rows",
+            with_room(fits),
+            None,
+            false,
+        ),
+    ] {
+        let (handler, producer, dir, project) = self::project().await;
+        seed(&handler, &project, 0..3);
+        if case.starts_with("work in progress") {
+            let work = [("m1", "user", open)];
+            capture(&handler, WRITER, "writer", &work, |_, _| {
+                vec![classed(open, "current_work")]
+            })
+            .await;
+            assert_eq!(delivered(&handler, &project, UNBOUNDED).len(), 4);
+        }
+        bind(&handler, WRITER, &project, "writer", own);
+        if let Some((of, harness, config)) = other {
+            let root = if of == "same" {
+                project.clone()
+            } else {
+                dir.path().join(of)
+            };
+            std::fs::create_dir_all(&root).unwrap();
+            bind_as(&handler, OTHER_HARNESS, &root, (harness, "child"), config);
+        }
+        script(&producer, "1 standing\n2 standing\n3 standing\n");
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(attempts(&producer).len(), usize::from(is_judged), "{case}");
+        let marks = if is_judged { 3 } else { 0 };
+        assert_eq!(stored_marks(&handler, &project).len(), marks, "{case}");
+        assert!(handler.block_order.failed().is_empty(), "{case}");
+
+        // Rows that were passed over so are judged once a block is too small for them.
+        bind(&handler, WRITER, &project, "writer", with_room(crowded));
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(stored_marks(&handler, &project).len(), 3, "{case}");
+        assert_eq!(attempts(&producer).len(), 1, "{case}");
+    }
+}
+
+/// A block that lists a file dates each statement of the user and pays for the dates. Rules that take less than three
+/// quarters of a block without them, and more than the whole block with them, are judged.
+#[tokio::test]
+async fn the_users_statements_are_measured_with_the_dates_that_a_listed_file_brings() {
+    let (handler, producer, _dir, project) = project().await;
+    let count = 24;
+    for index in 0..count {
+        let (id, rule) = (convention_id(index), format!("Rule {index} holds."));
+        store_statement(&handler, &project, (id.as_str(), "s1", rule.as_str()), true);
+    }
+    std::fs::write(project.join("notes.md"), "Rules.").unwrap();
+    record_use(&handler, &project, "s1", "notes.md");
+
+    let (bound, handle) = (scope(&project), RowHandle::Number);
+    let rules = |read: canonical_memory::CanonicalMemoryRead| -> Vec<CanonicalMemory> {
+        let rows = read.rows().iter();
+        rows.filter(|row| row.category == "PROJECT_RULES")
+            .cloned()
+            .collect()
+    };
+    let block = |budget: f64| {
+        rules(canonical_memory::read_project_memory_with(
+            &handler.kernel,
+            &bound,
+            "reader",
+            budget,
+            handle,
+        ))
+    };
+    let undated = rules(canonical_memory::read_project_facts(
+        &handler.kernel,
+        &bound,
+        "reader",
+        UNBOUNDED,
+        handle,
+    ));
+    let dated = block(UNBOUNDED);
+    assert_eq!((undated.len(), dated.len()), (count, count));
+    let budget = room_of(&dated, handle) - 1.0;
+    assert!(
+        room_of(&undated, handle) <= budget * 0.75,
+        "the rules without their dates stay under the line"
+    );
+    assert!(block(budget).len() < count, "the block leaves a rule out");
+
+    let config = DaemonConfig {
+        memory_budget_tokens: budget,
+        memory_numbered_block: true,
+        ..capture_config()
+    };
+    bind(&handler, WRITER, &project, "writer", config);
+    let reply: String = (1..=count).map(|n| format!("{n} standing\n")).collect();
+    script(&producer, &reply);
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 1);
+    assert_eq!(stored_marks(&handler, &project).len(), count);
+}
+
+/// A look at the rows that fails asks nobody, and the next drain looks again.
+#[tokio::test]
+async fn a_look_that_fails_starts_no_call_and_the_next_drain_looks_again() {
+    let (handler, producer, dir, project) = project().await;
+    let id = convention_id(0);
+    store_statement(&handler, &project, (id.as_str(), "s1", TEST_NAMES), true);
+    let store = handler.kernel.kernel_store().unwrap();
+    let bound = scope(&project);
+    let path = find_file(dir.path(), "kernel.sqlite");
+    let rename = |from: &str, to: &str| {
+        let sql = format!("ALTER TABLE commit_log RENAME COLUMN {from} TO {to}");
+        let kernel = rusqlite::Connection::open(&path).unwrap();
+        kernel.execute_batch(&sql).unwrap();
+    };
+    // The look reads when a statement was recorded. The read of what is unjudged, ahead of it, does not.
+    rename("recorded_at", "hidden_at");
+    let unjudged = block_order::unjudged(&store, &bound, |_| false).unwrap();
+    assert_eq!(unjudged.len(), 1);
+    assert!(block_order::crowds(&store, &bound, &[(1.0, RowHandle::ObjectId)]).is_err());
+
+    script(&producer, "1 standing\n");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(connects(&producer), 0);
+    assert!(handler.block_order.failed().is_empty());
+
+    rename("hidden_at", "recorded_at");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 1);
+    assert_eq!(
+        stored_marks(&handler, &project),
+        HashMap::from([(id, Mark::Standing)])
+    );
 }
 
 /// On a drained queue, a judging run requires a nonempty `model_chain`, and
