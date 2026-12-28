@@ -49,7 +49,9 @@ writes:
   `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
   existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
-  are. With `enabled: false`, setup leaves both fields as they are;
+  are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
+  Enter means no, and Eidnara stays off in OpenCode until that conflict is
+  gone. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
   settings Eidnara changes.
 - Pi: the package entry in `settings.json`: the path of the `@eidnara/pi`
