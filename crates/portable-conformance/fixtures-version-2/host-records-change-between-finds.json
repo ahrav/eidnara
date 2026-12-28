@@ -11,7 +11,7 @@
     {"find": {"gateway": "g", "query": "harbor lantern quay", "sources": ["north", "host_records", "memory"], "limit": 5, "deadline_ms": 1000, "candidates": [
       {"source": "host_records", "key": "changes", "revision": 4, "fields": ["harbor lantern"]},
       {"source": "host_records", "key": "goes", "revision": 1, "fields": ["quay"]}
-    ], "expect": {"count": 4, "includes": ["own", "in-b"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    ], "expect": {"count": 4, "before": [["own", "in-b"]], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"find": {"gateway": "g", "query": "harbor lantern quay", "sources": ["north", "host_records", "memory"], "limit": 5, "deadline_ms": 1000, "candidates": [
       {"source": "host_records", "key": "goes", "revision": 2, "fields": ["pier"]},
       {"source": "host_records", "key": "changes", "revision": 5, "fields": ["quay"]}

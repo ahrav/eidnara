@@ -197,6 +197,8 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::PassesOverMembersOfAFind, "class-of-each-source", 7),
         (Fault::PassesOverMembersOfARead, "class-of-each-source", 8),
         (Fault::NamesItsClassesOnce, "class-of-each-source", 11),
+        // This case states no class, so the comparison of its Binds alone fails it.
+        (Fault::NamesItsClassesOnce, "four-workspaces", 17),
         (Fault::NamesAClassOnVersion1, "version-1-binding", 4),
         (
             Fault::AnswersAFieldOfTheCandidate,
@@ -239,7 +241,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
 }
 
 /// A build that lists no `host_records` does not serve the case that expects its class, and it fails a case that expects
-/// the class and needs nothing of the source.
+/// the class and needs nothing of the source. A class that is named fails a case that expects none.
 #[test]
 fn a_class_is_weighed_of_a_listed_source_and_behind_what_the_case_needs() {
     let result = |case: Value| {
@@ -254,6 +256,13 @@ fn a_class_is_weighed_of_a_listed_source_and_behind_what_the_case_needs() {
         "{unserved:?}"
     );
     case.as_object_mut().expect("a case").remove("capability");
+    let mut unnamed = case.clone();
+    unnamed["steps"][5]["bind"]["expect"]["bound"]["retention"] = json!({"memory": null});
+    let named = result(unnamed);
+    assert!(
+        matches!(&named, CaseResult::Fail { step: Some(5), reason } if reason.contains("[Some(Durable)], not None")),
+        "{named:?}"
+    );
     let failed = result(case);
     assert!(
         matches!(&failed, CaseResult::Fail { step: Some(5), reason } if reason.contains("\"host_records\" name the retention classes []")),
