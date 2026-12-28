@@ -1636,7 +1636,7 @@ impl<'a> ChunkBuilder<'a> {
                 has_narrative,
             } => (role, compacted.text, compacted.commit_hashes, has_narrative),
         };
-        let text = crate::history_summarizer_chunk::escape_markers(&text).unwrap_or(text);
+        let text = crate::history_summarizer_chunk::escape_native(&text).unwrap_or(text);
         if let Some(current) = self
             .current_block
             .as_mut()
@@ -3322,6 +3322,15 @@ mod digest_tests {
                         ],
                     ),
                     msg("t3", 3, "tool", vec![result("c1", "«ok»")]),
+                ],
+            ),
+            (
+                "control characters in narrative and in an output",
+                1,
+                vec![
+                    msg("u1", 1, "user", vec![text("say \u{1b}[1mhi\u{1b}[0m")]),
+                    msg("a2", 2, "assistant", vec![call("c1", "a\u{8}.rs")]),
+                    msg("t3", 3, "tool", vec![result("c1", "a\0b\u{7f}")]),
                 ],
             ),
             (
