@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { _resetProcessAwsSourceForTesting, processAwsSource } from "./host-client/aws-source";
 import {
     _resetAddressesForTesting,
     askAddresses,
@@ -277,6 +278,23 @@ describe("the models in Pi's list that count", () => {
             expect(piAddresses(list, {}, named)).toEqual(moved);
     });
 
+    it("are those under each name that Pi has for the provider, since a call for one can go out under the other", () => {
+        const codex = { ...publicOf("openai-codex", "a"), baseUrl: GATEWAY };
+        const models = [publicOf("openai", "a"), codex];
+        for (const named of ["openai/a", "openai-codex/a"]) {
+            const source = {
+                current: () => piAddresses(models, {}, [named]),
+                listed: () => listedInPi(models, () => false),
+            };
+            expect(source.current()).toEqual({ openai: GATEWAY });
+            expect(statedAddresses("/a", source, source.current())).toEqual({});
+        }
+        // Another model at the gateway is none that the daemon is asked for.
+        expect(
+            piAddresses([publicOf("openai", "a"), { ...codex, id: "b" }], {}, ["openai/a"]),
+        ).toEqual({});
+    });
+
     it("have the one that the session holds where that is one of them, at the address it had", () => {
         const held = { ...publicOf("openai", "a"), baseUrl: GATEWAY };
         expect(piAddresses([...list, held], {}, ["openai/a"])).toEqual({ openai: GATEWAY });
@@ -333,6 +351,8 @@ describe("what a route states of the addresses of its harness", () => {
             { options: { region: { name: "us-east-1" } } },
             { models: undefined },
             { models: [] },
+            { models: {} },
+            { models: { a: { api: { url: " ", npm: "" } } } },
             { models: { a: { api }, b: { endpoint: GATEWAY } } },
             { models: { a: { api: { ...api, url: { href: GATEWAY } } } } },
             { models: { a: { api: { url: "" } } } },
@@ -341,6 +361,118 @@ describe("what a route states of the addresses of its harness", () => {
                 over,
                 { anthropic: NOT_MOVED },
             ]);
+    });
+
+    // The rows are what OpenCode 1.19.6 answered, and the key that it sent then: the environment's in the first, the stored
+    // one and the ChatGPT login's in the next two.
+    it("is nothing of a provider that OpenCode calls with another credential than the environment's key", () => {
+        const env = {
+            OPENAI_API_KEY: ["made", "envkey"].join("-"),
+            GEMINI_API_KEY: ["made", "gemini"].join("-"),
+            AWS_ACCESS_KEY_ID: ["made", "id"].join("-"),
+            AWS_SECRET_ACCESS_KEY: ["made", "up"].join("-"),
+            ...REGION,
+        } as Record<string, string | undefined>;
+        const stored = ["made", "stored"].join("-");
+        const statedOf = (
+            id: string,
+            over: { key?: string; options?: object; models?: object },
+        ) => {
+            const source = openCodeAddressSource(async () => {}, env);
+            const entry = untouched().find((candidate) => candidate.id === id);
+            source.found(
+                [{ ...entry, ...over, options: { ...entry?.options, ...over.options } }],
+                1,
+            );
+            return stated("/a", source);
+        };
+        const openai = { openai: NOT_MOVED };
+        const own = env.OPENAI_API_KEY;
+        expect(statedOf("openai", { key: own })).toEqual(openai);
+        expect(statedOf("openai", { key: stored })).toEqual({});
+        expect(statedOf("openai", { key: own, options: { apiKey: "a dummy" } })).toEqual({});
+        expect(statedOf("openai", { options: { apiKey: "a dummy" } })).toEqual({});
+        // A configured key stands in the place of the mark that a ChatGPT login leaves, whose calls go on all the same.
+        expect(statedOf("openai", { key: own, options: { apiKey: own } })).toEqual({});
+        // OpenCode shows the key of a provider with one variable, so without it nobody knows what it sends.
+        expect(statedOf("openai", {})).toEqual({});
+        const anthropic = { anthropic: NOT_MOVED };
+        const claude = ["made", "claude"].join("-");
+        expect(statedOf("anthropic", {})).toEqual(anthropic);
+        env.ANTHROPIC_API_KEY = claude;
+        expect(statedOf("anthropic", {})).toEqual({});
+        // A configuration that names the variable has the key itself in its place, ahead of a stored one.
+        expect(statedOf("anthropic", { key: stored, options: { apiKey: claude } })).toEqual(
+            anthropic,
+        );
+        // Only Bedrock is called under a profile.
+        expect(statedOf("anthropic", { key: claude, options: { profile: "other" } })).toEqual(
+            anthropic,
+        );
+        // A header with a credential goes ahead of the key, for the provider or for one model. OpenCode has one for beta forms.
+        const beta = { "anthropic-beta": "a-form" };
+        expect(statedOf("anthropic", { key: claude, options: { headers: beta } })).toEqual(
+            anthropic,
+        );
+        for (const [id, key, name] of [
+            ["anthropic", claude, "X-Api-Key"],
+            ["openai", own, "authorization"],
+            ["google", undefined, "x-goog-api-key"],
+            ["amazon-bedrock", undefined, "Authorization"],
+        ] as const) {
+            const headers = { ...beta, [name]: stored };
+            expect([id, statedOf(id, { key, options: { headers } })]).toEqual([id, {}]);
+            const api = { url: "", npm: `@ai-sdk/${id}` };
+            const models = { a: { api, headers: beta }, b: { api, headers } };
+            expect([id, statedOf(id, { key, models })]).toEqual([id, {}]);
+            const plain = { a: { api, headers: beta }, b: { api } };
+            expect([id, statedOf(id, { key, models: plain })]).toEqual([id, { [id]: NOT_MOVED }]);
+        }
+        for (const id of ["google", "amazon-bedrock"]) {
+            expect(statedOf(id, {})).toEqual({ [id]: NOT_MOVED });
+            expect(statedOf(id, { key: stored })).toEqual({});
+        }
+        // The user's configuration can name another profile than the environment's, whose credential the session claims.
+        const profile = (name: string) =>
+            statedOf("amazon-bedrock", { options: { profile: name } });
+        expect(profile("other")).toEqual({});
+        Object.assign(env, { AWS_PROFILE: "corp", HOME: "/home/made-up" });
+        expect(profile("corp")).toEqual({ "amazon-bedrock": NOT_MOVED });
+        expect(profile("other")).toEqual({});
+        // The session shows no key of its own beside the stored one.
+        delete env.OPENAI_API_KEY;
+        expect(statedOf("openai", { key: stored })).toEqual({});
+    });
+
+    // A route claims the source that the process selected once: `processAwsSource`.
+    it("is nothing of Bedrock under another profile than the one that the process claims, whatever the environment has since", () => {
+        const names = ["AWS_PROFILE", "AWS_REGION", "HOME"] as const;
+        const before = names.map((name) => [name, process.env[name]] as const);
+        const isStated = (selected: string, now: string, named?: string) => {
+            process.env.AWS_PROFILE = selected;
+            _resetProcessAwsSourceForTesting();
+            processAwsSource();
+            process.env.AWS_PROFILE = now;
+            const source = openCodeAddressSource(async () => {});
+            const options = { region: REGION.AWS_REGION, ...(named ? { profile: named } : {}) };
+            const entry = untouched().find(({ id }) => id === "amazon-bedrock");
+            source.found([{ ...entry, options }], 1);
+            return "amazon-bedrock" in stated("/a", source);
+        };
+        try {
+            Object.assign(process.env, REGION, { HOME: "/home/made-up" });
+            expect([isStated("a", "a"), isStated("a", "b", "a"), isStated("", "")]).not.toContain(
+                false,
+            );
+            expect([isStated("a", "b"), isStated("a", "b", "b"), isStated("", "b")]).not.toContain(
+                true,
+            );
+        } finally {
+            for (const [name, value] of before)
+                if (value === undefined) delete process.env[name];
+                else process.env[name] = value;
+            _resetProcessAwsSourceForTesting();
+        }
     });
 
     it("is each provider of which Pi's list has a model at an address", () => {
