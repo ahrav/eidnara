@@ -13,13 +13,39 @@ import {
     readGitEntry,
     resolveProjectRootDirectory,
 } from "../features/context/project-identity";
+import { formatAge } from "./format-age";
 
 const OWN_PROJECT =
     "This is a linked worktree or a submodule of another checkout. To Eidnara it is a project of its own: nothing stated in that checkout is given or listed here.";
 
-/** The line behind a root whose memory another checkout of the repository does not share, though git ties the two. */
-export function ownProjectLines(root: string): string[] {
-    return readGitEntry(root)?.isFile ? [OWN_PROJECT] : [];
+const YOUNG_CHECKOUT_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * What is said of a checkout made within seven days whose project has a memory that can enter the block: its path may
+ * have held another checkout before. A memory carries no time of its making, so nothing says whether one is older than
+ * the checkout. Where the file system, or a runtime that is refused `statx`, gives the change time as the creation
+ * time, a `.git` directory reads as made at its last change, such as a commit.
+ */
+export function youngCheckoutNotice(
+    createdAtMs: number | undefined,
+    nowMs: number,
+    blockMemories: number,
+): string | undefined {
+    if (blockMemories === 0 || createdAtMs === undefined) return undefined;
+    const ageMs = nowMs - createdAtMs;
+    if (ageMs < 0 || ageMs >= YOUNG_CHECKOUT_MS) return undefined;
+    return `This checkout was made ${formatAge(createdAtMs, nowMs)}. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.`;
+}
+
+/**
+ * The lines behind a root, by one read of its `.git` entry: that another checkout of the repository does not share its
+ * memory, though git ties the two, and when a young checkout was made. A surface that gives no
+ * count of the memories that can enter the block says nothing of the latter.
+ */
+export function ownProjectLines(root: string, blockMemories = 0): string[] {
+    const entry = readGitEntry(root);
+    const young = youngCheckoutNotice(entry?.createdAtMs, Date.now(), blockMemories);
+    return [...(entry?.isFile ? [OWN_PROJECT] : []), ...(young === undefined ? [] : [young])];
 }
 
 /**
