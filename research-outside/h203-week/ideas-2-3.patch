@@ -1,0 +1,25 @@
+diff --git a/crates/memory-store/src/lib.rs b/crates/memory-store/src/lib.rs
+index 7672c0361..a86a5688c 100644
+--- a/crates/memory-store/src/lib.rs
++++ b/crates/memory-store/src/lib.rs
+@@ -3698,6 +3698,9 @@ impl PreparedWrite {
+         layer: PreparedScanLayer,
+         policy: PreparedFieldPolicy,
+     ) -> Result<String, MemoryStoreError> {
++        if input.is_empty() {
++            return Ok(String::new());
++        }
+         ensure_durable_text_bound(input)?;
+         let redaction = match layer {
+             PreparedScanLayer::Durable => redact_durable_text(input),
+@@ -12344,7 +12347,9 @@ impl MemoryStore {
+                 let block_id = input.block_id.trim();
+                 if !block_id.is_empty() {
+                     write.identity("tag_block_id", block_id)?;
+-                    write.identity("tag_kind", &input.kind)?;
++                    if !matches!(input.kind.as_str(), "message" | "tool_call" | "tool_result") {
++                        write.identity("tag_kind", &input.kind)?;
++                    }
+                 }
+                 Ok(TagMintInput {
+                     block_id: input.block_id.clone(),

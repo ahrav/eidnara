@@ -58,3 +58,10 @@ messages wait for capture as they would not behind a person. The search projecti
 `process_memory` of a status with no session). `strace-probe.sh` and `strace-paths.sh` count, or list, the system
 calls of a run's daemon for a few seconds behind a line of the driver's log. `H203_TABLE_DAYS=0,7,14,21,28,29 bun
 table.ts ROOT` prints those days alone.
+- C1: the prototype with `ideas-2-3.patch` applied to the working tree (no commit holds it), built by
+  `build-proto2.sh`, the same seven days: ideas 1 to 3 of the request `OUTSIDE-explore-scan-receipts` together.
+  Two tests of `crates/memory-store` count a receipt that the patch no longer writes and fail with it.
+- B2: the prototype a second time, for its spread.
+
+The byte counts by table come from the system's `sqlite3` (`select name, sum(pgsize), count(*) from dbstat group
+by name order by 2 desc`) on a stopped daemon's files; Bun's SQLite has no `dbstat`.
