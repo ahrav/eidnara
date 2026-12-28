@@ -1191,6 +1191,7 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
     let root = tempfile::tempdir().expect("a data root");
     let (workspace, operator) = (["--workspace", "zebrine"], ["--operator", "zebrine"]);
     let (long, wide) = ("o".repeat(513), "w".repeat(257));
+    let deep = format!("/{}", "d".repeat(4096));
     let given = |rest: &[&'static str]| [&workspace[..], &operator[..], rest].concat();
     for (args, reason) in [
         (
@@ -1214,6 +1215,18 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
         (
             vec!["--workspace", "zebrine", "--operator", "--key"],
             "--operator requires a value",
+        ),
+        (
+            vec!["--workspace", "", "--operator", "zebrine"],
+            "--workspace requires a value",
+        ),
+        (
+            vec!["--workspace", "zebrine", "--operator", "--help"],
+            "--operator requires a value",
+        ),
+        (
+            vec!["--workspace", "w", "--operator", "o", "--directory", &deep],
+            "--directory requires an absolute path of at most 4096 bytes",
         ),
         (
             given(&["--directory", "zebrine"]),
@@ -1296,6 +1309,8 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     };
     let mut touched = answer(done());
     touched.as_mut().unwrap()["tokens"] = json!([{"object_id": "other", "known_as_of": 7}]);
+    let mut unconfirmed = answer(done());
+    unconfirmed.as_mut().unwrap()["receipt"] = Value::Null;
     let begun = "; the delete may have begun, so run the same command again";
     for (given, line) in [
         (
@@ -1334,11 +1349,23 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
             touched,
             format!("delete outcome unknown (unrecognized_answer: reason_withheld){begun}"),
         ),
+        (
+            unconfirmed,
+            format!("delete outcome unknown (unrecognized_answer: reason_withheld){begun}"),
+        ),
+        (
+            answer(json!({"state": "begun", "joined": []})),
+            format!("delete outcome unknown (unrecognized_answer: reason_withheld){begun}"),
+        ),
     ] {
         *host.answer.lock().unwrap() = given;
         check(&line);
     }
     *host.answer.lock().unwrap() = answer(done());
+    // The longest id and operator that the parser takes.
+    let (id, operator) = ("w".repeat(256), "o".repeat(512));
+    let longest = ["--workspace", &id, "--operator", &operator];
+    assert_eq!(ended(delete_command(&root, &longest)).0, 0);
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
     let mut unread = delete_command(&root, &args);
@@ -1349,8 +1376,8 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(requests.len(), 10, "one request a run");
-    let mut request = requests.remove(9);
+    assert_eq!(requests.len(), 13, "one request a run");
+    let mut request = requests.remove(12);
     let bound = request.as_object_mut().unwrap();
     assert!(bound.remove("session_id").is_some());
     let project = unmapped_root("zebrine-workspace");
