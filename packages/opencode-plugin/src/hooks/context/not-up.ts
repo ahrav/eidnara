@@ -32,8 +32,8 @@ export function isCaptureNotUp(
 
 /**
  * Whether a checkpoint or a drain failed with a start that was refused for a reason that stays, and a terminal has its
- * notice. The notice says what helps, and a toast on the capture would take its place on the screen. It comes once a
- * reason, so behind a good start, or where no terminal took it, the toast is what tells the user.
+ * notice. The notice says what helps, and a toast on the capture says less behind it. The notice comes once a reason, so
+ * behind a good start, or where no terminal took it, the toast is what tells the user.
  */
 export function isToldByNotice(
     state: Pick<LiveSessionState, "isRefusalShown"> | undefined,
