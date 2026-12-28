@@ -1221,11 +1221,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 sessionId,
                 messages: event.messages as unknown as Record<string, unknown>[],
                 reader: ctx.sessionManager,
-                sessionMessages: () =>
-                    ctx.sessionManager.buildSessionProjection().messages as unknown as Record<
-                        string,
-                        unknown
-                    >[],
                 projectRoot: deps.projectDir,
                 // The daemon's stored authority decides fold versus additive serving; a
                 // project whose configuration withdraws fold authority submits its whole

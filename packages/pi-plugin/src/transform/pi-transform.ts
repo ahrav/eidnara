@@ -23,7 +23,6 @@ import {
 import { type PiTyped, piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capture";
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
-import { type ChangedContext, changedContext, leftOut, withChange } from "./pi-changed-context";
 import { isPiRole, PI_RESERVED_ID_PREFIX, type PiRow, piRowSize } from "./pi-ck";
 import { piRequestTokens } from "./pi-pass-inputs";
 
@@ -159,8 +158,7 @@ export class PiAlignment {
     /** Ids from the end: `fromEnd[k]` names message `messages.length - 1 - k`. */
     private readonly fromEnd: string[] = [];
     private cursor: number;
-    /** Set at the first message that is not the one of its place in the branch. */
-    failed = false;
+    private failed = false;
     entriesRead = 0;
 
     constructor(
@@ -226,8 +224,6 @@ export interface PiPassInputs {
     sessionId: string;
     messages: readonly Json[];
     reader: PiBranchReader;
-    /** The session's own messages, as Pi projects its branch, for a request that another extension changed. */
-    sessionMessages?: () => readonly Json[];
     projectRoot: string;
     /**
      * Whether the session's project configuration lets Eidnara fold. Only then does a window end at
@@ -264,8 +260,6 @@ export interface PiPassResult {
      * applied. Without that the agent got other messages than those behind it.
      */
     missing?: MissingTurns;
-    /** Whether the pass was declined over a message that is not the one of its place in the session's branch. */
-    isUnaligned?: boolean;
     /** Work counters: branch entries the index sync and the alignment read. */
     branchEntriesVisited: number;
     entriesAligned: number;
@@ -513,25 +507,7 @@ export function createPiTransform(options: PiTransformOptions) {
     /** Pi's own message of each row that goes without its `details`. */
     const ownOf = new WeakMap<PiRow, Json>();
 
-    /** Sessions in which another extension had changed the array of the latest request. */
-    const changed = new Set<string>();
-
     async function run(inputs: PiPassInputs): Promise<PiPassResult> {
-        const { sessionId, sessionMessages, turn } = inputs;
-        if (!sessionMessages) return pass(inputs);
-        // The projection reads the whole branch, so it waits for a request that needs it.
-        const first = changed.has(sessionId) ? undefined : await pass(inputs);
-        if (first && (!first.isUnaligned || turn?.aborted)) return first;
-        const change = changedContext(inputs.messages, sessionMessages());
-        if (change) {
-            changed.add(sessionId);
-            return pass({ ...inputs, messages: change.messages }, change);
-        }
-        changed.delete(sessionId);
-        return first ?? pass(inputs);
-    }
-
-    async function pass(inputs: PiPassInputs, change?: ChangedContext): Promise<PiPassResult> {
         const branch = options.branchOf(inputs.sessionId);
         const branchEntriesVisited = branch.sync(inputs.reader);
         const hostLength = inputs.messages.length;
@@ -563,11 +539,6 @@ export function createPiTransform(options: PiTransformOptions) {
         let allowance = new ReferenceableAllowance();
         const userOffer = (entryId: string, stored: string) =>
             piUserOffer(stored, typed?.(entryId), branch.recorded(entryId));
-        /** The message at `index` as the daemon gets it: of one that another extension took out no word leaves this process. */
-        const sentAt = (index: number): Json => {
-            const message = inputs.messages[index] as Json;
-            return change?.holds(index) === false ? leftOut(message) : message;
-        };
         const rows = (start: number, end: number, fresh: boolean): PiRow[] | undefined => {
             const window: PiRow[] = [];
             for (let index = end - 1; index >= start; index -= 1) {
@@ -576,14 +547,10 @@ export function createPiTransform(options: PiTransformOptions) {
                     const id = alignment.idAt(index);
                     const message = inputs.messages[index] as Json;
                     if (id === undefined || !isPiRole(message.role)) return undefined;
-                    const sent = sentAt(index);
-                    row =
-                        sent === message
-                            ? entryRow(id, message, inputs.reader, allowance, userOffer)
-                            : { id, message: sent };
+                    row = entryRow(id, message, inputs.reader, allowance, userOffer);
                     // A row that matched its entry has been read whole.
-                    if (!row.type && !new ReferenceableAllowance().admits(sent)) {
-                        row = { ...row, message: withoutDetails(sent) };
+                    if (!row.type && !new ReferenceableAllowance().admits(message)) {
+                        row = { ...row, message: withoutDetails(message) };
                         ownOf.set(row, message);
                     }
                     slotRows.set(index, row);
@@ -623,7 +590,7 @@ export function createPiTransform(options: PiTransformOptions) {
                 ? {
                       measure: () => (index: number) => {
                           const id = alignment.idAt(index);
-                          const message = sentAt(index);
+                          const message = inputs.messages[index] as Json;
                           if (id === undefined || !isPiRole(message.role)) return undefined;
                           return piRowSize({ id, message });
                       },
@@ -651,12 +618,6 @@ export function createPiTransform(options: PiTransformOptions) {
                           piRequestTokens(inputs.messages[index], inputs.model),
                       longestInput: () => inputs.longestInput,
                   }),
-            // What another extension put in goes out beside the messages that the daemon is sent.
-            besideBytes: () =>
-                (change?.others ?? []).reduce(
-                    (sum, { message }) => sum + Buffer.byteLength(piMessageText(message)),
-                    0,
-                ),
             isCompacted: () => inputs.messages[0]?.role === "compactionSummary",
             waits: (wait) => inputs.waits?.(wait),
             turn,
@@ -701,21 +662,6 @@ export function createPiTransform(options: PiTransformOptions) {
                     else if (since) summary = summary ? `${summary}\n\n${since}` : since;
                 }
                 replacement = messages;
-                if (change) {
-                    const at = new Map<string | undefined, number>();
-                    for (let index = 0; index < end; index += 1)
-                        at.set(alignment.idAt(index), index);
-                    replacement = withChange(
-                        change,
-                        messages.map((message, place) => ({
-                            message,
-                            index:
-                                place < values.length
-                                    ? at.get((values[place] as PiRow).id)
-                                    : end + place - values.length,
-                        })),
-                    );
-                }
                 return undefined;
             },
             applied({ boundary, grew }) {
@@ -737,7 +683,6 @@ export function createPiTransform(options: PiTransformOptions) {
             ...(replacement ? { messages: replacement } : {}),
             outcome,
             ...(missing && hides ? { missing } : {}),
-            isUnaligned: outcome?.kind === "declined" && alignment.failed,
             branchEntriesVisited,
             entriesAligned: alignment.entriesRead,
         };
@@ -855,7 +800,6 @@ export function createPiTransform(options: PiTransformOptions) {
         },
         clearSession(sessionId: string): void {
             declined.delete(sessionId);
-            changed.delete(sessionId);
             acknowledged.delete(sessionId);
             admission.requestCancel(sessionId, `pi session ${sessionId} cleared`);
             client.clear(sessionId);
