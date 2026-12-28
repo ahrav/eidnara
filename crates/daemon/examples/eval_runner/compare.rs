@@ -189,7 +189,7 @@ mod tests {
         let record = record.replacen(r#""age":"fresh""#, r#""age":"aged""#, 1);
         let off = record.replacen(r#""means":"eidnara""#, r#""means":"eidnara_off""#, 1);
         let other_evidence = off.replacen(r#""digest":"c3"#, r#""digest":"ff"#, 1);
-        fs::write(dir.path().join("manifest.json"), manifest).unwrap();
+        fs::write(dir.path().join("manifest.json"), &manifest).unwrap();
         fs::write(dir.path().join("eidnara.jsonl"), &record).unwrap();
         let out = dir.path().join("scores.json");
         fs::write(dir.path().join("off.jsonl"), &other_evidence).unwrap();
@@ -210,6 +210,15 @@ mod tests {
         let scores: Value = serde_json::from_slice(&fs::read(&out).unwrap()).unwrap();
         let means = |place: usize| scores["scores"][place]["means"].clone();
         assert_eq!([means(0), means(1)], ["eidnara_off", "eidnara"]);
+        // The scores of the scoring before stand in the run's directory and are no record of it.
+        // The record renamed last has the first name, where a directory that lists a renamed file
+        // behind the others has it last.
+        fs::rename(dir.path().join("z.jsonl"), dir.path().join("a.jsonl")).unwrap();
+        let third = dir.path().join("third.json");
+        score_into(dir.path(), &third).unwrap();
+        let scores: Value = serde_json::from_slice(&fs::read(&third).unwrap()).unwrap();
+        let means = |place: usize| scores["scores"][place]["means"].clone();
+        assert_eq!([means(0), means(1)], ["eidnara", "eidnara_off"]);
         // A refused record is named by its file and its member.
         let named = dir.path().join("a\nrecord.jsonl");
         let planted = off.replace("answer", "PLANTED");
@@ -220,6 +229,15 @@ mod tests {
         assert_eq!(refused, format!("{named:?}: {fault}"));
         assert_eq!(fault.member.as_deref(), Some("PLANTED"));
         assert!(!refused.contains('\n'), "{refused}");
+        assert!(!out.exists());
+        // A refused manifest is named by its file and its member.
+        let manifest_path = dir.path().join("manifest.json");
+        let planted = manifest.replacen(r#""abstain": "unknown""#, r#""abstain": " ""#, 1);
+        fs::write(&manifest_path, &planted).unwrap();
+        let refused = score_into(dir.path(), &out).unwrap_err().to_string();
+        let fault = parse_comparison_manifest(&planted).unwrap_err();
+        assert_eq!(refused, format!("{manifest_path:?}: {fault}"));
+        assert_eq!(fault.member.as_deref(), Some("abstain"));
         assert!(!out.exists());
     }
 }

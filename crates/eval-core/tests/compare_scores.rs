@@ -468,6 +468,9 @@ fn a_refused_label_or_bound_is_named_by_its_member() {
         ("eval-compare-labels/v1", "PLANTED", "schema"),
         (r#""capture""#, r#""PLANTED""#, "entry"),
         (r#""capture""#, r#""selection""#, "entry"),
+        // Of the five stages the form takes the first and the fourth alone.
+        (r#""capture""#, r#""retrieval""#, "entry"),
+        (r#""capture""#, r#""final_action""#, "entry"),
         (r#""48213""#, r#"" 48213""#, "required"),
         (r#""48213""#, r#""48213 ""#, "required"),
         (r#""48213""#, r#""""#, "required"),
@@ -796,6 +799,17 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
             assert_eq!(judged, NotMeasured, "{score:?}");
         }
     }
+
+    // Three of the four answers are right. 4 x 6755399441055743 is one less than
+    // 3 x 9007199254740991, so the bound lies below 3/4 by one part in 36028797018963964, and a
+    // binary fraction of 53 bits holds both as 0.75.
+    let mut run = Run::of(&[MemoryMeans::Eidnara]);
+    for (place, answer) in [(0, "48213"), (3, "teal-heron-7")] {
+        run.records[0].rows[place].answer = Some(answer.to_string());
+    }
+    let below = ratio(6_755_399_441_055_743, 9_007_199_254_740_991);
+    assert_eq!(run.verdict(Correctness, None, AtMost, below), NotMet);
+    assert_eq!(run.verdict(Correctness, None, AtLeast, below), Met);
 }
 
 /// Rejects a lower bound judged as the figure itself, which would meet the bound of 400; one that is
@@ -1043,7 +1057,10 @@ fn a_bound_is_judged_in_every_cell_that_was_asked_for_its_means() {
     unscored.rows.clear();
     run.records.push(unscored);
     assert_eq!(judged(&run, None), Met);
-    assert_eq!(run.score(None).unwrap().scores.len(), 1);
+    let scores = run.score(None).unwrap();
+    // The workflow named is that of the labels, which the manifest now lists second.
+    assert_eq!(scores.workflow, "invented-workflow");
+    assert_eq!(scores.scores.len(), 1);
 
     // A harness asked for on the aged project alone is no cell of a bound on the fresh one.
     let mut aged_alone = run.manifest.asked[1].clone();
@@ -1114,12 +1131,24 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
         run.labels.tasks.insert("task-5".to_string(), label);
     });
     assert_eq!(unlabelled, labels("tasks"));
+    // Every label has its row here, and one row has no label.
+    let unlabelled_alone = refused(&|run| {
+        run.labels.tasks.remove("task-1");
+    });
+    assert_eq!(unlabelled_alone, labels("tasks"));
     let repeated = refused(&|run| {
         for record in &mut run.records {
             record.rows[3] = record.rows[0].clone();
         }
     });
     assert_eq!(repeated, labels("tasks"));
+    // Every label has its row here, and one task stands in a second row.
+    let repeated_beside_all = refused(&|run| {
+        for record in &mut run.records {
+            record.rows.push(record.rows[0].clone());
+        }
+    });
+    assert_eq!(repeated_beside_all, labels("tasks"));
     let mut rows = run.records[0].rows.clone();
     rows[3] = rows[0].clone();
     let scores = quality_scores(&rows, ProjectAge::Fresh, &run.labels, "unknown");
@@ -1145,13 +1174,19 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
         });
     });
     assert_eq!(abstained, labels("required"));
+    let known = || vec!["known".to_string()];
     let as_stale = refused(&|run| {
         run.manifest.workflows[0].outcome.abstain = "not known".to_string();
-        relabel(run, "task-1", &|label| {
-            label.replaced.fresh = vec!["known".to_string()]
-        });
+        relabel(run, "task-1", &|label| label.replaced.fresh = known());
     });
-    assert_eq!(as_stale, labels("replaced"));
+    let as_stale_when_aged = refused(&|run| {
+        run.manifest.workflows[0].outcome.abstain = "not known".to_string();
+        relabel(run, "task-1", &|label| label.replaced.aged = known());
+    });
+    assert_eq!(
+        [as_stale, as_stale_when_aged],
+        [labels("replaced"), labels("replaced")]
+    );
     let mut told_apart = run.clone();
     relabel(&mut told_apart, "task-1", &|label| {
         label.replaced.aged = host()
