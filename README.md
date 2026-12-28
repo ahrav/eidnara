@@ -116,7 +116,8 @@ sessions, and a long session keeps working inside its context window.
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
   same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
-  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`.
+  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change such
+  a rule, state the new rule in a plain sentence, which replaces it; the tool's answer says the same.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
   and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that

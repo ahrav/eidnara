@@ -2186,3 +2186,56 @@ describe("eidnara_memory on what serves a write", () => {
         }
     });
 });
+
+describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
+    const ONE_RULE = (id: string) =>
+        `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways: state the new rule in a message as a plain sentence, which replaces it, or run /eidnara-memory-mark mark_stale ${id}. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+    const TWO_RULES =
+        "Error: mem_a and mem_b rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways: state the new rule in a message as a plain sentence, which replaces it, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+    const written = { category: "PROJECT_RULES", content: "Use tabs in Go." };
+
+    function refusing() {
+        const kernel = new FakeKernel();
+        for (const [object_id, labeled] of [
+            ["mem_a", false],
+            ["mem_b", false],
+            ["my rule", false],
+            ["mem_labeled", true],
+        ] as const)
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: `Rule ${object_id}.`,
+                labeled,
+            });
+        const tool = harness(kernel);
+        const refused = (args: Record<string, unknown>) => {
+            kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            return tool.execute(args, "call-refused");
+        };
+        return { kernel, tool, refused };
+    }
+
+    test.each([
+        ["revise", { objectId: "mem_a", ...written }, ONE_RULE("mem_a")],
+        ["archive", { objectId: "my rule" }, ONE_RULE("--id=my%20rule")],
+        // The labeled target may be the user's too, which the tool cannot tell, so the answer names the other two.
+        ["merge", { objectIds: ["mem_a", "mem_labeled", "mem_b"], ...written }, TWO_RULES],
+        ["merge", { objectIds: ["mem_labeled", "mem_a"], ...written }, ONE_RULE("mem_a")],
+    ])("a_refused_rewrite_of_the_users_rule_names_that_cause_first_and_the_two_ways: %s %#", async (action, args, answer) => {
+        const { kernel, tool, refused } = refusing();
+        const tip = kernel.tip;
+        expect(await refused({ action, ...args })).toBe(answer);
+        expect([kernel.tip, kernel.receipts.size]).toEqual([tip, 0]);
+        // The same call with no refusal ahead of it does commit, so the two counts can move.
+        parseJson<CommitJson>(await tool.execute({ action, ...args }, "call-admitted"));
+        expect([kernel.tip, kernel.receipts.size]).toEqual([tip + 1, 1]);
+    });
+
+    test("a target that the tool's read does not serve is not called the user's rule", async () => {
+        const { refused } = refusing();
+        expect(await refused({ action: "archive", objectId: "mem_never" })).toBe(
+            "Error: The daemon did not answer whether mem_never is there or was archived by an earlier delivery of this call (invalid:admission_policy).",
+        );
+    });
+});
