@@ -24,8 +24,8 @@ today.
   moved the derivation to the callers, in the current tree `command-handler.ts:532`,
   `pi-plugin/src/commands/eidnara-memory-mark.ts:195`); `cause =
   commandLine(args)`, which appends the evidence flags
-  (`memory-mark-command.ts:236-239`);
-  `sourceKind` defaults to `"user"` (`:399` and `:404`).
+  (`memory-mark-command.ts#commandLine`);
+  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:399` and `:404`).
 - `verdictFor` returns null unless `results.length == 1` and the single
   verdict's `object_id` and `event` equal the operation's (`:315-323`).
 - Preview branch: `refused/preview` on a non-available state (`:429`);
