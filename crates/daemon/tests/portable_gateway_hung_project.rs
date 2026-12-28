@@ -58,6 +58,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use support::gateway_process::seeding_command;
 use support::held_calls::{Daemon, Held, Scene};
 
 /// The workspace mapped to the project whose file system stops answering.
@@ -103,7 +104,7 @@ impl Scene {
         std::fs::canonicalize(self.scratch.path().join("project")).expect("the project resolves")
     }
 
-    /// One memory that holds [`WORD`], put through the seeding mode; `mapped` maps the workspace to the project.
+    /// One memory that holds [`WORD`], put through the test seeder; `mapped` maps the workspace to the project.
     fn seed(&self, workspace: &str, mapped: bool, name: &str) {
         let memory = json!({"category": "DECISION", "summary": format!("{WORD} {name} stands"),
             "rationale": "because", "source_kind": "user", "lineage": name});
@@ -113,10 +114,10 @@ impl Scene {
             statement["directory"] = json!(self.project());
             statement["existing_project"] = json!(true);
         }
-        let output = (self.command(&["gateway", "--seed", &statement.to_string()]))
+        let output = seeding_command(&self.data_root(), &statement.to_string())
             .stdin(Stdio::null())
             .output()
-            .expect("the seeding mode runs");
+            .expect("the test seeder runs");
         assert!(
             output.status.success(),
             "the seed {name} was not written: {}",

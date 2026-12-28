@@ -1,8 +1,9 @@
 //! A gateway of one build at a daemon of another, on real builds.
 //!
 //! The two share the internal host wire, which carries no version; the wire word shows the skew. Each test starts the
-//! daemon of one build under a data root of its own and seeds two memories through that build's seeding mode. The other
-//! build is the release's pinned one, which publishes no word, or the `eidnara-host` that `EIDNARA_OTHER_HOST` names:
+//! daemon of one build under a data root of its own and seeds two memories, the other build's through its own seeding
+//! mode and this build's through the test seeder. The other build is the release's pinned one, which publishes no word,
+//! or the `eidnara-host` that `EIDNARA_OTHER_HOST` names:
 //!
 //! ```text
 //! git worktree add --detach "$TMPDIR/other" 42fe8162c
@@ -24,7 +25,7 @@ use std::process::{Command, Stdio};
 use portable_conformance::{BuildProvider, Launch, Memory, Provider as _, Statement, Stored};
 use portable_contract::MemoryContent;
 use serde_json::Value;
-use support::gateway_process::{GatewayProcess, bind, find, read};
+use support::gateway_process::{GatewayProcess, bind, find, read, seeding_launcher};
 
 const OWN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-other-build";
@@ -53,15 +54,20 @@ impl Host {
                 BuildProvider::from_release(&repository, &data)
             }
             Some(launcher) => {
+                let is_own = launcher == Path::new(OWN);
                 assert!(
-                    launcher != Path::new(OWN) || cfg!(debug_assertions),
+                    !is_own || cfg!(debug_assertions),
                     "a payload with no manifest digest needs a debug build"
                 );
                 let payload = scratch.path().join("payload");
                 std::fs::create_dir(&payload).expect("the payload");
                 std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the notices");
                 let launch = Launch {
-                    launcher: launcher.to_owned(),
+                    launcher: if is_own {
+                        seeding_launcher(scratch.path())
+                    } else {
+                        launcher.to_owned()
+                    },
                     start_args: vec!["--payload-dir".into(), payload.into_os_string()],
                     env: vec![
                         ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),

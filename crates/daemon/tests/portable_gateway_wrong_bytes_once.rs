@@ -39,6 +39,7 @@ use daemon::kernel_route_fixtures::{commit_request, route_request};
 use host_runtime::TargetKind;
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store};
+use support::gateway_process::seeding_command;
 use support::kernel_daemon::insert_decision;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -142,37 +143,34 @@ impl Drop for Gateway {
     }
 }
 
-/// Sends one statement that puts `summary` under `name` through the seeding mode: the memory's object id and
+/// Sends one statement that puts `summary` under `name` through the test seeder: the memory's object id and
 /// revision, or `None` where the daemon refused the statement.
 fn written_once(data_root: &Path, name: &str, summary: &str) -> Option<(String, u64)> {
     sent(data_root, name, summary).ok()
 }
 
-/// Sends one statement that puts `summary` under `name` through the seeding mode: the memory's object id and
-/// revision, or the seeding mode's words where the daemon refused the statement.
+/// Sends one statement that puts `summary` under `name` through the test seeder: the memory's object id and
+/// revision, or the seeder's words where the daemon refused the statement.
 fn sent(data_root: &Path, name: &str, summary: &str) -> Result<(String, u64), String> {
     let statement = json!({"workspace": WORKSPACE, "write": {"put": {"name": name, "memory": {
         "category": "FACT", "summary": summary, "rationale": "", "source_kind": "assistant",
         "lineage": "eidnara_memory"}}}})
     .to_string();
-    let output = Command::new(BIN)
-        .args(["gateway", "--seed", &statement])
-        .env_clear()
-        .env("XDG_DATA_HOME", data_root)
+    let output = seeding_command(data_root, &statement)
         .stdin(Stdio::null())
         .output()
-        .expect("eidnara-host gateway --seed runs");
+        .expect("the test seeder runs");
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into_owned());
     }
     let written: Value =
-        serde_json::from_slice(&output.stdout).expect("the seeding mode prints JSON");
+        serde_json::from_slice(&output.stdout).expect("the test seeder prints JSON");
     let id = written["object_id"].as_str().expect("an object id");
     let revision = written["revision"].as_u64().expect("a revision");
     Ok((id.to_owned(), revision))
 }
 
-/// Writes one memory through the seeding mode and returns its object id and revision. A statement sent while the
+/// Writes one memory through the test seeder and returns its object id and revision. A statement sent while the
 /// daemon's store still opens is refused, and is sent again.
 fn seeded(data_root: &Path, name: &str, summary: &str) -> (String, u64) {
     let deadline = Instant::now() + WAIT;
@@ -418,7 +416,7 @@ fn a_commit_is_written_again_once_the_log_is_whole_behind_one_moment_of_wrong_by
     );
 }
 
-/// The sequences of the commits the seeding mode caused, read from the kernel's store beside `log` on a read-only
+/// The sequences of the commits the test seeder caused, read from the kernel's store beside `log` on a read-only
 /// connection of the test's own.
 fn seed_commits(log: &Path) -> Vec<i64> {
     let store = rusqlite::Connection::open_with_flags(

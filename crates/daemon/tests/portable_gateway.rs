@@ -50,6 +50,8 @@ mod read;
 mod recovery;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
+#[path = "portable_gateway/seeder.rs"]
+mod seeder;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
 #[path = "portable_gateway/settled.rs"]

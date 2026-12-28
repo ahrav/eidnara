@@ -4,7 +4,7 @@
 //! each file operation of the role and of the processes it starts (`kill`, `bytes`, `names`, `dir`, `unsynced`), and
 //! runs a second child role on each.
 //!
-//! The run here is `eidnara-host start` on a fresh data root, one memory put through the seeding mode, and
+//! The run here is `eidnara-host start` on a fresh data root, one memory put through the test seeder, and
 //! `eidnara-host stop`; then the same again on the data root it left. Behind each state the check role starts the
 //! daemon and answers what it fails to do: start, bind a gateway, serve to a Read each memory whose put the run
 //! had been answered before the cut, and take a put.
@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 use serde_json::{Value, json};
-use support::gateway_process::{GatewayProcess, bind, read};
+use support::gateway_process::{GatewayProcess, bind, read, test_seeder};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-power-cut";
@@ -75,7 +75,12 @@ impl Payload {
 
 /// `eidnara-host` with `args` under the data root and nothing else of the test's environment.
 fn host(args: &[&str]) -> Command {
-    let mut command = Command::new(BIN);
+    command(Path::new(BIN), args)
+}
+
+/// `program` with `args` under the data root and nothing else of the test's environment.
+fn command(program: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(program);
     command
         .args(args)
         .env_clear()
@@ -142,7 +147,15 @@ fn serves_below(pid: Pid, path: &str) -> bool {
         })
 }
 
-/// One put through the seeding mode: the head it printed, or what it said in its place.
+/// The test seeder where cargo lays it, seen from this test's program. A child role takes it from there: a build inside
+/// the role would stand in the trace, and one behind each state would wait for the others.
+fn laid_seeder() -> PathBuf {
+    let program = std::env::current_exe().expect("this test's program");
+    let profile = program.ancestors().nth(2).expect("the build's directory");
+    profile.join("examples/test_seeder")
+}
+
+/// One put through the test seeder: the head it printed, or what it said in its place.
 fn seed(name: &str, summary: &str) -> Result<Value, String> {
     std::fs::write(data_root().join("eidnara/portable-seeding.marker"), b"")
         .map_err(|error| format!("the seeding marker: {error}"))?;
@@ -153,10 +166,10 @@ fn seed(name: &str, summary: &str) -> Result<Value, String> {
             .to_string();
     // The start answers ahead of the stores' open, and a put is answered `store_starting` until then. The same
     // statement sent again replays the first.
+    let mut seeding = command(&laid_seeder(), &["gateway", "--seed", &statement]);
     let began = Instant::now();
     loop {
-        let output = (host(&["gateway", "--seed", &statement]).output())
-            .map_err(|error| error.to_string())?;
+        let output = seeding.output().map_err(|error| error.to_string())?;
         let stderr = String::from_utf8_lossy(&output.stderr);
         if stderr.contains("store_starting") && began.elapsed() < STORES {
             std::thread::sleep(Duration::from_millis(250));
@@ -173,7 +186,7 @@ fn seed(name: &str, summary: &str) -> Result<Value, String> {
     }
 }
 
-/// The child role under the trace: two rounds of a start, one put through the seeding mode, and a stop.
+/// The child role under the trace: two rounds of a start, one put through the test seeder, and a stop.
 #[test]
 #[ignore = "child role; the parent test launches it"]
 fn a_daemon_takes_memories_and_ends() {
@@ -279,6 +292,11 @@ fn harness_directories() -> String {
 fn the_states_a_power_cut_may_leave_start_and_serve_what_the_run_was_answered() {
     let longest = format!("{}harness0/99999-unsynced", harness_directories());
     assert!(longest.len() <= 84, "too long for a data root: {longest}");
+    let [built, laid] = [test_seeder(), &laid_seeder()].map(std::fs::canonicalize);
+    assert_eq!(
+        built.expect("the built seeder"),
+        laid.expect("the laid seeder")
+    );
     let _sweep = Sweep;
     power_cut::check_the_states(RUN_ROLE, CHECK_ROLE, EVERY);
 }

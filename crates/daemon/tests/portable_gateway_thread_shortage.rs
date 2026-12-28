@@ -44,7 +44,7 @@ use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Resource, Rlimit, prlimit};
 use serde_json::{Value, json};
-use support::gateway_process::{GatewayProcess, bind, find, handle_of, read};
+use support::gateway_process::{GatewayProcess, bind, find, handle_of, read, seeding_command};
 use support::log_time::text_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -103,23 +103,23 @@ impl Build {
             .expect("a process id")
     }
 
-    /// Puts one memory through the seeding mode and returns the head it printed.
+    /// Puts one memory through the test seeder and returns the head it printed.
     fn seed(&self, name: &str) -> Value {
         let statement = json!({"workspace": WORKSPACE, "existing_project": false, "write": {"put": {
             "name": name,
             "memory": {"category": "DECISION", "summary": summary(name),
                 "rationale": format!("the seat's reason for {name}zq"), "source_kind": "user",
                 "lineage": name}}}});
-        let output = (self.command(&["gateway", "--seed", &statement.to_string()]))
+        let output = seeding_command(&self.data_root(), &statement.to_string())
             .stdin(Stdio::null())
             .output()
-            .expect("the seeding mode runs");
+            .expect("the test seeder runs");
         assert!(
             output.status.success(),
             "the seeding statement was not written: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        serde_json::from_slice(&output.stdout).expect("the head the seeding mode printed")
+        serde_json::from_slice(&output.stdout).expect("the head the test seeder printed")
     }
 
     fn publication(&self) -> PathBuf {

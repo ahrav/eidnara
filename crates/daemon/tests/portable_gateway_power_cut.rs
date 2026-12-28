@@ -8,7 +8,7 @@
 //! name made durable by a later sync of anything on the same volume stands. This host gives no way to cut power,
 //! so the test builds the state on the disk from the daemon's own record: `strace` follows the daemon from its
 //! first start on a fresh data root and writes each of its calls that writes, syncs or renames a file; a memory is
-//! written through the seeding mode; the daemon is ended with SIGKILL; and each file under the data root that
+//! written through the test seeder; the daemon is ended with SIGKILL; and each file under the data root that
 //! the record shows written and never synced, under any name it had, is left a name with no bytes. Every other
 //! file keeps all the bytes the daemon wrote, which is the best a cut leaves them. The data root is new and the
 //! record covers the daemon's whole life, so a file the daemon never synced held nothing durable before it
@@ -47,7 +47,7 @@ use host_runtime::model_execution::subprocess::group_registry::StateRoot;
 use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 use serde_json::{Value, json};
-use support::gateway_process::{GatewayProcess, bind, find, handle_of, read};
+use support::gateway_process::{GatewayProcess, bind, find, handle_of, read, seeding_command};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-h83";
@@ -162,7 +162,7 @@ impl Build {
         serde_json::from_slice(&std::fs::read(path).ok()?).ok()
     }
 
-    /// One put through the seeding mode: the head it printed.
+    /// One put through the test seeder: the head it printed.
     fn seed(&self, name: &str, summary: &str) -> Value {
         let marker = self.data_root().join("eidnara/portable-seeding.marker");
         std::fs::write(marker, b"").expect("the seeding marker");
@@ -172,20 +172,20 @@ impl Build {
             json!({"workspace": WORKSPACE, "write": {"put": {"name": name, "memory": memory}}});
         // The start answers ahead of the stores' open, and a put is answered `store_starting` until then. The
         // same statement sent again replays the first.
+        // Made ahead of the clock, since the first use of the seeder in a process builds it.
+        let mut seeding = seeding_command(&self.data_root(), &statement.to_string());
+        seeding.stdin(Stdio::null());
         let began = Instant::now();
         let output = loop {
-            let output = (self.host(&["gateway", "--seed", &statement.to_string()]))
-                .stdin(Stdio::null())
-                .output()
-                .expect("the seeding mode runs");
+            let output = seeding.output().expect("the test seeder runs");
             let said = String::from_utf8_lossy(&output.stderr);
             if !said.contains("store_starting") || began.elapsed() >= STORES {
                 break output;
             }
             thread::sleep(Duration::from_millis(250));
         };
-        assert!(output.status.success(), "the seeding mode: {output:?}");
-        serde_json::from_slice(&output.stdout).expect("the head the seeding mode printed")
+        assert!(output.status.success(), "the test seeder: {output:?}");
+        serde_json::from_slice(&output.stdout).expect("the head the test seeder printed")
     }
 
     /// Ends the daemon as a cut ends it, with no step of its own, and waits until it and its tracer are gone, for

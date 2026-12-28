@@ -1,16 +1,18 @@
 //! An `eidnara-host gateway` process under a data root, driven by lines on its standard input, the request lines the
-//! gateway tests send it, and a run of the host's erase command.
+//! gateway tests send it, a run of the host's erase command, and the test seeder, which writes the tests' memories.
 
 use std::io::{BufRead, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use portable_contract::MAX_LINE_BYTES;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
+
+use super::cargo_build::example_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
@@ -294,10 +296,48 @@ pub fn erase_command(data_root: &Path, args: &[&str]) -> Command {
     command
 }
 
+/// The test seeder, the daemon crate's example `test_seeder`, built once a process. The build takes the packages and
+/// features of the hosted run of the tests, so that it compiles no second daemon library there.
+pub fn test_seeder() -> &'static Path {
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    BUILT.get_or_init(|| example_of(&["--workspace", "--all-features"], "test_seeder"))
+}
+
+/// The test seeder with `statement` under `data_root`, in an environment that holds nothing else.
+pub fn seeding_command(data_root: &Path, statement: &str) -> Command {
+    let mut command = Command::new(test_seeder());
+    command
+        .args(["gateway", "--seed", statement])
+        .env_clear()
+        .env("XDG_DATA_HOME", data_root);
+    command
+}
+
+/// Makes a launcher in `directory` that hands `gateway --seed` to the test seeder and every other call to
+/// `eidnara-host`, and returns its path. The conformance crate's build provider seeds through the launcher it is given.
+pub fn seeding_launcher(directory: &Path) -> PathBuf {
+    let seeder = test_seeder().display();
+    let text = format!(
+        "#!/bin/sh\nif [ \"$1 $2\" = 'gateway --seed' ]; then\n  exec '{seeder}' \"$@\"\nfi\nexec '{BIN}' \"$@\"\n"
+    );
+    let (written, launcher) = (
+        directory.join("seeding-launcher.sh"),
+        directory.join("seeding-launcher"),
+    );
+    std::fs::write(&written, text).expect("the launcher's text");
+    // Another process makes the program. A child that another thread starts holds this process's open files until its own
+    // program runs, and a program that anyone holds open for writing does not start.
+    let made = (Command::new("install").args(["-m", "700"]))
+        .args([&written, &launcher])
+        .status();
+    assert!(made.expect("`install` runs").success());
+    launcher
+}
+
 /// Runs `command` to its end with no input: its status, standard output and standard error.
 pub fn ended(mut command: Command) -> (i32, String, String) {
     let output = command.stdin(Stdio::null()).output();
-    let output = output.expect("eidnara-host runs");
+    let output = output.unwrap_or_else(|error| panic!("{command:?}: {error}"));
     let status = output.status.code();
     let status = status.unwrap_or_else(|| panic!("{command:?}: {output:?}"));
     let text = |bytes| String::from_utf8(bytes).expect("UTF-8 output");

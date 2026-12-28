@@ -132,6 +132,18 @@ fn run_with_envelope_and_env(
     }
 }
 
+/// Runs the test seeder with `statement` under the data root `root`.
+#[cfg(target_os = "linux")]
+fn seed_with(root: &Path, statement: &str) -> CliOutput {
+    use support::gateway_process::{ended, seeding_command};
+    let (code, stdout, stderr) = ended(seeding_command(root, statement));
+    CliOutput {
+        code,
+        stdout,
+        stderr,
+    }
+}
+
 /// Holds one result line of `command`; that of `probe` names `status`.
 #[cfg(target_os = "linux")]
 fn assert_result(value: &Value, command: &str, ok: bool, state: &str, reason: &str) {
@@ -3842,7 +3854,7 @@ async fn a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8() {
         "ledger",
         "the ledger sits under the north window",
     );
-    let seeded = run(&data, &["gateway", "--seed", &seed]);
+    let seeded = seed_with(&data, &seed);
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
 
     let found = || {
@@ -5855,8 +5867,8 @@ async fn activated_connections(observer: &host_runtime::Client) -> u64 {
 
 /// ID5 and C8: on a daemon the binary started with no harness, a gateway's connect, Bind, Find and Read leave the
 /// active selection file, its bytes and its inode, and the daemon id as they were read before the session, and the
-/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before a gateway seeds one
-/// memory, so the comparison covers both gateway processes. ID5's "sends no start request": an observer's connection
+/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before the test seeder writes
+/// one memory, so the comparison covers the seeder and the gateway. ID5's "sends no start request": an observer's connection
 /// counts the connections the daemon activated across the session, which is the gateway's own and no other, and a
 /// `start` at the running daemon, which answers `already_running` and changes nothing else, raises that count. Once
 /// the daemon is stopped, a gateway under the same data root, where the staged payload a start
@@ -5893,10 +5905,7 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     let (workspace, summary) = ("ws-preserved", "the ledger sits under the north window");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
-    let seeded = run(
-        &data,
-        &["gateway", "--seed", &put(workspace, "ledger", summary)],
-    );
+    let seeded = seed_with(&data, &put(workspace, "ledger", summary));
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
     let written = seeded.json();
     let key = written["object_id"]
@@ -6107,10 +6116,7 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
     let (workspace, summary) = ("ws-killed", "the lantern rests under the stair");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
-    let seeded = run(
-        &data,
-        &["gateway", "--seed", &put(workspace, "lantern", summary)],
-    );
+    let seeded = seed_with(&data, &put(workspace, "lantern", summary));
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
     let written = seeded.json();
     let key = written["object_id"]
@@ -6286,7 +6292,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
     let seed = |write: &str| {
-        let seeded = run(&data, &["gateway", "--seed", write]);
+        let seeded = seed_with(&data, write);
         assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
         seeded.json()
     };
