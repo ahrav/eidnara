@@ -28,7 +28,7 @@
 //! that reads `memory.enabled` as off keeps memory off in either case, and so for `memory.auto_promote` and
 //! `memory.auto_capture`, and for `memory.auto_search.enabled` where no project turns that on again. Each of the four
 //! ([`SWITCHES_OFF_IN_ANY_FORM`]) is off where it is no boolean. A tier that gives no object, with no admitted
-//! one of the same file to stand in for it, turns them off too. A route's load takes the file of a held document that
+//! one of the same file to stand in for it, turns them off in the same way. A route's load takes the file of a held document that
 //! turned memory off for removed only where two lookups at least [`REMOVAL_WAIT`] apart found none. Where the project's
 //! root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory or capture off
 //! as well, and sets nothing else. Whether a folded session gets a new summary goes by the user's file as it stands

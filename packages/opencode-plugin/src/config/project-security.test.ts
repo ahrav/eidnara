@@ -1212,6 +1212,18 @@ describe("keepMemorySwitchOptOuts", () => {
         expect(wrong).toEqual(config(false, false, true));
     });
 
+    // Rejects a warning that hands a terminal the path as it is, or one of any length.
+    it("shows the file's path without its control characters, and its end where it is long", () => {
+        const told = keepMemorySwitchOptOuts(config(true, true, true), [
+            { tier: "user", path: "/u\u001b[2J", raw: { memory: { enabled: 0 } } },
+            { tier: "project", path: `/${"p".repeat(4_000)}/end`, raw: {}, unread: true },
+        ]).join("\n");
+        expect(told).not.toContain("\u001b");
+        expect(told).toContain("[2J: memory.enabled is no boolean");
+        expect(told).toContain("p/end gives no JSON object");
+        expect(told.length).toBeLessThan(1_000);
+    });
+
     // Rejects a guard that lets any no win there, and one that takes a recovery's false over the project's word.
     it("goes by the last tier that says anything of the search hint, since a project may turn it on again", () => {
         const search = (value: unknown) => ({ memory: { auto_search: value } });
