@@ -120,6 +120,21 @@ async fn behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached
     // The first Find reads a page of each source, and the chain and the heads of its two results.
     assert_eq!(calls[5..], expected, "{calls:?}");
     assert_eq!(open(&double), roots(&["ws-own", "w-b"]));
+    // The bytes of the two lines, which a comparison of their values does not hold.
+    let mut written = Vec::new();
+    for bound in [&mut bound, &mut never] {
+        let input = lines(&[find(&bound.handle, &sources)]);
+        let mut output = Vec::new();
+        let served = serve(
+            &mut bound.gateway,
+            input.as_bytes(),
+            &mut output,
+            io::sink(),
+        );
+        assert_eq!(served.await.unwrap(), Served::Ended);
+        written.push(String::from_utf8(output).unwrap());
+    }
+    assert_eq!(written[0], written[1]);
     assert_eq!(log[1]["outcome"], "ended");
     for held in ["alias", "nobodys", handle.as_str()] {
         assert!(!json!(log).to_string().contains(held), "{log:?}");
