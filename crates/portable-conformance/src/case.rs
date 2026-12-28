@@ -328,7 +328,8 @@ pub enum ReachExpect {
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
-/// An `end` on a gateway: of the binding, or of the one source it names.
+/// An `end` on a gateway: of the binding, or of the one source it names. Behind the loss of the store it is the gateway's
+/// first call, since a gateway that an earlier one there ended gives it no answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EndCall {
@@ -732,7 +733,9 @@ struct Declared {
     cautions: HashMap<String, Caution>,
     oversized: HashSet<String>,
     unserved: HashSet<String>,
-    gateways: HashSet<String>,
+    /// The gateways that a call started and no close ended, each with whether its last call ran behind the loss of the
+    /// store, which may have found the loss and ended it.
+    gateways: HashMap<String, bool>,
     /// What the binding each gateway holds allows.
     bound: HashMap<String, Grant>,
     /// Whether each directory a workspace names resolves.
@@ -899,6 +902,16 @@ impl Declared {
     /// Whether a capability the case needs, once a Bind has classed the case, is this one.
     fn serves(&self, needed: &Needed) -> bool {
         self.classed && self.needed.contains(needed)
+    }
+
+    /// Refuses a call that a gateway which has ended answers with no word: an `end`, and a Bind where the last listed `end`.
+    fn stands(&self, gateway: &str) -> Result<(), String> {
+        match self.gateways.get(gateway) {
+            Some(true) => Err(format!(
+                "{gateway:?} may have ended at a call behind the loss of the store, so it gives this call no answer"
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Refuses versions that no one build serves.
@@ -1894,7 +1907,7 @@ impl Case {
             Step::Reach(reach) => reach.check(declared)?,
             Step::End(end) => end.check(declared)?,
             Step::Close(close) => {
-                if !declared.gateways.remove(&close.gateway) {
+                if declared.gateways.remove(&close.gateway).is_none() {
                     return Err(format!(
                         "{:?} is no gateway that a call started and no close ended",
                         close.gateway
@@ -1971,7 +1984,7 @@ impl Case {
                         }
                     }
                 }
-                declared.gateways.insert(find.gateway.clone());
+                (declared.gateways).insert(find.gateway.clone(), declared.unavailable);
             }
             Step::Read(read) => {
                 extra_ok(&read.extra, &READ_FIELDS)?;
@@ -2067,7 +2080,7 @@ impl Case {
                     .cloned();
                 let class = class.with(declared.member(read, grant, keep));
                 (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
-                declared.gateways.insert(read.gateway.clone());
+                (declared.gateways).insert(read.gateway.clone(), declared.unavailable);
             }
         }
         Ok(())
@@ -2169,6 +2182,9 @@ impl BindCall {
         }
         let holds = declared.bound.contains_key(&self.gateway);
         let gateway = &self.gateway;
+        if (declared.bound.get(gateway)).is_some_and(|grant| grant.is_over() || grant.takes_end()) {
+            declared.stands(gateway)?;
+        }
         match self.expect {
             _ if self.expect == malformed => {}
             BindExpect::Refused(Refusal::AlreadyBound) if !holds => {
@@ -2237,7 +2253,7 @@ impl BindCall {
                 declared.first_version = decided.or(open.then_some(CONTRACT_VERSION_2));
             }
         }
-        declared.gateways.insert(self.gateway.clone());
+        (declared.gateways).insert(self.gateway.clone(), declared.unavailable);
         Ok(())
     }
 
@@ -2275,7 +2291,7 @@ impl ReachCall {
             workspaces.push(stated.ok_or_else(|| undeclared(workspace))?.clone());
         }
         declared.known_bound(self.handle_of.as_ref())?;
-        declared.gateways.insert(self.gateway.clone());
+        (declared.gateways).insert(self.gateway.clone(), declared.unavailable);
         let malformed = self.expect == ReachExpect::Refused(Refusal::MalformedRequest);
         if decode_request(&self.placeholder()).is_err() {
             return match malformed {
@@ -2350,7 +2366,8 @@ impl EndCall {
     /// Refuses an `end` whose expectation no answer meets, and ends what it names where it is expected `ended`.
     fn check(&self, declared: &mut Declared) -> Result<(), String> {
         declared.known_bound(self.handle_of.as_ref())?;
-        declared.gateways.insert(self.gateway.clone());
+        declared.stands(&self.gateway)?;
+        (declared.gateways).insert(self.gateway.clone(), declared.unavailable);
         let malformed = self.expect == EndExpect::Refused(Refusal::MalformedRequest);
         let request = EndRequest {
             request_id: format!("{REQUEST_IDS}1"),

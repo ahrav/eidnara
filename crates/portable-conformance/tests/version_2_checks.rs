@@ -796,3 +796,53 @@ fn a_gateway_whose_binding_an_end_has_ended_takes_no_place_among_the_bound() {
         assert!(refused.contains("bound at once"), "{refused}");
     }
 }
+
+/// Behind the loss of the store a gateway that a call reached may have ended, and then answers no `end`, and no second
+/// Bind. The loader takes an `end`, and a Bind on a gateway whose Bind listed `end`, there as its gateway's first call alone.
+#[test]
+fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
+    let bound = || bind("g", &[2], "find", json!({"refused": "already_bound"}));
+    let lost = || json!({"store": "unavailable"});
+    let shut = r#"{"count": 0, "sources": [{"source": "north", "outcome": "denied"}]}"#;
+    let rows = [
+        (vec![lost(), end("north", "ended")], true),
+        (
+            [
+                vec![lost()],
+                find("north", shut),
+                vec![end("north", "ended")],
+            ]
+            .concat(),
+            false,
+        ),
+        (vec![lost(), end("north", "ended"), end("", "ended")], false),
+        (vec![lost(), end("", "ended"), bound()], false),
+        (vec![end("", "ended"), lost(), end("", "denied")], true),
+        (vec![end("", "ended"), lost(), bound()], true),
+        (vec![lost(), end("north", "ended"), bound()], false),
+        (vec![lost(), bound()], true),
+        // A close gives the name to another gateway, which is unbound.
+        (
+            vec![
+                lost(),
+                end("", "ended"),
+                json!({"close": {"gateway": "g"}}),
+                end("", "denied"),
+            ],
+            true,
+        ),
+    ];
+    for (number, (steps, loads)) in rows.into_iter().enumerate() {
+        let case = case([ahead("ends"), steps].concat());
+        match case.check() {
+            Ok(()) => assert!(
+                loads && passes(ScriptedProvider::both_versions(), case),
+                "row {number}"
+            ),
+            Err(reason) => assert!(
+                !loads && reason.contains("gives this call no answer"),
+                "row {number}: {reason}"
+            ),
+        }
+    }
+}
