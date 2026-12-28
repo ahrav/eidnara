@@ -570,6 +570,15 @@ mod tests {
         assert!(asked_at.elapsed() < Duration::from_secs(20));
         assert_eq!(pending(), 1);
         drop(held);
+        // A gate that another holder's panic poisoned is taken as every holder takes it.
+        let poisoned = std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let _held = gate.lock();
+                panic!("poisons the gate");
+            });
+            holder.join()
+        });
+        assert!(poisoned.is_err() && gate.is_poisoned());
         assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
         assert_eq!(pending(), 0);
     }
