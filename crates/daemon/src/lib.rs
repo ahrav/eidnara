@@ -41138,7 +41138,8 @@ mod tests {
         }
     }
 
-    /// The changefeed holds the notes of every project, and the daemon knows no method that gives its rows to a route.
+    /// The changefeed holds the notes of every project. `mirror.pull` gave its rows to any route, and the dispatch no
+    /// longer knows that name.
     #[tokio::test(flavor = "current_thread")]
     async fn mirror_pull_is_answered_as_an_unknown_method_and_gives_no_note() {
         const NOTE: &str = "Check the zorblaquin rollout before the release.";
@@ -41156,18 +41157,37 @@ mod tests {
         let write = json!({"action": "write", "content": NOTE});
         let written = tool_body(call_facade(&handler, "eidnara_note", write).await);
         assert_eq!(written["isError"], json!(false), "{written}");
-        let notes = store
-            .read_project_notes("/a", Some("session-a"), &["active"], 100, 0)
-            .unwrap();
+        let stored = || {
+            let feed = store.pull_changefeed("notes", 0, 100).unwrap();
+            let notes = store.read_project_notes("/a", Some("session-a"), &["active"], 100, 0);
+            (notes.unwrap(), feed)
+        };
+        let (notes, feed) = stored();
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].content, NOTE);
-        let feed = store.pull_changefeed("notes", 0, 100).unwrap();
         assert_eq!(feed.rows[0].full_row_snapshot["content"], json!(NOTE));
 
-        let pull = json!({"method": "mirror.pull", "domain": "notes", "session_id": "session-b"});
-        let (code, message) = error_frame(handler.dispatch_value(test_route(8), pull).await);
-        assert_eq!(code, "unrecognized_request_shape");
-        assert!(!message.contains(NOTE), "{message}");
+        // Route 8 is bound at the other root under the session `token-b`, and route 7 at the note's own root.
+        let flat = json!({"method": "mirror.pull", "domain": "notes"});
+        let bound = json!({"method": "mirror.pull", "domain": "notes", "session_id": "token-b"});
+        let kind = json!({"kind": "mirror.pull", "domain": "notes", "session_id": "token-b"});
+        for (route, pull) in [(8, &flat), (8, &bound), (8, &kind), (7, &flat)] {
+            let answer = handler.dispatch_value(test_route(route), pull.clone());
+            let (code, message) = error_frame(answer.await);
+            assert_eq!(code, "unrecognized_request_shape", "route {route}: {pull}");
+            // The message lists the names of the request's members and none of their values.
+            let (_, listed) = message.rsplit_once('[').expect(&message);
+            let mut listed: Vec<_> = listed.trim_end_matches(']').split(", ").collect();
+            let mut names: Vec<_> = pull.as_object().unwrap().keys().collect();
+            listed.sort_unstable();
+            names.sort_unstable();
+            assert_eq!(listed, names, "{message}");
+            for value in ["mirror.pull", "notes", "token-b", "zorblaquin"] {
+                assert!(!message.contains(value), "{value}: {message}");
+            }
+        }
+        // A request that is refused changes no note, however often it is sent.
+        assert_eq!(stored(), (notes, feed));
     }
 
     /// No production source in this crate names a retired memory-plane
