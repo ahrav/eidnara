@@ -1071,8 +1071,8 @@ fn write_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, 
 /// A refusal word as Bind reads it: the two words of a `write` read as one this crate does not know.
 fn of_bind(refusal: Refusal) -> Refusal {
     match refusal {
-        Refusal::WriteIdReused | Refusal::RecordProtected => Refusal::Unrecognized,
-        _ => refusal,
+        Refusal::AlreadyBound | Refusal::UnsupportedVersion => refusal,
+        _ => of_reach(refusal),
     }
 }
 

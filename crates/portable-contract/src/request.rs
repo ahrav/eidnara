@@ -21,18 +21,18 @@ use serde_json::error::Category;
 use crate::answer::MemoryContent;
 use crate::json::{Reader, text};
 use crate::{
-    CATEGORY_BYTES, DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT,
-    MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
-    MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, MAX_WRITE_CONTENT_BYTES,
-    NAME_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WRITE_ID_BYTES,
+    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
+    MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
+    MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, MAX_WRITE_CONTENT_BYTES, NAME_BYTES,
+    REQUEST_ID_BYTES, WORD_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
 ///
 /// [`decode_request`], and [`decode_request_or_fault`] over the same check, are the entry points that check a line's
 /// shape and ranges. The derived `Deserialize` of
-/// these types checks field names, JSON types and that no list the contract bounds holds more entries than its
-/// bound, but no other range, and it also reads a struct from a JSON array, so a provider decodes request lines
+/// these types checks field names, JSON types, that no list the contract bounds holds more entries than its
+/// bound and that a `write` holds one form, but no other range, and it also reads a struct from a JSON array, so a provider decodes request lines
 /// through `decode_request`. The derived `Debug` of a request and of a candidate prints the handle, the query, the
 /// workspace id, the fields and the text it holds, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -531,7 +531,8 @@ fn fault_of(line: &[u8], refused: &Refused) -> Fault {
             Fault::of(Rule::NoOperation, None)
         }
         Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
-        // On a line read for its member the request is an object, so what is written as a list is an entry of `list`.
+        // On a line read for its member the request is an object, so what is written as a list is an entry of `list`
+        // or, of a `write`, its form or the content in it.
         Refused::Listed(list) => Fault::of(Rule::WrongType, list.filter(|_| short)),
     }
 }
@@ -552,10 +553,6 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     {
         return Fault::of(Rule::NotJson, None);
     }
-    // The error has no place of its own, and no one member is at fault.
-    if message.starts_with(NOT_ONE_FORM) {
-        return Fault::of(Rule::OutOfRange, None);
-    }
     let past_its_type = if short {
         Rule::OutOfRange
     } else {
@@ -567,6 +564,7 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
         ("missing field `", Rule::MissingMember),
         ("duplicate field `", Rule::RepeatedMember),
         (PAST_ITS_BOUND, Rule::OutOfRange),
+        (NOT_ONE_FORM, Rule::OutOfRange),
         ("invalid value: integer `", past_its_type),
         // Two syntax errors of a line that is JSON: a number no type holds, and an object written as a list of more
         // values than it has members.
@@ -588,10 +586,13 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     // a column in bytes, not in characters. The second is how that reader behaves and no promise of its documentation;
     // `a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name` holds it. The column is the count of
     // bytes the decode took, or one more where the error is at a byte it looked at and did not take. It is 0 where
-    // the decoder gives its error no place, as for a bare operation word, whose line holds no object.
+    // the decoder gives its error no place, as for a bare operation word, whose line holds no object, and for a `write`
+    // of another number of forms than one, where no one member is at fault.
     let member = match (what, stopped(line, error.column())) {
         (_, Stop::NoObject) => return Fault::of(Rule::NoOperation, None),
-        (Rule::WrongType | Rule::OutOfRange, Stop::In(member)) => Some(member),
+        (Rule::WrongType | Rule::OutOfRange, Stop::In(member)) if error.column() > 0 => {
+            Some(member)
+        }
         // The error quotes the member. One that a list's entry lacks or repeats is none of the request's.
         (Rule::MissingMember | Rule::RepeatedMember, Stop::Outside) => {
             let quoted = message.split('`').nth(1);
@@ -844,7 +845,7 @@ impl WriteForm {
 /// Whether the three texts lie within a `write`'s bounds. A rationale may be empty.
 fn content_ok(content: &MemoryContent) -> bool {
     let texts = [&content.category, &content.summary, &content.rationale];
-    bytes_within(&content.category, CATEGORY_BYTES)
+    bytes_within(&content.category, WRITE_CATEGORY_BYTES)
         && !content.summary.is_empty()
         && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
 }

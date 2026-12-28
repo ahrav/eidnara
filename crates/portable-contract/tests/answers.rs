@@ -270,7 +270,7 @@ fn read_answers_decode_and_encode_back() {
 fn unknown_fields_and_capabilities_are_ignored() {
     // `reach` is an unknown word here too: no capability lists it, so `Operation` holds no such word.
     let bound: BindAnswer = decoded(
-        r#"{"request_id":"b-1","version":1,"handle":"h","later":{"x":1},"capabilities":[{"source":"memory","operations":["find","erase","reach","read"],"ttl":3},{"tool":"anything"},"plain",{"source":"notes","operations":["summarize"]}],"scope":{"workspace":"ws","principal":"p","tier":"gold"}}"#,
+        r#"{"request_id":"b-1","version":1,"handle":"h","later":{"x":1},"capabilities":[{"source":"memory","operations":["find","write","erase","reach","read"],"ttl":3},{"tool":"anything"},"plain",{"source":"notes","operations":["summarize"]}],"scope":{"workspace":"ws","principal":"p","tier":"gold"}}"#,
     );
     let BindBody::Bound { capabilities, .. } = bound.body else {
         panic!("a bound answer decodes as bound")
@@ -280,7 +280,7 @@ fn unknown_fields_and_capabilities_are_ignored() {
         vec![
             Capability {
                 source: "memory".to_owned(),
-                operations: vec![Operation::Find, Operation::Read],
+                operations: vec![Operation::Find, Operation::Write, Operation::Read],
                 candidates: false,
             },
             Capability {

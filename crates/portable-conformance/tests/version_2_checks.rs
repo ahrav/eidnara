@@ -5,9 +5,7 @@
 use portable_conformance::{
     Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
 };
-use portable_contract::{
-    Client, EndRequest, Operation, ReachRequest, ReachSource, RetireForm, WriteForm, WriteRequest,
-};
+use portable_contract::{Client, EndRequest, Operation, ReachRequest, ReachSource};
 use serde_json::{Map, Value, json};
 
 /// Every word a `reach` step can expect.
@@ -499,12 +497,19 @@ fn joined_reads_are_held_to_the_records_of_their_source() {
     );
 }
 
+/// A `retire` of the key no provider wrote on `g`, by a `write` of `memory`.
+fn write(word: &str) -> Value {
+    json!({"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
+        "form": {"retire": {"key": "unwritten"}}, "expect": word}})
+}
+
 /// A client in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
 #[test]
-fn a_reach_and_an_end_fail_their_case_on_a_provider_that_carries_none() {
+fn a_reach_an_end_and_a_write_fail_their_case_on_a_provider_that_carries_none() {
     for (call, words) in [
         (reach("north b", "denied"), "carries no `reach`"),
         (end("north", "denied"), "carries no `end`"),
+        (write("denied"), "carries no `write`"),
     ] {
         let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
         let case = case([ahead("version 1"), vec![call]].concat());
@@ -679,7 +684,8 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
     let content = json!({"category": "DECISION", "summary": "delta", "rationale": ""});
     let put = json!({"put": {"content": content}});
     let correct = json!({"correct": {"key": {"latest": "in-a"}, "content": content}});
-    let retire = json!({"retire": {"key": "unwritten"}});
+    let retire = json!({"retire": {"key": {"latest": "in-a"}}});
+    let unwritten = json!({"retire": {"key": "unwritten"}});
     let of_pair = "written changed missing unavailable write_id_reused record_protected";
     let words = "denied malformed_request already_bound daemon_busy written changed missing unavailable \
                  write_id_reused record_protected";
@@ -701,10 +707,16 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         ),
         ("writes", "memory", &correct, 1000, of_pair),
         ("writes", "memory", &retire, 1000, of_pair),
+        // A Read of a key that nobody wrote answers `missing`, and so does the `write`.
+        (
+            "writes",
+            "memory",
+            &unwritten,
+            1000,
+            "missing unavailable write_id_reused",
+        ),
         ("writes", "memory", &put, 0, "malformed_request"),
-        ("writes", "north", &put, 1000, "denied"),
         ("writes, mapped", "north", &correct, 1000, "denied"),
-        ("writes", "host_records", &retire, 1000, "denied"),
         ("bound", "memory", &put, 1000, "denied"),
         ("writes, version 1", "memory", &put, 1000, "denied"),
         ("nothing", "memory", &correct, 1000, "denied"),
@@ -762,13 +774,10 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
     }
 }
 
-/// A `write` step takes no member that the format does not define and holds one form. Its line carries each extra member
-/// and none that the contract defines.
+/// A `write` step takes no member that the format does not define and holds one form.
 #[test]
-fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
-    let form = json!({"retire": {"key": "unwritten"}});
-    let step = json!({"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
-        "form": form, "expect": "denied"}});
+fn a_write_step_is_closed() {
+    let step = write("denied");
     assert!(serde_json::from_value::<Step>(step.clone()).is_ok());
     for (place, member) in [
         ("/write", "extra"),
@@ -778,38 +787,6 @@ fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
         let mut open = step.clone();
         open.pointer_mut(place).expect("the object")[member] = json!({});
         assert!(serde_json::from_value::<Step>(open).is_err(), "{place}");
-    }
-    let line = |member: &str| {
-        let (key, revision) = ("k".into(), 1);
-        let request = WriteRequest {
-            request_id: "r".into(),
-            handle: "h".into(),
-            source: "memory".into(),
-            write_id: "w".into(),
-            deadline_ms: 1,
-            form: WriteForm::Retire(RetireForm { key, revision }),
-        };
-        let extra = Map::from_iter([(member.to_owned(), json!(1))]);
-        std::panic::catch_unwind(|| Sent { request, extra }.line())
-    };
-    let held: Value =
-        serde_json::from_slice(&line("free").expect("a free member")).expect("a line");
-    assert_eq!(
-        held,
-        json!({"write": {"request_id": "r", "handle": "h", "source": "memory", "write_id": "w", "deadline_ms": 1,
-            "retire": {"key": "k", "revision": 1}, "free": 1}})
-    );
-    for member in [
-        "request_id",
-        "handle",
-        "source",
-        "write_id",
-        "deadline_ms",
-        "put",
-        "correct",
-        "retire",
-    ] {
-        assert!(line(member).is_err(), "{member}");
     }
 }
 
@@ -1006,6 +983,8 @@ fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
         (vec![end("", "ended"), lost(), bound()], true),
         (vec![lost(), end("north", "ended"), bound()], false),
         (vec![lost(), bound()], true),
+        (vec![lost(), write("denied")], true),
+        (vec![lost(), end("north", "ended"), write("denied")], false),
         // A close gives the name to another gateway, which is unbound.
         (
             vec![

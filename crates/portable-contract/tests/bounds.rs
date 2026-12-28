@@ -29,7 +29,7 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_CANDIDATE_FIELDS_TOTAL_BYTES, 4096);
     assert_eq!(c::MAX_TEXT_FIELD_BYTES, 524_288);
     assert_eq!(c::WRITE_ID_BYTES, (1, 128));
-    assert_eq!(c::CATEGORY_BYTES, (1, 256));
+    assert_eq!(c::WRITE_CATEGORY_BYTES, (1, 256));
     assert_eq!(c::MAX_WRITE_CONTENT_BYTES, 131_072);
     assert_eq!(c::MAX_SOURCE_KIND_BYTES, 4096);
     assert_eq!(c::MAX_LINEAGE_BYTES, 4096);
@@ -198,7 +198,7 @@ fn the_document_states_each_bound_with_the_constants_value() {
         ),
         format!("are each {} of", bytes(c::WORD_BYTES)),
         format!("at most {} KiB ({} bytes)", text / 1024, grouped(text)),
-        format!("`category` of {}", bytes(c::CATEGORY_BYTES)),
+        format!("`category` of {}", bytes(c::WRITE_CATEGORY_BYTES)),
         format!(
             "the three together hold {}",
             most(c::MAX_WRITE_CONTENT_BYTES)

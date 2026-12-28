@@ -128,7 +128,7 @@ pub const MAX_TEXT_FIELD_BYTES: usize = 512 * 1024;
 pub const WRITE_ID_BYTES: (usize, usize) = (1, 128);
 
 /// The fewest and most bytes of the category that a `write` sends.
-pub const CATEGORY_BYTES: (usize, usize) = (1, 256);
+pub const WRITE_CATEGORY_BYTES: (usize, usize) = (1, 256);
 
 /// The most bytes of the three texts of a `write`'s content together.
 pub const MAX_WRITE_CONTENT_BYTES: usize = 128 * 1024;

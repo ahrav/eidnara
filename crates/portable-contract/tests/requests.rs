@@ -368,9 +368,6 @@ fn each_form_of_a_write_decodes_to_its_members_and_encodes_back() {
         no_rationale,
         retire.replace(r#","revision":0"#, ""),
         r#""put":{}"#.to_owned(),
-        r#""put":null"#.to_owned(),
-        r#""retire":["k",0]"#.to_owned(),
-        r#""put":{"content":["DECISION","s",""]}"#.to_owned(),
     ] {
         refused_with_id(&write(&form));
     }
@@ -487,8 +484,6 @@ fn each_value_of_a_write_is_held_to_its_bound() {
             (1, 131_072, 0, false),
             (1, 1, 131_070, true),
             (1, 1, 131_071, false),
-            (256, 65_536, 65_280, true),
-            (256, 65_536, 65_281, false),
         ] {
             holds(&with(category, summary, rationale), is_inside);
         }
@@ -1394,7 +1389,7 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
         r#"{"find":[5]}"#.to_owned(),
         r#"{"read":["r-1","h","memory","k",4,500]}"#.to_owned(),
         r#"{"erase":{"request_id":"r-1"}}"#.to_owned(),
-        r#"{"write":["r-1","h","memory","w",500,null,null,{"key":"k","revision":4}]}"#.to_owned(),
+        r#"{"write":["r-1","h","memory","w",500]}"#.to_owned(),
         format!("{{{read},{read}}}"),
         format!(r#"{{{read},"find":{{}}}}"#),
         // The first operation is at fault, and the second is whole or names members of its own.

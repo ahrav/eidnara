@@ -245,7 +245,7 @@ fn refused_under_any_id(line: &[u8], id: &str) -> bool {
 #[derive(Default)]
 pub(crate) struct Seen {
     /// How many lines the client wrote; the request id of the last line, `None` where that line fails to decode or is a
-    /// `reach` or an `end`; and how many bytes the client wrote behind its last line feed, a line it began and did not end.
+    /// `reach`, an `end` or a `write`; and how many bytes the client wrote behind its last line feed, a line it began and did not end.
     pub(crate) written: Mutex<(u64, Option<String>, usize)>,
     /// Why the far end stopped serving, where the wrapped provider failed a call or panicked in it.
     pub(crate) failure: Mutex<Option<ProviderError>>,

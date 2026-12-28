@@ -380,6 +380,20 @@ fn a_wrong_answer_to_a_write_fails_its_case_at_that_step() {
         matches!(result, CaseResult::Fail { step: Some(6), reason } if reason.contains("MalformedRequest")),
         "{result:?}"
     );
+    // The refusal ahead of it lists version 1 alone, and no build of that version denies a `write`.
+    let steps = json!([{"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [9],
+            "sources": ["memory"], "operations": ["write"], "expect": {"refused": "unsupported_version"}}},
+        {"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
+            "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}}]);
+    let case = serde_json::from_value(json!({"name": "t", "steps": steps})).expect("it decodes");
+    let mut provider = Faulty::new(Some(Fault::HidesVersion2));
+    let result = run(&mut provider, &[case], "t").cases.remove(0).result;
+    let words = "version 2 both served and not served";
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+        "{result:?}"
+    );
 }
 
 fn written() -> WriteBody {
