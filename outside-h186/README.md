@@ -17,7 +17,12 @@ step again whose result it was not told.
 - `tool-harness.ts`: a harness with tools alone, over `eidnara-host gateway --tools` and three tools of its own.
 - `run.ts`: one run, `TMPDIR=<out>/t bun run.ts --a pi|oc|tool --b pi|oc|tool --variant plain|observed|guessed|explicit|seeded|proto --memory on|off --out <out>`; it writes `row.json` and every request body.
 - `matrix.sh` (round 1), `matrix2.sh` (round 2 and the prototype): every run of a table, in parallel.
-- `table.ts DIR`: the table of the runs under DIR, as Markdown. `tables/` holds the three tables of the seat.
+- What a run reads from its environment: `H186_WORDING=task` (round 1's wording), `H186_TAKE_UP` and `H186_QUERY` (what the
+  second person types and the one search, for the same thing said in other words), `H186_SOURCES=1` (source capture on),
+  `H186_PROBE_WORDS` (the words the gateway's Find is asked behind a run), `H186_PROBES=0` (none).
+- `table.ts DIR`: the table of the runs under DIR, as Markdown. `tables/` holds the seat's tables: round 1, round 2, the prototype,
+  the take-up in other words (`table-paraphrase.md`), the same with a query for the newest (`table-newest.md`), and three runs
+  with source capture on.
 - `probe-search.ts`: which words of the product's own find a record (the prefix of a summary, the provenance).
 - `round1/`: `repo.ts` and `model.ts` as round 1 ran them (each stated result repeats the task's words).
 - `proxy/h186-proxy.ts`, `env.sh`: the proxy that stood in the way of every call that leaves the host. Its

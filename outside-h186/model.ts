@@ -214,6 +214,8 @@ export interface Served {
     step?: string;
     body: Record<string, unknown>;
     answer: MockResponse;
+    /** When the request reached the mock provider, in epoch milliseconds. */
+    at: number;
 }
 
 /** One mock provider with the script behind it. `queue` holds the turn's actions; `dynamic` decides instead where set. */
@@ -254,7 +256,7 @@ export class Script {
             if (content.length === 0) content.push({ type: "text", text: "Done." });
             answer = { content, stop_reason: action.tool ? "tool_use" : "end_turn", usage: USAGE };
         }
-        this.served.push({ phase: this.phase, kind, step, body, answer });
+        this.served.push({ phase: this.phase, kind, step, body, answer, at: Date.now() });
         return answer;
     }
 }

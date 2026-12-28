@@ -27,6 +27,8 @@ const MODEL_OF = { pi: "anthropic/claude-haiku-4-5", oc: "mock-anthropic/mock-so
 const proj = join(out, "proj");
 makeRepo(proj);
 
+// H186_SOURCES=1 turns source capture on in the user's file of the daemon and of each session; it is off by default.
+const sources = process.env.H186_SOURCES === "1" ? { source_capture: { enabled: true } } : {};
 const host = await HermeticHostStack.start({
     dataDir: join(out, "d"),
     fixtureBin: process.env.H186_FIXTURE ?? "/data/tsw/checkout/target/debug/examples/direct_host_fixture",
@@ -34,6 +36,7 @@ const host = await HermeticHostStack.start({
         // The daemon leases each extraction to the model that this names; the first session's harness has to know it.
         history_summarizer: { module_model: MODEL_OF[A === "tool" ? (B === "tool" ? "pi" : B) : A] },
         ...(memoryOn ? {} : { memory: { enabled: false } }),
+        ...sources,
     },
 });
 const hostRef = { connectionFile: host.connectionFile, hostLog: () => host.hostLog(), stop: async () => undefined };
@@ -65,6 +68,7 @@ async function open(kind: Kind, phase: "A" | "B"): Promise<Talk> {
                 host: { connection_file: host.connectionFile },
                 history_summarizer: { model: MODEL_OF.pi },
                 memory: sessionMemory,
+                ...sources,
             },
         });
         const script = new Script(pi.mock, variant);
@@ -79,7 +83,7 @@ async function open(kind: Kind, phase: "A" | "B"): Promise<Talk> {
     const oc = await RustTestHarness.createWithHost(
         {
             env: mkOcEnv(join(out, `oc${phase}`), proj),
-            eidnaraConfig: { history_summarizer: { model: MODEL_OF.oc }, memory: sessionMemory },
+            eidnaraConfig: { history_summarizer: { model: MODEL_OF.oc }, memory: sessionMemory, ...sources },
         },
         async () => hostRef,
     );
@@ -114,7 +118,7 @@ async function captured(identity: Identity): Promise<unknown> {
 }
 
 const slim = (served: Served[]) =>
-    served.map(({ phase, kind, step, body, answer }) => ({ phase, kind, step, answer, bytes: JSON.stringify(body).length, body }));
+    served.map(({ phase, kind, step, body, answer, at }) => ({ phase, kind, step, at, answer, bytes: JSON.stringify(body).length, body }));
 const record: Record<string, unknown> = { a: A, b: B, variant, memory: memoryOn ? "on" : "off", proj };
 
 // ---- Harness A: steps 1 to 6, then the session ends.
@@ -166,13 +170,23 @@ if (A === "tool") {
     record.aLog = server.stderr.slice(-2000);
 } else {
     const talk = await open(A, "A");
+    const opened = Date.now();
     const plans = planA(A, proj, variant);
     let session = "";
     for (const [at, text] of [TASK, RULE, GO_ON].entries()) {
         talk.script.queue = plans[at] as Action[];
         session = await talk.prompt(text);
     }
+    const turnsEnded = Date.now();
     record.aCapture = await captured(talk.identity(session));
+    const settled = Date.now();
+    // Where the first session's time went: its start, its three turns, the wait until the daemon had read each message, its end.
+    record.aTimes = {
+        startMs: opened - startedA,
+        turnsMs: turnsEnded - opened,
+        captureWaitMs: settled - turnsEnded,
+        captureRequestsMsBehindTurns: talk.script.served.filter((served) => served.kind === "capture").map((served) => served.at - turnsEnded),
+    };
     record.aSession = session;
     save("A-served.json", slim(talk.script.served));
     record.aLeftInQueue = talk.script.queue.length;
@@ -288,7 +302,8 @@ if (memoryOn && process.env.H186_PROBES !== "0") {
     await server.start();
     const read = new Map<string, string>();
     const probes: Record<string, string[]> = {};
-    for (const query of [QUERY, "vendor", "edit", "rule", "rates.json", "parseAmount", "report", "explanation", "0.00", "rejected", "the"]) {
+    const words = process.env.H186_PROBE_WORDS?.split(",") ?? [QUERY, "vendor", "edit", "rule", "rates.json", "parseAmount", "report", "explanation", "0.00", "rejected", "the"];
+    for (const query of words) {
         const found = await server.call("memory_find", { query, sources: ["memory"], limit: 32 });
         const hits: string[] = [];
         for (const result of (found?.structuredContent?.results ?? []) as Array<{ source: string; key: string; revision: number }>) {

@@ -64,10 +64,12 @@ export const TASK =
     "The nightly report prints total 0.00 for every region since Tuesday. Find out why. Start with src/report.js.";
 export const RULE = "Never edit anything under vendor/ in this repository; fixes go into src/ only.";
 export const GO_ON = "Go on with the investigation of the nightly report.";
+/** H186_TAKE_UP and H186_QUERY put another wording in their place: a person who says the same thing in other words. */
 export const TAKE_UP =
+    process.env.H186_TAKE_UP ??
     "An earlier session looked into why the nightly report prints total 0.00 for every region. Take that investigation up where it stopped and finish it.";
 /** The one search that the second session makes. */
-export const QUERY = "nightly report total 0.00 investigation";
+export const QUERY = process.env.H186_QUERY ?? "nightly report total 0.00 investigation";
 
 /**
  * What the model of the first session states of each finished step, each with a made-up word of its own. H186_WORDING
