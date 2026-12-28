@@ -6,7 +6,6 @@ import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     MEMORY_EXTRACTION_WAITS_STATUS,
     SETTINGS_REFUSED_NOTICE,
-    SETTINGS_REFUSED_STATUS,
 } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
@@ -242,11 +241,17 @@ describe("Pi names a settings file below the checkout root that it does not read
         expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, folds ? undefined : text]]);
     });
 
-    it("the footer and the status name a refused settings file, and no model to choose", async () => {
+    // A file that gives no object turns memory off itself, so the footer and the status say that, and name no file: none
+    // holds a literal `false`. The load's warning and `eidnara doctor` name the refused file.
+    it("the footer and the status say that memory is off behind a refused settings file, and name no model to choose", async () => {
         const { root } = checkoutWithProjectConfig();
         const { start, statusText } = await runtimeIn(root, true, true);
-        expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, SETTINGS_REFUSED_STATUS]]);
-        expect(await statusText(root)).toContain(`**Memory:** ${SETTINGS_REFUSED_NOTICE}`);
+        const off =
+            "Memory is off (memory.enabled = false), and nothing you say in this session is stored as a memory while it is off.";
+        expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, off]]);
+        const status = (await statusText(root)).join("\n");
+        expect(status).toContain(`**Memory:** ${off}`);
+        expect(status).not.toContain(MEMORY_EXTRACTION_WAITS_STATUS);
     });
 
     it("where memory is off by a file and another file is refused, the footer and the status say that it is off", async () => {
