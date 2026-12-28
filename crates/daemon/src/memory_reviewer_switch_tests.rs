@@ -849,6 +849,29 @@ async fn the_small_chat_model_keeps_a_memory_and_flags_on_any_other_answer() {
     }
 }
 
+/// Both models of a review read a later message with a space for the control character that it holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn both_stages_of_a_review_read_a_control_character_as_a_space() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    let [printed, read] =
+        ["\u{8}", " "].map(|mark| TUESDAY.replace(" now", &format!("{mark} now")));
+    rig.user_says_later("later-1", 1_700_000_000_000, &printed)
+        .await;
+    rig.decides(&[UNSURE]);
+    rig.answers(&[RETAIN]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    assert_eq!(
+        attempts.len(),
+        2,
+        "a stage-1 request and a proposal request"
+    );
+    let state: Value = serde_json::from_str(&attempts[0].prompt).expect("the state is JSON text");
+    assert_eq!(state["later"][0]["text"], read);
+    assert!(attempts[1].prompt.contains(&read), "{}", attempts[1].prompt);
+}
+
 /// A later message that holds a credential is no evidence for a review: source capture stores no message it finds a credential in, so the reviewer has nothing to read and sends no request. The same statement without the credential is stored and reviewed, and neither request it causes holds the credential.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_with_a_credential_reaches_neither_model() {
@@ -4090,33 +4113,40 @@ async fn a_later_memory_past_the_first_walk_contests_the_statement() {
 /// A response the provider stopped itself settles the review on that request as the model declining: one request is made and the statement stays.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_response_the_provider_stopped_settles_the_review_on_one_request() {
-    let rig = Rig::open(ReviewApply::Apply).await;
-    rig.state_rules(&[THURSDAY]).await;
-    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
-        .await;
-    rig.decides(&[FLAG]);
-    rig.state.await_results.lock().unwrap().push_back(Err(
-        HistorySummarizerProducerError::RunFailed {
-            run_id: "run".to_string(),
-            detail: host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE.to_string(),
-            classification: None,
-            class_field_present: false,
-        },
-    ));
-    assert_eq!(rig.drain().await, 1);
-    assert_eq!(rig.attempts().len(), 2);
-    let root = rig.project.to_string_lossy().to_string();
-    let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
-    assert_eq!(outcomes.outcomes.len(), 1);
-    assert!(!outcomes.outcomes[0].selected);
-    assert_eq!(
-        outcomes.outcomes[0].abstained_reason,
-        Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
-    );
-    assert!(rig.block().await.contains(&stated(THURSDAY)));
-    assert_eq!(rig.drain().await, 0);
-    assert_eq!(rig.attempts().len(), 2);
-    assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    use host_runtime::model_execution::backend;
+    for stopped in [
+        backend::PI_PROVIDER_STOP_MESSAGE,
+        backend::PI_CONTENT_FILTER_MESSAGE,
+        backend::OPENCODE_CONTENT_FILTER_MESSAGE,
+    ] {
+        let rig = Rig::open(ReviewApply::Apply).await;
+        rig.state_rules(&[THURSDAY]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        rig.decides(&[FLAG]);
+        rig.state.await_results.lock().unwrap().push_back(Err(
+            HistorySummarizerProducerError::RunFailed {
+                run_id: "run".to_string(),
+                detail: stopped.to_string(),
+                classification: None,
+                class_field_present: false,
+            },
+        ));
+        assert_eq!(rig.drain().await, 1);
+        assert_eq!(rig.attempts().len(), 2);
+        let root = rig.project.to_string_lossy().to_string();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        assert_eq!(outcomes.outcomes.len(), 1);
+        assert!(!outcomes.outcomes[0].selected);
+        assert_eq!(
+            outcomes.outcomes[0].abstained_reason,
+            Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
+        );
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+        assert_eq!(rig.drain().await, 0);
+        assert_eq!(rig.attempts().len(), 2);
+        assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    }
 }
 
 /// A classifier that fails spends the attempts of one job, whether the harness reports a failure code or returns answers outside the question types. Each failed request is one attempt, the project's other reviews stay queued for a later pass, and no chat request is made.

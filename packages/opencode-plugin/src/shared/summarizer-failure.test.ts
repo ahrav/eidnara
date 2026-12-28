@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
 import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
 import {
@@ -274,8 +275,53 @@ describe("summarizerNotice", () => {
         );
         expect(both).toBe(
             "The last try to summarize this session failed. The provider of `openai/gpt-6` gave no answer in time, was busy, " +
-                "or is over a limit of your account. `anthropic/claude-haiku-4-5` answered with a summary that Eidnara " +
-                "could not use. Eidnara tries again by itself. Or choose another model with `eidnara setup`.",
+                "or is over a limit of your account. `anthropic/claude-haiku-4-5` gave no summary that Eidnara could " +
+                "use: its answer did not pass the check, or the provider ended it, as a content filter does. Eidnara " +
+                "tries again by itself. Or choose another model with `eidnara setup`.",
+        );
+    });
+
+    // Rejects a text that sends the user to her account, or leaves open what stopped the summary.
+    it("names the provider's content filter where the daemon does", () => {
+        const failure = { model: "openai/gpt-6", cause: "unusable_answer", content_filter: true };
+        const notice = summarizerNotice({ model_failures: [failure] }, "Pi");
+        expect(notice?.text).toBe(
+            "The last try to summarize this session failed. The content filter of the provider of `openai/gpt-6` ended the " +
+                "summary of one part of this session. Eidnara tries again by itself, with a shorter part where it can. " +
+                "Or choose another model with `eidnara setup`.",
+        );
+        expect(notice?.short).toBe(
+            "Last summary failed: the content filter of openai/gpt-6 stopped it",
+        );
+        expect(notice?.text).not.toMatch(/credit|credential|access|account|key/i);
+        for (const content_filter of [false, "true", undefined])
+            expect(
+                summarizerNotice({ model_failures: [{ ...failure, content_filter }] }, "Pi")?.text,
+            ).toBe(text("Pi", ["openai/gpt-6", "unusable_answer"]));
+    });
+
+    // Rejects a text that sends the user to a model with more room, which would be sent no more.
+    it("names the bound of a request where the part was over it, and no other model", () => {
+        const failure = { model: "openai/gpt-6", cause: "too_long", over_host_bound: true };
+        const notice = summarizerNotice({ model_failures: [failure] }, "OpenCode");
+        expect(notice?.text).toBe(
+            "The last try to summarize this session failed. One part of this session is over the 512 KiB that Eidnara " +
+                "sends in one request, so `openai/gpt-6` was not asked. Eidnara tries again by itself, with a shorter " +
+                "part where it can.",
+        );
+        expect(notice?.short).toBe("Last summary failed: one part of the session is over 512 KiB");
+    });
+
+    // Rejects a doctor that sends the user to a larger model alone: it has the cause and not which of the two bounds it was.
+    it("names both bounds where a part was too long and the doctor alone is asked", () => {
+        const chain = ["openai/gpt-6"];
+        const model_chain_digest = createHash("sha256").update(JSON.stringify(chain)).digest("hex");
+        const models = [{ position: 1, cause: "too_long" }];
+        const shown = summarizerDoctorText({ pi: { model_chain_digest, models } }, "Pi", chain);
+        expect(shown).toBe(
+            "The last try to summarize a session of Pi failed. The part of the history to summarize was longer than " +
+                "`openai/gpt-6` takes, or than the 512 KiB that Eidnara sends in one request. Eidnara tries again by " +
+                "itself, with a shorter part where it can. If this stays, choose a model that takes more with `eidnara setup`.",
         );
     });
 
@@ -291,6 +337,8 @@ describe("summarizerNotice", () => {
             ["unavailable", "credential_refused", "aws_credentials"],
             ["unavailable", "provider_unsupported"],
             ["too_long", "refused"],
+            ["too_long", "aws_credentials"],
+            ["harness_unavailable", "too_long", "unavailable"],
         ]) {
             const failures = pair.map((cause, at): [string, string] => [models[at] ?? "", cause]);
             const shown = text("Pi", ...failures);
@@ -302,10 +350,17 @@ describe("summarizerNotice", () => {
                 expect(count(shown, sentence), `${pair}: ${sentence}`).toBeLessThanOrEqual(1);
             }
             if (pair.includes("aws_credentials"))
-                expect(shown).toContain(
-                    "tries again by itself. If this stays, correct the profile or the proxy setting",
-                );
+                expect(shown).toContain("If this stays, correct the profile or the proxy setting");
         }
+        const filtered = { model: "openai/a", cause: "unusable_answer", content_filter: true };
+        const profile = { model: "amazon-bedrock/b", cause: "aws_credentials" };
+        for (const model_failures of [
+            [filtered, profile],
+            [profile, filtered],
+        ])
+            expect(summarizerNotice({ model_failures }, "Pi")?.text).toContain(
+                "Eidnara tries again by itself, with a shorter part where it can. If this stays, correct the profile",
+            );
         const keys = text(
             "Pi",
             ["openai/a", "credential_missing"],
@@ -379,7 +434,7 @@ describe("summarizerNotice", () => {
         expect(named).toStartWith(
             "The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
-        expect(named).toContain("`anthropic/claude-haiku-4-5` answered with a summary");
+        expect(named).toContain("`anthropic/claude-haiku-4-5` gave no summary");
         expect(named).toContain("Set `OPENAI_API_KEY` in the environment");
         // The doctor cannot ask the harness for its addresses, and the daemon makes no call at a moved one.
         const moved =
@@ -406,7 +461,7 @@ describe("summarizerNotice", () => {
         expect(unnamed).toStartWith(
             "The last try to summarize a session of Pi failed. That run had another model chain than your configuration has now, so its models are not named here. The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
-        expect(unnamed).toContain("Model 2 of your summarizer's chain answered with a summary");
+        expect(unnamed).toContain("Model 2 of your summarizer's chain gave no summary");
         expect(unnamed).toContain("Set the key in the environment");
         expect(unnamed).not.toMatch(/google|gpt-6|haiku|_API_KEY/);
 

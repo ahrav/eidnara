@@ -112,10 +112,7 @@ const isRegion = (address: string): boolean => address.startsWith("region ");
  */
 export function movedCause(provider: string, address: string): string {
     if (address === UNSTATED_ADDRESS)
-        return (
-            `Eidnara cannot tell that this session calls ${provider} at the provider's own address with the ` +
-            `environment's ${credentialName(provider)}`
-        );
+        return `Eidnara cannot tell that this session calls ${provider} at the provider's own address`;
     if (address === OTHER_THAN_FIRST)
         return (
             `this session calls ${provider} at another address than the first session that Eidnara's daemon had of this ` +
@@ -165,7 +162,7 @@ export function movedRemedy(
     if (address === UNSTATED_ADDRESS) {
         return isPi
             ? `Start Pi with its extensions, and without one that makes the calls to ${provider} itself. Or, with them, name only models of other providers, which get the text`
-            : "Drop OpenCode's own key, sign-in or profile, if any: `opencode auth logout`, settings. Or name only models of other providers, which get the text";
+            : `See that OpenCode lists ${provider}: \`disabled_providers\` and \`enabled_providers\` in its settings. Or name only models of other providers, which get the text`;
     }
     const other =
         address === OTHER_LIBRARY

@@ -20248,6 +20248,7 @@ fn cached_boundary_messages<'a>(
                         arc_id: block.arc_id.clone(),
                         original_token_count,
                         original: Arc::clone(&block.bytes),
+                        text: std::borrow::Cow::Borrowed(block.text()),
                         rendered: None,
                         ignored: false,
                     }
@@ -21673,6 +21674,7 @@ mod tests {
                         byte_size: original.len(),
                         arc_id: None,
                         original_token_count: tokenizer::estimate_tokens(&original),
+                        text: original.clone().into(),
                         original: Arc::from(original),
                         rendered: None,
                         ignored: false,
@@ -21903,6 +21905,7 @@ mod tests {
                                 arc_id: block.arc_id.clone(),
                                 original_token_count: tokenizer::estimate_tokens(&block.bytes),
                                 original: Arc::from(block.bytes.to_string()),
+                                text: block.text().to_string().into(),
                                 rendered: None,
                                 ignored: false,
                             })
@@ -22242,6 +22245,33 @@ mod tests {
         );
     }
 
+    /// The count that says whether a chunk is due reads blocks as the daemon builds them, and yet the words of the chunk:
+    /// a space for each control character and for the end of a line, and a quotation mark as it was typed.
+    #[test]
+    fn the_count_of_a_chunk_reads_the_text_that_the_chunk_shows() {
+        let said = [
+            ("user", "Run \u{1b}[1mall\u{1b}[0m the \"slow\"\ntests."),
+            ("assistant", "They\u{8} pass."),
+            ("user", "[SYSTEM DIRECTIVE: EIDNARA - CONTINUE]"),
+            ("assistant", "Nothing is left."),
+        ];
+        let messages = (1..).zip(said).map(|(ordinal, (role, text))| {
+            wire_with_role(&format!("m{ordinal}"), ordinal, role, text)
+        });
+        let request = transform_request(messages.collect(), 1_000, 200_000);
+        let projection = crate::wire::project_messages(&request.messages).unwrap();
+        let token_cache = Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES));
+        let counted = boundary_messages(&request, &projection, &token_cache);
+        let estimate = boundary::chunked_message_estimate(&counted.messages, 1, None, 1e9);
+        assert_eq!(
+            estimate.formatted_blocks,
+            [
+                "[1] U: Run  [1mall [0m the \"slow\" tests.",
+                "[2-4] A: They  pass. / Nothing is left.",
+            ]
+        );
+    }
+
     #[test]
     fn history_summarizer_trigger_token_reuse_matches_retokenized_production_shape() {
         let cold_request = transform_request(trigger_ingress_fixture(1_400, 24), 140_000, 200_000);
@@ -22504,6 +22534,7 @@ mod tests {
                 byte_size: 400,
                 arc_id: None,
                 original: Arc::from("x".repeat(400)),
+                text: "x".repeat(400).into(),
                 original_token_count: tokenizer::estimate_tokens(&"x".repeat(400)),
                 rendered: None,
                 ignored: false,
@@ -22539,6 +22570,7 @@ mod tests {
             byte_size: text.len(),
             arc_id: None,
             original: Arc::from(text),
+            text: text.to_string().into(),
             original_token_count: tokenizer::estimate_tokens(text),
             rendered: None,
             ignored: false,
@@ -31919,6 +31951,54 @@ mod tests {
             ticked_at < deleted_at,
             "the runtime worker must keep running other tasks while the delete waits: {ticked_at:?} vs {deleted_at:?}"
         );
+    }
+
+    /// The delete of a project's memory takes the gate that a publication holds: behind it no plan that a publication
+    /// read ahead of the delete is committed. A call whose deadline passes at the gate leaves the message and says so.
+    #[tokio::test]
+    async fn a_projects_delete_abandons_no_message_beside_a_holder_of_the_capture_gate() {
+        let (handler, store, _dir, project) = handler_with_store_and_kernel(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+        )
+        .await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let capture = json!({"method":"memory.capture","session_id":"ses","messages":[
+            {"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        handler.handle_memory_capture(test_route(7), &capture).await;
+        let pending = || {
+            let status = store.memory_capture_status(&capture_key(&project));
+            status.unwrap().pending
+        };
+        let mut delete = kernel_route_fixtures::commit_request(
+            &project,
+            "ses",
+            "delete",
+            vec![json!({"op": "erase_project", "operator_id": "operator-1"})],
+            Vec::new(),
+        );
+        delete["deadline_ms"] = json!(2_000);
+        let (acquired, held) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let gate = Arc::clone(&handler.capture_commit_gate);
+        let holder = std::thread::spawn(move || {
+            let _held = gate.lock().unwrap();
+            acquired.send(()).unwrap();
+            released.recv().unwrap();
+        });
+        held.recv().unwrap();
+        let answer = handler
+            .dispatch_value_for_test(test_route(7), delete.clone())
+            .await;
+        assert_eq!(tool_body(answer)["erase"]["cause"], "records");
+        assert_eq!(pending(), 1);
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        delete["deadline_ms"] = json!(30_000);
+        let answer = handler.dispatch_value_for_test(test_route(7), delete).await;
+        // This handler has no data home, so it cannot tell of a projection.
+        assert_eq!(tool_body(answer)["erase"]["cause"], "search_projection");
+        assert_eq!(pending(), 0);
     }
 
     #[tokio::test]
@@ -55560,12 +55640,32 @@ mod tests {
     /// Where the consumer keeps what no summary covers, the note takes messages out of the request, so it waits until the request is full.
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_that_always_fails_stays_in_the_request_until_the_request_is_full() {
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let lengths = kept_until_full("opencode provider reported an error (status 400)", tries);
+        assert_eq!(lengths.await.len(), tries + 1);
+    }
+
+    /// Behind a content filter's stop the second request is shorter already, and each further one until the last step. Then it
+    /// goes on as with every other failure.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_chunk_that_a_content_filter_stops_is_shortened_at_once_and_goes_on_as_every_other() {
+        let filtered = host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE;
+        let lengths = kept_until_full(filtered, 5).await;
+        assert_eq!(lengths.len(), 6);
+        assert!(
+            lengths[..5].is_sorted_by(|one, next| next < one),
+            "{lengths:?}"
+        );
+        assert!(lengths[1] < lengths[0] * 3 / 4, "{lengths:?}");
+    }
+
+    /// Fails the first chunk of a session `tries` times with `detail`, once more behind the longer wait, and then fills the
+    /// request. It answers how long each prompt was.
+    async fn kept_until_full(detail: &'static str, tries: usize) -> Vec<usize> {
         let producer = Arc::new(ProducerState::default());
-        *producer.refused_chunk.lock().unwrap() =
-            Some((1, "opencode provider reported an error (status 400)"));
+        *producer.refused_chunk.lock().unwrap() = Some((1, detail));
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
         let calls = || producer.prompts.lock().unwrap().len();
         for number in 1..=tries {
             fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;
@@ -55601,6 +55701,8 @@ mod tests {
             "{title:?}"
         );
         assert_eq!(calls(), tries + 1, "the note calls no model");
+        let prompts = producer.prompts.lock().unwrap();
+        prompts.iter().map(String::len).collect()
     }
 
     /// 78,000 of 80,000 soft and 100,000 hard is under 95 percent of the hard limit, so the messages stay.

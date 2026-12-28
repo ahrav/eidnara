@@ -92,6 +92,8 @@ export interface StatusDialogDeps {
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
+    /** Why the session's requests are refused for as long as it stands so. */
+    standingNotice?: string | undefined;
     /** Names a project settings file in the session's directory that Pi does not read. */
     unreadFileNotice?: string | undefined;
     /** Whether a new session begins with memories, by the user's settings. */
@@ -605,7 +607,10 @@ export function buildPiStatusDetail(
         contextLimit > 0
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
-    const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
+    const memoryText =
+        [deps.standingNotice, memoryStatusText(daemonStatus, deps.memoryNotice)]
+            .filter((text) => text !== undefined)
+            .join(" ") || undefined;
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
     const now = Date.now();

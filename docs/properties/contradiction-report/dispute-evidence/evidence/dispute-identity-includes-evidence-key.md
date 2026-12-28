@@ -19,11 +19,11 @@ specification recommended adding the evidence key
 - The runner takes `operationId` from its caller (`MemoryMarkInput`,
   `memory-mark-command.ts:273`; used at `:402`). Both callers pass
   `memoryMarkOperationId(sessionId, parsed.args)`
-  (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts:548`,
+  (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts:549`,
   `packages/pi-plugin/src/commands/eidnara-memory-mark.ts:195`).
 - The client derives `operation_key = sha256(join(producer, actor,
-  operationId))` (`packages/opencode-plugin/src/shared/kernel-client/client.ts#deriveOperationKey`)
-  with `joinKeyFields` (`client.ts:283-293`); `request_digest` covers the
+  operationId))` (`packages/opencode-plugin/src/shared/kernel-client/client.ts:322-328`)
+  with `joinKeyFields` (`client.ts:285`); `request_digest` covers the
   operations, so other bytes under one key are `operation_key_reused`.
 - The parser refuses U+001F in the typed word and the evidence id
   (`memory-mark-command.ts:194-200`) and in the path (`:144`).

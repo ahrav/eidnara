@@ -361,12 +361,8 @@ const CAUTIONS = ["inferred", "outdated", "disputed"] as const;
 
 /** Which of `ids` a `kernel.chain` answer says are marked stale (host wire protocol, section 7.12). An answer that leaves one of them `unresolved`, or gives an entry of no documented form, does not say it of all, so it is refused. */
 export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ stale: string[] }> {
-    const { state, payload } = parseKernelResponse(raw);
-    if (state.kind !== "available") return { state, payload: null };
-    const chains = payload.chains;
-    if (!Array.isArray(chains) || chains.length !== ids.length || !chains.every(isRecord)) {
-        return failed();
-    }
+    const { state, payload: chains } = parseChainEntries(raw, ids);
+    if (chains === null) return { state, payload: null };
     const isResolved = ({ state, head_id, caution }: Record<string, unknown>) =>
         state === "resolved" &&
         typeof head_id === "string" &&
@@ -374,8 +370,8 @@ export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ 
     if (!chains.every((chain) => chain.state === "absent" || isResolved(chain))) return failed();
     // A caution is the chain head's own, so it speaks only for a named id that is the head.
     const stale = ids.filter((id, at) => {
-        const { state, head_id, caution } = chains[at];
-        return state === "resolved" && head_id === id && caution === "outdated";
+        const chain = chains[at];
+        return chain?.state === "resolved" && chain.head_id === id && chain.caution === "outdated";
     });
     return { state, payload: { stale } };
 }
@@ -792,4 +788,34 @@ export function parseCandidatesResponse(raw: unknown): Parsed<CandidatesPayload>
         state: available(),
         payload: { kind: "page", as_of: raw.as_of, items, next },
     };
+}
+
+/** The entries of a `kernel.chain` answer, one beside each of `ids` (host wire protocol, section 7.12). */
+function parseChainEntries(
+    raw: unknown,
+    ids: readonly string[],
+): Parsed<Record<string, unknown>[]> {
+    const { state, payload } = parseKernelResponse(raw);
+    if (state.kind !== "available") return { state, payload: null };
+    const chains = payload.chains;
+    if (!Array.isArray(chains) || chains.length !== ids.length || !chains.every(isRecord)) {
+        return failed();
+    }
+    return { state, payload: chains };
+}
+
+/** The live head of the chain of each of `ids` that a `kernel.chain` answer gives one for. Each entry stands apart: one that is `absent` or `unresolved`, or whose head is not live, leaves out its own id alone. */
+export function parseChainHeads(
+    raw: unknown,
+    ids: readonly string[],
+): Parsed<{ heads: ReadonlyMap<string, string> }> {
+    const { state, payload: chains } = parseChainEntries(raw, ids);
+    if (chains === null) return { state, payload: null };
+    const heads = new Map<string, string>();
+    for (const [at, id] of ids.entries()) {
+        const chain = chains[at];
+        if (chain?.state !== "resolved" || chain.head_live !== true) continue;
+        if (typeof chain.head_id === "string") heads.set(id, chain.head_id);
+    }
+    return { state, payload: { heads } };
 }

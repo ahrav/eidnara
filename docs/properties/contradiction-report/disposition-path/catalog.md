@@ -593,7 +593,7 @@ Reachability: default-production - every `kernel.commit` carries an intent
 (`project.rs:138-146`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`memoryMarkOperationId`, `memory-mark-command.ts:301-312`), and both
-command callers pass it in (in the current tree `command-handler.ts:548`,
+command callers pass it in (in the current tree `command-handler.ts:549`,
 `pi-plugin/src/commands/eidnara-memory-mark.ts:195`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:414-425`), so replay serves the client's reissue, the
@@ -629,7 +629,7 @@ different digest returns `invalid/operation_key_reused`
 (`commit.rs:1271-1277`). Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`client.ts:337-338`, `:513-517`); a replay whose original `result` predates the
+(`client.ts:338-339`, `:514-518`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
@@ -657,7 +657,7 @@ Reachability: default-production - command registered in both plugins
 (`packages/pi-plugin/src/index.ts:1066`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
-Exercised: partial - `memory-mark-command.test.ts:471-1334` tests
+Exercised: partial - the suite at `memory-mark-command.test.ts:471` covers
 confirmation, decline, denial, replay, cancellation, separator refusal,
 refused preview, and mismatched verdicts. PR A's
 `memory-mark-command.test.ts:313` asserts that both calls (preview and
@@ -819,8 +819,8 @@ Required faults and enabling state: a disposition commit from the command
 (`actor = user:opencode | user:pi`; `cause` is the command line
 `commandLine(args)`, `/eidnara-memory-mark <event> <object_id>` followed
 at the PR A tip by `--evidence <id>` and `--path <path>@<oid>` when
-present, `memory-mark-command.ts:236-239`, `:403`); a `cause` carrying
-a secret-like token.
+present, `packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`, `memory-mark-command.ts:403`); a
+`cause` carrying a secret-like token.
 Confidence: high - [evidence](evidence/disposition-commit-log-row-carries-actor-and-cause-only.md).
 Read the schema and the INSERT.
 Existing check: `kernel_routes.rs:5782` for `actor` and `cause`. Status

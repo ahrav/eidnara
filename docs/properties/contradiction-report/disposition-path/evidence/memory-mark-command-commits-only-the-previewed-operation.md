@@ -21,11 +21,11 @@ today.
   [operation]` with the same `intent` object (`:398-407`, `:413`, `:492`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
-  moved the derivation to the callers, in the current tree `command-handler.ts:548`,
+  moved the derivation to the callers, in the current tree `command-handler.ts:549`,
   `pi-plugin/src/commands/eidnara-memory-mark.ts:195`); `cause =
   commandLine(args)`, which appends the evidence flags
-  (`memory-mark-command.ts:236-239`);
-  `sourceKind` defaults to `"user"` (`:399` and `:404`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
+  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:399` and `:404`).
 - `verdictFor` returns null unless `results.length == 1` and the single
   verdict's `object_id` and `event` equal the operation's (`:315-323`).
 - Preview branch: `refused/preview` on a non-available state (`:429`);
@@ -39,13 +39,13 @@ today.
   verdict is `unavailable("outcome_unknown")` because a receipt exists
   (`:500-508`); `denied` from the commit is reported as `denied` (`:511`);
   otherwise `applied` with `commitSeq` and `replayed` (`:512-518`).
-- Actors in the current tree: `user:opencode` (`hooks/context/command-handler.ts:496`),
+- Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:34`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
-  `retire_decision` only (`client.ts:758-766`), so a disposition commit
+  `retire_decision` only (`client.ts:752-759`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
-  which adds `preview: true` (`:711-756`, `:894`, `:910`).
-- Tests: `memory-mark-command.test.ts:471-1334`, with the mismatched-
+  which adds `preview: true` (`:704-749`, `:887`, `:903`).
+- Tests: the suite at `memory-mark-command.test.ts:471`, with the mismatched-
   verdict matrix at `:1262`; PR A adds `:313` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:340`, and
   `:453`.

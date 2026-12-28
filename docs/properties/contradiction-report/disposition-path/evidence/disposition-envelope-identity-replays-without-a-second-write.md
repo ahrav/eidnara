@@ -19,8 +19,8 @@ per report.
 ## Evidence trail
 
 - Key derivation: `operation_key = sha256(producer, actor, operationId)`
-  (`shared/kernel-client/client.ts:320-327`); `request_digest = sha256(
-  stable(operations, source_kind, asserted classes))` (`:308-318`). The
+  (`shared/kernel-client/client.ts:322-328`); `request_digest = sha256(
+  stable(operations, source_kind, asserted classes))` (`:310-319`). The
   daemon prefixes the key with the project and `RECEIPT_FAMILY = "commit"`
   (`project.rs:78-83`, `:152-163`; `commit.rs:87`).
 - `commit_prepared_with_writer` opens the writer transaction, checks the
@@ -39,7 +39,7 @@ per report.
   replay reports the original verdict even if the subject has since moved.
 - Preview honors the same identity (`:890-892`).
 - Reissue: the client reissues a write once under the same identity after
-  an ambiguous send (`client.ts:337-338`, `:513-517`), relying on this
+  an ambiguous send (`client.ts:338-339`, `:514-518`), relying on this
   property.
 - Tests: `kernel_routes.rs:4984-5090` (replay equal `dispositions` and
   `tokens`, counts unchanged; reused key refused; token abort drops the

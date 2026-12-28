@@ -1523,7 +1523,10 @@ repository.
   fourth failure on each one halves the budget of tokens that the next part is built under, and the note is built under
   the smallest. So it stands for the first of the messages that were tried, which can be all of them where the first is
   a long one, and the rest goes to the summarizer next. Its end can move so that no tool call is parted from its result.
-  A run counts where it brought no usable summary or where its text was too long for the model. An outage, a key and the
+  A run counts where it brought no usable summary or where its text was too long for the model. One that the provider's
+  content filter ended, by a word that is known for one, would be paid and ended again with the same text. It counts for
+  one as well, and for the fourth at least, so the next part is halved at once and the note can come behind five such
+  runs. So does a request over the 512 KiB that the host takes, which goes to no model. An outage, a key and the
   name of a model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either,
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
@@ -2165,6 +2168,22 @@ repository.
   with Pi "keeps nothing of a session that calls the model's provider elsewhere, also not as a first one" in
   `packages/e2e-tests/tests/typed-capture-pi.test.ts`.
 
+### D128. The daemon uses the environment's key also where the harness is signed in otherwise
+
+- State: in force since pull request #2122. It adds to D89.
+- Choice: a key or a sign-in that is stored in OpenCode, or named in its configuration, does not end the daemon's calls
+  of that provider. The address decides alone, as D89 has it. The daemon goes by the key of the environment, for Bedrock
+  by `AWS_PROFILE` or the AWS keys. README says that these calls send the session's text to the provider under that key.
+- Reason: README asks a user who is signed in inside a harness to set such a key, since the daemon cannot use the
+  harness's sign-in. The first form of #2020 took summaries and memory from everybody who had followed that. The key is
+  the user's own act, and the provider is the one that the session calls already.
+- Rejected: to compare the stored sign-in with the key and refuse where they differ. A subscription and a key always
+  differ, so it refuses each user whom README sends there.
+- Known limit: which AWS identity a session uses is not compared either. Where a profile stands beside keys, a bearer
+  token or a stored sign-in, the harness and the daemon can use two AWS accounts. README names the order of each.
+- Evidence: `packages/e2e-tests/tests/stored-credential-opencode.test.ts` and
+  `packages/opencode-plugin/src/shared/provider-address.test.ts`.
+
 ### D98. The store keeps no second copy of what was said
 
 - State: in force from 2026-12-27.
@@ -2257,7 +2276,7 @@ pinned build byte for byte; no tag stands on a commit between the two.
 What #1887 does about it: version 2's cases stand in `crates/portable-conformance/fixtures-version-2`, which the crate
 names by `fixtures_version_2_dir()`; `AGENTS.md` names where each version's cases stand and keeps "in one PR" for
 every later change; the contract says, in the section on the default branch's build, that its gateway serves version 1
-alone.
+alone. Since the gateway serves version 2, that section says that the build's served versions are 1 and 2.
 
 What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
 version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
@@ -2474,3 +2493,36 @@ exception and no precedent.
   not those of a start.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
+
+### D117. A fact of the summary that the next run reads again is left to that run
+
+- State: in force with the pull request that adds this entry.
+- Choice: the facts beside a summary are judged as one set first, as before. Of a set that passes, one that cites a
+  message behind the last history_segment that stays is left out alone. A run outside of an emergency leaves the last
+  history_segment to the next one where it ends close to the end of the chunk, and that run reads its messages again.
+- One that cites a message on each side of that end does not wait: it is lost, since no run reads both once more. Of
+  the 41 facts that are left out in the known answers below none does so.
+- Reason: such a fact took all others of the answer along, and those cite messages that no run reads once more. Of 268
+  known answers the reader takes 233, and 55 of these have facts and such a last history_segment. 19 lost all their
+  facts by it, 144 facts, of which 112 cite nothing of it. That is counted by a port of the rules, with the number of a
+  citation taken for the one of its message.
+- A citation that names no message, or a place that its message has not, refuses the set as before, also in a fact that
+  is left out.
+- Who gains: the facts go to the memory reviewer, and only where the owner of a project has recorded an authority for
+  its memories. An ordinary installation sees nothing of this.
+- Evidence: `a_fact_that_cites_behind_the_kept_segment_is_left_out_by_itself` in
+  `crates/daemon/src/history_summarizer_citations_golden.rs`.
+
+### D123. A model reads a space where a tool has printed a control character
+
+- State: in force with the pull request that adds this entry.
+- Choice: each ASCII control character but a tab and the ends of a line is one space in the text of a session's summary,
+  in the count that decides whether a summary is due, and in both requests of a memory review. A terminal acts on them,
+  and a model gets nothing from them. One byte takes the place of one, so no citation moves.
+- Known limits: a summary that the daemon has asked for when an update stops it is checked behind the update against the
+  text with the spaces. A fact of it that cites such a character, or that stands at the cut of a full request, can be
+  left out, once. The summary stays.
+- Evidence: `a_control_character_of_native_text_is_a_space_in_the_chunk` in
+  `crates/daemon/src/history_summarizer_chunk.rs`, `the_count_of_a_chunk_reads_the_text_that_the_chunk_shows` in
+  `crates/daemon/src/lib.rs` and `both_stages_of_a_review_read_a_control_character_as_a_space` in
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`.

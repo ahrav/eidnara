@@ -32,6 +32,7 @@ import {
     MEMORY_LIST_UNAVAILABLE_TITLE,
     type MemoryList,
     type MemoryListRequest,
+    memoryMarkAnswer,
     parseMemoryListArgs,
     renderMemoryList,
 } from "../../shared/memory-list";
@@ -555,11 +556,11 @@ async function executeMemoryMark(
     });
     // A mark changes what the status counts, also one whose outcome is not known.
     clearSessionPollCaches(sessionId);
+    const answered = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    const answer = formatMemoryMarkOutcome(outcome, parsed.args);
     // `opencode run` begins a session of its own, where the line would be a new mark and not settle the one that is open.
-    return "open" in outcome ? answer : withRunForm(answer);
+    return "open" in outcome ? answered.text : withRunForm(answered.text);
 }
 
 function memoryListReply({ title, text }: MemoryList): string {
