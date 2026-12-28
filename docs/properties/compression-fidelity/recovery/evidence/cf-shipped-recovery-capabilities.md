@@ -31,7 +31,7 @@ record. No permanent prohibition on adding capabilities is inferred.
   exposes memory-only sources and calls `executeEidnaraSearch`. Its
   [execution, lines 188-304](../../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass)
   performs kernel-client reads. The
-  [client, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L584)
+  [client, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L587)
   sends `kernel.read`, not an `eidnara_search` facade request. That holds of
   the inspected revision. Since 2026-12-26 the wrapper has a second source,
   `session`: where Eidnara folds the project, it sends the facade below a
