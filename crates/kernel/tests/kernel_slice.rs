@@ -311,6 +311,25 @@ fn a_project_batch_is_bounded_by_the_bytes_of_its_changes() {
     assert_eq!(taken.iter().sum::<usize>(), 80, "{taken:?}");
 }
 
+/// A prefix that the bound above it cannot be made of is refused, where the helper that makes the bound panics.
+#[test]
+fn a_key_prefix_that_has_no_bound_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, _) = project_store(directory.path(), &[]);
+    let newest = |prefix: &str| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = store.preview(deadline, |preview| {
+            preview.newest_commit_under("kernel-slice-test", prefix)
+        });
+        read.map(|(_, newest)| newest)
+    };
+    for prefix in ["", "a\u{d7ff}", "a\u{10ffff}"] {
+        let refused = newest(prefix);
+        assert_eq!(refused, Err(KernelError::InvalidInput), "{prefix:?}");
+    }
+    assert_eq!((newest("pro"), newest("pro:")), (Ok(Some(1)), Ok(None)));
+}
+
 #[test]
 fn inserts_slice_rows_atomically_and_replay_is_effect_free() {
     let directory = tempfile::tempdir().unwrap();

@@ -750,12 +750,19 @@ impl Envelope<'_> {
         Ok(decisions)
     }
 
-    /// The newest commit of `producer` whose operation key begins with `prefix`, which is not empty.
+    /// The newest commit of `producer` whose operation key begins with `prefix`.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidInput` for a prefix that does not end in an ASCII character.
     pub fn newest_commit_under(
         &self,
         producer: &str,
         prefix: &str,
     ) -> Result<Option<i64>, KernelError> {
+        if !prefix.ends_with(|last: char| last.is_ascii()) {
+            return Err(KernelError::InvalidInput);
+        }
         self.tx
             .query_row_cached(
                 "SELECT MAX(commit_seq) FROM commit_log
