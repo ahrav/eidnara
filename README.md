@@ -548,8 +548,8 @@ What a fresh install does:
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in. When you come
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
   again only once it was in use for an hour. A run that a timer starts, as with `pi -p`, is such a turn too. It can drop
-  what waits in your other projects while you are away. It says so in its output or in the log of the plugin, and the
-  next terminal that you open says it too, unless the daemon was started anew in between.
+  what waits in your other projects while you are away. It says so in its output or in the log of the plugin, and a
+  terminal that you open later says it too, unless the daemon was started anew before that one asked.
   The status, `eidnara doctor` and setup say that turns wait, and name that key where it is the
   cause. A turn waits as long where the configured model gives no answer about it: with a refused key, where the model
   is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say
