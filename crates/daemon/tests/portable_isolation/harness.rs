@@ -141,6 +141,11 @@ impl Site {
         site
     }
 
+    /// The data root, for a process that a probe of the outside seat h188 starts itself (`outside_h188_roads.rs`).
+    pub fn data_root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn config(&self) -> GatewayConfig {
         GatewayConfig::new(self.connection_file.clone())
             .with_home(Some(self.scratch.path().join("home")))

@@ -39805,6 +39805,35 @@ mod tests {
         assert_served_both_segments(&handler, 8).await;
     }
 
+    /// The outside seat h188's probe, on its own branch: the route at the second root sends a pass of a conversation of
+    /// its own, none of whose messages the first root's session holds. It prints what the second root is then served
+    /// and what its delete leaves, and asserts nothing of them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn h188_a_pass_of_another_conversation_at_a_second_root() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        let ahead = answer_on(&handler, 8, status_with_segments()).await;
+        let foreign = request(vec![ck("x1", 1, "b")]);
+        let passed = call_transform_request_on_channel(&handler, 8, foreign).await;
+        let served = answer_on(&handler, 8, status_with_segments()).await;
+        let segments: Value = serde_json::from_str(&served).unwrap_or(Value::Null);
+        let before = rows_of(&store, "ses");
+        let deleted = answer_on(&handler, 8, delete_ses()).await;
+        let after = rows_of(&store, "ses");
+        let first = answer_on(&handler, 7, status_with_segments()).await;
+        println!("H188-UNIT ahead of its pass: {ahead}");
+        println!("H188-UNIT its pass: committed={}", passed["committed"]);
+        println!(
+            "H188-UNIT behind its pass, history_segments: {}",
+            segments["history_segments"]
+        );
+        println!(
+            "H188-UNIT rows (cache row version, segments, lineage roots) before its delete: {before:?}"
+        );
+        println!("H188-UNIT its delete: {deleted}");
+        println!("H188-UNIT rows after its delete: {after:?}");
+        println!("H188-UNIT the first root's status then: {first}");
+    }
+
     /// A root whose accepted transform this process holds is served, also where the store's rows prove the other root alone.
     #[tokio::test(flavor = "current_thread")]
     async fn a_second_root_that_this_process_observed_is_served_where_the_rows_name_the_first() {
