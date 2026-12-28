@@ -374,6 +374,7 @@ async fn a_drained_queue_answers_ready_and_its_run_records_the_replys_marks() {
         "{calls:?}"
     );
     assert_eq!(*producer.harnesses.lock().unwrap(), ["pi"]);
+    producer.assert_stated_as("pi");
     assert_eq!(
         *producer.purges.lock().unwrap(),
         [calls[0].session_id.clone()],
@@ -437,6 +438,108 @@ async fn a_drained_queue_answers_ready_and_its_run_records_the_replys_marks() {
     block_order::record(&store, &scope(&project), &again, MODEL, deadline).unwrap();
     assert_eq!(stored_marks(&handler, &project), expected);
     assert_eq!(mark_records(&handler, &project), records);
+}
+
+/// The run that alice's drained queue starts asks about the statement she alone reads, which a run of a route that
+/// names nobody never does. The mark names her memory, so it is read by her alone, and the mark that the same run
+/// made of a shared statement is read by each reader.
+#[tokio::test]
+async fn a_run_on_a_persons_route_judges_her_statement_and_marks_it_for_her_alone() {
+    let (handler, producer, _dir, project) = project().await;
+    state(&handler, "m1", DB_SCHEMA).await;
+    let binding = SessionBinding {
+        config: capture_config(),
+        principal: Some("alice".to_owned()),
+        ..binding_with_harness(project.to_str().unwrap(), "pi", "hers")
+    };
+    const HERS: u16 = 65;
+    handler.bind_route(test_route(HERS), binding);
+    capture(
+        &handler,
+        HERS,
+        "hers",
+        &[("m1", "user", TEST_NAMES)],
+        |_, _| vec![classed(TEST_NAMES, "lasting")],
+    )
+    .await;
+
+    script(&producer, "1 standing\n");
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(
+        attempts(&producer)[0].prompt,
+        numbered(&[stated(DB_SCHEMA)])
+    );
+    let shared = stored_marks(&handler, &project);
+    assert_eq!(shared.len(), 1, "{shared:?}");
+
+    state(&handler, "m2", RETRY_LOOP).await;
+    script(&producer, "1 episode\n2 episode\n");
+    assert_eq!(next(&handler, HERS, "hers").await["state"], "ready");
+    settle(&handler).await;
+    let asked = numbered(&[stated(RETRY_LOOP), stated(TEST_NAMES)]);
+    assert_eq!(attempts(&producer)[1].prompt, asked);
+    let store = handler.kernel.kernel_store().unwrap();
+    let marks_of = |name| {
+        let reader = scope(&project).read_by(name);
+        block_order::marks(&store, &reader, store.tip().unwrap()).unwrap()
+    };
+    let mut expected = marks_of(Some("alice"));
+    let hers = scope(&project).read_by(Some("alice"));
+    let read = canonical_memory::read_project_memory(&handler.kernel, &hers, "reader", UNBOUNDED);
+    let her_row = id_of(read.rows(), TEST_NAMES);
+    assert_eq!(expected.remove(&her_row), Some(Mark::Episode));
+    // The mark of her memory says whom it applies to, and names no author: a model judged it.
+    let mark = [block_order::mark_id(&hers, &her_row)];
+    let said = store.decisions_for_objects_as_of(&mark, store.tip().unwrap());
+    let applies_to = Some("alice".to_owned());
+    let author = None;
+    assert_eq!(
+        said.unwrap()[0].attribution,
+        kernel::DecisionAttribution { author, applies_to }
+    );
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    for other in [Some("bob"), None] {
+        assert_eq!(marks_of(other), expected, "{other:?}");
+    }
+}
+
+/// A named person who has stored nothing has no scope object yet. Where a memory of the workspace goes while the model
+/// is asked about it, the reply's other marks are recorded all the same, each for the readers of its memory: a mark
+/// stands under the scope that its live memory's row names, also where that is another id for the project.
+#[tokio::test]
+async fn a_memory_that_goes_during_a_named_persons_run_costs_the_reply_no_other_mark() {
+    let (handler, _producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..2);
+    let store = handler.kernel.kernel_store().unwrap();
+    let other = "scope-alias".to_owned();
+    let retired = store.commit(kernel_route_fixtures::intent("gone"), |envelope| {
+        envelope.retire_decision(&convention_id(0))?;
+        envelope.insert_scope(kernel::ScopeSpec {
+            scope_id: other.clone(),
+            object_id: other.clone(),
+            ..scope(&project).scope_spec("project-scopes")
+        })?;
+        let id = convention_id(2);
+        let rule = kernel_route_fixtures::memory_decision_spec(&id, &other, "PROJECT_RULES", "x");
+        envelope.insert_decision(rule)?;
+        kernel_route_fixtures::verify_decision(envelope, &id)?;
+        Ok(String::new())
+    });
+    retired.unwrap();
+    let hers = scope(&project).read_by(Some("alice"));
+    let judged = [0, 1, 2].map(|index| (convention_id(index), Mark::Episode));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    block_order::record(&store, &hers, &judged, MODEL, deadline).unwrap();
+    let shared: HashMap<_, _> = judged[1..].iter().cloned().collect();
+    assert_eq!(stored_marks(&handler, &project), shared);
+    // The mark of the memory that is gone is hers alone.
+    let marks_of = |name| {
+        let reader = scope(&project).read_by(Some(name));
+        block_order::marks(&store, &reader, store.tip().unwrap()).unwrap()
+    };
+    assert_eq!(marks_of("alice"), judged.iter().cloned().collect());
+    assert_eq!(marks_of("bob"), shared);
 }
 
 #[tokio::test]
@@ -1271,6 +1374,7 @@ async fn a_call_that_no_model_has_seen_leaves_its_rows_to_a_later_run() {
     let beyond_the_wait = Duration::from_secs(91);
     for (case, class, sent, is_asked_again) in [
         ("the credential is refused", "model_failed", 1, true),
+        ("the harness cannot run", "model_failed", 1, true),
         ("the route is not open", "timed_out", 0, true),
         (
             "the look at the file outlasts the wait",
@@ -1294,6 +1398,7 @@ async fn a_call_that_no_model_has_seen_leaves_its_rows_to_a_later_run() {
             "the credential is refused" => {
                 answers(host_terminal_for_test("credential_unavailable"));
             }
+            "the harness cannot run" => answers(host_terminal_for_test("harness_unavailable")),
             "the route is not open" => producer.block_route.store(true, Ordering::SeqCst),
             "the look at the file outlasts the wait" => {
                 look_ms.store(beyond_the_wait.as_millis() as u64, Ordering::SeqCst);
@@ -2708,6 +2813,16 @@ fn refuse_run(state: &ProducerState) {
     );
 }
 
+/// The same of an OpenCode run that the provider's content filter ended.
+fn filter_run(state: &ProducerState) {
+    let filtered = host_runtime::model_execution::backend::OPENCODE_CONTENT_FILTER_MESSAGE;
+    run_failure(
+        state,
+        &format!("{filtered} before it exited with status 1"),
+        Some((ErrorClass::Permanent, ErrorScope::Model)),
+    );
+}
+
 /// Scripts a model run that started and ended with a failure, under the
 /// host's `detail` and its class and scope when it gave them.
 fn run_failure(state: &ProducerState, detail: &str, class: Option<(ErrorClass, ErrorScope)>) {
@@ -2745,8 +2860,8 @@ async fn a_refused_batch_is_asked_again_in_halves_down_to_the_refused_statement(
     refuse_run(&producer);
     script(&producer, "1 standing\n2 episode\n3 standing\n4 standing\n");
     script(&producer, "1 standing\n2 standing\n");
-    refuse_run(&producer);
-    refuse_run(&producer);
+    filter_run(&producer);
+    filter_run(&producer);
     script(&producer, "1 episode\n");
     drained_next(&handler).await;
     settle(&handler).await;

@@ -88,6 +88,8 @@ pub(super) struct Store {
     behind: Option<Behind>,
     /// What stands behind the shared scope's id in each row's, or, with no colon ahead of it, in its place.
     scope_behind: Option<&'static str>,
+    /// The name that the payload of the row `own` holds as `null`.
+    null_name: Option<&'static str>,
     /// The time a call takes on the clock, by its route's root.
     takes: BTreeMap<PathBuf, Duration>,
     pub(super) elapsed: Duration,
@@ -281,9 +283,13 @@ impl Seam for Workspaces {
             Some(other) => other.to_owned(),
             None => scope_of(&route.root),
         };
+        let null_name = store.null_name;
         drop(store);
         let rows = served.iter().map(|(seq, id, summary)| {
             let mut row = memory(*seq, id, summary);
+            if let Some(name) = null_name.filter(|_| id == "own") {
+                row["decision"]["payload"][name] = Value::Null;
+            }
             row["scope_id"] = json!(if id == "own" {
                 scope.clone()
             } else {
@@ -1571,5 +1577,28 @@ async fn a_row_under_a_scope_that_no_answer_names_is_no_page() {
             assert_eq!(found, json!({"results": [], "sources": [unavailable]}));
             assert_eq!(read, json!({"outcome": "unavailable"}), "{scope:?}");
         }
+    }
+}
+
+/// A row whose payload holds a name as `null` makes the page none: read as absent, a `null` for `applies_to` would say
+/// that the record applies to the whole workspace.
+#[tokio::test]
+async fn a_row_with_a_name_that_is_null_is_no_page() {
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    for name in ["applies_to", "author"] {
+        let double = Workspaces::default();
+        double.write("ws-null", 1, "own", "alpha");
+        let bound = Bound::new(&double, &bind_of("ws-null", &[])).await;
+        let found = bound.find(&["memory"], "alpha", 4).await;
+        assert_eq!(found["results"][0]["key"], "own", "{found}");
+        double.store().null_name = Some(name);
+        let found = bound.find(&["memory"], "alpha", 4).await;
+        assert_eq!(
+            found,
+            json!({"results": [], "sources": [unavailable]}),
+            "{name}"
+        );
+        let read = bound.read("memory", "own").await;
+        assert_eq!(read, json!({"outcome": "unavailable"}), "{name}");
     }
 }

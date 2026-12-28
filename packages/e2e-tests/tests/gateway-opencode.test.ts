@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ballastProse } from "../src/ballast";
@@ -38,6 +38,8 @@ const MODEL = `mock-anthropic/${MOCK_MODEL_ID}`;
 const WINDOW = 32_000;
 /** Some thousand tokens each, so the threshold for a summary is passed well ahead of the last one. */
 const MAX_TURNS = 40;
+/** Longer than the daemon rests behind a summary that failed (`HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS`). */
+const PAST_BACKOFF_MS = 61_000;
 
 interface Client {
     session: {
@@ -45,6 +47,14 @@ interface Client {
         prompt(args: unknown): Promise<{ error?: unknown }>;
         command(args: unknown): Promise<{ error?: unknown }>;
     };
+}
+
+/** What a start of OpenCode has beside the settings of the case. */
+interface OwnSetup {
+    /** The credentials that OpenCode keeps itself. */
+    readonly stored?: object;
+    /** Settings of OpenCode's own. */
+    readonly settings?: Record<string, unknown>;
 }
 
 interface Session {
@@ -55,6 +65,9 @@ interface Session {
     /** What `/eidnara-status` answers. */
     status(): Promise<string>;
     segments(): Promise<number>;
+    readonly host: HermeticHostStack;
+    /** Ends OpenCode and starts it on the same session, with what `own` has. */
+    reopen(own: OwnSetup): Promise<void>;
     capture(): Promise<Record<string, unknown>>;
     diagnostics(): string;
 }
@@ -110,26 +123,37 @@ async function withSession(
                 options: { baseURL: peers.live.http1Url, region: CREDENTIALS.region },
             },
         };
-        opencode = await spawnOpencode({
-            mockProviderURL: baseURL,
-            existingEnv: env,
-            userHostConnectionFile: host.connectionFile,
-            modelContextLimit: WINDOW,
-            openCodeConfigExtra: { small_model: MODEL, ...(isMoved ? { provider: gateway } : {}) },
-            eidnaraConfig: {
-                execute_threshold_percentage: 65,
-                history_summarizer: { model: MODEL_REF },
-                memory,
-            },
-            extraEnv: AWS_ENV,
-        });
         const sdk = await import("@opencode-ai/sdk");
-        const client = sdk.createOpencodeClient({ baseUrl: opencode.url }) as unknown as Client;
+        const running = host;
+        const open = async ({ stored = {}, settings = {} }: OwnSetup): Promise<Client> => {
+            await opencode?.kill();
+            const auth = join(env.dataDir, "opencode", "auth.json");
+            mkdirSync(join(env.dataDir, "opencode"), { recursive: true });
+            writeFileSync(auth, JSON.stringify(stored), { mode: 0o600 });
+            opencode = await spawnOpencode({
+                mockProviderURL: baseURL,
+                existingEnv: env,
+                userHostConnectionFile: running.connectionFile,
+                modelContextLimit: WINDOW,
+                openCodeConfigExtra: {
+                    small_model: MODEL,
+                    ...(isMoved ? { provider: gateway } : {}),
+                    ...settings,
+                },
+                eidnaraConfig: {
+                    execute_threshold_percentage: 65,
+                    history_summarizer: { model: MODEL_REF },
+                    memory,
+                },
+                extraEnv: AWS_ENV,
+            });
+            return sdk.createOpencodeClient({ baseUrl: opencode.url }) as unknown as Client;
+        };
+        let client = await open({});
         const created = await client.session.create({ query: { directory: env.workdir } });
         if (!created.data) throw new Error(`session.create failed\n${diagnostics()}`);
         const sessionId = created.data.id;
         const identity = { project_root: env.workdir, harness: "opencode", session: sessionId };
-        const running = host;
         const prompt = async (text: string): Promise<void> => {
             const { error } = await client.session.prompt({
                 path: { id: sessionId },
@@ -142,8 +166,12 @@ async function withSession(
         };
         await body({
             peers,
+            host: running,
             diagnostics,
             prompt,
+            async reopen(own) {
+                client = await open(own);
+            },
             async talk(what, isDone) {
                 for (let turn = 1; turn <= MAX_TURNS; turn += 1) {
                     await prompt(`Fact ${turn}: ${ballastProse(1_000)}`);
@@ -202,6 +230,45 @@ describe.skipIf(!active)("a gateway for the summarizer's provider: OpenCode", ()
                 diagnostics,
             );
             expect(await session.status()).not.toContain("sends the calls to amazon-bedrock");
+            expect(peers.sentinel.requests).toEqual([]);
+        });
+    }, 600_000);
+
+    // The run that was cut waits, and the daemon asks for it again at a pass of the session. Bedrock is switched
+    // off in OpenCode there, and the provider of the conversation has an address of its own, at which Bedrock's models could
+    // be served. So the plugin states nothing of Bedrock, and the host refuses the call, though the claim is its own. Behind
+    // that a key that OpenCode stores for Bedrock refuses none.
+    it("behind a start of the daemon under a summary, no model is asked until a session states where it calls the provider", async () => {
+        await withSession({ isMoved: false }, async (session) => {
+            const { peers, host } = session;
+            const asked = () => peers.closure.requests.length;
+            let isCut = false;
+            const cut = (async () => {
+                while (served(peers.closure, "history_summarizer") === 0) await Bun.sleep(3);
+                await host.crashHost();
+                isCut = true;
+            })();
+            const talk = session.talk("a summary to cut", async () => isCut);
+            await Promise.race([cut, talk]);
+            await talk.catch((error) => {
+                if (!isCut) throw error;
+            });
+            const before = asked();
+            await host.restartHost();
+            await session.reopen({ settings: { disabled_providers: ["amazon-bedrock"] } });
+            await session.prompt("The daemon is back.");
+            await Bun.sleep(PAST_BACKOFF_MS);
+            await session.talk("the reason in the status", async () =>
+                (await session.status()).includes(
+                    "cannot tell that this session calls amazon-bedrock",
+                ),
+            );
+            expect(asked(), session.diagnostics()).toBe(before);
+            await session.reopen({
+                stored: { "amazon-bedrock": { type: "api", key: "made-up-stored" } },
+            });
+            await Bun.sleep(PAST_BACKOFF_MS);
+            await session.talk("the summary", async () => asked() > before);
             expect(peers.sentinel.requests).toEqual([]);
         });
     }, 600_000);

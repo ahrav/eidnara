@@ -349,6 +349,11 @@ impl Site {
         data_files::holding(&self.root, needles)
     }
 
+    /// [`data_files::scan`] of the data root.
+    pub fn scan(&self, value: &str, texts: &[&str]) -> Vec<String> {
+        data_files::scan(&self.root, value, texts)
+    }
+
     /// Has the operator's command erase the memory `key` of `workspace`, each run while no gateway holds a connection.
     /// The fixture daemon answers `done` at once. A real build's publishes copies of a memory for its search, so there
     /// the operator does what the README says of a `pending` until the same command says `done`.
@@ -579,7 +584,7 @@ fn findings() -> Vec<Finding> {
 }
 
 /// The rows of a registry's `text`, in its order. A row fails that has not six fields, whose verdict is none of
-/// [`VERDICTS`], whose unit is no `U` and a number, or whose answer is empty.
+/// [`VERDICTS`], whose unit is no `U` or `T` and a number, or whose answer is empty.
 fn registry(text: &'static str) -> Vec<Finding> {
     let lines = text.lines();
     lines
@@ -589,10 +594,10 @@ fn registry(text: &'static str) -> Vec<Finding> {
             let [name, case, verdict, class, unit, answer] = fields[..] else {
                 panic!("a row of the registry has not six fields: {line:?}");
             };
-            let number = unit.strip_prefix('U').map(str::parse::<u32>);
+            let number = unit.strip_prefix(['U', 'T']).map(str::parse::<u32>);
             assert!(
                 VERDICTS.contains(&verdict) && matches!(number, Some(Ok(_))) && !answer.is_empty(),
-                "a row's verdict is none of {VERDICTS:?}, its unit no U and a number, or its answer empty: {line:?}"
+                "a row's verdict is none of {VERDICTS:?}, its unit no U or T and a number, or its answer empty: {line:?}"
             );
             Finding {
                 name,
@@ -615,9 +620,8 @@ enum Report {
     NotRun,
 }
 
-/// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row. The
-/// pull request that removes the row of 1.8 changes its entry.
-const NOT_RUN_ON_A_BUILD: [(&str, bool); 2] = [("1.8", true), ("1.9", false)];
+/// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row.
+const NOT_RUN_ON_A_BUILD: [(&str, bool); 2] = [("1.8", false), ("1.9", false)];
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
 /// `reported` the probes that reported, `rows` the names of the case's rows, and `real_build` whether the daemon is a
@@ -764,7 +768,7 @@ impl Drop for Table {
 }
 
 /// The message of a step that failed.
-fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
+pub fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
     let payload = catch_unwind(step).expect_err("the step passed");
     let message = payload.downcast_ref::<String>();
     message.expect("a failure's message").clone()
@@ -1098,7 +1102,7 @@ fn a_pinned_name_that_did_not_report_is_a_fault() {
 }
 
 /// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon 1.8
-/// may report so while it has its row and 1.9 while it has none, and no other probe may. The registry has these rows.
+/// and 1.9 may report so while they have none, and no other probe may. The registry has no row of theirs.
 #[test]
 fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
     let faults = |names: [&str; 2], rows: &[&str], real_build| {
@@ -1108,10 +1112,11 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
     let not_run =
         |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
     let two = ["1.8", "1.9"];
-    assert_eq!(faults(two, &["1.8"], true), Vec::<String>::new());
-    assert_eq!(faults(two, &["1.8"], false), two.map(not_run));
-    assert_eq!(faults(two, &[], true), [not_run("1.8")]);
-    assert_eq!(faults(two, &["1.9"], true), two.map(not_run));
+    assert_eq!(faults(two, &[], true), Vec::<String>::new());
+    assert_eq!(faults(two, &[], false), two.map(not_run));
+    for name in two {
+        assert_eq!(faults(two, &[name], true), [not_run(name)]);
+    }
     let others = ["1.6", "1.7"];
     assert_eq!(faults(others, &["1.7"], true), others.map(not_run));
     for (name, row) in NOT_RUN_ON_A_BUILD {
@@ -1124,9 +1129,22 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
 }
 
 /// The registry's reader takes a row with one of its two verdict words, and fails on the same row with `host alone`, a
-/// word that no row holds.
+/// word that no row holds. It takes a unit of issue #1622 and a ticket of issue #2021, and fails on a unit of neither.
 #[test]
 fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
+    let [row] = &registry("9.1\t9\tDIFFERS\tnone\tT3\tan answer")[..] else {
+        panic!("not one row");
+    };
+    assert_eq!(row.unit, "T3");
+    for other in [
+        "9.1\t9\tDIFFERS\tnone\tT\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tX3\tan answer",
+    ] {
+        let refused = failure(|| {
+            registry(other);
+        });
+        assert!(refused.contains("its unit no U or T"), "{refused}");
+    }
     let [row] = &registry("9.1\t9\tno way to say\tnone\tU1\tan answer")[..] else {
         panic!("not one row");
     };

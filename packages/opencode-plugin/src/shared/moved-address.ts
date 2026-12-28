@@ -17,6 +17,15 @@ export const OTHER_LIBRARY = "another client library";
 export const NO_KEY = "no key on either side";
 
 /**
+ * The daemon's words for what a session stated, which stand for the address in the texts. This one is for a provider that
+ * the session states none of: the daemon cannot tell where its harness calls it.
+ */
+export const UNSTATED_ADDRESS = "absent_on_route";
+
+/** Stands for the address of a provider that the first session of the harness at this daemon calls elsewhere. */
+export const OTHER_THAN_FIRST = "differs";
+
+/**
  * Stands for the address of a Pi's variable while the daemon has not told its own. The session claims the provider as
  * moved then, since nobody can say that the two are the same, and no text says that they differ.
  */
@@ -61,8 +70,15 @@ export const keylessCause = (provider: string, host: string): string =>
     "serve for its calls";
 
 /** What helps there. The one way says who gets the text by it. */
-export const keylessRemedy = (provider: string, host: string, isNamedDaemon: boolean): string =>
-    "Put a summarizer model first whose provider the daemon has a key for, which then gets this session's text. " +
+export const keylessRemedy = (
+    provider: string,
+    host: string,
+    isNamedDaemon: boolean,
+    isFirst = true,
+): string =>
+    (isFirst
+        ? "Put a summarizer model first whose provider the daemon has a key for, which then gets this session's text. "
+        : `Name no model of ${provider} in your configuration. `) +
     `Or set ${credentialName(provider)} where ${host} starts, ${restartStep(isNamedDaemon)}.`;
 
 export function urlOf(address: string): URL | undefined {
@@ -95,6 +111,13 @@ const isRegion = (address: string): boolean => address.startsWith("region ");
  * form of one, since anything can stand in its place. With another client library the user named no address.
  */
 export function movedCause(provider: string, address: string): string {
+    if (address === UNSTATED_ADDRESS)
+        return `Eidnara cannot tell that this session calls ${provider} at the provider's own address`;
+    if (address === OTHER_THAN_FIRST)
+        return (
+            `this session calls ${provider} at another address than the first session that Eidnara's daemon had of this ` +
+            "harness, and the daemon goes by the first one"
+        );
     if (address === OTHER_LIBRARY) {
         return (
             `OpenCode calls ${provider} through another client library than the provider's own, and Eidnara's daemon does ` +
@@ -132,6 +155,15 @@ export function movedRemedy(
     isPi: boolean,
     isNamedDaemon: boolean,
 ): string {
+    if (address === OTHER_THAN_FIRST)
+        return isNamedDaemon
+            ? "Restart the daemon that your host.connection_file names"
+            : "Close every harness, run `eidnara daemon stop`, and start again";
+    if (address === UNSTATED_ADDRESS) {
+        return isPi
+            ? `Start Pi with its extensions, and without one that makes the calls to ${provider} itself. Or, with them, name only models of other providers, which get the text`
+            : `Name only models of other providers, which get the text. Or have OpenCode list ${provider} (\`disabled_providers\`, \`enabled_providers\`): then ${provider} gets it`;
+    }
     const other =
         address === OTHER_LIBRARY
             ? "only models of providers called by their own library, which get the text"

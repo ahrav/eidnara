@@ -21,6 +21,7 @@ import {
     startedWith,
     statedAddresses,
 } from "@eidnara/opencode/shared/provider-address";
+import { eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -96,7 +97,7 @@ afterEach(() => {
 });
 
 describe("Pi start notice delivery order", () => {
-    it("shows a refusal raised by this turn's memory capture before agent_end returns", async () => {
+    it("shows a refusal raised by this turn's memory capture once", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-start-notice-"));
         tempRoots.push(root);
         process.env.XDG_CONFIG_HOME = join(root, "config");
@@ -127,7 +128,9 @@ describe("Pi start notice delivery order", () => {
             hasUI: true,
             ui: { setStatus: mock(() => undefined), notify },
         };
+        // The turn does not wait for the capture, whose end shows what the start refused.
         for (const handler of agentEnds) await handler({}, ctx);
+        await eventually(() => notify.mock.calls.length > 0);
         await __test.settleMemoryCapture();
 
         expect(notify).toHaveBeenCalledTimes(1);
@@ -425,6 +428,44 @@ describe("Pi start notice delivery order", () => {
                 call.mockRestore();
                 clientSpy.mockRestore();
             }
+        }
+    });
+
+    it("names the principal of the user config, and no project's, for the routes of a session and of a subagent", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-principal-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        const project = join(root, "project");
+        for (const [dir, principal] of [
+            [join(root, "config", "eidnara"), "alice"],
+            [join(project, ".eidnara"), "mallory"],
+        ] as const) {
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(join(dir, "eidnara.jsonc"), JSON.stringify({ principal }));
+        }
+        const cwd = spyOn(process, "cwd").mockReturnValue(project);
+        const principalSpy = spyOn(moduleTransport, "configurePrincipal");
+        try {
+            delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+            const module = (await import("./index.ts?principal")) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+            };
+            activeTest = module.__test;
+            activeTest.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            expect(principalSpy.mock.calls).toEqual([["alice"]]);
+
+            const { default: subagent } = await import("./subagent-entry");
+            const { pi, handlers } = orderedPi();
+            subagent(pi);
+            for (const start of handlers.get("session_start") ?? []) await start({}, {});
+            expect(principalSpy.mock.calls).toEqual([["alice"], ["alice"]]);
+        } finally {
+            principalSpy.mockRestore();
+            cwd.mockRestore();
+            moduleTransport.configurePrincipal(undefined);
         }
     });
 

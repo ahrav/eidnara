@@ -814,7 +814,8 @@ impl HandlerCore {
                     (Some(observer.waiting), observer.stopped)
                 })
             };
-            let Some(mut uploads) = wait_write_gate(&cancel, || {
+            let stop = || cancel.is_cancelled();
+            let Some(mut uploads) = wait_write_gate(&stop, || {
                 let uploads = kernel.try_uploads();
                 #[cfg(test)]
                 if uploads.is_none()

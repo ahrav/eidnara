@@ -1,14 +1,17 @@
 /**
  * The list form of `/eidnara-memory-mark`, which OpenCode and Pi share: one page of the memories
  * stored for the project, each with the object id the command's other form takes. It only reads.
+ * `memoryMarkAnswer` words the answers of that other form.
  */
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
+import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
     type KernelMemorySearchResult,
     memoryResultFromRow,
     resolveContests,
 } from "../tools/eidnara-search/kernel-memory-search";
+import { earlierVersionText, newestVersions } from "./earlier-version";
 import {
     isAvailable,
     isMemoryDecisionRow,
@@ -20,8 +23,15 @@ import {
     stateKey,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
-import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
-import { ownProjectLines } from "./memory-project";
+import {
+    commandLine,
+    formatMemoryMarkOutcome,
+    MEMORY_MARK_COMMAND,
+    type MemoryMarkArgs,
+    type MemoryMarkOutcome,
+    markableId,
+} from "./memory-mark-command";
+import { memoryRoots, ownProjectLines } from "./memory-project";
 import type { SidebarSnapshot } from "./rpc-types";
 
 const MEMORY_LIST_TITLE = "Eidnara Memory";
@@ -53,7 +63,7 @@ export const BLOCK_CATEGORIES: ReadonlySet<string> = new Set([
 export interface MemoryListRequest {
     /** Counted from 1. A page past the last one shows the last. */
     page: number;
-    /** In lower case and each once; a listed memory holds every one of them in its text or its id. */
+    /** Search terms are lowercase and unique. Each term must occur in the memory's text or id, except when `listedNewest` resolves a lone id. */
     words: string[];
 }
 
@@ -77,6 +87,27 @@ function entersBlock(row: ReadRow): boolean {
         row.object.sensitivity === "normal" &&
         BLOCK_CATEGORIES.has(row.decision?.decision_kind ?? "")
     );
+}
+
+/**
+ * Which of `rows` the memory tool wrote for the search alone. A captured memory that the tool revised keeps capture's
+ * lineage, so it is none of them. A row that is marked stale is left out, as the ranked search leaves it out. The set is
+ * empty where the marks cannot be read, and below a checkout's root, where a session of OpenCode searches the memories of
+ * the checkout and not these.
+ */
+async function keptForSearchByTool(
+    client: KernelClient,
+    rows: readonly ReadRow[],
+    signal: AbortSignal | undefined,
+): Promise<ReadonlySet<ReadRow>> {
+    const written = rows.filter(
+        (row) => row.labeled && row.object.source_id === EIDNARA_MEMORY_SOURCE_ID,
+    );
+    if (written.length === 0 || memoryRoots(client.projectRoot).checkout) return new Set();
+    const objectIds = written.map((row) => row.object.object_id);
+    const marks = await client.staleMarks({ objectIds, ...(signal ? { signal } : {}) });
+    if (!isAvailable(marks)) return new Set();
+    return new Set(written.filter((row) => !marks.stale.includes(row.object.object_id)));
 }
 
 /** How many of `rows` are memories that the list calls "block". One that is marked stale is labeled, so it is none of them. */
@@ -125,15 +156,22 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
-function listedRow(row: ReadRow, result: KernelMemorySearchResult): string {
-    const state = [entersBlock(row) ? "block" : "not in block"];
+function listedRow(
+    row: ReadRow,
+    result: KernelMemorySearchResult,
+    keptForSearch: ReadonlySet<ReadRow>,
+): string {
+    const outside = keptForSearch.has(row)
+        ? "not in block (written with the memory tool; a search finds it)"
+        : "not in block";
+    const state = [entersBlock(row) ? "block" : outside];
     if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
         if (result.work?.state === "ended") state.push("ended");
         if (result.changedBy) {
             state.push(result.changedBy.effect === "replaced" ? "replaced" : "no longer applies");
         }
-        // Without an excerpt the contesting memory could not be read, so it may be gone.
+        // Without an excerpt the contesting memory could not be checked.
         if (result.contestedBy) {
             state.push(result.contestedBy.excerpt === undefined ? "may be contested" : "contested");
         }
@@ -163,7 +201,54 @@ export async function listedMemory(
     const result = memoryResultFromRow(row, 0, "exact");
     const asOf = read.known_as_of;
     await resolveContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
-    return listedRow(row, result);
+    return listedRow(row, result, await keptForSearchByTool(client, [row], signal));
+}
+
+/** For the id of an earlier version, the sentence that names both ids and the newest version as the list shows it; `undefined` where the list's read serves no newest version. */
+async function listedNewest(
+    client: KernelClient,
+    objectId: string,
+    signal?: AbortSignal,
+): Promise<{ newestId: string; sentence: string; listed: string } | undefined> {
+    const connection = client.connectionIdentity();
+    const newestId = (await newestVersions(client, [objectId], { signal })).get(objectId);
+    if (newestId === undefined) return undefined;
+    const listed = await listedMemory(client, newestId, signal);
+    if (listed === undefined || client.connectionIdentity() !== connection) return undefined;
+    return { newestId, sentence: earlierVersionText(objectId, newestId), listed };
+}
+
+/**
+ * The answer to a user's mark. One that was refused because its id is an earlier version's names the newest version and
+ * the line that marks it: the user confirms the id that they mark, so nothing is previewed or written under it here.
+ *
+ * `stored` is set where the answer names a newest version: it leaves that memory's text out, for a session that is
+ * exported and shared.
+ */
+export async function memoryMarkAnswer({
+    client,
+    outcome,
+    args,
+    signal,
+}: {
+    client: KernelClient;
+    outcome: MemoryMarkOutcome;
+    args: MemoryMarkArgs;
+    signal?: AbortSignal;
+}): Promise<{ text: string; stored?: string }> {
+    const isUnknownId =
+        outcome.kind === "refused" &&
+        outcome.step === "preview" &&
+        // An earlier send of the mark can have been applied, which its own answer says.
+        outcome.open === undefined &&
+        stateKey(outcome.state) === "invalid:not_found";
+    const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
+    if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
+    const { newestId, sentence, listed } = newest;
+    const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
+    const line = commandLine({ ...args, objectId: newestId });
+    const rest = `Nothing was written. To mark the newest version, run:\n${line}`;
+    return { text: `${head}\n${listed}\n\n${rest}`, stored: `${head}\n\n${rest}` };
 }
 
 interface MemoryListInput {
@@ -215,6 +300,12 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const project = shownFilePath(input.projectRoot);
     const words = shownPlainText(request.words.join(" "), MAX_SHOWN_WORDS_CHARS);
     const found = stored.filter((row) => holdsWords(row, request.words));
+    const [word, ...more] = request.words;
+    if (found.length === 0 && word !== undefined && more.length === 0) {
+        const newest = await listedNewest(client, word, input.signal);
+        if (input.signal?.aborted) return undefined;
+        if (newest !== undefined) return `${newest.sentence}\n${newest.listed}`;
+    }
     if (found.length === 0 && read.truncated) {
         // The rows read are the newest of every kind, so an older memory may exist.
         const wanted = request.words.length === 0 ? "" : ` with "${words}"`;
@@ -241,6 +332,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const results = shown.map((row) => memoryResultFromRow(row, 0, "exact"));
     const asOf = read.known_as_of;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
+    const keptForSearch = await keptForSearchByTool(client, shown, input.signal);
     if (input.signal?.aborted) return undefined;
 
     const command = `/${MEMORY_MARK_COMMAND}`;
@@ -252,17 +344,26 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const place = paged
         ? `${count}, page ${page} of ${pages}.${older}`
         : `${found.length} of ${count} with "${words}".${first}${older}`;
-    const contested = results.some((result) => result.source === "memory" && result.contestedBy);
+    const contested = results.some(
+        (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
+    );
     return [
         place,
         "",
-        ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
+        ...shown.map((row, index) =>
+            listedRow(row, results[index] as KernelMemorySearchResult, keptForSearch),
+        ),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         input.autoInject === false
             ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        ...(keptForSearch.size > 0
+            ? [
+                  "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",
+              ]
+            : []),
         ...(contested
             ? [
                   '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',

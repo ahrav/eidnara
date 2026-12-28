@@ -445,10 +445,10 @@ export async function refreshModelLimitsAfterAuthOnce(
     limits.authRewarmDone = false;
 }
 
-/** The providers in an answer to `config.providers()`; `undefined` where it names none. */
+/** The list of providers in an answer to `config.providers()`, which can be empty; `undefined` where it has none. */
 function providersOf(answer: unknown): unknown[] | undefined {
     const providers = (answer as { data?: { providers?: unknown } } | undefined)?.data?.providers;
-    return Array.isArray(providers) && providers.length > 0 ? providers : undefined;
+    return Array.isArray(providers) ? providers : undefined;
 }
 
 /* */
@@ -477,7 +477,7 @@ async function refreshModelLimitsOnce(
         const providers = providersOf(
             await withTimeout(asked, limits.readTimeoutMs, "provider metadata read timed out"),
         );
-        if (!providers) {
+        if (!providers?.length) {
             sessionLog(
                 "global",
                 "models-dev-cache: API refresh returned no providers payload (will retry if attempts remain)",

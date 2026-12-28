@@ -28,7 +28,10 @@ const CAPITAL_ALICE: &str =
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob' | sha256sum`.
 const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
 
-/// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\42alice GPG_PASSPHRASE=lantern!kq7-9' | sha256sum`: a name of 34 bytes.
+/// The principal of a name of 34 bytes in which the secret scan finds a secret. The name is five parts with nothing
+/// between them: `alice`, one space, the variable's name `GPG_PASSPHRASE`, one equals sign, and behind that the
+/// invented word, which is `lantern` followed by `!kq7-9`. With those 34 bytes in the shell variable `NAME`:
+/// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\42%s' "$NAME" | sha256sum`.
 const FLAGGED: &str = "principal:7a504135f9f2900f347bdeb0950c58ab44d211ee8aeabc6cc5eea142d7bf3b79";
 
 /// A route of one session on one project, with the principal it names.
@@ -221,7 +224,9 @@ fn of_project(daemon: &KernelDaemon, answer: &Value) -> String {
 /// RM1. Alice's notes are more than a page holds and match every query better than the shared rows. Bob, `Alice` in
 /// two other spellings and a route that names no principal are answered by each reader, and by a pass, byte for byte as
 /// on a store that holds the notes in another project, ahead of alice's asking and behind it. Alice is served them in
-/// both sessions.
+/// both sessions. A pass's answer is compared less the sequence that it read the project's memory at: the daemon
+/// records what a pass served in a commit of its own behind the pass's answer, so the next pass reads at a sequence
+/// that says whether that record has landed, which the two stores need not agree in.
 #[tokio::test]
 async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     let (with, without) = (KernelDaemon::start().await, KernelDaemon::start().await);
@@ -233,6 +238,7 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     lay_down(&with, &alice).await;
     lay_down(&without, &away).await;
     assert_eq!(with.tip(), without.tip());
+    let laid = with.tip();
 
     let mut others = Vec::new();
     for (channel, session, principal) in [
@@ -287,7 +293,13 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     // Delivery: the block that a pass composes.
     let hers = "harbor lantern fact";
     for (here, there) in &others {
-        let ((told, answer), (_, expected)) = (here.pass().await, there.pass().await);
+        let ((told, mut answer), (_, mut expected)) = (here.pass().await, there.pass().await);
+        // Neither pass read its store behind the rows that both were laid down with, nor ahead of its store.
+        for (answer, daemon) in [(&mut answer, &with), (&mut expected, &without)] {
+            let read_at = answer["project_memory"]["known_as_of"].take();
+            let read_at = read_at.as_i64().unwrap();
+            assert!((laid..=daemon.tip()).contains(&read_at), "{read_at}");
+        }
         let (answer, expected) = (of_project(&with, &answer), of_project(&without, &expected));
         assert_eq!(answer, expected, "{}", here.session);
         assert!(
@@ -613,6 +625,53 @@ async fn the_shared_projections_publisher_leaves_the_record_out() {
     assert_eq!(live(OccurrenceClass::CanonicalClaims), ["ours", "ours"]);
     assert_eq!(live(OccurrenceClass::PromotedMemory), ["ours"]);
     daemon.shutdown().await;
+}
+
+/// RM1. The ranked search behind the plugins' tool returns no record of one principal, on her own route's scope either:
+/// with her record in the store it answers what it answered without it, though the record holds the words of the
+/// question. A record of the workspace with the same words is returned.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_ranked_search_returns_no_record_of_one_principal() {
+    use support::query_route::{Fixture, entry_ids, request_budget};
+    let mut fixture = Fixture::build().await;
+    let ask = |fixture: &Fixture| {
+        let hers = fixture.project.clone().with_entity(ALICE);
+        [&hers, &fixture.project].map(|scope| {
+            let (_token, budget) = request_budget(10_000);
+            let answer = fixture.run_with_scope(scope, budget.shared()).unwrap();
+            entry_ids(&answer.body)
+        })
+    };
+    let commit = async |fixture: &Fixture, id: &str, spec: Value| {
+        let project = fixture.daemon.project();
+        let alice = Reader::open(&fixture.daemon, 21, project, "a", Some("alice")).await;
+        alice.committed(id, vec![insert(spec)]).await;
+    };
+    let before = ask(&fixture);
+    let text = "Keep the public contract explicit.";
+    commit(&fixture, "hers", alone(row("hers", 1, text))).await;
+    fixture.rebuild_projection();
+    assert_eq!(ask(&fixture), before);
+    commit(&fixture, "ours", row("ours", 1, text)).await;
+    fixture.rebuild_projection();
+    for (with, without) in ask(&fixture).iter().zip(&before) {
+        assert!(with.len() > without.len(), "{with:?}");
+    }
+    // The record that the search gained is the workspace's, and hers is in no answer.
+    let (_token, budget) = request_budget(10_000);
+    let answer = fixture.run_with_scope(&fixture.project, budget.shared());
+    let entries = answer.unwrap().body["entries"].take();
+    let of = |entry: &Value| {
+        entry["canonical"]["decision_object_id"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    let records: Vec<String> = entries.as_array().unwrap().iter().filter_map(of).collect();
+    assert!(
+        records.contains(&"ours".to_owned()) && !records.contains(&"hers".to_owned()),
+        "{records:?}"
+    );
+    fixture.daemon.shutdown().await;
 }
 
 /// Every row of the tables that hold a record, as text.

@@ -11,7 +11,7 @@ import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable"
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
-import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
+import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
@@ -26,6 +26,7 @@ import {
 } from "./hooks/context/memory-capture-native";
 import {
     configureManagedDemandStart,
+    configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -48,7 +49,7 @@ import { createSessionHooksAsync } from "./plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
-import { namedForDaemon, userFileMark } from "./shared/asked-models";
+import { namedForDaemon, namesInUserFile, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
@@ -205,7 +206,7 @@ const server: Plugin = async (ctx) => {
     try {
         loadedPluginConfig = loadSessionConfigDetailed(ctx.directory);
     } catch (error) {
-        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        if (!(error instanceof RefusedConfigError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
         return {};
     }
@@ -226,6 +227,10 @@ const server: Plugin = async (ctx) => {
         heldRefusal = showLong(toast) ? undefined : { toast, managedStartsOk: refusedAt };
     });
     const pluginConfig = loadedPluginConfig.config;
+    // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
+    const read = loadedPluginConfig.sources.userConfig;
+    if (read !== "project-file-io-error" && read !== "project-file-parse-error")
+        configurePrincipal(pluginConfig.principal);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
@@ -307,6 +312,7 @@ const server: Plugin = async (ctx) => {
         process.env,
         named,
     );
+    Object.assign(addresses, { names: namesInUserFile });
     liveSessionState.modelLimits.onProviders = addresses.found;
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
@@ -321,6 +327,8 @@ const server: Plugin = async (ctx) => {
             isWithoutDaemon = false;
             // Without the addresses the route claims no credential that the daemon has.
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
+            // The hook is made with this client, whose first answer cannot come ahead of it.
+            void eidnara?.checkpointWaitingSessions();
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             const show = () => routeNotices.deliver((text) => showLong(routeToast(text)));
@@ -574,6 +582,7 @@ const server: Plugin = async (ctx) => {
                 if (pluginConfig.enabled !== true) {
                     return;
                 }
+                addresses.configuredBy(config);
                 const builtins = getEidnaraBuiltinCommands(
                     compactionOffText(foldAuthority.startup),
                 );

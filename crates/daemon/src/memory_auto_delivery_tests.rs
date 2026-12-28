@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "principal_capture_tests.rs"]
+mod principal_capture_tests;
+
 const FIRST: u16 = 21;
 const SECOND: u16 = 22;
 const THIRD: u16 = 23;
@@ -3547,26 +3550,29 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
         );
     }
 
-    // The refusal on the ninth dispatch abandons the source, the last of 40 plans
+    // The refusal that brings the plan count to nine abandons the source, the last of 40 plans
     // behind more than a window of them whose retry delay runs.
     let last = plans[39].as_str();
-    store
-        .execute_tag_sql_for_test(&format!(
-            "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END, attempts=CASE WHEN job_id='{last}' THEN 8 ELSE attempts END WHERE prepared_json IS NOT NULL",
-            now_ms() + 60_000
-        ))
-        .unwrap();
-    handler.native_capture.lock().unwrap().expire_all_for_test();
-    body(
-        handler
-            .handle_native_capture_next(test_route(SECOND), &next)
-            .await,
-    );
+    for _ in 0..8 {
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END WHERE prepared_json IS NOT NULL",
+                now_ms() + 60_000
+            ))
+            .unwrap();
+        assert_eq!(queue_row(&store, last).3, None, "an earlier one keeps it");
+        handler.native_capture.lock().unwrap().expire_all_for_test();
+        body(
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await,
+        );
+    }
     let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, last);
     assert_eq!(attempts, 9);
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the refusal that brings the plan count to nine abandons the source"
     );
     assert_eq!(error.as_deref(), Some("invalid_preparation"));
     assert_eq!((text.as_str(), frozen), ("", None));
@@ -3614,21 +3620,17 @@ async fn end_without_answer(
     session: &str,
     work: &Value,
     error: &str,
-) {
+) -> Value {
     let submission = json!({
         "method": "memory.capture.submit",
         "session_id": session,
         "lease": work["lease"],
         "error": error,
     });
-    assert_eq!(
-        body(
-            handler
-                .handle_native_capture_submit(test_route(channel), &submission)
-                .await
-        )["state"],
-        "pending"
-    );
+    let answer = handler.handle_native_capture_submit(test_route(channel), &submission);
+    let answer = body(answer.await);
+    assert_eq!(answer["state"], "pending");
+    answer
 }
 
 /// Answers `work`, whose prompt holds one source, with one fact quoting `quote`.
@@ -13264,8 +13266,8 @@ async fn a_plan_of_another_version_is_refused_unless_its_commit_is_already_made(
 
 /// A frozen plan decodes and names a replacement target it was never
 /// offered, which the Kernel refuses as invalid input. Each drain that
-/// commits it records one dispatch and doubles the wait, and the refusal on
-/// the ninth dispatch abandons the source and releases its text and plan.
+/// commits it records one dispatch and doubles the wait, and the refusal that
+/// brings the plan count to nine abandons the source and releases its text and plan.
 #[tokio::test]
 async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned_at_the_cap() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -13325,15 +13327,19 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
         "the wait doubles with the dispatch count: {retry_at} from {before}"
     );
 
-    store
-        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0,attempts=8")
-        .unwrap();
+    let due = "UPDATE memory_capture_jobs SET retry_at_ms=0";
+    for dispatches in 4..=8 {
+        store.execute_tag_sql_for_test(due).unwrap();
+        assert_eq!(drain_once().await["state"], "pending");
+        assert_eq!(queue_row(&store, job).0, dispatches);
+    }
+    store.execute_tag_sql_for_test(due).unwrap();
     assert_eq!(drain_once().await["state"], "ready");
     let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, job);
     assert_eq!(attempts, 9);
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the refusal that brings the plan count to nine abandons the source"
     );
     assert_eq!(error.as_deref(), Some("kernel_write_refused"));
     assert_eq!(
@@ -13348,6 +13354,51 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
             .await
             .is_empty()
     );
+}
+
+/// A plan that is frozen across a restart of the daemon and that the Kernel then refuses is given up by the refusal
+/// that makes nine dispatches of its source. Seven dispatches that nobody reported lie ahead of the one that froze
+/// it, so the first publication behind the restart ends the source: the status counts it as given up, and it holds
+/// the refusal's word. With no restart the same refusal leaves the plan waiting.
+#[tokio::test]
+async fn a_plan_frozen_across_a_restart_is_given_up_by_the_refusal_that_makes_nine_dispatches() {
+    for is_restarted in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let digest = kernel_routes::ProjectBinding::new(&project)
+            .digest()
+            .to_owned();
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+        let job = jobs[0].as_str();
+        let row = store.capture_row_for_test(&digest, job);
+        for _ in 0..8 {
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        }
+        let plan = json!({"version": 3, "model": "test/model", "memories": [{
+            "category": "PROJECT_RULES",
+            "content": stated(THURSDAY),
+            "quote": THURSDAY,
+            "speaker": "user",
+            "replaces": "mem_never_offered",
+        }]})
+        .to_string();
+        assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
+        if is_restarted {
+            store.restart_memory_capture_for_test();
+        }
+        let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+        let answer = handler
+            .handle_native_capture_next(test_route(FIRST), &next)
+            .await;
+        let state = if is_restarted { "ready" } else { "pending" };
+        assert_eq!(body(answer)["state"], state);
+        let (attempts, _, error, abandoned, ..) = queue_row(&store, job);
+        let refused = (9, Some("kernel_write_refused"));
+        assert_eq!((attempts, error.as_deref()), refused);
+        assert_eq!(abandoned.is_some(), is_restarted);
+        handler.sample_capture_queue_for_test().await;
+        let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+        assert_eq!(queue["given_up"], u64::from(is_restarted), "{queue}");
+    }
 }
 
 /// One user message states as many facts as one extraction may return. Each
@@ -14788,6 +14839,209 @@ async fn a_contest_shows_the_observation_only_while_the_kernel_serves_it() {
         [stated(LIMIT_300)],
         "the statement keeps its approval"
     );
+}
+
+async fn mark_contesting_observation(handler: &Handler, project: &Path, id: &str, event: &str) {
+    let marked = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    project,
+                    "s1",
+                    &format!("contest-{event}"),
+                    vec![disposition_of(id, event)],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+    assert_eq!(
+        marked["dispositions"][0]["disposition"],
+        event.strip_prefix("mark_").unwrap(),
+        "{marked}"
+    );
+}
+
+/// A single stale mark removes only that observation's quote from the next block. A second,
+/// active labeled observation still contests its statement, and explicit search keeps the stale row.
+#[tokio::test]
+async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
+    const MANAGER_OBSERVED: &str = "The CI log shows this checkout ran npm instead of pnpm.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", LIMIT_300), ("m2", "user", PNPM)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[
+            ("m3", "assistant", LIMIT_OBSERVED),
+            ("m4", "assistant", MANAGER_OBSERVED),
+        ],
+        |text, existing| {
+            let target = if text == LIMIT_OBSERVED {
+                LIMIT_300
+            } else {
+                PNPM
+            };
+            vec![Extracted {
+                quote: text.to_owned(),
+                contests: ids_containing(existing, &stated(target)),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let report = format!("Assistant reported: {LIMIT_OBSERVED}");
+    let observation = memory_id(&handler, &project, &report);
+    let ids = std::slice::from_ref(&observation);
+    let before = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(line_of(&before, &stated(LIMIT_300)).contains(LIMIT_OBSERVED));
+    assert!(line_of(&before, &stated(PNPM)).contains(MANAGER_OBSERVED));
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    for text in [&report, &format!("Assistant reported: {MANAGER_OBSERVED}")] {
+        assert!(
+            searched
+                .iter()
+                .any(|(summary, visibility)| summary == text && visibility == "labeled"),
+            "both observations are active labeled rows before the mark: {searched:?}"
+        );
+    }
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let before_mark = kernel.tip().unwrap();
+
+    mark_contesting_observation(&handler, &project, &observation, "mark_stale").await;
+    assert!(
+        kernel
+            .contest_marked_ids_as_of(before_mark, ids)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        kernel
+            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids)
+            .unwrap()
+            .as_slice(),
+        ids
+    );
+
+    let after = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&after, &stated(LIMIT_300)).contains("contested"),
+        "{after}"
+    );
+    assert!(!after.contains(LIMIT_OBSERVED), "{after}");
+    assert!(
+        line_of(&after, &stated(PNPM)).contains(MANAGER_OBSERVED),
+        "{after}"
+    );
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        searched.contains(&(report, "labeled".to_string())),
+        "{searched:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_disputed_observation_leaves_its_stored_row_but_not_the_block_quote() {
+    let (handler, _dir, project, _, observation) = contested_limit().await;
+    mark_contesting_observation(&handler, &project, &observation, "mark_disputed").await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&block, &stated(LIMIT_300)).contains("contested"),
+        "{block}"
+    );
+    assert!(!block.contains(LIMIT_OBSERVED), "{block}");
+    let stored = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        stored.contains(&(
+            format!("Assistant reported: {LIMIT_OBSERVED}"),
+            "labeled".into()
+        )),
+        "{stored:?}"
+    );
+}
+
+#[tokio::test]
+async fn reusing_a_marked_observation_does_not_replace_a_stored_contest() {
+    const REPORT: &str = "The deploy log says the gateway admits 400 clients at once.";
+    let (handler, _dir, project, statement, active) = contested_limit().await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m3", "assistant", REPORT)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    let marked = memory_id(&handler, &project, &format!("Assistant reported: {REPORT}"));
+    mark_contesting_observation(&handler, &project, &marked, "mark_stale").await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m4", "assistant", REPORT)],
+        |_, existing| {
+            let reports = ids_containing(existing, REPORT);
+            let targets = ids_containing(existing, LIMIT_300);
+            assert_eq!((reports.len(), targets.len()), (1, 1), "{existing:?}");
+            vec![Extracted {
+                quote: REPORT.into(),
+                duplicate_of: reports.into_iter().next(),
+                contests: targets,
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let prior_contest_stands = || {
+        let stored = memory_rows(&handler, &project);
+        let row = stored
+            .iter()
+            .find(|(id, ..)| id == &statement)
+            .expect("the prior contest row stays live");
+        assert_eq!(row.3["contested_by"]["memory"], active, "{stored:?}");
+    };
+    prior_contest_stands();
+    // Exercise the review writer itself, independently of the review's earlier claim check.
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let bound = kernel_routes::ProjectBinding::new(&project);
+    kernel
+        .commit(
+            kernel_route_fixtures::intent("review-withdrawn-report"),
+            |envelope| {
+                let rows =
+                    envelope.decisions_for_objects_in_commit(std::slice::from_ref(&statement))?;
+                assert_eq!(rows.len(), 1);
+                assert_eq!(
+                    crate::memory_capture::contest_reviewed_statement(
+                        envelope,
+                        &bound,
+                        &rows[0],
+                        &marked,
+                        crate::now_ms()
+                    )?,
+                    None
+                );
+                Ok(String::new())
+            },
+        )
+        .unwrap();
+    prior_contest_stands();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(LIMIT_300)).contains(LIMIT_OBSERVED),
+        "{block}"
+    );
+    assert!(!block.contains(REPORT), "{block}");
 }
 
 /// The user states the contested fact again. The extractor names the
@@ -21522,7 +21776,7 @@ async fn what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_sess
         handler.bind_session(
             test_route(channel),
             kernel_route_fixtures::route_identity(&project, "pi", session),
-            Some(&difference.into_iter().collect()),
+            Some(&keys_found(difference)),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
@@ -21577,7 +21831,7 @@ fn bind_with_a_key_of_its_own(handler: &Handler, project: &Path, channel: u16, s
     handler.bind_session(
         test_route(channel),
         kernel_route_fixtures::route_identity(project, "pi", session),
-        Some(&[lacks].into_iter().collect()),
+        Some(&keys_found([lacks])),
         (
             Arc::new(config),
             kernel_routes::ProjectBinding::new(project),
@@ -21652,10 +21906,11 @@ async fn one_answer_says_how_many_were_given_up_and_what_they_waited_for() {
 }
 
 /// Before the user has named a model, messages wait for whichever it will be. A session with another key than the
-/// daemon leaves none there then, so the first session that asks the model sends nothing of it.
+/// daemon, or another address than the kept one, leaves none there then, so the first session that asks the model sends
+/// nothing of it.
 #[tokio::test]
 async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later() {
-    use host_runtime::CredentialDifference::Differs;
+    use host_runtime::{AddressDifference, CredentialDifference, RouteDifferences};
     const NAMED_LATER: &str = "openai";
     let unnamed = DaemonConfig {
         model_chain: Vec::new(),
@@ -21666,34 +21921,47 @@ async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_late
         ..unnamed.clone()
     };
     let (handler, store, _dir, project) = delivery_handler(unnamed.clone()).await;
-    let open = |channel, session, differences: &[&'static str], config: &DaemonConfig| {
+    let open = |channel, session, differences: &RouteDifferences, config: &DaemonConfig| {
         handler.bind_session(
             test_route(channel),
             kernel_route_fixtures::route_identity(&project, "pi", session),
-            Some(&differences.iter().map(|name| (*name, Differs)).collect()),
+            Some(differences),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
             ),
         );
     };
-    open(FIRST, "s1", &[NAMED_LATER], &unnamed);
-    open(SECOND, "s2", &[], &unnamed);
-    let offer = json!({
-        "method": "memory.capture",
-        "session_id": "s1",
-        "messages": [{"id": "m1", "role": "user", "text": PNPM}],
-    });
-    let offered = body(
-        handler
-            .handle_memory_capture(test_route(FIRST), &offer)
-            .await,
-    );
-    assert_eq!(offered["state"], "disabled", "{offered}");
+    let addresses = |of: &[(&'static str, AddressDifference)]| RouteDifferences {
+        addresses: of.iter().copied().collect(),
+        ..Default::default()
+    };
+    let offer = async |channel, session: &str| {
+        let offer = json!({
+            "method": "memory.capture",
+            "session_id": session,
+            "messages": [{"id": format!("{session}-m1"), "role": "user", "text": PNPM}],
+        });
+        body(
+            handler
+                .handle_memory_capture(test_route(channel), &offer)
+                .await,
+        )
+    };
+    let none = &RouteDifferences::default();
+    for differs in [
+        keys_found([(NAMED_LATER, CredentialDifference::Differs)]),
+        addresses(&[(NAMED_LATER, AddressDifference::Differs)]),
+    ] {
+        open(FIRST, "s1", &differs, &unnamed);
+        let offered = offer(FIRST, "s1").await;
+        assert_eq!(offered["state"], "disabled", "{differs:?}: {offered}");
+    }
+    open(SECOND, "s2", none, &unnamed);
     enqueue(&handler, SECOND, "s2", &[("m2", "user", THURSDAY)]).await;
     assert_eq!(queue_counts(&store, &project).0, 1);
 
-    open(THIRD, "s3", &[], &named);
+    open(THIRD, "s3", none, &named);
     let next = json!({"method": "memory.capture.next", "session_id": "s3", "model": "custom-native/model"});
     let taken = body(
         handler
@@ -21706,14 +21974,24 @@ async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_late
         prompt.contains(THURSDAY) && !prompt.contains(PNPM),
         "{prompt}"
     );
+
+    // No harness has each of the four providers, so an address that is not stated holds nothing back while none is asked.
+    let unstated = ["amazon-bedrock", "anthropic", "google", NAMED_LATER];
+    let unstated = unstated.map(|name| (name, AddressDifference::AbsentOnRoute));
+    open(FIRST, "s4", &addresses(&unstated), &unnamed);
+    let offered = offer(FIRST, "s4").await;
+    assert_eq!(offered["state"], "accepted", "{offered}");
 }
 
 /// A session with another key than the daemon, for a provider that the configuration asks, leaves its messages in no
 /// queue and takes nobody's from one, and its text is archived for no review. The user's switch for the project stands.
-/// A key that no configured model needs, one that the daemon has none of, and a session that shows none change nothing.
+/// A key that no configured model needs, one that the daemon has none of, and a session that shows none change nothing of
+/// that. The host makes no review call for the last two, so a review goes under another session of the root there.
+/// The address at which the session's harness calls the provider counts as the key does, and so does one that it does not
+/// state.
 #[tokio::test]
 async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
-    use host_runtime::CredentialDifference::{self, AbsentOnHost, AbsentOnRoute, Differs};
+    use host_runtime::CredentialDifference::{AbsentOnHost, AbsentOnRoute, Differs};
     const ASKED: &str = "anthropic";
     let config = DaemonConfig {
         model_chain: vec![format!("{ASKED}/claude-sonnet-5")],
@@ -21725,20 +22003,29 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
         },
         ..capture_config()
     };
-    let cases: [(&'static str, CredentialDifference, bool); 4] = [
-        (ASKED, Differs, true),
-        (ASKED, AbsentOnHost, false),
-        (ASKED, AbsentOnRoute, false),
-        ("openai", Differs, false),
+    let address = |provider, difference| host_runtime::RouteDifferences {
+        addresses: [(provider, difference)].into(),
+        ..Default::default()
+    };
+    use host_runtime::AddressDifference;
+    let cases = [
+        (keys_found([(ASKED, Differs)]), true),
+        (keys_found([(ASKED, AbsentOnHost)]), false),
+        (keys_found([(ASKED, AbsentOnRoute)]), false),
+        (keys_found([("openai", Differs)]), false),
+        (address(ASKED, AddressDifference::Differs), true),
+        (address(ASKED, AddressDifference::AbsentOnRoute), true),
+        (address("openai", AddressDifference::Differs), false),
+        (address("openai", AddressDifference::AbsentOnRoute), false),
     ];
-    for (provider, difference, apart) in cases {
-        let case = format!("{provider}: {difference:?}");
+    for (found, apart) in cases {
+        let case = format!("{found:?}");
         let (handler, store, _dir, project) = delivery_handler(config.clone()).await;
         enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
         handler.bind_session(
             test_route(SECOND),
             kernel_route_fixtures::route_identity(&project, "pi", "s2"),
-            Some(&std::collections::BTreeMap::from([(provider, difference)])),
+            Some(&found),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
@@ -21811,24 +22098,32 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
         let (_, switched) = &bindings.reviewed[&project];
         let reviewed = if apart { "s3" } else { "s2" };
         assert_eq!(switched.session, reviewed, "{case}");
+        let refused = apart || found.credentials.contains_key(ASKED);
         // The handler of a test has a session of its own on the project, and it has the daemon's keys.
         bindings.remove(&test_route(7));
-        // A review runs under the claims of a session with the daemon's keys, while one is open and after.
+        // A review runs under the claims of a session with the daemon's keys, while one is open and after where it was the last.
         for closed in [None, Some(FIRST), Some(THIRD)] {
             if let Some(channel) = closed {
                 bindings.remove(&test_route(channel));
             }
-            let (_, binding) = bindings.review_roots()[project.as_path()];
-            assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
+            let roots = bindings.review_roots(|found| !config.is_review_refused(found));
+            let session = roots
+                .get(project.as_path())
+                .map(|(_, found)| &*found.session);
+            let lends = match closed {
+                Some(THIRD) if refused && !apart => None,
+                _ => Some(if refused { "s3" } else { "s2" }),
+            };
+            assert_eq!(session, lends, "{case}, {closed:?} closed");
         }
     }
 }
 
-/// A drain on a route that names a principal lists the project's memories to the extractor and none that the
-/// principal alone reads: an extraction is background work. The page of her own reading lists both (see
+/// A drain on a route that names a principal lists to the extractor the project's memories and those that the
+/// principal alone reads: what it extracts is hers. The page of another reading lists the first alone (see
 /// `the_existing_memories_follow_the_reader_of_the_binding_given`).
 #[tokio::test]
-async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
+async fn a_drain_on_a_principals_route_lists_the_projects_memories_and_hers() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     let named = SessionBinding {
         principal: Some("alice".to_owned()),
@@ -21845,24 +22140,37 @@ async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
         Vec::new()
     };
     capture(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)], extract).await;
-    assert_eq!(listed.get(), Some(1));
+    assert_eq!(listed.get(), Some(2));
 }
 
 /// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the
 /// file decide then and not those of the bind: nothing of the session waits for a model of that provider that is named
 /// later, and a session that was held for one is taken again once the file names none. Capture that the user had off as
-/// the session was opened stays off for it.
+/// the session was opened stays off for it. The status says that capture is on where it is, and nothing of a session that is
+/// held. A session that states no address for the provider is held as one with another key is.
 #[tokio::test]
 async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
-    use host_runtime::CredentialDifference::Differs;
     const MOVED: &str = "openai";
+    held_by_the_models_named_now(
+        MOVED,
+        &keys_found([(MOVED, host_runtime::CredentialDifference::Differs)]),
+    )
+    .await;
+    let unstated = host_runtime::RouteDifferences {
+        addresses: [(MOVED, host_runtime::AddressDifference::AbsentOnRoute)].into(),
+        ..Default::default()
+    };
+    held_by_the_models_named_now(MOVED, &unstated).await;
+}
+
+async fn held_by_the_models_named_now(moved: &str, found: &host_runtime::RouteDifferences) {
     const OWN: &str = "anthropic";
     for (at_bind, now, on, taken) in [
-        (OWN, MOVED, true, false),
+        (OWN, moved, true, false),
         (OWN, OWN, true, true),
-        (MOVED, OWN, true, true),
-        (MOVED, MOVED, true, false),
-        (MOVED, OWN, false, false),
+        (moved, OWN, true, true),
+        (moved, moved, true, false),
+        (moved, OWN, false, false),
     ] {
         let case = format!("{at_bind} at the bind, {now} now, capture on: {on}");
         let config = DaemonConfig {
@@ -21874,7 +22182,7 @@ async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
         handler.bind_session(
             test_route(SECOND),
             kernel_route_fixtures::route_identity(&project, "pi", "s2"),
-            Some(&std::collections::BTreeMap::from([(MOVED, Differs)])),
+            Some(found),
             (
                 Arc::new(config),
                 kernel_routes::ProjectBinding::new(&project),

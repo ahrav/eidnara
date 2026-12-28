@@ -205,7 +205,9 @@ pub(crate) struct Decision {
 pub(crate) struct Payload {
     summary: String,
     rationale: String,
+    #[serde(default, deserialize_with = "crate::seed::present")]
     author: Option<String>,
+    #[serde(default, deserialize_with = "crate::seed::present")]
     applies_to: Option<String>,
 }
 

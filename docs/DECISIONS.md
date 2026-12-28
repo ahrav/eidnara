@@ -508,12 +508,14 @@ repository.
   The transcript keeps the user's words, and the model, which no longer sees them, would have to ask for them.
 - Known limits: the refusal is about an agent's request alone. The strip of host reminders, which goes by their
   spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
-  change the text a user's message is served with. An answer the user typed into the host's question tool is a tool
-  result: a drop of it still applies, and the selection by age and at an emergency can take it too, although only the
-  user could give it again. A drop an earlier version froze stays dropped until a fold. The tool's answer says that user
-  text is not eligible and does not name the tags it covers, since a tag row holds one kind for both sides' text. The
-  reminders' count of tokens still to reduce includes tagged text of the user and of the assistant, so a large paste can
-  bring a reminder of room that cannot be won.
+  change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
+  `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
+  the user typed into the host's question tool is a tool result: a drop of it still applies, and the selection by age
+  and at an emergency can take it too, although only the user could give it again. A drop an earlier version froze
+  stays dropped until a fold. The tool's answer says that user text is not eligible and does not name the tags it
+  covers, since a tag row holds one kind for both sides' text. The reminders' count of tokens still to reduce
+  includes tagged text of the user and of the assistant, so a large paste can bring a reminder of room that cannot be
+  won.
 - Evidence: the tests `an_agent_drop_of_user_text_is_refused_and_leaves_the_queue`,
   `absent_target_pending_row_survives_subset_pass`,
   `a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text` and
@@ -877,8 +879,9 @@ repository.
   are muted it opens a dialog instead, and where it cannot read the details that its status dialog draws, a dialog
   with the text of the reply. While its route is another session or a dialog is open it shows nothing and acknowledges
   nothing, and it asks for the reply again when that is over. Until then every reply waits in memory, of one command
-  in one session the newest alone. After a second and a half without an acknowledgement, and at once where no terminal
-  of ours is connected, OpenCode's own toast says that the command was answered, under its heading, and quotes
+  in one session the newest alone. The answer of a status that the daemon is not up yet is the exception: it is true at
+  its time alone, so it is dropped after the second and a half below. After a second and a half without an
+  acknowledgement, and at once where no terminal of ours is connected, OpenCode's own toast says that the command was answered, under its heading, and quotes
   nothing. The heading names the outcome; that of a
   status or a memory list says only whether it could be read. The wait is there because a terminal looks once a second
   which session it shows, so the first command of a new session comes ahead of the hello that names the session. A
@@ -1522,7 +1525,10 @@ repository.
   fourth failure on each one halves the budget of tokens that the next part is built under, and the note is built under
   the smallest. So it stands for the first of the messages that were tried, which can be all of them where the first is
   a long one, and the rest goes to the summarizer next. Its end can move so that no tool call is parted from its result.
-  A run counts where it brought no usable summary or where its text was too long for the model. An outage, a key and the
+  A run counts where it brought no usable summary or where its text was too long for the model. One that the provider's
+  content filter ended, by a word that is known for one, would be paid and ended again with the same text. It counts for
+  one as well, and for the fourth at least, so the next part is halved at once and the note can come behind five such
+  runs. So does a request over the 512 KiB that the host takes, which goes to no model. An outage, a key and the
   name of a model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either,
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
@@ -1790,7 +1796,8 @@ repository.
   the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
   same messages. A session whose folds the daemon leaves to another binding does not wait.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
-  a session that has a summary, a notice says so, once in a session. The reasons are a daemon that is gone, a look that
+  a session that has a summary, a notice says so, once in a session. While the daemon is not up, the notice about the
+  project's memory takes its place, at the first one. The reasons are a daemon that is gone, a look that
   fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
   repeated one is a fault that only the log told of. A request that is told of otherwise, as too long or behind a wait,
   begins the row anew, and so does one in which the harness's own row tells the history. Nothing is said where no answer
@@ -2163,6 +2170,22 @@ repository.
   with Pi "keeps nothing of a session that calls the model's provider elsewhere, also not as a first one" in
   `packages/e2e-tests/tests/typed-capture-pi.test.ts`.
 
+### D128. The daemon uses the environment's key also where the harness is signed in otherwise
+
+- State: in force since pull request #2122. It adds to D89.
+- Choice: a key or a sign-in that is stored in OpenCode, or named in its configuration, does not end the daemon's calls
+  of that provider. The address decides alone, as D89 has it. The daemon goes by the key of the environment, for Bedrock
+  by `AWS_PROFILE` or the AWS keys. README says that these calls send the session's text to the provider under that key.
+- Reason: README asks a user who is signed in inside a harness to set such a key, since the daemon cannot use the
+  harness's sign-in. The first form of #2020 took summaries and memory from everybody who had followed that. The key is
+  the user's own act, and the provider is the one that the session calls already.
+- Rejected: to compare the stored sign-in with the key and refuse where they differ. A subscription and a key always
+  differ, so it refuses each user whom README sends there.
+- Known limit: which AWS identity a session uses is not compared either. Where a profile stands beside keys, a bearer
+  token or a stored sign-in, the harness and the daemon can use two AWS accounts. README names the order of each.
+- Evidence: `packages/e2e-tests/tests/stored-credential-opencode.test.ts` and
+  `packages/opencode-plugin/src/shared/provider-address.test.ts`.
+
 ### D98. The store keeps no second copy of what was said
 
 - State: in force from 2026-12-27.
@@ -2207,7 +2230,9 @@ repository.
 - Who waits for a start hears why there is no daemon: the plugin's log and the text of `eidnara daemon` say that a copy
   is not finished. The notice in the harness says it from the third start on that ran out of its time in one process, as
   for any such start, and never where a start was refused because another one is at work (`lifecycle_busy`, `starting`).
-  So a single slow first start shows no notice. The texts go by a copy that lies there, and one that was cut off does
+  So a single slow first start shows no notice. That is the start's own notice; what a session lacks while the daemon
+  is not up is told at the session's first request without the project's memory, at a checkpoint that failed, and where
+  a status is asked for. The texts go by a copy that lies there, and one that was cut off does
   too, so they do not say that a start is at work.
 - A look at the daemon says that, by `starting`. The writer of a copy holds a lock on the directory of the copies until
   its files are the current ones, and the look asks that lock. It read `stopped` before, with a start at work in the
@@ -2253,7 +2278,7 @@ pinned build byte for byte; no tag stands on a commit between the two.
 What #1887 does about it: version 2's cases stand in `crates/portable-conformance/fixtures-version-2`, which the crate
 names by `fixtures_version_2_dir()`; `AGENTS.md` names where each version's cases stand and keeps "in one PR" for
 every later change; the contract says, in the section on the default branch's build, that its gateway serves version 1
-alone.
+alone. Since the gateway serves version 2, that section says that the build's served versions are 1 and 2.
 
 What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
 version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
@@ -2438,3 +2463,105 @@ exception and no precedent.
 - Evidence: `packages/opencode-plugin/src/shared/notice-turn.test.ts`, and the tests of the turns in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/opencode-plugin/src/index-startup-notices.test.ts`.
+
+### D115. While the daemon is not up, the plugins say so by what a failed call says of it
+
+- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105.
+- Choice: *not up* is a failed call that the transport reads as `starting`, or as `absent` where no route of the
+  session stands. Pi's footer, OpenCode's toast, a notice on the first request without the project's memory, one on the
+  first that has it again, and `/eidnara-status` go by that. Neither plugin keeps a state of the daemon's start. A call
+  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent.
+- A status asked for where the session has no route waits two seconds, a working value, and says in OpenCode by a toast
+  that the daemon is still starting. A dialog there took the message that the user typed meanwhile.
+- Once a drain of memory capture has its answer, Pi's footer says "unconfirmed" and no longer that the daemon starts: it
+  is up then, and the checkpoint that failed is still not accepted.
+- In OpenCode the two notices wait for their turn (D114). Each is told while the session's latest request has ended as
+  the one it tells of: a first one that still waits is dropped once the daemon has answered a request of the session,
+  and the second comes only behind a first that was shown.
+- Reason: in a first start that was held, a status answered after 15 seconds as a dialog, and a message typed a minute in
+  went into it. With the change the status came after 2.1 seconds and the message reached the provider. One run each.
+- Rejected: a new reader of the start's state in the transport. The client says whether a route of the session stands,
+  and the error says the rest. To say that typed text is handed in later: a timer makes the checkpoint again for 30
+  minutes behind the latest failure at the most, a route that the daemon answers makes it again whenever that happens
+  but for one minute behind such a round that left a session waiting, and a close makes it once more. The toast
+  promises nothing of it.
+- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file` names
+  and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
+  a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
+  silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
+  its dialog late: the frame carries no deadline. The toast on capture is worded from the failure that began the outage
+  and from whether the session has a route at the toast's turn. So a toast that waits can name a start that has ended;
+  and where the failure said only that nothing answered and a route stands by its turn, it has the general words and
+  not those of a start.
+- Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
+  `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
+
+### D117. A fact of the summary that the next run reads again is left to that run
+
+- State: in force with the pull request that adds this entry.
+- Choice: the facts beside a summary are judged as one set first, as before. Of a set that passes, one that cites a
+  message behind the last history_segment that stays is left out alone. A run outside of an emergency leaves the last
+  history_segment to the next one where it ends close to the end of the chunk, and that run reads its messages again.
+- One that cites a message on each side of that end does not wait: it is lost, since no run reads both once more. Of
+  the 41 facts that are left out in the known answers below none does so.
+- Reason: such a fact took all others of the answer along, and those cite messages that no run reads once more. Of 268
+  known answers the reader takes 233, and 55 of these have facts and such a last history_segment. 19 lost all their
+  facts by it, 144 facts, of which 112 cite nothing of it. That is counted by a port of the rules, with the number of a
+  citation taken for the one of its message.
+- A citation that names no message, or a place that its message has not, refuses the set as before, also in a fact that
+  is left out.
+- Who gains: the facts go to the memory reviewer, and only where the owner of a project has recorded an authority for
+  its memories. An ordinary installation sees nothing of this.
+- Evidence: `a_fact_that_cites_behind_the_kept_segment_is_left_out_by_itself` in
+  `crates/daemon/src/history_summarizer_citations_golden.rs`.
+
+### D123. A model reads a space where a tool has printed a control character
+
+- State: in force with the pull request that adds this entry.
+- Choice: each ASCII control character but a tab and the ends of a line is one space in the text of a session's summary,
+  in the count that decides whether a summary is due, and in both requests of a memory review. A terminal acts on them,
+  and a model gets nothing from them. One byte takes the place of one, so no citation moves.
+- Known limits: a summary that the daemon has asked for when an update stops it is checked behind the update against the
+  text with the spaces. A fact of it that cites such a character, or that stands at the cut of a full request, can be
+  left out, once. The summary stays.
+- Evidence: `a_control_character_of_native_text_is_a_space_in_the_chunk` in
+  `crates/daemon/src/history_summarizer_chunk.rs`, `the_count_of_a_chunk_reads_the_text_that_the_chunk_shows` in
+  `crates/daemon/src/lib.rs` and `both_stages_of_a_review_read_a_control_character_as_a_space` in
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`.
+
+### D116. An older message loses whole reminders of the harness and of plugins, and nothing else
+
+- State: in force with the pull request that adds this entry.
+- Choice: ahead of the newest messages, twice as many as `protected_tags` says and so 40 by default, the daemon takes
+  each whole `<system-reminder>` out, for the session's own model. It does so where a request's beginning is written
+  anew, while Eidnara folds, and in no subagent's session. Every other request repeats the cuts that stand. Its opening
+  tag begins a line and its closing tag ends one. No other text of a plugin goes. In doubt nothing is cut: a reminder
+  costs tokens, and a word of the user that is missing can be a rule.
+- What leaves a doubt, so that the whole text stays: a code fence, a line that opens like another tag, or a first line
+  in square brackets, since the text can hold a paste or a file; tags of reminders that do not come in plain pairs; and
+  a text of which the store would keep something else than was cut, as one with a secret in it, or one that is too long.
+  What an editor attached is not looked at.
+- What was before: a reminder, a directive and six known notices were cut wherever they stood. "Why do I see [EDIT
+  ERROR - IMMEDIATE ACTION REQUIRED] here? From now on use tabs." was sent as "Why do I see" from then on.
+- A cut is stored and stays as it was made. So the provider's cache holds, and a word that an earlier build cut does not
+  come back in that session. Where a message is edited, the cut of the edited text goes, and the pass that sees the edit
+  makes no new one in the message.
+- Rejected: to cut the directives and notices of plugins by their first words. Two forms were written, and reviews found
+  the user's words cut in both: such a text has no end of its own, so nothing tells it from what the user typed below.
+  To make the old cuts anew behind a new head: a review found four faults in that.
+- How often: no marker stands in 534 texts that people typed. With one laid into each of them by ten forms, a word of
+  the user went in 2,671 of 5,340 by the rule of before and in none by this one. That count was made outside of the
+  repository, by a copy of the two rules in TypeScript, and no test here repeats it.
+- Known limits: a user of a plugin that posts directives and notices pays for them until a summary takes their messages.
+  What stands between the two tags of a reminder that the user pasted bare goes with them. A harness can wrap what its
+  user types while the agent works into a whole reminder, and that goes too, as it did by the rule of before. By their
+  public sources Claude Code does so, which asks Eidnara for tools alone, and OpenCode did until June 2026; its release
+  1.19.6 does not. Before a harness that wraps gets folds, this rule has to be looked at anew.
+- The plugin takes the same blocks out of what it hands in for memory. The two read some texts that nobody types in two
+  ways: a closing tag spelled with a long s, which the daemon alone takes for one, a marker inside of a reminder that
+  stands within a line, and a notice that is no directive with such a reminder in it.
+- Evidence: `an_older_message_loses_a_whole_reminder_and_nothing_else` and `a_notice_ends_where_the_plugin_ends_it` in
+  `crates/daemon/src/chunk_text.rs`; `a_cut_is_made_once_and_only_where_the_store_keeps_it_whole`,
+  `a_row_of_opencodes_differs_by_the_reminder_alone` and
+  `an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit` in `crates/daemon/src/transform.rs`;
+  `handler_emergency_rerun_serves_an_edited_message_as_it_is` in `crates/daemon/src/lib.rs`.

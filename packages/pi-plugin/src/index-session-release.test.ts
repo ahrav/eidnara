@@ -1,4 +1,14 @@
-import { afterEach, describe, expect, it, jest, mock, setSystemTime, spyOn } from "bun:test";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    jest,
+    mock,
+    setSystemTime,
+    spyOn,
+} from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     appendFileSync,
@@ -36,7 +46,8 @@ import {
     piCaptureMessages,
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
-import { createCountingPi } from "./__tests__/test-utils";
+import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
+import { createCountingPi, eventually } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import * as kernelClientPi from "./kernel-client-pi";
 import {
@@ -192,6 +203,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Always run clippy.",
             labeled: false,
+            source_id: "memory_capture",
         });
         const answered = spyOn(registrations.pi, "appendEntry");
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -247,16 +259,18 @@ describe("a memory list under way when Pi leaves its session", () => {
             });
         // The page holds the rule alone, so what contests it takes a read of its own.
         kernel.readRowCap = 1;
-        const reads: string[] = [];
+        const calls: Array<[sessionId: string, method: string]> = [];
         let signal: AbortSignal | undefined;
-        let onRead = async (_sessionId: string): Promise<unknown> => undefined;
+        let onReply = async (_sessionId: string): Promise<void> => undefined;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => {
-                if (request.method !== "kernel.read") return { state: "ready" };
-                reads.push(request.sessionId);
+                if (request.method !== "kernel.read" && request.method !== "kernel.chain") {
+                    return { state: "ready" };
+                }
+                calls.push([request.sessionId, request.method]);
                 signal = request.signal;
                 const reply = kernel.reply(request);
-                await onRead(request.sessionId);
+                await onReply(request.sessionId);
                 return reply;
             },
         );
@@ -266,17 +280,27 @@ describe("a memory list under way when Pi leaves its session", () => {
             cwd: root,
             hasUI: false,
         });
+        const methods = ["kernel.read", "kernel.read", "kernel.chain"];
         try {
             await list("list", contextOf("ses-stays"));
-            expect(reads).toEqual(["ses-stays", "ses-stays"]);
+            expect(calls).toStrictEqual(methods.map((method) => ["ses-stays", method]));
             expect(answered).toHaveBeenCalledTimes(1);
-            onRead = (sessionId) =>
-                Promise.resolve(beforeSwitch({ reason: "resume" }, contextOf(sessionId)));
-            await list("list", contextOf("ses-leaves"));
-            expect(reads).toEqual(["ses-stays", "ses-stays", "ses-leaves"]);
-            expect(answered).toHaveBeenCalledTimes(1);
-            // The runtime goes on, so this is the command's own abort, which reaches the call beside the runtime's signal.
-            expect(signal?.aborted).toBe(true);
+            for (const endsAt of [1, 2, 3]) {
+                const before = calls.length;
+                const session = `ses-leaves-${endsAt}`;
+                onReply = async (sessionId) => {
+                    if (calls.length - before === endsAt) {
+                        await beforeSwitch({ reason: "resume" }, contextOf(sessionId));
+                    }
+                };
+                await list("list", contextOf(session));
+                expect(calls.slice(before)).toStrictEqual(
+                    methods.slice(0, endsAt).map((method) => [session, method]),
+                );
+                expect(answered).toHaveBeenCalledTimes(1);
+                // The runtime goes on; it is the command's signal that ends.
+                expect(signal?.aborted).toBe(true);
+            }
         } finally {
             call.mockRestore();
         }
@@ -299,11 +323,21 @@ function branchReader(branch: unknown[]) {
             if (index < 0) return undefined;
             return { ...entries[index], parentId: index > 0 ? entries[index - 1]?.id : null };
         },
+        buildSessionProjection: () => ({
+            messages: (branch as { message?: unknown }[]).flatMap(({ message }) => message ?? []),
+        }),
     };
 }
 
 describe("Pi daemon transport across runtime teardown", () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // These tests read what a run's end has sent once its handler returns, which waits where the session has a route.
+    let serves: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+        serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
+    });
+    afterEach(() => serves.mockRestore());
 
     function captureContext(args: {
         model?: { provider: string; id: string; api?: string };
@@ -1065,32 +1099,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    /** Puts `answer` in place of the daemon below the module transport, whose lanes are the real ones. */
-    function daemonBelowTransport(answer: (body: { method: string }) => Promise<unknown>) {
-        const client = {
-            isClosed: false,
-            closeRoute: async () => {},
-            request: (_route: unknown, body: { method: string }) => answer(body),
-        };
-        const transport = HostModuleTransport.prototype as unknown as {
-            ensureRoute(sessionId: string, projectRoot: string): Promise<unknown>;
-        };
-        return spyOn(transport, "ensureRoute").mockImplementation(async function (
-            this: { client: unknown; connectionGeneration: number },
-            sessionId: string,
-            projectRoot: string,
-        ) {
-            this.client = client;
-            return {
-                client,
-                route: { channel: 7, epoch: 1 },
-                routeKey: `${sessionId}\0${projectRoot}`,
-                projectRoot,
-                generation: this.connectionGeneration,
-            };
-        });
-    }
-
     it.each([
         ["an answer of the opening's reading", { state: "work", lease: "a".repeat(32) }],
         ["the opening's claim", undefined],
@@ -1109,7 +1117,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         const branch = [userEntry("asked", "Use port 4321.")];
         const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
         try {
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             await handlerOf(registrations, "session_start")({ reason: "startup" }, ctx);
             await behindTheFirstDrain();
@@ -4443,6 +4450,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 return { state: "accepted" };
             },
         );
+        serves.mockImplementation(() => !daemon.away);
         const { registrations } = await typingExtension(branch);
         const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
         const turn = async (id: string) => {
@@ -4459,6 +4467,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             answer.message.role = "assistant";
             branch.push(answer);
             await handlerOf(registrations, "agent_end")({}, ctx);
+            if (daemon.away) await eventually(() => daemon.attempts === 2);
             await __test.settleMemoryCapture();
         };
         return { daemon, call, registrations, ctx, turn };
@@ -4699,8 +4708,11 @@ describe("Pi daemon transport across runtime teardown", () => {
     it("offers a waiting entry as this process paired it where its record could not be written", async () => {
         const { offered, call } = captureCalls();
         let away = true;
+        let attempts = 0;
+        serves.mockImplementation(() => !away);
         call.mockImplementation(async (input) => {
             if (input.method !== "memory.capture") return { state: "ready" };
+            attempts += 1;
             if (away) throw new Error("no daemon runs");
             offered.push(...offeredIn(input.body));
             return { state: "accepted" };
@@ -4719,6 +4731,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("expanded", "The template's body."));
             await context({ type: "context", messages: [] }, ctx);
             await handlerOf(registrations, "agent_end")({}, ctx);
+            await eventually(() => attempts === 2);
             away = false;
             await input({ type: "input", text: "Typed.", source: "interactive" }, ctx);
             branch.push(userEntry("typed", "Typed."));
@@ -5228,15 +5241,15 @@ describe("Pi daemon transport across runtime teardown", () => {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             await handlerOf(registrations, "input")(
                 { type: "input", text: "/release v1", source: "interactive" },
                 ctx,
             );
-            branch.push(userEntry("expanded", "The template's body."));
+            const expanded = userEntry("expanded", "The template's body.");
+            branch.push(expanded);
             await handlerOf(registrations, "context")(
-                { type: "context", messages: [{ role: "user", content: "body", timestamp: 1 }] },
+                { type: "context", messages: [structuredClone(expanded.message)] },
                 ctx,
             );
             const transform = methods.findIndex((method) => method.startsWith("transform"));
@@ -5611,7 +5624,6 @@ describe("Pi daemon transport across runtime teardown", () => {
                 throw new Error("EIO");
             };
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             await handlerOf(registrations, "input")(
                 { type: "input", text: "/release v1", source: "interactive" },
@@ -5765,7 +5777,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             const base = Date.now() - 600_000;
             const plain = "Use port 4321 for staging.";
@@ -6015,7 +6026,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             [`${given}\n\nSummarize the open issues.`],
         );
         try {
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             // The command leaves the blanks around its arguments out of what it sends, and the
             // offer holds none of them.
             const text = await aug(` ${given}\n`);

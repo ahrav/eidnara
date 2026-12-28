@@ -30,6 +30,7 @@ use super::model_request::{
 };
 use super::model_response::StopReason;
 use super::stage_one::{self, ChatAnswers, MAX_REQUEST_BYTES, ReviewState};
+use crate::history_summarizer_chunk::blank_controls;
 
 /// Whether a classifier's answers of `answer_bytes` fit the raw response bytes the job has left.
 fn within_allowance(answer_bytes: usize, allowance: ResponseAllowance) -> bool {
@@ -238,6 +239,8 @@ pub fn prepare_body(
     let system_text =
         String::from_utf8(system_text).map_err(|_| DisclosureRefusal::PromptNotUtf8)?;
     let content = String::from_utf8(content).map_err(|_| DisclosureRefusal::PromptNotUtf8)?;
+    // A tool's output can hold control characters, and the host refuses a prompt that holds a NUL. Each is a space from here on, ahead of the check, the digest and the size; one byte takes the place of one, so each tag's range holds.
+    let content = blank_controls(&content).unwrap_or(content);
     // Each buffer passed the render check alone; the assembled prompt is checked whole so a secret or marker split across two buffers cannot reach the provider.
     check_render(format!("{system_text}{content}").as_bytes(), None)
         .map_err(|_| DisclosureRefusal::RenderCheck)?;

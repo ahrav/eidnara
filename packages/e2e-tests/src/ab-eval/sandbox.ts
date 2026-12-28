@@ -110,21 +110,23 @@ export function opencodeKeepRoot(binary: string): string {
 
 /** A Pi arm runs Pi under Node, and an Eidnara arm's harness closures hold the Node runtime. */
 function launchesNode(spec: ArmSpec): boolean {
-    return spec.eidnara || spec.harness === "pi";
+    return spec.memory === "eidnara" || spec.harness === "pi";
 }
 
 /**
  * The paths the selected arms need visible: the repository, the Node runtime and the pinned Pi
- * install for arms that launch Node, the OpenCode install for OpenCode arms, and both for an
- * Eidnara arm, whose harness closures hold both. Every kept path lies beside or below the masked
+ * install for arms that launch Node, the OpenCode install for OpenCode arms, both for an Eidnara
+ * arm, whose harness closures hold both, and the directory of the driver's Bun for a keyed arm,
+ * whose tool server it runs. Every kept path lies beside or below the masked
  * paths; one that contains a masked path would expose it.
  */
 export function sharedKeep(specs: readonly ArmSpec[]): string[] {
     const keep = [REPO_ROOT];
     if (specs.some(launchesNode)) keep.push(nodeRoot(), ensurePiInstall());
-    if (specs.some((spec) => spec.eidnara || spec.harness === "opencode")) {
+    if (specs.some((spec) => spec.memory === "eidnara" || spec.harness === "opencode")) {
         keep.push(opencodeKeepRoot(opencodeBinary()));
     }
+    if (specs.some((spec) => spec.memory === "keyed")) keep.push(dirname(process.execPath));
     const masked = ["/tmp", realpathSync(homedir())];
     const broad = keep.find((path) => masked.some((hidden) => within(hidden, path)));
     if (broad !== undefined) {

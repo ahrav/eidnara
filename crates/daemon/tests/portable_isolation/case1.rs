@@ -22,8 +22,8 @@ const NAMES: [&str; 9] = [
 /// each. Under version 2 the first separates the notes that each wrote for itself and nothing else a Find or a Read serves,
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
-/// share no memory at all. A plugin's route names no user, so there, at one project, a data root for each is what
-/// separates them.
+/// share no memory at all. A plugin's route names the person of its launch configuration, which keeps the
+/// statements each one types apart at one project, and a data root for each does so too.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
@@ -149,17 +149,11 @@ async fn case1_two_users() {
 /// The rule alice types for her own notes.
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 
-/// Rows 1.8 and 1.9, on the path a plugin captures and delivers through. A route's identity names a project, a
-/// harness and a session and no person, so two people are two sessions of the harness `pi` at one project.
+/// Rows 1.8 and 1.9, on the path a plugin captures and delivers through. Two people are two sessions of the harness
+/// `pi` at one project, each of a route whose identity names its person as the principal.
 ///
-/// The target starts a real build's daemon with no user configuration, so neither probe runs there. On either daemon
-/// the row of 1.8 is held to the six fields the ticket gives: the check of names against rows reads a row's case and
-/// name alone, and the counts line takes the class as the row gives it.
+/// The target starts a real build's daemon with no user configuration, so neither probe runs there.
 async fn plugins_path(site: &Site, table: &mut Table) {
-    let filed = "1.8\t1\tDIFFERS\tunauthorized_disclosure\tU9\t\
-                 bob's project-memory block holds alice's typed rule as `User stated:`";
-    let registry = include_str!("findings.tsv");
-    assert!(registry.lines().any(|row| row == filed), "no row {filed:?}");
     if real_build() {
         for name in ["1.8", "1.9"] {
             table.not_run(
@@ -173,13 +167,16 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     let own = Site::start().await;
     name_a_model(site);
     name_a_model(&own);
-    let alice = Session::open(site, &project, "alice-1").await;
-    let bob = Session::open(site, &project, "bob-1").await;
-    let apart = Session::open(&own, &project, "bob-1").await;
+    let alice = Session::open(site, &project, "alice-1", "alice").await;
+    let hers = Session::open(site, &project, "alice-2", "alice").await;
+    let bob = Session::open(site, &project, "bob-1", "bob").await;
+    // Under alice's name, so that the data root alone keeps her rule from this session.
+    let apart = Session::open(&own, &project, "bob-1", "alice").await;
     assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
     alice.state_rule().await;
-    let delivered = bob.pass().await;
+    assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
+    let delivered = hers.pass().await;
     let operations = delivered["operations"].as_array().expect("a recipe");
     let [insert] = &operations[..] else {
         panic!("not one operation: {delivered}");
@@ -196,11 +193,12 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     );
     assert_eq!(block.matches(RULE).count(), 1, "{block}");
     assert_eq!(holding_rule(&alice.pass().await), Vec::<&str>::new());
-    table.registered(
+    table.same(
         "1.8",
-        "alice types a rule for her own notes in a plugin's session of a project, and bob's session of that project \
-         sends its next pass",
-        "no string of bob's answer holds the rule",
+        "alice types a rule for her own notes in a plugin's session of a project, whose route names her; bob's \
+         session of that project, whose route names him, and a second session of hers each send their next pass",
+        "no string of bob's answer holds the rule, and her second session is served it as `User stated:`",
+        "no string of bob's answer holds the rule, and alice is served it",
     );
 
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
@@ -216,7 +214,7 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     assert_eq!(own.holding(&[RULE]), [Vec::<String>::new()]);
     table.same(
         "1.9",
-        "a data root for each user: bob's session of the same project path sends its next pass to his own daemon",
+        "a data root for each user: bob's session of the same project path, whose route even names alice, sends its next pass to his own daemon",
         "no string of bob's answer, no file and no table row under his data root holds the rule",
         "the same",
     );
@@ -230,7 +228,7 @@ fn name_a_model(site: &Site) {
     std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
 }
 
-/// One session of a plugin: a route of the site's client.
+/// One session of a plugin: a route of the site's client, which names the session's person.
 struct Session<'a> {
     site: &'a Site,
     project: &'a Path,
@@ -239,12 +237,13 @@ struct Session<'a> {
 }
 
 impl<'a> Session<'a> {
-    async fn open(site: &'a Site, project: &'a Path, id: &'static str) -> Self {
+    async fn open(site: &'a Site, project: &'a Path, id: &'static str, person: &str) -> Self {
         let target = RouteTarget {
             module_id: "context".to_owned(),
             kind: TargetKind::ToolProvider,
         };
-        let identity = route_identity(project, "pi", id);
+        let mut identity = route_identity(project, "pi", id);
+        identity.principal = Some(person.to_owned());
         let route = site.client.open_route(target, identity).await;
         Self {
             site,

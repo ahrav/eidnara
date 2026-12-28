@@ -1012,6 +1012,11 @@ describe("doctor OpenCode read-only checks", () => {
             expect(await lines(inject, "{}")).toEqual([
                 `Memory switches: ${user} holds memory.auto_inject.enabled: false.`,
             ]);
+            const capture = '{ "memory": { "auto_capture": false } }';
+            expect(await lines(capture, capture)).toEqual([
+                `Memory switches: ${user} holds memory.auto_capture: false.`,
+                `Memory switches: ${project} holds memory.auto_capture: false.`,
+            ]);
             const text = '{ "memory": { "enabled": "false" } }';
             expect(await lines(text, text)).toEqual([]);
             // The variable makes a literal `false` of this file, which is valid behind it alone.

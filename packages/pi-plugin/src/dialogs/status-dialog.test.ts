@@ -449,6 +449,23 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("renders why the session's requests are refused, ahead of the memory notice", async () => {
+        for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
+            const { ctx, rows } = renderingContext("ses-status-refused", 80);
+            const standingNotice = "The requests of this session are refused.";
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), memoryNotice, standingNotice },
+                daemonSource(DAEMON_STATUS),
+            );
+            const text = rows()
+                .map((row) => row.replace(/^│ | *│$/g, ""))
+                .join(" ");
+            expect(text).toContain([standingNotice, memoryNotice].filter(Boolean).join(" "));
+        }
+    });
+
     it("renders which settings file is not read as rows under the memory notice, and without one", async () => {
         const file = "/r/api/.eidnara/eidnara.jsonc";
         const unreadFileNotice = `${file} is not read: a Pi session takes a project's settings from /r/.eidnara/eidnara.jsonc. Put the setting there.`;

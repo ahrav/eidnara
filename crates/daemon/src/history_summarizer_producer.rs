@@ -4,6 +4,7 @@
 //! This module interprets only ModelExecution request and stream payloads.
 
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
@@ -14,6 +15,7 @@ use std::{
 };
 
 use async_trait::async_trait;
+use host_runtime::model_execution::config::MAX_SEND_BODY_BYTES;
 use host_runtime::model_execution::protocol::{
     ErrorScope, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING, STATUS_QUEUED,
     STATUS_RUNNING,
@@ -164,6 +166,9 @@ impl From<CallError> for HistorySummarizerCallFailure {
     }
 }
 
+/// The code of a send refused here because its request is over the host's bound in bytes.
+pub(crate) const OVER_HOST_BOUND_CODE: &str = "request_over_host_bound";
+
 /// The code of a send refused here because its model is not in `provider/model` form.
 pub(crate) const INVALID_MODEL_CODE: &str = "invalid_model";
 
@@ -218,6 +223,23 @@ pub enum RunState {
     Missing { detail: Option<String> },
 }
 
+/// [`RouteIdentity::provider_addresses`] as the daemon holds it for its own calls. An address can hold a secret, so it prints
+/// their number alone.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct StatedAddresses(pub BTreeMap<String, String>);
+
+/// What a route showed of its harness, its claims or its addresses, for a call of another route: none of it where that one
+/// is of another harness (`is_own` is false), of which it would say something untrue.
+pub(crate) fn shown_by<Shown: Clone + Default>(is_own: bool, shown: &Shown) -> Shown {
+    is_own.then_some(shown).cloned().unwrap_or_default()
+}
+
+impl std::fmt::Debug for StatedAddresses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.len().fmt(f)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct HistorySummarizerProducerConfig {
     pub project_root: PathBuf,
@@ -227,6 +249,7 @@ pub struct HistorySummarizerProducerConfig {
     pub await_timeout: Duration,
     pub cancellation: Option<CancellationToken>,
     pub credential_fingerprints: BTreeMap<String, String>,
+    pub provider_addresses: StatedAddresses,
 }
 
 impl HistorySummarizerProducerConfig {
@@ -239,6 +262,7 @@ impl HistorySummarizerProducerConfig {
             await_timeout: DEFAULT_AWAIT_TIMEOUT,
             cancellation: None,
             credential_fingerprints: BTreeMap::new(),
+            provider_addresses: StatedAddresses::default(),
         }
     }
 }
@@ -310,6 +334,19 @@ impl HistorySummarizerProducerError {
             "context_overflow",
             message,
         ))
+    }
+
+    /// A request of `bytes` that was not sent, since the host takes none of more than [`MAX_SEND_BODY_BYTES`].
+    pub(crate) fn over_host_bound(bytes: usize) -> Self {
+        Self::Call(HistorySummarizerCallFailure {
+            outcome: HistorySummarizerSendOutcome::NotSent,
+            ..HistorySummarizerCallFailure::tagged(
+                OVER_HOST_BOUND_CODE,
+                format!("the request takes {bytes} bytes, over the host's {MAX_SEND_BODY_BYTES}"),
+                ErrorClass::ContextOverflow,
+                None,
+            )
+        })
     }
 
     pub fn aborted(message: impl Into<String>) -> Self {
@@ -411,10 +448,18 @@ impl HistorySummarizerProducerError {
             && self.send_outcome() != Some(HistorySummarizerSendOutcome::Terminal)
     }
 
-    /// The host refused the send for the credential of the provider it names. No model ran, and a chain ends here: the text
+    /// The host refused the send for the credential of the provider it names, or for where the session calls it. No model ran, and a chain ends here: the text
     /// goes to no other provider for it, since the user has not asked for that.
     pub(crate) fn is_credential_refusal(&self) -> bool {
         self.is_host_terminal() && self.code() == Some(Self::CREDENTIAL_UNAVAILABLE_CODE)
+    }
+
+    /// No model saw the request: it was not sent, or the host refused it ahead of a run, as [`Self::is_credential_refusal`]
+    /// says or because it cannot run the harness. It asks that of a new run alone, so a first try made none either.
+    pub(crate) fn is_unsent(&self) -> bool {
+        self.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
+            || self.is_credential_refusal()
+            || (self.is_host_terminal() && self.code() == Some("host.harness_unavailable"))
     }
 
     pub fn is_idempotency_conflict(&self) -> bool {
@@ -911,6 +956,17 @@ pub struct HistorySummarizerProducer {
     subscribe_route: Option<BoundRoute>,
 }
 
+/// `text` with a space in the place of each NUL. What a tool printed can hold one, and a chunk shows it. The host refuses
+/// a prompt that holds a NUL, and says nothing of the chunk by that, so the same one would be refused at each firing.
+/// Every other character goes out as it is, since the answer is held against the text that the chunk was made of.
+fn without_nul(text: &str) -> Cow<'_, str> {
+    if text.contains('\0') {
+        Cow::Owned(text.replace('\0', " "))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
 /// Appends `system` as a JSON string. Every firing sends the same summarizer system prompt, so
 /// its escaped form is built once and copied.
 fn push_json_system(out: &mut Vec<u8>, system: &str) {
@@ -1054,7 +1110,15 @@ impl HistorySummarizerProducer {
                     format!("model '{model}' is not in canonical provider/model form"),
                 ))
             })?;
-        let frozen = session_send_frame(system, prompt, provider, model_name, max_output_tokens)?;
+        let (system, prompt) = (without_nul(system), without_nul(prompt));
+        let frozen = session_send_frame(&system, &prompt, provider, model_name, max_output_tokens)?;
+        // A piece is measured in tokens, and one of ruled lines or of tables can hold 25 bytes in each. The host
+        // refuses such a request for every model alike, so a shorter piece is needed.
+        if frozen.len() > MAX_SEND_BODY_BYTES {
+            return Err(HistorySummarizerProducerError::over_host_bound(
+                frozen.len(),
+            ));
+        }
         let frozen_identity = self.semantic_identity()?;
         let frozen_daemon = self.connection.daemon_id();
         let response = match self.send_frozen_once(&frozen, gate).await {
@@ -1318,7 +1382,7 @@ impl HistorySummarizerProducer {
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: self.config.credential_fingerprints.clone(),
-                provider_addresses: Default::default(),
+                provider_addresses: self.config.provider_addresses.0.clone(),
             },
         );
         let handle = match self.config.cancellation.clone() {
@@ -2138,6 +2202,88 @@ mod tests {
         assert_eq!(body["params"]["prompt"], "prompt");
     }
 
+    /// Every run of the daemon's goes through here: a summary, a sorting, a review. The host's own check says whether
+    /// it takes the request. A terminal's colours, a backspace and DEL go out with it.
+    #[tokio::test]
+    async fn a_prompt_goes_out_with_a_space_for_each_nul_that_a_tool_printed() {
+        use host_runtime::model_execution::protocol::{Request, parse_request};
+        let every: String = (0u8..=0x1f).map(char::from).collect();
+        let texts = [
+            ("", "a\0b"),
+            ("s\0", "\u{1b}[31mred\0\0\u{8}\u{7f}"),
+            (every.as_str(), every.as_str()),
+        ];
+        for (system, prompt) in texts {
+            let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+            let state = Arc::clone(&first.state);
+            let (mut producer, _) = producer(first, None).await;
+            producer
+                .start("session-1", system, prompt, "provider/model")
+                .await
+                .unwrap();
+            let body = state.lock().unwrap().requests[0].clone();
+            let Ok(Request::Send(sent)) = parse_request(&body, false) else {
+                panic!("the host refuses {prompt:?}");
+            };
+            assert_eq!(sent.prompt, prompt.replace('\0', " "));
+            assert_eq!(sent.system.unwrap_or_default(), system.replace('\0', " "));
+        }
+    }
+
+    /// All but a NUL goes out by the byte: tabs and each end of a line, letters and signs of two, three and four bytes,
+    /// a zero width joiner, and the control characters that a terminal acts on, which the host takes.
+    #[tokio::test]
+    async fn a_prompt_without_a_nul_goes_out_as_it_is() {
+        let prompt = concat!(
+            "\t- Straße, naïve\r\n\tκόσμος 日本語\n\u{1b}[31mred\u{1b}[0m\u{8}\u{1}\u{1f}",
+            "\u{1f469}\u{200d}\u{1f4bb} \u{1f642} \u{7f}\u{85}\u{a0}\u{2028}<&>\"\\ §7§\n"
+        );
+        assert!(matches!(without_nul(prompt), Cow::Borrowed(text) if text == prompt));
+        let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+        let state = Arc::clone(&first.state);
+        let (mut producer, _) = producer(first, None).await;
+        producer
+            .start("session-1", prompt, prompt, "provider/model")
+            .await
+            .unwrap();
+        let sent = state.lock().unwrap().requests[0].clone();
+        let limit = HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;
+        assert!(sent == value_tree_frame(prompt, prompt, "provider", "model", limit));
+    }
+
+    /// A request of more bytes than the host takes never goes out, and says so. One of just as many goes out, and the host
+    /// takes it.
+    #[tokio::test]
+    async fn a_request_over_the_hosts_bound_is_not_sent_and_asks_for_a_shorter_one() {
+        use host_runtime::model_execution::protocol::parse_request;
+        let beside = value_tree_frame("", "", "provider", "model", 64).len();
+        for over in [0, 1] {
+            let prompt = "=".repeat(MAX_SEND_BODY_BYTES - beside + over);
+            let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+            let state = Arc::clone(&first.state);
+            let (mut producer, _) = producer(first, None).await;
+            let started = producer
+                .start_with_generation("session", "", &prompt, "provider/model", 64)
+                .await;
+            let sent = state.lock().unwrap().requests.clone();
+            if over == 0 {
+                assert_eq!(started.unwrap().run_id, "run-1");
+                assert_eq!(sent[0].len(), MAX_SEND_BODY_BYTES);
+                assert!(parse_request(&sent[0], false).is_ok());
+            } else {
+                let refused = started.unwrap_err();
+                assert_eq!(refused.code(), Some(OVER_HOST_BOUND_CODE));
+                let class = refused.classification().unwrap().class;
+                assert_eq!(class, ErrorClass::ContextOverflow);
+                assert_eq!(
+                    refused.send_outcome(),
+                    Some(HistorySummarizerSendOutcome::NotSent)
+                );
+                assert!(sent.is_empty());
+            }
+        }
+    }
+
     #[tokio::test]
     async fn same_daemon_and_identity_resends_exact_bytes_once() {
         let first = connection(7, [Err(unknown())]);
@@ -2910,6 +3056,19 @@ mod tests {
             ))
         };
         let code_here = HistorySummarizerProducerError::CREDENTIAL_UNAVAILABLE_CODE;
+        for unsent in [
+            wrapped,
+            host_terminal_for_test("harness_unavailable"),
+            of_call(NotSent, "any"),
+        ] {
+            assert!(unsent.is_unsent(), "{unsent:?}");
+        }
+        for sent in [
+            of_call(OutcomeUnknown, "host.harness_unavailable"),
+            host_terminal_for_test("internal_error"),
+        ] {
+            assert!(!sent.is_unsent(), "{sent:?}");
+        }
         for other in [
             host_terminal_for_test("harness_unavailable"),
             of_call(Terminal, code),

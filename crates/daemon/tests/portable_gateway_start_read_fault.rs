@@ -39,7 +39,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use support::gateway_process::{GatewayProcess, bind, find as find_line, gateway_command, put};
+use support::gateway_process::{GatewayProcess, bind, find as find_line, put, seeding_command};
 use support::log_time::text_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -126,16 +126,15 @@ impl Host {
         format!("{}/{}", word("kind"), word("reason"))
     }
 
-    /// Commits one memory through the seeding mode, sent again while the store starts.
+    /// Commits one memory through the test seeder, sent again while the store starts.
     fn seed(&self, name: &str, text: &str) {
         let marker = self.data.join("eidnara/portable-seeding.marker");
         std::fs::write(marker, b"").expect("the seeding marker");
+        // Made ahead of the clock, since the first use of the seeder in a process builds it.
+        let mut seeding = seeding_command(&self.data, &put(WORKSPACE, name, text));
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
-            let output = gateway_command(&self.data, &["--seed", &put(WORKSPACE, name, text)])
-                .stdin(Stdio::null())
-                .output()
-                .expect("the seeding mode runs");
+            let output = seeding.output().expect("the test seeder runs");
             if output.status.success() {
                 return;
             }

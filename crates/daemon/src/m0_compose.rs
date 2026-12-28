@@ -9,7 +9,8 @@
 //! The caller supplies frozen `now_ms`; this module never reads a live clock.
 
 use context_core::redaction::{
-    Detection, MAX_REDACTABLE_BYTES, RedactionErrorKind, try_redact_durable_text,
+    Detection, MAX_REDACTABLE_BYTES, MAX_REDACTION_MARKER_BYTES, RedactionErrorKind,
+    try_redact_durable_text,
 };
 use retrieval::packing::skip_and_continue;
 
@@ -572,7 +573,7 @@ fn masked_to_the_docs_end(m0: &str, docs_end: usize, masks: &[Detection]) -> Opt
 /// Asks of `text` what the commit asks of a unit: its length, the scan of all of it in one piece, and the length that the
 /// masks leave. `InputLimit` stands for both lengths, and the store refuses such a text. Where another failure comes
 /// back, it keeps one placeholder. A text that it keeps comes back with what it masks there.
-fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
+pub(crate) fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
     // The scan takes no text that is over the bound of the store.
     const { assert!(MAX_REDACTABLE_BYTES == MAX_DURABLE_TEXT_BYTES) };
     let stored = try_redact_durable_text(text).map_err(|error| error.kind())?;
@@ -580,6 +581,13 @@ fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
         return Err(RedactionErrorKind::InputLimit);
     }
     Ok(stored.detections)
+}
+
+/// Whether `text` is within the bound of the store, as it is and with its masks. A text is not scanned for it where that
+/// holds though each of its bytes were a finding by itself, with the longest marker there is.
+pub(crate) fn has_room_in_the_store(text: &str) -> bool {
+    text.len() <= MAX_DURABLE_TEXT_BYTES / MAX_REDACTION_MARKER_BYTES
+        || kept_by_the_store(text) != Err(RedactionErrorKind::InputLimit)
 }
 
 /// Composes m0 from durable state and the pass's pinned canonical memory rows.

@@ -177,16 +177,9 @@ pub(crate) fn record(
     };
     kernel.commit_before(deadline, intent, |envelope| {
         let mut domains = HashSet::new();
-        let mut ready = false;
+        let mut ready = [false; 2];
         let mut refusal = None;
         kernel_routes::commit::ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
-        kernel_routes::commit::ensure_scope(
-            envelope,
-            project,
-            &mut ready,
-            &mut domains,
-            &mut refusal,
-        )?;
         let mut written = 0_usize;
         for (memory, mark) in marks {
             let suffix = mark_suffix(project, memory);
@@ -194,12 +187,33 @@ pub(crate) fn record(
             if envelope.object_state(&object_id)?.is_some() {
                 continue;
             }
-            envelope.insert_decision(kernel::DecisionSpec {
+            // A mark names its memory, so who reads the one reads the other. On a route that names a principal the
+            // mark stands under the scope that its live memory's row names; one that is gone by now is not seen, and
+            // its mark is the principal's. A route that names nobody reads no row: its marks are the workspace's.
+            let id = std::slice::from_ref(memory);
+            let row = project
+                .principal()
+                .map(|_| envelope.decisions_for_objects(id));
+            let row = row.transpose()?.unwrap_or_default();
+            let shared = Some(project.scope_id());
+            let (scope_id, mut said) = kernel_routes::commit::decision_scope(
+                envelope,
+                project,
+                project.principal().is_some() && row.iter().all(|row| row.scope_id != shared),
+                &mut ready,
+                &mut domains,
+                &mut refusal,
+            )?;
+            let scope_id = (row.into_iter().find_map(|row| row.scope_id)).unwrap_or(scope_id);
+            // The mark says whom it applies to as its scope does, and names no author: a model judged it.
+            said.author = None;
+            said.applies_to.take_if(|_| scope_id != project.reader_id());
+            let spec = kernel::DecisionSpec {
                 decision_id: format!("{}{suffix}", ID_PREFIXES[1]),
                 object_id: object_id.clone(),
                 domain_id: DOMAIN_ID.into(),
                 proposition_id: None,
-                scope_id: Some(project.scope_id()),
+                scope_id: Some(scope_id),
                 anchor_id: None,
                 evidence_id: None,
                 decision_kind: DECISION_KIND.into(),
@@ -212,7 +226,8 @@ pub(crate) fn record(
                 source_id: SOURCE_ID.into(),
                 source_revision: 1,
                 sensitivity: kernel::Sensitivity::Normal,
-            })?;
+            };
+            envelope.insert_attributed_decision(spec, said)?;
             kernel_routes::commit::admit(
                 envelope,
                 &object_id,
