@@ -6,8 +6,8 @@ use std::os::unix::ffi::OsStrExt as _;
 use kernel::source_identity::Occurrence;
 use kernel::{
     ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, CommitIntent, DomainSpec, Envelope,
-    KernelError, KernelStore, ProjectScope, ProviderEgress, ScopeSpec, ScopeTermSpec, Sensitivity,
-    SourceDescriptorPolicy, SourceDescriptorRequest,
+    KernelError, KernelStore, ObservationPayload, ObservationSpec, ProjectScope, ProviderEgress,
+    ScopeSpec, ScopeTermSpec, Sensitivity, SourceDescriptorPolicy, SourceDescriptorRequest,
 };
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
@@ -232,7 +232,7 @@ fn a_held_ingest_the_store_cannot_read_back_commits_nothing() {
     assert_eq!(fixture.counts(), standing);
 }
 
-/// Rejects a key read by its length or its case, a route's descriptor or the first of two read as the publisher's, a
+/// Rejects a key read by its length or its case, any observation of the evidence read as a descriptor, a route's descriptor or the first of two read as the publisher's, a
 /// principal's term read as a project, and a holder that ends with its descriptor.
 #[test]
 fn only_a_writers_own_words_name_a_holder() {
@@ -307,4 +307,32 @@ fn only_a_writers_own_words_name_a_holder() {
         }
         assert_eq!(&fixture.holder(id), holder, "{id}");
     }
+
+    // An observation of another writer that cites the evidence is no descriptor of it.
+    let observed = store.commit(intent("observe"), |envelope| {
+        envelope.insert_observation(ObservationSpec {
+            observation_id: "observation".to_owned(),
+            object_id: "observation-object".to_owned(),
+            domain_id: DOMAIN.to_owned(),
+            proposition_id: None,
+            scope_id: Some("ours".to_owned()),
+            anchor_id: None,
+            evidence_id: Some("uncited".to_owned()),
+            observation_kind: "code_present".to_owned(),
+            payload: ObservationPayload {
+                summary: "seen".to_owned(),
+                classification: "code_present".to_owned(),
+                detail: None,
+            },
+            observed_at: 1,
+            dependencies: Vec::new(),
+            source_kind: "fixture".to_owned(),
+            source_id: "observation".to_owned(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Sensitive,
+        })?;
+        Ok(String::new())
+    });
+    observed.unwrap();
+    assert_eq!(fixture.holder("uncited"), None);
 }
