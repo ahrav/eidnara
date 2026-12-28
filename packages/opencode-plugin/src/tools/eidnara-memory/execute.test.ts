@@ -735,6 +735,27 @@ describe("executeEidnaraMemory get of an earlier version", () => {
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES + 512 + elided,
         );
     });
+
+    const writes: [EidnaraMemoryAction, EidnaraMemoryArgs][] = [
+        ["revise", { objectId: id("1"), content: "Version 9." }],
+        ["archive", { objectId: id("1") }],
+        ["merge", { objectIds: [id("1"), id("4")], content: "Versions 1 and 4." }],
+    ];
+    test.each(
+        writes,
+    )("%s under an earlier id is refused as before: it changes no memory and looks for no newest version", async (action, args) => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        kernel.seedDecision(seed("4"));
+        const stored = () => JSON.stringify([...kernel.objects]);
+        const before = stored();
+        await expect(run(client, action, args, `call-${action}-earlier`)).rejects.toThrow(
+            `memory not found or not visible from this project: ${id("1")}`,
+        );
+        expect(transport.methods()).not.toContain("kernel.chain");
+        expect(stored()).toBe(before);
+    });
 });
 
 describe("executeEidnaraMemory get expiry", () => {

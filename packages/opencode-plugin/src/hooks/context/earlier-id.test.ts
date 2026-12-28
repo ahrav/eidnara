@@ -5,6 +5,7 @@ import { KernelClient } from "../../shared/kernel-client";
 import type { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import {
+    answersAndSent,
     answersFor,
     awayDaemon,
     commitsSent,
@@ -15,6 +16,7 @@ import {
     PROJECT,
     revisedOnce,
     SENTENCE,
+    sentBehind,
 } from "../../testing/earlier-id-table";
 import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
 import { createEidnaraSearchTools } from "../../tools/eidnara-search/tools";
@@ -59,19 +61,21 @@ function doorsOf(transport: FakeKernelTransport): Doors {
     };
 }
 
-const lookups = (transport: FakeKernelTransport) =>
-    transport.methods().filter((method) => method === "kernel.chain").length;
-
 describe("an_earlier_id_at_each_door", () => {
-    test.each(EARLIER_ID_ROWS)("OpenCode: %s", async (_kind, open, answers) => {
-        expect(await answersFor(doorsOf(open()), EARLIER)).toEqual(answers);
+    test.each(
+        EARLIER_ID_ROWS,
+    )("OpenCode: %s", async (_kind, open, answers, sent, asked = EARLIER) => {
+        const transport = open();
+        const row = await answersAndSent(doorsOf(transport), transport, asked);
+        expect(row.answers).toEqual(answers);
+        expect(row.sent).toMatchObject(sent);
     });
 
     test("a daemon that is away is asked for no other version", async () => {
         const transport = awayDaemon();
         await answersFor(doorsOf(transport), EARLIER);
         expect(transport.calls.length).toBeGreaterThan(0);
-        expect(lookups(transport)).toBe(0);
+        expect(sentBehind(transport.calls).lookups).toBe(0);
     });
 
     test("a door whose read serves the id asks for no other version", async () => {
@@ -81,7 +85,7 @@ describe("an_earlier_id_at_each_door", () => {
             expect(answer).toContain("Run clippy with --locked.");
             expect(answer).not.toContain("earlier version");
         }
-        expect(lookups(transport)).toBe(0);
+        expect(sentBehind(transport.calls).lookups).toBe(0);
     });
 });
 
@@ -128,11 +132,35 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         );
     });
 
+    test("a mark that is refused for another reason looks for no newest version", async () => {
+        const transport = revisedOnce();
+        transport.kernel.nextCommitState = { kind: "invalid", reason: "invalid_input" };
+        const answer = await doorsOf(transport).command(`mark_stale ${EARLIER}`);
+        expect(answer).toStartWith("Eidnara Memory: Preview Refused\n\n");
+        expect(answer).toEndWith("(invalid:invalid_input)");
+        expect(sentBehind(transport.calls).lookups).toBe(0);
+    });
+
     const THIRD = {
         object_id: `mem_${"4".repeat(32)}`,
         decision_kind: "PROJECT_RULES",
         summary: "Run clippy last.",
     };
+
+    test("a mark that a correction overtakes behind its preview is refused at the commit, and looks for no newest version", async () => {
+        const transport = revisedOnce();
+        const { kernel } = transport;
+        kernel.beforeCommit = () => {
+            kernel.beforeCommit = null;
+            kernel.seedCorrection(NEWEST, THIRD);
+        };
+        const answer = await doorsOf(transport).command(`mark_stale ${NEWEST} --yes`);
+        expect(commitsSent(transport)).toEqual([true, false]);
+        expect(answer).toStartWith("Eidnara Memory: Commit Refused\n\n");
+        expect(answer).toEndWith("(invalid:not_found)");
+        expect(sentBehind(transport.calls).lookups).toBe(0);
+        expect(kernel.receipts.size).toBe(0);
+    });
 
     test.each([
         "",

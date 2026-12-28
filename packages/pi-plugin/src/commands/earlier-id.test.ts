@@ -4,7 +4,7 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { KernelClient } from "@eidnara/opencode/shared/kernel-client";
 import type { FakeKernelTransport } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import {
-    answersFor,
+    answersAndSent,
     commitsSent,
     type Doors,
     EARLIER,
@@ -71,8 +71,11 @@ function doorsOf(
 }
 
 describe("an_earlier_id_at_each_door", () => {
-    it.each(EARLIER_ID_ROWS)("Pi: %s", async (_kind, open, answers) => {
-        expect(await answersFor(doorsOf(open()), EARLIER)).toEqual(answers);
+    it.each(EARLIER_ID_ROWS)("Pi: %s", async (_kind, open, answers, sent, asked = EARLIER) => {
+        const transport = open();
+        const row = await answersAndSent(doorsOf(transport), transport, asked);
+        expect(row.answers).toEqual(answers);
+        expect(row.sent).toMatchObject(sent);
     });
 });
 

@@ -1710,9 +1710,11 @@ describe("eidnara_search through the fused route", () => {
             }
         });
 
-        it("gives the lookup what the route budget has left", async () => {
+        it("gives the lookup and the pass behind it what the route budget has left", async () => {
             const { kernel, transport, run } = revised(1);
-            kernel.routeReply = () => {
+            const budgets: number[] = [];
+            kernel.routeReply = (body) => {
+                budgets.push(body.remaining_ms as number);
                 const until = performance.now() + 40;
                 while (performance.now() < until) {
                     // The ranking spends 40 ms of the search's budget.
@@ -1722,6 +1724,20 @@ describe("eidnara_search through the fused route", () => {
             await run({ query: id(1) });
             const lookup = transport.calls.find(({ method }) => method === "kernel.chain");
             expect(lookup?.timeoutMs).toBeLessThanOrEqual(ROUTE_SEARCH_DEADLINE_MS - 35);
+            expect(budgets).toHaveLength(2);
+            expect(budgets[1]).toBeLessThanOrEqual(ROUTE_SEARCH_DEADLINE_MS - 35);
+        });
+
+        it("makes no lookup for an id whose row the pass delivered and the token budget left out of the text", async () => {
+            const { kernel, run, lookups } = revised();
+            const asked = Array.from({ length: 16 }, (_, n) => id(n + 30));
+            const summary = "name ".repeat(400);
+            for (const object_id of asked)
+                kernel.seedDecision({ object_id, decision_kind: "NAMING", summary });
+            const found = await run({ query: asked.join(" "), limit: 16 });
+            if (found.status !== "complete") throw new Error(found.text);
+            expect(found.omittedCount).toBeGreaterThan(0);
+            expect(lookups()).toEqual([]);
         });
 
         it("answers for a lone hidden newest version as for an id that was never written", async () => {

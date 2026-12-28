@@ -21,29 +21,92 @@ export interface Doors {
     get: (...objectIds: string[]) => Promise<string>;
 }
 
-type Answers = Record<"list" | "mark" | "search" | "get", string>;
+type Door = "list" | "mark" | "search" | "get";
+type Answers = Record<Door, string>;
 
-export async function answersFor(doors: Doors, objectId: string): Promise<Answers> {
-    return {
-        list: await doors.command(`list ${objectId}`),
-        mark: await doors.command(`mark_stale ${objectId}`),
-        search: await doors.search(objectId),
-        get: await doors.get(objectId),
+/** The four answers for `objectId`, asked one behind the other; `answered` is told of each door once it has answered. */
+export async function answersFor(
+    doors: Doors,
+    objectId: string,
+    answered?: (door: Door) => void,
+): Promise<Answers> {
+    const ask: Record<Door, () => Promise<string>> = {
+        list: () => doors.command(`list ${objectId}`),
+        mark: () => doors.command(`mark_stale ${objectId}`),
+        search: () => doors.search(objectId),
+        get: () => doors.get(objectId),
     };
+    const answers = {} as Answers;
+    for (const door of Object.keys(ask) as Door[]) {
+        answers[door] = await ask[door]();
+        answered?.(door);
+    }
+    return answers;
 }
 
 type Head = Partial<Parameters<FakeKernel["seedDecision"]>[0]>;
 
-/** A project with one rule, and with another one that was revised once. `head` is what sets the revision apart. */
-export function revisedOnce(head: Head = {}): FakeKernelTransport {
+/** A project with one rule, and with another one that was revised once. `head` is what sets the revision apart, and `first` is the id that the rule had before it. */
+export function revisedOnce(head: Head = {}, first = EARLIER): FakeKernelTransport {
     const kernel = new FakeKernel();
     const rule = { decision_kind: "PROJECT_RULES", labeled: false, projectRoot: PROJECT };
     kernel.seedDecision({ ...rule, object_id: OTHER, summary: "Use tabs." });
-    kernel.seedDecision({ ...rule, object_id: EARLIER, summary: "Run clippy." });
+    kernel.seedDecision({ ...rule, object_id: first, summary: "Run clippy." });
     const summary = "Run clippy with --locked.";
-    kernel.seedCorrection(EARLIER, { ...rule, object_id: NEWEST, summary, ...head });
+    kernel.seedCorrection(first, { ...rule, object_id: NEWEST, summary, ...head });
     return new FakeKernelTransport(kernel);
 }
+
+/** The revision was retired with nothing in its place, so the chain's head is not live. */
+function headRetired(): FakeKernelTransport {
+    const transport = revisedOnce();
+    const head = transport.kernel.objects.get(NEWEST);
+    if (head) head.invalidated_commit_seq = transport.kernel.tip;
+    return transport;
+}
+
+/**
+ * What one door sent behind its own read, of `calls`: the `kernel.chain` requests, and the reads that name another id
+ * than the one asked, which are the door's reads of a head. In a row whose head the lookup names and no read serves,
+ * each door holds one of each, so its answer is its own and not that of a lookup that found nothing.
+ */
+export function sentBehind(calls: FakeKernelTransport["calls"], asked = EARLIER): Sent {
+    const reads = calls.filter(({ method, body }) => {
+        const named = (body as { object_ids?: string[] }).object_ids;
+        return method === "kernel.read" && named !== undefined && !named.includes(asked);
+    });
+    const lookups = calls.filter(({ method }) => method === "kernel.chain");
+    return { lookups: lookups.length, headReads: reads.length };
+}
+
+/** `answersFor`, and beside each answer what its door sent, by `sentBehind`. */
+export async function answersAndSent(
+    doors: Doors,
+    transport: FakeKernelTransport,
+    asked: string,
+): Promise<{ answers: Answers; sent: Record<Door, Sent> }> {
+    const sent = {} as Record<Door, Sent>;
+    let from = 0;
+    const answers = await answersFor(doors, asked, (door) => {
+        sent[door] = sentBehind(transport.calls.slice(from), asked);
+        from = transport.calls.length;
+    });
+    return { answers, sent };
+}
+
+interface Sent {
+    lookups: number;
+    headReads: number;
+}
+type SentByDoor = Record<Door, Partial<Sent>>;
+const each = (sent: Partial<Sent>): SentByDoor => ({
+    list: sent,
+    mark: sent,
+    search: sent,
+    get: sent,
+});
+const READ_BY_EACH = each({ lookups: 1, headReads: 1 });
+const NO_HEAD = each({ lookups: 1, headReads: 0 });
 
 /** The lookup of the head answers `chain`, and every other request is answered as it is. */
 function lookupAnswers(chain: () => Record<string, unknown>): FakeKernelTransport {
@@ -117,48 +180,105 @@ const AWAY_ANSWERS: Answers = {
     get: `Error: ${AWAY}`,
 };
 
-export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers][] = [
-    ["a served head", revisedOnce, NEWEST_ANSWERS],
+/** The answers of `NEWEST_ANSWERS` with `to` where `from` stands. */
+const renamed = (from: string, to: string): Answers =>
+    Object.fromEntries(
+        Object.entries(NEWEST_ANSWERS).map(([door, text]) => [door, text.replaceAll(from, to)]),
+    ) as Answers;
+
+/** `NEWEST_ANSWERS` for a version that the memory tool wrote: it is labeled and has no line of its own in a block. */
+const BY_TOOL = Object.fromEntries(
+    Object.entries(NEWEST_ANSWERS).map(([door, text]) => [
+        door,
+        text
+            .replace(
+                "  block:",
+                "  not in block (written with the memory tool; a search finds it):",
+            )
+            .replace(
+                "match=exact",
+                "match=exact trust=[labeled] (kept for search; no line of its own in <project-memory>)",
+            )
+            .replace('"labeled":false', '"labeled":true'),
+    ]),
+) as Answers;
+
+/** The kind, the store, the four answers, what the doors sent behind their own reads, and the id asked where it is not `EARLIER`. */
+export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentByDoor, string?][] =
     [
-        "a served head whose id has another form",
-        () => revisedOnce({ object_id: ACCEPTED }),
-        Object.fromEntries(
-            Object.entries(NEWEST_ANSWERS).map(([door, text]) => [
-                door,
-                text.replaceAll(NEWEST, ACCEPTED),
-            ]),
-        ) as Answers,
-    ],
-    ["a rejected head", () => revisedOnce({ disposition: "rejected" }), MISS_ANSWERS],
-    [
-        "a rejected head whose id has another form",
-        () => revisedOnce({ object_id: ACCEPTED, disposition: "rejected" }),
-        MISS_ANSWERS,
-    ],
-    ["a quarantined head", () => revisedOnce({ disposition: "quarantined" }), MISS_ANSWERS],
-    ["a head of another project", () => revisedOnce({ projectRoot: "/repo/b" }), MISS_ANSWERS],
-    ["a head that has expired", () => revisedOnce(EXPIRED), MISS_ANSWERS],
-    ["a head whose read fails", headReadFails, MISS_ANSWERS],
-    ["a daemon replaced behind the lookup", replacedBehindLookup, MISS_ANSWERS],
-    ["a daemon that is away", awayDaemon, AWAY_ANSWERS],
-    [
-        "a chain that is unresolved",
-        () =>
-            lookupAnswers(() => ({
-                state: { kind: "available" },
-                chains: [{ state: "unresolved" }],
-            })),
-        MISS_ANSWERS,
-    ],
-    [
-        "a lookup that fails",
-        () =>
-            lookupAnswers(() => {
-                throw new HostCallError("terminal", "the lookup went", "internal");
-            }),
-        MISS_ANSWERS,
-    ],
-];
+        ["a served head", revisedOnce, NEWEST_ANSWERS, READ_BY_EACH],
+        // The list's row of such a memory asks `kernel.chain` once more, whether it is marked stale.
+        [
+            "a served head that the memory tool wrote",
+            () => revisedOnce({ labeled: true }),
+            BY_TOOL,
+            {
+                ...READ_BY_EACH,
+                list: { lookups: 2, headReads: 1 },
+                mark: { lookups: 2, headReads: 1 },
+            },
+        ],
+        [
+            "a served head whose id has another form",
+            () => revisedOnce({ object_id: ACCEPTED }),
+            renamed(NEWEST, ACCEPTED),
+            READ_BY_EACH,
+        ],
+        [
+            "a rejected head",
+            () => revisedOnce({ disposition: "rejected" }),
+            MISS_ANSWERS,
+            READ_BY_EACH,
+        ],
+        [
+            "a rejected head whose id has another form",
+            () => revisedOnce({ object_id: ACCEPTED, disposition: "rejected" }),
+            MISS_ANSWERS,
+            READ_BY_EACH,
+        ],
+        [
+            "a quarantined head",
+            () => revisedOnce({ disposition: "quarantined" }),
+            MISS_ANSWERS,
+            READ_BY_EACH,
+        ],
+        // The daemon answers `absent` for it, so no door has a head to read.
+        [
+            "a head of another project",
+            () => revisedOnce({ projectRoot: "/repo/b" }),
+            MISS_ANSWERS,
+            NO_HEAD,
+        ],
+        ["a head that has expired", () => revisedOnce(EXPIRED), MISS_ANSWERS, READ_BY_EACH],
+        ["a head that was retired", headRetired, MISS_ANSWERS, NO_HEAD],
+        ["a head whose read fails", headReadFails, MISS_ANSWERS, READ_BY_EACH],
+        [
+            "a daemon replaced behind the lookup",
+            replacedBehindLookup,
+            MISS_ANSWERS,
+            each({ lookups: 1 }),
+        ],
+        ["a daemon that is away", awayDaemon, AWAY_ANSWERS, each({ lookups: 0, headReads: 0 })],
+        [
+            "a chain that is unresolved",
+            () =>
+                lookupAnswers(() => ({
+                    state: { kind: "available" },
+                    chains: [{ state: "unresolved" }],
+                })),
+            MISS_ANSWERS,
+            NO_HEAD,
+        ],
+        [
+            "a lookup that fails",
+            () =>
+                lookupAnswers(() => {
+                    throw new HostCallError("terminal", "the lookup went", "internal");
+                }),
+            MISS_ANSWERS,
+            NO_HEAD,
+        ],
+    ];
 
 /** The previews and the commits that a harness sent, by `preview`. */
 export function commitsSent(transport: FakeKernelTransport): boolean[] {
