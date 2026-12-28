@@ -433,7 +433,7 @@ export const EidnaraConfigSchema = z
                 "original language until naturally rewritten.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
-            "The models of the history summarizer, which the Eidnara daemon runs, and their context window. The other settings of this block are accepted without effect.",
+            "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
         ),
         cache_ttl: z
             .union([z.string(), z.strictObject({ default: z.string() }).catchall(z.string())])

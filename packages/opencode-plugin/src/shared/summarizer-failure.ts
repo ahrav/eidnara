@@ -127,7 +127,9 @@ const WORDS: Readonly<Record<string, Words>> = {
         short: (model) => `the provider of ${model} is not supported`,
         fact: (model) =>
             `Eidnara cannot call the provider of ${model}. It calls ${CALLED_PROVIDERS}.`,
-        step: () => `Choose a model of one of these with ${SETUP}`,
+        // Setup writes the first model alone.
+        step: () =>
+            `Choose a model of one of these with ${SETUP}. If history_summarizer.fallback_models names this one, take it out of there by hand`,
         otherModel: false,
     },
     unavailable: {

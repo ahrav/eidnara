@@ -133,7 +133,7 @@ describe("summarizerNotice", () => {
         );
         expect(harness).not.toContain("Or choose another model");
         expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
-            "Choose a model of one of these with `eidnara setup`.",
+            "Choose a model of one of these with `eidnara setup`. If history_summarizer.fallback_models names this one, take it out of there by hand.",
         );
     });
 

@@ -6,6 +6,7 @@ import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     type ConfigAdmission,
     emptyChainCause,
+    namesModel,
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "../config/fold-authority";
@@ -226,9 +227,16 @@ export const WAITING_MESSAGES_EXPIRE =
 
 /** For a footer, which has one line and cuts what is longer, the command at its end first. */
 export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
-/** What becomes of messages while `history_summarizer.disable` is true and capture is on. */
-export const MESSAGES_WAIT_WHILE_OFF =
-    "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
+/**
+ * What becomes of messages while the `disable` of `block`, the `history_summarizer` of the user's file, is true and capture is
+ * on. Without a model beside it nothing reads them once the key is out, either.
+ */
+export function messagesWaitWhileOff(block: unknown): string {
+    const once = namesModel(block)
+        ? "take the key out"
+        : "take the key out and name a summarizer model";
+    return `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`;
+}
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
 
@@ -385,7 +393,7 @@ export function memoryExtractionNotice(
     if (cause === undefined || !memoryAutoCaptureEnabled(config)) return undefined;
     if (admission.status === "unresolved") return SETTINGS_REFUSED_NOTICE;
     return isSummarizerTurnedOff(config)
-        ? `${SUMMARIZER_DISABLED_NOTICE} ${MESSAGES_WAIT_WHILE_OFF}`
+        ? `${SUMMARIZER_DISABLED_NOTICE} ${messagesWaitWhileOff(config.history_summarizer)}`
         : MEMORY_EXTRACTION_WAITS_NOTICE;
 }
 

@@ -1,8 +1,10 @@
 import type { ConfigAdmission, EidnaraPluginConfig } from "@eidnara/opencode/config";
 import {
     emptyChainCause,
+    namesModel,
     normalizeSummarizerChain,
     SUMMARIZER_DISABLED,
+    summarizerChainByKey,
 } from "@eidnara/opencode/config/fold-authority";
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
 import {
@@ -15,9 +17,9 @@ import {
 } from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import {
     isSummarizerTurnedOff,
-    MESSAGES_WAIT_WHILE_OFF,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    messagesWaitWhileOff,
     WAITING_MESSAGES_EXPIRE,
 } from "@eidnara/opencode/shared/memory-capture";
 import { credentialName } from "@eidnara/opencode/shared/moved-address";
@@ -36,6 +38,7 @@ type Settings = Pick<EidnaraPluginConfig, "enabled" | "memory" | "history_summar
 export function keylessModelNotice(
     document: Partial<Settings> & Parameters<typeof daemonJobs>[0],
     env: Readonly<Record<string, string | undefined>> = process.env,
+    harness?: ListedModels["harness"],
 ): string | undefined {
     if (document.enabled === false) return undefined;
     if (document.host?.connection_file !== undefined) return undefined;
@@ -43,7 +46,8 @@ export function keylessModelNotice(
     if (model === undefined) return undefined;
     const jobs = daemonJobs(document);
     if (jobs.length === 0) return undefined;
-    const canonical = piModelRefToCanonical(model);
+    // In OpenCode a name of Pi's is none that the daemon can call, and {@link uncallableModelWarning} says so.
+    const canonical = harness === "OpenCode" ? model : piModelRefToCanonical(model);
     const named = canonical.split("/", 1)[0];
     const provider = MODEL_EXECUTION_PROVIDERS.find((known) => known === named);
     if (provider === undefined || providerRowEntries(provider, env) !== undefined) return undefined;
@@ -57,22 +61,50 @@ export function keylessModelNotice(
 }
 
 /**
- * What a doctor warns of where the summarizer chain of `document` names a model that the daemon cannot call, written by
- * hand or by an earlier setup. The daemon itself says so only behind a session that it was to fold.
+ * What a doctor warns of where the summarizer chain of `document` names a model that the daemon cannot call for a session of
+ * `harness`, written by hand or by an earlier setup. The daemon itself says so only behind a session that it was to fold.
+ * Pi's own names for a provider are the daemon's in Pi alone.
  */
 export function uncallableModelWarning(
     document: Partial<Settings> & Parameters<typeof daemonJobs>[0],
+    harness: ListedModels["harness"],
 ): string | undefined {
     if (document.enabled === false || daemonJobs(document).length === 0) return undefined;
-    const uncallable = normalizeSummarizerChain(document.history_summarizer).filter((model) => {
-        const canonical = piModelRefToCanonical(model);
-        return !MODEL_EXECUTION_PROVIDERS.some((known) => canonical.startsWith(`${known}/`));
-    });
+    const block: Record<string, unknown> = document.history_summarizer ?? {};
+    const isUncallable = (model: string): boolean => {
+        const called = harness === "Pi" ? piModelRefToCanonical(model) : model;
+        return !MODEL_EXECUTION_PROVIDERS.some((known) => called.startsWith(`${known}/`));
+    };
+    const uncallable = [...summarizerChainByKey(block)].filter(([model]) => isUncallable(model));
     if (uncallable.length === 0) return undefined;
+    const byKey = new Map<string, string[]>();
+    for (const [model, key] of uncallable) byKey.set(key, [...(byKey.get(key) ?? []), model]);
+    const named = [...byKey].map(
+        ([key, models]) => `${models.join(" or ")}, which history_summarizer.${key} names`,
+    );
+    const isPisName = (model: string): boolean => piModelRefToCanonical(model) !== model;
+    const others = uncallable.filter(([model]) => !isPisName(model));
+    const isForSetup = others.some(([, key]) => key !== "fallback_models");
+    // Setup's answer on the model takes the two keys of the module out, and then this one counts again.
+    const kept = summarizerChainByKey({ fallback_models: block.fallback_models }).keys();
+    const byHand =
+        isForSetup || byKey.has("fallback_models")
+            ? [...kept].filter((model) => isUncallable(model) && !isPisName(model))
+            : [];
+    const ways = [
+        ...uncallable
+            .filter(([model]) => isPisName(model))
+            .map(
+                ([model]) =>
+                    `Write ${piModelRefToCanonical(model)} for ${model}, a name that Pi alone has.`,
+            ),
+        isForSetup && `Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`,
+        byHand.length > 0 &&
+            `Take ${byHand.join(" and ")} out of history_summarizer.fallback_models by hand: setup leaves that key as it is.`,
+    ];
     return (
-        `The daemon cannot call ${uncallable.join(" or ")}, which history_summarizer names, so it does not use it to ` +
-        `${daemonJobs(document).join(" and ")}. It calls ${CALLED_PROVIDERS}. Run \`eidnara setup\` and answer ` +
-        `\`${CHOOSE_MODEL_ANSWER}\`.`
+        `The daemon cannot call ${named.join(", or ")}, so it does not use ${uncallable.length === 1 ? "it" : "them"} to ` +
+        `${daemonJobs(document).join(" and ")}. It calls ${CALLED_PROVIDERS}. ${ways.filter(Boolean).join(" ")}`
     );
 }
 
@@ -127,9 +159,13 @@ export function endSetup(
     }
     prompts.log.message(line);
     const again = `run this again and choose "${CHOOSE_MODEL_ANSWER}"`;
+    // Without a model beside it nothing comes of taking the key out alone.
+    const orAlone = namesModel(document.history_summarizer)
+        ? "take that key out of the file, or "
+        : "";
     const [why, way] =
         cause === SUMMARIZER_DISABLED
-            ? [cause, `To have them, take that key out of the file, or ${again}.`]
+            ? [cause, `To have them, ${orAlone}${again}.`]
             : ["No summarizer model is named", `To name one, ${again}.`];
     prompts.outro(`${why}: Eidnara makes no summaries and no memories. ${way}`);
 }
@@ -145,9 +181,15 @@ export function proposedWithoutModelWarning({
     // The loader gives no chain for a file that is refused, also where it names one.
     if (admission.status === "unresolved" || proposed.enabled === false) return undefined;
     if (memoryExtractionNotice(proposed, admission) === undefined) return undefined;
-    const why = isSummarizerTurnedOff(proposed)
-        ? "The proposed user configuration turns the summarizer off (history_summarizer.disable). Until it is on again, memory extraction waits."
-        : "The proposed user configuration names no summarizer model. Until it names one, memory extraction waits.";
+    const [does, until] = !isSummarizerTurnedOff(proposed)
+        ? ["names no summarizer model", "it names one"]
+        : namesModel(proposed.history_summarizer)
+          ? ["turns the summarizer off (history_summarizer.disable)", "it is on again"]
+          : [
+                "turns the summarizer off (history_summarizer.disable) and names no model for it",
+                "it is on again and has one",
+            ];
+    const why = `The proposed user configuration ${does}. Until ${until}, memory extraction waits.`;
     return `${why} ${WAITING_MESSAGES_EXPIRE}`;
 }
 
@@ -188,5 +230,7 @@ export function waitingExtractionWarning(loaded: Loaded, inHarness?: string): st
 export function waitsWhileOffNotice(loaded: Loaded, inHarness?: string): string | undefined {
     const lead = whereQueued(loaded, inHarness);
     if (loaded === undefined || lead === undefined) return undefined;
-    return isSummarizerTurnedOff(loaded.config) ? `${lead}${MESSAGES_WAIT_WHILE_OFF}` : undefined;
+    return isSummarizerTurnedOff(loaded.config)
+        ? `${lead}${messagesWaitWhileOff(loaded.config.history_summarizer)}`
+        : undefined;
 }

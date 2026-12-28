@@ -382,10 +382,14 @@ describe("memory extraction notice", () => {
     });
 
     it("names the key where history_summarizer.disable is true, whatever models stand beside it", () => {
-        for (const models of [{}, { model: "provider/summarizer" }, { module_model: "a/b" }]) {
+        for (const [models, once] of [
+            [{}, "take the key out and name a summarizer model"],
+            [{ model: "provider/summarizer" }, "take the key out"],
+            [{ module_model: "a/b" }, "take the key out"],
+        ] as const) {
             const history_summarizer = { ...models, disable: true };
             expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
-                "history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.",
+                `history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`,
             );
             // A footer names the key too, and not the setup that would write a model.
             expect(memoryExtractionStatus({ history_summarizer }, admitted)).toBe(

@@ -23,9 +23,16 @@ describe("the settings without effect", () => {
         expect(saidWithoutEffect(SCHEMA).sort()).toEqual([...KEYS_WITHOUT_EFFECT].sort());
     });
 
-    test("say so inside their blocks too, where an editor shows each key by itself", () => {
-        for (const path of ["commit_cluster_trigger", "sqlite", "storage", "shadow_embedding"]) {
-            const inside = Object.values(SCHEMA.properties[path].properties);
+    test("say so of each key inside five of the blocks, where an editor shows it by itself", () => {
+        const { properties } = SCHEMA;
+        for (const block of [
+            properties.commit_cluster_trigger,
+            properties.sqlite,
+            properties.storage,
+            properties.shadow_embedding,
+            properties.memory.properties.git_commit_indexing,
+        ]) {
+            const inside = Object.values(block.properties);
             expect(inside.length).toBeGreaterThan(0);
             for (const setting of inside)
                 expect((setting as { description: string }).description).toStartWith(
@@ -34,7 +41,7 @@ describe("the settings without effect", () => {
         }
     });
 
-    test("are none that the daemon reads", () => {
+    test("are named by no pointer literal in the daemon's config.rs", () => {
         const daemon = readFileSync(join(ROOT, "crates", "daemon", "src", "config.rs"), "utf-8");
         const read = [...daemon.matchAll(/"\/([A-Za-z_0-9/]+)"/g)].map(([, pointer = ""]) =>
             pointer.replaceAll("/", "."),

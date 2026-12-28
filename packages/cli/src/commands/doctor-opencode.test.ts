@@ -485,6 +485,8 @@ describe("doctor OpenCode conflict repair", () => {
             await runDoctor({ cwd });
             return warns.filter((m) => m.includes("have no effect"));
         };
+        const ofTheProject =
+            "Ignoring sqlite.* from project config (no effect: nothing reads it, whichever file sets it).";
         try {
             expect(await run({ history_summarizer: { model: "openai/gpt-6" } })).toEqual([]);
             const said = await run({
@@ -496,6 +498,14 @@ describe("doctor OpenCode conflict repair", () => {
                     "have no effect: disabled_hooks, history_summarizer.prompt.",
                 ),
             ]);
+            expect(warns.filter((m) => m.includes("sqlite"))).toEqual([
+                expect.stringContaining(ofTheProject),
+            ]);
+            // One key in both files is told of both, and neither says that it does something.
+            expect(await run({ sqlite: { cache_size_mb: 128 } })).toEqual([
+                expect.stringContaining("have no effect: sqlite."),
+            ]);
+            expect(warns.filter((m) => m.includes(ofTheProject))).toHaveLength(1);
         } finally {
             warnSpy.mockRestore();
             restore();

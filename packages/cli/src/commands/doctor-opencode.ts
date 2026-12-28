@@ -778,9 +778,9 @@ export async function runDoctor(
     if (waiting !== undefined) warn(waiting);
     const waitsWhileOff = waitsWhileOffNotice(loaded, inOpenCode);
     if (waitsWhileOff !== undefined) log.info(waitsWhileOff);
-    const keyless = keylessModelNotice(loaded?.config ?? {});
+    const keyless = keylessModelNotice(loaded?.config ?? {}, process.env, "OpenCode");
     if (keyless !== undefined) log.info(keyless);
-    const uncallable = uncallableModelWarning(loaded?.config ?? {});
+    const uncallable = uncallableModelWarning(loaded?.config ?? {}, "OpenCode");
     if (uncallable !== undefined) warn(uncallable);
 
     if (userPathsAvailable && !tuiFiles.some((file) => file.present)) {

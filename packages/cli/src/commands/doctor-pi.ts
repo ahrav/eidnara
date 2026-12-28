@@ -567,7 +567,7 @@ async function runHealthChecks(options: {
     if (waitsWhileOff !== undefined) add(results, "info", waitsWhileOff);
     const keyless = keylessModelNotice(loadedConfig?.config ?? {});
     if (keyless !== undefined) add(results, "info", keyless);
-    const uncallable = uncallableModelWarning(loadedConfig?.config ?? {});
+    const uncallable = uncallableModelWarning(loadedConfig?.config ?? {}, "Pi");
     if (uncallable !== undefined) add(results, "warn", uncallable);
     if (loading.length > 1) {
         add(
