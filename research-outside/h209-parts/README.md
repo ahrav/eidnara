@@ -50,6 +50,8 @@ One directory a batch, one a cell (`<harness>-<kind>-<arm>`): `meter.jsonl.gz` (
   tokens (`--enforce 200000`), at the tip (with the harness alone beside) and on the prototype's build.
 - `two-tip`, `two-proto`: two tool calls in one answer of the model (a picture of 52 KB from `read` and a tool's
   text of 300 KB in Pi), with the refusing model, at the tip and on the prototype's build.
+- `time1`, `time2`, `time3`: eight cells of `main` again, one at a time on the idle host, for the spread of a pass's
+  time (`run-time.sh`).
 - `tests/`: the prototype's test at the tip's rule (fails) and on the branch, the daemon's `cargo nextest run
   --profile ci -p daemon --locked` (7,028 passed), `cargo test -p daemon --lib` under 96 threads (12 timing failures,
   each passing alone), clippy and formatting.

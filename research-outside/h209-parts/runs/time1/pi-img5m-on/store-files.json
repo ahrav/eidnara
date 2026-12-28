@@ -1,0 +1,70 @@
+[
+  {
+    "file": "eidnara/rust-e2e-pids.json",
+    "bytes": 129
+  },
+  {
+    "file": "eidnara/run/host-lifecycle.json",
+    "bytes": 250
+  },
+  {
+    "file": "eidnara/run/connection.json",
+    "bytes": 686
+  },
+  {
+    "file": "eidnara/direct-host.log",
+    "bytes": 38931
+  },
+  {
+    "file": "eidnara/context/98cd9ba2453a56b5.lease",
+    "bytes": 20
+  },
+  {
+    "file": "eidnara/context/store.db",
+    "bytes": 1048576
+  },
+  {
+    "file": "eidnara/context/store.db-wal",
+    "bytes": 4202432
+  },
+  {
+    "file": "eidnara/context/store.db-shm",
+    "bytes": 32768
+  },
+  {
+    "file": "eidnara/context/kernel/leases/668a306215d86862.lease",
+    "bytes": 20
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite",
+    "bytes": 892928
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite-wal",
+    "bytes": 1989992
+  },
+  {
+    "file": "eidnara/context/kernel/kernel.sqlite-shm",
+    "bytes": 32768
+  },
+  {
+    "file": "eidnara/context/kernel/acknowledged-commits",
+    "bytes": 32
+  },
+  {
+    "file": "eidnara/context/kernel/purge-intent.jsonl",
+    "bytes": 0
+  },
+  {
+    "file": "fixture-config/eidnara/eidnara.jsonc",
+    "bytes": 218
+  },
+  {
+    "file": ".eidnara-coordination/transaction.lock",
+    "bytes": 0
+  },
+  {
+    "file": ".eidnara-coordination/lifetime.lock",
+    "bytes": 0
+  }
+]
