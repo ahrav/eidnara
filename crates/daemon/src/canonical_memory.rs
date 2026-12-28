@@ -1792,6 +1792,7 @@ mod tests {
                 summary: summary.to_string(),
                 rationale: String::new(),
             },
+            attribution: Default::default(),
             created_commit_seq: 1,
             sensitivity: Sensitivity::Normal,
         }

@@ -12,14 +12,25 @@ use crate::json_string::canonical_string_end;
 pub(super) const SUMMARY: &[u8] = b"{\"summary\":";
 pub(super) const RATIONALE: &[u8] = b",\"rationale\":";
 /// What stands ahead of the names that a decision's attribution adds behind them, where it has them.
-const ATTRIBUTION: [&[u8]; 2] = [b",\"author\":", b",\"applies_to\":"];
+pub(super) const AUTHOR: &[u8] = b",\"author\":";
+pub(super) const APPLIES_TO: &[u8] = b",\"applies_to\":";
 
-/// The string tokens of the summary and of the rationale of a payload that is the text the kernel writes for a
-/// decision payload: the two fields in stored order, and behind them the author and the one principal it applies to,
-/// where it names them, each string in `serde_json`'s encoding. Any other text is
+/// Where the string tokens stand in the text that the kernel writes for a decision payload: the summary and the
+/// rationale, and the author and the one principal it applies to, where it names them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Tokens {
+    pub(super) summary: Range<usize>,
+    pub(super) rationale: Range<usize>,
+    pub(super) author: Option<Range<usize>>,
+    pub(super) applies_to: Option<Range<usize>>,
+}
+
+/// The string tokens of a payload that is the text the kernel writes for a decision payload: the two texts in stored
+/// order, and behind them the author and the one principal it applies to, where it names them, each string in
+/// `serde_json`'s encoding. Any other text is
 /// `None`. A page serves these tokens as they are stored, so the encoding is held to `serde_json`'s own bytes; the
 /// term test needs no more than that each escape stands for a character no term holds.
-pub(super) fn canonical_tokens(payload: &str) -> Option<(Range<usize>, Range<usize>)> {
+pub(super) fn canonical_tokens(payload: &str) -> Option<Tokens> {
     let payload = payload.as_bytes();
     if !payload.starts_with(SUMMARY) {
         return None;
@@ -31,12 +42,21 @@ pub(super) fn canonical_tokens(payload: &str) -> Option<(Range<usize>, Range<usi
     let start = summary.end + RATIONALE.len();
     let rationale = start..canonical_string_end(payload, start)?;
     let mut end = rationale.end;
-    for name in ATTRIBUTION {
+    let mut named = [None, None];
+    for (name, token) in [AUTHOR, APPLIES_TO].into_iter().zip(&mut named) {
         if payload[end..].starts_with(name) {
-            end = canonical_string_end(payload, end + name.len())?;
+            let start = end + name.len();
+            end = canonical_string_end(payload, start)?;
+            *token = Some(start..end);
         }
     }
-    (payload[end..] == *b"}").then_some((summary, rationale))
+    let [author, applies_to] = named;
+    (payload[end..] == *b"}").then_some(Tokens {
+        summary,
+        rationale,
+        author,
+        applies_to,
+    })
 }
 
 /// The terms of a query, held for a search of stored bytes.
@@ -80,7 +100,9 @@ impl PayloadTerms {
         if !ascii_lowering_suffices(self.all_ascii, text) {
             return None;
         }
-        let (summary, rationale) = canonical_tokens(text)?;
+        let Tokens {
+            summary, rationale, ..
+        } = canonical_tokens(text)?;
         scratch.clear();
         push_text(scratch, &payload[summary.start + 1..summary.end - 1]);
         scratch.push(b'\n');

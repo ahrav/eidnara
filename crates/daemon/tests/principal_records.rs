@@ -333,10 +333,10 @@ async fn author_reader_and_applicability_are_stored_apart_and_taken_from_the_rou
         ),
     ] {
         let ids = [id.to_owned()];
-        let stored = store.decision_attributions_as_of_for_test(&ids, daemon.tip());
-        assert_eq!(stored.unwrap(), [(id.to_owned(), attribution)]);
         let rows = store.decisions_for_objects_as_of(&ids, daemon.tip());
-        let scope = rows.unwrap().remove(0).scope_id.unwrap();
+        let stored = rows.unwrap().remove(0);
+        assert_eq!(stored.attribution, attribution, "{id}");
+        let scope = stored.scope_id.unwrap();
         let terms = store.scope_terms(&scope).unwrap();
         let terms = terms.iter().map(|term| {
             let value = term.exact_value.as_deref().unwrap();
@@ -415,8 +415,8 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
             author: Some(author.to_owned()),
             applies_to: applies_to.map(str::to_owned),
         };
-        let stored = (daemon.store()).decision_attributions_as_of_for_test(&[id.to_owned()], at);
-        assert_eq!(stored.unwrap(), [(id.to_owned(), expected)]);
+        let stored = (daemon.store()).decisions_for_objects_as_of(&[id.to_owned()], at);
+        assert_eq!(stored.unwrap().remove(0).attribution, expected, "{id}");
     }
     daemon.shutdown().await;
 }
@@ -586,10 +586,9 @@ async fn an_earlier_store_reads_back_as_it_was() {
         let chain = reader.call("kernel.chain", json!({"ids": ["early-1"]}));
         assert_eq!(chain.await["chains"][0]["head_id"], "early-3");
     }
-    let ids = ["early-2".to_owned()];
-    let named = daemon.store().decision_attributions_as_of_for_test(&ids, 2);
-    let unnamed = (ids[0].clone(), DecisionAttribution::default());
-    assert_eq!(named.unwrap(), [unnamed]);
+    let named = (daemon.store()).decisions_for_objects_as_of(&["early-2".to_owned()], 2);
+    let unnamed = DecisionAttribution::default();
+    assert_eq!(named.unwrap().remove(0).attribution, unnamed);
     assert_eq!(stored_rows(&path), laid);
     let next = supersede("early-3", row("later", 3, "fourth text"));
     alice.committed("next", vec![next]).await;

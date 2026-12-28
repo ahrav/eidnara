@@ -4415,7 +4415,12 @@ answer is that failure's state alone, with no `chains` member.
 are defined in `crates/daemon/src/kernel_routes/read.rs`, beside the kernel
 routes' shared envelope, as Section 7.12 says of that envelope. This section is
 normative for the five request members and the three answer members a matching
-page adds, and for what fails a matching page; it does not restate the route.
+page adds, for what fails a matching page, and for the payload members `author`
+and `applies_to` of every page; it does not otherwise restate the route.
+
+On every `kernel.read` page, a decision's `payload` carries `summary` and
+`rationale`, masked as below, and each stored `author` or `applies_to` unchanged
+and unmasked. A row with neither identifier keeps its encoding.
 
 The request members stand together:
 
@@ -4433,8 +4438,9 @@ body is refused with `invalid_params`, before any row is read, where it holds
 without `matching`; `room` without `top`; any of the five beside `object_ids` or
 `gated: true`; a member out of its bound or of another type; or a query with no
 term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
-`before` do. A body without the members gets an
-answer of the shape, and by the page rules, that stood before them. The bytes of
+`before` do. A body without the five members gets an answer of the shape, and by
+the page rules, that stood before them, but for the payload members `author` and
+`applies_to`. The bytes of
 a decision's `summary` and `rationale` can differ from one build to another,
 since each page masks these two texts by the secret scanner of the running
 build; the length of an encoded page, and the row at which its byte budget ends
@@ -5061,7 +5067,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, and what fails a matching page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract, but for what Section 7.16 states.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, what fails a matching page, and the payload members `author` and `applies_to` of every page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract, but for what Section 7.16 states.
 
 ## 18. Provenance ledger
 

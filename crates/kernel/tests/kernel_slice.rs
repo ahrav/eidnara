@@ -1237,8 +1237,7 @@ fn a_secret_bearing_selector_cannot_reach_another_decision() {
 }
 
 /// A decision's attribution is stored as two named members behind its text and read by those names alone. A payload that
-/// stores the two texts as a list, which the decision's reader takes, names nobody; one that the decision's reader
-/// refuses is refused here too. A name that holds a secret is refused, not masked.
+/// stores the two texts as a list names nobody, and one that lacks a text, or lists a third, is refused.
 #[test]
 fn an_attribution_is_stored_and_read_by_its_named_members() {
     let dir = tempfile::tempdir().unwrap();
@@ -1254,14 +1253,6 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
             Ok(String::new())
         })
     };
-    let secret = DecisionAttribution {
-        author: Some(SECRET.to_string()),
-        applies_to: None,
-    };
-    assert!(matches!(
-        write("secret", secret),
-        Err(KernelError::InvalidInput)
-    ));
     write("named", named.clone()).unwrap();
     let db = Connection::open(dir.path().join("kernel.sqlite")).unwrap();
     let stored: String = db
@@ -1277,18 +1268,11 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
     let ids = ["decision-object-1".to_string()];
     let tip = store.tip().unwrap();
     let read = || {
-        let attributed = store.decision_attributions_as_of_for_test(&ids, tip);
-        let decided = store.decisions_for_objects_as_of(&ids, tip);
-        (
-            attributed.map(|mut rows| rows.remove(0).1),
-            decided.map(|mut rows| rows.remove(0).payload.summary),
-        )
+        let rows = store.decisions_for_objects_as_of(&ids, tip);
+        rows.map(|mut rows| rows.remove(0))
+            .map(|row| (row.attribution, row.payload.summary))
     };
-    let (attributed, summary) = read();
-    assert_eq!(
-        (attributed.unwrap(), summary.unwrap()),
-        (named, "decision 1".to_string())
-    );
+    assert_eq!(read().unwrap(), (named, "decision 1".to_string()));
     let rewrite = |payload: &str| {
         db.execute(
             "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB)",
@@ -1297,9 +1281,8 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
         .unwrap();
     };
     rewrite(r#"["decision 1","because 1"]"#);
-    let (attributed, summary) = read();
     assert_eq!(
-        (attributed.unwrap(), summary.unwrap()),
+        read().unwrap(),
         (DecisionAttribution::default(), "decision 1".to_string())
     );
     for refused in [
@@ -1307,16 +1290,61 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
         r#"{"author":"alice"}"#,
     ] {
         rewrite(refused);
-        let (attributed, summary) = read();
+        let row = read();
         assert!(
-            matches!(attributed, Err(KernelError::CorruptCanonicalRow)),
-            "{refused}: {attributed:?}"
-        );
-        assert!(
-            matches!(summary, Err(KernelError::CorruptCanonicalRow)),
-            "{refused}: {summary:?}"
+            matches!(row, Err(KernelError::CorruptCanonicalRow)),
+            "{refused}: {row:?}"
         );
     }
+}
+
+/// A name that holds a secret is refused at each write that takes it, an insert and a correction, and neither is masked
+/// nor stored.
+#[test]
+fn an_attribution_with_a_secret_is_refused_at_an_insert_and_a_correction() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    seed_domain(&store);
+    let insert = |key: &str, spec, attribution: DecisionAttribution| {
+        store.commit(intent(key, 'd'), |envelope| {
+            envelope.insert_attributed_decision(spec, attribution)?;
+            Ok(String::new())
+        })
+    };
+    insert("first", decision(1), DecisionAttribution::default()).unwrap();
+    let correct = |key: &str, attribution: DecisionAttribution| {
+        store.commit(intent(key, 'e'), |envelope| {
+            let replaced = "decision-object-1";
+            envelope.supersede_attributed_decision(replaced, decision(2), attribution)?;
+            Ok(String::new())
+        })
+    };
+    let tip = store.tip().unwrap();
+    let secret = || Some(SECRET.to_string());
+    for (name, author, applies_to) in [("author", secret(), None), ("applies_to", None, secret())] {
+        let attribution = DecisionAttribution { author, applies_to };
+        let inserted = insert(name, decision(2), attribution.clone());
+        assert!(
+            matches!(inserted, Err(KernelError::InvalidInput)),
+            "{name}: {inserted:?}"
+        );
+        let corrected = correct(name, attribution);
+        assert!(
+            matches!(corrected, Err(KernelError::InvalidInput)),
+            "{name}: {corrected:?}"
+        );
+        assert_eq!(
+            store.tip().unwrap(),
+            tip,
+            "{name}: a refused write moved the tip"
+        );
+    }
+    // The names alone were at fault.
+    let clean = DecisionAttribution {
+        author: Some("alice".to_string()),
+        applies_to: Some("alice".to_string()),
+    };
+    correct("clean", clean).unwrap();
 }
 
 #[test]
