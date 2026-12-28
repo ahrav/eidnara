@@ -211,3 +211,29 @@ fn a_store_with_this_builds_marker_and_one_more_table_is_refused() {
         assert!(!opens_all(&report), "{file}");
     }
 }
+
+/// A root with no record has no daemon to name; a record whose process stands names a daemon in whose way the look
+/// stands, and one whose process is gone names a daemon that was ended without a stop. This test's own process is the
+/// one that stands; no process has the highest id a Linux kernel can give plus one.
+#[test]
+fn a_daemons_record_is_named_with_whether_its_process_stands() {
+    let dir = closed_root();
+    assert_eq!(look(dir.path(), None, 0)["daemon"], serde_json::Value::Null);
+    let run = dir.path().join("eidnara/run");
+    std::fs::create_dir_all(&run).unwrap();
+    let record = |pid: u64| {
+        std::fs::write(
+            run.join("host-lifecycle.json"),
+            format!(r#"{{"phase":"running","pid":{pid},"payload_manifest_digest":"d"}}"#),
+        )
+        .unwrap();
+        look(dir.path(), None, 0)["daemon"].clone()
+    };
+    let own = u64::from(std::process::id());
+    assert_eq!(
+        record(own),
+        serde_json::json!({"phase": "running", "pid": own, "process_stands": true, "payload_manifest_digest": "d"})
+    );
+    let none = (1_u64 << 22) + 1;
+    assert_eq!(record(none)["process_stands"], false);
+}

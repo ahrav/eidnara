@@ -139,6 +139,27 @@ fn last_payload(data_root: &Path, this_program_sha256: Option<&str>) -> Value {
     json!({"digest": digest, "launcher_sha256": launcher, "is_this_program": is_this_program})
 }
 
+/// The record that a daemon keeps under the root while it runs, and whether its process still stands. A stop removes
+/// `run/host-lifecycle.json`, so a record that is read names a daemon that runs, behind whose logs the counts of this
+/// look stand, or one that was ended without a stop. The kernel may have given the process id to another program.
+fn daemon_record(data_root: &Path) -> Value {
+    let read = std::fs::read(data_root.join("eidnara/run/host-lifecycle.json"));
+    let Some(record) = read
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    else {
+        return Value::Null;
+    };
+    let pid = record["pid"].as_u64();
+    let stands = pid.is_some_and(|pid| Path::new("/proc").join(pid.to_string()).exists());
+    json!({
+        "phase": record["phase"],
+        "pid": pid,
+        "process_stands": stands,
+        "payload_manifest_digest": record["payload_manifest_digest"],
+    })
+}
+
 /// The look at `data_root`. `this_program_sha256` is the SHA-256 of the program that asks, where it could read its
 /// own file; `now_ms` dates the waiting sources.
 pub fn look(data_root: &Path, this_program_sha256: Option<&str>, now_ms: i64) -> Value {
@@ -147,6 +168,7 @@ pub fn look(data_root: &Path, this_program_sha256: Option<&str>, now_ms: i64) ->
     json!({
         "schema": "eidnara.stores/v1",
         "data_root": data_root,
+        "daemon": daemon_record(data_root),
         "last_payload": last_payload(data_root, this_program_sha256),
         "stores": [
             store(
