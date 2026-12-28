@@ -3,11 +3,50 @@ import { loadUserTierConfigText } from "@eidnara/opencode/config";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import {
     keylessModelNotice,
+    uncallableModelWarning,
     unlistedModelNotice,
     waitingExtractionWarning,
 } from "./waiting-extraction";
 
 const load = (config: unknown) => loadUserTierConfigText("/eidnara.jsonc", JSON.stringify(config));
+
+describe("a doctor's warning of a summarizer that the daemon cannot call", () => {
+    const of = (history_summarizer: object, more = {}) =>
+        uncallableModelWarning(load({ history_summarizer, ...more }).config);
+    const COPILOT = "github-copilot/gpt-5.4";
+
+    it("names each such model of the chain, whatever stands beside it", () => {
+        for (const [block, named] of [
+            [{ model: COPILOT }, COPILOT],
+            [{ model: COPILOT, thinking_level: "medium" }, COPILOT],
+            [{ model: "github-copilot /gpt-5.4" }, COPILOT],
+            [
+                { model: "openrouter/a", fallback_models: ["openai/gpt-6", COPILOT] },
+                `openrouter/a or ${COPILOT}`,
+            ],
+        ] as const)
+            expect(of(block)).toBe(
+                `The daemon cannot call ${named}, which history_summarizer names, so it does not use it to fold history and sort memories. It calls Anthropic, OpenAI, Google and Amazon Bedrock. Run \`eidnara setup\` and answer \`Choose a summarizer model\`.`,
+            );
+    });
+
+    it("says nothing of a model that the daemon calls, by each spelling, or where it calls none", () => {
+        for (const model of [
+            "anthropic/claude-haiku-4-5",
+            "openai/gpt-6",
+            "openai-codex/gpt-6",
+            "google/gemini-3-flash",
+            "google-antigravity/gemini-3-flash",
+            "amazon-bedrock/claude-haiku-4-5",
+        ])
+            expect(of({ model })).toBeUndefined();
+        expect(of({})).toBeUndefined();
+        expect(of({ model: COPILOT, disable: true })).toBeUndefined();
+        expect(of({ model: COPILOT }, { enabled: false })).toBeUndefined();
+        const idle = { compaction: { enabled: false }, memory: { enabled: false } };
+        expect(of({ model: COPILOT }, idle)).toBeUndefined();
+    });
+});
 
 describe("the notice of a shell without a key for the first model", () => {
     const of = (model: string | undefined, env: Record<string, string> = {}, more = {}) =>

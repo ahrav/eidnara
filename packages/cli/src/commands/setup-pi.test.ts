@@ -1254,6 +1254,9 @@ describe("runSetup", () => {
             expect(prompts.messages.join("\n")).not.toContain("Config written");
         }
         expect(prompts.messages.join("\n")).toContain("HistorySummarizer: existing chain kept");
+        const levelless = `context_researcher runs ${COPILOT} without a thinking level, `;
+        const asks = prompts.messages.filter((message) => message.includes(levelless));
+        expect(asks).toHaveLength(standing === COPILOT ? 1 : 0);
     });
 
     it.each([

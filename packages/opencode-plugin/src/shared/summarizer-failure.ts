@@ -62,6 +62,8 @@ const KEY_VARIABLES: Readonly<Record<string, string>> = {
 
 const RESTART = ", close every harness, run `eidnara daemon stop`, and start again";
 const SETUP = "`eidnara setup`";
+/** The providers whose models the daemon itself calls. */
+export const CALLED_PROVIDERS = "Anthropic, OpenAI, Google and Amazon Bedrock";
 const OTHER_MODEL = `Or choose another model with ${SETUP}.`;
 const FIRST_MODEL =
     "Or put a model first whose provider the daemon has a key for, which then gets the session's text. A later one " +
@@ -124,7 +126,7 @@ const WORDS: Readonly<Record<string, Words>> = {
     provider_unsupported: {
         short: (model) => `the provider of ${model} is not supported`,
         fact: (model) =>
-            `Eidnara cannot call the provider of ${model}. It calls Anthropic, OpenAI, Google and Amazon Bedrock.`,
+            `Eidnara cannot call the provider of ${model}. It calls ${CALLED_PROVIDERS}.`,
         step: () => `Choose a model of one of these with ${SETUP}`,
         otherModel: false,
     },

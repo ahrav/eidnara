@@ -986,6 +986,36 @@ describe("Pi doctor", () => {
         },
     );
 
+    it("asks for a thinking level where the researcher runs on GitHub Copilot, and praises none of the summarizer's", async () => {
+        const LEVELLESS =
+            'context_researcher runs github-copilot/gpt-5.4 without a thinking level, which GitHub Copilot refuses for a reasoning model. Set context_researcher.thinking_level in your eidnara.jsonc, such as "medium".';
+        const model = "github-copilot/gpt-5.4";
+        for (const [config, levelless, uncallable] of [
+            [{ context_researcher: { model } }, 1, 0],
+            [{ context_researcher: { model, thinking_level: "medium" } }, 0, 0],
+            [{ context_researcher: { model, disable: true } }, 0, 0],
+            [{ context_researcher: { model: "openai/gpt-6" } }, 0, 0],
+            [{ history_summarizer: { model } }, 0, 1],
+            [{ history_summarizer: { model, thinking_level: "medium" } }, 0, 1],
+        ] as const) {
+            const root = makeTempRoot();
+            const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+            const agentDir = setEnv(root, cwd);
+            writeHealthyFiles(agentDir, cwd);
+            writeFileSync(
+                join(root, ".config", "eidnara", "eidnara.jsonc"),
+                JSON.stringify(config),
+            );
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            const said = (text: string) => prompts.messages.filter((line) => line.includes(text));
+            expect(said(`WARN ${LEVELLESS}`)).toHaveLength(levelless);
+            expect(said(`WARN The daemon cannot call ${model}, `)).toHaveLength(uncallable);
+            expect(said(model)).toHaveLength(levelless + uncallable);
+            expect(said("without a thinking level")).toHaveLength(levelless);
+        }
+    });
+
     it.if(process.platform !== "win32")(
         "fails a symlinked log path instead of reading the link target",
         async () => {

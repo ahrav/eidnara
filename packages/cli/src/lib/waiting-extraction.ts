@@ -21,6 +21,7 @@ import {
 } from "@eidnara/opencode/shared/memory-capture";
 import { credentialName } from "@eidnara/opencode/shared/moved-address";
 import { CHOOSE_MODEL_ANSWER } from "@eidnara/opencode/shared/setup-answers";
+import { CALLED_PROVIDERS } from "@eidnara/opencode/shared/summarizer-failure";
 import type { PromptIO } from "./prompts";
 
 type Settings = Pick<EidnaraPluginConfig, "enabled" | "memory" | "history_summarizer" | "host">;
@@ -51,6 +52,26 @@ export function keylessModelNotice(
         `This shell has no ${credentialName(provider)}. The daemon asks ${model} to ${jobs.join(" and ")}, with the one ` +
         "from the environment that OpenCode or Pi starts in, and a sign-in inside OpenCode or Pi does not serve for that. " +
         `Set it there before you start, or name a model first whose key you have.${spelling}`
+    );
+}
+
+/**
+ * What a doctor warns of where the summarizer chain of `document` names a model that the daemon cannot call, written by
+ * hand or by an earlier setup. The daemon itself says so only behind a session that it was to fold.
+ */
+export function uncallableModelWarning(
+    document: Partial<Settings> & Parameters<typeof daemonJobs>[0],
+): string | undefined {
+    if (document.enabled === false || daemonJobs(document).length === 0) return undefined;
+    const uncallable = normalizeSummarizerChain(document.history_summarizer).filter((model) => {
+        const canonical = piModelRefToCanonical(model);
+        return !MODEL_EXECUTION_PROVIDERS.some((known) => canonical.startsWith(`${known}/`));
+    });
+    if (uncallable.length === 0) return undefined;
+    return (
+        `The daemon cannot call ${uncallable.join(" or ")}, which history_summarizer names, so it does not use it to ` +
+        `${daemonJobs(document).join(" and ")}. It calls ${CALLED_PROVIDERS}. Run \`eidnara setup\` and answer ` +
+        `\`${CHOOSE_MODEL_ANSWER}\`.`
     );
 }
 

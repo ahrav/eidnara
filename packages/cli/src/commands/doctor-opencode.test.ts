@@ -911,6 +911,36 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("warns of a summarizer that the daemon cannot call, though OpenCode can", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(unjudged(message));
+        });
+        try {
+            for (const [model, times] of [
+                ["github-copilot/gpt-5.4", 1],
+                ["openai/gpt-6", 0],
+            ] as const) {
+                warns.length = 0;
+                const config = { history_summarizer: { model } };
+                writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), config);
+                await runDoctor({ cwd });
+                const said = warns.filter((line) =>
+                    line.startsWith(`The daemon cannot call ${model}, `),
+                );
+                expect(said).toHaveLength(times);
+            }
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("names each file that turns a memory switch off as it is written, and the switch", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);

@@ -75,7 +75,11 @@ import {
 import { copiedRelease } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
-import { keylessModelNotice, waitingExtractionWarning } from "../lib/waiting-extraction";
+import {
+    keylessModelNotice,
+    uncallableModelWarning,
+    waitingExtractionWarning,
+} from "../lib/waiting-extraction";
 import {
     buildSuffix,
     type DaemonStorageObservation,
@@ -772,6 +776,8 @@ export async function runDoctor(
     if (waiting !== undefined) warn(waiting);
     const keyless = keylessModelNotice(loaded?.config ?? {});
     if (keyless !== undefined) log.info(keyless);
+    const uncallable = uncallableModelWarning(loaded?.config ?? {});
+    if (uncallable !== undefined) warn(uncallable);
 
     if (userPathsAvailable && !tuiFiles.some((file) => file.present)) {
         fail(

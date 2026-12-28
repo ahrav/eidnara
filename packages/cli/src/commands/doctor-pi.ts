@@ -58,9 +58,14 @@ import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
 import { copiedRelease } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
+import { missingLevelNotice } from "../lib/standing-researcher";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
-import { keylessModelNotice, waitingExtractionWarning } from "../lib/waiting-extraction";
+import {
+    keylessModelNotice,
+    uncallableModelWarning,
+    waitingExtractionWarning,
+} from "../lib/waiting-extraction";
 import {
     buildSuffix,
     type DaemonStorageCheck,
@@ -532,6 +537,16 @@ async function runHealthChecks(options: {
     const allowsHome = loadedConfig?.config.allow_home_project;
     for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
 
+    const researcher = loadedConfig?.config.context_researcher;
+    const levelless =
+        researcher && researcher.disable !== true
+            ? missingLevelNotice(
+                  { model: researcher.model, thinkingLevel: researcher.thinking_level },
+                  "your eidnara.jsonc",
+              )
+            : undefined;
+    if (levelless !== undefined) add(results, "warn", levelless);
+
     // Pi loads the entries in their order, and the first Eidnara of a process is the only one that registers.
     const loading = packages.flatMap((entry) => {
         const eidnara = asEidnaraEntry(entry);
@@ -548,6 +563,8 @@ async function runHealthChecks(options: {
     if (waiting !== undefined) add(results, "warn", waiting);
     const keyless = keylessModelNotice(loadedConfig?.config ?? {});
     if (keyless !== undefined) add(results, "info", keyless);
+    const uncallable = uncallableModelWarning(loadedConfig?.config ?? {});
+    if (uncallable !== undefined) add(results, "warn", uncallable);
     if (loading.length > 1) {
         add(
             results,
