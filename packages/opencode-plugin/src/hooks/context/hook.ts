@@ -124,11 +124,32 @@ const nameWait = { forMs: 10_000, stepMs: 100 };
 /** Tests shorten the wait. */
 export const __nameWaitForTest = nameWait;
 
-/** How long a close waits for the daemon to take what the user has typed. OpenCode's terminal ends the process five
- * seconds into a quit, and the steps behind this wait need the rest. */
-const closeWait = { forMs: 3_000 };
+/** OpenCode's terminal ends the process so long behind the start of a quit. */
+const QUIT_MS = 5_000;
+/** How long the closes of a quit wait for the daemon to take what the user has typed; the steps behind it need the rest.
+ * OpenCode 1.19.6 ends its instances one behind the other, so all of them share the wait of the first, which `began`. */
+const closeWait = { forMs: 3_000, began: Number.NEGATIVE_INFINITY };
 /** Tests set the wait. */
 export const __closeWaitForTest = closeWait;
+
+/** The commands' lines on their way to the daemon, of all instances, and whether a close has named each in the log. */
+const linesOnTheirWay = new Set<{ isNamed: boolean }>();
+/** Tests drop the lines of an earlier one that has left its offer open. */
+export const __linesOnTheirWayForTest = linesOnTheirWay;
+/**
+ * Writes what a close can lose ahead of its wait. OpenCode can end during that, as by a second Ctrl-C, and a close that
+ * hangs keeps the instances behind it from their own.
+ */
+function nameLinesOnTheirWay(): void {
+    const lines = [...linesOnTheirWay].filter(({ isNamed }) => !isNamed);
+    if (lines.length === 0) return;
+    for (const line of lines) line.isNamed = true;
+    log(
+        `memory capture closes with a command's line on its way to the daemon (${lines.length} in all). ` +
+            "One of which no later word stands here can be lost.",
+    );
+    flushLogger();
+}
 
 /** Long enough to copy a memory's id out of the toast that names it. */
 const REPEATS_TOAST_MS = 30_000;
@@ -639,6 +660,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             .catch(() => undefined);
         return pending;
     };
+    /** Whether `projectRoot` can be another folder than the session's while capture closes. Where OpenCode gives no answer,
+     * as one that ends can, the session is taken for one of the folder in which OpenCode was started. */
+    const isUnsureAtClose = (sessionId: string, projectRoot: string): boolean =>
+        isCaptureClosing && namedDirectoryBySession.get(sessionId) !== projectRoot;
     /** Offers `messages` detached, behind the session's earlier offers, and answers the outcome. They
      * wait in hand for the session's name. `"unnamed"` says that they were let go without one: a
      * checkpoint of the named session reads them from the transcript. A command's line, whose caller
@@ -664,6 +689,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 const createdAt = offer ? 0 : await namedOwnSession(sessionId, until, guard.stop);
                 if (guard.stop()) return guard.stoppedBy();
                 if (createdAt === undefined) return "unnamed";
+                if (isUnsureAtClose(sessionId, projectRoot)) return "closed";
                 if (writtenAt !== undefined && writtenAt < createdAt) return "copied";
                 const model = liveModelBySession.get(sessionId);
                 const outcome = await captureCheckpoint({
@@ -737,11 +763,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (!offer.handed) closed();
         };
         waitingLines.add(waiting);
+        const onItsWay = { isNamed: false };
+        linesOnTheirWay.add(onItsWay);
         const id = `opencode-command-${randomUUID()}`;
         const said = { id, role: "user", text: line, created_at_ms: Date.now() } as const;
         void offerUserMessages(sessionId, [said], { offer })
             .then(
                 (outcome) => {
+                    if (outcome === "accepted" && onItsWay.isNamed)
+                        log("memory capture took a command's line that was on its way at a close");
                     if (outcome === "closed") closed();
                     else if (outcome === "deleted") stopped("its session was deleted");
                     else if (outcome === "disabled") tell("capture is off in the daemon");
@@ -757,7 +787,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         );
                 },
             )
-            .finally(() => waitingLines.delete(waiting));
+            .finally(() => {
+                waitingLines.delete(waiting);
+                linesOnTheirWay.delete(onItsWay);
+            });
     };
     const checkpointUser = (sessionId: string, output: unknown): void => {
         if (isCaptureClosing || captureDisabled()) return;
@@ -894,7 +927,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 () => false,
             );
             // A deletion observed during the read fences this session; nothing may re-enqueue it.
-            if (guard.stop()) return;
+            if (guard.stop() || isUnsureAtClose(sessionId, projectRoot)) return;
             let unknownCommand: string | undefined;
             const accepted = await captureCheckpoint({
                 ...scope,
@@ -962,12 +995,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         isCaptureClosing = true;
         // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
         const drained = memoryCaptureDrain.close();
+        const now = performance.now();
+        // A close that begins later than a quit can last belongs to another one.
+        if (now - closeWait.began > QUIT_MS) closeWait.began = now;
+        const leftMs = closeWait.began + closeWait.forMs - now;
+        if (leftMs > 0) nameLinesOnTheirWay();
         // Nobody else hands in what the user typed last, unless the session is opened again.
-        if (pendingUserCaptures.size > 0 && closeWait.forMs > 0) {
+        if (pendingUserCaptures.size > 0 && leftMs > 0) {
             const taken = new AbortController();
             await Promise.race([
                 Promise.allSettled(pendingUserCaptures.values()),
-                delay(closeWait.forMs, undefined, { signal: taken.signal }).catch(() => undefined),
+                delay(leftMs, undefined, { signal: taken.signal }).catch(() => undefined),
             ]);
             taken.abort();
         }

@@ -626,19 +626,23 @@ repository.
   of it: a full queue or another project's session that refuses it whole, a daemon whose own configuration has capture
   off, a call that the transport reports as not sent, a deletion of the session or a close of the plugin, as at a
   reload, before the line was sent, and a submission after that close began. A close first waits up to three seconds
-  for the daemon to take what the user has typed, a prompt as well as such a line. An OpenCode that a signal ends, such as
-  `opencode serve` at a SIGTERM, closes no plugin, and then nothing is logged. In every other case the log says that
-  the line is not confirmed, since the daemon may hold all or part of it: an answer that did not come, a daemon that
-  could not be reached, a call in the transport that a deletion or the time limit ended, sent or not, a store that
-  failed, a refusal that names fragments the daemon had queued, and any ending behind a first request of a line above
-  64 KiB that the daemon took. A refusal and a missing answer also ask for the capture warning, which shows once until
-  a drain of the project ends with no work left. The log names an error by its kind, code, or class and never by its
-  message, so it holds no word of the line. The id names no stored message, so an undo of the message cannot lead to
-  the line, and a session review, which reads stored messages, never reads it. Where the hook is called twice for one
-  command, or two copies of the plugin are loaded, the same words are offered twice; whether they leave one statement
-  or two is D25's check of the text, the lead, and the delivery class. A script that posts a command into a subagent's
-  session before OpenCode has named it as one speaks as the user. A plugin behind this one that rewrites the command's
-  parts can cause a second offer, by a text part that it adds, or a lost line, by the text part that it removes.
+  for the daemon to take what the user has typed, a prompt as well as such a line. OpenCode 1.19.6 disposes its
+  instances one behind the other and its terminal ends the process five seconds into a quit, so the closes of a quit
+  share the three seconds of the first. The process can also end during that wait, as by a second Ctrl-C, so the log
+  says at its start how many such lines are on their way, of all instances, and of each one later whether the daemon
+  took it. An OpenCode that a signal ends, such as `opencode serve` at a SIGTERM, closes no plugin, and then
+  nothing is logged. In every other case the log says that the line is not confirmed, since the daemon may hold all or
+  part of it: an answer that did not come, a daemon that could not be reached, a call in the transport that a deletion
+  or the time limit ended, sent or not, a store that failed, a refusal that names fragments the daemon had queued, and
+  any ending behind a first request of a line above 64 KiB that the daemon took. A refusal and a missing answer also ask
+  for the capture warning, which shows once until a drain of the project ends with no work left. The log names an error
+  by its kind, code, or class and never by its message, so it holds no word of the line. The id names no stored message,
+  so an undo of the message cannot lead to the line, and a session review, which reads stored messages, never reads it.
+  Where the hook is called twice for one command, or two copies of the plugin are loaded, the same words are offered
+  twice; whether they leave one statement or two is D25's check of the text, the lead, and the delivery class. A script
+  that posts a command into a subagent's session before OpenCode has named it as one speaks as the user. A plugin behind
+  this one that rewrites the command's parts can cause a second offer, by a text part that it adds, or a lost line, by
+  the text part that it removes.
 - Evidence: OpenCode's `SessionPrompt.command` and `createUserMessage`, read on 22 December 2026 in the bundle of 1.19.0
   and in the source of 1.19.6; a run of `opencode serve` 1.19.6 on 23 December 2026, in which a plugin heard its
   `dispose` hook at a reload, no hook at a SIGTERM, and the disposal event at neither; the tests under

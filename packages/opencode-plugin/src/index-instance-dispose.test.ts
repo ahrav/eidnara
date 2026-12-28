@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
+import { __closeWaitForTest } from "./hooks/context/hook";
 import * as kernelTransport from "./hooks/context/kernel-transport";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
 import { HostModuleTransport } from "./hooks/context/module-transport";
@@ -77,7 +78,9 @@ describe("daemon transport teardown on instance disposal", () => {
         }
     });
 
-    test("the dispose hook says which command's line it loses before it waits, and cleans up once", async () => {
+    test("the dispose hook names the lines on their way at once and the one it loses ahead of its last wait, and cleans up once", async () => {
+        const wait = { ...__closeWaitForTest };
+        Object.assign(__closeWaitForTest, { forMs: 20, began: Number.NEGATIVE_INFINITY });
         const first = Promise.withResolvers<unknown>();
         let offers = 0;
         const callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -110,13 +113,23 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(offers).toBe(1);
             await submit(typed, { parts: [{ type: "subtask", command: "review" }] });
 
+            const about = () =>
+                logSpy.mock.calls
+                    .map(([message]) => String(message))
+                    .filter((message) => message.includes("a command's line"));
             const disposing = dispose();
-            // The close writes the log one timer behind its start, while the first offer still waits.
+            expect(about()).toEqual([
+                expect.stringContaining("on its way to the daemon (2 in all)"),
+            ]);
+            expect(flushSpy).toHaveBeenCalledTimes(1);
+            // The first offer has no answer yet, so the close is not over.
+            for (const end = Date.now() + 5_000; about().length < 2 && Date.now() < end; )
+                await Bun.sleep(1);
             await Bun.sleep(5);
-            expect(logSpy.mock.calls.map(([message]) => message)).toContain(
+            expect(about().slice(1)).toEqual([
                 "memory capture lost a command's line: capture closed before it was sent",
-            );
-            expect(flushSpy).toHaveBeenCalled();
+            ]);
+            expect(flushSpy).toHaveBeenCalledTimes(2);
             expect(endSpy).not.toHaveBeenCalled();
 
             first.resolve({ state: "accepted" });
@@ -126,6 +139,8 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(offers).toBe(1);
             expect(endSpy).toHaveBeenCalledTimes(1);
         } finally {
+            Object.assign(__closeWaitForTest, wait);
+            first.resolve({ state: "accepted" });
             callSpy.mockRestore();
             logSpy.mockRestore();
             flushSpy.mockRestore();

@@ -63,7 +63,13 @@ import {
     REFUSED_UNFOLDED_NOTICE,
 } from "./event-handler";
 import * as eventResolvers from "./event-resolvers";
-import { __closeWaitForTest, __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
+import {
+    __closeWaitForTest,
+    __linesOnTheirWayForTest,
+    __nameWaitForTest,
+    createEidnaraHook,
+    type EidnaraDeps,
+} from "./hook";
 import {
     createKernelClient,
     resetKernelClientsForTest,
@@ -153,6 +159,7 @@ const withoutTime = ({ id, role, text }: CaptureMessage) => ({ id, role, text })
 beforeEach(() => {
     __nameWaitForTest.forMs = 0;
     __closeWaitForTest.forMs = 0;
+    __linesOnTheirWayForTest.clear();
     // A test of the turns gives them a time of its own.
     __longestTurnForTest.ms = 0;
 });
@@ -794,6 +801,9 @@ describe("eidnara hook", () => {
         });
         const body = () => ({ type: "text", text: "Never change public APIs." });
         const LOST = "memory capture lost a command's line: ";
+        const onTheirWay = (lines: number) =>
+            `memory capture closes with a command's line on its way to the daemon (${lines} in all). ` +
+            "One of which no later word stands here can be lost.";
         const UNCONFIRMED =
             "memory capture did not confirm a command's line, and the daemon may hold all or part of it: ";
         const aboutLines = (spy: { mock: { calls: unknown[][] } }) =>
@@ -1070,6 +1080,75 @@ describe("eidnara hook", () => {
             await closing;
             expect(offered()).toHaveLength(1);
             expect(aboutLines(logSpy)).toEqual(said);
+        });
+
+        it("says at the start of a close which lines it waits for, and that the daemon took them", async () => {
+            __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
+            useTempDataHome("capture-subtask-waited-");
+            const logSpy = spyOn(logger, "log");
+            const flushSpy = spyOn(logger, "flushLogger");
+            const first = Promise.withResolvers<unknown>();
+            const { hook, run, offered } = subtaskHook({}, () => first.promise);
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            await run(ARGUMENTS, [subtask()]);
+            expect(flushSpy).not.toHaveBeenCalled();
+            const closing = hook.closeMemoryCapture();
+            const waits = onTheirWay(2);
+            expect(aboutLines(logSpy)).toEqual([waits]);
+            expect(flushSpy).toHaveBeenCalledTimes(1);
+            first.resolve({ state: "accepted" });
+            await closing;
+            expect(offered()).toHaveLength(2);
+            const took = "memory capture took a command's line that was on its way at a close";
+            expect(aboutLines(logSpy)).toEqual([waits, took, took]);
+        });
+
+        it("shares one wait among the closes of a quit, and names the lines of all at its start", async () => {
+            __closeWaitForTest.forMs = 30;
+            useTempDataHome("capture-subtask-shared-");
+            const logSpy = spyOn(logger, "log");
+            // The daemon answers nobody; the transport rejects a written request once its signal aborts.
+            const hangs = ({ signal }: RecordedCall) => {
+                const { promise, reject } = Promise.withResolvers<unknown>();
+                signal?.addEventListener("abort", () =>
+                    reject(new HostCallError("outcome_unknown", "aborted behind the write")),
+                );
+                return promise;
+            };
+            const instances = [subtaskHook({}, hangs), subtaskHook({}, hangs)];
+            for (const { run } of [...instances, ...instances]) {
+                await run(ARGUMENTS, [subtask()]);
+                await Bun.sleep(0);
+            }
+            const said = () => aboutLines(logSpy);
+            const first = instances[0]?.hook.closeMemoryCapture();
+            expect(said()).toEqual([onTheirWay(4)]);
+            await first;
+            const lost = `${LOST}capture closed before it was sent`;
+            const ofOne = [lost, `${UNCONFIRMED}daemon call outcome_unknown`];
+            expect(said().slice(1)).toEqual(ofOne);
+            // The wait is over, so the second one says at once what it loses.
+            const second = instances[1]?.hook.closeMemoryCapture();
+            expect(said().slice(3)).toEqual([lost]);
+            await second;
+            expect(said().slice(3)).toEqual(ofOne);
+        });
+
+        it("gives a close that comes later than a quit can last a wait of its own", async () => {
+            useTempDataHome("capture-subtask-later-");
+            const logSpy = spyOn(logger, "log");
+            const first = Promise.withResolvers<unknown>();
+            const { hook, run, offered } = subtaskHook({}, () => first.promise);
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            await run(ARGUMENTS, [subtask()]);
+            Object.assign(__closeWaitForTest, CLOSE_WAIT, { began: performance.now() - 6_000 });
+            const closing = hook.closeMemoryCapture();
+            expect(aboutLines(logSpy)).toEqual([onTheirWay(2)]);
+            first.resolve({ state: "accepted" });
+            await closing;
+            expect(offered()).toHaveLength(2);
         });
 
         it("calls a line that was written not confirmed when a close ends the wait, and warns of nothing", async () => {
@@ -1382,6 +1461,21 @@ describe("eidnara hook", () => {
             await idling;
             await updated(own());
             expect(offered()).toEqual([]);
+        });
+
+        it.each([
+            ["its own folder, which is the one where OpenCode was started", "/tmp", ["native-one"]],
+            ["another folder than the one where OpenCode was started", "/elsewhere", []],
+        ])("hands in at a close where OpenCode names %s", async (_, directory, expected) => {
+            waitFor(LONG);
+            Object.assign(__closeWaitForTest, CLOSE_WAIT);
+            // Each read of the session fails, so its messages go by the start folder.
+            const { hook, prompt, updated, offered } = unnamedHook();
+            await prompt("native-one");
+            const closing = hook.closeMemoryCapture();
+            await updated(hostSession(SESSION, directory));
+            await closing;
+            expect(offered()).toEqual(expected);
         });
 
         it("sends a command's line at once while a checkpoint waits for the name, or reads the store", async () => {
