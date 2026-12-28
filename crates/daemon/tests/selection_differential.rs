@@ -1055,6 +1055,25 @@ mod reference {
             .collect();
         // A pair goes whole where its call goes. Where the call stays, whole or as a skeleton, each block is counted
         // for itself, and one that is protected or a call that stays whole frees nothing.
+        let active: Vec<&ToolArc> = arcs
+            .iter()
+            .filter(|arc| !arc.reduced && !arc.provider_executed)
+            .collect();
+        let mut withheld: HashSet<String> = HashSet::new();
+        if cfg.smart_drops {
+            withheld.extend(select_supersession(&active).into_keys());
+        }
+        // Supersession leaves an arc with a protected half whole, so nothing of it goes.
+        withheld.retain(|arc_id| {
+            items.iter().any(|item| {
+                item.arc_id.as_ref() == Some(arc_id)
+                    && matches!(
+                        item.kind,
+                        SelKind::ToolCall { .. } | SelKind::ToolResult { .. }
+                    )
+                    && ctx.block_is_protected(&item.id)
+            })
+        });
         for arc in &mut arcs {
             let loose: Vec<usize> = items
                 .iter()
@@ -1073,6 +1092,7 @@ mod reference {
                 && !reasoning_adjacency_collapse_arcs.contains(&arc.arc_id);
             arc.goes = match loose.len() {
                 0 => None,
+                _ if withheld.contains(&arc.arc_id) => None,
                 _ if is_whole => Some(arc.call_bytes + arc.result_bytes),
                 _ => Some(loose.iter().sum()),
             };

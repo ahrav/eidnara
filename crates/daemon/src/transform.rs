@@ -8170,8 +8170,17 @@ fn consumed_pending_drop_ids(
     projection: &FlatProjection,
     final_coverage: Option<u64>,
 ) -> Vec<i64> {
-    let frozen_before = frozen_red_targets(loaded_core);
-    let frozen_after = frozen_red_targets(final_core);
+    // What an older build left in a step that is served whole takes no request along: the output is still in the request.
+    let kept_arcs = projection_reasoning_ineligible_arc_ids(projection);
+    let served = |core: &CoreState| {
+        let mut targets = frozen_red_targets(core);
+        let units = FrozenUnitLookup::Indexed(FrozenUnitIndex::new(&core.frozen_units));
+        for (block_id, _) in leftovers(projection, &kept_arcs, &units) {
+            targets.remove(block_id);
+        }
+        targets
+    };
+    let (frozen_before, frozen_after) = (served(loaded_core), served(final_core));
     let covered = projection
         .blocks
         .iter()
@@ -12491,13 +12500,13 @@ fn projection_reasoning_ineligible_arc_ids(projection: &FlatProjection) -> HashS
         .collect()
 }
 
-/// Those of `kept_arcs` in which something is reduced that is no release. This build reduces nothing else in them, so a
-/// build ahead of D113 did, and one behind it healed the step or this one has to.
-fn arcs_with_a_leftover<'a>(
+/// The blocks of `kept_arcs` that hold a reduction which is no release, each with its arc. This build makes no other one in
+/// such an arc, so a build ahead of D113 did, and one behind it healed the step or this one has to.
+fn leftovers<'a>(
     projection: &'a FlatProjection,
     kept_arcs: &HashSet<&str>,
     frozen_units: &FrozenUnitLookup<'_>,
-) -> HashSet<&'a str> {
+) -> Vec<(&'a str, &'a str)> {
     let release = crate::selection::RedKind::Release.as_str();
     projection
         .blocks
@@ -12509,7 +12518,6 @@ fn arcs_with_a_leftover<'a>(
                     .red_by_block_id(block_id)
                     .is_some_and(|unit| unit.kind != release)
         })
-        .map(|(_, arc_id)| arc_id)
         .collect()
 }
 
@@ -12699,13 +12707,12 @@ fn renderer_transition_shapes(
 
     let reasoning_ineligible_arcs = projection_reasoning_ineligible_arc_ids(projection);
     let units = FrozenUnitLookup::Indexed(FrozenUnitIndex::new(frozen_units));
-    let poisoned_reasoning_arc_ids =
-        arcs_with_a_leftover(projection, &reasoning_ineligible_arcs, &units)
-            .into_iter()
-            .map(str::to_string)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
+    let poisoned_reasoning_arc_ids = leftovers(projection, &reasoning_ineligible_arcs, &units)
+        .into_iter()
+        .map(|(_, arc_id)| arc_id.to_string())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
 
     let unmatched_tool_pair_call_ids = projection
         .blocks
@@ -13506,12 +13513,15 @@ fn build_output_with_tags(
     {
         kept_arcs = projection_reasoning_ineligible_arc_ids(projection);
     }
-    // What a build ahead of D113 froze in such an arc is served as it was until the transition, and the whole arc in
-    // full behind it.
-    let mut healed_arcs = arcs_with_a_leftover(projection, &kept_arcs, &frozen_units);
-    if !renderer_transition_active {
-        kept_arcs.retain(|arc_id| !healed_arcs.contains(arc_id));
-        healed_arcs.clear();
+    // What a build ahead of D113 froze in such an arc is served as it was until the transition, and as if it had never been
+    // frozen behind it. A release in the same arc holds.
+    let mut healed_blocks = HashSet::new();
+    for (block_id, arc_id) in leftovers(projection, &kept_arcs, &frozen_units) {
+        if renderer_transition_active {
+            healed_blocks.insert(block_id);
+        } else {
+            kept_arcs.remove(arc_id);
+        }
     }
     let output_coverage = if req.is_subagent {
         None
@@ -13621,12 +13631,7 @@ fn build_output_with_tags(
                     blocks
                         .iter()
                         .filter(|block| !is_reasoning_block(&block.wire))
-                        .filter(|block| {
-                            block
-                                .arc_id
-                                .as_deref()
-                                .is_none_or(|arc_id| !healed_arcs.contains(arc_id))
-                        })
+                        .filter(|block| !healed_blocks.contains(block.id()))
                         .filter_map(|block| {
                             frozen_units
                                 .by_key(&format!("{RED_KEY_PREFIX}{}", block.id()))
@@ -33858,6 +33863,76 @@ pub(crate) mod tests {
                     "{kind}: {served}"
                 );
             }
+        }
+    }
+
+    /// The state that eidnara-2026.12.27.2 leaves. It took a blank text for one, so it cut the call to its shape, and the
+    /// output stayed where it was protected in that pass, or went as well. With a marker of an earlier transition the step is
+    /// healed on any pass, without one on the HARD pass of its own.
+    #[test]
+    fn an_agents_drop_beside_what_an_older_build_left_goes_or_waits() {
+        for (is_marked, is_output_left) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let case = format!("marked {is_marked}, output left {is_output_left}");
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut call = reasoning_tool_shell_message("asked", 1, "asked-id", false);
+            let text = "\n".to_string();
+            let blank = WireBlock::bare(wire::BlockKind::Text { text });
+            call.ck.content_mut().insert(1, blank);
+            // The latest answer is exempt, and the newest 20 tags are protected.
+            let mut messages = vec![
+                call,
+                tool_result("said", 2, "asked-id", "spent output"),
+                assistant_form("answer", 3, &["an answer"]),
+            ];
+            messages.extend((4..=26).map(|n| item(&format!("u{n}"), n, "later words")));
+            let active = |cfg: &str| active_cc_req("left", cfg, messages.clone());
+            run(&store, &active("cfg0"), &spine());
+            run(&store, &active("cfg0"), &spine());
+            let mut left = vec![red_unit(
+                "asked#2",
+                "skeleton",
+                r#"{"path":"transition.txt"}"#,
+            )];
+            if is_output_left {
+                left.push(red_unit("said#0", "drop", "[dropped]"));
+            }
+            if is_marked {
+                left.push(boolean_v1_transition_consumed_unit());
+            }
+            append_historical_frozen_reductions(&store, "left", &left);
+            store
+                .append_pending_agent_drops("left", &["said#0".to_string()], 1)
+                .unwrap();
+
+            let busted = run(&store, &active("cfg1"), &spine());
+
+            assert_eq!(busted.action, "HARD", "{case}");
+            let bytes = serde_json::to_vec(busted.messages()).unwrap();
+            let served = String::from_utf8(bytes.clone()).unwrap();
+            assert!(
+                !served.contains("\"reduced\""),
+                "the call is whole, {case}: {served}"
+            );
+            assert_eq!(
+                served.contains("spent output"),
+                is_output_left,
+                "{case}: {served}"
+            );
+            // A request leaves the queue only where the output left the request.
+            let queued = store.load_pending_agent_drops("left").unwrap();
+            assert_eq!(queued.len(), usize::from(is_output_left), "{case}");
+            let replay = run(&store, &active("cfg1"), &spine());
+            assert_ne!(replay.action, "HARD", "{case}");
+            assert_eq!(
+                serde_json::to_vec(replay.messages()).unwrap(),
+                bytes,
+                "{case}"
+            );
+            let queued = store.load_pending_agent_drops("left").unwrap();
+            assert_eq!(queued.len(), usize::from(is_output_left), "{case}");
         }
     }
 

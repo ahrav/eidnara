@@ -494,8 +494,8 @@ fn takes_agent_drop(kind: &SelKind) -> bool {
 }
 
 /// The blocks that the agent's request can drop, by the rules of [`select_reductions_with_outcome`]. A request for
-/// another one waits: for a protected block until newer tags take its place, and for a call in a step of reasoning and
-/// tool calls alone until a fold covers it.
+/// another one waits: for a protected block until newer tags take its place, and until a fold covers it for a call in a step
+/// of reasoning and tool calls alone, and for an output there that an older build reduced and that is shown again.
 pub(crate) fn droppable_block_ids(
     items: &[SelItem],
     frozen: &HashSet<String>,
@@ -1033,8 +1033,20 @@ pub fn select_reductions_with_outcome(
     let is_cut_short = |arc_id: &str| {
         reasoning_adjacency_collapse_arcs.contains(arc_id) || skeleton_window.contains(arc_id)
     };
+    let superseded = if cfg.smart_drops {
+        select_supersession(&active_arcs)
+    } else {
+        HashMap::new()
+    };
+    // Supersession leaves such an arc whole where one half of it is protected, whatever else names it.
+    let is_withheld = |arc: &ToolArc| {
+        let calls = arc.call_inputs.iter().map(|&(call_id, _)| call_id);
+        superseded.contains_key(arc.arc_id)
+            && (calls.chain(arc.result_ids.iter().copied())).any(|id| ctx.block_is_protected(id))
+    };
     let reclaimable: HashMap<&str, usize> = active_arcs
         .iter()
+        .filter(|arc| !is_withheld(arc))
         .filter_map(|arc| {
             let is_apart = keeps_call(arc) || is_cut_short(arc.arc_id);
             Some((arc.arc_id, arc.reclaim_bytes(is_apart)?))
@@ -1063,10 +1075,9 @@ pub fn select_reductions_with_outcome(
             // Supersession applies only after an emergency eviction or a two-pass reclaim batch.
             // If emergency mode meets its headroom target without selecting anything, defer supersession so it cannot create a cache bust by itself.
             if cfg.smart_drops && (!emergency_arc_ids.is_empty() || !two_pass_arc_ids.is_empty()) {
-                let intents = select_supersession(&active_arcs);
                 eligible_supersession_arc_ids =
-                    Some(intents.keys().copied().collect::<HashSet<_>>());
-                for (arc_id, intent) in intents {
+                    Some(superseded.keys().copied().collect::<HashSet<_>>());
+                for (&arc_id, intent) in &superseded {
                     arc_shapes.entry(arc_id).or_insert(if intent.edit_marker {
                         ArcShape::EditMarker
                     } else {
@@ -1087,10 +1098,9 @@ pub fn select_reductions_with_outcome(
             if cfg.smart_drops && (ctx.supersession_ride_available || !two_pass_arc_ids.is_empty())
             {
                 // The selector counts the exact output before overlap precedence removes members.
-                let intents = select_supersession(&active_arcs);
                 eligible_supersession_arc_ids =
-                    Some(intents.keys().copied().collect::<HashSet<_>>());
-                for (arc_id, intent) in intents {
+                    Some(superseded.keys().copied().collect::<HashSet<_>>());
+                for (&arc_id, intent) in &superseded {
                     if arc_shapes.contains_key(arc_id) {
                         continue; // already a drop (two-pass) → drop wins
                     }
@@ -2037,6 +2047,35 @@ mod tests {
         let mut dropped: Vec<_> = arcs.keys().cloned().collect();
         dropped.sort();
         assert_eq!(dropped, ["old-0", "old-1", "old-2"].map(call_block_id));
+    }
+
+    /// The older edit is superseded and stays whole for its protected output, so its large call frees nothing.
+    #[test]
+    fn emergency_reclaim_does_not_count_an_edit_that_supersession_leaves_whole() {
+        let edit = |file: &str| serde_json::json!({ "filePath": file, "oldString": "one" });
+        let items = vec![
+            tool_call("c1", 1, "edit", edit("a.ts"), 120_000),
+            tool_result("c1", 1, "edit", 400),
+            tool_call("c2", 2, "edit", edit("b.ts"), 40_000),
+            tool_result("c2", 2, "edit", 4_000),
+            tool_call("c3", 3, "edit", edit("a.ts"), 40),
+            tool_result("c3", 3, "edit", 40),
+        ];
+        let mut ctx = base_ctx(PassClass::EmergencyForce);
+        ctx.current_total_input_tokens = 90_000.0;
+        ctx.ceiling_tokens = 100_000.0;
+        ctx.tag_window_protected_block_ids
+            .insert(result_block_id("c1"));
+        let config = SelectionConfig { smart_drops: true };
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &config);
+
+        let goes = |mid: &str| {
+            let ids = [call_block_id(mid), result_block_id(mid)];
+            ids.map(|id| out.iter().any(|decision| decision.target_id == id))
+        };
+        assert_eq!(goes("c1"), [false, false], "{out:?}");
+        assert_eq!(goes("c2"), [true, true], "{out:?}");
     }
 
     /// Supersession waits for a pass that writes the request anew in any case.

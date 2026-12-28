@@ -2397,9 +2397,16 @@ exception and no precedent.
   its call. A step of which nothing goes opens no pass for superseded output. A call that stays takes none of the twenty
   places for calls that are cut to their shape. A blank text is no text beside the reasoning, since a request carries
   none to a provider.
-- An older build: it takes a reduced output in such a step for one of its own faults, writes the request anew once,
-  and shows the output again. This build stores the output that it drops in such a step as a `release`. Any other
-  reduction there comes from a build ahead of this rule: the step is healed as before, and it stays whole until a
-  summary covers it.
+- What an update does: this build stores the output that it drops in such a step as a `release`. Any other reduction
+  there comes from a build ahead of this rule. It counts as never made, so the call and the output are shown whole
+  again. A session that no build has healed before gets one HARD pass for it, with the reason `renderer_transition`.
+- With a blank text beside the reasoning: an older build took it for a text and cut such a step as any other. The step
+  is healed too. Where the session has a marker of an earlier transition that happens on the first pass of this build,
+  also on a quiet one, and no reason is recorded. It costs the provider's cache once for such a session. That is taken,
+  since the cut step is one that a provider can refuse.
+- The agent's requests in a healed step: an output that no older build had reduced goes as anywhere. One that an older
+  build had reduced, and that is shown again, stays until a summary covers it, and the request for it waits as long.
+- Back to an older build: it takes a `release` in a step without a text for one of its own faults, writes the request
+  anew once, and shows the output again. In a step with a blank text it serves the `release` as it is stored.
 - Known limits: OpenAI's own address was not asked, nor a provider beside these two. A large input of a call, such as
   a file that it writes, stays until a summary covers it.
