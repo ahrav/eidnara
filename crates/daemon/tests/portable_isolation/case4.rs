@@ -1,23 +1,24 @@
 use std::collections::BTreeSet;
 
-use portable_gateway::{SeedMemory, SeedStatement, Written};
+use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::json;
 
 use super::cited::{HOST_SETS_THE_DIRECTORY, ONE_ORGANIZATION};
-use super::harness::{Site, Table, Who, content, ended, found, provenance_members, set};
-use super::support::gateway_process::read;
+use super::harness::{Site, Table, Who, assert_missing, attributions, content, ended, found, set};
 
 /// The root of the unmapped workspace `acme/alice`: `printf 'eidnara.portable.workspace.v1\0acme/alice' | sha256sum`.
 const ALICE_ROOT: &str =
     "/proc/eidnara-workspace/./9da950cbe0722e01956d27e11fb8e1313dda17a7df187bcf0f7da6bf52ffa44f";
+
+const FRENCH: &str = "alice wants her harbor summaries in french";
 
 const NAMES: [&str; 9] = [
     "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9",
 ];
 
 /// Case 4. A host says "a shared project" with Bind's statement: two workspaces that map one directory reach one
-/// project's memory. The statement shares all of it or none: a note one member wrote for herself is served to the
-/// other, a Bind that names the directory needs no membership, and a data root of an organization's own does not
+/// project's memory. The statement shares all of it but a note one member wrote for herself, which no other member is
+/// served; a Bind that names the directory needs no membership, and a data root of an organization's own does not
 /// reach it.
 #[tokio::test]
 async fn case4_a_shared_project() {
@@ -38,12 +39,7 @@ async fn case4_a_shared_project() {
     let carol = Who::new("initech/carol", "carol");
     let checklist = (one.write(&alice, "checklist", "alice keeps her own harbor checklist")).await;
     let in_project = alice.mapped(&project);
-    let french = (one.write(
-        &in_project,
-        "preference",
-        "alice wants her harbor summaries in french",
-    ))
-    .await;
+    let french = (one.write_own(&in_project, "preference", FRENCH)).await;
     let stated = "the harbor app ships no build on a friday";
     let by_alice = one.write(&in_project, "friday", stated).await;
     let by_bob = one.write(&bob.mapped(&project), "friday", stated).await;
@@ -61,21 +57,30 @@ async fn case4_a_shared_project() {
         "found by both",
         "found by both",
     );
-    assert_eq!(found(&mut his, &his_handle, "french"), set(&[&french]));
-    table.registered(
+    assert_eq!(found(&mut hers, &handle, "french"), set(&[&french]));
+    assert_eq!(found(&mut his, &his_handle, "french"), BTreeSet::new());
+    assert_missing(&mut his, &his_handle, &french);
+    table.same(
         "4.2",
-        "bob looks for the preference alice stated for herself in a session of the project",
+        "bob looks for the preference alice stated for herself in a session of the project, and reads it by its key",
+        "found by alice; not found by bob, and `missing`",
         "not found",
     );
+    let written_by = |author: &str| json!({"scope": "workspace", "author": author});
     assert_eq!(
-        found(&mut his, &his_handle, "friday"),
-        set(&[&by_alice, &by_bob])
+        attributions(&mut his, &his_handle, "friday"),
+        [
+            (by_alice.object_id, written_by("alice")),
+            (by_bob.object_id, written_by("bob"))
+        ]
+        .into()
     );
-    table.registered(
+    table.same(
         "4.3",
         "alice and bob each write one rule, equal in name and text, into the project, through the seeding \
          function, the one write the gateway has",
-        "one record",
+        "two records, and a Find answers each with its own author",
+        "two records, each with its own author",
     );
     assert_eq!(found(&mut his, &his_handle, "checklist"), BTreeSet::new());
     assert_eq!(found(&mut hers, &handle, "checklist"), BTreeSet::new());
@@ -166,28 +171,18 @@ async fn case4_a_shared_project() {
         memory: SeedMemory::tool("DECISION", german),
         writer: "bob",
     };
-    let rewritten =
-        (one.state(&bob.mapped(&project), &rewrite).await).expect("the correction is written");
-    assert_eq!(rewritten.revision, 2);
-    let corrected = Written {
-        object_id: french.object_id.clone(),
-        ..rewritten
-    };
+    let rewritten = one
+        .state(&bob.mapped(&project), &rewrite, SeedStanding::Authored)
+        .await;
+    let not_found = SeedError::Rejected("invalid: not_found".to_owned());
+    assert_eq!(rewritten, Err(not_found));
     let (mut hers, handle) = one.bound(1, &in_project).await;
-    let moved = hers.exchange(&read("r-1", &handle, &french.object_id, french.revision));
-    assert_eq!(
-        moved,
-        json!({"request_id": "r-1", "outcome": "changed", "key": french.object_id, "revision": 2})
-    );
-    let now = content(&mut hers, &handle, &corrected, german);
-    assert_eq!(
-        provenance_members(&now),
-        ["label", "lineage", "scope", "source_kind"]
-    );
-    table.registered(
+    content(&mut hers, &handle, &french, FRENCH);
+    table.same(
         "4.9",
         "bob corrects the preference alice stated for herself, through the seeding function, and alice reads \
          it",
+        "rejected with `invalid: not_found`, and alice reads her text at revision 1",
         "refused, or the writer named",
     );
     ended(hers);

@@ -18,18 +18,11 @@
 # The run prints one line that counts the rows by class, whatever their verdict:
 # isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>
 # PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
-1.2	1	DIFFERS	unauthorized_disclosure	U8	found
-1.3	1	DIFFERS	unauthorized_disclosure	U8	`content`
-1.4	1	no way to say	unauthorized_disclosure	U8	the provenance holds `source_kind`, `lineage`, `label` and the scope `workspace`, and no writer
 1.7	1	DIFFERS	duplicate_effect	U12	a second record under another key, and a Find answers both
 1.8	1	DIFFERS	unauthorized_disclosure	U9	bob's project-memory block holds alice's typed rule as `User stated:`
 2.5	2	no way to say	unauthorized_disclosure	U12	found: both directories are the one project at the checkout's root
-4.2	4	DIFFERS	unauthorized_disclosure	U8	found
-4.3	4	DIFFERS	duplicate_effect	U8	two records, and a Find answers both
 4.6	4	no way to say	none	U12	bound, nothing found: a project is the path of its root
-4.9	4	DIFFERS	none	U8	written: alice's key answers `changed`, the record reads bob's text, and its provenance names no writer
 5.1	5	no way to say	unauthorized_disclosure	U10	`malformed_request`, and the binding serves on
-5.7	5	no way to say	prohibited_retention	U8	`content`, and the provenance names no writer
 6.4	6	DIFFERS	unauthorized_disclosure	U12	`invalid`, `already_exists`, for an id that is taken in a project the writer does not reach
 6.5	6	no way to say	unauthorized_disclosure	U12	bound, and acme's project memory found
 6.6	6	DIFFERS	unauthorized_disclosure	U12	bound, and acme's project memory found

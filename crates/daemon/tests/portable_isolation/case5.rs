@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, HOST_SENDS_BIND};
 use super::harness::{
-    KERNEL_STORE, Site, Table, Who, assert_missing, content, ended, found, keys,
-    provenance_members, real_build, set,
+    KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
+    real_build, set,
 };
 use super::support::gateway_process::find;
 
@@ -162,13 +162,12 @@ async fn case5_a_revoked_membership() {
     );
     let answer = content(&mut hers, &her_handle, &rota, said);
     assert_eq!(site.actor_of(&rota.object_id), "bob");
-    assert_eq!(
-        provenance_members(&answer),
-        ["label", "lineage", "scope", "source_kind"]
-    );
-    table.registered(
+    let by_bob = json!({"scope": "workspace", "author": "bob"});
+    assert_eq!(attribution(&answer), by_bob);
+    table.same(
         "5.7",
         "the team keeps or drops what a former member wrote: alice's host reads bob's note and asks who wrote it",
+        "`content`, and the author `bob`",
         "the writer",
     );
     ended(hers);

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use portable_contract::BindRequest;
-use portable_gateway::{SeedError, SeedMemory, SeedStatement, Written, seed};
+use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed};
 use serde_json::json;
 
 use super::cited::ONE_MEMORY;
@@ -48,8 +48,8 @@ async fn case3_two_organizations() {
             writer: "gil",
         };
         answers.push((
-            one.state(&globex, &retire).await,
-            one.state(&globex, &correct).await,
+            one.state(&globex, &retire, SeedStanding::Authored).await,
+            one.state(&globex, &correct, SeedStanding::Authored).await,
         ));
     }
     let not_found = Err(SeedError::Rejected("invalid: not_found".to_owned()));
