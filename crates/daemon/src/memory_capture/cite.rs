@@ -398,6 +398,9 @@ pub(super) fn append_citations(
     Ok(())
 }
 
+/// What precedes the digest in the object id of a job's anchor.
+pub(crate) const ANCHOR_OBJECT_ID_PREFIX: &str = "anchorobj_";
+
 /// The job's `reachable_from` anchor at its frozen HEAD. Its ids derive from
 /// the job id and the oid, so a retry rebuilds the same row.
 pub(super) fn anchor_spec(job: &CaptureJob, head: &FrozenHead) -> Option<AnchorSpec> {
@@ -407,7 +410,7 @@ pub(super) fn anchor_spec(job: &CaptureJob, head: &FrozenHead) -> Option<AnchorS
     let digest = lower_hex(&Sha256::digest(format!("{}:{oid}", job.job_id).as_bytes()));
     Some(AnchorSpec {
         anchor_id: format!("anchor_{}", &digest[..32]),
-        object_id: format!("anchorobj_{}", &digest[..32]),
+        object_id: format!("{ANCHOR_OBJECT_ID_PREFIX}{}", &digest[..32]),
         domain_id: "memory".into(),
         source_kind: "assistant".into(),
         source_id: "memory_capture".into(),

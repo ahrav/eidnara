@@ -1437,7 +1437,8 @@ mod tests {
 /// derives from `(model decision, oid)`, an id of the named-file recorder
 /// ([`crate::named_files::is_reserved_id`]), an id of the block-order
 /// marks ([`crate::block_order::is_reserved_id`]), an id of a source
-/// publication's evidence, or an id a route derives for a row of its own: a
+/// publication's evidence, of a capture job's anchor, of a captured file or
+/// of a memory's classification, or an id a route derives for a row of its own: a
 /// scope's under [`project::SCOPE_ID_PREFIX`] or a domain's under
 /// [`commit::DOMAIN_OBJECT_PREFIX`], each made by the first commit that needs
 /// it. `kernel.commit` and artifact ingest refuse a caller's row under one,
@@ -1450,6 +1451,9 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         || crate::named_files::is_reserved_id(id)
         || crate::block_order::is_reserved_id(id)
         || id.starts_with(crate::harness_sources::EVIDENCE_ID_PREFIX)
+        || id.starts_with(crate::memory_capture::cite::ANCHOR_OBJECT_ID_PREFIX)
+        || id.starts_with(crate::memory_reviewer::project_text::CAPTURE_OBJECT_ID_PREFIX)
+        || id.starts_with(crate::CLASSIFICATION_ID_PREFIX)
         || id.starts_with(project::SCOPE_ID_PREFIX)
         || id.starts_with(commit::DOMAIN_OBJECT_PREFIX)
 }

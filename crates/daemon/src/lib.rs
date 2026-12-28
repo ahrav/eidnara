@@ -16902,6 +16902,9 @@ impl MemoryClassifierRuntime {
 /// How long a classification commit may wait for the kernel writer.
 const CLASSIFY_KERNEL_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// What precedes the digest in the id of a classification's row.
+pub(crate) const CLASSIFICATION_ID_PREFIX: &str = "memory-classification:";
+
 /// The object id of one memory's classification under one kernel operation
 /// key: stable for a replay of the receipt, distinct across receipts and
 /// projects.
@@ -16910,7 +16913,7 @@ fn classification_object_id(operation_key: &str, memory_object_id: &str) -> Stri
     hasher.update(operation_key.as_bytes());
     hasher.update([0u8]);
     hasher.update(memory_object_id.as_bytes());
-    format!("memory-classification:{:x}", hasher.finalize())
+    format!("{CLASSIFICATION_ID_PREFIX}{:x}", hasher.finalize())
 }
 
 pub(crate) enum MemoriesAuthority {

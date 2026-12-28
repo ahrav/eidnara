@@ -3983,12 +3983,13 @@ has a reserved `object_id` or `observation_id`. It answers
 `invalid:invalid_input` for a reserved artifact `object_id` and neither starts
 nor resumes an upload. The reserved id prefixes for these checks are
 `project:`, `domain:`, `verattest:`, `verattestdec:`, `verwitness:`,
-`verwitnessobj:`, `nfu_`, `dnf_`, `nfd_`, `bom_`, `bod_`, `bor_` and
-`srcev-object:`. If an `insert_decision` or `insert_observation` attempts to
-insert a nonreserved `object_id` that the store already holds, the commit
-answers `invalid:already_exists` and writes nothing, whether the holder is
-live or retired, in the bound project or outside it. This reservation does not
-rewrite rows stored by earlier builds.
+`verwitnessobj:`, `nfu_`, `dnf_`, `nfd_`, `bom_`, `bod_`, `bor_`,
+`srcev-object:`, `anchorobj_`, `curcapobj:` and `memory-classification:`. If
+an `insert_decision` or `insert_observation` attempts to insert a nonreserved
+`object_id` that the store already holds, the commit answers
+`invalid:already_exists` and writes nothing, whether the holder is live or
+retired, in the bound project or outside it. This reservation does not rewrite
+rows stored by earlier builds.
 
 The task reads each result ahead of the capture publication gate and judges it
 under the gate, which it takes by polling: it reads the Kernel's log for the
