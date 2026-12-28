@@ -1,0 +1,16 @@
+# the rule (switches unset): bun test tests/other-root-reads-pi.test.ts tests/pi-smoke.test.ts tests/pi-rust-folding.test.ts
+ 23 pass
+ 4 skip
+ 0 fail
+Ran 27 tests across 3 files. [22.56s]
+
+# EIDNARA_H188_SESSION_NAMES=root, the same three files
+(fail) a route of one project root and what another root holds > is given no history segment of a session whose lineage is on the other root [1249.44ms]
+(fail) a route of one project root and what another root holds > deletes no session whose lineage is on the other root [464.49ms]
+(fail) a route of one project root and what another root holds > is given no note of the other root through mirror.pull [458.29ms]
+(fail) pi folding against the direct-host fixture > folds the Pi RPC process's context through the fixture and refuses a cross-root call [1261.42ms]
+(fail) pi folding against the direct-host fixture > after a /cd, forms lineage on the new root at its first pass, before any tool call [388.86ms]
+ 18 pass
+ 4 skip
+ 5 fail
+Ran 27 tests across 3 files. [22.25s]

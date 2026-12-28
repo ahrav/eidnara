@@ -32,7 +32,8 @@ stands (a gateway bound under version 1, under version 2, the gateway's tool mod
   rows of the reach probe, 2 of the to-do probe, 2 under the plugins' own serializer profiles, 4 of whose route is
   handed a typed rule); the unit probe's lines with the rule off and on; the registry set's summary at the tip;
   the library suites of `daemon` and `memory-store` with the rule, the strict rule and the session names; the
-  lines of the end-to-end driver in the four modes (`e2e-folded-pi-session.txt`); and the proxy's log.
+  lines of the end-to-end driver in the four modes (`e2e-folded-pi-session.txt`); three of the tree's own Pi
+  end-to-end files run with the rule and with the session names; and the proxy's log.
 
 ## To repeat a run
 
