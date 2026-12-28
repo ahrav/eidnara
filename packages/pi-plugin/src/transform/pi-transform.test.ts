@@ -1078,6 +1078,45 @@ describe("a tool's details that are no plain JSON", () => {
         expect(none).toBe(details);
     });
 
+    // Rejects a pass that is refused for a note of another extension, whose row has a type though nobody has read it.
+    it("keep no note of another extension from the daemon", async () => {
+        const note = { role: "custom", customType: "note", content: "a hint", display: false };
+        const messages: Json[] = [
+            user("one"),
+            { ...note, details: { at: new Date(0) }, timestamp: 1 },
+            { role: "branchSummary", summary: "a branch", fromId: "e1", details: new Map() },
+        ];
+        const branch = branchOver(messages);
+        const reader: PiBranchReader = {
+            ...branch,
+            getEntry: (id) => {
+                const entry = branch.getEntry(id);
+                const { message, ...rest } = (entry ?? {}) as unknown as { message?: Json };
+                const type = { e2: "custom_message", e3: "branch_summary" }[id];
+                if (!type) return entry;
+                const { role: _, ...fields } = message as Json;
+                return { ...rest, ...fields, type } as unknown as SessionEntry;
+            },
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [rawReply],
+        });
+        const pass = passOver(reader, messages);
+        const result = await transformOver(transport.client, pass.branch).run(pass);
+        expect(result.outcome?.kind).toBe("applied");
+        const rows = transport.calls.at(-1)?.body.native_messages as PiRow[];
+        expect(rows.map(({ type }) => type)).toEqual([
+            "message",
+            "custom_message",
+            "branch_summary",
+        ]);
+        for (const { message } of rows.slice(1)) expect(message).not.toHaveProperty("details");
+        expect(rows[1]?.message).toEqual({ ...note, timestamp: 1 });
+        for (const [index, message] of messages.entries())
+            expect(result.messages?.[index]).toBe(message);
+    });
+
     // Rejects a value of an earlier request in this one's place, and one that is lost behind an edit of the daemon's.
     it.each([
         ["the daemon keeps from its last output", false],

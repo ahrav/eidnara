@@ -561,8 +561,9 @@ export function createPiTransform(options: PiTransformOptions) {
                         throw new PassDeclined(inputs.sessionId, "context_changed");
                     if (!isPiRole(message.role)) return undefined;
                     row = entryRow(id, message, inputs.reader, allowance, userOffer);
-                    // A row that matched its entry has been read whole.
-                    if (!row.type && !new ReferenceableAllowance().admits(message)) {
+                    // The row of a message entry has its type only where the message has been read whole.
+                    const isRead = row.type === "message";
+                    if (!isRead && !new ReferenceableAllowance().admits(message)) {
                         row = { ...row, message: withoutDetails(message) };
                         ownOf.set(id, message);
                     }
