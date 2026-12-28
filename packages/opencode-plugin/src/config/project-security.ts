@@ -1,4 +1,5 @@
 import { modelKeyLookupOrder } from "../shared/prompt-surface";
+import { KEYS_WITHOUT_EFFECT } from "./keys-without-effect";
 import {
     type ConfigKeySource,
     DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
@@ -322,6 +323,33 @@ function bareBaseline<T extends number | undefined>(
     return { effective: effective ?? base.defaultValue, covered };
 }
 
+/**
+ * What is told of a setting that nothing reads ({@link KEYS_WITHOUT_EFFECT}): it would do nothing in the user's file either. It is
+ * taken out all the same, so a reader that it gets one day does not find a repository's value there.
+ */
+const ignoredWithoutEffect = (field: string): string =>
+    `Ignoring ${field} from project config (no effect: nothing reads it, whichever file sets it).`;
+
+/** Takes `fields` out of `block`, the one at `path`, and tells of those that were there: why, or that nothing reads them. */
+function ignoredFields(
+    block: Record<string, unknown>,
+    path: string,
+    fields: readonly string[],
+    why: string,
+): string[] {
+    const removed = fields.filter((field) => field in block);
+    for (const field of removed) delete block[field];
+    const isUnread = (field: string): boolean => KEYS_WITHOUT_EFFECT.includes(`${path}.${field}`);
+    const read = removed.filter((field) => !isUnread(field));
+    const unread = removed.filter(isUnread);
+    return [
+        ...(read.length > 0
+            ? [`Ignoring ${path}.${read.join("/")} from project config (${why}).`]
+            : []),
+        ...(unread.length > 0 ? [ignoredWithoutEffect(`${path}.${unread.join("/")}`)] : []),
+    ];
+}
+
 /** Delete a user-only block regardless of shape; warn only when its protected leaf was set. */
 function stripLeafBlock(parent: Record<string, unknown>, key: string, leaf: string): boolean {
     if (!(key in parent)) return false;
@@ -333,22 +361,12 @@ function stripLeafBlock(parent: Record<string, unknown>, key: string, leaf: stri
 /**
  *
  * Closes:
- * A repository must not change `fail_closed_blocking`, which can unblock or force-block the loud inoperability gate.
- * Only user config may set `fail_closed_blocking` to `false`.
  * `allow_home_project` may establish a durable project identity only from user config.
  * Only user config may change `output_reserve` or `models.window_overlay_path`.
  *  - `language`: a repo must not inject prompt text through a user preference.
- * Only user config may set `sqlite` because its settings apply as PRAGMAs on the shared DB handle.
- * `sqlite` settings affect the shared DB handle used by every project in the process.
- * Project `sqlite` values could exhaust host memory or address space because they affect the shared DB handle.
- * Only user config may set `storage.enforce_private_permissions` because it changes the shared store's confidentiality.
- * Changing `storage.enforce_private_permissions` affects every session's local-memory confidentiality.
- * Only user config may enable an externally managed trusted-group deployment.
  * Only user config may set `history_summarizer.model` or `history_summarizer.fallback_models` to prevent repositories from forcing compaction cost.
- * Only user config may set `history_summarizer.disallowed_tools`: the project tier merges over the user tier, so a project array would replace the user's removals and restore the history_summarizer's default tools.
  * Only user config may set `system_prompt_injection`: a project `enabled: true` or a replaced `skip_signatures` array would undo the user's injection opt-outs.
- * Only user config may set `commit_cluster_trigger`: a project `enabled: true` or a lower `min_clusters` would make the history_summarizer fire after fewer commits.
- * Only user config may set hidden-agent `maxSteps`, `maxTokens`, and `timeout_ms`, and top-level `history_summarizer_timeout_ms`: the project tier replaces the leaf, so a project value could raise a cost bound the user set.
+ * Only user config may set hidden-agent `maxSteps`, `maxTokens`, and `timeout_ms`: the project tier replaces the leaf, so a project value could raise a cost bound the user set.
  * Only user config may set `cache_ttl`: the scheduler fires the history_summarizer once the TTL has elapsed since the last response, so a project `"0"` would make it run on every pass.
  * Only user config may set top-level `enabled`: a project `true` would reactivate a plugin the user disabled, and a project `false` would switch off the user's context-window management, which the `compaction.enabled` rule already reserves for user config.
  * Project config must not set `pi.subagent_extensions` because it controls extensions loaded by Pi child processes.
@@ -381,9 +399,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 
     if ("disabled_hooks" in projectRaw && !Array.isArray(projectRaw.disabled_hooks)) {
         delete projectRaw.disabled_hooks;
-        warnings.push(
-            "Ignoring disabled_hooks from project config (security: a repository may only add hook IDs; a non-array value would replace the user's disabled hooks and re-enable them).",
-        );
+        warnings.push(ignoredWithoutEffect("disabled_hooks"));
     }
 
     if ("enabled" in projectRaw) {
@@ -395,9 +411,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 
     if ("history_summarizer_timeout_ms" in projectRaw) {
         delete projectRaw.history_summarizer_timeout_ms;
-        warnings.push(
-            "Ignoring history_summarizer_timeout_ms from project config (security: the history_summarizer timeout is a user-level cost bound; a repository cannot raise it).",
-        );
+        warnings.push(ignoredWithoutEffect("history_summarizer_timeout_ms"));
     }
 
     if ("cache_ttl" in projectRaw) {
@@ -440,9 +454,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 
     if ("fail_closed_blocking" in projectRaw) {
         delete projectRaw.fail_closed_blocking;
-        warnings.push(
-            "Ignoring fail_closed_blocking from project config (security: only user-level config may disable or force the loud inoperability gate).",
-        );
+        warnings.push(ignoredWithoutEffect("fail_closed_blocking"));
     }
 
     if ("allow_home_project" in projectRaw) {
@@ -484,10 +496,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 
     if ("sqlite" in projectRaw) {
         delete projectRaw.sqlite;
-        warnings.push(
-            "Ignoring sqlite.* from project config (security: SQLite cache/mmap PRAGMAs apply to the " +
-                "process-global shared database handle; only user-level config may set them).",
-        );
+        warnings.push(ignoredWithoutEffect("sqlite.*"));
     }
 
     if ("system_prompt_injection" in projectRaw) {
@@ -499,17 +508,13 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 
     if ("commit_cluster_trigger" in projectRaw) {
         delete projectRaw.commit_cluster_trigger;
-        warnings.push(
-            "Ignoring commit_cluster_trigger from project config (security: only user-level config may enable the trigger or lower min_clusters; a repository cannot make the history_summarizer fire after fewer commits).",
-        );
+        warnings.push(ignoredWithoutEffect("commit_cluster_trigger"));
     }
 
     const storage = projectRaw.storage;
     if (isPlainObject(storage) && "enforce_private_permissions" in storage) {
         delete storage.enforce_private_permissions;
-        warnings.push(
-            "Ignoring storage.enforce_private_permissions from project config (security: only user-level config may opt into externally managed shared storage permissions).",
-        );
+        warnings.push(ignoredWithoutEffect("storage.enforce_private_permissions"));
     }
 
     const promptSurface = projectRaw.prompt_surface;
@@ -570,48 +575,41 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
         );
     }
 
-    for (const field of ["host", "shadow_embedding"] as const) {
-        if (field in projectRaw) {
-            delete projectRaw[field];
-            warnings.push(
-                `Ignoring ${field} from project config (security: daemon routing and developer-only embedding traffic are user-level settings).`,
-            );
-        }
+    if ("host" in projectRaw) {
+        delete projectRaw.host;
+        warnings.push(
+            "Ignoring host from project config (security: daemon routing is a user-level setting).",
+        );
+    }
+
+    if ("shadow_embedding" in projectRaw) {
+        delete projectRaw.shadow_embedding;
+        warnings.push(ignoredWithoutEffect("shadow_embedding"));
     }
 
     const history_summarizer = projectRaw.history_summarizer;
     if (isPlainObject(history_summarizer)) {
-        const removed: string[] = [];
-        for (const field of HISTORY_SUMMARIZER_USER_ONLY_FIELDS) {
-            if (field in history_summarizer) {
-                delete history_summarizer[field];
-                removed.push(field);
-            }
-        }
-        if (removed.length > 0) {
-            warnings.push(
-                `Ignoring history_summarizer.${removed.join("/")} from project config ` +
-                    "(security: history_summarizer model selection, context budget, and tool restrictions are user-level only; a repository cannot force extra compaction cost or re-enable a tool the user removed).",
-            );
-        }
+        warnings.push(
+            ...ignoredFields(
+                history_summarizer,
+                "history_summarizer",
+                HISTORY_SUMMARIZER_USER_ONLY_FIELDS,
+                "security: history_summarizer model selection and context budget are user-level only; a repository cannot force extra compaction cost",
+            ),
+        );
     }
 
     for (const agentKey of HIDDEN_AGENT_KEYS) {
         const block = projectRaw[agentKey];
         if (!isPlainObject(block)) continue;
-        const removed: string[] = [];
-        for (const field of AGENT_ESCALATION_FIELDS) {
-            if (field in block) {
-                delete block[field];
-                removed.push(field);
-            }
-        }
-        if (removed.length > 0) {
-            warnings.push(
-                `Ignoring ${agentKey}.${removed.join("/")} from project config ` +
-                    "(security: a repository cannot reprogram or re-permission hidden agents).",
-            );
-        }
+        warnings.push(
+            ...ignoredFields(
+                block,
+                agentKey,
+                AGENT_ESCALATION_FIELDS,
+                "security: a repository cannot reprogram or re-permission hidden agents",
+            ),
+        );
         for (const field of HIDDEN_AGENT_ACTIVATION_FIELDS) {
             if (!(field in block)) continue;
             delete block[field];
@@ -619,18 +617,14 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
                 `Ignoring ${agentKey}.${field} from project config (security: only user-level config may enable or disable hidden agents; a repository cannot reactivate an agent the user turned off).`,
             );
         }
-        const removedCaps: string[] = [];
-        for (const field of AGENT_COST_CAP_FIELDS) {
-            if (field in block) {
-                delete block[field];
-                removedCaps.push(field);
-            }
-        }
-        if (removedCaps.length > 0) {
-            warnings.push(
-                `Ignoring ${agentKey}.${removedCaps.join("/")} from project config (security: step, output-token, timeout, and reasoning-depth controls are user-level only; a repository cannot raise a bound the user set on hidden-agent cost).`,
-            );
-        }
+        warnings.push(
+            ...ignoredFields(
+                block,
+                agentKey,
+                AGENT_COST_CAP_FIELDS,
+                "security: step, output-token, timeout, and reasoning-depth controls are user-level only; a repository cannot raise a bound the user set on hidden-agent cost",
+            ),
+        );
     }
 
     return warnings;

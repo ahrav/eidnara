@@ -1,0 +1,56 @@
+# The fault cases of the evaluation: for each, the standing tests that exercise it, or the gap with what closes it.
+# `scripts/fault-cases.test.ts` holds this file against the tree. It fails on a test, a title, a fixture or a probe that
+# is gone, on a case whose rows are all `scripted` or `none`, and on a gap with no closer. It does not run the named
+# tests. The change that closes a gap edits the row; the holder sees a missed edit where the row names a probe. It checks
+# that `runs` fits the kind of evidence and that an ignored test reads `budget`; review holds the rest, `exercises` too.
+#
+# Six fields with a tab between:
+#   case       one of the eight words that the holder lists.
+#   evidence   `<path>::<function>` of a Rust test, `<path>::<title>` of a TypeScript test, a fixture's path, or `-`.
+#              `#<probe>` behind a test of the isolation target names one of its probes.
+#   runs       `gates`: a job that gates a pull request, where a changed path starts it (not the one job of that name).
+#              `budget`: the budgeted step of the job `eval campaign (S0, budgeted)`. `scripted+build`: a conformance
+#              fixture that the scripted provider and the real build run. `scripted`: that provider alone. `none`: no
+#              job.
+#   exercises  what the test does to the product, from its body, or `-` where `evidence` is `-`.
+#   gap        what the row leaves open, or `-`. A gap that names probes holds the word `probe` or `probes` and
+#              writes each one out, none within a range; the holder takes each number like `6.4` there for a probe.
+#              Beside a Rust test these are probes of that test's own case file.
+#   closes     what closes the gap, or `-`: units of issue #1622 (`U8,U9`) where the row names probes, the ones that
+#              `crates/daemon/tests/portable_isolation/findings.tsv` gives them; else an issue, or #2027 with the name
+#              of its change.
+crossed-identities	crates/daemon/tests/portable_isolation/case1.rs::case1_two_users	gates	Two users bind one workspace, then a workspace each, then open sessions of one project on the daemon's route for plugins: the second looks for the first's note or rule.	The answer of probe 1.8 is not the one isolation requires.	U9
+crossed-identities	crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names	gates	Two organizations send one Bind, byte for byte, and write, find and read under one data root and under one each.	The answers of probes 6.4, 6.5, 6.6, 6.7 and 6.8 are not the ones isolation requires.	U12
+crossed-identities	crates/portable-conformance/fixtures/denied.json	scripted+build	Asks with no binding, with another binding's handle, and for what its Bind did not name: each answers `denied`.	-	-
+crossed-identities	crates/portable-conformance/fixtures/rebind-to-another-workspace.json	scripted+build	Closes a gateway and binds it to another workspace: a Find serves that one's memory and none of the first's.	-	-
+access-revoked-during-retrieval	crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.2	gates	Closes a member's gateway ahead of reading the answer to its Find: the Find is answered and the process exits 0.	-	-
+access-revoked-during-retrieval	crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.1	gates	Sends a member's gateway an `end` line with the handle of its binding: each later Find and Read is `denied`.	-	-
+stale-updates	crates/portable-conformance/fixtures/read-changed.json	scripted+build	Corrects a memory between two Reads: its earlier revision reads `changed`, and a Find matches the new text alone.	-	-
+stale-updates	crates/portable-conformance/fixtures/changed-after-two-corrections.json	scripted+build	Corrects a memory twice: its first revision reads `changed` and its latest `content`.	-	-
+stale-updates	crates/portable-conformance/fixtures/find-stale.json	scripted	Writes to a workspace while a derived source is behind: the source answers `stale` once it lacks a visible memory.	-	-
+stale-updates	crates/portable-conformance/fixtures/find-stale-corrected.json	scripted	Corrects a memory while the derived source that copied it is behind: the source serves the copy as `stale`.	-	-
+stale-updates	packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon ran throughout	gates	Corrects a rule twice in a Pi session: the memory block of the next session's first request holds the last statement, not the second.	-	-
+stale-updates	packages/e2e-tests/tests/rust-stale-preference.test.ts::captures every question turn and exports the five arms over the served history	none	Restates facts in an OpenCode session and exports the five arms from the captured question turns.	No job sets this file's budget, so no job runs it.	#2027 T4
+crashes	crates/daemon/tests/eval_fault.rs::a_test_binary_child_killed_at_a_named_cut_recovers	budget	Kills a child that drives the stores with SIGKILL at each of two named cuts and reopens the stores.	-	-
+crashes	crates/daemon/tests/eval_fault.rs::a_lost_reply_stays_unknown_until_readback_at_after_recovery	budget	Loses the replies of four effects, each attempted once: a read of the closed stores settles each.	-	-
+crashes	packages/e2e-tests/tests/daemon-restart-pi.test.ts::queues each typed statement once, the one typed while no daemon ran among them	gates	Ends the daemon with SIGKILL behind a Pi turn and starts it behind the next: each of three statements is queued once.	-	-
+crashes	packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon was away for the second	gates	Corrects a rule in a Pi session while the daemon is gone and again behind its return: the next session's memory block holds the last.	-	-
+cancellation	crates/portable-contract/tests/transport.rs::a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone	gates	Cancels a Read ahead of its start: it is never written to the scripted peer, and the next Read is answered.	-	-
+cancellation	crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped	gates	Cancels a Read that the scripted peer has taken: the wait ends at once, and the next Read gets its own answer, not the late one.	-	-
+cancellation	crates/portable-contract/src/client.rs::a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer	gates	Cancels a Read ahead of its hand-off: the writer's queue stays empty, and the client reports no end.	-	-
+cancellation	crates/portable-contract/src/client.rs::an_answer_decoded_behind_a_cancel_is_dropped	gates	Cancels a Read while the client decodes its answer: the answer is dropped.	-	-
+cancellation	crates/daemon/tests/portable_gateway/scripted.rs::a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call	gates	Holds the gateway until a Find and a Read are past their deadline and the grace: each is shed with no daemon call.	-	-
+cancellation	-	none	-	No test stops a harness's turn at the deadline that the comparison (`eval:ab`) gives it.	#2027 T4
+replay	packages/e2e-tests/tests/cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss	gates	Replays a recorded tool loop through OpenCode: the calls and texts are equal, and a request past the end is a miss.	-	-
+replay	packages/e2e-tests/tests/cassette-replay.test.ts::refuses to persist a planted credential and writes no cassette	gates	Records a session whose prompt holds an invented credential: the recording is refused and no file is written.	-	-
+replay	crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names#6.3	gates	Writes a note again, equal in name, text and writer: the first's key and revision answer, and nothing is written.	-	-
+replay	crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.7	gates	Writes a note again from a later host session.	The second write stores a second record (probe 1.7).	U12
+disabled	crates/daemon/tests/portable_gateway/memory_off.rs::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off	gates	Turns the product off in the user's file: a new mapped Bind finds and reads nothing of the project it served before.	-	-
+disabled	crates/daemon/tests/portable_gateway/memory_off.rs::with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory	gates	Turns memory off in the user's file: a project that holds memory answers the bytes of one that holds none.	-	-
+disabled	packages/e2e-tests/tests/opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary	gates	Runs OpenCode's own compaction with the plugin disabled: each later request holds its summary and no fold.	-	-
+disabled	-	none	-	No run holds a harness with the product installed and memory turned off against the harness alone.	#2027 T4
+adapters-and-old-stores	packages/e2e-tests/tests/pi-smoke.test.ts::loads the built extension, completes one mock turn, and leaves no storage file	gates	Runs one Pi turn with the built extension: the request holds the history block and the three tools.	-	-
+adapters-and-old-stores	packages/e2e-tests/tests/rust-smoke.test.ts::boots Rust mode and transforms a real session through HostModuleTransport	gates	Runs three OpenCode turns with the plugin: the daemon serves a transform of the session.	-	-
+adapters-and-old-stores	crates/memory-store/tests/baseline.rs::this_build_opens_the_stores_that_earlier_builds_laid_down	gates	Compares the digest of this build's baseline with the one that the stores of six earlier builds hold.	The test opens no store that an earlier build wrote.	#2027 T7b
+adapters-and-old-stores	crates/daemon/tests/lifecycle_cli.rs::status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote	gates	Starts the daemon over a store of an earlier baseline: `status` fails, a Find is `unavailable`, the store is unchanged.	-	-
+adapters-and-old-stores	packages/e2e-tests/tests/standing-rules-older-store.test.ts::stands in the first request behind the update, and nobody said it again	none	Fills a store with an earlier release and opens a copy with this build: the request of the first prompt holds the user's rule.	No job gives this file the build of an earlier release, so no job runs it.	#2027 T7b
