@@ -1078,12 +1078,15 @@ function shuffle<T>(r: () => number, items: T[]): T[] {
 /**
  * Turns the written repository into a Git repository with one commit, as the arms' agents expect.
  * The commit runs with signing off and hooks disabled, so the evaluator's own Git configuration
- * leaves the harness-owned repository alone. `commitDate` dates the commit, which otherwise
- * carries the clock's time.
+ * leaves the harness-owned repository alone. `commitDate`, which states its zone, dates the
+ * commit and runs Git in an environment of its own, so the commit depends on the files and the date
+ * alone. The call with one argument runs Git in the caller's environment, whose Git variables,
+ * filters and hooks of `git add` apply.
  */
 export function initRepo(dir: string, commitDate?: string): void {
     const dates = { GIT_AUTHOR_DATE: commitDate, GIT_COMMITTER_DATE: commitDate };
-    const dated = commitDate === undefined ? {} : { env: { ...process.env, ...dates } };
+    const own = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+    const env = { PATH: process.env.PATH, GIT_ATTR_NOSYSTEM: "1", ...own, ...dates };
     const init = spawnSync(
         "sh",
         [
@@ -1094,7 +1097,7 @@ export function initRepo(dir: string, commitDate?: string): void {
                 "git -c user.email=ab@eval -c user.name=ab -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --no-gpg-sign -qm init",
             ].join(" && "),
         ],
-        { cwd: dir, encoding: "utf8", ...dated },
+        { cwd: dir, encoding: "utf8", ...(commitDate && { env }) },
     );
     if (init.status !== 0) {
         // An `sh` that did not start leaves `stderr` null, whatever its type says.
