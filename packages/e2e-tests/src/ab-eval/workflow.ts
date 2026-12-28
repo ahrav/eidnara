@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { checkPair } from "./pair";
 import type { Fact, FactKind, Probe, World, WorldPair } from "./world";
 
 export const WORKFLOW_SCHEMA = "eval-compare-workflow/v1";
@@ -20,7 +21,8 @@ export interface WorkflowProject {
 
 /**
  * Prompts and history as a run reads them. The form has no place for a value's role, a fact's kind
- * or the turn that states a task's evidence: those stand in the labels file, which no run reads.
+ * or the turn that states a task's evidence. The labels file holds the role, the kind and the
+ * scoring stage `entry`, and no run reads it.
  */
 export interface Workflow {
     invented?: true;
@@ -34,7 +36,7 @@ export interface Workflow {
 
 export interface TaskLabel {
     stratum: `${FactKind}/${Probe["scope"]}`;
-    /** `capture` where the task's evidence lies in an earlier session. */
+    /** `capture` where the task's evidence lies in an earlier session, `model_input` otherwise. */
     entry: "capture" | "model_input";
     /** `null` where nothing was settled. */
     required: string | null;
@@ -108,13 +110,16 @@ function checkProject(value: unknown, at: string): string[] {
     // Git reads a date with no zone, or with an impossible one, in the host's own zone, which
     // would give each host another commit.
     const date = string(project.commit_date, `${at}.commit_date`);
-    const zoned = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)$/.test(date);
-    if (!zoned || Number.isNaN(Date.parse(date))) {
-        refuse(`${at}.commit_date`, "is not a date and time with a zone");
+    const iso = /^(19[7-9]|20\d)\d(-\d\d){2}T\d\d(:\d\d){2}(Z|(?!-00:01)[+-]\d\d:\d\d)$/.test(date);
+    // Observed on Git 2.50 for a date in this text form: it refuses a written year and an
+    // instant outside 1970 to 2099, which an offset can part, and reads the offset -00:01 as no zone.
+    if (!iso || !(Date.parse(date) >= 0 && Date.parse(date) < Date.UTC(2100, 0))) {
+        refuse(`${at}.commit_date`, "is not a date like 2026-01-02T03:04:05Z, 1970 to 2099");
     }
     for (const [path, content] of Object.entries(object(project.files, `${at}.files`))) {
-        // A run writes each file under the project's directory, ahead of its `git init`.
-        if (path.split("/").some((part) => ["", ".", "..", ".git"].includes(part))) {
+        // A run writes each file under the project's directory, ahead of its `git init`. The names
+        // that Windows reads as `.git` count; the code points that HFS+ drops from one do not.
+        if (/(^|[/\\])(\.{0,2}|(\.git|git~1)[. ]*)([/\\:]|$)/i.test(path)) {
             refuse(`${at}.files[${JSON.stringify(path)}]`, "is not a path inside the project");
         }
         string(content, `${at}.files[${JSON.stringify(path)}]`);
@@ -135,17 +140,23 @@ function checkProject(value: unknown, at: string): string[] {
     );
 }
 
-/** Reads a workflow file's text, or throws an error that names the member it refuses. */
+/**
+ * When a member fails validation, `readWorkflow` names its path in the error. `JSON.parse` throws on
+ * malformed text.
+ */
 export function readWorkflow(text: string): Workflow {
     const value: unknown = JSON.parse(text);
     const { invented, ...rest } = object(value, "$");
     if (invented !== undefined && invented !== true) refuse("$.invented", "is not true");
     const file = members(rest, "$", ["schema", "id", "outcome", "projects", "tasks"]);
+    const [first] = Object.keys(value as JsonObject);
+    if (invented && first !== "invented") refuse("$.invented", "is not the first member");
     if (file.schema !== WORKFLOW_SCHEMA) refuse("$.schema", `is not ${WORKFLOW_SCHEMA}`);
     word(file.id, "$.id");
     const outcome = members(file.outcome, "$.outcome", ["rule", "abstain"]);
     if (outcome.rule !== "whole_word") refuse("$.outcome.rule", "is not a rule of the form");
-    word(outcome.abstain, "$.outcome.abstain");
+    const abstain = word(outcome.abstain, "$.outcome.abstain");
+    if (/\s/.test(abstain)) refuse("$.outcome.abstain", "is not one word");
     const tasks = array(file.tasks, "$.tasks").map((value, i) => {
         const task = members(value, `$.tasks[${i}]`, ["id", "prompt"]);
         word(task.prompt, `$.tasks[${i}].prompt`);
@@ -164,12 +175,15 @@ export function readWorkflow(text: string): Workflow {
 
 /**
  * Splits a pair that `checkPair` accepts into the text of a workflow file and the text of its
- * labels file. Both take `invented` from the caller, who alone knows whether they are fixtures.
+ * labels file, and throws on another pair. Both take `invented` from the caller, who alone knows
+ * whether they are fixtures. `id` ties the labels to the workflow, so each pair takes its own.
  */
 export function splitPair(
     pair: WorldPair,
     { id, commitDate, invented }: { id: string; commitDate: string; invented?: true },
 ): { workflow: string; labels: string; digests: WorkflowDigests } {
+    const refusal = checkPair(pair);
+    if (refusal) throw new Error(`pair refused: ${JSON.stringify(refusal)}`);
     const agedFacts = new Map(pair.aged.facts.map((fact) => [fact.id, fact]));
     const freshFacts = new Map(pair.fresh.facts.map((fact) => [fact.id, fact]));
     // A fact's id holds its kind, so tasks take serials in the order the fresh project asks them.
@@ -195,7 +209,7 @@ export function splitPair(
     }
     const project = (world: World): WorkflowProject => ({
         commit_date: commitDate,
-        files: world.files,
+        files: { ".gitignore": ".runs/\n", ...world.files },
         sessions: world.sessions.map(({ turns }) =>
             turns.map(({ probe, user, steps }) =>
                 probe

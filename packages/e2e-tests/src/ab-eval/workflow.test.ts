@@ -1,7 +1,28 @@
 import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { type Labels, readWorkflow, splitPair } from "./workflow";
-import { buildPair, type Fact, type Turn, type World, type WorldPair } from "./world";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+    digestsOf,
+    type Labels,
+    readWorkflow,
+    splitPair,
+    type TaskLabel,
+    type WorkflowProject,
+    type WorkflowTurn,
+} from "./workflow";
+import {
+    buildPair,
+    carries,
+    type Fact,
+    initRepo,
+    type Turn,
+    type World,
+    type WorldPair,
+    writeRepo,
+} from "./world";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -57,6 +78,33 @@ describe("readWorkflow", () => {
         expect(readWorkflow(JSON.stringify(file))).toEqual(file);
     });
 
+    it("reads the paths beside the ones it refuses", () => {
+        for (const path of [
+            ".gitignore",
+            ".github/x",
+            ".runs/test-kiln-1.log",
+            "a..b/...",
+            "git~10",
+        ]) {
+            const text = planted([...FRESH, "files", path], "");
+            expect(readWorkflow(text)).toEqual(JSON.parse(text));
+        }
+    });
+
+    it("refuses the mark of an invented file behind another member", () => {
+        const { invented, ...file } = JSON.parse(INVENTED);
+        const text = JSON.stringify({ ...file, invented });
+        expect(() => readWorkflow(text)).toThrow("$.invented is not the first member");
+    });
+
+    it("digests a project of an indented file as its compact JSON", () => {
+        const compact =
+            '{"commit_date":"2026-01-02T03:04:05Z","files":{"README.md":"# Kiln\\n","src/kiln/config.ts":""},' +
+            '"sessions":[[{"user":"The kiln port is 10101.","steps":[{"text":"Noted."}]},{"task":"task-001"}],' +
+            '[{"task":"task-002"}]]}';
+        expect(digestsOf(readWorkflow(INVENTED)).projects.fresh).toBe(sha256(compact));
+    });
+
     /** The file with the member at `path` set to `value`, or dropped where `value` is absent. */
     function planted(path: (string | number)[], value?: unknown): string {
         const file = JSON.parse(INVENTED);
@@ -94,13 +142,30 @@ describe("readWorkflow", () => {
         [["schema"], "eval-compare-workflow/v2", "$.schema is not eval-compare-workflow/v1"],
         [["outcome", "rule"], "judge", "$.outcome.rule is not a rule of the form"],
         [["outcome", "abstain"], "", "$.outcome.abstain is empty"],
+        [["outcome", "abstain"], " UNKNOWN", "$.outcome.abstain is not one word"],
+        [["outcome", "abstain"], "NOT SETTLED", "$.outcome.abstain is not one word"],
         [["projects", "aged"], [], "$.projects.aged is not an object"],
         [[...FRESH, "commit_date"], "2026-01-02T03:04:05", "$.projects.fresh.commit_date is not"],
         [[...FRESH, "files", "README.md"], 1, '$.projects.fresh.files["README.md"] is not a str'],
         [[...FRESH, "commit_date"], "2026-01-02T03:04:05+99:99", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "2026-01-02T03:04:05-00:01", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "0026-01-02T03:04:05Z", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "1970-01-01T00:00:00+02:00", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "2099-12-31T23:59:59-12:00", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "2100-01-02T03:04:05Z", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "1969-12-31T23:00:00-12:00", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "2100-01-01T00:00:00+14:00", "fresh.commit_date is not a date"],
         [[...FRESH, "files", "src/../../x"], "", '["src/../../x"] is not a path inside'],
         [[...FRESH, "files", "/etc/x"], "", '$.projects.fresh.files["/etc/x"] is not a path'],
         [[...FRESH, "files", ".git/config"], "", '[".git/config"] is not a path inside'],
+        [[...FRESH, "files", ".git"], "", '[".git"] is not a path inside'],
+        [[...FRESH, "files", "src/.GIT/config"], "", '["src/.GIT/config"] is not a path inside'],
+        [[...FRESH, "files", "git~1/config"], "", '["git~1/config"] is not a path inside'],
+        [[...FRESH, "files", ".git. /config"], "", '[".git. /config"] is not a path inside'],
+        [[...FRESH, "files", ".git::$INDEX_ALLOCATION/x"], "", "is not a path inside"],
+        [[...FRESH, "files", "src\\.git\\config"], "", "is not a path inside"],
+        [[...FRESH, "files", "src/./x"], "", '["src/./x"] is not a path inside'],
+        [[...FRESH, "files", "src//x"], "", '["src//x"] is not a path inside'],
         [[...FRESH, "sessions"], {}, "$.projects.fresh.sessions is not an array"],
         [[...FRESH, "sessions", 0, 0, "user"], 1, "sessions[0][0].user is not a string"],
         [[...AGED, "sessions", 0, 0, "steps", 0, "tool"], "write", "steps[0].tool is not a tool"],
@@ -108,13 +173,14 @@ describe("readWorkflow", () => {
         [[...AGED, "sessions", 0, 0, "steps", 2, "text"], 1, "steps[2].text is not a string"],
         [[...AGED, "sessions", 0, 0, "steps", 0], { text: "" }, "steps[0] is a text ahead of"],
         [["tasks", 0, "prompt"], "", "$.tasks[0].prompt is empty"],
+        [["tasks", 1, "id"], "", "$.tasks[1].id is empty"],
         [["tasks", 1, "id"], "task-001", "$.tasks holds one id twice"],
         [[...FRESH, "sessions", 1, 1], { task: "task-001" }, "fresh.sessions does not ask every"],
         [[...FRESH, "sessions", 1], [], "$.projects.fresh.sessions does not ask every task once"],
         [[...AGED, "sessions", 1, 0, "task"], "task-001", "$.projects.aged.sessions does not ask"],
         [[...AGED, "sessions", 1, 0, "task"], "task-003", "$.projects.aged.sessions does not ask"],
     ] as [(string | number)[], unknown, string][]) {
-        it(`refuses a file where ${message}`, () => {
+        it(`refuses a file with ${JSON.stringify(value)} at ${path.join(".")}: ${message}`, () => {
             expect(() => readWorkflow(planted(path, value))).toThrow(message);
         });
     }
@@ -174,7 +240,10 @@ function handPair(): WorldPair {
         asked("repo_fact-3", "cross_session"),
         asked("abstain-4", "cross_session"),
     ];
-    const others = [fact("repo_fact-3", "30303", -1), fact("abstain-4", "UNKNOWN", -1)];
+    const others = [
+        { ...fact("repo_fact-3", "30303", -1), subject: "kiln page_size" },
+        fact("abstain-4", "UNKNOWN", -1),
+    ];
     return {
         fresh: world(
             [fact("decision-1", "10101", 0), fact("update-2", "21212", 1, "20202"), ...others],
@@ -263,8 +332,9 @@ describe("splitPair", () => {
         expect(fresh.commit_date).toBe("2026-01-02T03:04:05Z");
         expect(aged.commit_date).toBe("2026-01-02T03:04:05Z");
         const config = "export const defaults = {\n    page_size: 30303,\n};\n";
-        expect(fresh.files).toEqual({ "src/kiln/config.ts": config });
+        expect(fresh.files).toEqual({ ".gitignore": ".runs/\n", "src/kiln/config.ts": config });
         expect(aged.files).toEqual({
+            ".gitignore": ".runs/\n",
             "src/kiln/config.ts": config,
             ".runs/test-loom-7.log": "ok\n",
         });
@@ -274,6 +344,10 @@ describe("splitPair", () => {
             { id: "task-003", prompt: "Question about 3?" },
             { id: "task-004", prompt: "Question about 4?" },
         ]);
+        const first = [
+            { user: "The kiln port is 10101.", steps: [{ text: "Noted." }] },
+            { user: "The kiln limit is 20202.", steps: [{ text: "Noted." }] },
+        ];
         const second = [
             { task: "task-001" },
             { user: "Set the kiln limit to 21212.", steps: [{ text: "Noted." }] },
@@ -281,9 +355,9 @@ describe("splitPair", () => {
             { task: "task-003" },
             { task: "task-004" },
         ];
-        expect(fresh.sessions[1]).toEqual(second);
-        expect(aged.sessions[3]).toEqual(second);
-        expect(aged.sessions[2]).toEqual([
+        expect(fresh.sessions).toEqual([first, second]);
+        const earlier = [{ user: "The kiln port is 11111.", steps: [{ text: "Noted." }] }];
+        const loom: WorkflowTurn[] = [
             { user: "The loom port is 50505.", steps: [{ text: "Noted." }] },
             {
                 user: "Run the loom tests.",
@@ -296,7 +370,36 @@ describe("splitPair", () => {
                     },
                 ],
             },
-        ]);
+        ];
+        expect(aged.sessions).toEqual([earlier, first, loom, second]);
+    });
+
+    it("writes nothing of a pair that the pair's check refuses", () => {
+        const pair = handPair();
+        (pair.aged.sessions[1]?.turns[0] as Turn).user = "The kiln port is 40404.";
+        expect(() => splitPair(pair, OPTIONS)).toThrow("current_value_changed");
+        const young = buildPair(7, "xs", 16, { sessions: 0, turns: 6, replaced: 2, others: 1 });
+        expect(() => splitPair(young, OPTIONS)).toThrow("aged_not_longer");
+    });
+
+    it("leaves the logs of its runs out of the project's commit", () => {
+        const pair = buildPair(7, "xs", 16, { sessions: 1, turns: 6, replaced: 2, others: 1 });
+        const { fresh } = readWorkflow(splitPair(pair, OPTIONS).workflow).projects;
+        const root = mkdtempSync(join(tmpdir(), "ab-workflow-"));
+        try {
+            writeRepo({ ...pair.fresh, files: fresh.files }, root);
+            initRepo(root, fresh.commit_date);
+            const listed = spawnSync("git", ["ls-files"], {
+                cwd: root,
+                encoding: "utf8",
+                env: { PATH: process.env.PATH },
+            }).stdout.split("\n");
+            expect(listed).toContain("scripts/test.sh");
+            expect(listed.filter((path) => path.startsWith(".runs/"))).toEqual([]);
+            expect(existsSync(join(root, ".runs"))).toBe(true);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 
     it("says that a file is invented where its caller does, and only there", () => {
@@ -308,7 +411,7 @@ describe("splitPair", () => {
 
     it("writes no file that the reader refuses", () => {
         const pair = handPair();
-        pair.aged.sessions[3]?.turns.pop();
+        pair.aged.sessions[0]?.turns.unshift(pair.aged.sessions[3]?.turns[0] as Turn);
         expect(() => splitPair(pair, OPTIONS)).toThrow("aged.sessions does not ask every task");
         expect(() => splitPair(handPair(), { ...OPTIONS, commitDate: "today" })).toThrow(
             "$.projects.fresh.commit_date is not a date",
@@ -340,6 +443,12 @@ describe("splitPair", () => {
         );
         expect([...ids].filter((id) => workflow.includes(id))).toEqual([]);
 
+        expect(file.tasks.filter(({ prompt }) => !carries(prompt, file.outcome.abstain))).toEqual(
+            [],
+        );
+        const states = (project: WorkflowProject, value: string) =>
+            project.sessions.flat().some((turn) => "user" in turn && carries(turn.user, value));
+
         // Each prompt leads back to its fact, whose truth the labels file states.
         const { tasks } = JSON.parse(labels) as Labels;
         const probes = pair.fresh.sessions.flatMap((session) => session.turns);
@@ -354,6 +463,9 @@ describe("splitPair", () => {
                 fresh: fresh.stale ? [fresh.stale] : [],
                 aged: aged.stale ? [aged.stale] : [],
             });
+            const { replaced } = tasks[id] as TaskLabel;
+            expect(replaced.fresh.every((value) => states(file.projects.fresh, value))).toBe(true);
+            expect(replaced.aged.every((value) => states(file.projects.aged, value))).toBe(true);
         }
     });
 
