@@ -1312,3 +1312,17 @@
 {"at":"2026-12-28T23:35:50.854Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
 {"at":"2026-12-28T23:35:50.924Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
 {"at":"2026-12-28T23:35:50.974Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T23:40:57.484Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T23:40:57.489Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T23:40:57.491Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T23:40:57.492Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T23:41:05.518Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T23:41:05.550Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T23:41:05.584Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T23:41:11.841Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T23:41:11.847Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T23:41:11.848Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T23:41:11.849Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T23:41:19.909Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T23:41:19.942Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T23:41:19.993Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}

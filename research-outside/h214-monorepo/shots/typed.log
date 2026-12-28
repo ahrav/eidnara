@@ -916,3 +916,14 @@
 23:35:53 pk t4-pi-webui-ownhome-check seq=750
 23:35:53 pk closed (Ctrl-D)
 23:36:08 shell t4-stop-second-daemon typed: XDG_DATA_HOME=/data/tsw/tmp/h214.paKp8r/h/.local/share-ingest eidnara daemon stop; XDG_DATA_HOME=/data/tsw/tmp/h214.paKp8r/h/.local/share-ingest eidnara daemon status | head -2
+23:40:35 rig: two more runs of delete-memory: with the old path of the moved package (gone), and with the nested repository's directory
+23:40:35 shell t6-delete-memory-old-path typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory ~/work/orchard/packages/billing --operator nora
+23:40:50 shell t8-delete-memory-nested typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory ~/work/orchard/packages/vendor-kit/src --operator nora; sleep 6; node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory ~/work/orchard/packages/vendor-kit/src --operator nora
+23:40:56 pk opened: (in work/orchard/packages/vendor-kit) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 
+23:41:05 pk t8-pi-vendorkit-after-delete typed: What do you know about the conventions of this place.
+23:41:07 pk t8-pi-vendorkit-after-delete seq=752
+23:41:08 pk closed (Ctrl-D)
+23:41:11 pk opened: (in work/orchard/packages/web-ui) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 
+23:41:19 pk t8-pi-webui-after-nested-delete typed: What do you know about the conventions of this place.
+23:41:22 pk t8-pi-webui-after-nested-delete seq=754
+23:41:22 pk closed (Ctrl-D)

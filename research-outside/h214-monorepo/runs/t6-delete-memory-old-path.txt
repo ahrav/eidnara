@@ -1,0 +1,2 @@
+eidnara-host workspace: delete refused with directory_unresolved; nothing was written
+exit 1
