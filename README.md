@@ -139,9 +139,9 @@ sessions, and a long session keeps working inside its context window.
   an edit takes away the summaries of what stood behind it.
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, without memory and summaries, or, in
   OpenCode, in the form that Eidnara sent last: with its summaries, and without the project's rules where the daemon's
-  start is refused for a reason that stays. One whose text is well over what the model takes waits for the daemon first,
-  in the same way; both waits together take 90 seconds at most. Where the daemon does not come back in that time, no
-  request waits again until it has answered one.
+  start is refused, or its memory store does not open, for a reason that stays. One whose text is well over what the
+  model takes waits for the daemon first, in the same way; both waits together take 90 seconds at most. Where the daemon
+  does not come back in that time, no request waits again until it has answered one.
   Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the
   provider counts it at 95 percent of the model's limit. Then a note takes the place of the first ones and says which were
   not summarized. Where no count of the request is known, the note comes with the next try. A wrapup writes no note. The

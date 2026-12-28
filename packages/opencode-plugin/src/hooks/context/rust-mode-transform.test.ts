@@ -5055,6 +5055,8 @@ describe("fail-open after an applied pass", () => {
         const whole = `${HISTORY}\n\n${MEMORY}`;
         for (const [m0, code, later, served] of [
             [whole, "native_payload_invalid", "failed", [HISTORY, SINCE]],
+            // The daemon runs, and its memory store does not open.
+            [whole, "storage_unavailable", "failed", [HISTORY, SINCE]],
             [whole, "starting", "starting", [whole, SINCE]],
             [whole, "startup_timeout", "absent", [whole, SINCE]],
             [whole, "connections_full", "full", [whole, SINCE]],

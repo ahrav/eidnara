@@ -596,7 +596,8 @@ function measureInputLengths(
 
 /**
  * Takes the project's memory out of `values`, the beginning of an applied output, and its bytes out of `lengths`. `false`
- * where it cannot be told from the rest. A message that held nothing else goes, since a provider can refuse an empty one.
+ * where it cannot be told from the rest. A message that held nothing else is left out, since a provider can refuse an
+ * empty one.
  */
 function cutMemory(source: TransformPassSource, values: unknown[], lengths: number[]): boolean {
     const texts = values.slice(0, MESSAGES_AHEAD).map((value) => source.textAhead?.(value));
