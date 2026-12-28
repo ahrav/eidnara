@@ -160,6 +160,22 @@ function failedAssistant(entry: SessionEntry): boolean {
     );
 }
 
+/** The newest entry whose message Pi sends. A failed answer is none: Pi drops it and sends the same request again. */
+function newestSent(branch: PiBranchIndex, reader: PiBranchReader): string | undefined {
+    for (let at = branch.length - 1; at >= 0; at -= 1) {
+        const id = branch.idAt(at);
+        const entry = id === undefined ? undefined : reader.getEntry(id);
+        const isSent =
+            entry?.type === "custom_message" ||
+            entry?.type === "branch_summary" ||
+            (entry?.type === "message" &&
+                entry.message.role !== "system" &&
+                !failedAssistant(entry));
+        if (isSent) return id;
+    }
+    return undefined;
+}
+
 export class PiAlignment {
     /** Ids from the end: `fromEnd[k]` names message `messages.length - 1 - k`. */
     private readonly fromEnd: string[] = [];
@@ -213,7 +229,13 @@ export class PiAlignment {
             this.entriesRead += 1;
             const entry = id === undefined ? undefined : this.reader.getEntry(id);
             if (!entry) break;
-            const matched = entryIdFor(this.branch.projected(entry), message);
+            let matched: ReturnType<typeof entryIdFor>;
+            try {
+                matched = entryIdFor(this.branch.projected(entry), message);
+            } catch {
+                // What is no JSON, as a ring in another extension's note, stands in no entry.
+                break;
+            }
             if (matched === undefined) continue;
             if (matched !== null) {
                 this.fromEnd.push(matched);
@@ -519,7 +541,13 @@ export function createPiTransform(options: PiTransformOptions) {
         } catch {
             // Pi cannot read its branch as a whole. The alignment looks at each message by itself.
         }
-        const change = session && changedContext(inputs.messages, session);
+        let change: ChangedContext | null | undefined;
+        try {
+            change = session && changedContext(inputs.messages, session);
+        } catch {
+            // A message that is no JSON is none of the changes that are taken.
+            change = null;
+        }
         return pass(change ? { ...inputs, messages: change.messages } : inputs, change);
     }
 
@@ -600,6 +628,7 @@ export function createPiTransform(options: PiTransformOptions) {
                 length: hostLength,
                 idAt: (index) => alignment.idAt(index),
                 holds: (id) => alignment.holds(id),
+                newestHeld: () => newestSent(branch, inputs.reader),
                 listed(anchors) {
                     newestEnd = anchors[0]?.mid;
                     // Without folds the pass sends every turn.

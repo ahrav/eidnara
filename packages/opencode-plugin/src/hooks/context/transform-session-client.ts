@@ -904,6 +904,8 @@ export interface TransformHostView {
     holds?(id: string): boolean;
     /** Told of the newest page of anchors, newest first, each time that a pass asks for them, also of an empty one. */
     listed?(anchors: readonly TransformBoundary[]): void;
+    /** The id of the newest message that the session itself holds, for an array whose newest one has none. */
+    newestHeld?(): string | undefined;
 }
 
 /** What the adapter computed for one pass after the window was captured. */
@@ -1159,8 +1161,9 @@ function refusedOnceMore(
     cause: RefusalCause,
     host: TransformPassSource["host"],
 ): TransformSessionState["refused"] {
-    // A message that the session does not hold has no id.
-    const newest = host.idAt(host.length - 1) ?? `the message at ${host.length - 1}`;
+    // A message that the session does not hold has no id, and its place can be the same in each request.
+    const newest =
+        host.idAt(host.length - 1) ?? host.newestHeld?.() ?? `the message at ${host.length - 1}`;
     const counted = last?.cause === cause ? last.count : 0;
     const count = counted + (counted === 0 || last?.newest !== newest ? 1 : 0);
     return { cause, count, newest, isTold: count >= REFUSALS_TOLD[cause] };

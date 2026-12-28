@@ -1232,9 +1232,14 @@ describe("a request that another extension changed ahead of Eidnara", () => {
         };
     }
     const without = (...gone: number[]) => session.filter((_, at) => !gone.includes(at));
-    function over(replies: Reply[], own: readonly Json[] = session) {
+    const ring = () => {
+        const part: Json = { type: "text", text: "t" };
+        part.self = part;
+        return [part];
+    };
+    function over(replies: Reply[], own: readonly Json[] = session, anchors: Json[] = []) {
         const transport = fakeTransport({
-            "transform.boundary": Array.from({ length: 9 }, () => () => ({ anchors: [] })),
+            "transform.boundary": Array.from({ length: 9 }, () => () => ({ anchors })),
             transform: replies,
         });
         const index = new PiBranchIndex();
@@ -1316,26 +1321,93 @@ describe("a request that another extension changed ahead of Eidnara", () => {
             "one that was put in is no plain JSON",
             [...session, { ...goal, content: [{ type: "text", text: "t", at: new Date(0) }] }],
         ],
+        ["a note that was put in holds a ring", [...session, { ...goal, content: ring() }]],
+        [
+            "a note holds a number that is no JSON",
+            session.map((one, at) => (at === 1 ? { ...plan, content: [{ at: 1n }] } : one)),
+        ],
     ])("is declined, and the daemon is sent nothing, where %s", async (_, messages) => {
-        const { request, bodies } = over([rawReply]);
+        const own = [...session];
+        const { request, bodies } = over([rawReply], own);
         const first = await request(messages);
         expect(first.messages).toBeUndefined();
         expect(first.outcome).toEqual({ kind: "declined", servedLastApplied: false });
-        const next = await request([...messages, { ...goal, content: "another line" }]);
+        const more = user("four");
+        own.push(more);
+        const next = await request([...messages, more]);
         expect(next.outcome).toMatchObject({ kind: "declined", refusedFor: "changed" });
         expect(bodies()).toHaveLength(0);
     });
 
+    // Rejects a throw past the count, where the newest note of the session itself holds what is no JSON.
+    it("is told of, where the ring stands in the session's newest note", async () => {
+        const own = [...session, goal];
+        const { request } = over([], own);
+        const outcomes: unknown[] = [];
+        for (const more of [undefined, { ...goal, content: "another goal" }]) {
+            if (more) own.push(more);
+            const messages = [...own.slice(0, -1), { ...own.at(-1), content: ring() }];
+            outcomes.push((await request(messages)).outcome);
+        }
+        expect(outcomes).toEqual([
+            { kind: "declined", servedLastApplied: false },
+            { kind: "declined", servedLastApplied: false, refusedFor: "changed" },
+        ]);
+    });
+
+    // Rejects a pass that goes on past such a note where no window reaches it, and drops it without a word.
+    it("is declined for a ring ahead of all that a summary covers", async () => {
+        const boundary = { mid: "e5", sequence: 1 };
+        const { request, bodies } = over([foldReply(boundary)], session, [boundary]);
+        const { outcome } = await request([{ ...goal, content: ring() }, ...session]);
+        expect(outcome).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(bodies()).toHaveLength(0);
+        expect((await request(session)).outcome?.kind).toBe("applied");
+    });
+
+    // Rejects a count that goes by the place of the newest message, which is the same in each request, and one that
+    // counts a request which Pi sends again behind a failed answer.
+    it("is counted by the session's own newest message, where the array's newest has no entry", async () => {
+        const own = [...session];
+        const { request } = over([], own);
+        const outcomes: unknown[] = [];
+        for (const more of [undefined, "a failed answer", "five", "six"]) {
+            if (more === "a failed answer") own.push({ ...assistant(""), stopReason: "error" });
+            else if (more) own.push(user(more));
+            const { outcome } = await request([...own.slice(-3, -1), user("the same place"), goal]);
+            outcomes.push(outcome?.kind === "declined" && outcome.refusedFor);
+        }
+        expect(outcomes).toEqual([undefined, undefined, "changed", "changed"]);
+    });
+
+    // Rejects a mark that reaches the model, and a line that is lost, from the part that no window holds.
+    it("keeps both changes behind the end of a window that the daemon's cap has cut", async () => {
+        const own: Json[] = Array.from({ length: 900 }, (_, line) => user(`line ${line}`));
+        own.splice(880, 0, plan);
+        const messages = own.filter((message) => message !== plan);
+        messages.splice(890, 0, goal);
+        const { request, bodies } = over([rawReply], own);
+        const result = await request(messages);
+        expect(bodies()[0]?.suffix_follows).toBe(true);
+        expect((bodies()[0]?.native_messages as unknown[]).length).toBeLessThan(880);
+        expect(result.messages).toHaveLength(messages.length);
+        for (const [at, message] of messages.entries()) expect(result.messages?.[at]).toBe(message);
+        expect(result.messages).not.toContain(NOTE_LEFT_OUT);
+    });
+
     // Rejects silence where the change is seen by a message without an entry alone.
     it("is named as another extension's too, where Pi cannot read its branch as a whole", async () => {
-        const { request } = over([rawReply]);
+        const own = [...session];
+        const { request } = over([rawReply], own);
         const sessionMessages = () => {
             throw new Error("the branch cannot be read");
         };
         expect((await request(session, { sessionMessages })).messages).toEqual(session);
         const outcomes: unknown[] = [];
-        for (const added of [[goal], [goal, rules]])
-            outcomes.push((await request([...session, ...added], { sessionMessages })).outcome);
+        for (const more of [undefined, "five"]) {
+            if (more) own.push(user(more));
+            outcomes.push((await request([...own, goal], { sessionMessages })).outcome);
+        }
         expect(outcomes).toEqual([
             { kind: "declined", servedLastApplied: false },
             { kind: "declined", servedLastApplied: false, refusedFor: "changed" },
