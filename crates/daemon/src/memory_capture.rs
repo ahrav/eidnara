@@ -3261,10 +3261,10 @@ impl CaptureWork {
     /// on the freeze of the plan the commit read. A conflict means a target moved under the
     /// frozen plan, or a correction's successor id already holds a row: the plan
     /// is released and the source is extracted again after the dispatch
-    /// backoff, or abandoned where it has nine dispatches or more. Where the Kernel holds
+    /// backoff, or abandoned where its plan count is nine or more. Where the Kernel holds
     /// another receipt for the job, the source is completed instead ([`taken_in_before`]). A refusal of
     /// the plan as frozen counts as a dispatch, so its backoff doubles and the
-    /// source is abandoned where that count comes to nine or more. Any other
+    /// source is abandoned where the refusal brings the plan count to nine or more. Any other
     /// failure keeps the plan and retries on the dispatch backoff. A failure
     /// before the plan was read sets the backoff on the job as the queue read
     /// it. Returns how the publication left the source.

@@ -52,7 +52,7 @@ async fn an_open_session_stores_no_message_once_the_user_turned_capture_off() {
 
 /// The no can come while the batch is made ready: the first look says yes then, and the last one no. That one stands
 /// behind the record of the dispatch, which can wait for another writer. The batch goes to nobody, so the record is
-/// taken back, and no source comes nearer to the number of tries at which it is given up.
+/// taken back, and it counts for nothing in the source's retry delay.
 #[tokio::test]
 async fn an_open_session_is_handed_no_extraction_once_the_user_turned_capture_off() {
     for yeses in [0, 1] {
