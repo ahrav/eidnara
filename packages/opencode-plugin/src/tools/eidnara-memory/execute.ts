@@ -194,10 +194,11 @@ interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
 }
 
 /**
- * Object and decision ids derive from the project root and the tool call. A
- * replayed call produces byte-identical operations, and the daemon reports
- * `replayed` instead of minting a second object. An object id is unique in the
- * whole store, so two projects whose sessions and calls have equal ids need two.
+ * Object and decision ids derive from the project root and the tool call, so a
+ * call that this build delivers again names the ids of its first delivery, and
+ * no second object is minted. The daemon reports `replayed` where the rest of
+ * the operation is equal too. An object id is unique in the whole store, so two
+ * projects whose sessions and calls have equal ids need two.
  * The root goes in as its digest, since a path may hold the field separator.
  *
  * An earlier build's ids hold no root, and no stored id is derived again. Where
@@ -608,7 +609,8 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
 
 export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Promise<string> {
     const { client, action, actor, sourceKind, signal } = input;
-    const identity = { ...input.identity, projectRoot: client.projectRoot };
+    const { sessionId, toolCallId } = input.identity;
+    const identity = { sessionId, toolCallId, projectRoot: client.projectRoot };
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
     assertEidnaraMemoryFieldTypes(input.args);
     const args = withAntiMemoryExpiry(input.args);

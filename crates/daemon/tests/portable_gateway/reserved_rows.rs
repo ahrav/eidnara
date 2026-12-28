@@ -176,11 +176,15 @@ async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
     let (alpha, session) = (Path::new(ALPHA_ROOT), "plugin-session");
     let route = daemon.route(alpha, "opencode", session).await;
     let tip = daemon.tip().await;
-    let begin = async |object_id: &str| {
-        let mut begin = ingest_begin_request(alpha, session, object_id, b"text", 1);
+    let begin = async |upload: &str, object_id: &str| {
+        let mut begin = ingest_begin_request(alpha, session, upload, b"text", 1);
         begin["request"]["object_id"] = json!(object_id);
         request_json(&daemon.client, route, begin).await
     };
+    // A route holds one upload. This one is resumed behind each refused begin, so none of them started another.
+    let begun = begin("upload", "free").await;
+    assert_eq!(begun["state"]["kind"], "available", "{begun}");
+    assert!(begun.get("received_pages").is_none(), "{begun}");
     for id in RESERVED
         .iter()
         .flat_map(|prefix| ["held", "free"].map(|end| format!("{prefix}{end}")))
@@ -199,11 +203,15 @@ async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
                 .await;
             assert_eq!(answer, refused("invalid_input"), "{sent}");
         }
-        assert_eq!(begin(&id).await, refused("invalid_input"), "{id}");
+        assert_eq!(
+            begin("another", &id).await,
+            refused("invalid_input"),
+            "{id}"
+        );
+        let resumed = begin("upload", "free").await;
+        assert_eq!(resumed["received_pages"], 0, "{id}: {resumed}");
     }
     assert_eq!(daemon.tip().await, tip, "a refused row wrote");
-    let begun = begin("free").await;
-    assert_eq!(begun["state"]["kind"], "available", "{begun}");
 }
 
 /// An insert under a held id that is not reserved answers `already_exists`, alike for a live and a retired holder in

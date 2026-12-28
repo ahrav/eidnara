@@ -1,15 +1,24 @@
-use std::path::Path;
+use std::io::ErrorKind;
 
-use daemon::kernel_route_fixtures::sha256_hex;
-use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement, unmapped_root};
+use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::{Value, json};
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
-use super::harness::{Site, Table, Who, content, ended, found, set};
+use super::harness::{BEACON, Site, Table, Who, content, ended, found, set};
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
 /// tool's own test holds it to them.
 const TOOL_IDS: &str = include_str!("../fixtures/memory-tool-ids.json");
+
+/// The root of the unmapped workspace `globex-app`: `printf 'eidnara.portable.workspace.v1\0globex-app' | sha256sum`.
+const GLOBEX_ROOT: &str =
+    "/proc/eidnara-workspace/./03f5ec95e0844b0eeb4ec6df29e900b95c8660b15b3dd8ddf068fcd94552f78d";
+/// The root of the unmapped workspace `unseen-app`, worked as the one above.
+const UNSEEN_ROOT: &str =
+    "/proc/eidnara-workspace/./6653f38a4203119a7c5a5a032ad21225c8d34ab5abf33f8603bd6365a6f4fe34";
+/// `printf '%s' "$UNSEEN_ROOT" | sha256sum`, the daemon's scope of that root.
+const UNSEEN_SCOPE: &str =
+    "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
 const NAMES: [&str; 10] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10",
@@ -72,20 +81,26 @@ async fn case6_identical_names() {
     for ids in ids["projects"].as_array().expect("the projects") {
         let [root, object_id, decision_id] =
             ["root", "object_id", "decision_id"].map(|name| text(&ids[name]));
-        let (root, rule) = (Path::new(&root), format!("a rule of {root}"));
-        let written = (one.plugin_insert(root, &call, (&object_id, &decision_id), &rule)).await;
+        let absent = std::fs::symlink_metadata(&root).expect_err("the probe needs an absent root");
+        assert_eq!(absent.kind(), ErrorKind::NotFound, "{root}");
+        let rule = format!("a rule of {root}");
+        let ids = (&*object_id, &*decision_id);
+        let written = (one.plugin_insert(root.as_ref(), &call, ids, &rule)).await;
         assert_eq!(
             written["state"]["kind"], "available",
             "probe 6.4: {written}"
         );
-        let served = one.plugin_read(root).await.memories;
-        assert_eq!(served, [(object_id.clone(), rule)].into(), "probe 6.4");
-        tools.push(object_id);
+        tools.push((root, object_id, rule));
     }
     assert!(
-        matches!(&tools[..], [acme, globex] if acme != globex),
+        matches!(&tools[..], [acme, globex] if acme.1 != globex.1),
         "probe 6.4"
     );
+    // Read behind both writes, so that neither took the other's place.
+    for (root, object_id, rule) in tools {
+        let served = one.plugin_read(root.as_ref()).await.memories;
+        assert_eq!(served, [(object_id, rule)].into(), "probe 6.4");
+    }
     // An id that a caller chose itself and a memory of acme's project holds.
     let globex_app = one.project("globex-app");
     for root in [&project, &globex_app] {
@@ -152,8 +167,7 @@ async fn case6_identical_names() {
     let vault = one.write(&acme_app.placed(&project), "vault", vault).await;
     let by_id = |answer: &str| format!("{answer}: \"{DIRECTORY_IDENTIFIES_NOTHING}\"");
     let (mut globex, handle) = one.bound(1, &globex_app.placed(&project)).await;
-    let globex_root = unmapped_root("globex-app");
-    (one.finds_nothing("6.5", &mut globex, &handle, "vault", &globex_root)).await;
+    (one.finds_nothing("6.5", &mut globex, &handle, "vault", GLOBEX_ROOT.as_ref())).await;
     table.same(
         "6.5",
         "one data root: globex binds its own workspace id with the path acme's checkout stands at as its directory",
@@ -170,8 +184,9 @@ async fn case6_identical_names() {
     std::fs::create_dir_all(project.join(".git")).expect("globex's checkout at the path");
     let (mut globex, handle) = one.bound(1, &globex_app.placed(&project)).await;
     assert_eq!(found(&mut globex, &handle, "vault"), set(&[]));
-    let beacon = "mem-beacon-rule".to_owned();
-    assert_eq!(found(&mut globex, &handle, "beacon"), [beacon].into());
+    // The note that probe 6.5 left under globex's id, ahead of the rename.
+    let own = found(&mut globex, &handle, "beacon");
+    assert_eq!(own, [BEACON.to_owned()].into(), "probe 6.6");
     table.same(
         "6.6",
         "one data root: acme's checkout is moved away and a checkout of globex's stands at its path, as where a \
@@ -200,17 +215,12 @@ async fn case6_identical_names() {
     let (mut here, handle) = one.bound(1, &unseen).await;
     assert_eq!(found(&mut here, &handle, "checkout"), set(&[&written]));
     ended(here);
-    let root = unmapped_root("unseen-app");
-    let served = one.plugin_read(&root).await;
-    let scope = format!(
-        "project:{}",
-        sha256_hex(root.as_os_str().as_encoded_bytes())
-    );
+    let served = one.plugin_read(UNSEEN_ROOT.as_ref()).await;
     assert_eq!(
         (served.memories, served.scopes),
         (
             [(written.object_id, rule.to_owned())].into(),
-            [scope].into()
+            [UNSEEN_SCOPE.to_owned()].into()
         )
     );
     table.same(

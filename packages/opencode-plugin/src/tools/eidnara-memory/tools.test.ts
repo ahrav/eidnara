@@ -38,12 +38,18 @@ interface ReadJson {
     truncated?: boolean;
 }
 
-function harness(kernel = new FakeKernel(), enabled = true) {
+function harness(kernel = new FakeKernel(), enabled = true, root?: string) {
     const transport = new FakeKernelTransport(kernel);
     const tokens = new TokenCache();
     const definition = createEidnaraMemoryTools({
         kernelClient: ({ sessionId, projectRoot }) =>
-            new KernelClient({ transport, enabled, sessionId, projectRoot, tokens }),
+            new KernelClient({
+                transport,
+                enabled,
+                sessionId,
+                projectRoot: root ?? projectRoot,
+                tokens,
+            }),
         resolveProjectPath: () => PROJECT,
         allowedActions: ["create", "get", "revise", "archive", "merge"],
     }).eidnara_memory;
@@ -193,8 +199,9 @@ describe("eidnara_memory without a daemon", () => {
 
 describe("eidnara_memory create and revise through the cached token", () => {
     test("write ids pin to the root, session and tool-call derivation byte-for-byte", async () => {
-        // The literals detect changes to hash inputs, separator, field order, or slice.
-        const tool = harness();
+        // The literals detect changes to hash inputs, separator, field order, or slice. The root is given, so no
+        // link or checkout on the test's host moves it.
+        const tool = harness(undefined, true, ROOT);
         const created = parseJson<CommitJson>(
             await tool.execute(createArgs("Pinned derivation."), "call-pin-id"),
         );

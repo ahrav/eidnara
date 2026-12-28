@@ -21,8 +21,8 @@ fn note<'a>(text: &'a str, writer: &'a str) -> SeedStatement<'a> {
     }
 }
 
-/// A later host session's equal statement is the first one, in each standing, and one with another text is a reused
-/// key. Two principals who write one name unnamed share its key, so equal texts under two writers are refused; in
+/// A later host session's equal statement is the first one, in each standing and of each kind, also once the memory is
+/// retired. One with another text is a reused key, and a retirement that gives another revision is refused. Two principals who write one name unnamed share its key, so equal texts under two writers are refused; in
 /// their own names each has a record.
 #[tokio::test]
 async fn a_name_is_one_record_across_host_sessions() {
@@ -48,6 +48,36 @@ async fn a_name_is_one_record_across_host_sessions() {
         assert_eq!(again.as_ref(), Ok(&first), "{standing:?}");
         let other = seed_as(&config, &by("p-1", "s-2"), &note("other", "p-1"), standing).await;
         assert_eq!(other, reused, "{standing:?}");
+        assert_eq!(daemon.tip().await, tip, "{standing:?}");
+
+        let send = async |session, statement: &SeedStatement<'_>| {
+            seed_as(&config, &by("p-1", session), statement, standing).await
+        };
+        let correct = SeedStatement::Correct {
+            predecessor: &first,
+            memory: SeedMemory::tool("DECISION", "corrected"),
+            writer: "p-1",
+        };
+        let second = send("s-1", &correct).await.expect("the correction");
+        let retire = |memory| SeedStatement::Retire {
+            memory,
+            writer: "p-1",
+        };
+        let retired = send("s-1", &retire(&second)).await;
+        assert_eq!(retired.as_ref(), Ok(&second), "{standing:?}");
+        let tip = daemon.tip().await;
+        assert_eq!(send("s-2", &correct).await, retired, "{standing:?}");
+        assert_eq!(send("s-2", &retire(&second)).await, retired, "{standing:?}");
+        let ahead = Written {
+            revision: second.revision + 1,
+            ..second.clone()
+        };
+        let not_found = Err(SeedError::Rejected("invalid: not_found".to_owned()));
+        assert_eq!(
+            send("s-2", &retire(&ahead)).await,
+            not_found,
+            "{standing:?}"
+        );
         assert_eq!(daemon.tip().await, tip, "{standing:?}");
         ids.push(first.object_id);
     }
@@ -108,17 +138,20 @@ async fn a_statement_that_an_earlier_build_applied_writes_at_most_one_second_mem
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
     };
     apply(0, json!({"op": "insert_decision", "spec": spec(0, "kept")})).await;
-    let row = async |at: usize| {
-        let row = daemon.row(root, &earlier(at)).await.expect("the memory");
+    let row = async |id: &str| {
+        let row = daemon.row(root, id).await.expect("the memory");
         (row["object"].clone(), row["decision"].clone())
     };
-    let stored = row(0).await;
+    let stored = row(&earlier(0)).await;
     let put = note("kept", "agent:test");
     let second = seed(&config, &request, &put)
         .await
         .expect("a second memory");
     assert_ne!(second.object_id, earlier(0));
-    assert_eq!(row(0).await, stored);
+    assert_eq!(row(&earlier(0)).await, stored);
+    let (object, decision) = row(&second.object_id).await;
+    assert_eq!(object["source_revision"], 1);
+    assert_eq!(decision, stored.1);
     let tip = daemon.tip().await;
     assert_eq!(seed(&config, &request, &put).await, Ok(second));
     assert_eq!(daemon.tip().await, tip);

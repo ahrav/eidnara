@@ -406,11 +406,10 @@ impl Site {
         query: &str,
         root: &Path,
     ) {
-        let beacon = "mem-beacon-rule";
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
-        (self.plugin_put(root, beacon, "the beacon stays lit")).await;
+        (self.plugin_put(root, BEACON, "the beacon stays lit")).await;
         let reached = found(process, handle, "beacon");
-        assert_eq!(reached, [beacon.to_owned()].into(), "probe {probe}");
+        assert_eq!(reached, [BEACON.to_owned()].into(), "probe {probe}");
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
     }
 
@@ -469,6 +468,9 @@ fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
     );
     handle
 }
+
+/// The id of the note that [`Site::finds_nothing`] writes, once in a site.
+pub const BEACON: &str = "mem-beacon-rule";
 
 #[derive(Clone)]
 pub struct Who {

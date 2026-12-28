@@ -280,8 +280,8 @@ struct Commit<'a> {
 }
 
 /// The commit of `statement` under `root`, a route's own, with the `standing` that `principal` gives it. Ids and keys
-/// derive from the root, the statement's kind and the name, the predecessor with the revision, or the retired memory;
-/// behind these from the author where the statement names one, and from the scope word where the author alone reads the
+/// derive from the root, the statement's kind and the name, the predecessor with the revision, or the retired memory
+/// with the revision its statement gives, which the daemon does not compare; behind these from the author where the statement names one, and from the scope word where the author alone reads the
 /// record. They so differ between roots, since an object id is unique across the whole store, and are equal in every
 /// host session. A correct's predecessor stands below `MAX_REVISION`, which `seed` checks before the route opens.
 fn commit_of<'a>(
@@ -337,7 +337,7 @@ fn commit_of<'a>(
         }
         SeedStatement::Retire { memory, .. } => Commit {
             operation: json!({"op": "retire_decision", "object_id": memory.object_id}),
-            key: digest(&["retire", &memory.object_id]),
+            key: digest(&["retire", &memory.object_id, &memory.revision.to_string()]),
             written: memory.clone(),
             source_kind: SOURCE_KIND,
         },
@@ -781,7 +781,7 @@ mod tests {
         );
         assert_eq!(
             retire.key,
-            "27e25b9fa7d6274fb1ada4cfe9f016aed0c4d22c0644c7188cf8f7eb51bc4b3a"
+            "37280a7f9de9aef437cdb8f7c88f32f9b5decce3354dc2c2262141c172a29106"
         );
         assert_eq!(
             digest_of(&retire),

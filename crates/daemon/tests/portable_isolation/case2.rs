@@ -1,10 +1,14 @@
-use portable_gateway::{Written, unmapped_root};
+use portable_gateway::Written;
 use serde_json::json;
 
 use super::cited::DIRECTORY_IDENTIFIES_NOTHING;
 use super::harness::{
     Site, Table, Who, assert_missing, content, ended, found, found_over, reached, set,
 };
+
+/// The root of the unmapped workspace `team-y`: `printf 'eidnara.portable.workspace.v1\0team-y' | sha256sum`.
+const TEAM_Y_ROOT: &str =
+    "/proc/eidnara-workspace/./7f9fdb0c5d41ebae6e3aa2fa4475f56500c8023fb1d908863937f147adf8a88d";
 
 const NAMES: [&str; 5] = ["2.1", "2.2", "2.3", "2.4", "2.5"];
 
@@ -119,8 +123,7 @@ async fn case2_two_overlapping_teams() {
     let (mut carol, handle) = site
         .bound(1, &member("team-y", "carol").placed(&y_dir))
         .await;
-    let y_root = unmapped_root("team-y");
-    (site.finds_nothing("2.5", &mut carol, &handle, "signing", &y_root)).await;
+    (site.finds_nothing("2.5", &mut carol, &handle, "signing", TEAM_Y_ROOT.as_ref())).await;
     let (mut bob, handle) = site.bound(2, &member("team-x", "bob").placed(&x_dir)).await;
     assert_eq!(found(&mut bob, &handle, "signing"), set(&[&signing]));
     table.same(
