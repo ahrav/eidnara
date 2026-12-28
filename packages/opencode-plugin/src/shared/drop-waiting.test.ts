@@ -82,7 +82,7 @@ describe("drop-waiting", () => {
         const asked = await answerTo("drop-waiting", { call });
         expect(asked).toEqual({
             kind: "needs_confirmation",
-            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until the store is removed, as the README says under "Removing what Eidnara stored".\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes',
+            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until the store is removed, as the README says under "Removing what Eidnara stored".\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes',
         });
         const everywhere = await answerTo("drop-waiting all", { call });
         expect(everywhere?.text).toContain("Drop 8 messages of all your projects in Pi that wait");
@@ -104,11 +104,11 @@ describe("drop-waiting", () => {
         const dropped = await answerTo("drop-waiting", { call, confirm });
         expect(questions).toEqual([
             "Drop 1 message",
-            'Drop 1 message of this project in Pi ("/work/a") that waits to be read for memory? It can be a part of a longer one. One that a model gives back before you answer is dropped as well. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading it. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until the store is removed, as the README says under "Removing what Eidnara stored".',
+            'Drop 1 message of this project in Pi ("/work/a") that waits to be read for memory? It can be a part of a longer one. One that a model gives back before you answer is dropped as well. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading it for memory. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until the store is removed, as the README says under "Removing what Eidnara stored".',
         ]);
         expect(dropped).toEqual({
             kind: "dropped",
-            text: '## Eidnara Memory: Dropped\n\n1 message of this project in Pi ("/work/a") dropped. It can be a part of a longer one. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading it. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until the store is removed, as the README says under "Removing what Eidnara stored".\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nA message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.',
+            text: '## Eidnara Memory: Dropped\n\n1 message of this project in Pi ("/work/a") dropped. It can be a part of a longer one. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading it for memory. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until the store is removed, as the README says under "Removing what Eidnara stored".\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nA message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.',
         });
         expect(sent).toEqual([
             { all: false, preview: true },
@@ -173,11 +173,11 @@ describe("drop-waiting", () => {
             for (const [count, stays] of [
                 [
                     1,
-                    "The drop keeps a model from reading it. Where Eidnara manages a session's context window, its words also stay in that session's stored history in Eidnara's store",
+                    "The drop keeps a model from reading it for memory. Where Eidnara manages a session's context window, its words also stay in that session's stored history in Eidnara's store",
                 ],
                 [
                     4,
-                    "The drop keeps a model from reading them. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store",
+                    "The drop keeps a model from reading them for memory. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store",
                 ],
             ] as const) {
                 const { call } = daemon(count, 0);

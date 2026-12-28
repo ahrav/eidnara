@@ -125,7 +125,7 @@ function promise({ count, reviewOf }: Waiting, harness: DropWaitingInput["harnes
         harness === "Pi"
             ? 'the store is removed, as the README says under "Removing what Eidnara stored"'
             : "you delete the session in OpenCode";
-    const kept = `${noMemory} The drop keeps a model from reading ${them}. Where Eidnara manages a session's context window, ${their} words also stay in that session's stored history in Eidnara's store until ${until}.`;
+    const kept = `${noMemory} The drop keeps a model from reading ${them} for memory. Where Eidnara manages a session's context window, ${their} words also stay in that session's stored history in Eidnara's store until ${until}.`;
     // A drop leaves the store of sources as it is, which the reviews read.
     const reads = `can still send ${them} to its model and change a memory by ${them}`;
     switch (reviewOf) {
