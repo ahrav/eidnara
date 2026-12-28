@@ -23,7 +23,7 @@ stands (a gateway bound under version 1, under version 2, the gateway's tool mod
 - `refuse-proxy.ts`, `env.sh`: the refusing proxy that stood in the environment of every process, and that
   environment (`$S` is the seat's scratch directory).
 - `runs/`: the rows of the tip on the fixture daemon and on a real build's daemon (68 rows each), the rows of the
-  prototype's build with the rule off and on (110 rows each, the 42 rows of the reach probe among them), the unit
+  prototype's build with the rule off and on (112 rows each: the 68 cells, 42 rows of the reach probe and 2 of the to-do probe), the unit
   probe's lines with the rule off and on, the registry set's summary at the tip, the unit tests run with the rule,
   and the proxy's log.
 
