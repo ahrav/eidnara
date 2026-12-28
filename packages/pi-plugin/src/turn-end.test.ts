@@ -125,11 +125,13 @@ async function openPi() {
 /** Puts a daemon in the transport's place that holds each checkpoint until the test ends it. */
 function heldCheckpoints(isServing: boolean) {
     const held: { ids: string[]; texts: string[]; end: PromiseWithResolvers<unknown> }[] = [];
+    const drain = mock(() => ({ state: "ready" }));
     const transport = moduleTransport.HostModuleTransport.prototype;
     const route = spyOn(transport, "hasSessionRoute").mockImplementation(
         (sessionId) => isServing && sessionId === SESSION,
     );
     const call = spyOn(transport, "call").mockImplementation(async ({ method, body }) => {
+        if (method === "memory.capture.next") return drain();
         if (method !== "memory.capture") return { state: "ready" };
         const { messages } = body as { messages: { id: string; text: string }[] };
         const end = Promise.withResolvers<unknown>();
@@ -145,10 +147,10 @@ function heldCheckpoints(isServing: boolean) {
         call.mockRestore();
         route.mockRestore();
     });
-    return held;
+    return Object.assign(held, { drain });
 }
 
-/** `ctx` as a turn ends with it. Behind `replace` it throws, as Pi's own does once Pi has replaced it. */
+/** `ctx` as a turn ends with it. Behind `replace` its `hasUI` throws, as all of Pi's own does once Pi has replaced it. */
 function replaceable(ctx: object) {
     let isReplaced = false;
     const ended = Object.defineProperty({ ...ctx }, "hasUI", {
@@ -163,11 +165,23 @@ function replaceable(ctx: object) {
     return { ended, replace };
 }
 
+/** The sessions opened from now on have an eviction due at each idle `agent_end`. */
+function evictionIsDue() {
+    const { createPiTransform } = piTransform;
+    const transform = spyOn(piTransform, "createPiTransform").mockImplementation((options) => ({
+        ...createPiTransform(options),
+        eviction: () => ({ summary: "folded" }) as never,
+    }));
+    undo.push(() => transform.mockRestore());
+}
+
 it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async () => {
+    evictionIsDue();
     const pi = await openPi();
     const ended = pi.emit("agent_end").then(() => "returned");
     const waits = Bun.sleep(3_000).then(() => "waits for the daemon");
     expect(await Promise.race([ended, waits])).toBe("returned");
+    await eventually(() => pi.ctx.compact.mock.calls.length === 1);
     // The checkpoint asked for the daemon and still waits for it.
     expect(pi.demandStart).toHaveBeenCalledTimes(1);
     expect(pi.footer()).toBeUndefined();
@@ -178,12 +192,7 @@ it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async 
 
 it("with_the_daemon_up_agent_end_keeps_its_order", async () => {
     const order: string[] = [];
-    const { createPiTransform } = piTransform;
-    const transform = spyOn(piTransform, "createPiTransform").mockImplementation((options) => ({
-        ...createPiTransform(options),
-        eviction: () => ({ summary: "folded" }) as never,
-    }));
-    undo.push(() => transform.mockRestore());
+    evictionIsDue();
     const configure = spyOn(moduleTransport, "configureManagedDemandStart");
     undo.push(() => configure.mockRestore());
     const pi = await openPi();
@@ -263,6 +272,7 @@ it("a_second_turn_starts_no_second_checkpoint", async () => {
         texts: ["Production uses port 4567.", "/release v2", "Statement third."],
     });
 
+    checkpoints.drain.mockClear();
     // The daemon has come up. The next turn waits for its own checkpoint, and that for the one that runs.
     spyOn(moduleTransport.HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
     await type(pi, "fourth", false);
@@ -274,6 +284,8 @@ it("a_second_turn_starts_no_second_checkpoint", async () => {
     expect([checkpoints.length, isOver]).toEqual([2, false]);
     checkpoints[1]?.end.resolve({ state: "accepted" });
     await eventually(() => checkpoints.length === 3);
+    // What the daemon accepted behind the turn is read as well.
+    expect(checkpoints.drain).toHaveBeenCalled();
     expect(isOver).toBe(false);
     expect(checkpoints[2]?.ids).toEqual(["fourth"]);
     checkpoints[2]?.end.resolve({ state: "accepted" });
@@ -288,7 +300,11 @@ it.each([
     const pi = await openPi();
     const checkpoints = heldCheckpoints(false);
     pi.branch.splice(0);
-    for (const id of ["one", "two", "three"]) {
+    await type(pi, "one");
+    // The first is offered ahead of its model call.
+    await eventually(() => checkpoints.length === 1);
+    await pi.emit("agent_end");
+    for (const id of ["two", "three"]) {
         await type(pi, id);
         await pi.emit("agent_end");
     }
@@ -314,7 +330,10 @@ it.each([
     expect(checkpoints).toHaveLength(2);
 });
 
-it("the_close_makes_an_attempt_with_its_whole_time_behind_the_turns_checkpoint", async () => {
+it.each([
+    "quit",
+    "new",
+])("the_close_makes_an_attempt_with_its_whole_time_behind_the_turns_checkpoint: %s", async (reason) => {
     const pi = await openPi();
     // The lanes are the real ones, and a call's time runs while it waits in one. The daemon stands below them.
     const requests: { leftMs: number; end: PromiseWithResolvers<unknown> }[] = [];
@@ -347,7 +366,8 @@ it("the_close_makes_an_attempt_with_its_whole_time_behind_the_turns_checkpoint",
     await pi.emit("agent_end");
     await eventually(() => requests.length === 1);
 
-    const closed = pi.emit("session_shutdown", { reason: "quit" });
+    if (reason === "new") await pi.emit("session_before_switch", { reason });
+    const closed = pi.emit("session_shutdown", { reason });
     await Bun.sleep(20);
     const now = performance.now.bind(performance);
     const clock = spyOn(performance, "now").mockImplementation(() => now() + 14_000);

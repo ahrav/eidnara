@@ -1697,7 +1697,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /**
      * Ahead of a model call, pairs the new user entries and returns the start of their offer, so
-     * that a run that never ends still has its typed text captured. The offer first holds what the
+     * that a run that never ends still has its typed text captured, unless an earlier offer still waits
+     * for a daemon that does not serve the session. The offer first holds what the
      * daemon may not have taken of the last 48 hours, so that its queue takes the messages in the
      * branch's order: the entries behind the stored leaf, or from the branch's start where this
      * process holds none, up to the one the pairing last read. The daemon can still extract out of
@@ -2030,8 +2031,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (scope) scheduleMemoryDrain(ctx, scope);
     }
     /**
-     * The checkpoint of each session's latest turn until it settles. One runs at a time, and a later
-     * turn takes the place of one that waits.
+     * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a
+     * later turn takes the place of one that waits.
      */
     const turnCheckpoints = new Map<string, Promise<void>>();
     async function checkpointTurn(sessionId: string, ctx: ExtensionContext): Promise<void> {
@@ -2042,7 +2043,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const run = async () => {
             const previous = turnCheckpoints.get(sessionId);
             try {
-                // The run's settle drops what was typed, so it pairs ahead of the waits.
+                // The run's settle drops what was typed, so it pairs ahead of the waits. Both waits come
+                // ahead of the call, so that one which has yet to call can give way.
                 pairTypedSafely(sessionId, ctx.sessionManager);
                 await previous;
                 await typedOffers.get(sessionId);
@@ -2056,11 +2058,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             }
         };
         const checkpoint = run();
-        const settled = checkpoint
-            .catch((error) => warnFailed(sessionId, "memory checkpoint of a turn failed:", error))
-            .then(() => {
-                if (turnCheckpoints.get(sessionId) === settled) turnCheckpoints.delete(sessionId);
-            });
+        const settled = checkpoint.catch((error) =>
+            warnFailed(sessionId, "memory checkpoint of a turn failed:", error),
+        );
         turnCheckpoints.set(sessionId, settled);
         if (isAwaited) await checkpoint;
     }
@@ -2433,7 +2433,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (outgoingSessionId) {
                 reviewClassifier.pump?.stop(outgoingSessionId);
                 // A turn's checkpoint that has yet to begin is replaced: the session's shutdown makes
-                // one, and waits for one that runs.
+                // one, and waits for one that runs. Where the switch is cancelled, the next prompt
+                // offers its entries.
                 const turn = turnCheckpoints.get(outgoingSessionId);
                 if (turn) turnCheckpoints.set(outgoingSessionId, turn.then());
                 // Closing the routes would refuse an early offer still in flight. The typed input
