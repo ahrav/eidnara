@@ -49,7 +49,7 @@ export async function resolveAdaptersForCommand(
 
     const installed = getInstalledAdapters();
 
-    // A question that nobody can answer ends the process with status 0, which a script takes for a check that passed.
+    // A question that nobody can answer ends as a cancelled one, which does not say how to go on without a terminal.
     if (installed.length !== 1 && !promptIO.interactive) {
         const found =
             installed.length === 0

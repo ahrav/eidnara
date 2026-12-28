@@ -71,6 +71,7 @@ import {
     ANSWER_WAIT_MS,
     answerSession,
     dropWaitingAnswers,
+    isTuiConnected,
     notifySession,
 } from "../../shared/rpc-notifications";
 import { resendDeletions } from "../../shared/session-deletions";
@@ -303,6 +304,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // Sessions deleted in this process; a detached write that resolves after the deletion must not recreate daemon state for them.
     const deletedSessions = deps.liveSessionState?.deletedSessions ?? new Set<string>();
     const modelLimits = deps.liveSessionState?.modelLimits ?? createModelLimits(deps.directory);
+    const standingNotices =
+        deps.liveSessionState?.standingNotices ??
+        new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root.
     const sessionDirectoryDeps = {
         client: deps.client,
@@ -387,6 +391,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.config,
         (notice, isFirst, holds) => {
             if (isFirst) log(notice());
+            // No `told_ms` goes out then, so the daemon says it to the next terminal as well.
+            if (isUnattended()) return false;
             return showCaptureWarning(notice, holds, 20_000);
         },
     );
@@ -399,6 +405,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Whether an editor runs this host. `opencode acp` sets the variable once its plugins have loaded, so it is read at
      * each message and each command, and never when the hook is made. */
     const servesEditor = (): boolean => process.env.OPENCODE_CLIENT === "acp";
+    /** Whether nobody sees a toast of this process, whatever OpenCode answers to one. A run draws none. A server can be
+     * without a terminal, also under a run that attaches to it, so there a terminal has to be connected now. */
+    const isUnattended = (): boolean => untypedRun || (isServer() && !isTuiConnected());
     /** How capture reads user messages, at their arrival and at the idle checkpoint. */
     const captureSources = () => ({ commands: knownCommands, editor: servesEditor() });
     const listCommands = async (directory: string): Promise<void> => {
@@ -503,6 +512,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // Model batches run detached from the idle checkpoint that schedules them, so the idle event
     // returns before any extraction work. One drain per completed turn sees the user's message
     // and the answer together.
+    let isUnreadLogged = false;
     const memoryCaptureDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
         onSettled: (scope, result) => {
             if (result === "pending") return;
@@ -514,13 +524,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         // This comes by itself. A row of the session would make an undo final that still waits, and a
         // dialog would take the keys from a user who types, so it is a toast that waits for the session.
-        onRepeats: ({ sessionId }, memories) => {
+        onRepeats: ({ sessionId }, memories, isAskedUnattended) => {
             const text = rejectedRepeatNotice(memories);
             sessionLog(sessionId, text);
             if (deletedSessions.has(sessionId)) return;
             const earlier = rejectedRepeats.get(sessionId) ?? [];
             const named = [...new Set([...memories, ...earlier])].slice(0, MAX_LISTED_REPEATS);
             rejectedRepeats.set(sessionId, named);
+            // The daemon tells the next terminal of it.
+            if (isAskedUnattended) return;
             const list = `/${MEMORY_MARK_COMMAND}`;
             let isShown = false;
             const holds = () => !isShown && rejectedRepeats.has(sessionId);
@@ -574,20 +586,25 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 holds,
             );
         },
-        onGivenUp: (scope, count, unopened, elsewhere) => {
+        onGivenUp: (scope, count, unopened, elsewhere, isAskedUnattended) => {
             const cause = emptyChainCause(deps.config.history_summarizer);
             const notice = givenUpNotice(count, unopened, elsewhere, cause);
             sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
+            // The daemon tells the next terminal of it.
+            if (isAskedUnattended) return;
             // The daemon gives the number out once, and no status shows it again. What waits is lost when the instance
             // ends, so this comes at once, and it stays long enough for its length.
             holdScreen(20_000);
             void showCaptureWarning(() => notice, undefined, 20_000);
         },
-        onUnread: (scope, unread) =>
+        onUnread: (scope, unread, isAskedUnattended) =>
             noticeUnreadText(
                 { ...unread, isTurnedOff: isSummarizerTurnedOff(deps.config) },
                 async (message) => {
-                    log.warn(`[eidnara] ${message}`);
+                    // Each later answer says it again.
+                    if (!isAskedUnattended || !isUnreadLogged) log.warn(`[eidnara] ${message}`);
+                    isUnreadLogged = true;
+                    if (isAskedUnattended) return false;
                     // It says more than the warning of the third failure, which is not told beside it.
                     const { failed, holds } = failuresOf(scope.projectRoot);
                     const earlier = failed.count;
@@ -924,7 +941,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
-            scope = { sessionId, projectRoot, model };
+            scope = { sessionId, projectRoot, model, isUnattended };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;
@@ -1199,7 +1216,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             title: "Eidnara memory",
             message,
             variant: "warning",
-            // It comes once, no status shows it again, and it has some fifty words.
+            // It comes once, and it has some fifty words.
             duration: 20_000,
         };
         const turn: Turn = { isAhead, holds: () => isNoted() && holds() };
@@ -1376,8 +1393,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (deletedSessions.has(sessionId)) return;
         // A pass that was overtaken or not admitted says nothing of the session.
         if (outcome === undefined) return;
-        if (outcome.kind === "applied") {
+        // A daemon that refused the pass is no matter of a request that has its last answer once more.
+        if (outcome.kind === "applied" || outcome.servedLastApplied) {
             declined.delete(sessionId);
+            standingNotices.delete(sessionId);
+            if (outcome.kind !== "applied") return;
             if (outcome.hasProjectMemory) withoutMemory.delete(sessionId);
             if (outcome.kernelStoreRefused)
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);
@@ -1395,6 +1415,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             message: string,
         ) => {
             if (!outcome[reason]) return;
+            standingNotices.set(sessionId, message);
             const holds = () => declined.peek(sessionId)?.[reason] === true;
             noticeOnce(noticed, sessionId, message, false, holds);
         };
@@ -1444,6 +1465,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             noHistoryNoticedElsewhere.delete(sessionId);
             noHistory.delete(sessionId);
             withoutMemory.delete(sessionId);
+            standingNotices.delete(sessionId);
             refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);
@@ -1470,6 +1492,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         memoryNotice: memoryExtractionNotice(deps.config, deps.admission),
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
+        standingNotice: (sessionId) => standingNotices.get(sessionId),
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,
@@ -1518,7 +1541,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // The process's own command, read once. In OpenCode 1.19.6 a `run` hosts its own server and
     // posts the prompt of its command line, joined to any piped input, as the user's message,
     // which nobody typed; the terminal client's server, a worker thread, reads no command word.
-    const untypedRun = openCodeCommandWord((deps.processArgv ?? process.argv).slice(2)) === "run";
+    const hostWord = openCodeCommandWord((deps.processArgv ?? process.argv).slice(2)) ?? "";
+    const untypedRun = hostWord === "run";
+    /** Whether this host can run without a terminal: a server of `opencode serve` or `web`, an editor's, the desktop's. */
+    const isServer = (): boolean =>
+        ["serve", "web", "acp"].includes(hostWord) ||
+        ["acp", "desktop"].includes(process.env.OPENCODE_CLIENT ?? "");
 
     const eventHook = createEventHook({
         eventHandler,

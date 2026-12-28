@@ -113,6 +113,8 @@ async function askForModel(
     copy: RoleCopy,
     standing?: string,
     clause = "",
+    /** Why a typed model does not serve, said at the question, which stays then. */
+    refuse = validateModelId,
 ): Promise<string> {
     const options = modelOptions(allModels);
     const order = options.length > 1 ? " (the list goes by name, not by price)" : "";
@@ -121,7 +123,7 @@ async function askForModel(
         const typed = await prompts.text(`${question} (type a provider/model id)`, {
             placeholder: "e.g. anthropic/claude-haiku-4-5",
             initialValue: standing,
-            validate: (value) => (value === standing ? undefined : validateModelId(value)),
+            validate: (value) => (value === standing ? undefined : refuse(value)),
         });
         return typed === standing ? standing : typed.trim();
     }
@@ -145,22 +147,25 @@ function supportedSummarizerModel(model: string): string | undefined {
     return supported && validateModelId(canonical) === undefined ? canonical : undefined;
 }
 
-async function pickSummarizerModel(
-    prompts: PromptIO,
-    models: readonly string[],
-): Promise<string | undefined> {
+/** {@link validateModelId} for a model that the daemon itself has to call. */
+function refuseSummarizerModel(value: string): string | undefined {
+    const refused = validateModelId(value);
+    if (refused !== undefined || supportedSummarizerModel(value.trim()) !== undefined)
+        return refused;
+    return `The daemon calls models of these providers alone: ${MODEL_EXECUTION_PROVIDERS.join(", ")}. Write one of them ahead of the slash, in small letters and without quotes`;
+}
+
+async function pickSummarizerModel(prompts: PromptIO, models: readonly string[]): Promise<string> {
     const model = await askForModel(
         prompts,
         models.filter((entry) => supportedSummarizerModel(entry) !== undefined),
         ROLE_COPY.history_summarizer,
+        undefined,
+        "",
+        refuseSummarizerModel,
     );
-    const accepted = supportedSummarizerModel(model);
-    if (accepted === undefined) {
-        prompts.log.error(
-            `Choose a provider/model from the daemon's supported summarizer providers (${MODEL_EXECUTION_PROVIDERS.join(", ")}); credentials are still required.`,
-        );
-    }
-    return accepted;
+    // Neither the list nor the question lets one through that this does not know.
+    return supportedSummarizerModel(model) ?? model;
 }
 
 /** Takes each key that names a summarizer model out of `document`, the user's file at `path`, as {@link removeModuleChain}. */
@@ -188,14 +193,14 @@ export type SummarizerChoice =
 /**
  * Asks what becomes of the summarizer chain. Enter leaves the user's file as it is, so a model gets the text of the
  * sessions only where the user chose one, now or before. Nothing is recommended where no model stands. `existing` is the
- * `history_summarizer` of that file. `undefined` where the model that was named cannot serve.
+ * `history_summarizer` of that file.
  */
 export async function pickSummarizer(
     prompts: PromptIO,
     allModels: readonly string[],
     existing: unknown,
     harness: "pi" | "opencode",
-): Promise<SummarizerChoice | undefined> {
+): Promise<SummarizerChoice> {
     const copy = ROLE_COPY.history_summarizer;
     const existingChain = normalizeSummarizerChain(existing);
     const cause = emptyChainCause(existing);
@@ -217,7 +222,6 @@ export async function pickSummarizer(
     if (choice === "keep") return { kind: "keep" };
     if (choice === "remove") return { kind: "remove" };
     const model = await pickSummarizerModel(prompts, allModels);
-    if (model === undefined) return undefined;
     prompts.log.success(`HistorySummarizer: ${model}`);
     return { kind: "model", model };
 }

@@ -1569,11 +1569,11 @@ in a message of that session, a rule they had rejected or quarantined, and the c
 (below). Each id is that memory's and not the repeat's. It does not matter which session's drain did the work, nor
 whether the commit came with a submission or with a later `next`. The daemon holds the ids in memory, by project, harness
 and session, at most 64 in all, and drops the oldest past that; one that waits already for the session is held once. The
-answer that carries them ends their wait: one that does not arrive is not repeated, and a rule stated once more after it
-is named once more. A replayed receipt adds none, and a restart of the daemon or the deletion of the session drops what
-waits. A client shows them to the user in the session it asked for and in no other, with the way back: `mark_stale` on
-the id, which the Kernel accepts while the approval of that memory's statement record is valid, and then the rule stated
-again. A client that does not know the member passes over it.
+answer that carries them ends their wait, but for a call that is `unattended` (below): one that does not arrive is not
+repeated, and a rule stated once more after it is named once more. A replayed receipt adds none, and a restart of the
+daemon or the deletion of the session drops what waits. A client shows them to the user in the session it asked for and
+in no other, with the way back: `mark_stale` on the id, which the Kernel accepts while the approval of that memory's
+statement record is valid, and then the rule stated again. A client that does not know the member passes over it.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the project's unjudged lasting memories (the
@@ -1950,7 +1950,7 @@ the key is on at the time its extraction answer is submitted. The two
 moments are samples: a commit already under way when the file changes is not
 undone, and turning the key off erases nothing. A plan the Kernel already
 committed stays as committed, and a stored pasted block stays stored. The
-value is read from the user tier alone (the user's `eidnara.jsonc`): no user
+value is read from the daemon's user tier alone (below, at `memory.capture.status`): no user
 file gives the default; a user file the daemon cannot read or parse, or one
 it rejects, gives off, and not the value of the last file it admitted. The
 daemon memoizes the tier by the identity of its file, so asking costs file
@@ -2118,7 +2118,7 @@ marks; a whole user statement eligible for approval is marked a duplicate of liv
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
-retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock, or a pause's end more than six hours ahead of it, holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one holds the source until that clock reaches it, also after the clock was set back. A new store owner clears pauses only for
+retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one, or a pause's end, holds the source until that clock reaches it, also after the clock was set back. A claim of the source's project and harness that finds a pause's end more than six hours ahead of the host's clock sets it to six hours ahead of that clock, whether or not the source's retry deadline has passed. A new store owner clears pauses only for
 unfinished, unprepared sources while preserving failure counts, dispatch counts and deadlines.
 A store refusal of a frozen plan is a recorded model/output failure of that
 source alone; other sources in the batch still commit. A source whose prompt
@@ -2171,14 +2171,19 @@ plan the allowance does not reach stays frozen for the next call. An
 abandoned source keeps
 its replay identity and its last error, releases its text and frozen plan, no longer counts
 toward the pending quota or the `pending` status count, is never returned as
-work, and is not revived by a new store owner. The answer to `memory.capture.next`
-or `memory.capture.submit` can carry `given_up`, a whole number above zero: how
-many sources, of any project and harness, were abandoned or expired since the
-last answer that carried it. A part of a split message is one source. The host
-gives out each number once, and one in 24 hours at most; what is given up in
-between counts toward the next. It keeps the count in the memory of its process,
-so a restart forgets what no answer has carried, and an error carries none.
-`given_up_unopened` stands beside it with how many of these expired while they
+work, and is not revived by a new store owner.
+
+The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
+sources, of any project and harness, were abandoned or expired. A part of a split message is one source. The host keeps
+two such counts, one for each audience: the users who see an answer, and the log of a call that is `unattended` (below).
+A source that is given up counts in both. An answer carries the count of its own audience, which begins anew behind it.
+One to a call without `unattended` begins the count of the log anew as well, since what a user was told needs no log.
+One to an unattended call leaves the count of the users as it is, so they are still told of the same sources. Each
+audience gets a number once in 24 hours at most, by an interval of its own, and what is given up in between stays in its
+count. An error carries no number and leaves both counts. Both counts and both intervals are in the memory of the host's
+process, and a restart forgets them. What no answer has carried is told to nobody then. What an unattended answer alone
+has carried stands in that log, and no user is told of it any more. The next number can come at once.
+`given_up_unopened` stands beside `given_up` with how many of its sources expired while they
 waited for their own session: they waited when the daemon was started, a session
 of their harness asked for work that does not get those of others
 (`in_other_sessions` of `session.status`), and the daemon saw no such request of
@@ -2186,16 +2191,30 @@ their own. It keeps the first 256 sessions that ask so and sees no session that
 only opens, so the number is no word on what the user opened. `given_up_elsewhere`
 stands beside the two with how many others expired by an enqueue of another
 project or of the other harness, behind their 30 days. It names no project. Each
-of the two is absent where there is none. The harness tells its user of
-each number: OpenCode in a toast, Pi in a notification where it has a UI and on
-stderr in print and JSON mode, and both in the plugin log. The native drain processes at
-most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
-harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above). Where capture is
-on and a summarizer model is configured, Pi tries the queue a quarter of a second and two and a half seconds after a
-TUI or RPC session opens, without waiting for the reads to finish. Print and JSON runs skip only these opening attempts.
-The normal drains at each prompt and after each run still apply. A judging run that a drained
-`next` started (above) is the daemon's own and can outlive the harness that
-called.
+of the two is absent where there is none.
+
+Both methods take the optional boolean `unattended`, absent for false. A client sends it as true where nobody sees a
+notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
+`opencode serve` or `web`, to which a run can attach, an editor's or the desktop's; in Pi's print and JSON mode; and in a
+call that it makes behind the close of its drain. It decides that anew for each call. Such an answer carries `given_up` by
+the count of the unattended calls (above), and each id of `rejected_repeats` that no unattended answer has carried since
+the rule was last stated. It takes none of them from what a call without the member is still answered with. What an answer
+to a call without it has carried comes in no unattended one. Any other value of the member is `invalid_params`.
+
+The harness tells its user of each number: OpenCode in a toast, Pi in a notification where it has a UI and on stderr in
+print and JSON mode, and both in the plugin log. What an unattended call of OpenCode's was answered with goes to that
+log alone, and its list of memories still names a rule stated again.
+
+The native drain processes at most 160 work items per
+invocation, readings and extraction batches alike. No reading or extraction runs
+in the daemon after a harness exits; unfinished sources await a later connected
+harness or expire (`memory.capture`, above). Where capture is on and a
+summarizer model is configured, Pi tries the queue a quarter of a second and two
+and a half seconds after a TUI or RPC session opens, without waiting for the
+reads to finish. Print and JSON runs skip only these opening attempts. The
+normal drains at each prompt and after each run still apply. A judging run that
+a drained `next` started (above) is the daemon's own and can outlive the harness
+that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
@@ -2240,7 +2259,11 @@ is `store_failed`. No model tool sends this call; both plugins send it for
 counts, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, which count as neither. Completed sources may contain zero facts. `memory.auto_capture`
-defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. A project
+defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. Each
+process finds the user tier by its own environment: `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc`
+is there, under an absolute `XDG_CONFIG_HOME`, else under `.config` of an absolute `HOME`, else there is none and the
+defaults hold. The daemon goes by the environment in which it was started, so a route that joins it leaves its user tier
+as it is, and what this document calls the user's own file is that one wherever the daemon asks. A project
 tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off: over a user-tier `false`, the
 daemon and each plugin ignore a project `true` with a warning. The same goes for `terse_text_compression.enabled`, which
 is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
