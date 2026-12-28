@@ -1646,7 +1646,8 @@ describe("what a file turns off stays off in both loaders", () => {
                     ["@", "enabled", [false, false, false, false]],
                 ] as const) {
                     // In a block's place an object is a block, whose one key the schema does not hold.
-                    if (value.startsWith("{") && ["@", '{"auto_search": @}'].includes(block)) continue;
+                    if (value.startsWith("{") && ["@", '{"auto_search": @}'].includes(block))
+                        continue;
                     const cwd = makeTempRoot("eidnara-pi-cwd-");
                     const home = makeTempRoot("eidnara-pi-home-");
                     withHome(home);
