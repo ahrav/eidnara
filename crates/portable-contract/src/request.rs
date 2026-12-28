@@ -340,6 +340,9 @@ impl Fault {
     /// The fault of a `reach` two of whose entries, or an entry and Bind, reach one memory.
     pub const MEMORY_REACHED_TWICE: Self = Self::of(Rule::OutOfRange, Some("sources"));
 
+    /// The fault of a Bind of version 2 whose principal holds a NUL, which no route can name.
+    pub const PRINCIPAL_HOLDS_NUL: Self = Self::of(Rule::OutOfRange, Some("principal"));
+
     const fn of(what: Rule, member: Option<&'static str>) -> Self {
         Self { what, member }
     }
@@ -647,7 +650,7 @@ impl ReachSource {
 }
 
 /// Decodes an optional member only from a value of its own type, so an explicit `null` is refused.
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)

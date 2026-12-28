@@ -986,10 +986,9 @@ impl Run<'_> {
         // was searched. `current` says that the state searched is not behind the records visible to the binding. Once the
         // store is lost, neither `memory` nor a source that a store state put behind holds a result or reports that it
         // was read; `complete` with `current` stays open, since the provider may find no term in the query. The revision
-        // is judged behind `found` and ahead of the joins, the loss and the mix behind the joins, so an answer that
+        // is judged behind `found` and ahead of the joins, the loss, the mix and the provenance behind the joins, so an answer that
         // breaks several rules keeps the reason of the first one judged.
         let (mut any_lost, mut unheld, mut of_records, mut of_copy) = (false, false, true, true);
-        let mut misattributed = false;
         if let FindBody::Found { results, sources } = &answer.body {
             let stale = sources.iter().any(|report| match &report.coverage {
                 Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
@@ -1010,9 +1009,6 @@ impl Run<'_> {
                 };
                 read && of_lost(&report.source)
             });
-            misattributed = (results.iter())
-                .filter(|result| supplied(&sent.request, result))
-                .any(|result| result.provenance.is_some());
             for result in results
                 .iter()
                 .filter(|result| !supplied(&sent.request, result))
@@ -1031,8 +1027,6 @@ impl Run<'_> {
                     m.gone || !state.reaches(&find.gateway, &result.source, m) || past
                 };
                 let memory = (state.memories.values()).find(|m| m.key == result.key);
-                misattributed |= memory
-                    .is_some_and(|m| result.provenance != state.attribution(&find.gateway, m));
                 match memory {
                     None => {
                         return Err("a result names a key no put of the case returned".into());
@@ -1080,7 +1074,15 @@ impl Run<'_> {
         if !(of_records || of_copy) {
             return Err("the results of memory are neither all from its records nor all from the copy of memory behind them".into());
         }
-        if misattributed {
+        // Each other result names a memory's key, as judged above.
+        let attributed = |result: &FindResult| {
+            let mut memories = state.memories.values();
+            let memory = memories.find(|m| m.key == result.key && !supplied(&sent.request, result));
+            result.provenance == memory.and_then(|m| state.attribution(&find.gateway, m))
+        };
+        if let FindBody::Found { results, .. } = &answer.body
+            && !results.iter().all(attributed)
+        {
             return Err("a result's provenance is not its memory's scope, author and applicability, which a binding of version 2 is sent, or stands on a binding of version 1 or on a candidate".into());
         }
         if let Some(name) = &find.name {
@@ -1434,8 +1436,7 @@ fn read_met(
             } else {
                 // A binding of version 1 is sent neither member, and each record it reads has the scope `workspace`.
                 let expected = state.attribution(&read.gateway, remembered);
-                let expected = expected.unwrap_or(Attribution::WORKSPACE);
-                if provenance.attribution == expected {
+                if provenance.attribution() == expected.unwrap_or(Attribution::WORKSPACE) {
                     Ok(())
                 } else {
                     Err("the provenance's scope, author and applicability are not the memory's, or not those of the binding's version".into())

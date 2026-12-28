@@ -21,7 +21,8 @@
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
 //!
 //! A case of version 2 of the contract sends `reach` ([`ReachCall`]) on a binding of that version, and names a memory of
-//! a workspace it mapped under the alias that reaches it. A build lists its capabilities for each version alone, so the
+//! a workspace it mapped under the alias that reaches it, or states in whose name a memory is written and who alone reads
+//! it. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version. No case of the release is one:
 //! [`ScriptedProvider::both_versions`] serves this crate's own, and so does a build whose gateway binds version 2. They fail behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and one of them ranks records by their count of

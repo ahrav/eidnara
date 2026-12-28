@@ -68,10 +68,9 @@ impl<'a> SeedMemory<'a> {
 
 /// In whose name a statement is written, and who reads the record it writes. The writer of a statement in the Bind's
 /// principal's name is that principal.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SeedStanding {
     /// In nobody's name: the route names no principal and the record no author. Every principal of the workspace reads it.
-    #[default]
     Unnamed,
     /// In the name of the Bind's principal, which the route names and the daemon stores as the record's author. Every
     /// principal of the workspace reads it.
@@ -246,7 +245,7 @@ async fn seed_on(
     let write = commit_of(
         &route.project_root().to_string_lossy(),
         route.session(),
-        (standing == SeedStanding::Own).then_some(&bind.principal),
+        (standing == SeedStanding::Own).then_some(bind.principal.as_str()),
         statement,
     );
     let intent = Intent {
@@ -283,13 +282,13 @@ struct Commit<'a> {
 fn commit_of<'a>(
     root: &str,
     session: &str,
-    reader: Option<&String>,
+    reader: Option<&str>,
     statement: &SeedStatement<'a>,
 ) -> Commit<'a> {
     let digest = |parts: &[&str]| {
         let mut all = vec![root, session];
         all.extend_from_slice(parts);
-        all.extend(reader.map(String::as_str));
+        all.extend(reader);
         tagged_digest(SEED_TAG, &all)
     };
     let decision = |key: &str, memory: &SeedMemory<'_>, revision| {
@@ -804,7 +803,7 @@ mod tests {
             memory: SeedMemory::tool("DECISION", "kept"),
             writer: "p-1",
         };
-        let own = commit_of(root, session, Some(&"p-1".to_owned()), &statement);
+        let own = commit_of(root, session, Some("p-1"), &statement);
         assert_eq!(
             own.key,
             "f3d18697af27f4b682b9892d69d44801a71901c5337d55743616c4ce67508bea"
@@ -1291,7 +1290,7 @@ impl SeedLine {
         Ok(line)
     }
 
-    /// Writes the statement through [`seed`] for its workspace, as the principal and host session the mode binds
+    /// Writes the statement as [`seed_as`] does for its workspace, as the principal and host session the mode binds
     /// as, where the marker file `portable-seeding.marker` stands in `managed_dir`, the managed directory under the
     /// data root whose runtime directory holds the connection file `config` names. Otherwise nothing is sent, and
     /// the statement is rejected with `seeding_marker_absent`. Behind the marker, the client's one bounded discovery
@@ -1318,9 +1317,9 @@ impl SeedLine {
         let accepted = AtomicBool::new(false);
         let writer = self.author.as_deref().unwrap_or(SEED_PRINCIPAL);
         let standing = match (&self.author, self.own) {
-            (None, _) => SeedStanding::Unnamed,
+            (_, true) => SeedStanding::Own,
             (Some(_), false) => SeedStanding::Authored,
-            (Some(_), true) => SeedStanding::Own,
+            (None, false) => SeedStanding::Unnamed,
         };
         let bind = BindRequest {
             request_id: SEED_SESSION.to_owned(),

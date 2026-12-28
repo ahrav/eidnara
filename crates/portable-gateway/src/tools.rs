@@ -483,7 +483,8 @@ fn tools() -> Value {
 const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound when this server started. Pass search \
     terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. The \
     portable JSON answer has `request_id` and ranked `results` plus `sources`, or `refusal` with `request_id` when \
-    available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`), not record text; \
+    available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`; under version 2 also \
+    `provenance` with `scope`, `author` and `applies_to`), not record text; \
     pass its `source`, `key`, and `revision` unchanged to this server's `memory_read`. Each requested source has a \
     report with `source` and `outcome`, `gap` for `partial`, and `freshness` for `complete` or `partial`. Zero results \
     means no match in the searched state only if every report is `complete`. For `partial`, use the results but check \
@@ -495,7 +496,8 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
 const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the workspace bound when this server started. \
     Pass the `source`, `key`, and `revision` from a `memory_find` result. The portable JSON answer has `request_id` and \
     either `outcome` or `refusal`; a refusal may omit `request_id`. For `content`, use `content` (`category`, \
-    `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label`) at the \
+    `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label`; under \
+    version 2 also `author` and `applies_to`, unverified names) at the \
     returned `revision`. For `changed`, read again with the same `source` and both returned values, `key` and \
     `revision`, at most three follows per original Read. For `missing`, drop the saved key without inferring why it is \
     missing. For `denied`, do not resend; ask the operator to check the binding if access was expected. For \

@@ -2354,6 +2354,10 @@ async fn a_failed_first_page_is_unavailable() {
         edited(one(), |body| {
             body["rows"][0].as_object_mut().unwrap().remove("decision")
         }),
+        edited(one(), |body| {
+            body["rows"][0].as_object_mut().unwrap().remove("scope_id")
+        }),
+        edited(one(), |body| body["rows"][0]["scope_id"] = Value::Null),
         edited(one(), |body| body["rows"][0]["decision"] = Value::Null),
         object("object_kind", json!("evidence")),
         object("created_commit_seq", json!(-1)),

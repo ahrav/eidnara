@@ -23,6 +23,8 @@
     {"correct": {"memory": "hers-in-a", "summary": "delta echo", "rationale": "alice's own note, corrected"}},
     {"read": {"gateway": "g", "source": "memory", "key": {"first": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "hers-in-a"}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hers-in-a"}}},
-    {"read": {"gateway": "h", "source": "memory", "key": {"first": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+    {"read": {"gateway": "h", "source": "memory", "key": {"first": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"retire": {"memory": "hers-in-b"}},
+    {"read": {"gateway": "g", "source": "north", "key": {"latest": "hers-in-b"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
   ]
 }

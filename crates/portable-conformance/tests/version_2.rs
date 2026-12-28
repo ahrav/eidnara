@@ -13,7 +13,7 @@ use portable_conformance::{
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest,
     Freshness, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope,
 };
 use serde_json::{Map, Value, json};
 
@@ -113,6 +113,8 @@ enum Fault {
     /// A Read answers no author, or a note to the workspace answers its author as the one it applies to.
     NamesNoAuthor,
     AppliesANoteToItsAuthor,
+    /// A result under version 2 says of each record that the whole workspace reads it.
+    CallsEachResultShared,
 }
 
 #[test]
@@ -188,6 +190,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::BindsAsAlice, "own-note", 12),
         (Fault::MapsOnVersion1, "own-note", 17),
         (Fault::SendsNoProvenance, "own-note", 7),
+        (Fault::CallsEachResultShared, "own-note", 7),
         (Fault::NamesNoAuthor, "own-note", 8),
         (Fault::SendsACandidatesProvenance, "author-of-a-note", 4),
         (Fault::NamesNoAuthor, "author-of-a-note", 5),
@@ -922,6 +925,10 @@ impl Provider for Faulty {
             if self.has(Fault::SendsNoProvenance) {
                 results.iter_mut().for_each(|r| r.provenance = None);
             }
+            if self.has(Fault::CallsEachResultShared) {
+                let stated = results.iter_mut().filter_map(|r| r.provenance.as_mut());
+                stated.for_each(|provenance| provenance.scope = Scope::Workspace);
+            }
             if self.has(Fault::SendsACandidatesProvenance) {
                 let candidates = results.iter_mut().filter(|r| r.provenance.is_none());
                 candidates.for_each(|r| r.provenance = Some(Attribution::WORKSPACE));
@@ -958,12 +965,11 @@ impl Provider for Faulty {
         }
         let unwritten = !self.stored.contains(&sent.request.key);
         if let ReadOutcome::Content { provenance, .. } = outcome {
-            let attribution = &mut provenance.attribution;
             if self.has(Fault::NamesNoAuthor) {
-                attribution.author = None;
+                provenance.author = None;
             }
             if self.has(Fault::AppliesANoteToItsAuthor) {
-                attribution.applies_to.clone_from(&attribution.author);
+                provenance.applies_to.clone_from(&provenance.author);
             }
         }
         if self.has(Fault::TellsAnUnwrittenKey) && *outcome == ReadOutcome::Denied && unwritten {

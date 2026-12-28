@@ -1308,7 +1308,7 @@ fn every_other_answer_of_a_find_or_a_read_fits_its_request() {
     else {
         panic!("{scope:?} is content");
     };
-    assert_eq!(provenance.attribution.scope, Scope::Unrecognized);
+    assert_eq!(provenance.scope, Scope::Unrecognized);
 }
 
 /// The three answers differ in the word of the last report alone. Rejects a client that loses the word of a report

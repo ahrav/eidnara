@@ -81,7 +81,7 @@ impl StandIn for ReadAnswer {
         match &mut self.body {
             ReadBody::Refused { refusal } => *refusal = Refusal::MalformedRequest,
             ReadBody::Answered(ReadOutcome::Content { provenance, .. }) => {
-                provenance.attribution.scope = Scope::Workspace;
+                provenance.scope = Scope::Workspace;
             }
             ReadBody::Answered(_) => {}
         }

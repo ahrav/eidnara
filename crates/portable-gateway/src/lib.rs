@@ -35,7 +35,7 @@
 //! share the one connection that Bind opened. On version 2 each route names the binding's principal, so it is served the
 //! records that this principal alone reads beside those that every principal of the workspace reads, and an answer says of
 //! each record of memory which of the two it is, who wrote it and whom it applies to, as stored; on version 1 no route
-//! names one, and an answer says none of it. The aliases live in the gateway's process and end with the binding. A Find
+//! names one, a result says none of it, and a Read says that the workspace reads the record. The aliases live in the gateway's process and end with the binding. A Find
 //! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
 //! binding whose Bind listed it and allows Find, which has no route. No member of either changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
@@ -151,7 +151,8 @@
 //! daemon binds. For a mapped root, a component swapped for a link does that, which needs write access to a
 //! parent of the project; the gateway resolves the directory again behind the open and refuses with
 //! `directory_unresolved` where the root differs, so only a swap that comes and goes between the two resolutions
-//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. For an
+//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. There a version 2
+//! answer calls each record one principal's own, since the gateway tells a shared record by its own root. For an
 //! unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which neither a lookup nor a
 //! `mkdir` can reach where `/proc` is the process file system. What remains for it is a machine with no process
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
@@ -367,6 +368,17 @@ pub struct Binding<D: Daemon = Wire> {
 struct Reached<R> {
     route: R,
     shared_scope: Option<String>,
+}
+
+impl<R> Reached<R> {
+    /// The memory at `root` that `route`, opened for `identity`, reaches.
+    fn of(route: R, root: &Path, identity: &Identity<'_>) -> Self {
+        let names_principal = identity.route_principal().is_some();
+        Self {
+            route,
+            shared_scope: names_principal.then(|| identity::shared_scope(root)),
+        }
+    }
 }
 
 impl<D: Daemon> fmt::Debug for Binding<D> {
@@ -604,8 +616,7 @@ impl<D: Daemon> Gateway<D> {
             body: BindBody::Refused { refusal, versions },
         };
         let version = choose_version(&request.versions, SERVED_VERSIONS);
-        let names_principal = version == Some(CONTRACT_VERSION_2);
-        let identity = if names_principal {
+        let identity = if version == Some(CONTRACT_VERSION_2) {
             Identity::named(request)
         } else {
             Identity::of(request)
@@ -654,10 +665,7 @@ impl<D: Daemon> Gateway<D> {
             sources: request.sources.clone(),
             served,
             lists_reach: request.operations.iter().any(|word| word == REACH),
-            memory: Reached {
-                shared_scope: names_principal.then(|| identity::shared_scope(&project_root)),
-                route,
-            },
+            memory: Reached::of(route, &project_root, &identity),
             project_root,
             reached: None,
             opening: Vec::new(),
@@ -743,10 +751,7 @@ impl<D: Daemon> Gateway<D> {
         route::open_all_beside(daemon, config, met, first, &entries, opening).await?;
         let aliases = request.sources.iter().map(|entry| entry.source.clone());
         let opened = binding.opening.drain(..).zip(&entries);
-        let reached = opened.map(|(route, (_, root))| Reached {
-            route,
-            shared_scope: Some(identity::shared_scope(root)),
-        });
+        let reached = opened.map(|(route, (identity, root))| Reached::of(route, root, identity));
         binding.reached = Some(aliases.zip(reached).collect());
         Ok(ReachOutcome::Reached)
     }

@@ -2,6 +2,7 @@
 //! request alone, or from an entry of a `reach` beside Bind's principal and host session; a mapped root
 //! also reads the file system and the home directory, and the handle comes from the operating system's random source.
 
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Component, Path, PathBuf};
 
 use portable_contract::{BindRequest, Malformed, ReachSource, Refusal, Request, decode_request};
@@ -58,7 +59,7 @@ pub(crate) fn tagged_digest(tag: &[u8], parts: &[&str]) -> String {
 /// The scope id under which the daemon keeps the rows that every principal of the project at `root` reads: `project:` and
 /// the lower-case SHA-256 of the root's bytes. A row that one principal alone reads stands under another.
 pub(crate) fn shared_scope(root: &Path) -> String {
-    let digest = Sha256::digest(root.as_os_str().as_encoded_bytes());
+    let digest = Sha256::digest(root.as_os_str().as_bytes());
     format!("project:{digest:x}")
 }
 

@@ -97,7 +97,7 @@ type Member = (&'static str, &'static str, Value, &'static str);
 /// error: the request id an answer echoes, both ends of a handle's and of a key's length, a revision's range, and
 /// one key for one memory, which every put under one key breaks at the second. A key's length is changed in a
 /// correction's pair, since every put under one key out of its bounds fails at the second put also where the
-/// runner holds no length. No row changes a provenance's scope, which has one word.
+/// runner holds no length.
 fn members() -> Vec<Member> {
     let another = || json!("another");
     vec![
@@ -137,6 +137,12 @@ fn members() -> Vec<Member> {
         ("find", "results/*/source", another(), ANSWERS),
         ("find", "results/*/revision", json!(1), ANSWERS),
         ("find", "results/*/label", json!("outdated"), ANSWERS),
+        (
+            "find",
+            "results/*/provenance/scope",
+            json!("principal"),
+            ANSWERS,
+        ),
         ("find", "sources/*/source", another(), ANSWERS),
         ("find", "sources/*/gap", json!("deadline"), ANSWERS),
         ("find", "sources/*/freshness", json!("stale"), ANSWERS),
@@ -148,6 +154,7 @@ fn members() -> Vec<Member> {
         ("read", "provenance/source_kind", another(), ANSWERS),
         ("read", "provenance/lineage", another(), ANSWERS),
         ("read", "provenance/label", json!("outdated"), ANSWERS),
+        ("read", "provenance/scope", json!("principal"), ANSWERS),
     ]
 }
 
@@ -197,7 +204,7 @@ struct Planted {
 impl Planted {
     fn new(defect: Defect) -> Self {
         Self {
-            inner: ScriptedProvider::memory_only(),
+            inner: ScriptedProvider::memory_only().with_version_2(),
             defect,
             revisions: HashMap::new(),
             texts: HashMap::new(),
@@ -855,8 +862,12 @@ fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the
     let mut reached = [false; STATES.len()];
     for seed in 0..SEQUENCES {
         let mut inert = Planted::new(Defect::Inert);
-        let (answers, closed) = compare(seed, &mut ScriptedProvider::memory_only(), &mut inert)
-            .unwrap_or_else(|difference| panic!("{difference}"));
+        let (answers, closed) = compare(
+            seed,
+            &mut ScriptedProvider::memory_only().with_version_2(),
+            &mut inert,
+        )
+        .unwrap_or_else(|difference| panic!("{difference}"));
         assert!(
             inert.started.is_empty(),
             "sequence {seed} left {:?} open",
@@ -922,7 +933,7 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
         let differs = |seed| {
             compare(
                 seed,
-                &mut ScriptedProvider::memory_only(),
+                &mut ScriptedProvider::memory_only().with_version_2(),
                 &mut Planted::new(defect),
             )
             .err()
@@ -961,7 +972,7 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
             "{defect:?}: {shown}"
         );
         // The first provider answers the steps that ran as it answers them beside itself.
-        let memory_only = ScriptedProvider::memory_only;
+        let memory_only = || ScriptedProvider::memory_only().with_version_2();
         let (answers, _) =
             compare(seed, &mut memory_only(), &mut memory_only()).expect("one provider twice");
         let (ran, closed) = (&generated[..=step], &difference.closed);
@@ -990,8 +1001,10 @@ fn the_lane_fails_on_a_change_of_each_member_of_an_answer() {
     );
     for (defect, what, change) in rows.chain([another]) {
         let shows = |seed| {
-            let (mut scripted, mut planted) =
-                (ScriptedProvider::memory_only(), Planted::new(defect));
+            let (mut scripted, mut planted) = (
+                ScriptedProvider::memory_only().with_version_2(),
+                Planted::new(defect),
+            );
             let difference = compare(seed, &mut scripted, &mut planted).err()?;
             let step = &difference.sequence.steps[difference.step?];
             Some(difference.what == what && shows_at(defect, step))
@@ -1033,7 +1046,7 @@ fn the_runner_refuses_a_masked_step() {
             ..generate(0)
         };
         sequence.steps.insert(1, step.clone());
-        let memory_only = ScriptedProvider::memory_only;
+        let memory_only = || ScriptedProvider::memory_only().with_version_2();
         let refused = std::panic::catch_unwind(|| {
             drop(run(0, &sequence, &mut memory_only(), &mut memory_only()));
         })
@@ -1168,7 +1181,7 @@ fn the_runner_refuses_a_find_at_or_under_its_sequence_s_scan_bound() {
             "rationale": "", "writer": "assistant", "lineage": memory}})
     };
     let steps = json!([{"workspace": {"name": "a"}}, put("k1"), put("k2"), bind("g1"), find("g1")]);
-    let memory_only = ScriptedProvider::memory_only;
+    let memory_only = || ScriptedProvider::memory_only().with_version_2();
     let sequence = written(Some(1), steps);
     drop(run(0, &sequence, &mut memory_only(), &mut memory_only()));
 }
@@ -1186,7 +1199,7 @@ fn the_runner_refuses_a_memory_with_no_term_of_a_find_under_a_scan_bound() {
     let mut asked = find("g1");
     asked["find"]["limit"] = json!(2);
     let steps = json!([{"workspace": {"name": "a"}}, put("k1", "alpha"), put("k2", "bravo"), bind("g1"), asked]);
-    let memory_only = ScriptedProvider::memory_only;
+    let memory_only = || ScriptedProvider::memory_only().with_version_2();
     let sequence = written(Some(1), steps);
     drop(run(0, &sequence, &mut memory_only(), &mut memory_only()));
 }
@@ -1277,7 +1290,7 @@ fn a_printed_case_holds_the_runner_s_close_and_runs_the_steps_of_its_sequence() 
     let lost = json!({"store": "unavailable"});
     let steps = json!([workspace, bind("g1"), lost, find("g1"), bind("g1")]);
     let sequence = written(None, steps);
-    let memory_only = ScriptedProvider::memory_only;
+    let memory_only = || ScriptedProvider::memory_only().with_version_2();
     let (answers, closed) = run(0, &sequence, &mut memory_only(), &mut memory_only())
         .unwrap_or_else(|difference| panic!("{difference}"));
     assert_eq!(closed, [(3, "g1".to_owned())]);
@@ -1300,7 +1313,7 @@ fn a_provider_s_error_fails_the_lane_also_where_both_providers_give_it() {
         steps,
         unmasked: Unmasked::default(),
     };
-    let memory_only = ScriptedProvider::memory_only;
+    let memory_only = || ScriptedProvider::memory_only().with_version_2();
     let difference =
         run(0, &sequence, &mut memory_only(), &mut memory_only()).expect_err("a put fails");
     assert_eq!((difference.step, difference.what), (Some(put + 1), ERROR));

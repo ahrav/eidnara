@@ -170,25 +170,16 @@ async fn resolve<D: Daemon>(
 /// the request names another key or another revision; else the content of that same row, its texts as
 /// [`Payload::answered`](crate::find::Payload::answered) gives them, labeled with `caution`, the word of the lookup
 /// that resolved the key to this head, with the scope, the author and the applicability that
-/// [`Source::attribution`](crate::find::Source::attribution) reads from it. The head's own object id is no key and its length is
-/// not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
-fn compare<R>(
-    request: &ReadRequest,
-    source: &Source<'_, R>,
-    head: Head,
-    mut row: Row,
-) -> ReadOutcome {
+/// [`Source::take_attribution`](crate::find::Source::take_attribution) reads from it. The head's own object id is no key
+/// and its length is not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
+fn compare<R>(request: &ReadRequest, source: &Source<'_, R>, head: Head, row: Row) -> ReadOutcome {
     let Head {
         current_key,
         caution,
         ..
     } = head;
     let revision = u64::try_from(row.object.source_revision).ok();
-    let ranks = row.ranks();
-    let attribution = source
-        .attribution(&mut row)
-        .unwrap_or(Attribution::WORKSPACE);
-    let (true, Some(revision), Some(decision)) = (ranks, revision, row.decision) else {
+    let (true, Some(revision), Some(mut decision)) = (row.ranks(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
     if request.key != current_key || request.revision != revision {
@@ -197,6 +188,13 @@ fn compare<R>(
             revision,
         };
     }
+    let Attribution {
+        scope,
+        author,
+        applies_to,
+    } = source
+        .take_attribution(&row.scope_id, &mut decision.payload)
+        .unwrap_or(Attribution::WORKSPACE);
     let (summary, rationale) = decision.payload.answered();
     ReadOutcome::Content {
         revision,
@@ -209,7 +207,9 @@ fn compare<R>(
             source_kind: row.object.source_kind,
             lineage: row.object.source_id,
             label: caution,
-            attribution,
+            scope,
+            author,
+            applies_to,
         },
     }
 }

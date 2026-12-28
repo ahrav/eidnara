@@ -396,9 +396,9 @@ impl Provider for Library {
                     writer: writer(memory.author.as_ref()),
                 };
                 let standing = match (&memory.author, memory.own) {
-                    (None, _) => SeedStanding::Unnamed,
+                    (_, true) => SeedStanding::Own,
                     (Some(_), false) => SeedStanding::Authored,
-                    (Some(_), true) => SeedStanding::Own,
+                    (None, false) => SeedStanding::Unnamed,
                 };
                 let request = store.seeder(workspace, memory.author.as_ref())?;
                 let head = runtime

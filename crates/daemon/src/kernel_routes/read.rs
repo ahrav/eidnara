@@ -393,8 +393,13 @@ impl PageDecision {
         rationale: &str,
         DecisionAttribution { author, applies_to }: &DecisionAttribution,
     ) -> Self {
+        let named = |prefix: &[u8], name: &Option<String>| {
+            let length = |name: &String| prefix.len() + json_string_len(name);
+            name.as_ref().map_or(0, length)
+        };
         let values = json_string_len(summary) + json_string_len(rationale);
-        let mut text = Vec::with_capacity(SUMMARY.len() + RATIONALE.len() + values + 1);
+        let names = named(AUTHOR, author) + named(APPLIES_TO, applies_to);
+        let mut text = Vec::with_capacity(SUMMARY.len() + RATIONALE.len() + values + names + 1);
         let mut push = |name: &[u8], value: &str| {
             text.extend_from_slice(name);
             let start = text.len();
@@ -416,8 +421,7 @@ impl PageDecision {
     }
 
     /// The decision with what the scanner of this build finds in its kind and its two texts masked, and its stored names
-    /// unchanged. A build before this
-    /// one stored what its own scanner did not know, and the kernel changes no stored text. The kind has a scan of its
+    /// unchanged. A build before this one stored what its own scanner did not know, and the kernel changes no stored text. The kind has a scan of its
     /// own, since [`SCANNED`] knows the two texts alone.
     fn masked(&self) -> Cow<'_, Self> {
         let decode = |token: &[u8]| serde_json::from_slice::<String>(token).ok();
@@ -705,6 +709,33 @@ struct PayloadTexts<'a> {
     rationale: Cow<'a, str>,
 }
 
+impl<'a> PayloadTexts<'a> {
+    /// The texts of a payload that the kernel decodes; `None` for one it refuses, among them an object with an `author` or
+    /// an `applies_to` that is no string.
+    fn of(payload: &'a [u8]) -> Option<Self> {
+        #[derive(Deserialize)]
+        struct Named<'a> {
+            #[serde(borrow)]
+            summary: Cow<'a, str>,
+            #[serde(borrow)]
+            rationale: Cow<'a, str>,
+            author: Option<String>,
+            applies_to: Option<String>,
+        }
+        if !payload.trim_ascii_start().starts_with(b"{") {
+            return serde_json::from_slice(payload).ok();
+        }
+        let Named {
+            summary,
+            rationale,
+            author,
+            applies_to,
+        } = serde_json::from_slice(payload).ok()?;
+        drop((author, applies_to));
+        Some(Self { summary, rationale })
+    }
+}
+
 impl Matching {
     fn new(query: &str, domain_id: &str, max_rows: usize) -> Self {
         let terms = portable_contract::TermMatcher::new(query);
@@ -721,7 +752,7 @@ impl Matching {
 
     /// Whether the walk keeps the decision of a stored payload, and how many of the query's terms the text that a page
     /// serves for it holds; `None` for a payload that does not decode as the kernel decodes it, and for one that is kept and
-    /// whose texts the masks make longer than the part of it that holds them, less the names it stores behind them. A term
+    /// whose texts the masks make longer than the stored payload without its names. A term
     /// that stands inside a secret alone, which the page masks, is no
     /// match, or a caller could learn the secret by its questions. A word that a placeholder alone brings is one.
     ///
@@ -729,7 +760,7 @@ impl Matching {
     /// a guess that is right costs the walk no more than one that is wrong.
     fn count(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<(bool, usize)> {
         let texts = || {
-            let texts: PayloadTexts<'_> = serde_json::from_slice(payload).ok()?;
+            let texts = PayloadTexts::of(payload)?;
             Some([texts.summary, texts.rationale])
         };
         match scan(payload, texts) {
@@ -737,9 +768,11 @@ impl Matching {
                 let (held, count) = self.count_texts(&shown[0], &shown[1]);
                 let served = json_string_len(&shown[0]) + json_string_len(&shown[1]);
                 // What a payload stores of names behind the two texts is served as well, and leaves these no room.
-                let tokens = std::str::from_utf8(payload).ok().and_then(canonical_tokens);
-                let room = tokens.map_or(payload.len(), |tokens| tokens.rationale.end + 1);
-                (!held || served <= room).then_some((held, count))
+                let room = || {
+                    let tokens = std::str::from_utf8(payload).ok().and_then(canonical_tokens);
+                    tokens.map_or(payload.len(), |tokens| tokens.rationale.end + 1)
+                };
+                (!held || served <= room()).then_some((held, count))
             }
             Some(Scan::Clean) | None => self.count_as_stored(payload, scratch),
         }
@@ -780,7 +813,7 @@ impl Matching {
             Some(count) => return Some((count > 0, count)),
             None => {}
         }
-        let PayloadTexts { summary, rationale } = serde_json::from_slice(payload).ok()?;
+        let PayloadTexts { summary, rationale } = PayloadTexts::of(payload)?;
         Some(self.count_texts(&summary, &rationale))
     }
 
@@ -934,7 +967,8 @@ fn counted_ids<'a>(
 /// next position that [`matching_page`] states for a page with no count:
 /// - the walk kept no more than `top` candidates, so there is nothing to choose;
 /// - a candidate has no count of terms: its payload is too long to be tested or does not decode, or the masks make its
-///   texts longer than that payload, whose size stands for them in its [`weight`] and in what a scan counts;
+///   texts longer than that payload without its names, whose size stands for them in its [`weight`] and in what a scan
+///   counts;
 /// - the registry names another commit for a candidate than its decision does;
 /// - the stored text of a candidate to count and its unserved ids pass the byte budget alone;
 /// - the stored sizes of a served row that every other clause admits do not tell whether a scan counts it;
@@ -2759,7 +2793,8 @@ mod tests {
     /// A payload the kernel's type refuses is held whatever the query, and one it decodes is held by its decoded
     /// texts alone. Refused: no payload, a payload with no member, with the summary or the rationale alone, with
     /// a member of another name in the summary's or the rationale's place, with a raw byte below 0x20 in a text
-    /// (0x01, 0x1f, a line feed), with a member twice, with a lone surrogate escape, and text that is no JSON.
+    /// (0x01, 0x1f, a line feed), with a member twice, with a lone surrogate escape, and text that is no JSON. So is one
+    /// that the kernel's read refuses for a stored name that is no string or stands twice; `null` names nobody.
     /// Decoded: an escaped line feed, whose letter is no part of the text, and an escaped surrogate pair, which
     /// is one character and lowers as one. A test that drops a refused payload, or one that reads the bytes
     /// between a payload's quotes as its text, answers otherwise.
@@ -2789,6 +2824,20 @@ mod tests {
                 "{}",
                 String::from_utf8_lossy(refused)
             );
+        }
+        for (names, held) in [
+            (r#""author":7"#, true),
+            (r#""applies_to":["a"]"#, true),
+            (r#""author":"a","author":"a""#, true),
+            (r#""author":null,"applies_to":"a""#, false),
+        ] {
+            let payload = format!(r#"{{"summary":"s","rationale":"r",{names}}}"#);
+            for top in [None, Some(1)] {
+                let mut matching = Matching::new("zz", "", MAX_READ_ROWS);
+                matching.top = top;
+                let counted = matching.count(payload.as_bytes(), &mut Vec::new());
+                assert_eq!(counted, (!held).then_some((false, 0)), "{payload}");
+            }
         }
         let escaped = b"{\"summary\":\"a\\nb\",\"rationale\":\"a b\"}";
         assert!(
@@ -2897,12 +2946,10 @@ mod tests {
     #[test]
     fn the_term_tests_decode_borrows_a_text_with_no_escape() {
         use std::borrow::Cow;
-        let texts: PayloadTexts =
-            serde_json::from_slice(b"{\"summary\":\"ab\",\"rationale\":\"c\\nd\"}").unwrap();
+        let texts = PayloadTexts::of(b"{\"summary\":\"ab\",\"rationale\":\"c\\nd\"}").unwrap();
         assert!(matches!(texts.summary, Cow::Borrowed("ab")));
         assert!(matches!(&texts.rationale, Cow::Owned(text) if text == "c\nd"));
-        let texts: PayloadTexts =
-            serde_json::from_slice(b"{\"summary\":\"a\\nb\",\"rationale\":\"cd\"}").unwrap();
+        let texts = PayloadTexts::of(b"{\"summary\":\"a\\nb\",\"rationale\":\"cd\"}").unwrap();
         assert!(matches!(&texts.summary, Cow::Owned(text) if text == "a\nb"));
         assert!(matches!(texts.rationale, Cow::Borrowed("cd")));
     }

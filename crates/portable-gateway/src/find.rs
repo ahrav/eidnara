@@ -187,8 +187,7 @@ pub(crate) struct Row {
     pub(crate) labeled: bool,
     pub(crate) object: Object,
     /// The scope the row stands under.
-    #[serde(deserialize_with = "Option::deserialize")]
-    scope_id: Option<String>,
+    pub(crate) scope_id: String,
     /// The row's mark on the surface read: `visible`, `labeled` or `hidden`.
     pub(crate) visibility: String,
 }
@@ -200,7 +199,7 @@ pub(crate) struct Decision {
 }
 
 /// The texts of a decision as the daemon serves them, which no code outside this module reads: [`Payload::answered`]
-/// gives the texts a caller gets, and [`Source::attribution`] the two stored names.
+/// gives the texts a caller gets, and [`Source::take_attribution`] the two stored names.
 #[derive(Deserialize)]
 pub(crate) struct Payload {
     summary: String,
@@ -439,18 +438,13 @@ struct Memory {
 impl Memory {
     /// The memory of a row of `source` that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text
     /// holds a term of `terms`.
-    fn of<R>(
-        mut row: Row,
-        source: &Source<'_, R>,
-        terms: &TermMatcher,
-        unix_ms: u64,
-    ) -> Option<Self> {
+    fn of<R>(row: Row, source: &Source<'_, R>, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
-        let attribution = source.attribution(&mut row);
-        let decision = row.decision?;
+        let mut decision = row.decision?;
         if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
             return None;
         }
+        let attribution = source.take_attribution(&row.scope_id, &mut decision.payload);
         let (mut text, rationale) = decision.payload.answered();
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
@@ -655,24 +649,23 @@ pub(crate) struct Source<'a, R> {
 }
 
 impl<R> Source<'_, R> {
-    /// What an answer says of the scope, the author and the applicability of a served row; `None` on a version 1
-    /// binding. The daemon serves the route no row of another principal, so a row that stands under another scope than
-    /// the shared one is the binding's principal's own.
-    pub(crate) fn attribution(&self, row: &mut Row) -> Option<Attribution> {
+    /// What an answer says of the scope, the author and the applicability of a served row under `scope_id`, with the names
+    /// taken out of its `payload`; `None` on a version 1 binding. The daemon serves the route no row of another principal,
+    /// so a row that stands under another scope than the shared one is the binding's principal's own.
+    pub(crate) fn take_attribution(
+        &self,
+        scope_id: &str,
+        payload: &mut Payload,
+    ) -> Option<Attribution> {
         let shared = self.shared_scope?;
-        let payload = row.decision.as_mut().map(|decision| &mut decision.payload);
-        let (author, applies_to) = payload.map_or((None, None), |payload| {
-            (payload.author.take(), payload.applies_to.take())
-        });
-        let is_shared = row.scope_id.as_deref().is_none_or(|scope| scope == shared);
         Some(Attribution {
-            scope: if is_shared {
+            scope: if scope_id == shared {
                 Scope::Workspace
             } else {
                 Scope::Principal
             },
-            author,
-            applies_to,
+            author: payload.author.take(),
+            applies_to: payload.applies_to.take(),
         })
     }
 }

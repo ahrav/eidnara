@@ -315,6 +315,9 @@ fn content_that_a_later_read_contradicts_stands_no_longer() {
         (changed(["content", "rationale"], "since"), false),
         (changed(["provenance", "source_kind"], "user"), false),
         (changed(["provenance", "lineage"], "import"), false),
+        (changed(["provenance", "scope"], "principal"), false),
+        (changed(["provenance", "author"], "alice"), false),
+        (changed(["provenance", "applies_to"], "alice"), false),
         (changed(["provenance", "label"], "disputed"), true),
     ];
     for ((answer, stands), named) in cases.iter().flat_map(|case| [(case, true), (case, false)]) {

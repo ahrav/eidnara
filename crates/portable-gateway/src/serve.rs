@@ -60,7 +60,8 @@ pub const ANOTHER_BUILD: &str =
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
 ///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
-///   `out_of_range` and `sources`.
+///   `out_of_range` and `sources`; for a well-formed Bind of version 2 whose principal holds a NUL, `out_of_range` and
+///   `principal`.
 /// - `cause` for the `daemon_unreachable` of a Bind or a `reach`: the word of the [`Cause`]: `discovery_failed`,
 ///   `discovery_replaced`, `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`,
 ///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`; a `reach` names the last, or
@@ -486,12 +487,20 @@ pub(crate) async fn answer<D: Daemon>(
         Ok(Request::Bind(request)) => {
             let mut cause = None;
             let answer = gateway.bind_with_cause(&request, &mut cause).await;
-            let outcome = match &answer.body {
-                BindBody::Bound { .. } => "bound".to_owned(),
-                BindBody::Refused { refusal, .. } => word(refusal),
+            let (outcome, fault) = match &answer.body {
+                BindBody::Bound { .. } => ("bound".to_owned(), None),
+                // A decoded Bind is malformed for its principal's NUL alone.
+                BindBody::Refused { refusal, .. } => (
+                    word(refusal),
+                    (*refusal == Refusal::MalformedRequest).then_some(Fault::PRINCIPAL_HOLDS_NUL),
+                ),
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { cause, ..answered })
+            Ok(Answered {
+                fault,
+                cause,
+                ..answered
+            })
         }
         Ok(Request::Find(request)) => {
             let answer = gateway.find(&request, start(request.deadline_ms)).await;

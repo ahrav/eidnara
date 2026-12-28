@@ -2,7 +2,7 @@
 //! applies to, through the gateway library over the fixture daemon. Each absence stands beside the principal that is
 //! served the note on the same store.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use host_runtime::{ClientRoute, RouteTarget, TargetKind};
@@ -116,6 +116,13 @@ fn missing() -> Value {
     json!({"outcome": "missing"})
 }
 
+/// How a reader of the test below is bound: at a version, or at version 2 through an alias.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Bound {
+    At(u32),
+    Reaching,
+}
+
 /// RM1, SC4: alice has five notes of her own, more than the best rows of a page asked for one, two or four results, each
 /// newer than what the workspace shares. Every other reader's Finds answer as on a store without them, to the byte, and
 /// Reads of their keys as a key never written; so does a binding of hers at version 1. Alice finds and reads all five, on
@@ -139,10 +146,10 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
             }
         }
     }
-    let read_by = async |daemon: &Daemon, principal: &str, version| {
-        let reader = match version {
-            0 => Reader::reaching(daemon, principal).await,
-            version => Reader::bound(daemon, principal, version).await,
+    let read_by = async |daemon: &Daemon, principal: &str, bound: Bound| {
+        let reader = match bound {
+            Bound::Reaching => Reader::reaching(daemon, principal).await,
+            Bound::At(version) => Reader::bound(daemon, principal, version).await,
         };
         let mut answers = Vec::new();
         for (query, limit) in [("harbor", 1), ("harbor", 2), ("harbor", 4), ("ledger", 4)] {
@@ -155,35 +162,44 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
         reader.gateway.close().await;
         answers
     };
-    for (principal, version) in [
-        ("bob", 2),
-        ("Alice", 2),
-        ("bob", 1),
-        ("alice", 1),
-        ("bob", 0),
+    for (principal, bound) in [
+        ("bob", Bound::At(2)),
+        ("Alice", Bound::At(2)),
+        ("bob", Bound::At(1)),
+        ("alice", Bound::At(1)),
+        ("bob", Bound::Reaching),
     ] {
-        let answers = read_by(&with, principal, version).await;
+        let answers = read_by(&with, principal, bound).await;
         assert_eq!(
             answers,
-            read_by(&without, principal, version).await,
-            "{principal} at version {version}"
+            read_by(&without, principal, bound).await,
+            "{principal}, {bound:?}"
         );
         assert!(answers[2].contains("complete"), "{answers:?}");
         let found = decoded(answers[2].as_bytes())["results"].clone();
         assert_eq!(found.as_array().unwrap().len(), 2, "{principal}: {found}");
-        assert!(!answers.concat().contains("alice\",\"applies_to"));
+        assert!(!answers.concat().contains("applies_to"), "{answers:?}");
         assert!(!answers.concat().contains(r#""scope":"principal""#));
-        if version == 1 {
+        if bound == Bound::At(1) {
             assert!(!answers.concat().contains("provenance"), "{answers:?}");
         }
     }
-    // A scan that counted her five would end at a bound of two with `scan_bound`.
-    for daemon in [&with, &without] {
+    // A scan that counted her five for bob would end at a bound of two with `scan_bound`, as hers does.
+    let ended = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let mut cut = ended.clone();
+    cut["outcome"] = json!("partial");
+    cut["gap"] = json!("scan_bound");
+    for (daemon, principal, report) in [
+        (&with, "bob", &ended),
+        (&without, "bob", &ended),
+        (&with, "alice", &cut),
+    ] {
         let bounded = daemon.gateway().with_scan_bound(2);
-        let bob = Reader::of(bounded, bind_request("b-1", &[2], WORKSPACE, "bob")).await;
-        let answer = decoded(&bob.find("harbor", 4).await);
-        assert_eq!(answer["sources"][0]["outcome"], "complete", "{answer}");
-        bob.gateway.close().await;
+        let request = bind_request("b-1", &[2], WORKSPACE, principal);
+        let reader = Reader::of(bounded, request).await;
+        let answer = decoded(&reader.find("harbor", 4).await);
+        assert_eq!(answer["sources"], json!([report]), "{principal}");
+        reader.gateway.close().await;
     }
     for hers in [
         Reader::bound(&with, "alice", 2).await,
@@ -202,7 +218,8 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
 }
 
 /// RM2: a version 2 result carries the scope and each stored name and none of Read's other members, a Read the same three
-/// each time it is asked, and a version 1 answer holds neither name and the scope `workspace`.
+/// each time it is asked, and a version 1 answer holds neither name and the scope `workspace`. A correction names its own
+/// writer, whoever wrote the first revision.
 #[tokio::test]
 async fn a_result_and_a_read_answer_the_three_stored_values() {
     let daemon = Daemon::start().await;
@@ -240,29 +257,30 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
         expected,
     ) in &written
     {
-        let result = json!({
-            "source": "memory",
-            "key": object_id,
-            "revision": revision,
-            "label": "inferred",
-        });
-        let mut stated = result.clone();
-        stated["provenance"] = expected.clone();
-        let mut provenance = json!({
-            "source_kind": "assistant",
-            "lineage": "eidnara_memory",
-            "label": "inferred",
-        });
-        let release_1 = [provenance.clone(), json!({"scope": "workspace"})].map(object);
-        let release_1 = Value::from_iter(release_1.into_iter().flatten());
-        (provenance.as_object_mut().unwrap()).extend(object(expected.clone()));
-        let readers = [&hers, &bob];
-        for reader in readers.into_iter().take(if *name == "own" { 1 } else { 2 }) {
+        let result = with(
+            json!({"source": "memory", "key": object_id, "revision": revision}),
+            &json!({"label": "inferred"}),
+        );
+        let stated = with(result.clone(), &json!({"provenance": expected}));
+        let provenance = |attribution: &Value| {
+            let shared = json!({
+                "source_kind": "assistant",
+                "lineage": "eidnara_memory",
+                "label": "inferred",
+            });
+            with(shared, attribution)
+        };
+        let readers: &[&Reader] = if *name == "own" {
+            &[&hers]
+        } else {
+            &[&hers, &bob]
+        };
+        for reader in readers {
             let found = decoded(&reader.find(name, 4).await);
             assert_eq!(found["results"], json!([stated]), "{name}");
             for _ in 0..2 {
                 let read = reader.read(object_id, *revision).await;
-                assert_eq!(read["provenance"], provenance, "{name}");
+                assert_eq!(read["provenance"], provenance(expected), "{name}");
             }
         }
         let found = decoded(&earlier.find(name, 4).await);
@@ -271,19 +289,31 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
             assert_eq!((&found["results"], read), (&json!([]), missing()));
         } else {
             assert_eq!(found["results"], json!([result]), "{name}");
-            assert_eq!(read["provenance"], release_1, "{name}");
+            assert_eq!(
+                read["provenance"],
+                provenance(&json!({"scope": "workspace"}))
+            );
         }
     }
+    let correct = SeedStatement::Correct {
+        predecessor: &written[1].1,
+        memory: SeedMemory::tool("DECISION", "the authored beacon, moved"),
+        writer: "bob",
+    };
+    let moved = state(&daemon, "bob", &correct, SeedStanding::Authored).await;
+    moved.expect("his correction of her workspace note is written");
+    let read = hers.read(&written[1].1.object_id, 2).await;
+    assert_eq!(read["provenance"]["author"], "bob", "{read}");
     for reader in [hers, bob, earlier] {
         reader.gateway.close().await;
     }
 }
 
-fn object(value: Value) -> serde_json::Map<String, Value> {
-    match value {
-        Value::Object(members) => members,
-        other => panic!("no object: {other}"),
-    }
+/// `value` with the members of `more` beside its own.
+fn with(mut value: Value, more: &Value) -> Value {
+    let members = value.as_object_mut().expect("an object");
+    members.extend(more.as_object().expect("an object").clone());
+    value
 }
 
 /// RM3, I4: no statement moves a note out of its principal's scope, and each refused one writes nothing. A repeated
@@ -384,48 +414,67 @@ async fn a_memory_in_a_name_that_holds_a_secret_is_refused() {
 
 /// An earlier build's scanner can have stored a name that this one flags, as a text. The gateway and each kind of page
 /// answer the text masked and both names to the byte, beside a text that holds a secret and beside one that holds none.
+/// Each of the three values is answered as stored: the scope is the row's own, also where the stored `applies_to` does
+/// not agree with it, as no statement of this build writes one.
 #[tokio::test]
 async fn stored_names_are_answered_unmasked_beside_a_masked_text() {
     let daemon = Daemon::start().await;
     let (author, applies_to) = (flagged("alice"), flagged("the crew"));
-    let names = json!({"scope": "principal", "author": author, "applies_to": applies_to});
-    let clean = ("a beacon rule".to_owned(), "a beacon rule");
-    let holding = (
-        flagged("a beacon rule"),
-        "a beacon rule GPG_PASSPHRASE=<REDACTED:password>",
-    );
+    let both = json!({"author": author, "applies_to": applies_to});
+    let shown = "a beacon rule GPG_PASSPHRASE=<REDACTED:password>";
+    let (own, shared) = (SeedStanding::Own, SeedStanding::Authored);
     let mut planted = Vec::new();
     let path = "eidnara/context/kernel/kernel.sqlite";
     let store = rusqlite::Connection::open(daemon.fixture.root().join(path)).unwrap();
-    for (name, (summary, shown)) in [("clean", clean), ("holding", holding)] {
+    for (name, is_flagged, standing, names) in [
+        ("clean", false, own, &both),
+        ("holding", true, own, &both),
+        ("nameless", false, own, &json!({})),
+        ("shared", true, shared, &json!({"applies_to": applies_to})),
+    ] {
         let hers = note(name, "a beacon rule", "alice");
-        let hers = state(&daemon, "alice", &hers, SeedStanding::Own).await;
+        let hers = state(&daemon, "alice", &hers, standing).await;
         let id = hers.expect("the note is written").object_id;
-        let [summary, author, applies_to] =
-            [&summary, &author, &applies_to].map(|text| json!(text));
-        let payload = format!(
-            r#"{{"summary":{summary},"rationale":"","author":{author},"applies_to":{applies_to}}}"#
-        );
+        let (summary, shown) = if is_flagged {
+            (flagged("a beacon rule"), shown)
+        } else {
+            ("a beacon rule".to_owned(), "a beacon rule")
+        };
+        let [author, applies_to] = ["author", "applies_to"].map(|member| {
+            let value = names.get(member);
+            value.map_or(String::new(), |value| format!(r#","{member}":{value}"#))
+        });
+        let summary = json!(summary);
+        let payload = format!(r#"{{"summary":{summary},"rationale":""{author}{applies_to}}}"#);
         let set = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB) WHERE object_id=?2";
         assert_eq!(store.execute(set, [&payload, &id]).unwrap(), 1);
-        planted.push((id, shown));
+        let scope = if standing == own {
+            "principal"
+        } else {
+            "workspace"
+        };
+        let content = with(json!({"summary": shown, "rationale": ""}), names);
+        planted.push((id, content, with(json!({"scope": scope}), names)));
     }
     drop(store);
 
-    let hers = Reader::bound(&daemon, "alice", 2).await;
-    let found = decoded(&hers.find("beacon", 4).await);
-    let found: Vec<&Value> = (found["results"].as_array().unwrap().iter())
-        .map(|result| &result["provenance"])
-        .collect();
-    assert_eq!(found, [&names, &names]);
-    for (id, shown) in &planted {
-        let read = hers.read(id, 1).await;
-        assert_eq!(read["content"]["summary"], *shown);
-        for name in ["scope", "author", "applies_to"] {
-            assert_eq!(read["provenance"][name], names[name]);
+    for (principal, served) in [("alice", &planted[..]), ("bob", &planted[3..])] {
+        let reader = Reader::bound(&daemon, principal, 2).await;
+        let found = decoded(&reader.find("beacon", 8).await);
+        let found: BTreeMap<&str, &Value> = (found["results"].as_array().unwrap().iter())
+            .map(|result| (result["key"].as_str().unwrap(), &result["provenance"]))
+            .collect();
+        let expected = served.iter().map(|(id, _, stated)| (&**id, stated));
+        assert_eq!(found, expected.collect(), "{principal}");
+        for (id, content, stated) in served {
+            let read = reader.read(id, 1).await;
+            assert_eq!(read["content"]["summary"], content["summary"]);
+            for name in ["scope", "author", "applies_to"] {
+                assert_eq!(read["provenance"].get(name), stated.get(name), "{read}");
+            }
         }
+        reader.gateway.close().await;
     }
-    hers.gateway.close().await;
 
     let root = Path::new(ALPHA_ROOT);
     let mut identity = super::route_identity(root, "opencode", "reader");
@@ -435,32 +484,31 @@ async fn stored_names_are_answered_unmasked_beside_a_masked_text() {
         kind: TargetKind::ToolProvider,
     };
     let route: ClientRoute = daemon.client.open_route(target, identity).await.unwrap();
-    let ids: Vec<&String> = planted.iter().map(|(id, _)| id).collect();
-    for asks in [
-        json!({}),
-        json!({"object_ids": ids}),
-        json!({"matching": "beacon", "decisions_of": "memory"}),
-        json!({"matching": "beacon", "decisions_of": "memory", "top": 1}),
+    let ids: Vec<&String> = planted.iter().map(|(id, ..)| id).collect();
+    for (asks, count) in [
+        (json!({}), 4),
+        (json!({"object_ids": ids}), 4),
+        (json!({"matching": "beacon", "decisions_of": "memory"}), 4),
+        (
+            json!({"matching": "beacon", "decisions_of": "memory", "top": 1}),
+            1,
+        ),
     ] {
-        let mut request = super::read_request(root, "reader", "explicit_search", None);
-        request
-            .as_object_mut()
-            .unwrap()
-            .extend(object(asks.clone()));
+        let request = with(
+            super::read_request(root, "reader", "explicit_search", None),
+            &asks,
+        );
         let page = super::request_json(&daemon.client, route, request).await;
         let rows = page["rows"].as_array().unwrap_or_else(|| panic!("{page}"));
-        assert!(!rows.is_empty(), "{asks}");
-        for row in rows {
-            let (_, shown) = (planted.iter())
-                .find(|(id, _)| row["object"]["object_id"] == **id)
-                .expect("a planted row");
-            let payload = json!({
-                "summary": shown,
-                "rationale": "",
-                "author": names["author"],
-                "applies_to": names["applies_to"],
-            });
-            assert_eq!(row["decision"]["payload"], payload, "{asks}");
-        }
+        let served: BTreeSet<&str> = (rows.iter())
+            .map(|row| {
+                let id = row["object"]["object_id"].as_str().unwrap();
+                let content = planted.iter().find(|(planted, ..)| planted == id);
+                let (_, content, _) = content.expect("a planted row");
+                assert_eq!(row["decision"]["payload"], *content, "{asks}");
+                id
+            })
+            .collect();
+        assert_eq!((rows.len(), served.len()), (count, count), "{asks}");
     }
 }

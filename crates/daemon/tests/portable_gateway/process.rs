@@ -1405,7 +1405,7 @@ fn two_binds_of_one_gateway_that_find_no_daemon_each_log_their_own_cause() {
     assert_eq!(causes, own, "{log}");
 }
 
-/// I3: no word a caller sent but a request id reaches the log or an answer with the cause of a refusal. Eighteen
+/// I3: no word a caller sent but a request id reaches the log or an answer with the cause of a refusal. Nineteen
 /// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the
 /// operation's name, a candidate, a line that is not UTF-8 and one too long to be read twice. The Bind behind them
 /// holds it in its workspace, principal, session and directory and finds no daemon under a data root whose path holds
@@ -1438,6 +1438,9 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     let mut unknown_operation = find("m", word, word);
     unknown_operation[word] = unknown_operation["find"].take();
     unknown_operation.as_object_mut().unwrap().remove("find");
+    let mut with_nul = bind("m", word);
+    with_nul["bind"]["versions"] = json!([2]);
+    with_nul["bind"]["principal"] = json!(format!("{word}\0"));
     let twice = format!(r#"{{"read":{{"request_id":"m","handle":"{word}","handle":"{word}"}}}}"#);
     #[rustfmt::skip]
     let rows = [
@@ -1459,8 +1462,9 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (word.as_bytes().to_vec(), "not_json", None),
         ([word.as_bytes(), b"\xff"].concat(), "unread", None),
         (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", None),
+        (with_nul.to_string().into_bytes(), "out_of_range", Some("principal")),
     ];
-    assert_eq!(rows.len(), 18);
+    assert_eq!(rows.len(), 19);
     // The list, the bare word and the line that is not UTF-8 yield no request id.
     let unnamed = [11, 15, 16];
     let mut input = Vec::new();

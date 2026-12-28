@@ -1301,11 +1301,12 @@ pub fn attribution(content: &Value) -> Value {
 /// The provenance of each result of a Find of `query` on `process`, by its key, held as [`found`] holds them.
 pub fn attributions(process: &mut Process, handle: &str, query: &str) -> BTreeMap<String, Value> {
     let answer = searched(process, handle, &["memory"], query);
-    let keys = keys(&answer);
+    let held = keys(&answer).len();
     let results = answer["results"].as_array().expect("results");
-    let stated = |key: &str| results.iter().find(|result| result["key"] == key);
-    (keys.into_iter())
-        .map(|key| (stated(&key).expect("a result")["provenance"].clone(), key))
-        .map(|(provenance, key)| (key, provenance))
-        .collect()
+    let key = |result: &Value| result["key"].as_str().expect("a key").to_owned();
+    let stated: BTreeMap<String, Value> = (results.iter())
+        .map(|result| (key(result), result["provenance"].clone()))
+        .collect();
+    assert_eq!(stated.len(), held, "{answer}");
+    stated
 }

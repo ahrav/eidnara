@@ -7,7 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use crate::json::{self, Reader, Text};
-use crate::request::word_ok;
+use crate::request::{present, word_ok};
 use crate::{
     HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation, WORD_BYTES,
@@ -501,7 +501,9 @@ impl Sealed for ReadAnswer {
                         source_kind: source_kind.into_string(),
                         lineage: lineage.into_string(),
                         label,
-                        attribution,
+                        scope: attribution.scope,
+                        author: attribution.author,
+                        applies_to: attribution.applies_to,
                     },
                 }
             }
@@ -711,7 +713,7 @@ pub struct FindResult {
     )]
     pub label: Option<Label>,
     /// Under version 2, what Read's provenance says of who can read the record, who made it and whom it applies to. A
-    /// version 1 binding is sent none.
+    /// version 1 binding is sent none, and so is a result of `host_records`, which names a record of the host's own.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -904,12 +906,27 @@ pub struct Provenance {
         deserialize_with = "word"
     )]
     pub label: Option<Label>,
-    #[serde(flatten)]
-    pub attribution: Attribution,
+    #[serde(deserialize_with = "word")]
+    pub scope: Scope,
+    /// As [`Attribution::author`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub author: Option<String>,
+    /// As [`Attribution::applies_to`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub applies_to: Option<String>,
 }
 
 /// Three stored values of a record, each answered as stored and none derived from another. Neither `author` nor
-/// `applies_to` decides who finds or reads the record.
+/// `applies_to` decides who finds or reads the record. Both are names as they were stored, unmasked, and the `Debug` form
+/// prints them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attribution {
     #[serde(deserialize_with = "word")]
@@ -930,8 +947,20 @@ pub struct Attribution {
     pub applies_to: Option<String>,
 }
 
+impl Provenance {
+    /// The three values that a version 2 Find's result gives of the same record.
+    pub fn attribution(&self) -> Attribution {
+        Attribution {
+            scope: self.scope,
+            author: self.author.clone(),
+            applies_to: self.applies_to.clone(),
+        }
+    }
+}
+
 impl Attribution {
-    /// What Read's provenance says of each record on a version 1 binding, and of a workspace's record that names no author.
+    /// What Read's provenance says of each record on a version 1 binding, and of a workspace's record that names no author
+    /// and applies to all of the workspace.
     pub const WORKSPACE: Self = Self {
         scope: Scope::Workspace,
         author: None,
@@ -970,13 +999,6 @@ fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 fn word<'de, D: Deserializer<'de>, T: DeserializeOwned>(deserializer: D) -> Result<T, D::Error> {
     let word = String::deserialize(deserializer)?;
     serde_json::from_value(Value::String(word)).map_err(D::Error::custom)
-}
-
-/// Decodes an optional member only from a value of its own type, so a present `null` is none.
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error> {
-    T::deserialize(deserializer).map(Some)
 }
 
 fn request_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, D::Error> {
@@ -1097,11 +1119,9 @@ mod tests {
                     source_kind: text(),
                     lineage: text(),
                     label: None,
-                    attribution: Attribution {
-                        scope: Scope::Principal,
-                        author: Some(text()),
-                        applies_to: Some(text()),
-                    },
+                    scope: Scope::Principal,
+                    author: Some(text()),
+                    applies_to: Some(text()),
                 },
             },
             ReadOutcome::Changed {

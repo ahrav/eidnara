@@ -15,10 +15,10 @@ use portable_conformance::{
     Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    Attribution, BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS,
-    FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, LIMIT,
-    Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent,
-    Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SourceReport,
+    BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS, FindAnswer,
+    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, LIMIT, Label,
+    MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation,
+    Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport,
     decode_request, query_terms,
 };
 use serde_json::Map;
@@ -1847,7 +1847,9 @@ impl Provider for Broken {
                     source_kind: memory.writer.clone(),
                     lineage: memory.lineage.clone(),
                     label: Some(Label::Inferred),
-                    attribution: Attribution::WORKSPACE,
+                    scope: Scope::Workspace,
+                    author: None,
+                    applies_to: None,
                 },
             };
             let (request_id, body) = (

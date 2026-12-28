@@ -212,9 +212,11 @@ fn find_answers_decode_and_encode_back() {
         }
     );
     for label in ["outdated", "disputed"] {
-        let _: FindAnswer = round_trip(&format!(
+        let line = format!(
             r#"{{"request_id":"r-6","results":[{{"source":"memory","key":"k","revision":1,"label":"{label}"}}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}"#
-        ));
+        );
+        let answer: FindAnswer = round_trip(&line);
+        assert_eq!(serde_json::to_string(&answer).unwrap(), line);
     }
 }
 
@@ -222,6 +224,7 @@ fn find_answers_decode_and_encode_back() {
 fn read_answers_decode_and_encode_back() {
     let content = r#"{"request_id":"r-1","outcome":"content","revision":7,"content":{"category":"ARCHITECTURE","summary":"Use one writer.","rationale":"Leases fence it."},"provenance":{"source_kind":"agent","lineage":"writer-lease","label":"outdated","scope":"workspace"}}"#;
     let answer: ReadAnswer = round_trip(content);
+    assert_eq!(serde_json::to_string(&answer).unwrap(), content);
     assert_eq!(
         answer,
         ReadAnswer {
@@ -237,7 +240,9 @@ fn read_answers_decode_and_encode_back() {
                     source_kind: "agent".to_owned(),
                     lineage: "writer-lease".to_owned(),
                     label: Some(Label::Outdated),
-                    attribution: Attribution::WORKSPACE,
+                    scope: Scope::Workspace,
+                    author: None,
+                    applies_to: None,
                 },
             }),
         }
@@ -395,7 +400,7 @@ fn each_unknown_word_decodes_to_its_fallback() {
     let ReadOutcome::Content { provenance, .. } = content else {
         panic!("content decodes as content")
     };
-    assert_eq!(provenance.attribution.scope, Scope::Unrecognized);
+    assert_eq!(provenance.scope, Scope::Unrecognized);
 }
 
 #[test]
@@ -941,7 +946,7 @@ fn the_scope_the_author_and_the_applicability_decode_and_encode_back() {
         let ReadOutcome::Content { provenance, .. } = read_outcome(read) else {
             panic!("a content answer decodes as content")
         };
-        assert_eq!(provenance.attribution, expected);
+        assert_eq!(provenance.attribution(), expected);
     }
     assert_eq!(first_provenance(round_trip(&found_with(""))), None);
     let later = decoded(&found_with(r#","provenance":{"scope":"team","later":1}"#));
@@ -1425,7 +1430,9 @@ fn every_member_a_provider_encodes_decodes_back() {
                 source_kind: "k".to_owned(),
                 lineage: "l".to_owned(),
                 label: Some(Label::Inferred),
-                attribution: Attribution::WORKSPACE,
+                scope: Scope::Workspace,
+                author: None,
+                applies_to: None,
             },
         }),
     };

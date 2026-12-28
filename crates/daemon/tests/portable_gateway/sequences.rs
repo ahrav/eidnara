@@ -834,7 +834,8 @@ impl Side<'_> {
                 let results: Vec<Value> = (results.iter())
                     .map(|result| {
                         json!({"source": result.source, "memory": self.memory(&result.key),
-                            "version": self.version(&result.key, result.revision), "label": result.label})
+                            "version": self.version(&result.key, result.revision), "label": result.label,
+                            "provenance": result.provenance})
                     })
                     .collect();
                 json!({"results": results, "sources": sources})

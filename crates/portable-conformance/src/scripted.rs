@@ -774,19 +774,26 @@ impl Provider for ScriptedProvider {
                     .find(|row| row.key == request.key && row.visible_to(owner, binding.reader()));
                 match found {
                     None => ReadOutcome::Missing,
-                    Some(row) if row.revision == request.revision => ReadOutcome::Content {
-                        revision: row.revision,
-                        content: row.memory.content.clone(),
-                        provenance: Provenance {
-                            source_kind: row.memory.writer.clone(),
-                            lineage: row.memory.lineage.clone(),
-                            label: Some(row.label()),
-                            attribution: match binding.reader() {
-                                Some(_) => row.attribution(),
-                                None => Attribution::WORKSPACE,
+                    Some(row) if row.revision == request.revision => {
+                        let attribution = binding.reader().map(|_| row.attribution());
+                        let Attribution {
+                            scope,
+                            author,
+                            applies_to,
+                        } = attribution.unwrap_or(Attribution::WORKSPACE);
+                        ReadOutcome::Content {
+                            revision: row.revision,
+                            content: row.memory.content.clone(),
+                            provenance: Provenance {
+                                source_kind: row.memory.writer.clone(),
+                                lineage: row.memory.lineage.clone(),
+                                label: Some(row.label()),
+                                scope,
+                                author,
+                                applies_to,
                             },
-                        },
-                    },
+                        }
+                    }
                     Some(row) => ReadOutcome::Changed {
                         key: row.key.clone(),
                         revision: row.revision,

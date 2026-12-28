@@ -10,10 +10,10 @@ use portable_conformance::{
     Stored, UNWRITTEN_KEY,
 };
 use portable_contract::{
-    Attribution, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Candidate,
-    Capability, Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label,
-    MAX_REVISION, Malformed, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request,
+    BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Candidate, Capability,
+    Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION,
+    Malformed, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request,
 };
 
 pub const BUILD: &str = "stub-build-1";
@@ -849,7 +849,9 @@ impl Provider for Stub {
                             source_kind: "w".into(),
                             lineage: "l".into(),
                             label: None,
-                            attribution: Attribution::WORKSPACE,
+                            scope: Scope::Workspace,
+                            author: None,
+                            applies_to: None,
                         },
                     },
                     None if self.is(Fault::InventsChange) => ReadOutcome::Changed {
@@ -952,14 +954,13 @@ impl Stub {
                 source_kind: pick(Fault::LongSourceKind, &long, &source_kind),
                 lineage: pick(Fault::LongLineage, &long, &lineage),
                 label: self.label(row),
-                attribution: Attribution {
-                    scope: if self.is(Fault::ForeignScope) {
-                        Scope::Unrecognized
-                    } else {
-                        Scope::Workspace
-                    },
-                    ..Attribution::WORKSPACE
+                scope: if self.is(Fault::ForeignScope) {
+                    Scope::Unrecognized
+                } else {
+                    Scope::Workspace
                 },
+                author: None,
+                applies_to: None,
             },
         }
     }
