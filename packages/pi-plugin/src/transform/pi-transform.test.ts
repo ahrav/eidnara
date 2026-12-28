@@ -1317,15 +1317,15 @@ describe("a tool's details that are no plain JSON", () => {
         expect(none).toBe(details);
     });
 
-    // Rejects a window that goes to the end of a session past the daemon's cap, since one row had no size.
-    it("leave the message its size, by which a window ends at the daemon's cap", async () => {
-        const many = Array.from({ length: 900 }, (_, at) => user(`line ${at}`));
-        const messages: Json[] = [
-            user("one"),
-            toolCall("c1"),
-            { ...toolResult("c1"), details: { value: new Date(0) } },
-            ...many,
-        ];
+    // Rejects a window that goes to the end of a session past the daemon's cap, since one row had no size, and a pass
+    // that is given up for a message behind its window.
+    it.each([
+        ["in the window", 1],
+        ["behind it", 890],
+    ])("leave the message its size, by which a window ends at the daemon's cap: %s", async (_, at) => {
+        const messages: Json[] = Array.from({ length: 900 }, (_, line) => user(`line ${line}`));
+        const told = { ...toolResult("c1"), details: { value: new Date(0) } };
+        messages.splice(at, 0, toolCall("c1"), told);
         const transport = fakeTransport({
             "transform.boundary": [() => ({ anchors: [] })],
             transform: [rawReply],
