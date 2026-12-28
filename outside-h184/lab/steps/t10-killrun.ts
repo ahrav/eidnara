@@ -26,7 +26,8 @@ export default async function (ctx: any) {
     };
     const out: unknown[] = [];
     for (let round = 1; round <= kills; round += 1) {
-        const ms = Math.round((round * span) / kills);
+        const from = Number(process.env.H184_KILL_FROM_MS ?? 0);
+        const ms = from + Math.round((round * span) / kills);
         const record: Record<string, unknown> = { round, ms };
         record.restore = spawnSync(join(LAB, "restore.sh"), [], { encoding: "utf8", env: { ...process.env, H184_TARGET: target } }).stdout.trim();
         record.kill = sh(join(LAB, "killstart.sh"), [root, String(ms)]).stdout.trim();

@@ -1,0 +1,40 @@
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 1: killed 190247 at 3 s; rows left behind the kill 395; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 371; quick_check  ok; history_segments 3
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 2: killed 191969 at 6 s; rows left behind the kill 387; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 363; quick_check  ok; history_segments 3
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 3: killed 194296 at 9 s; rows left behind the kill 387; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 363; quick_check  ok; history_segments 3
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 4: killed 197059 at 12 s; rows left behind the kill 379; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 355; quick_check  ok; history_segments 3
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 5: killed 200034 at 15 s; rows left behind the kill 379; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 355; quick_check  ok; history_segments 3
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 6: killed 203157 at 18 s; rows left behind the kill 371; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 347; quick_check  ok; history_segments 3
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 7: killed 206627 at 21 s; rows left behind the kill 363; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 339; quick_check  ok; history_segments 3
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 8: killed 208356 at 24 s; rows left behind the kill 363; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 339; quick_check  ok; history_segments 3
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 9: killed 209059 at 27 s; rows left behind the kill 355; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 331; quick_check  ok; history_segments 3
+Error: in prepare, unknown function: unhex()
+  M_VERSION=3.6a
+                                      error here ---^
+round 10: killed 209794 at 30 s; rows left behind the kill 355; status: stopped not_running; second start: true running started; stop: true stopped; rows behind the stop 331; quick_check  ok; history_segments 3
