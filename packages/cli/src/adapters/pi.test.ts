@@ -7,6 +7,7 @@ import {
     readFileSync,
     rmSync,
     statSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -279,6 +280,47 @@ describe("PiAdapter settings safety", () => {
         expect(result.message).toContain("is not installed beside @eidnara/cli");
         expect(readFileSync(settingsPath, "utf-8")).toBe(before);
     });
+
+    it("keeps a save between the read and the write, and says so", () => {
+        const settingsPath = tempSettings(`{ "packages": ["npm:other"] }`);
+        const saved = `{ "packages": ["npm:theirs"] }`;
+
+        const result = ensurePiPackageEntry(settingsPath, () => {
+            writeFileSync(settingsPath, saved);
+            return installedPiPackage();
+        });
+
+        expect(readFileSync(settingsPath, "utf-8")).toBe(saved);
+        expect(result).toEqual({
+            ok: false,
+            action: "error",
+            message: `Failed to update ${settingsPath}: ${settingsPath} changed while setup was running, so setup wrote nothing there and that edit is kept. Run \`eidnara setup\` again.`,
+            configPath: settingsPath,
+        });
+    });
+
+    it.if(process.platform !== "win32")(
+        "keeps a save that takes the place of the link to the settings",
+        () => {
+            const settingsPath = tempSettings("");
+            const dotfile = join(settingsPath, "..", "dotfile.json");
+            const before = `{ "packages": ["npm:other"] }`;
+            writeFileSync(dotfile, before);
+            rmSync(settingsPath);
+            symlinkSync(dotfile, settingsPath);
+            const saved = `{ "packages": ["npm:theirs"] }`;
+
+            const result = ensurePiPackageEntry(settingsPath, () => {
+                rmSync(settingsPath);
+                writeFileSync(settingsPath, saved);
+                return installedPiPackage();
+            });
+
+            expect(result.message).toContain(`${settingsPath} changed while setup was running`);
+            expect(readFileSync(settingsPath, "utf-8")).toBe(saved);
+            expect(readFileSync(dotfile, "utf-8")).toBe(before);
+        },
+    );
 
     it("aborts plugin updates when existing settings are malformed", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-adapter-"));

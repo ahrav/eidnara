@@ -2,6 +2,7 @@ import { realpathSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
+import { writeOverRead } from "../lib/file-snapshot";
 import { MissingPackageError } from "../lib/installed-package";
 import {
     getEidnaraLogPath,
@@ -134,15 +135,17 @@ export function previewPiPackageEntry(
  * Leaves the settings file with an entry that Pi loads. A local entry of the user's that loads is
  * kept as it is. Without one, the package installed beside this CLI takes the place of an entry that
  * Pi cannot load, or is added. That entry is the first with filters, whose filters then stand, and
- * else the first; every other entry that Pi cannot load is removed, its filters with it.
+ * else the first; every other entry that Pi cannot load is removed, its filters with it. Settings that
+ * changed since they were read stay as they are, and the message ends with `refusal`.
  */
 export function ensurePiPackageEntry(
     settingsPath: string,
     packageDir: () => string = installedPiPackage,
+    /** By default the words of setup. */
+    refusal?: string,
 ): PluginEntryResult {
     try {
-        const file = resolveLinkTarget(settingsPath);
-        const { text: before, settings, packages } = readPackages(file);
+        const { text: before, settings, packages } = readPackages(resolveLinkTarget(settingsPath));
         const plan = planPiPackages(packages, settingsPath, packageDir);
         const message = `${describePlan(plan, settingsPath, true)}.`;
         if (!plan.register && plan.dead.length === 0) {
@@ -167,7 +170,7 @@ export function ensurePiPackageEntry(
         }
         settings.packages = packages;
         const written = `${JSON.stringify(settings, null, 2)}\n`;
-        writeFileAtomic(file, written);
+        const { target: file } = writeOverRead(settingsPath, before, written, refusal);
         return {
             ok: true,
             action: plan.dead.length > 0 ? "updated" : "added",

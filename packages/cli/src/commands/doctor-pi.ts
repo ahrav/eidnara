@@ -30,6 +30,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { endWithoutFailure } from "../lib/doctor-end";
+import { changedMeanwhile } from "../lib/file-snapshot";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib/jsonc-config";
@@ -673,7 +674,12 @@ function repair(plan: RepairPlan, prompts: PromptIO): RepairOutcome {
             `FAIL Leaving Pi packages[] untouched: Pi is missing, reports no usable version, or is older than ${PI_MINIMUM_VERSION}, so ${PI_PACKAGE_NAME} may not load. Install or upgrade Pi first.`,
         );
     } else if (plan.addPackageEntry) {
-        const result = ensurePiPackageEntry(getPiUserExtensionsPath());
+        const settingsPath = getPiUserExtensionsPath();
+        const result = ensurePiPackageEntry(
+            settingsPath,
+            undefined,
+            changedMeanwhile(settingsPath, "the doctor", "eidnara doctor --harness pi --force"),
+        );
         if (result.ok) {
             prompts.log.success(result.message);
             outcome.fixed += result.action === "already_present" ? 0 : 1;

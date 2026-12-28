@@ -43,7 +43,8 @@ const MAX_LINK_HOPS = 32;
  * A read-modify-write that reads through a symlink and then writes through it
  * again resolves the link twice, and a link retargeted in between makes the
  * write land on the new target with the old target's contents. Callers resolve
- * once and use the result for both the read and the write.
+ * once and use the result for both the read and the write, or write through
+ * `writeOverRead`, which compares the target of the write with the text that was read.
  */
 export function resolveLinkTarget(path: string): string {
     try {

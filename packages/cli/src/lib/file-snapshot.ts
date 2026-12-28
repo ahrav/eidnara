@@ -1,19 +1,54 @@
 import { existsSync, lstatSync, mkdirSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
+import { readJsoncBytes } from "@eidnara/opencode/shared/jsonc-parser";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveLinkTarget, writeFileAtomic } from "./atomic-write";
 
 interface TrackedFile {
     /** The path the caller named, which may be a symlink. */
     path: string;
-    /** The regular file a write through `path` lands on; equal to `path` when it is not a link. */
+    /** The regular file a write through `path` lands on, as `resolveLinkTarget` names it. */
     target: string;
 }
 
-/** The text of `target`, `null` where there is no file, and `undefined` where it cannot be read. */
+/** What a write did to a file, for `WrittenFiles` to take back. */
+export interface FileWrite extends TrackedFile {
+    /** `null` where there was no file. */
+    before: string | null;
+    /** `null` where the file is gone. */
+    after: string | null;
+}
+
+/** Why a writer left `path` as it is. `writer` is what ran, and `command` runs it again. */
+export function changedMeanwhile(
+    path: string,
+    writer = "setup",
+    command = "eidnara setup",
+): string {
+    return `${path} changed while ${writer} was running, so ${writer} wrote nothing there and that edit is kept. Run \`${command}\` again.`;
+}
+
+/**
+ * Writes `after` in the place of `before`, the text that the caller read at `path`, `null` where there was no file. Where
+ * the file holds another text by now it writes nothing and throws `refusal`. The link is resolved once for the look and
+ * the write. An edit that is saved between the two is lost.
+ */
+export function writeOverRead(
+    path: string,
+    before: string | null,
+    after: string,
+    refusal: string = changedMeanwhile(path),
+): FileWrite {
+    const target = resolveLinkTarget(path);
+    if (currentText(target) !== before) throw new Error(refusal);
+    writeFileAtomic(target, after);
+    return { path, target, before, after };
+}
+
+/** The text of `target` as the writers read it, `null` where there is no file, and `undefined` where it cannot be read. */
 function currentText(target: string): string | null | undefined {
     try {
-        return existsSync(target) ? readRegularFileSync(target) : null;
+        return existsSync(target) ? readJsoncBytes(target) : null;
     } catch {
         return undefined;
     }
@@ -25,16 +60,23 @@ function currentText(target: string): string | null | undefined {
  */
 export class WrittenFiles {
     /** By target: the text ahead of setup's write and the one behind it. */
-    private readonly written = new Map<
-        string,
-        { path: string; before: string | null; after: string | null }
-    >();
+    private readonly written = new Map<string, FileWrite>();
 
     constructor(private readonly files: readonly TrackedFile[]) {}
 
+    /** Notes a write that setup made; `undefined` is a writer that had nothing to write. */
+    record(write: FileWrite | undefined): void {
+        if (write === undefined) return;
+        const earlier = this.written.get(write.target);
+        // A text that another program saved between two writes of setup is not taken back either.
+        const before = earlier?.after === write.before ? earlier.before : write.before;
+        this.written.set(write.target, { ...write, before });
+    }
+
     /**
-     * Runs `step`, which writes at once, and notes each file that holds another text behind it, also where it throws. Each
-     * change between the two looks counts as setup's, so what another program saves within the step is taken back with it.
+     * For the conflict repair alone, which does not say what it wrote. Runs `step`, which writes at once, and records each
+     * file that holds another text behind it, also where it throws. Each change between the two looks counts as setup's,
+     * so what another program saves within the step is taken back with it.
      */
     run<T>(step: () => T): T {
         const before = this.files.map(({ target }) => currentText(target));
@@ -45,10 +87,7 @@ export class WrittenFiles {
                 const was = before[index];
                 const is = currentText(target);
                 if (was === undefined || is === undefined || was === is) continue;
-                const earlier = this.written.get(target);
-                // A text that another program saved between two writes of setup is not taken back either.
-                const ahead = earlier?.after === was ? earlier.before : was;
-                this.written.set(target, { path, before: ahead, after: is });
+                this.record({ path, target, before: was, after: is });
             }
         }
     }
@@ -89,17 +128,18 @@ export class WrittenFiles {
 }
 
 /**
- * Paths are deduplicated. Throws when an existing target cannot be read, since nothing could put it back: the caller
- * stops before any write instead.
+ * An existing file that two paths name is tracked once. Throws when a path cannot be looked at, or when an existing target
+ * cannot be read, since nothing could put it back: the caller stops before any write instead.
  */
 export function trackFiles(paths: Iterable<string>): WrittenFiles {
     const files: TrackedFile[] = [];
-    for (const path of new Set(paths)) {
-        let target = path;
-        // Resolving the link preserves a dangling link: `undo` removes its target, not the link.
-        if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
-            target = resolveLinkTarget(path);
-        }
+    for (const path of paths) {
+        // `resolveLinkTarget` passes over a path that cannot be looked at, and this throws.
+        lstatSync(path, { throwIfNoEntry: false });
+        // Resolving the link preserves a dangling link: `undo` removes its target, not the link. A writer resolves it the
+        // same way, so that a file has one record.
+        const target = resolveLinkTarget(path);
+        if (files.some((file) => file.target === target)) continue;
         if (existsSync(target)) {
             try {
                 readRegularFileSync(target);
