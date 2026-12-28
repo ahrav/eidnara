@@ -398,9 +398,6 @@ pub(super) fn append_citations(
     Ok(())
 }
 
-/// What precedes the digest in the object id of a job's anchor.
-pub(crate) const ANCHOR_OBJECT_ID_PREFIX: &str = "anchorobj_";
-
 /// The job's `reachable_from` anchor at its frozen HEAD. Its ids derive from
 /// the job id and the oid, so a retry rebuilds the same row.
 pub(super) fn anchor_spec(job: &CaptureJob, head: &FrozenHead) -> Option<AnchorSpec> {
@@ -973,3 +970,8 @@ mod tests {
         }
     }
 }
+
+// Placed after the test module so the cited lines above keep their numbers.
+/// What precedes the digest in the object id of a job's anchor.
+#[allow(clippy::items_after_test_module)]
+pub(crate) const ANCHOR_OBJECT_ID_PREFIX: &str = "anchorobj_";

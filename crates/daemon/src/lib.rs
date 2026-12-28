@@ -16902,9 +16902,6 @@ impl MemoryClassifierRuntime {
 /// How long a classification commit may wait for the kernel writer.
 const CLASSIFY_KERNEL_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// What precedes the digest in the id of a classification's row.
-pub(crate) const CLASSIFICATION_ID_PREFIX: &str = "memory-classification:";
-
 /// The object id of one memory's classification under one kernel operation
 /// key: stable for a replay of the receipt, distinct across receipts and
 /// projects.
@@ -55094,3 +55091,7 @@ mod release_contract_tests {
 // Brings `reportln!` into scope in every module of the crate.
 #[macro_use(reportln)]
 extern crate host_runtime;
+
+// Placed at the end so the cited lines above keep their numbers.
+/// What precedes the digest in the id of a classification's row.
+pub(crate) const CLASSIFICATION_ID_PREFIX: &str = "memory-classification:";

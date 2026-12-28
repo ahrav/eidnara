@@ -22,7 +22,8 @@ fn note<'a>(text: &'a str, writer: &'a str) -> SeedStatement<'a> {
 }
 
 /// A later host session's equal statement is the first one, in each standing and of each kind, also once the memory is
-/// retired. One with another text is a reused key, and a retirement that gives another revision is refused. Two principals who write one name unnamed share its key, so equal texts under two writers are refused; in
+/// retired. One with another text is a reused key, and a retirement that gives another revision of a retired memory is
+/// refused. Two principals who write one name unnamed share its key, so equal texts under two writers are refused; in
 /// their own names each has a record.
 #[tokio::test]
 async fn a_name_is_one_record_across_host_sessions() {
