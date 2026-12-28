@@ -772,8 +772,11 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
     write(&daemon, "erase", vec![erase("other")]).await;
     let elsewhere = tempfile::tempdir().unwrap();
     let route = daemon.bind_root(9, elsewhere.path()).await;
-    let spent = commit_request(elsewhere.path(), "spent", "spent", vec![delete()]);
-    assert_eq!(erased(&daemon.call_on(route, spent).await), &done());
+    // The key is spent in both families, since a request of several operations stands in the commits' one.
+    for operation in [insert("theirs", "theirs"), delete()] {
+        let spent = commit_request(elsewhere.path(), "spent", "spent", vec![operation]);
+        assert_eq!(state_kind(&daemon.call_on(route, spent).await), "available");
+    }
     let tip = daemon.tip();
     let by = |operator: &str| json!({"op": "erase_project", "operator_id": operator});
     let shapes = [
