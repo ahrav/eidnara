@@ -7368,7 +7368,10 @@ describe("eidnara hook", () => {
             ),
         );
         const said = (refusedFor: "form" | "half" | "failed", servedLastApplied = false) =>
-            refusedNotice({ kind: "declined", servedLastApplied, refusedFor }) as string;
+            refusedNotice(
+                { kind: "declined", servedLastApplied, refusedFor },
+                "opencode",
+            ) as string;
         for (const [sessionID, text, notice, toasts] of [
             ["ses-form", "a line", said("form"), [0, 1, 1]],
             ["ses-half", "a line \ud83d...", said("half"), [1, 1, 1]],
@@ -7425,14 +7428,23 @@ describe("eidnara hook", () => {
 
     it("says of a refused session what it keeps, and what ends it", () => {
         const said = (refusedFor: "changed" | "large" | "failed", servedLastApplied: boolean) =>
-            refusedNotice({ kind: "declined", servedLastApplied, refusedFor });
+            refusedNotice({ kind: "declined", servedLastApplied, refusedFor }, "pi");
         expect(said("changed", false)).toBe(
             "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary and no memory from here on; the conversation itself stays as it was. Without that extension the session has both again.",
         );
         expect(said("large", true)).toContain("It keeps the summary and the memory that it has");
         expect(said("failed", true)).toContain("with the summary and the memory that it had");
         expect(said("failed", false)).toContain("without its new summaries and memory");
-        expect(refusedNotice({ kind: "declined", servedLastApplied: false })).toBeUndefined();
+        expect(refusedNotice({ kind: "declined", servedLastApplied: false }, "pi")).toBeUndefined();
+        const half = { kind: "declined", servedLastApplied: false, refusedFor: "half" } as const;
+        const begins =
+            "Eidnara can take in nothing more of this session, since a message in it holds half of a character, as where a program cut an emoji in two. It gets no new summary and no memory from here on; the conversation itself stays as it was.";
+        const ends =
+            "Later, /compact can take it out. Where neither helps, a new session has both again.";
+        expect([refusedNotice(half, "opencode"), refusedNotice(half, "pi")]).toEqual([
+            `${begins} While that message stands in your newest turn, /undo takes it out, and takes back the files that the turn changed. ${ends}`,
+            `${begins} While that message is near, /tree goes back to before it. ${ends}`,
+        ]);
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {

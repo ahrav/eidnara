@@ -1372,10 +1372,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);
             return;
         }
-        const refused = refusedNotice(outcome);
+        const refused = refusedNotice(outcome, "opencode");
         const before = declined.peek(sessionId);
         // The status names the present cause, and the one before it no longer.
-        if (!refused && before && refusedNotice(before)) standingNotices.delete(sessionId);
+        if (!refused && before?.refusedFor) standingNotices.delete(sessionId);
         declined.set(sessionId, outcome);
         const tell = (
             reason: "overLimit" | "isBareAgain" | "sessionStateUnsupported" | "refusedFor",

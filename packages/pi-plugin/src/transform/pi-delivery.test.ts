@@ -33,12 +33,11 @@ import { missingTurnsNotice } from "./pi-transform";
 type Json = Record<string, unknown>;
 type Row = { id: string; message: Json };
 
-const refusedFor = (cause: "form" | "changed") =>
-    refusedNotice({
-        kind: "declined",
-        servedLastApplied: false,
-        refusedFor: cause,
-    }) as string;
+const refusedFor = (cause: "form" | "changed" | "half") =>
+    refusedNotice(
+        { kind: "declined", servedLastApplied: false, refusedFor: cause },
+        "pi",
+    ) as string;
 const FORM_NOTICE = refusedFor("form");
 const note = (): Json => ({
     role: "custom",
@@ -795,6 +794,43 @@ describe("Pi context handler in compaction-off mode", () => {
                 expect(notices.filter((notice) => notice === FORM_NOTICE)).toHaveLength(times);
                 expect((await status()).includes(FORM_NOTICE)).toBe(isSaid);
             }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a way out that the notice names and that does not lead out.
+    it("goes on with memory and summaries once /tree has left a message with half of a character behind", async () => {
+        writeUserConfig(CHAIN);
+        const { call, transforms } = daemon((body) => {
+            // The daemon's JSON has no half of a character, so it refuses each request that holds one.
+            if (/\\ud83d/.test(JSON.stringify(body)))
+                throw new HostCallError("terminal", "refused", "bad_request");
+            return keepWindow(body);
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const { session, sessionManager, requests } = harness;
+            await session.prompt("before it");
+            const before = sessionManager.getLeafId() as string;
+            await session.prompt("cut in two: \ud83d");
+            await session.prompt("behind it");
+            expect(notices.filter((notice) => notice === refusedFor("half"))).toHaveLength(1);
+            await session.navigateTree(before, { summarize: false });
+            const passes = transforms.length;
+            await session.prompt("on the other branch");
+            expect(transforms).toHaveLength(passes + 1);
+            expect(rowsOf(transforms.at(-1) as Json).map(({ message }) => message.role)).toEqual([
+                "user",
+                "assistant",
+                "user",
+            ]);
+            expect(served(requests.at(-1)).join()).not.toContain("cut in two");
         } finally {
             call.mockRestore();
         }

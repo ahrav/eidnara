@@ -1267,7 +1267,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
-            const refused = outcome && refusedNotice(outcome);
+            const refused = outcome && refusedNotice(outcome, "pi");
             if (refused) refusedNotices.set(sessionId, refused);
             else if (outcome) refusedNotices.delete(sessionId);
             for (const [isDue, noticed, notice] of [

@@ -1088,8 +1088,15 @@ type RefusalCause = keyof typeof REFUSED_CAUSES | "failed";
 /** How many requests in a row are refused for a cause before the user is told of it. */
 const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as const;
 
+/** How a message with half of a character leaves the session. OpenCode's `/undo` takes a turn back as a whole. */
+const HALF_REMEDIES = {
+    opencode:
+        "While that message stands in your newest turn, /undo takes it out, and takes back the files that the turn changed.",
+    pi: "While that message is near, /tree goes back to before it.",
+} as const;
+
 const REFUSED_REMEDIES = {
-    half: "A new session has both again.",
+    half: "Later, /compact can take it out. Where neither helps, a new session has both again.",
     form: "A new session has both again; where it says the same, another plugin is the cause. Eidnara's log says what it is.",
     large: "A new session has both again.",
     changed: "Without that extension the session has both again.",
@@ -1099,7 +1106,10 @@ const REFUSED_REMEDIES = {
  * What the user reads where `outcome` names a cause for which the session's requests are refused, shown once in the
  * session, and in its status for as long as it stands so.
  */
-export function refusedNotice(outcome: TransformPassOutcome): string | undefined {
+export function refusedNotice(
+    outcome: TransformPassOutcome,
+    harness: keyof typeof HALF_REMEDIES,
+): string | undefined {
     if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
     const { refusedFor, servedLastApplied } = outcome;
     if (refusedFor === "failed") {
@@ -1111,7 +1121,7 @@ export function refusedNotice(outcome: TransformPassOutcome): string | undefined
     const left = servedLastApplied
         ? "It keeps the summary and the memory that it has and gets nothing new"
         : "It gets no new summary and no memory";
-    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} from here on; the conversation itself stays as it was. ${REFUSED_REMEDIES[refusedFor]}`;
+    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} from here on; the conversation itself stays as it was. ${refusedFor === "half" ? `${HALF_REMEDIES[harness]} ` : ""}${REFUSED_REMEDIES[refusedFor]}`;
 }
 
 /** Half of a surrogate pair in a JSON text, which writes a whole one as it is, and not a text that spells such an escape. */
