@@ -12,6 +12,7 @@ use super::{
     ObservationWriteOutcome, RetirementOutcome,
 };
 use crate::CachedSql;
+use crate::cas::{forgotten_address, is_forgotten_address};
 use crate::envelope::{Envelope, ObjectRow, PendingChange};
 use crate::object_write::{
     insert_registry, invalidate, map_write_error, record_fields, record_registry_fields,
@@ -705,6 +706,63 @@ impl Envelope<'_> {
         Ok(RetirementOutcome {
             object_id: object_id.text,
             object_kind: "evidence".to_string(),
+        })
+    }
+
+    /// Overwrites what the retired evidence object `object_id` tells of its artifact's bytes: the digest, the reference
+    /// and the length in its row, and the digest in the payload of each source descriptor that cites it, so that row and
+    /// descriptor still agree. In the digest's place stands a value made of `object_id` alone, which
+    /// [`crate::is_forgotten_address`] tells. Returns whether it changed the row; one overwritten before is left. No change
+    /// event records it. A descriptor of a part of the bytes, or with a tool's outcome, keeps that part's digest and
+    /// length.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound` when no evidence has the id; `Conflict` when the evidence is live, whose artifact is read by the digest.
+    pub fn forget_artifact_address(&mut self, object_id: &str) -> Result<bool, KernelError> {
+        self.guarded(|envelope| {
+            let (digest, live): (String, bool) = envelope
+                .tx
+                .query_row_cached(
+                    "SELECT artifact_digest,invalidated_commit_seq IS NULL
+                     FROM evidence_meta WHERE object_id=?1",
+                    [object_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(map_sqlite)?
+                .ok_or(KernelError::NotFound)?;
+            if live {
+                return Err(KernelError::Conflict);
+            }
+            if is_forgotten_address(&digest) {
+                return Ok(false);
+            }
+            let address = forgotten_address(object_id);
+            // The digits stand in the payload's JSON as they are, once as the artifact's and once as the payload's id.
+            envelope
+                .tx
+                .execute_cached(
+                    "UPDATE observations SET observation_payload=
+                         CAST(replace(CAST(observation_payload AS TEXT),?1,?2) AS BLOB)
+                     WHERE observation_kind=?3
+                       AND evidence_id=(SELECT evidence_id FROM evidence_meta WHERE object_id=?4)",
+                    params![digest, address, crate::SOURCE_DESCRIPTOR_KIND, object_id],
+                )
+                .map_err(map_sqlite)?;
+            envelope
+                .tx
+                .execute_cached(
+                    "UPDATE evidence_meta SET artifact_digest=?1,artifact_reference=?2,byte_length=0
+                     WHERE object_id=?3",
+                    params![
+                        address,
+                        format!("objects/{}/{}", &address[..2], &address[2..]),
+                        object_id
+                    ],
+                )
+                .map_err(map_sqlite)?;
+            Ok(true)
         })
     }
 

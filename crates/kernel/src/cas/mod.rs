@@ -834,6 +834,22 @@ pub(crate) fn is_artifact_digest(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+/// The digits that end every forgotten address: the half of a digest that no artifact's has in practice.
+const FORGOTTEN: &str = "00000000000000000000000000000000";
+
+/// The address that [`crate::Envelope::forget_artifact_address`] writes in the place of a digest: the first half of the
+/// SHA-256 of the evidence's object id, and zeros. It has the form of a digest and tells nothing of the artifact.
+pub(crate) fn forgotten_address(object_id: &str) -> String {
+    let id = crate::source_identity::identity_digest(object_id.as_bytes());
+    format!("{}{FORGOTTEN}", &id[..64 - FORGOTTEN.len()])
+}
+
+/// Whether a stored `artifact_digest` is the address of no artifact, since
+/// [`crate::Envelope::forget_artifact_address`] overwrote the digest.
+pub fn is_forgotten_address(artifact_digest: &str) -> bool {
+    artifact_digest.ends_with(FORGOTTEN)
+}
+
 #[cfg(test)]
 mod error_kind_tests {
     use super::ArtifactErrorKind;

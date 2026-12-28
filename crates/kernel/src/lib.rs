@@ -79,6 +79,7 @@ pub use cas::{
     ArtifactEligibility, ArtifactError, ArtifactErrorKind, ArtifactGcResult, ArtifactHandle,
     ArtifactIngestRequest, BarrierConsumerStatus, DeletionBarrierStatus, EligibilityDeniedReason,
     MAX_PAYLOAD_BYTES, MAX_TEXT_FIELD_BYTES, ProviderEgress, exact_text_refusal,
+    is_forgotten_address,
 };
 #[cfg(feature = "test-support")]
 pub use cas::{

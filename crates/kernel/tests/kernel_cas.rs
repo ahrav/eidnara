@@ -8,11 +8,13 @@ use std::os::unix::fs::PermissionsExt;
 use kernel::{
     ArtifactDestination, ArtifactEgressFacts, ArtifactEligibility, ArtifactErrorKind,
     ArtifactHandle, ArtifactIngestFault, ArtifactIngestRequest, CommitIntent, DomainSpec,
-    EligibilityDeniedReason, KernelStore, MAX_PAYLOAD_BYTES, ProviderEgress, RepositoryProvenance,
-    Sensitivity,
+    EligibilityDeniedReason, KernelError, KernelStore, MAX_PAYLOAD_BYTES, ProviderEgress,
+    RepositoryProvenance, Sensitivity, is_forgotten_address,
 };
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
+
+mod source_fixture;
 
 const SECRET: &str = "sk-ant-api03-abcdefghijklmnopqrstuvwxyzABCDEFGH12345678";
 const MIB: usize = 1024 * 1024;
@@ -2333,6 +2335,126 @@ fn a_replaced_shard_directory_does_not_receive_an_ingest() {
     drop(store);
     let reopened = KernelStore::open(root.path()).unwrap();
     assert_eq!(reopened.read_artifact(&second).unwrap(), second_payload);
+}
+
+/// A row of the build before whose address was overwritten answers no handle for the payload that build committed. The
+/// request then goes the way of all others and is refused, and the object that it published is removed. It rejects a
+/// replay that rests on the receipt alone.
+#[test]
+fn a_forgotten_address_is_no_payload_of_the_build_before() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let raw = format!("upload with {}, please", short_token()).into_bytes();
+    let sent = |payload: Vec<u8>| ArtifactIngestRequest {
+        intent: intent("forgotten", &raw),
+        ..request("forgotten", payload)
+    };
+    let first = store.ingest_artifact(sent(vec![b'x'; raw.len()])).unwrap();
+    let digest = committed_by_the_build_before(root.path(), &first, &raw);
+    let forgot = store.commit(intent("forget", b"forget"), |envelope| {
+        envelope.retire_evidence("evidence-object-forgotten")?;
+        envelope.forget_artifact_address("evidence-object-forgotten")?;
+        Ok(String::new())
+    });
+    forgot.unwrap();
+    fs::remove_file(artifact_path(root.path(), &digest)).unwrap();
+
+    let error = store.ingest_artifact(sent(raw.clone())).unwrap_err();
+    assert_eq!(error.kind(), ArtifactErrorKind::InvalidInput);
+    assert_eq!(store.earlier_payload_scans_for_test(), 1);
+    assert!(published_objects(root.path()).is_empty());
+    assert_eq!(staged_entries(root.path()), 0);
+    assert_eq!(reservation_count(root.path()), 0);
+}
+
+/// The address goes from evidence that is retired, once, and from each descriptor that cites it. It rejects an overwrite
+/// that a caller can aim at live evidence, one of every row that names the digest, one of a descriptor's half alone, and
+/// one that stands as a change of the evidence.
+#[test]
+fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
+    let mut fixture = source_fixture::Fixture::open();
+    let store = std::sync::Arc::clone(&fixture.store);
+    let (text, object_id) = ("The gateway listens on 48213.", "evidence-object-note");
+    let evidence = fixture.retain("note", text);
+    let twin = fixture.retain("twin", text);
+    let descriptors = ["canonical_claims", "promoted_memory"]
+        .map(|class| fixture.publish_over(class, "note", 1, text, evidence.clone()));
+    let forget = |key: &str, object_id: &str| {
+        let mut forgot = None;
+        let receipt = store.commit(source_fixture::intent(key), |envelope| {
+            forgot = Some(envelope.forget_artifact_address(object_id)?);
+            Ok(String::new())
+        })?;
+        Ok((forgot.unwrap(), receipt.commit_seq))
+    };
+    let handle = |(evidence_id, digest): &(String, String)| ArtifactHandle {
+        digest: digest.clone(),
+        evidence_id: evidence_id.clone(),
+    };
+    let connection = Connection::open(fixture.root.path().join("kernel.sqlite")).unwrap();
+    let row = |evidence: &(String, String)| -> (String, String, i64) {
+        let sql = "SELECT artifact_digest,artifact_reference,byte_length FROM evidence_meta
+                   WHERE evidence_id=?1";
+        let read = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+        connection.query_row(sql, [&evidence.0], read).unwrap()
+    };
+
+    let stood = row(&evidence);
+    assert_eq!(forget("live", object_id), Err(KernelError::Conflict));
+    assert_eq!(forget("unknown", "note"), Err(KernelError::NotFound));
+    assert_eq!(row(&evidence), stood);
+    let read = store.read_artifact(&handle(&evidence)).unwrap();
+    assert_eq!(read, text.as_bytes());
+
+    for descriptor in &descriptors {
+        fixture.retire(descriptor);
+    }
+    let retired = store.commit(source_fixture::intent("retire"), |envelope| {
+        envelope.retire_evidence(object_id)?;
+        Ok(String::new())
+    });
+    retired.unwrap();
+    let (forgot, commit) = forget("retired", object_id).unwrap();
+    assert!(forgot);
+    let id = format!("{:x}", Sha256::digest(object_id));
+    let address = format!("{}{}", &id[..32], "0".repeat(32));
+    let reference = format!("objects/{}/{}", &address[..2], &address[2..]);
+    assert!(is_forgotten_address(&address) && !is_forgotten_address(&evidence.1));
+    let overwritten = (address.clone(), reference, 0);
+    assert_eq!(row(&evidence), overwritten);
+    let payload = "SELECT json_extract(CAST(observation_payload AS TEXT),'$.detail')
+                   FROM observations WHERE object_id=?1";
+    for descriptor in &descriptors {
+        let detail: String = connection
+            .query_row(payload, [descriptor], |row| row.get(0))
+            .unwrap();
+        let detail: serde_json::Value = serde_json::from_str(&detail).unwrap();
+        assert_eq!(detail["artifact_digest"], address);
+        assert_eq!(detail["payload_id"], address);
+        let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let (_, cited) = store
+            .preview(wait, |preview| {
+                preview.source_descriptor_evidence(descriptor)
+            })
+            .unwrap();
+        assert_eq!(cited, Some((evidence.0.clone(), object_id.to_owned())));
+    }
+    let events = "SELECT COUNT(*) FROM change_event WHERE commit_seq=?1";
+    let events: i64 = connection
+        .query_row(events, [commit], |row| row.get(0))
+        .unwrap();
+    assert_eq!(events, 0);
+    assert!(!forget("again", object_id).unwrap().0);
+    assert_eq!(row(&evidence), overwritten);
+
+    assert_eq!(row(&twin), stood);
+    let read = store.read_artifact(&handle(&twin)).unwrap();
+    assert_eq!(read, text.as_bytes());
+    // The bytes that one would guess the value is a digest of: the object's id.
+    let (_, digest) = fixture.retain("guess", object_id);
+    assert!(artifact_path(fixture.root.path(), &digest).exists());
+    assert!(!artifact_path(fixture.root.path(), &address).exists());
 }
 
 #[test]
