@@ -329,6 +329,11 @@ impl Site {
         data_files::holding(&self.root, needles)
     }
 
+    /// [`data_files::scan`] of the data root.
+    pub fn scan(&self, value: &str, texts: &[&str]) -> Vec<String> {
+        data_files::scan(&self.root, value, texts)
+    }
+
     /// Has the operator's command erase the memory `key` of `workspace`, each run while no gateway holds a connection.
     /// The fixture daemon answers `done` at once. A real build's publishes copies of a memory for its search, so there
     /// the operator does what the README says of a `pending` until the same command says `done`.
@@ -543,7 +548,7 @@ fn findings() -> Vec<Finding> {
 }
 
 /// The rows of a registry's `text`, in its order. A row fails that has not six fields, whose verdict is none of
-/// [`VERDICTS`], whose unit is no `U` and a number, or whose answer is empty.
+/// [`VERDICTS`], whose unit is no `U` or `T` and a number, or whose answer is empty.
 fn registry(text: &'static str) -> Vec<Finding> {
     let lines = text.lines();
     lines
@@ -553,10 +558,10 @@ fn registry(text: &'static str) -> Vec<Finding> {
             let [name, case, verdict, class, unit, answer] = fields[..] else {
                 panic!("a row of the registry has not six fields: {line:?}");
             };
-            let number = unit.strip_prefix('U').map(str::parse::<u32>);
+            let number = unit.strip_prefix(['U', 'T']).map(str::parse::<u32>);
             assert!(
                 VERDICTS.contains(&verdict) && matches!(number, Some(Ok(_))) && !answer.is_empty(),
-                "a row's verdict is none of {VERDICTS:?}, its unit no U and a number, or its answer empty: {line:?}"
+                "a row's verdict is none of {VERDICTS:?}, its unit no U or T and a number, or its answer empty: {line:?}"
             );
             Finding {
                 name,
@@ -728,7 +733,7 @@ impl Drop for Table {
 }
 
 /// The message of a step that failed.
-fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
+pub fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
     let payload = catch_unwind(step).expect_err("the step passed");
     let message = payload.downcast_ref::<String>();
     message.expect("a failure's message").clone()
@@ -1086,9 +1091,22 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
 }
 
 /// The registry's reader takes a row with one of its two verdict words, and fails on the same row with `host alone`, a
-/// word that no row holds.
+/// word that no row holds. It takes a unit of issue #1622 and a ticket of issue #2021, and fails on a unit of neither.
 #[test]
 fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
+    let [row] = &registry("9.1\t9\tDIFFERS\tnone\tT3\tan answer")[..] else {
+        panic!("not one row");
+    };
+    assert_eq!(row.unit, "T3");
+    for other in [
+        "9.1\t9\tDIFFERS\tnone\tT\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tX3\tan answer",
+    ] {
+        let refused = failure(|| {
+            registry(other);
+        });
+        assert!(refused.contains("its unit no U or T"), "{refused}");
+    }
     let [row] = &registry("9.1\t9\tno way to say\tnone\tU1\tan answer")[..] else {
         panic!("not one row");
     };

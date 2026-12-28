@@ -2809,8 +2809,8 @@ impl HandlerCore {
     /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
     /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
-    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's has
-    /// capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
+    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
+    /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
     /// on the models that `looked` has found, as in each call of capture.
     pub(crate) fn capture_says(
         looked: Option<CaptureWord>,
@@ -3105,6 +3105,7 @@ impl CaptureWork {
             project_root: self.binding.project_root.clone(),
             harness: self.binding.harness.clone(),
             credential_fingerprints: self.binding.credential_fingerprints.clone(),
+            provider_addresses: self.binding.provider_addresses.clone(),
             model: model.to_owned(),
             rooms: vec![crate::block_order::room(&self.binding)],
             consent: self.capture_consent.clone(),

@@ -48,7 +48,7 @@ import { createSessionHooksAsync } from "./plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
-import { namedForDaemon, userFileMark } from "./shared/asked-models";
+import { namedForDaemon, namesInUserFile, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
@@ -307,6 +307,7 @@ const server: Plugin = async (ctx) => {
         process.env,
         named,
     );
+    Object.assign(addresses, { names: namesInUserFile });
     liveSessionState.modelLimits.onProviders = addresses.found;
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(

@@ -55,7 +55,8 @@ export async function createTestAgentSession(args: {
     tokenSize?: { min?: number; max?: number };
     tokensPerSecond?: number;
     /** The interface the extensions see, as in Pi's TUI; the session has none when unset. */
-    ui?: Pick<ExtensionUIContext, "notify"> & Partial<Pick<ExtensionUIContext, "setStatus">>;
+    ui?: Pick<ExtensionUIContext, "notify"> &
+        Partial<Pick<ExtensionUIContext, "setStatus" | "custom">>;
 }): Promise<TestAgentSession> {
     const faux = fauxProvider({
         provider: "faux",

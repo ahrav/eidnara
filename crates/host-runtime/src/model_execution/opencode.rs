@@ -495,6 +495,12 @@ fn parse_opencode_transcript(
                     Some("stop") => FinishReason::Completed,
                     // OpenCode's AI-SDK finish reason is `length`.
                     Some("length") => FinishReason::Length,
+                    Some("content-filter") => {
+                        if terminal.as_ref() != Some(&content_filter_stop()) {
+                            commit_terminal(&mut terminal, content_filter_stop(), line_no)?;
+                        }
+                        continue;
+                    }
                     Some(_) => {
                         return Err(format!("unknown finish reason at line {line_no}"));
                     }
@@ -507,6 +513,13 @@ fn parse_opencode_transcript(
             }
             "error" => {
                 let failure = error_terminal(&value);
+                // OpenCode writes an error of its own behind the step. A connection that was lost there is the cause.
+                if terminal.as_ref() == Some(&content_filter_stop())
+                    && (failure == content_filter_stop() || is_connection_lost(&failure))
+                {
+                    terminal = Some(failure);
+                    continue;
+                }
                 if before_exit_1 {
                     if !is_named_error(&value) {
                         return Err(format!("error event of an unknown shape at line {line_no}"));
@@ -526,7 +539,26 @@ fn parse_opencode_transcript(
     let Some(terminal) = terminal else {
         return Err("output ended without a terminal event".to_owned());
     };
+    // What the model wrote ahead of the stop is no answer, and nobody is given it.
+    if terminal == content_filter_stop() {
+        events.clear();
+    }
     Ok((events, terminal))
+}
+
+/// The end of a run whose answer the provider's content filter ended.
+fn content_filter_stop() -> BackendTerminal {
+    BackendTerminal::Failed(BackendError {
+        class: ErrorClass::Permanent,
+        message: backend::OPENCODE_CONTENT_FILTER_MESSAGE.to_owned(),
+        retry_after_secs: None,
+        provider_code: None,
+    })
+}
+
+fn is_connection_lost(terminal: &BackendTerminal) -> bool {
+    matches!(terminal, BackendTerminal::Failed(error)
+        if error.message == subprocess::connection_lost(Harness::OpenCode))
 }
 
 /// Whether a 403 denies one model or inference profile and not the credential, as Bedrock's `AccessDeniedException` does. Bedrock names the exception in a response header; the message has it only where the body does.
@@ -571,6 +603,10 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
     let name = error
         .and_then(|error| error.get("name"))
         .and_then(serde_json::Value::as_str);
+    // OpenCode's name for it. Its text is not read for a class.
+    if name == Some("ContentFilterError") {
+        return content_filter_stop();
+    }
     let data = error.and_then(|error| error.get("data"));
     let message = data
         .and_then(|data| data.get("message"))
@@ -748,6 +784,73 @@ mod tests {
             panic!("expected a failed terminal");
         };
         error
+    }
+
+    /// OpenCode ends such a step with `content-filter`, writes an error of its own beside it, and exits with 1. The run says
+    /// that the filter ended it, and hands on nothing of what the model wrote ahead of that.
+    #[test]
+    fn a_run_that_the_content_filter_ended_says_so_and_hands_on_no_text() {
+        let text =
+            || serde_json::json!({"type": "text", "part": {"type": "text", "text": "It was"}});
+        let step = |reason: &str| {
+            serde_json::json!({
+                "type": "step_finish",
+                "part": {"type": "step-finish", "reason": reason},
+            })
+        };
+        let error = |name: &str, message: &str| {
+            serde_json::json!({
+                "type": "error",
+                "error": {"name": name, "data": {"message": message}},
+            })
+        };
+        // As OpenCode 1.19.6 has it. The text of another version could name what another class of failure is known by.
+        let filtered = || {
+            let message = "The response was blocked by the provider's content filter";
+            error("ContentFilterError", message)
+        };
+        let named = || error("ContentFilterError", "Blocked. No credential was refused.");
+        for lines in [
+            vec![text(), step("content-filter"), filtered()],
+            vec![text(), filtered(), step("content-filter")],
+            vec![text(), step("content-filter"), named(), named()],
+            vec![text(), named()],
+            vec![text(), step("content-filter")],
+            vec![
+                text(),
+                step("content-filter"),
+                filtered(),
+                error("UnknownError", "Unexpected server error"),
+            ],
+        ] {
+            let stdout: String = lines.iter().map(|line| format!("{line}\n")).collect();
+            let (events, end) = parse_opencode_transcript(stdout.as_bytes(), true).unwrap();
+            assert_eq!(
+                (events, end),
+                (Vec::new(), content_filter_stop()),
+                "{lines:?}"
+            );
+            let told = ended(subprocess::SubprocessEnd::Exited(1), &lines).expect("it is told");
+            assert!(backend::is_content_filter(&told.message), "{lines:?}");
+            assert!(backend::is_provider_stop(&told.message), "{lines:?}");
+            assert!(backend::is_provider_answer(&told.message), "{lines:?}");
+        }
+        let lost = [
+            text(),
+            step("content-filter"),
+            error("UnknownError", "read ECONNRESET"),
+        ];
+        let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
+        assert!(!backend::is_provider_stop(&told.message), "{told:?}");
+        assert!(told.message.contains("connection"), "{told:?}");
+        for lines in [
+            vec![step("other")],
+            vec![step("content-filter"), error("APIError", "no")],
+            vec![step("stop"), filtered()],
+        ] {
+            let told = ended(subprocess::SubprocessEnd::Exited(1), &lines);
+            assert!(told.is_none(), "{lines:?}");
+        }
     }
 
     /// Bedrock denies a model the account has no access to with a 403 as well; the credential is good for its other models.

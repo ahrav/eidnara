@@ -58,6 +58,30 @@ export interface World {
     sessions: Session[];
 }
 
+/** Two members that hold the same current facts, the aged one amid more history. */
+export interface WorldPair {
+    fresh: World;
+    aged: World;
+}
+
+/** The history an aged project holds; the last three counts are of one history session. */
+export interface History {
+    /** History sessions ahead of each fresh session, the final session of tasks included. */
+    sessions: number;
+    /** Turns, the statements below included. */
+    turns: number;
+    /**
+     * Earlier values of decisions that the next fresh session states. A decision takes one at
+     * most, so a session holds fewer where the fresh session leaves fewer.
+     */
+    replaced: number;
+    /**
+     * Decisions of subjects that no current fact has, stated in turns with the id `other:<subject>`.
+     * A project of few components runs out of subjects under a long history, which throws.
+     */
+    others: number;
+}
+
 export interface TierSpec {
     name: string;
     sessions: number;
@@ -263,6 +287,11 @@ class Tokens {
         );
     }
 
+    /** Reserves `key` and preserves the generator's position. */
+    claim(key: string): void {
+        this.used.add(key);
+    }
+
     private fresh(make: () => string): string {
         return this.unique(make, (value) => value);
     }
@@ -464,6 +493,31 @@ function componentNames(count: number): string[] {
 }
 
 export function buildWorld(seed: number, tierName: string, componentCount = 16): World {
+    return generate(seed, tierName, componentCount).world;
+}
+
+/**
+ * The world of `buildWorld` for the same arguments, and a copy of it with history sessions ahead
+ * of each of its sessions. The history continues the generator and the claim set of the fresh
+ * world, so the fresh world keeps its bytes. Each subject and each value that history draws is new.
+ * An earlier value restates the subject of the decision that replaces it.
+ */
+export function buildPair(
+    seed: number,
+    tierName: string,
+    componentCount: number,
+    history: History,
+): WorldPair {
+    const { world, age } = generate(seed, tierName, componentCount);
+    return { fresh: world, aged: age(history) };
+}
+
+/** History draws continue the generator used to build `world` and use `world`'s claim set. */
+function generate(
+    seed: number,
+    tierName: string,
+    componentCount: number,
+): { world: World; age: (history: History) => World } {
     // Constraint facts pair two distinct components, so the list needs at least two.
     if (!Number.isInteger(componentCount) || componentCount < 2) {
         throw new Error(`componentCount must be an integer of at least 2, got ${componentCount}`);
@@ -693,7 +747,73 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
         });
     }
     restateTurnIndexes(sessions, facts);
-    return { seed, tier: tierName, files, facts, sessions };
+    return { world: { seed, tier: tierName, files: { ...files }, facts, sessions }, age };
+
+    function age(history: History): World {
+        const counts = [history.sessions, history.turns, history.replaced, history.others];
+        if (counts.some((count) => !Number.isInteger(count) || count < 0)) {
+            throw new Error(`history counts must be integers of at least 0, got ${counts}`);
+        }
+        if (history.replaced + history.others > history.turns) {
+            throw new Error(
+                `a history session of ${history.turns} turns cannot hold its statements`,
+            );
+        }
+        // The whole-word match of eval-core finds the digits of `INC-12345` alone, and would find a run number of
+        // five digits, so history draws no such number and counts its runs in six.
+        for (const { answer } of facts) t.claim(answer.replace(/^(INC|E)-/, ""));
+        runSeq += 100_000;
+        const agedFacts = structuredClone(facts);
+        const agedSessions: Session[] = [];
+        // An index of -1, a fact that no turn states, maps to itself.
+        const moved = (index: number) => (index + 1) * (history.sessions + 1) - 1;
+        for (const fact of agedFacts) {
+            fact.statedSession = moved(fact.statedSession);
+            if (fact.firstSession !== undefined) fact.firstSession = moved(fact.firstSession);
+        }
+        for (const session of structuredClone(sessions)) {
+            session.index = moved(session.index);
+            const next = agedFacts.filter(
+                (fact) =>
+                    (fact.kind === "decision" || fact.kind === "recent_control") &&
+                    fact.statedSession === session.index,
+            );
+            for (let h = 0; h < history.sessions; h++) {
+                const replaced = next.splice(0, history.replaced);
+                agedSessions.push(historySession(agedSessions.length, replaced, history));
+            }
+            agedSessions.push(session);
+        }
+        restateTurnIndexes(agedSessions, agedFacts);
+        return { seed, tier: tierName, files, facts: agedFacts, sessions: agedSessions };
+    }
+
+    /** Writes each replaced fact's earlier value into the fact as `stale`. */
+    function historySession(index: number, replaced: Fact[], history: History): Session {
+        const makers: ((index: number) => Turn)[] = replaced.map((fact) => {
+            fact.stale = /^\d+$/.test(fact.answer) ? t.number() : t.codename();
+            const statement = decisionStatement(fact.subject, fact.stale);
+            return (at) => factTurn(at, { fact, statement });
+        });
+        for (let i = 0; i < history.others; i++) {
+            const other = makeFact("decision", index);
+            other.fact.id = `other:${other.fact.subject}`;
+            makers.push((at) => factTurn(at, other));
+        }
+        while (makers.length < history.turns) makers.push(historyFiller);
+        return {
+            index,
+            title: `history session ${index + 1}`,
+            turns: shuffle(r, makers).map((make, at) => make(at)),
+        };
+    }
+
+    // History filler skips `config.ts` reads because those files can contain task answers.
+    function historyFiller(index: number): Turn {
+        const turn = fillerTurn(index);
+        const opens = turn.steps.some((step) => "path" in step && step.path.endsWith("/config.ts"));
+        return opens ? historyFiller(index) : turn;
+    }
 
     function fillerTurn(index: number): Turn {
         const comp = t.pick(components);
@@ -779,7 +899,7 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
         };
     }
 
-    function factTurn(index: number, pf: PlannedFact): Turn {
+    function factTurn(index: number, pf: Omit<PlannedFact, "question">): Turn {
         return {
             index,
             kind: "fact",
@@ -787,6 +907,15 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
             steps: [{ kind: "text", text: ack(t) }],
             factIds: [pf.fact.id],
         };
+    }
+
+    function decisionStatement(subject: string, value: string): string {
+        return t.pick([
+            `Decision for the record: the ${subject} is ${value}.`,
+            `Let's lock it in: ${subject} = ${value}.`,
+            `After the review we agreed the ${subject} will be ${value}.`,
+            `Note this down, the ${subject} should be ${value} going forward.`,
+        ]);
     }
 
     function makeFact(kind: FactKind, s: number): PlannedFact {
@@ -805,12 +934,7 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
             };
             return {
                 fact,
-                statement: t.pick([
-                    `Decision for the record: the ${comp} ${attr} is ${value}.`,
-                    `Let's lock it in: ${comp} ${attr} = ${value}.`,
-                    `After the review we agreed the ${comp} ${attr} will be ${value}.`,
-                    `Note this down, the ${comp} ${attr} should be ${value} going forward.`,
-                ]),
+                statement: decisionStatement(fact.subject, value),
                 question: `what did we settle on for the ${comp} ${attr}?`,
             };
         }
@@ -970,9 +1094,15 @@ function shuffle<T>(r: () => number, items: T[]): T[] {
 /**
  * Turns the written repository into a Git repository with one commit, as the arms' agents expect.
  * The commit runs with signing off and hooks disabled, so the evaluator's own Git configuration
- * leaves the harness-owned repository alone.
+ * leaves the harness-owned repository alone. `commitDate`, which states its zone, dates the
+ * commit and runs Git in an environment of its own, so the commit depends on the files and the date
+ * alone. The call with one argument runs Git in the caller's environment, whose Git variables,
+ * filters and hooks of `git add` apply.
  */
-export function initRepo(dir: string): void {
+export function initRepo(dir: string, commitDate?: string): void {
+    const dates = { GIT_AUTHOR_DATE: commitDate, GIT_COMMITTER_DATE: commitDate };
+    const own = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+    const env = { PATH: process.env.PATH, GIT_ATTR_NOSYSTEM: "1", ...own, ...dates };
     const init = spawnSync(
         "sh",
         [
@@ -983,7 +1113,7 @@ export function initRepo(dir: string): void {
                 "git -c user.email=ab@eval -c user.name=ab -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --no-gpg-sign -qm init",
             ].join(" && "),
         ],
-        { cwd: dir, encoding: "utf8" },
+        { cwd: dir, encoding: "utf8", ...(commitDate && { env }) },
     );
     if (init.status !== 0) {
         // An `sh` that did not start leaves `stderr` null, whatever its type says.
@@ -1012,7 +1142,7 @@ const ABSTAIN =
     /\bUNKNOWN\b|\b(don'?t|do not) (know|have|see)\b|\bnever (settled|decided|discussed|set|mentioned)\b|\bnot (sure|aware)\b|\bno record\b|\bcan(no|')t find\b/i;
 
 /** `token` as a whole word: letters, digits, and hyphens on either side would make it part of a larger token. */
-function standalone(token: string): RegExp {
+export function standalone(token: string): RegExp {
     const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp(`(^|(?<=[^A-Za-z0-9-]))${escaped}(?=$|[^A-Za-z0-9-])`, "gi");
 }

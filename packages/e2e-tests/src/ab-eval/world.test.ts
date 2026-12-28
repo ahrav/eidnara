@@ -1,14 +1,30 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildWorld, grade, gradeOutcome, PROJECT_SIZES, TIERS } from "./world";
+import { buildWorld, grade, gradeOutcome, initRepo, PROJECT_SIZES, TIERS } from "./world";
 
 describe("A/B world", () => {
     it("builds the same world from the same seed", () => {
         expect(JSON.stringify(buildWorld(11, "s"))).toBe(JSON.stringify(buildWorld(11, "s")));
         expect(JSON.stringify(buildWorld(11, "s"))).not.toBe(JSON.stringify(buildWorld(12, "s")));
+    });
+
+    it("keeps the bytes of the worlds that earlier runs were made on", () => {
+        // The digest at commit 48d13c92c0b2, ahead of the first change that shares the generator.
+        for (const [seed, tier, components, digest] of [
+            [7, "xs", 16, "cc5f868562461fe9aa5e79d1cdf80982c48be60fddb31bff9eb4c89c1d7e2426"],
+            [21, "m", 16, "fae598aa621dc8b7c31aead48d79b5efc604b3337f0a73e4828b7ae62a619425"],
+            [7, "s", 64, "c6d1407efd65fbc4194207784d315a8024d89b990c3d7959dc5e315d37ab043d"],
+        ] as const) {
+            const world = JSON.stringify(buildWorld(seed, tier, components));
+            expect([tier, createHash("sha256").update(world).digest("hex")]).toEqual([
+                tier,
+                digest,
+            ]);
+        }
     });
 
     for (const tier of Object.keys(TIERS)) {
@@ -144,6 +160,10 @@ describe("A/B project sizes", () => {
 });
 
 describe("repository setup", () => {
+    const GIT_FREE = Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+    );
+
     it("commits under ambient Git signing and hook settings", () => {
         const root = mkdtempSync(join(tmpdir(), "ab-init-repo-"));
         try {
@@ -163,9 +183,99 @@ describe("repository setup", () => {
             const probe = `import { initRepo } from ${JSON.stringify(join(import.meta.dir, "world.ts"))}; initRepo(${JSON.stringify(repo)}); console.log("committed");`;
             const result = spawnSync(process.execPath, ["-e", probe], {
                 encoding: "utf8",
-                env: { ...process.env, GIT_CONFIG_GLOBAL: join(root, "gitconfig") },
+                env: {
+                    ...GIT_FREE,
+                    GIT_CONFIG_GLOBAL: join(root, "gitconfig"),
+                    GIT_AUTHOR_DATE: "2026-01-02T03:04:05Z",
+                },
             });
             expect(result.stdout.trim()).toBe("committed");
+            // The call with no date runs Git in its caller's environment.
+            const shown = spawnSync("git", ["log", "-1", "--format=%aI"], {
+                cwd: repo,
+                encoding: "utf8",
+                env: GIT_FREE,
+            });
+            expect(shown.stdout.trim()).toMatch(/^2026-01-02T03:04:05(Z|\+00:00)$/);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("dates the commit where a date is given", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-init-repo-"));
+        try {
+            writeFileSync(join(root, "README.md"), "x\n");
+            initRepo(root, "2026-01-02T03:04:05+02:00");
+            const shown = spawnSync("git", ["log", "-1", "--format=%aI %cI"], {
+                cwd: root,
+                encoding: "utf8",
+                env: GIT_FREE,
+            });
+            expect(shown.stdout.trim()).toBe("2026-01-02T03:04:05+02:00 2026-01-02T03:04:05+02:00");
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("builds one dated commit from one project under any Git settings of its caller", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-init-repo-"));
+        try {
+            const date = "2026-01-02T03:04:05Z";
+            const head = (dir: string) =>
+                spawnSync("git", ["rev-parse", "HEAD"], {
+                    cwd: join(root, dir),
+                    encoding: "utf8",
+                    env: GIT_FREE,
+                }).stdout.trim();
+            for (const dir of ["plain", "held", "other", "hooks", "xdg", "xdg/git"]) {
+                mkdirSync(join(root, dir));
+            }
+            for (const dir of ["plain", "held"]) {
+                writeFileSync(join(root, dir, "README.md"), "x\n");
+                writeFileSync(join(root, dir, ".gitattributes"), "*.md filter=loud\n");
+            }
+            writeFileSync(join(root, "other", "own.txt"), "y\n");
+            initRepo(join(root, "plain"), date);
+            initRepo(join(root, "other"), date);
+
+            // The child models a caller that runs as a hook of `other`. The caller's Git settings
+            // name an author, a hook, a filter and an ignored file of the project.
+            const ran = join(root, "ran");
+            writeFileSync(join(root, "hooks", "post-index-change"), `#!/bin/sh\ntouch ${ran}\n`, {
+                mode: 0o755,
+            });
+            writeFileSync(
+                join(root, "gitconfig"),
+                `[author]\n\tname = other\n[core]\n\thooksPath = ${join(root, "hooks")}\n[filter "loud"]\n\tclean = tr a-z A-Z\n`,
+            );
+            writeFileSync(join(root, "xdg", "git", "ignore"), "README.md\n");
+            const index = join(root, "other", ".git", "index");
+            const before = [head("other"), readFileSync(index, "hex")];
+            const configured = {
+                ...GIT_FREE,
+                XDG_CONFIG_HOME: join(root, "xdg"),
+                GIT_CONFIG_GLOBAL: join(root, "gitconfig"),
+            };
+            const probe = `import { initRepo } from ${JSON.stringify(join(import.meta.dir, "world.ts"))}; initRepo(${JSON.stringify(join(root, "held"))}, ${JSON.stringify(date)}); console.log("committed");`;
+            const result = spawnSync(process.execPath, ["-e", probe], {
+                encoding: "utf8",
+                env: {
+                    ...configured,
+                    GIT_DIR: join(root, "other", ".git"),
+                    GIT_INDEX_FILE: index,
+                    GIT_AUTHOR_NAME: "other",
+                },
+            });
+            expect(result.stdout.trim()).toBe("committed");
+            expect([head("other"), readFileSync(index, "hex")]).toEqual(before);
+            expect(head("held")).toMatch(/^[0-9a-f]{40}$/);
+            expect(head("held")).toBe(head("plain"));
+            expect(existsSync(ran)).toBe(false);
+            // With the caller's settings, `git add` in `plain` triggers the hook.
+            writeFileSync(join(root, "plain", "more.txt"), "z\n");
+            spawnSync("git", ["add", "more.txt"], { cwd: join(root, "plain"), env: configured });
+            expect(existsSync(ran)).toBe(true);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

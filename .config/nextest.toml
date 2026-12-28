@@ -80,6 +80,11 @@ threads-required = 'num-test-threads'
 filter = 'binary(portable_gateway_ended) & test(/^a_gateway_that_stalled_in_its_connect_/)'
 threads-required = 'num-test-threads'
 
+# A thread of this test has to run within the 3 ms that a delete leaves between two batches.
+[[profile.default.overrides]]
+filter = 'binary(workspace_lifecycle) & test(a_waiting_writer_commits_between_the_batches)'
+threads-required = 'num-test-threads'
+
 # Each of these tests starts its store behind each of some hundreds or thousands of states that a power cut may leave,
 # on every CPU at once, so each runs with no other test beside it. A run past its bound ends as a failure. The bound
 # is for the n of each test, with which they took 74 s, 98 s and 65 s on a hosted runner; a full count is run with

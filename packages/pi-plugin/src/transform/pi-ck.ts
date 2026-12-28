@@ -6,6 +6,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { types } from "node:util";
 
 import { serdeJsonCompact } from "@eidnara/opencode/hooks/context/module-wire";
 import {
@@ -92,6 +93,17 @@ function isRecord(value: unknown): value is Json {
 function stringField(value: Json, key: string): string | undefined {
     const field = value[key];
     return typeof field === "string" ? field : undefined;
+}
+
+/**
+ * `message` without its `details`. An extension puts what it likes there, such as a date or a map, until Pi reads the
+ * message from its file again. The capture refuses what is no plain JSON, and with it each request of the session, and
+ * the daemon reads nothing of that field. No code of the message is called.
+ */
+export function withoutDetails(message: Json): Json {
+    if (types.isProxy(message)) return message;
+    const { details: _, ...slots } = Object.getOwnPropertyDescriptors(message);
+    return Object.defineProperties({}, slots) as Json;
 }
 
 /** Pi 1.8.0 `bashExecutionToText` and `bashTruncationNote`; `bash_execution_text` is the daemon's peer. */

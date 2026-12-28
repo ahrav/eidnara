@@ -1140,6 +1140,13 @@ pub fn host_status_response_json(
         {
             sanitized_metrics.insert(bedrock::BEDROCK_ENDPOINT_KEY.to_owned(), shown);
         }
+        if module == MODEL_EXECUTION_COMPONENT
+            && let Some(shown) = metrics
+                .and_then(|metrics| metrics.get(provider_address::PROVIDER_ADDRESSES_KEY))
+                .and_then(provider_address::sanitize)
+        {
+            sanitized_metrics.insert(provider_address::PROVIDER_ADDRESSES_KEY.to_owned(), shown);
+        }
         components.insert(
             module.to_owned(),
             serde_json::json!({
@@ -1919,6 +1926,72 @@ mod tests {
             status("https://user:canary@gw.corp"),
             serde_json::json!({"model_execution_state": "ready"})
         );
+    }
+
+    #[test]
+    fn host_status_shows_no_more_of_a_kept_address_than_its_host() {
+        let status = |kept: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"model_execution": {"status": "ok", "metrics": {
+                        "model_execution_state": "ready",
+                        "provider_addresses": kept,
+                    }}}
+                })),
+            };
+            let shared_memory = serde_json::json!({"state": "healthy"});
+            let response = host_status_response_json(&report, shared_memory, None);
+            let response: serde_json::Value = serde_json::from_slice(&response).expect("JSON");
+            response["metrics"]["components"]["model_execution"]["metrics"]
+                .get("provider_addresses")
+                .cloned()
+        };
+        let whole = serde_json::json!({
+            "opencode": {"anthropic": "https://gw.corp:8443", "amazon-bedrock": "not_moved"},
+            "pi": {"google": "not_shown", "openai": "http://[::1]"},
+        });
+        assert_eq!(status(whole.clone()), Some(whole));
+        let in_part = serde_json::json!({
+            "opencode": {
+                "amazon-bedrock": "https://gw.corp",
+                "anthropic": "https://gw.corp/canary",
+                "google": "canary",
+                "mistral": "not_moved",
+                "openai": "not_moved",
+            },
+            "pi": {"openai": "https://user:canary@gw.corp"},
+            "cli": {"openai": "not_moved"},
+        });
+        let kept = serde_json::json!({"opencode": {"openai": "not_moved"}});
+        assert_eq!(status(in_part), Some(kept));
+        for port in ["0", "0443", "65536", "99999"] {
+            let of = |port: &str| serde_json::json!({"pi": {"openai": format!("https://gw.corp:{port}")}});
+            assert_eq!(status(of(port)), None, "{port}");
+            assert_eq!(status(of("65535")), Some(of("65535")));
+        }
+        let long = format!(
+            "https://{}",
+            "a".repeat(provider_address::MAX_ADDRESS_BYTES)
+        );
+        assert_eq!(status(serde_json::json!({"pi": {"openai": long}})), None);
+        assert_eq!(
+            status(serde_json::json!({"pi": {"openai": "https://GW.corp"}})),
+            None
+        );
+        assert_eq!(
+            status(serde_json::json!({"pi": {"amazon-bedrock": "not_shown"}})),
+            None
+        );
+        for nothing in [
+            serde_json::json!({}),
+            serde_json::json!({"pi": {}}),
+            serde_json::json!({"pi": ["not_moved"]}),
+            serde_json::json!("not_moved"),
+        ] {
+            assert_eq!(status(nothing.clone()), None, "{nothing}");
+        }
     }
 
     #[test]
