@@ -566,6 +566,32 @@ describe("runMemoryMarkCommand", () => {
             expect(formatMemoryMarkOutcome(outcome, mark)).not.toContain(TEXT_STAYS);
     });
 
+    test("the reply to a contradiction or a dispute names no command", () => {
+        for (const [event, disposition] of [
+            ["contradict", "contradicted"],
+            ["mark_disputed", "disputed"],
+        ] as const) {
+            const reply = formatMemoryMarkOutcome(
+                {
+                    kind: "applied",
+                    result: {
+                        object_id: "mem_rule",
+                        event,
+                        outcome: "deny",
+                        previous_disposition: "active",
+                        disposition,
+                        denied: false,
+                    },
+                    commitSeq: 12,
+                    replayed: false,
+                },
+                args(event, "mem_rule"),
+            );
+            // `commandsIn` reads whole lines alone, and a sentence can name a command as well.
+            expect(reply).not.toContain(`/${MEMORY_MARK_COMMAND}`);
+        }
+    });
+
     test("a command to confirm runs as its line stands, for an id and evidence of any shape", async () => {
         const h = harness();
         for (const objectId of ["mem_plain", "note one,"]) {

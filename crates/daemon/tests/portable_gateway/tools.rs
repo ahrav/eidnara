@@ -383,7 +383,7 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
         .map(|bind| (bind, "malformed_request"))
         .collect();
     launches.push((
-        with("versions", json!([2])).to_string(),
+        with("versions", json!([3])).to_string(),
         "unsupported_version",
     ));
     launches.push((directory.to_string(), "directory_unresolved"));
@@ -401,7 +401,7 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
     };
     for (bind, word) in &launches {
         let note = refused(daemon.fixture.root(), bind, word);
-        let versions = (*word == "unsupported_version").then(|| json!([1]));
+        let versions = (*word == "unsupported_version").then(|| json!([1, 2]));
         assert_eq!(note.get("versions"), versions.as_ref(), "{note}");
     }
     let note = refused(elsewhere.path(), &good.to_string(), "daemon_unreachable");

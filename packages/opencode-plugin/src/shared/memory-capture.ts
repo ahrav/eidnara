@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
@@ -13,6 +14,7 @@ import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
+import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -53,19 +55,33 @@ function characterStart(bytes: Buffer, at: number, step: -1 | 1): number {
     return start;
 }
 
+/** Whether `text` holds the same characters as UTF-8, which a lone surrogate does not. */
+function isWellFormed(text: string): boolean {
+    return Buffer.from(text, "utf8").toString("utf8") === text;
+}
+
+/** Whether the daemon takes `id` as a message's: nonempty, short and with no control character. */
+function isWireId(id: string): boolean {
+    return id !== "" && Buffer.byteLength(id) <= 256 && !/\p{Cc}/u.test(id) && isWellFormed(id);
+}
+
 /** Splits at UTF-8 boundaries without dropping oversized messages. A fragment's
  * identity includes the native message id and byte offset, never model output. The text around a
  * fragment goes with it, so the daemon sees a credential that the cut runs through, and stores no
- * piece of it. Each text is well-formed UTF-8: the daemon refuses a whole call for half of a
- * surrogate pair in one message. */
+ * piece of it. A message whose id the daemon would refuse goes out as fragments too, since one such
+ * id refuses its whole batch. */
 export function* captureFragments(message: CaptureMessage): Generator<OfferedMessage> {
     if (blank(message.text)) return;
     const bytes = Buffer.from(message.text, "utf8");
-    if (bytes.length <= CHUNK_BYTES && Buffer.byteLength(message.id) <= 256) {
+    if (bytes.length <= CHUNK_BYTES && isWireId(message.id)) {
+        // A lone surrogate leaves as U+FFFD, as it does from the split path.
         yield { ...message, text: bytes.toString("utf8") };
         return;
     }
-    const source = createHash("sha256").update(message.id).digest("hex");
+    // Ill-formed ids are read as UTF-16, where two of them differ.
+    const source = createHash("sha256")
+        .update(Buffer.from(message.id, isWellFormed(message.id) ? "utf8" : "utf16le"))
+        .digest("hex");
     for (let start = 0; start < bytes.length; ) {
         const end = characterStart(bytes, Math.min(start + CHUNK_BYTES, bytes.length), -1);
         const text = bytes.subarray(start, end).toString("utf8");
@@ -199,7 +215,8 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
-/** The daemon clears a queued text that no model has read in seven days, at a later turn (`CAPTURE_UNPREPARED_MAX_AGE_MS`). */
+/** The daemon clears a queued text that no model has read in seven days, at a later turn of its own project and harness
+ * (`CAPTURE_UNPREPARED_MAX_AGE_MS`). A turn elsewhere clears it after thirty. */
 export const WAITING_MESSAGES_EXPIRE =
     "Messages that wait can expire after seven days; memories already saved are unaffected.";
 
@@ -207,7 +224,7 @@ export const WAITING_MESSAGES_EXPIRE =
 export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To choose one, run: eidnara setup`;
 /** What becomes of messages while `history_summarizer.disable` is true and capture is on. */
 export const MESSAGES_WAIT_WHILE_OFF =
-    "What you say still waits for up to seven days, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
+    "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
 
@@ -459,17 +476,16 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
 }
 
 /**
- * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. A user
- * message offers what each of its text parts' marks says, as `typedMark` reads them: the line the
- * user typed in place of a command's body, once for the message, or nothing; a message with no
- * mark that counts offers its stored text. `unknown` hears the id of each message that offers
- * nothing only for a line of a command not in `commands`, which a later listing may name.
+ * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. Each
+ * message offers its own text ({@link openCodeOwnMessages}); a completed `question` part of an
+ * assistant message then offers what the user typed as its answers, whether that message ended,
+ * failed or still runs, by the time of the answer.
  */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
-    options: CaptureSourceOptions & {
-        commands?: ReadonlySet<string>;
-        unknown?: (id: string) => void;
+    options: OpenCodeCaptureOptions & {
+        /** The session captured; a message's own `sessionID` where absent. */
+        sessionId?: string;
     } = {},
 ): Generator<CaptureMessage> {
     for (const value of messages) {
@@ -477,46 +493,234 @@ export function* openCodeCaptureMessages(
         const info = record(message?.info);
         if (!info || typeof info.id !== "string" || !Array.isArray(message?.parts)) continue;
         if (info.role !== "user" && info.role !== "assistant") continue;
-        if (info.summary === true || info.error !== undefined) continue;
-        if (info.role === "assistant" && typeof record(info.time)?.completed !== "number") continue;
-        const createdAt = openCodeCreatedAtMs(info);
-        if (tooOld(createdAt, options.notBefore)) continue;
-        const parts = message.parts.flatMap((part: unknown) => {
-            const block = sourceTextPart(part);
-            return block ? [block] : [];
-        });
-        const marks =
-            info.role === "user"
-                ? parts.map((part) =>
-                      typedMark(record(part.metadata)?.[TYPED_RECORD], options.commands),
-                  )
-                : [];
-        // One part's `false`, or line of an unknown command, offers nothing, whatever the other
-        // parts hold; only the second may offer the typed line once a listing names the command.
-        if (marks.includes(false)) continue;
-        if (marks.includes(null)) {
-            options.unknown?.(info.id);
-            continue;
-        }
-        const text =
-            marks.find((line): line is string => typeof line === "string") ??
-            parts.map((part) => part.text).join("\n");
-        const typedAt =
-            info.role === "user"
-                ? earliest(parts.map((part) => wireTime(record(part.metadata)?.[TYPED_AT])))
-                : undefined;
-        if (text.trim())
-            yield { id: info.id, role: info.role, text, ...saidAt(createdAt, typedAt) };
+        if (info.summary === true) continue;
+        yield* openCodeOwnMessages(info.id, info.role, info, message.parts, options);
+        if (info.role !== "assistant") continue;
+        const sessionId = options.sessionId ?? info.sessionID;
+        for (const part of message.parts)
+            if (record(part)?.messageID === info.id)
+                yield* openCodeQuestionAnswers(part, sessionId, options);
     }
 }
 
-/** A text part that is the message's own text: neither synthetic nor ignored. */
+type OpenCodeCaptureOptions = CaptureSourceOptions & {
+    commands?: ReadonlySet<string>;
+    unknown?: (id: string) => void;
+    /** Whether the host serves an editor, which attaches files and selections as text parts. */
+    editor?: boolean;
+};
+
+/**
+ * What a message itself offers. A user message offers what each of its text parts' marks says, as
+ * `typedMark` reads them: the line the user typed in place of a command's body, once for the
+ * message, or nothing; a message with no mark that counts offers its stored text, less what
+ * `userWords` leaves out. Behind it comes the comment of each of its line-comment parts, which a
+ * message whose marks offer nothing keeps back too. `unknown` hears the id of each message that
+ * offers nothing only for a line of a command not in `commands`, which a later listing may name.
+ */
+function* openCodeOwnMessages(
+    id: string,
+    role: CaptureMessage["role"],
+    info: Record<string, unknown>,
+    stored: readonly unknown[],
+    options: OpenCodeCaptureOptions,
+): Generator<CaptureMessage> {
+    if (info.error !== undefined) return;
+    if (role === "assistant" && typeof record(info.time)?.completed !== "number") return;
+    const createdAt = openCodeCreatedAtMs(info);
+    if (tooOld(createdAt, options.notBefore)) return;
+    const parts = stored.flatMap((part) => {
+        const block = sourceTextPart(part);
+        return block ? [block] : [];
+    });
+    const typedAt =
+        role === "user"
+            ? earliest(parts.map((part) => wireTime(record(part.metadata)?.[TYPED_AT])))
+            : undefined;
+    const said = saidAt(createdAt, typedAt);
+    const marks =
+        role === "user"
+            ? parts.map((part) =>
+                  typedMark(record(part.metadata)?.[TYPED_RECORD], options.commands),
+              )
+            : [];
+    // One part's `false`, or line of an unknown command, offers nothing, whatever the other
+    // parts hold; only the second may offer the typed line once a listing names the command.
+    if (marks.includes(false)) return;
+    if (marks.includes(null)) {
+        options.unknown?.(id);
+        return;
+    }
+    // The command's line stands for the whole message, so its body is not read.
+    const line = marks.find((mark): mark is string => typeof mark === "string");
+    const words = () =>
+        role === "user"
+            ? parts.flatMap((part) => userWords(part, options.editor === true))
+            : parts.map((part) => part.text);
+    const text = line ?? words().join("\n");
+    if (text.trim()) yield { id, role, text, ...said };
+    if (role !== "user") return;
+    for (const value of stored) {
+        const part = record(value);
+        const comment = lineComment(part);
+        if (!part || comment === undefined || blank(comment) || hasPluginMarker(part)) continue;
+        const partId = part.id;
+        if (typeof partId !== "string") continue;
+        yield { id: `opencode-line-comment#${partKey(partId)}`, role, text: comment, ...said };
+    }
+}
+
+/** A part's id as a capture id holds it: itself where it is plain, else its SHA-256. */
+function partKey(id: string): string {
+    return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : createHash("sha256").update(id).digest("hex");
+}
+
+/**
+ * The user's comment, where a part is an app's comment on a line: a text part that is not ignored
+ * and holds the comment as a string under `metadata.opencodeComment.comment`. The app posts it
+ * synthetic, with a sentence of its own around the comment as the part's text.
+ */
+function lineComment(value: unknown): string | undefined {
+    const part = record(value);
+    if (part?.type !== "text" || (part.ignored !== undefined && part.ignored !== false))
+        return undefined;
+    const comment = record(record(part.metadata)?.opencodeComment)?.comment;
+    return typeof comment === "string" ? comment : undefined;
+}
+
+/** Each question's text and its options' labels; `undefined` for a value of another shape. */
+function askedQuestions(value: unknown): { question: string; labels: Set<string> }[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const asked: { question: string; labels: Set<string> }[] = [];
+    for (const item of value) {
+        const entry = record(item);
+        if (typeof entry?.question !== "string" || !Array.isArray(entry.options)) return undefined;
+        const labels = entry.options.map((option: unknown) => record(option)?.label);
+        if (!labels.every((label): label is string => typeof label === "string")) return undefined;
+        asked.push({ question: entry.question, labels: new Set(labels) });
+    }
+    return asked;
+}
+
+function isAnswerList(value: unknown): value is string[][] {
+    return (
+        Array.isArray(value) &&
+        value.every(
+            (given) => Array.isArray(given) && given.every((text) => typeof text === "string"),
+        )
+    );
+}
+
+/** The sentence OpenCode 1.19 and 2.5 hand the agent for the answers to its `question` tool. */
+function questionOutput(asked: readonly { question: string }[], answers: string[][]): string {
+    const pairs = asked.map(({ question }, index) => {
+        const given = answers[index] ?? [];
+        return `"${question}"="${given.length > 0 ? given.join(", ") : "Unanswered"}"`;
+    });
+    return `User has answered your questions: ${pairs.join(", ")}. You can now continue with the user's answers in mind.`;
+}
+
+/**
+ * What the user typed in answer to OpenCode's `question` tool, one message per typed answer and
+ * none for a chosen option, whose words are the agent's. The part has to be the tool's completed
+ * call in `sessionId`, with one list of answers per question and the output OpenCode writes for
+ * exactly those: a part that a plugin changed, or whose output the host cut, offers nothing.
+ */
+export function openCodeQuestionAnswers(
+    value: unknown,
+    sessionId: unknown,
+    options: CaptureSourceOptions = {},
+): CaptureMessage[] {
+    const part = record(value);
+    const state = record(part?.state);
+    if (part?.type !== "tool" || part.tool !== "question") return [];
+    if (state?.status !== "completed") return [];
+    if (typeof part.sessionID !== "string" || part.sessionID !== sessionId) return [];
+    if (typeof part.id !== "string" || typeof part.messageID !== "string") return [];
+    if (typeof part.callID !== "string") return [];
+    const end = record(state.time)?.end;
+    if (typeof end !== "number" || !Number.isSafeInteger(end) || end < 0) return [];
+    if (tooOld(end, options.notBefore)) return [];
+    const asked = askedQuestions(record(state.input)?.questions);
+    const answers = record(state.metadata)?.answers;
+    if (!asked || !isAnswerList(answers) || answers.length !== asked.length) return [];
+    if (state.output !== questionOutput(asked, answers)) return [];
+    const key = partKey(part.id);
+    const typed: CaptureMessage[] = [];
+    answers.forEach((given, question) => {
+        given.forEach((text, answer) => {
+            if (asked[question]?.labels.has(text) || blank(text)) return;
+            const id = `opencode-question-answer#${key}#${question}#${answer}`;
+            typed.push({ id, role: "user", text, ...saidAt(end) });
+        });
+    });
+    return typed;
+}
+
+/**
+ * The first line OpenCode 1.19 writes over a file or selection an editor attached, alone on its line
+ * in brackets: the absolute path, with an optional line number, or the URI. Two of its shapes are
+ * left to the user's words, since typed text has them too: a path that holds `] `, and a URI with
+ * white space, a capital in its scheme or a scheme of one letter.
+ */
+const EDITOR_ATTACHMENT = /^\[(?:(?:\/|[A-Za-z]:[\\/])(?:(?!\] )[^\n])*|[a-z][a-z0-9+.-]+:\S+)\]\n/;
+
+/** The key of the record on a part that an editor attached, whose value is `true` ({@link markEditorAttachments}). */
+const ATTACHMENT_RECORD = "eidnara-attachment";
+
+/**
+ * Records on each part of a message in which an editor attached a file or a selection that nobody typed it. A process
+ * that reads the session later, such as a terminal, is not told that an editor sent the message.
+ */
+export function markEditorAttachments(parts: Iterable<unknown>): void {
+    for (const value of parts) {
+        const part = sourceTextPart(value);
+        if (part && EDITOR_ATTACHMENT.test(part.text))
+            part.metadata = { ...record(part.metadata), [ATTACHMENT_RECORD]: true };
+    }
+}
+
+/**
+ * The user's words in a text part of their message, as far as marks and shapes tell: nothing of a
+ * part a plugin marked as its own or of a file or selection an editor attached, and the rest without
+ * the blocks plugins put into it. OpenCode says of no part who wrote it, so plain text that a plugin
+ * adds counts as the user's.
+ */
+function userWords(part: Record<string, unknown> & { text: string }, editor: boolean): string[] {
+    const isAttached =
+        record(part.metadata)?.[ATTACHMENT_RECORD] === true ||
+        (editor && EDITOR_ATTACHMENT.test(part.text));
+    if (hasPluginMarker(part) || isAttached) return [];
+    const text = removeInjectedBlocks(part.text);
+    return text === "" && part.text !== "" ? [] : [text];
+}
+
+/**
+ * Where an attachment begins in the arguments of an editor's command. OpenCode 1.19 joins the text
+ * parts of an editor's message that opens with a slash and makes each run of white space one space,
+ * so the attachment's first line ends there at a space, or with the text. The bounds keep the
+ * search short in a long text; no path that a system opens is longer.
+ */
+const EDITOR_ATTACHMENT_IN_ARGUMENTS =
+    /\[(?:(?:\/|[A-Za-z]:[\\/]).{0,4200}?|[a-z][a-z0-9+.-]+:\S{1,4200}?)\](?: |$)/;
+
+/**
+ * The part of an editor's command arguments that the user typed: what stands ahead of the first
+ * attachment. Nothing tells what they typed behind one from its text, so that goes with it.
+ */
+function withoutAttachments(args: string): string {
+    const start = args.search(EDITOR_ATTACHMENT_IN_ARGUMENTS);
+    return start < 0 ? args : args.slice(0, start).trimEnd();
+}
+
+/** A text part of the message's own: neither synthetic nor ignored, and no line comment. */
 function sourceTextPart(value: unknown): (Record<string, unknown> & { text: string }) | undefined {
     const part = record(value);
     // A flag that is present and not `false` marks the part, whatever its type.
     return part?.type === "text" &&
         (part.ignored === undefined || part.ignored === false) &&
         (part.synthetic === undefined || part.synthetic === false) &&
+        lineComment(part) === undefined &&
         typeof part.text === "string"
         ? (part as Record<string, unknown> & { text: string })
         : undefined;
@@ -556,6 +760,9 @@ function typedMark(
  * offer the body, so such a command's parts are marked not typed. OpenCode stores a part's
  * metadata with the part and hands it to no model.
  *
+ * With `editor` the line leaves out what an editor attached, which OpenCode hands over inside the
+ * arguments.
+ *
  * A command that runs in a subagent has one `subtask` part, which takes no metadata. Where no text
  * part took the mark beside it, the arguments are not blank and the line has the readers' shape,
  * the line is returned: no later read of the message offers it.
@@ -564,12 +771,23 @@ export function markOpenCodeCommandParts(
     command: string,
     args: string | undefined,
     parts: readonly unknown[],
+    editor = false,
 ): string | undefined {
-    const typed = args?.trim() ? ` ${args}` : "";
+    const words = editor ? withoutAttachments(args ?? "") : args;
+    const typed = words?.trim() ? ` ${words}` : "";
     const line = `/${command}${typed}`;
     const marked = markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
     const subtask = parts.some((part) => record(part)?.type === "subtask");
     return COMMAND_LINE.test(line) && subtask && typed && !marked ? line : undefined;
+}
+
+/**
+ * The metadata of the message that `/eidnara-aug` sends in an editor: its typed line as the mark,
+ * where the prompt holds an attachment, else `undefined`, which leaves the whole prompt offered.
+ */
+export function editorPromptMark(prompt: string): Record<string, unknown> | undefined {
+    const typed = withoutAttachments(prompt);
+    return typed === prompt ? undefined : { [TYPED_RECORD]: `/eidnara-aug ${typed}`.trimEnd() };
 }
 
 /**
@@ -609,17 +827,21 @@ export function openCodeLastFinalMessageId(messages: Iterable<unknown>): string 
     return last;
 }
 
-/** The messages of `tail` after the one with id `since`. A tail that is not exactly
- * `limit` long is the whole transcript. `undefined` means `since` fell off a full tail,
- * so the caller must read the whole transcript. */
+/** The messages of `tail` after the one with id `since`, or from the one with id `from` on where that
+ * comes first. A tail that is not exactly `limit` long is the whole transcript. `undefined` means that
+ * one of them fell off a full tail, so the caller must read the whole transcript. */
 export function openCodeMessagesSince(
     tail: unknown[],
     since: string,
     limit: number,
+    from?: string,
 ): unknown[] | undefined {
-    const index = tail.findIndex((value) => record(record(value)?.info)?.id === since);
-    if (index >= 0) return tail.slice(index + 1);
-    return tail.length === limit ? undefined : tail;
+    const indexOf = (id: string) =>
+        tail.findIndex((value) => record(record(value)?.info)?.id === id);
+    const next = indexOf(since) + 1;
+    const again = from === undefined ? next : indexOf(from);
+    if (tail.length === limit && (next === 0 || again < 0)) return undefined;
+    return tail.slice(again < 0 ? next : Math.min(next, again));
 }
 
 function stateOf(response: unknown): string | undefined {
@@ -654,6 +876,8 @@ export type NativeCaptureExecutor = (
 export class NativeCaptureError extends Error {
     constructor(
         readonly code: "provider_unavailable" | "model_failed" | "output_limit" | "cancelled",
+        /** What stands in the way and the user can change, for their screen alone: our words and the model of the lease. */
+        readonly obstacle?: string,
     ) {
         super(`Native memory capture: ${code}`);
     }
@@ -710,6 +934,25 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
     };
 }
 
+/** What the user is told where capture came on again behind a no. The daemon cannot say whose doing that was: the file can
+ * have been edited, by the user or by another, it can be gone, or one of the other name can stand before it. */
+export function captureCameOnNotice(connectionFile: string | undefined): string {
+    const own = connectionFile === undefined ? resolveEidnaraUserConfigPath() : undefined;
+    const file =
+        own === undefined
+            ? "the configuration file of the daemon that `host.connection_file` names"
+            : `your configuration file (most likely ${shownFilePath(own)})`;
+    const why =
+        own === undefined || existsSync(own)
+            ? `${file} turns it off no longer`
+            : `${file} is not there, and without one it is on`;
+    return (
+        `Eidnara takes what you say into memory again. It was off, and ${why}. ` +
+        "What you said while it was off is not read. " +
+        "If you want it off, set memory.auto_capture to false in that file."
+    );
+}
+
 /** What a process was started with, as far as the notice of an unread file goes by it. */
 type UserFileConfig = Pick<AskedModelsConfig, "host" | "history_summarizer" | "memory_reviewer">;
 
@@ -758,34 +1001,60 @@ function likelyUserFile(): string {
  * a session that was opened with capture off or a file that did not answer in time. */
 const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
 
-/** `client` for the calls of capture, which gives `show` the notice of a file that the daemon cannot read. The daemon
- * answers `disabled` then as behind the user's own no, and `unread` tells the two apart. The notice comes once, and once
- * more where the file was read in between. One that `show` fails on, or answers `false` for since nobody was shown it,
- * comes again with the next answer, and `isFirst` is false then. No call waits for it. */
-export function tellingOfUnreadConfiguration(
+/** `client` for the calls of capture, which gives `show` what the daemon's answers say of the user's switch.
+ *
+ * - The daemon cannot read the file. It answers `disabled` then as behind the user's own no, and `unread` tells the two
+ *   apart. The notice comes once, and once more where the file was read in between.
+ * - Capture came on again behind a no, at `came_on_ms`. The daemon says so to each harness until one of them has told its
+ *   user, which this client says then.
+ *
+ * A notice that `show` fails on, or answers `false` for since nobody was shown it, comes again with the next answer, and
+ * `isFirst` is false then. No call waits for it. */
+export function tellingOfTheSwitch(
     client: Pick<RustModeModuleClient, "call">,
     config: UserFileConfig,
     show: (notice: string, isFirst: boolean) => boolean | Promise<boolean>,
 ): Pick<RustModeModuleClient, "call"> {
     let stretch: { isTold: boolean } | undefined;
-    const tell = async (told: { isTold: boolean }, isFirst: boolean) => {
+    let cameOn: { isTold: boolean; atMs: number } | undefined;
+    const tell = async (told: { isTold: boolean }, notice: string, isFirst: boolean) => {
         told.isTold = true;
         try {
-            told.isTold = await show(unreadConfigurationNotice(config), isFirst);
+            told.isTold = await show(notice, isFirst);
         } catch {
             // An interface that is gone stops no capture.
             told.isTold = false;
+        }
+        return told.isTold;
+    };
+    const tellCameOn = async (
+        { sessionId, projectRoot }: Parameters<typeof client.call>[0],
+        atMs: number,
+    ) => {
+        const isFirst = cameOn?.atMs !== atMs;
+        if (isFirst) cameOn = { isTold: false, atMs };
+        const told = cameOn;
+        if (told === undefined || told.isTold) return;
+        if (!(await tell(told, captureCameOnNotice(config.host?.connection_file), isFirst))) return;
+        const method = "memory.capture";
+        const body = { method, session_id: sessionId, project_root: projectRoot, told_ms: atMs };
+        try {
+            await client.call({ sessionId, projectRoot, method, body });
+        } catch {
+            // The next harness tells it once more then.
         }
     };
     return {
         call: async (request) => {
             const answer = await client.call(request);
+            const cameOnMs = record(answer)?.came_on_ms;
+            if (typeof cameOnMs === "number") void tellCameOn(request, cameOnMs);
             if (record(answer)?.unread !== true) {
                 if (FILE_WAS_READ.has(stateOf(answer) ?? "")) stretch = undefined;
             } else if (!stretch?.isTold) {
                 const isFirst = stretch === undefined;
                 stretch ??= { isTold: false };
-                void tell(stretch, isFirst);
+                void tell(stretch, unreadConfigurationNotice(config), isFirst);
             }
             return answer;
         },
@@ -823,9 +1092,29 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
 }
 
 /** What the user is told of messages that the daemon gave up. The count takes a part of a long
- * message for one, and can hold messages of another project. `unopened` of them waited for their own session, which the
- * daemon did not see ask for them. It does not see each one, so the notice says nothing of what the user opened. */
-export function givenUpNotice(count: number, unopened = 0): string {
+ * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
+ * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
+ * for the other harness, and the notice names no path, since it can reach any terminal. A model gave no answer where some
+ * waited for neither, and none reads anything where `cause` ({@link emptyChainCause}) says why the user's file has none. */
+export function givenUpNotice(
+    count: number,
+    unopened = 0,
+    elsewhere = 0,
+    cause?: string | undefined,
+): string {
+    const isRead =
+        cause === undefined
+            ? "What still waits there is read once you open that project in that harness and send a message. "
+            : "";
+    const inAnother =
+        elsewhere > 0
+            ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. ${isRead}`
+            : "";
+    const reader =
+        cause === SUMMARIZER_DISABLED
+            ? ` No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
+            : " Run `eidnara setup` to choose the model that reads them.";
+    const step = cause !== undefined || count > unopened + elsewhere ? reader : "";
     const waited =
         unopened > 0
             ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `
@@ -834,22 +1123,53 @@ export function givenUpNotice(count: number, unopened = 0): string {
         `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
         "saving memories from them failed nine times, or they waited for more than seven days. " +
         waited +
-        "Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them."
+        inAnother +
+        `Capture saved no memory from them.${step}`
     );
+}
+
+/** The most rejected memories the daemon names in one answer. */
+const MAX_REJECTED_REPEATS = 64;
+
+/** The memories a `ready` or `pending` answer names, each once: the user of the calling session
+ * stated the rule of a rejected or quarantined one again, and the daemon kept the repeat out. */
+function rejectedRepeats(response: unknown): string[] {
+    const ids = record(response)?.rejected_repeats;
+    if (!Array.isArray(ids)) return [];
+    const memories = ids.filter((id) => typeof id === "string" && /^mem_[0-9a-f]{32}$/.test(id));
+    return [...new Set<string>(memories)].slice(0, MAX_REJECTED_REPEATS);
+}
+
+/** What the user is told, in the session where they stated them, of the rules kept out. The command and each id have a
+ * line to themselves, since the command takes a word whole, a comma behind an id included. */
+export function rejectedRepeatNotice(memories: readonly string[]): string {
+    const mark = `/${MEMORY_MARK_COMMAND} mark_stale`;
+    return memories.length === 1
+        ? [
+              "You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:",
+              `${mark} ${memories[0]}`,
+          ].join("\n")
+        : [
+              "You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:",
+              `${mark} ID`,
+              ...memories,
+          ].join("\n");
 }
 
 /** Native auth/model execution stays in the harness. Only bounded proposals go
  * back to the daemon; its confirmed receipts, not model success, finish capture.
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
  * `onGivenUp` gets each count of given-up messages that an answer carries: the
- * daemon names each message in one answer alone. */
+ * daemon names each message in one answer alone. `onRepeats` receives the rejected
+ * memories the session's user stated again, where the last answer has any. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
     input: { sessionId: string; projectRoot: string; model?: string },
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText) => void,
-    onGivenUp?: (count: number, unopened: number) => void,
+    onGivenUp?: (count: number, unopened: number, elsewhere: number) => void,
+    onRepeats?: (memories: string[]) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -872,8 +1192,13 @@ export async function flushMemoryCapture(
         const givenUp = record(answer)?.given_up;
         if (boundedInteger(givenUp, Number.MAX_SAFE_INTEGER)) {
             hasToldOfLoss = true;
-            const unopened = record(answer)?.given_up_unopened;
-            onGivenUp?.(givenUp, boundedInteger(unopened, givenUp) ? unopened : 0);
+            const [unopened = 0, elsewhere = 0] = ["given_up_unopened", "given_up_elsewhere"].map(
+                (name) => {
+                    const part = record(answer)?.[name];
+                    return boundedInteger(part, givenUp) ? part : 0;
+                },
+            );
+            onGivenUp?.(givenUp, unopened, elsewhere);
         }
         return answer;
     };
@@ -895,9 +1220,16 @@ export async function flushMemoryCapture(
         if (signal?.aborted) return "pending";
         const response = await call("memory.capture.next", { model: input.model });
         tellUnread(response);
-        const outcome = flushOutcome(stateOf(response));
+        const state = stateOf(response);
+        const outcome = flushOutcome(state);
         if (outcome === "failed") throw unfinished();
-        if (outcome !== "work") return outcome;
+        if (outcome !== "work") {
+            // `stale` counts as `pending` for the drain and names no memories.
+            const names = state === "ready" || state === "pending";
+            const repeats = names ? rejectedRepeats(response) : [];
+            if (repeats.length > 0 && !signal?.aborted) onRepeats?.(repeats);
+            return outcome;
+        }
         let lease: string;
         let work: NativeCaptureWork;
         try {
@@ -930,18 +1262,18 @@ export async function flushMemoryCapture(
         } catch (error) {
             controller.abort();
             // A close outranks whatever the interrupted executor reported.
-            const code = signal?.aborted
-                ? "cancelled"
+            const failure = signal?.aborted
+                ? new NativeCaptureError("cancelled")
                 : error instanceof NativeCaptureError
-                  ? error.code
-                  : "provider_unavailable";
-            const settled = await release(lease, code);
+                  ? error
+                  : new NativeCaptureError("provider_unavailable");
+            const settled = await release(lease, failure.code);
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
             if (stateOf(settled) === "processed" && !signal?.aborted) continue;
             tellUnread(settled, work.model);
-            throw new NativeCaptureError(code);
+            throw failure;
         } finally {
             signal?.removeEventListener("abort", cancel);
         }
@@ -974,7 +1306,9 @@ export interface MemoryCaptureDrainHooks {
     onUnread?(scope: MemoryCaptureScope, unread: UnreadText): void;
     /** Receives how many messages the daemon gave up, of any project, while the pass still runs. The daemon says each
      * number once, so one that arrives during a close is received as well. */
-    onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number): void;
+    onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number, elsewhere: number): void;
+    /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again. */
+    onRepeats?(scope: MemoryCaptureScope, memories: string[]): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -1024,10 +1358,11 @@ export function createMemoryCaptureDrain(
                         execute,
                         closing.signal,
                         (unread) => notify(() => hooks.onUnread?.(scope, unread)),
-                        (count, unopened) => {
+                        (count, unopened, elsewhere) => {
                             isLossTold = true;
-                            guarded(() => hooks.onGivenUp(scope, count, unopened));
+                            guarded(() => hooks.onGivenUp(scope, count, unopened, elsewhere));
                         },
+                        (memories) => notify(() => hooks.onRepeats?.(scope, memories)),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));
@@ -1086,6 +1421,22 @@ function refusedWhole(state: string | undefined, response: unknown): boolean {
         accepted.length === 0
     );
 }
+
+/** Whether `error` refuses a session whose earlier sources the store keeps for another project.
+ * Every later checkpoint of that session meets the same answer while the store keeps them. */
+export function refusesForeignSession(error: unknown): boolean {
+    return error instanceof Error && "code" in error && error.code === "project_mismatch";
+}
+
+/** What the user is told of such a session; `remedy` is what the harness offers. The queue alone refuses it. The files
+ * that the user named, and with source capture on the messages and the failed commands, are still kept for the folder. */
+export function foreignSessionNotice(remedy: string): string {
+    return `This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${remedy}.`;
+}
+
+/** What a terminal is told that does not show the session. */
+export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
+    "Another session goes on in a folder that its memory does not belong to, so its messages are not queued for new memory. To save memory in that folder, start a new session there.";
 
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.

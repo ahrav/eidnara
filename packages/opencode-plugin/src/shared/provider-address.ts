@@ -4,7 +4,7 @@ import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock
 import { BoundedSessionMap } from "./bounded-session-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
 import type { ModelExecutionProvider } from "./host-client/types";
-import { type MovedAddresses, OTHER_LIBRARY, urlOf } from "./moved-address";
+import { type MovedAddresses, NOT_TOLD, OTHER_LIBRARY, urlOf } from "./moved-address";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -209,14 +209,15 @@ export function piAddresses(
 
 /**
  * The address for Bedrock that a Pi names by a variable of `environment`, where the daemon with the address `daemon` does
- * not call that host, or has not told its own.
+ * not call that host, and {@link NOT_TOLD} in its place where the daemon has not told its own.
  */
 export function bedrockByVariable(
     daemon: ShownEndpoint | undefined,
     environment: Environment,
 ): MovedAddresses {
     const address = bedrockElsewhere(daemon, environment);
-    return address === undefined ? {} : { "amazon-bedrock": address };
+    if (address === undefined) return {};
+    return { "amazon-bedrock": daemon === undefined ? NOT_TOLD : address };
 }
 
 /** What one plugin instance knows of its harness's addresses. */

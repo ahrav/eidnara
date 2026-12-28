@@ -51,11 +51,9 @@ describe.skipIf(!rustPrereqs.ok)("rust invariant: eidnara_reduce round-trip", ()
         await Bun.sleep(500);
 
         const wire = h.lastMainWireSerialized();
-        const tags = [...new Set([...wire.matchAll(/§(\d+)§/g)].map((m) => Number(m[1])))].sort(
-            (a, b) => a - b,
-        );
-        expect(tags.length).toBeGreaterThan(0);
-        const dropTag = tags[0]!;
+        // The daemon refuses a drop of a user's text, so the target is the oldest assistant reply.
+        const dropTag = Number(/§(\d+)§ assistant reply 1\b/.exec(wire)?.[1]);
+        expect(dropTag).toBeGreaterThan(0);
 
         let dropEmitted = false;
         h.mock.addMatcher((body) => {
