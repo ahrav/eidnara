@@ -213,8 +213,7 @@ export function registerEidnaraMemoryMarkCommand(
                           }
                         : {}),
                 });
-                const { args: mark } = parsed;
-                const said = await memoryMarkAnswer({ client, outcome, args: mark, signal });
+                const said = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
                 if (signal.aborted) return undefined;
                 return { outcome, ...(showsMemory ? said : { text: said.stored ?? said.text }) };
             });

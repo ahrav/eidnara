@@ -56,11 +56,9 @@ function lookupAnswers(chain: () => Record<string, unknown>): FakeKernelTranspor
 function headReadFails(): FakeKernelTransport {
     const transport = revisedOnce();
     const reply = transport.kernel.reply.bind(transport.kernel);
-    let isLookedUp = false;
     transport.kernel.reply = (call) => {
-        const isHeadRead = isLookedUp && call.method === "kernel.read";
-        if (isHeadRead || call.method === "kernel.chain") isLookedUp = !isHeadRead;
-        if (isHeadRead) throw new HostCallError("terminal", "the read went", "internal");
+        if ((call.body as { object_ids?: string[] }).object_ids?.includes(NEWEST))
+            throw new HostCallError("terminal", "the read went", "internal");
         return reply(call);
     };
     return transport;

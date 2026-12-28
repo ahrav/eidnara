@@ -549,10 +549,10 @@ describe("parseChainHeads", () => {
     });
 
     test("reads the reply that the daemon's own tests hold", () => {
-        const ids = ["chain-l-1", "chain-l-1024", "never-written", "other"];
-        expect([...(parseChainHeads(chainReply, ids).payload?.heads ?? [])]).toEqual([
-            ["chain-l-1", "chain-l-1025"],
-        ]);
+        const head = "chain-l-1025";
+        const ids = [head, head, "never-written", "decision-object-1"];
+        const { payload } = parseChainHeads(chainReply, ids);
+        expect([...(payload?.heads ?? [])]).toEqual([[head, head]]);
     });
 
     test("refuses an answer that does not stand beside the ids, and keeps the daemon's state", () => {

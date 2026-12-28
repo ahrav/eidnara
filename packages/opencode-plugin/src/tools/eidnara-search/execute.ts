@@ -484,6 +484,7 @@ async function withNewestVersions(
         const newestIds = [...new Set(ids.map((id) => heads.get(id) ?? id))];
         const query = newestIds.join(" ");
         const asked = [...heads];
+        // Empty where the pass is refused, and `answer` stands then.
         let served: ReadonlySet<string> = new Set();
         const newest = await searchPass({
             ...pass,
