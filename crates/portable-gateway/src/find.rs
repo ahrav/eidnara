@@ -770,8 +770,8 @@ pub(crate) struct Searched {
 /// There two equal memories of one source stand in the order of their keys, which only the lookup gives. So where the
 /// last memory of the cut has equals behind the cut in its own source, they are looked up beside the rows of the cut, and
 /// [`keys`] says which of them all the cut takes. Where it cannot, since they and the source's rows ahead of them are
-/// more than [`LOOKUP_IDS`] or one of them gets no key, none of the equal memories is a result, and the source answers
-/// `partial` with `read_interrupted` unless an earlier cause set its gap.
+/// more than [`LOOKUP_IDS`], one of them gets no key or two have the same one at the cut, none of the equal memories is
+/// a result, and the source answers `partial` with `read_interrupted` unless an earlier cause set its gap.
 ///
 /// A daemon lost at a call answers no results, the candidates' among them, and `unavailable` for every source, whatever
 /// time is left. A source whose
@@ -821,9 +821,8 @@ pub(crate) async fn search<D: Daemon>(
     let (is_late, limit) = (budget.left().is_zero(), query.limit());
     let list = ranking(memories, candidates.unwrap_or_default());
     // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
-    let ends = (list.split_at_checked(limit)).and_then(|(cut, rest)| cut.last().zip(rest.first()));
-    let parted = match ends {
-        Some((Ranked::Memory(of, last), Ranked::Memory(of_next, next)))
+    let parted = match list.get(limit.saturating_sub(1)..=limit) {
+        Some([Ranked::Memory(of, last), Ranked::Memory(of_next, next)])
             if query.orders_by_key && of == of_next && last.standing() == next.standing() =>
         {
             Some((*of, last.standing()))
@@ -852,19 +851,18 @@ pub(crate) async fn search<D: Daemon>(
             continue;
         };
         behind -= 1;
-        let asked = kept.len();
+        let is_named = |memory: &Memory| {
+            named(&memory.object_id) && memory.attribution.as_ref().is_none_or(names_fit)
+        };
         let is_parted = |memory: &Memory| parted == Some((position, memory.standing()));
-        // The keys of the parted memories decide nothing where one lookup does not take them all or one is left out.
-        let mut is_decided = asked <= LOOKUP_IDS;
-        let gap = gap.or((!is_decided).then_some(Gap::ReadInterrupted));
-        kept.retain(|(_, memory)| {
-            let is_kept =
-                named(&memory.object_id) && memory.attribution.as_ref().is_none_or(names_fit);
-            is_decided &= is_kept || !is_parted(memory);
-            is_kept
-        });
-        let gap = gap.or_else(|| (kept.len() < asked).then(|| budget.gap()));
-        kept.retain(|(_, memory)| is_decided || !is_parted(memory));
+        let fits = kept.len() <= LOOKUP_IDS;
+        let gap = gap.or((!fits).then_some(Gap::ReadInterrupted));
+        let unnamed = kept.iter().any(|(_, memory)| !is_named(memory));
+        let gap = gap.or_else(|| unnamed.then(|| budget.gap()));
+        // The keys of the parted memories decide nothing where one lookup does not take them all or one is not in it.
+        let mut parted_rows = kept.iter().filter(|(_, memory)| is_parted(memory));
+        let is_decided = fits && parted_rows.all(|(_, memory)| is_named(memory));
+        kept.retain(|(_, memory)| is_named(memory) && (is_decided || !is_parted(memory)));
         let (source, reserve) = (&sources[position], (&mut longest, behind));
         let keyed = keys(daemon, source, &budget, query, kept, snapshot, reserve).await;
         reports[position] = match keyed {
@@ -1036,7 +1034,7 @@ async fn memories<D: Daemon>(
 /// The scan asks each page for the best `limit` of the memory rows whose served or answered text holds a term of the
 /// query and for their count, since no other row of the page can be among the best `limit` of the scan while it keeps
 /// each of those, on a version 2 binding for one row more, which tells whether a row the page leaves out can be equal to
-/// the page's row `limit`, and reads on
+/// the page's row `limit` and have the lesser key, and reads on
 /// from the position
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
 /// first row of the source's memory past `scan_bound` such rows it counted, or behind the first page that answers a
@@ -1144,8 +1142,13 @@ async fn scan<D: Daemon>(
         if cut.is_some() {
             memories = query.kept(memories);
         }
-        // Of these a row behind row `limit` is held only where the two are equal.
-        let is_open = cut.is_some() && (results < top || memories.len() > limit);
+        // Of these a row behind row `limit` is held only where the two are equal. An equal one that the page left out
+        // changes nothing where `limit` rows of this page and of those before it stand ahead of them.
+        let tie = memories.last().map(Memory::standing);
+        let ranked = pass.kept.iter().chain(&memories);
+        let ahead = ranked.filter(|row| Some(row.standing()) > tie).count();
+        let is_tied = memories.len() > limit && ahead < limit;
+        let is_open = cut.is_some() && (results < top || is_tied);
         // The rows a cut page left out are not at hand. Where the bound falls among those it counted, by a count that is
         // exact so far, or the scan leaves out one of its best, whose place one of them can take, or one of them can be
         // equal to the page's row `limit` and have the lesser key, the page is asked again whole, and the answer stands
@@ -1297,7 +1300,7 @@ fn decoded<T: DeserializeOwned>(
     }
 }
 
-/// The rows of `kept`, rows of `source` each beside its rank in the whole cut, that make results: each with its
+/// The rows of `kept`, rows of `source` each beside its rank in the Find's list, that make results: each with its
 /// own chain's first id as its key, the revision it was read at and the label
 /// the lookup gave its head, as long as its record is still served; and the state its heads were read at, 0 where none was.
 ///
@@ -1313,13 +1316,13 @@ fn decoded<T: DeserializeOwned>(
 /// heads are served. That read is one call unless the heads pass the byte budget of one answer: a truncated answer is
 /// followed by a read of the heads it left out, while it served one, at the first answer's `known_as_of`.
 ///
-/// On a version 2 binding equal rows take their places in the order of their keys once the lookups are done, and the rows
-/// then behind the cut leave ahead of the read of the heads. Where one of the equal rows on both sides of the cut is left
-/// out by then, two with one key among them, the keys do not tell which of them the cut takes, and all of them are left
-/// out.
+/// `kept` holds every one of the equal rows that the cut parts, or none of them. On a version 2 binding equal rows take
+/// their places in the order of their keys once the lookups are done, and the rows then behind the cut leave, whatever
+/// their heads are. Where one of the equal rows on both sides of the cut has no key by then, or the last of the cut and
+/// the first behind it have the same one, the keys do not tell which of them the cut takes, and all of them are left out.
 ///
 /// A memory the lookups leave no key for, whose first id is no key of the contract's length or another memory's of the
-/// source too, whose head is another
+/// source within the cut too, whose head is another
 /// object or is not live, whose head no read serves as the row the scan ranked, or whose head a read serves with the
 /// labeled mark where the lookup gave no caution, is left out with the gap `read_interrupted`. A first lookup or a
 /// read of the heads that the daemon fails or that outlasts the budget leaves out all of them, and a further lookup
@@ -1385,13 +1388,12 @@ async fn keys<D: Daemon>(
             Chain::Resolved {
                 first_id,
                 head_id,
-                head_live: true,
+                head_live,
                 caution,
                 ..
-            } if head_id == memory.object_id
-                && (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) =>
-            {
+            } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) => {
                 keyed.push(Keyed {
+                    is_head: head_live && head_id == memory.object_id,
                     rank,
                     memory,
                     first_id,
@@ -1404,17 +1406,6 @@ async fn keys<D: Daemon>(
             _ => gap = Some(Gap::ReadInterrupted),
         }
     }
-    gap = gap.or(retry_gap);
-    // An undamaged store gives one first id to one head, and the lookups do not tell which of two it is.
-    let firsts: Vec<String> = keyed.iter().map(|keyed| keyed.first_id.clone()).collect();
-    keyed.retain(|keyed| firsts.iter().filter(|id| **id == keyed.first_id).count() == 1);
-    if keyed.len() < firsts.len() {
-        gap = Some(Gap::ReadInterrupted);
-    }
-    let equal = keyed.iter().filter(|keyed| is_parted(&keyed.memory));
-    if equal.count() < tied {
-        keyed.retain(|keyed| !is_parted(&keyed.memory));
-    }
     if query.orders_by_key {
         // Equal memories stand on neighboring places, so the places in their order fit the rows in the keys' order.
         let ranks: Vec<usize> = keyed.iter().map(|keyed| keyed.rank).collect();
@@ -1422,7 +1413,27 @@ async fn keys<D: Daemon>(
         for (keyed, rank) in keyed.iter_mut().zip(ranks) {
             keyed.rank = rank;
         }
-        keyed.retain(|keyed| keyed.rank < limit);
+        let (cut, rest) = keyed.split_at(keyed.partition_point(|keyed| keyed.rank < limit));
+        let ends = cut.last().zip(rest.first());
+        let shares_key = ends.is_some_and(|(last, next)| last.first_id == next.first_id);
+        if shares_key {
+            gap = Some(Gap::ReadInterrupted);
+        }
+        let equal = keyed.iter().filter(|keyed| is_parted(&keyed.memory));
+        let is_decided = !shares_key && equal.count() == tied;
+        keyed.retain(|keyed| keyed.rank < limit && (is_decided || !is_parted(&keyed.memory)));
+    }
+    let resolved = keyed.len();
+    keyed.retain(|keyed| keyed.is_head);
+    if keyed.len() < resolved {
+        gap = Some(Gap::ReadInterrupted);
+    }
+    gap = gap.or(retry_gap);
+    // An undamaged store gives one first id to one head, and the lookups do not tell which of two it is.
+    let firsts: Vec<String> = keyed.iter().map(|keyed| keyed.first_id.clone()).collect();
+    keyed.retain(|keyed| firsts.iter().filter(|id| **id == keyed.first_id).count() == 1);
+    if keyed.len() < firsts.len() {
+        gap = Some(Gap::ReadInterrupted);
     }
     let (keyed, left_out, read_at) = served(daemon, source, budget, keyed, snapshot, None).await?;
     Ok((keyed, gap.or(left_out), read_at))
@@ -1451,12 +1462,13 @@ pub(crate) async fn lookup<D: Daemon>(
     Ok(chains.map(|answer| answer.chains))
 }
 
-/// The chain lookup supplies the memory's key, its live head and the head's caution.
+/// The chain lookup supplies the memory's key, whether it is its chain's live head, and the head's caution.
 struct Keyed {
-    /// The memory's place in the Find's cut.
+    /// The memory's place in the Find's list, within its limit once [`keys`] has laid the rows.
     rank: usize,
     memory: Memory,
     first_id: String,
+    is_head: bool,
     caution: Option<Label>,
     /// A read by id determines whether the daemon serves the head as it was scanned, with no labeled mark where the
     /// lookup gave no caution; the mark that read serves it with decides no label.

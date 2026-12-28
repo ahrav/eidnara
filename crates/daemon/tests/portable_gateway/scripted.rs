@@ -2434,12 +2434,37 @@ async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
     ]));
     let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
     assert_eq!(found, answer(vec![stated("short-key")], complete()));
+
+    // A scan that a failed page ends holds the equal rows too, those of its first pass among them where it started again.
+    let least = answer(vec![stated("short-key")], partial("read_interrupted"));
+    let request = find_request(&handle, "alpha beta", 1, 1000);
+    let rows = || both.map(|id| memory(9, id, "alpha")).to_vec();
+    let keyed = || [lookup(0, &both), heads(0, &["short-key"])];
+    let mut script = vec![read(0, page_to(rows(), 8, "")), read(0, None)];
+    script.extend(keyed());
+    fixture.script(shared(script));
+    assert_eq!(fixture.find(&request).await, least);
+    // The first page's count is an upper bound, and the last row of the second passes the scan bound by it.
+    let (fixture, handle) = bound_at_version_2(5).await;
+    let newer = vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha")];
+    let mut older = both.map(|id| memory(7, id, "alpha beta")).to_vec();
+    older.push(memory(6, "m-6", "alpha"));
+    let mut script = vec![
+        read(0, counting(page_to(newer, 7, ""), "ranked_at_most", 3)),
+        read(0, page(older, false)),
+        read(0, None),
+    ];
+    script.extend(keyed());
+    fixture.script(shared(script));
+    let request = find_request(&handle, "alpha beta gamma", 1, 1000);
+    assert_eq!(fixture.find(&request).await, least);
 }
 
 /// Under version 2 a page is asked for one row more than the limit, which tells whether row `limit` has an equal that the
 /// page leaves out. One whose last two rows are equal is asked again whole, and the row of the lesser key, which it left
 /// out, is returned; so is one of whose rows one is no result, since a row that it left out can then be equal to row
-/// `limit`. One whose last two rows differ, or that left none out, is not asked again. A gateway that looks up the equal
+/// `limit`. One whose last two rows differ, or that left none out, is not asked again, nor is one whose equal rows
+/// stand behind `limit` rows of that page and those before it: no row that it left out can then reach the cut. A gateway that looks up the equal
 /// rows it holds and leaves the daemon's cut as it stands answers another key, with `complete`.
 #[tokio::test]
 async fn a_tie_at_a_ranked_pages_edge_is_asked_again_whole() {
@@ -2488,6 +2513,96 @@ async fn a_tie_at_a_ranked_pages_edge_is_asked_again_whole() {
         let found = fixture.find(&request).await;
         assert_eq!(found, answer(vec![stated(returned)], complete()));
         assert_eq!(fixture.best(), asked, "{looked_up:?}");
+        fixture.calls();
+    }
+    // A second page that leaves out the last of its equal rows, whose key is the least.
+    let one = |seq, id| at(seq, id);
+    let both = |seq, id| memory(seq, id, "alpha beta");
+    for (case, limit, first, second, again, returned) in [
+        (
+            "behind",
+            1,
+            vec![one(10, "m-10")],
+            vec![one(9, "self-b"), one(9, "self-c")],
+            false,
+            &["m-10"][..],
+        ),
+        (
+            "equal",
+            1,
+            vec![one(9, "max-key")],
+            vec![one(9, "self-b"), one(9, "self-c")],
+            true,
+            &["short-key"],
+        ),
+        (
+            "ahead",
+            1,
+            vec![one(10, "m-10")],
+            vec![both(9, "self-b"), both(9, "self-c")],
+            true,
+            &["short-key"],
+        ),
+        (
+            "one row held",
+            2,
+            vec![one(10, "m-10")],
+            vec![one(9, "self-b"), one(9, "self-c"), one(9, "self-d")],
+            true,
+            &["m-10", "short-key"],
+        ),
+        (
+            "one held ahead, one behind",
+            2,
+            vec![both(11, "m-11"), one(10, "m-10")],
+            vec![both(9, "self-b"), both(9, "self-c"), both(9, "self-d")],
+            true,
+            &["m-11", "short-key"],
+        ),
+        (
+            "one held ahead, one of the page",
+            2,
+            vec![both(11, "m-11"), one(10, "m-10")],
+            vec![both(9, "n-9"), one(8, "self-b"), one(8, "self-c")],
+            false,
+            &["m-11", "n-9"],
+        ),
+        (
+            "two ahead, one of the page",
+            2,
+            vec![both(11, "m-11"), one(10, "m-10")],
+            vec![both(9, "n-9"), both(8, "self-b"), both(8, "self-c")],
+            false,
+            &["m-11", "n-9"],
+        ),
+    ] {
+        let id = |row: &Value| row["object"]["object_id"].as_str().unwrap().to_owned();
+        let count = second.len() as u64 + 1;
+        let mut every = second.clone();
+        let mut left_out = second[second.len() - 1].clone();
+        left_out["object"]["object_id"] = json!("short-key");
+        every.push(left_out);
+        let mut looked_up: Vec<String> = returned.iter().map(|id| (*id).to_owned()).collect();
+        if again {
+            // The row that returns stands behind its equals, and the held one behind them is not among them.
+            let equal = first
+                .iter()
+                .filter(|row| row["object"]["created_commit_seq"] == json!(9));
+            looked_up.pop();
+            looked_up.extend(equal.chain(&every).map(id));
+        }
+        let looked_up: Vec<&str> = looked_up.iter().map(String::as_str).collect();
+        let mut script = vec![
+            read(0, page(first, true)),
+            read(0, counting(page(second, false), "ranked", count)),
+        ];
+        script.extend(again.then(|| whole(page(every, false))));
+        script.extend([lookup(0, &looked_up), heads(0, returned)]);
+        fixture.script(shared(script));
+        let request = find_request(&handle, "alpha beta", limit, 1000);
+        let found = fixture.find(&request).await;
+        let results = returned.iter().map(|id| stated(id)).collect();
+        assert_eq!(found, answer(results, complete()), "{case}");
         fixture.calls();
     }
 }
@@ -2588,6 +2703,16 @@ async fn a_tie_past_the_bound_is_partial() {
             partial("scan_bound"),
         ),
         (
+            "just behind the cut",
+            any,
+            2,
+            1,
+            vec![ahead_of(tied(64))],
+            first,
+            first,
+            complete(),
+        ),
+        (
             "behind candidates",
             any,
             2,
@@ -2624,120 +2749,202 @@ async fn a_tie_past_the_bound_is_partial() {
     }
 }
 
-/// Under version 2 a tie at the cut is decided by the keys of all its rows. Where the first lookup leaves out one of them,
-/// on either side of the cut, or two of them have one key, or the gateway does not name one, none is a result: the answer
-/// is `partial` with `read_interrupted` and holds the row ahead of them alone. A row behind the cut is asked for once: a
-/// further lookup names the row of the cut alone that the first left `unresolved`, and its key then decides beside the
-/// others'. Equal rows that all stand inside the cut come in the order of their keys without the one that is left out. A
-/// row that the cut takes by its key and that no read serves leaves its place empty.
+/// Under version 2 a tie at the cut is decided by the keys of all its rows. Where the first lookup gives one of them no
+/// key, on either side of the cut, or the gateway does not name one, or the last row of the cut and the first behind it
+/// have one key, none of them is a result: the answer is `partial` with `read_interrupted` and holds the row ahead of
+/// them alone, here one of the same commit that holds more terms. A row behind the cut is asked for once: a further
+/// lookup names the rows of the cut alone that the first left `unresolved`, and their keys then decide beside the others.
 ///
-/// A gateway that returns the rows of a tie that have a key, or that decides by the keys it has, fails here.
+/// A row whose key puts it behind the cut changes nothing by what became of it since the scan, a correction among that,
+/// nor do two there with one key. One that its key puts within the cut and that is no live head, or that no read serves,
+/// leaves its place empty. Equal rows that all stand within the cut come in the order of their keys without the one that
+/// is left out, and one left out ahead of a tie takes nothing from it.
+///
+/// A gateway that returns the rows of a tie that have a key, that decides by the keys it has, or that gives the last
+/// place of the cut alone to the least key fails here, and so does one that takes a corrected row for one without a key.
 #[tokio::test]
 async fn a_tie_row_without_a_key_is_partial() {
-    let (fixture, handle) = bound_at_version_2(usize::MAX).await;
-    let unnamed = "z".repeat(513);
-    let first = |ids: &[&str], answers: &[&str]| chain(0, chains(answers)).asking(ids);
-    let retried = ["m-10", "busy", "short-key"];
-    let mut twice = lookup(0, &["m-10", "max-key", "short-key"]);
-    for at in [1, 2] {
-        twice.body.as_mut().unwrap()["chains"][at]["first_id"] = json!("self-same");
-    }
-    let mut unserved = heads(0, &["m-10", "short-key"]);
-    let rows = unserved.body.as_mut().unwrap()["rows"].as_array_mut();
-    rows.unwrap().truncate(1);
-    let interrupted = || partial("read_interrupted");
-    let alone = &["m-10"][..];
-    for (limit, tied, lookups, served, returned, report) in [
+    let unnamed = &"z".repeat(513)[..];
+    let (gap, full) = (|| partial("read_interrupted"), complete);
+    let ahead = &["a-9"][..];
+    let of = |tied: &[&'static str]| [ahead, tied].concat();
+    let trio = of(&["max-key", "self-b", "short-key"]);
+    let pair = of(&["max-key", "short-key"]);
+    let absent = of(&["absent", "max-key", "short-key"]);
+    let behind = of(&["max-key", "short-key", "unresolved"]);
+    let moved = of(&["max-key", "moved", "short-key"]);
+    let four = of(&["max-key", "self-b", "short-key", "x-1"]);
+    let [busy, spent, retried] = [
+        ["busy", "short-key"],
+        ["unresolved"; 2],
+        ["unresolved", "short-key"],
+    ]
+    .map(|ids| of(&ids));
+    // The first lookup's answer for `ids` with `members` in the place of its own in the entries at `positions`.
+    let altered = |ids: &[&str], positions: &[usize], members: Value| {
+        let mut step = lookup(0, ids);
+        for at in positions {
+            let entry = &mut step.body.as_mut().unwrap()["chains"][*at];
+            entry
+                .as_object_mut()
+                .unwrap()
+                .extend(members.as_object().unwrap().clone());
+        }
+        step
+    };
+    let same = || json!({"first_id": "self-same"});
+    let answered = |ids: &[&str], words: &[&str]| chain(0, chains(words)).asking(ids);
+    let at_9 = |ids: &[&'static str]| ids.iter().map(|id| (9, *id)).collect::<Vec<_>>();
+    for (case, limit, rows, lookups, returned, report) in [
         (
+            "none in the cut",
             2,
-            &["absent", "max-key", "short-key"][..],
-            vec![lookup(0, &["m-10", "absent", "max-key", "short-key"])],
-            heads(0, alone),
-            alone,
-            interrupted(),
+            at_9(&absent),
+            vec![lookup(0, &absent)],
+            ahead,
+            gap(),
         ),
         (
+            "none behind the cut",
             2,
-            &["max-key", "moved", "short-key"],
-            vec![lookup(0, &["m-10", "max-key", "moved", "short-key"])],
-            heads(0, alone),
-            alone,
-            interrupted(),
+            at_9(&behind),
+            vec![lookup(0, &behind)],
+            ahead,
+            gap(),
         ),
         (
-            2,
-            &["max-key", "short-key", "unresolved"],
-            vec![lookup(0, &["m-10", "max-key", "short-key", "unresolved"])],
-            heads(0, alone),
-            alone,
-            interrupted(),
+            "none, two in the cut",
+            3,
+            at_9(&absent),
+            vec![lookup(0, &absent)],
+            ahead,
+            gap(),
         ),
         (
-            2,
-            &retried[1..],
-            vec![
-                first(&retried, &["m-10", "unresolved", "unresolved"]),
-                lookup(0, &["busy"]),
-            ],
-            heads(0, alone),
-            alone,
-            interrupted(),
+            "two in the cut",
+            3,
+            at_9(&four),
+            vec![lookup(0, &four)],
+            &["a-9", "x-1", "short-key"],
+            full(),
         ),
         (
-            2,
-            &retried[1..],
-            vec![
-                first(&retried, &["m-10", "unresolved", "short-key"]),
-                lookup(0, &["busy"]),
-            ],
-            heads(0, &["m-10", "busy"]),
-            &["m-10", "busy"],
-            complete(),
-        ),
-        (
-            2,
-            &["max-key", "short-key"],
-            vec![twice],
-            heads(0, alone),
-            alone,
-            interrupted(),
-        ),
-        (
-            2,
-            &["max-key", &unnamed],
-            vec![lookup(0, alone)],
-            heads(0, alone),
-            alone,
-            interrupted(),
-        ),
-        (
+            "all in the cut",
             4,
-            &["absent", "max-key", "short-key"],
-            vec![lookup(0, &["m-10", "absent", "max-key", "short-key"])],
-            heads(0, &["m-10", "short-key", "max-key"]),
-            &["m-10", "short-key", "max-key"],
-            interrupted(),
+            at_9(&absent),
+            vec![lookup(0, &absent)],
+            &["a-9", "short-key", "max-key"],
+            gap(),
         ),
         (
+            "asked again, none behind",
             2,
-            &["max-key", "short-key"],
-            vec![lookup(0, &["m-10", "max-key", "short-key"])],
-            unserved,
-            alone,
-            interrupted(),
+            at_9(&busy),
+            vec![answered(&busy, &spent), lookup(0, &["busy"])],
+            ahead,
+            gap(),
+        ),
+        (
+            "asked again",
+            2,
+            at_9(&pair),
+            vec![answered(&pair, &retried), lookup(0, &["max-key"])],
+            &["a-9", "short-key"],
+            full(),
+        ),
+        (
+            "one key at the cut",
+            3,
+            at_9(&trio),
+            vec![altered(&trio, &[2, 3], same())],
+            ahead,
+            gap(),
+        ),
+        (
+            "one key behind it",
+            2,
+            at_9(&trio),
+            vec![altered(&trio, &[2, 3], same())],
+            &["a-9", "max-key"],
+            full(),
+        ),
+        (
+            "corrected within",
+            2,
+            at_9(&moved),
+            vec![lookup(0, &moved)],
+            ahead,
+            gap(),
+        ),
+        (
+            "corrected behind",
+            2,
+            at_9(&pair),
+            vec![altered(&pair, &[1], json!({"head_id": "new"}))],
+            &["a-9", "short-key"],
+            full(),
+        ),
+        (
+            "ended behind",
+            2,
+            at_9(&pair),
+            vec![altered(&pair, &[1], json!({"head_live": false}))],
+            &["a-9", "short-key"],
+            full(),
+        ),
+        (
+            "unserved",
+            2,
+            at_9(&of(&["hidden", "max-key"])),
+            vec![lookup(0, &of(&["hidden", "max-key"]))],
+            &["a-9", "hidden"],
+            gap(),
+        ),
+        (
+            "unnamed",
+            2,
+            vec![(9, "a-9"), (9, "max-key"), (9, unnamed)],
+            vec![lookup(0, ahead)],
+            ahead,
+            gap(),
+        ),
+        (
+            "unnamed in the cut",
+            2,
+            vec![(9, "max-key"), (9, unnamed), (8, "m-8")],
+            vec![lookup(0, &["max-key"])],
+            &["max-key"],
+            gap(),
+        ),
+        (
+            "unnamed ahead",
+            2,
+            vec![(10, unnamed), (9, "max-key"), (9, "unresolved")],
+            vec![lookup(0, &["max-key", "unresolved"])],
+            &[],
+            gap(),
+        ),
+        (
+            "none ahead",
+            2,
+            vec![(10, "absent"), (9, "max-key"), (9, "short-key")],
+            vec![lookup(0, &absent[1..])],
+            &["short-key"],
+            gap(),
         ),
     ] {
-        let mut rows = vec![memory(10, "m-10", "alpha")];
-        rows.extend(tied.iter().map(|id| memory(9, id, "alpha")));
-        let mut script = vec![read(0, page(rows, false))];
+        let (fixture, handle) = bound_at_version_2(usize::MAX).await;
+        let text = |id| if id == "a-9" { "alpha beta" } else { "alpha" };
+        let rows = rows.into_iter().map(|(seq, id)| memory(seq, id, text(id)));
+        let mut script = vec![read(0, page(rows.collect(), false))];
         script.extend(lookups);
-        script.push(served);
+        script.extend((!returned.is_empty()).then(|| heads(0, returned)));
         fixture.script(shared(script));
         let request = find_request(&handle, "alpha beta", limit, 1000);
         let found = fixture.find(&request).await;
-        let results = returned.iter().map(|id| stated(id)).collect();
-        assert_eq!(found, answer(results, report), "{tied:?} at limit {limit}");
-        fixture.calls();
+        let served = returned.iter().filter(|id| **id != "hidden");
+        let results = served.map(|id| stated(id)).collect();
+        assert_eq!(found, answer(results, report), "{case}");
     }
 }
 

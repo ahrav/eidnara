@@ -36,7 +36,7 @@ struct Opened {
     is_off: bool,
 }
 
-/// A memory of the double: its commit, its object id, which is its key, and its summary.
+/// A memory of the double: its commit, its object id, which is its key where [`Store::keys`] holds no other, and its summary.
 type Stored = (i64, String, String);
 
 /// What runs once, right behind the answer to a call of the kind, with as many of the kind answered ahead of it.
@@ -79,6 +79,8 @@ struct Store {
     failing: Vec<(PathBuf, &'static str, Fails)>,
     /// The members that take the place of its own in the next answer to a call of the kind on the route at the root.
     alters: Option<(PathBuf, &'static str, Value)>,
+    /// The key of each object id that is a correction; every other memory's is its object id.
+    keys: BTreeMap<String, String>,
     /// The commit that hid each object id.
     hidden: BTreeMap<String, i64>,
     /// The state each answered read was asked at, `None` for the tip.
@@ -298,10 +300,12 @@ impl Seam for Workspaces {
         }
         let store = self.store();
         let served = store.served(route, store.tip);
+        let keys = store.keys.clone();
         drop(store);
         let chains = ids.iter().map(|id| {
             if served.iter().any(|(_, served, _)| served == id) {
-                resolved_entry(id, id, id, 1, true)
+                let key = keys.get(*id).map_or(*id, String::as_str);
+                resolved_entry(key, id, key, 1, true)
             } else {
                 json!({"state": "absent"})
             }
@@ -783,15 +787,31 @@ async fn one_find_over_four_workspaces_ranks_them_at_one_state_and_cuts_once() {
     assert_eq!(answer, found(&ranked, turned.map(complete).to_vec()));
 }
 
+/// A tie that lies whole within the cut is not parted by an equal record of the next source behind it: the record of the
+/// first source that the gateway does not name is left out alone, and its equal is a result.
+#[tokio::test]
+async fn an_equal_record_of_the_next_source_parts_no_tie() {
+    let double = Workspaces::default();
+    double.write("w-a", 7, "in-a", "alpha");
+    double.write("w-a", 7, &"z".repeat(513), "alpha");
+    double.write("w-b", 7, "in-b", "alpha");
+    let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+    let answer = bound.find(&["a", "b"], "alpha", 2).await;
+    let reports = vec![interrupted("a"), complete("b")];
+    assert_eq!(answer, found(&[("a", "in-a")], reports));
+}
+
 /// SC2 over drawn stores: a Find of sources in a drawn order, the host's candidates among them, answers what one sort
 /// of all their records gives, by the
-/// count of terms, the commit, the source's place and the id. A candidate has no commit and stands behind each memory
-/// that holds as many terms. Commits are drawn from a few, so equal ranks are common.
+/// count of terms, the commit, the source's place and the key. A candidate has no commit and stands behind each memory
+/// that holds as many terms. Commits are drawn from a few, so equal ranks are common, and a memory's key is drawn beside
+/// its object id, so the two order equal memories of one source apart. The keys are looked up once for each source that
+/// has a result, and for no other.
 #[tokio::test]
 async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
     const WORDS: [&str; 4] = ["alpha", "bravo", "charlie", "delta"];
     let entries = [("a", "w-a"), ("b", "w-b"), ("c", "w-c"), ("d", "w-d")];
-    let mut ties = 0;
+    let (mut ties, mut parted) = (0, 0);
     for seed in 0..300 {
         let mut rng = Rng(seed);
         let double = Workspaces::default();
@@ -806,7 +826,7 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             let words = WORDS.into_iter().filter(|_| rng.chance(50));
             let words: Vec<&str> = words.collect();
             let text = format!("{} noted", words.join(" "));
-            let id = format!("{:02x}-{number}", rng.below(256));
+            let mut id = format!("{:02x}-{number}", rng.below(256));
             let mut seq = 1 + rng.below(3) as i64;
             let source = if rng.chance(25) {
                 candidates.push(candidate(&id, &text));
@@ -816,6 +836,9 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             } else {
                 let (alias, workspace) = rng.pick(&entries);
                 double.write(workspace, seq, &id, &text);
+                let key = format!("{:02x}-k{number}", rng.below(256));
+                double.store().keys.insert(id, key.clone());
+                id = key;
                 alias
             };
             let matched = words.iter().filter(|word| **word != "delta").count();
@@ -832,6 +855,10 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             .filter(|pair| ranks(&pair[0]) == ranks(&pair[1]))
             .count();
         let limit = 1 + rng.below(8);
+        let place = |one: &(usize, i64, usize, String)| (ranks(one), one.2);
+        let is_parted = |ends: &[(usize, i64, usize, String)]| place(&ends[0]) == place(&ends[1]);
+        let ends = expected.get(limit - 1..=limit);
+        parted += usize::from(ends.is_some_and(|ends| ends[0].1 < 3 && is_parted(ends)));
         let results = expected.iter().take(limit);
         let results: Vec<(&str, &str)> = results
             .map(|(_, _, place, id)| (order[*place], id.as_str()))
@@ -843,8 +870,23 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             .await;
         let reports = order.iter().map(|source| complete(source)).collect();
         assert_eq!(answer, found(&results, reports), "seed {seed}");
+        let of_results = entries
+            .iter()
+            .filter(|(alias, _)| results.iter().any(|(it, _)| it == alias));
+        let of_results: BTreeSet<_> = of_results
+            .map(|(_, workspace)| unmapped_root(workspace))
+            .collect();
+        let mut looked_up = double.store().calls.clone();
+        looked_up.retain(|(_, kind)| *kind == "chain");
+        assert_eq!(looked_up.len(), of_results.len(), "seed {seed}");
+        let looked_up: BTreeSet<_> = looked_up.into_iter().map(|(root, _)| root).collect();
+        assert_eq!(looked_up, of_results, "seed {seed}");
     }
     assert!(ties > 100, "{ties} equal ranks were drawn");
+    assert!(
+        parted > 5,
+        "{parted} cuts parted equal memories of one source"
+    );
 }
 
 /// The sources of a Find share its one budget. A source that was decided ahead of the deadline keeps its report; one
