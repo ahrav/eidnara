@@ -105,6 +105,8 @@ function installIsolatedHome(): { configDir: string; opencodeConfigPath: string 
     process.env.XDG_CONFIG_HOME = configHome;
     process.env.XDG_DATA_HOME = join(root, ".local", "share");
     process.env.PATH = binDir;
+    // The default is one place for every process of this user, so a doctor would read the log of the machine.
+    process.env.EIDNARA_LOG_PATH = join(root, "eidnara.log");
     delete process.env.OPENCODE_CONFIG_DIR;
     // The conflict detector reads these as extra config layers; the host's own config must not leak in.
     delete process.env.OPENCODE_CONFIG;
@@ -466,6 +468,49 @@ describe("doctor OpenCode conflict repair", () => {
             }
         },
     );
+
+    it("names the settings without effect in the user's file, and none in a project's", async () => {
+        const { configDir } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        mkdirSync(join(cwd, ".eidnara"), { recursive: true });
+        const { restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((m: string) => {
+            warns.push(m);
+        });
+        const run = async (user: unknown) => {
+            writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), user);
+            writeJsonc(join(cwd, ".eidnara", "eidnara.jsonc"), { sqlite: { cache_size_mb: 256 } });
+            warns.length = 0;
+            await runDoctor({ cwd });
+            return warns.filter((m) => m.includes("have no effect"));
+        };
+        const ofTheProject =
+            "Ignoring sqlite.* from project config (no effect: nothing reads it, whichever file sets it).";
+        try {
+            expect(await run({ history_summarizer: { model: "openai/gpt-6" } })).toEqual([]);
+            const said = await run({
+                history_summarizer: { model: "openai/gpt-6", prompt: "Be brief." },
+                disabled_hooks: ["a-hook"],
+            });
+            expect(said).toEqual([
+                expect.stringContaining(
+                    "have no effect: disabled_hooks, history_summarizer.prompt.",
+                ),
+            ]);
+            expect(warns.filter((m) => m.includes("sqlite"))).toEqual([
+                expect.stringContaining(ofTheProject),
+            ]);
+            // One key in both files is told of both, and neither says that it does something.
+            expect(await run({ sqlite: { cache_size_mb: 128 } })).toEqual([
+                expect.stringContaining("have no effect: sqlite."),
+            ]);
+            expect(warns.filter((m) => m.includes(ofTheProject))).toHaveLength(1);
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
 
     it("names history_summarizer.disable as the cause that nothing folds", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
@@ -878,6 +923,65 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("says that messages wait also while the user's own key turns the summarizer off", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        try {
+            for (const [disable, times] of [
+                [true, 1],
+                [false, 0],
+            ] as const) {
+                infos.length = 0;
+                writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
+                    history_summarizer: { model: "openai/gpt-6", disable },
+                });
+                await runDoctor({ cwd });
+                const lead = "By the files that doctor reads: What you say still waits ";
+                expect(infos.filter((line) => line.startsWith(lead))).toHaveLength(times);
+            }
+        } finally {
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("warns of a summarizer that the daemon cannot call, though OpenCode can", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(unjudged(message));
+        });
+        try {
+            for (const [model, times] of [
+                ["github-copilot/gpt-5.4", 1],
+                ["openai/gpt-6", 0],
+            ] as const) {
+                warns.length = 0;
+                const config = { history_summarizer: { model } };
+                writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), config);
+                await runDoctor({ cwd });
+                const said = warns.filter((line) =>
+                    line.startsWith(`The daemon cannot call ${model}, `),
+                );
+                expect(said).toHaveLength(times);
+            }
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("names each file that turns a memory switch off as it is written, and the switch", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
@@ -917,6 +1021,46 @@ describe("doctor OpenCode read-only checks", () => {
             expect(successes).toContain("Eidnara user eidnara.jsonc parses as valid JSONC");
         } finally {
             infoSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("ends by sending to the warnings where one stands, and praises only where none does", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        writeJsonc(userConfig, { history_summarizer: { model: "openai/gpt-6" } });
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const warnings: string[] = [];
+        const last: string[] = [];
+        const spies = [
+            spyOn(log, "warn").mockImplementation((line) => void warnings.push(line)),
+            spyOn(prompts, "outro").mockImplementation((line) => void last.push(line)),
+        ];
+        const id = "readiness.storage";
+        const checks = [{ id, status: "pass", reason: "healthy", remediation: null }];
+        const run = (failures: object) =>
+            runDoctor({
+                cwd,
+                daemonStorage: observeDaemonStorage(
+                    async () => ({ state: "running", checks, ...failures }) as never,
+                ),
+            });
+        try {
+            expect(await run({})).toBe(0);
+            expect(warnings).toEqual([]);
+            const models = [{ position: 1, cause: "credential_refused" }];
+            const opencode = { model_chain_digest: "0", models };
+            expect(await run({ summarizer_failures: { opencode } })).toBe(0);
+            expect(warnings).toHaveLength(1);
+            expect(last).toEqual([
+                "Everything looks good! ✨",
+                "Nothing failed, but 1 warning stands above. Look for WARN.",
+            ]);
+        } finally {
+            for (const spy of spies) spy.mockRestore();
             restore();
         }
     });

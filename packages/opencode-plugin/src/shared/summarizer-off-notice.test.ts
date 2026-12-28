@@ -60,8 +60,10 @@ describe("the notice of a summarizer that the user's file turns off", () => {
         expect(off({ memory_reviewer })).toBe(
             "summarizes no session, takes no memory from new messages and reviews no memory",
         );
-        expect(off({ memory_reviewer, history_summarizer: { disable: true } })).toBe(
-            "reviews no memory",
+        const without = { memory_reviewer, history_summarizer: { disable: true } };
+        expect(off(without)).toBe("reviews no memory");
+        expect(summarizerOffNotice(without)).toContain(
+            "is read once you take the key out and name a summarizer model. ",
         );
         const alone =
             "To have the review alone, take the summarizer's models out in place of the key.";

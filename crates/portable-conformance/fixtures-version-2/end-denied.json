@@ -1,0 +1,28 @@
+{
+  "name": "an end is denied before Bind, on a binding of version 1 and where Bind listed no end, one of memory or of host_records is malformed, a member named end is, and none of these ends anything",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each of these leaves served", "writer": "assistant", "lineage": "own"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "the memory of the mapped alias, which each of these leaves served too", "writer": "assistant", "lineage": "in-b"}},
+    {"end": {"gateway": "g", "expect": "denied"}},
+    {"end": {"gateway": "g", "source": "memory", "expect": {"refused": "malformed_request"}}},
+    {"end": {"gateway": "g", "source": "host_records", "expect": {"refused": "malformed_request"}}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "reach", "end"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read", "end"], "expect": {"bound": {"version": 1}}}},
+    {"bind": {"gateway": "k", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"end": {"gateway": "h", "expect": "denied"}},
+    {"end": {"gateway": "h", "source": "north", "expect": "denied"}},
+    {"end": {"gateway": "k", "expect": "denied"}},
+    {"end": {"gateway": "g", "handle_of": "k", "expect": "denied"}},
+    {"end": {"gateway": "g", "source": "memory", "expect": {"refused": "malformed_request"}}},
+    {"end": {"gateway": "g", "source": "host_records", "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"end": "north"}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "extra": {"end": "north"}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "own"}}},
+    {"read": {"gateway": "g", "source": "north", "key": {"latest": "in-b"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "in-b"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "own"}}},
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "own"}}}
+  ]
+}

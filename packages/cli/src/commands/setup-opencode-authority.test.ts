@@ -1603,7 +1603,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
     it.each([
         false,
         true,
-    ])("refuses a typed unsupported summarizer in OpenCode setup (dry run: %p)", async (dryRun) => {
+    ])("holds a summarizer that the daemon cannot call at its question in OpenCode setup (dry run: %p)", async (dryRun) => {
         const copilot = "github-copilot/gpt-5.4";
         writeFileSync(
             join(root, "bin", "opencode"),
@@ -1612,12 +1612,22 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         const config = '{"history_summarizer":{"module_model":"openai/gpt-5.4"}}\n';
         writeFileSync(eidnaraConfig, config);
         const prompts = new ScriptedPrompts([false, false], ["model"]);
-        prompts.text = async () => copilot;
+        let refused: string | undefined;
+        prompts.text = async (
+            _message: string,
+            { validate }: { validate?: (value: string) => string | undefined } = {},
+        ) => {
+            refused = validate?.(copilot);
+            return "openai/gpt-5.5";
+        };
 
-        expect(await runSetup(dryRun, { io: prompts })).toBe(1);
-        expect(prompts.transcript()).toContain("error:Choose a provider/model");
-        expect(existsSync(opencodeConfig)).toBe(false);
-        expect(existsSync(join(root, ".config", "opencode", "tui.jsonc"))).toBe(false);
-        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(config);
+        expect(await runSetup(dryRun, { io: prompts })).toBe(0);
+        expect(refused).toStartWith(
+            "The daemon calls models of these providers alone: anthropic, ",
+        );
+        expect(existsSync(opencodeConfig)).toBe(!dryRun);
+        const written = readFileSync(eidnaraConfig, "utf-8");
+        if (dryRun) expect(written).toBe(config);
+        else expect(written).toContain('"openai/gpt-5.5"');
     });
 });

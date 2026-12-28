@@ -480,7 +480,10 @@ async fn open_once(root: PathBuf) -> Result<KernelStore, KernelError> {
     match tokio::task::spawn_blocking(move || KernelStore::open(&root)).await {
         Ok(result) => result,
         Err(error) => {
-            reportln!("daemon: kernel store open worker failed: {error}");
+            reportln!(
+                "daemon: kernel store open worker failed: {}",
+                crate::panic_words::how_it_ended(&error)
+            );
             Err(KernelError::Fault)
         }
     }
