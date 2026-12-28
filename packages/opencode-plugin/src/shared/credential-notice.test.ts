@@ -453,13 +453,12 @@ describe("credential notices", () => {
             routeNotices().answered(config, found, DAEMON);
         const lost = `so anthropic models cannot fold history for it, and ${UNSAVED}`;
         const unstated =
-            "Eidnara cannot tell that this session calls anthropic at the provider's own address with the " +
-            "environment's ANTHROPIC_API_KEY";
+            "Eidnara cannot tell that this session calls anthropic at the provider's own address";
         const absent = answer({ anthropic: "absent_on_route" });
         expect(tell(both, absent)).toBe(
             "This session is not compacted where setup turned OpenCode's own compaction off: " +
-                `${unstated}, ${lost}. ${COMPACT} Drop OpenCode's own key, sign-in or profile, if any: ` +
-                "`opencode auth logout`, settings. " +
+                `${unstated}, ${lost}. ${COMPACT} See that OpenCode lists anthropic: ` +
+                "`disabled_providers` and `enabled_providers` in its settings. " +
                 "Or name only models of other providers, which get the text.",
         );
         const first =

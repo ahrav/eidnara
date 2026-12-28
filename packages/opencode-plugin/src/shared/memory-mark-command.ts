@@ -236,7 +236,7 @@ function evidenceFlags(args: MemoryMarkArgs): string[] {
 }
 
 /** The command line that names `args`, as a user would type it again. */
-function commandLine(args: MemoryMarkArgs): string {
+export function commandLine(args: MemoryMarkArgs): string {
     const words = [args.event, markableId(args.objectId), ...evidenceFlags(args)];
     return `/${MEMORY_MARK_COMMAND} ${words.join(" ")}`;
 }

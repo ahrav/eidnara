@@ -593,7 +593,7 @@ Reachability: default-production - every `kernel.commit` carries an intent
 (`project.rs:138-146`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#memoryMarkOperationId`), and both
-command callers pass it in (in the current tree `command-handler.ts:549`,
+command callers pass it in (in the current tree `command-handler.ts:550`,
 `pi-plugin/src/commands/eidnara-memory-mark.ts:194`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:445-456`), so replay serves the client's reissue, the
@@ -629,7 +629,7 @@ different digest returns `invalid/operation_key_reused`
 (`commit.rs:1271-1277`). Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`client.ts:330-331`, `:505`); a replay whose original `result` predates the
+(`client.ts:335-336`, `:511-515`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
