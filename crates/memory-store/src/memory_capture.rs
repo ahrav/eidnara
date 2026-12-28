@@ -3794,6 +3794,12 @@ mod tests {
         writer.execute_batch("BEGIN IMMEDIATE").unwrap();
         let begun = Instant::now();
         assert!(abandon(100, false).is_err());
+        // The stop is said behind the unread guard, while the call waits for the writer.
+        let looks = std::cell::Cell::new(0);
+        let stop = || looks.replace(looks.get() + 1) >= 3;
+        let later = begun + Duration::from_secs(60);
+        let stopped = store.abandon_captures_of_project("/project", 5, later, &stop);
+        assert!(stopped.is_err());
         assert!(begun.elapsed() < Duration::from_secs(3));
         writer.execute_batch("ROLLBACK").unwrap();
         let held = store.hold_unread_captures();
