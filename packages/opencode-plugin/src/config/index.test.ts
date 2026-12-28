@@ -332,7 +332,7 @@ describe("loadPluginConfig — secret redaction", () => {
         expect(result.configWarnings?.join("\n")).toContain("injection_budget_tokens");
     });
 
-    it("hands the host no command value that the schema refused", () => {
+    it("hands the host no command value of the user's that the schema refused", () => {
         const pruned = loadWithUserConfig(
             '{"command": {"x": {"template": "t", "subtask": "yes"}, "y": {"template": "u"}}}',
         );
@@ -341,8 +341,22 @@ describe("loadPluginConfig — secret redaction", () => {
         // The template is required, so its command goes.
         const refused = '{"command": {"x": {"template": 5}}}';
         expect(loadWithUserConfig(refused).command).toEqual({});
-        const ofAProject = loadDetailedWithTierFiles({}, { "eidnara.jsonc": refused });
-        expect(ofAProject.config.command).toBeUndefined();
+    });
+
+    // Rejects a loader that adds a project's entry or lets it replace the user's.
+    it("hands the host no command of a project's file, of a right form or a wrong one, and keeps the user's", () => {
+        const own = { mine: { template: "u" } };
+        for (const entry of [{ template: "t" }, { template: 5 }, { description: "no template" }]) {
+            const { config } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ command: own }) },
+                { "eidnara.jsonc": JSON.stringify({ command: { x: entry, mine: entry } }) },
+            );
+            expect({ entry, command: config.command, warnings: config.configWarnings }).toEqual({
+                entry,
+                command: own,
+                warnings: [IGNORED_PROJECT_COMMAND],
+            });
+        }
     });
 
     it("does not run a context_researcher whose disable has a wrong form", () => {
@@ -1156,6 +1170,31 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
+    // Rejects a load that drops a comment that nothing closes, with whatever stands in it, and reads the rest.
+    it("a text with a block comment that nothing closes gives no object, and a closed one is dropped", () => {
+        withTierDir((dir) => {
+            const path = join(dir, "eidnara.jsonc");
+            for (const [text, on] of [
+                ['{ "memory": { "enabled": true } } /* "memory": { "enabled": false }', false],
+                ['{ "memory": { "enabled": true /* "/*" } } */ } }', true],
+                ['{ "memory": { "enabled": true } } // "/*', true],
+            ] as const) {
+                writeFileSync(path, text);
+                for (const { config, admission } of [
+                    loadUserTierConfigText(path, text),
+                    loadUserTierConfigDetailed(path),
+                ]) {
+                    const { enabled, auto_promote, auto_capture, auto_search } = config.memory;
+                    const switches = [enabled, auto_promote, auto_capture, auto_search.enabled];
+                    expect([text, switches]).toEqual([text, [on, on, on, on]]);
+                    expect(admission.status).toBe(on ? "admitted" : "unresolved");
+                    const told = `${path} gives no JSON object and may turn memory off, so memory is off.`;
+                    expect((config.configWarnings ?? []).includes(told)).toBe(!on);
+                }
+            }
+        });
+    });
+
     it("a text that gives no object is judged alone, whatever file stands beside its path", () => {
         withTierDir((dir) => {
             const path = join(dir, "eidnara.jsonc");
@@ -1166,7 +1205,10 @@ describe("tier readers name the refused file and key path", () => {
 
             const { config, admission } = loadUserTierConfigText(path, "[]");
 
-            expect(config.memory.enabled).toBe(true);
+            expect(config.memory.enabled).toBe(false);
+            expect(config.configWarnings).toContain(
+                `${path} gives no JSON object and may turn memory off, so memory is off.`,
+            );
             expect(admission).toEqual({
                 status: "unresolved",
                 reason: `${path}: failed to load config: config top level must be a JSON object, got array`,
@@ -1724,17 +1766,28 @@ describe("loadPluginConfigDetailed: the files that turn memory off", () => {
                 ["project", ".eidnara/eidnara.jsonc"],
             ],
         ],
+        // A string is a no of its tier, and no file holds a literal `false` to name.
         ["neither, with a string", {}, { enabled: "false" }, undefined],
+        ["the user's, cut short", undefined, {}, [["user", "eidnara/eidnara.jsonc", "unread"]]],
+        [
+            "the project's, cut short, and the user's",
+            { enabled: false },
+            undefined,
+            [
+                ["user", "eidnara/eidnara.jsonc"],
+                ["project", ".eidnara/eidnara.jsonc", "unread"],
+            ],
+        ],
     ])("names %s", (_name, user, project, sources) => {
-        const { config } = loadDetailedWithUserAndProjectConfig(
-            JSON.stringify({ memory: user }),
-            JSON.stringify({ memory: project }),
-        );
-        expect(config.memory.enabled).toBe(sources === undefined);
+        const textOf = (memory: object | undefined) =>
+            memory === undefined ? '{ "memory": {' : JSON.stringify({ memory });
+        const { config } = loadDetailedWithUserAndProjectConfig(textOf(user), textOf(project));
+        expect(config.memory.enabled).toBe(false);
         expect(
-            config.memoryOffSources?.map(({ tier, shownPath }) => [
+            config.memoryOffSources?.map(({ tier, shownPath, unread }) => [
                 tier,
                 shownPath.split("/").slice(-2).join("/"),
+                ...(unread ? ["unread"] : []),
             ]),
         ).toEqual(sources);
     });
@@ -1812,7 +1865,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     const recoveryKept = (warnings: readonly string[] | undefined) =>
         (warnings ?? []).filter((warning) => warning.includes("Config recovery kept"));
     const ignoredProject =
-        "[config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+        "[config] Config recovery failed for the merged config, so this load ignores the project config, but for its memory switches, and uses the validated user config.";
     const allDefaults = "Config recovery failed, using all defaults.";
     const ignoredCommand = IGNORED_PROJECT_COMMAND;
 
@@ -1841,7 +1894,13 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     leaf,
                     project,
                     value: false,
-                    warnings: [rejection(leaf)],
+                    warnings:
+                        project === true
+                            ? [rejection(leaf)]
+                            : [
+                                  expect.stringContaining(`memory.${leaf} is no boolean, so`),
+                                  rejection(leaf),
+                              ],
                     sources: { userConfig: "ok", projectConfig: "schema-recovery" },
                     loadOutcome: "schema-recovery",
                     recovered: [],
@@ -2324,12 +2383,12 @@ describe("fold-authority parity fixture", () => {
             "[config] configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary;",
         );
         expect(result.config.configWarnings?.[0]).toContain(
-            "If the file gives no JSON object and the daemon holds no earlier version of it, memory is off for new sessions. (",
+            "If the file gives no JSON object, memory can be off for new sessions. (",
         );
         expect(result.config.configWarnings?.join("\n")).not.toContain("native compaction");
         // A host shows the first 512 characters, so a long path takes none of these words away.
         expect(unresolvedConfigurationWarning("x".repeat(600)).slice(0, 512)).toContain(
-            "memory is off for new sessions. (xxx",
+            "memory can be off for new sessions. (xxx",
         );
         // Nor do these words take the reason away, by which the user finds their slip: the longest one of a file is whole
         // behind a path of 120 characters.

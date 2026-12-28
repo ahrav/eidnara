@@ -13,6 +13,7 @@ import {
     isMissingTier,
     readTierFile,
     rejectedAuthorityKeys,
+    screenProjectTier,
     screenUserTier,
     withdrawUnresolvedFoldAuthority,
 } from "@eidnara/opencode/config/fold-authority";
@@ -26,6 +27,7 @@ import {
     type MemoryOffSource,
     type MemoryOptOutTier,
     memoryOffSources,
+    memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
@@ -104,6 +106,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     authorityRejections: string[];
     /** The warning on the user's file where its list of transient tools cannot be read. */
     unreadTransientTools?: string;
+    /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
+    unreadPath?: string;
 }
 
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
@@ -114,10 +118,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         read = readTierFile(path, scope);
         const { rawText, rejections: refusals } = read;
         checkNesting(rawText, 1);
-        const screen =
-            scope === "user"
-                ? screenUserTier(rawText)
-                : { text: rawText, rejections: [], warnings: [] };
+        const screen = scope === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
         const substituted = substituteConfigVariables({
             text: screen.text,
             configPath: path,
@@ -183,6 +184,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             scope,
             config: {},
             ...optOutsBeside(beside),
+            unreadPath: path,
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
@@ -512,6 +514,9 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (a.scope === b.scope) return 0;
         return a.scope === "user" ? -1 : 1;
     });
+    const optOutTiers = mergeFiles.map((file) =>
+        memoryOptOutTier(file.scope, file, file.loadOutcome),
+    );
     const userLoaded = mergeFiles.find((f) => f.scope === "user");
     const userRaw = userLoaded?.config;
     if (userLoaded) {
@@ -581,19 +586,14 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
     }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
-    const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
-    const tiers: MemoryOptOutTier[] = [
-        { tier: "user", raw: userRaw ?? {}, path: userLoaded?.path },
-        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
-    ];
-    for (const warning of keepMemorySwitchOptOuts(parsed.config, tiers)) {
-        warnings.push(`[merged config] ${warning}`);
-    }
     const admission = admissionOf(loadedFiles);
     // First, since the start toast and the doctors show a few warnings alone.
     warnings.unshift(
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(
             (warning) => `[config] ${warning}`,
+        ),
+        ...keepMemorySwitchOptOuts(parsed.config, optOutTiers).map(
+            (warning) => `[merged config] ${warning}`,
         ),
     );
     const unread = userLoaded?.unreadTransientTools;
@@ -601,11 +601,13 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
-        projectConfig: projectLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
+        projectConfig:
+            loadedFiles.find((loaded) => loaded.scope === "project")?.loadOutcome ??
+            ("ok" as LoadOutcome),
     };
 
     return {
-        config: { ...parsed.config, memoryOffSources: memoryOffSources(tiers) },
+        config: { ...parsed.config, memoryOffSources: memoryOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,

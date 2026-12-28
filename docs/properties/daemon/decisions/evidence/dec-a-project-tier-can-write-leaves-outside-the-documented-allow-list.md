@@ -20,8 +20,9 @@ either off, as Section 7.9 of `docs/host-wire-protocol.md` and the schema descri
 of both keys in `packages/opencode-plugin/src/config/schema/eidnara.ts` state.
 Source and tests establish implementation evidence. The absent source-catalog
 `CONFIGURATION.md` is not current evidence. A Rust reference labeled "in the
-current tree" names a definition, a reference to a `packages/`
-or `docs/` path names its line in the current tree, and every
+current tree" and each reference of the form `file#name` name a definition of the
+current tree, a reference to a line of a `packages/`
+or `docs/` path names it in the current tree, and every
 other line reference names the snapshot. The historical discovery notes keep
 the sources of their time.
 
@@ -65,12 +66,17 @@ loaders reach the same effective values before the merge through
 `constrainProjectMemorySwitches`
 (`packages/opencode-plugin/src/config/project-security.ts#constrainProjectMemorySwitches`), which
 removes any project leaf other than a literal `false` over a user `false`. The
-daemon and the loaders differ for a `memory.enabled` that is no boolean. Over a
-user `false` all three warn, and the effective value is `false`. Where neither
-tier holds a literal `false`, the daemon reads such a value of either tier as
-`false` and warns, and a loader that returns a configuration reads `true`. For a
-non-boolean project `memory.auto_promote` over a user `false` the loaders warn, and
-the daemon reads no value and stays silent; the effective value is `false`.
+daemon and the loaders read a `memory.enabled`, `memory.auto_promote` or
+`memory.auto_capture` that is no boolean one way: as the `false` of its tier, with
+a warning that names the key and the file, also where the other tier holds a
+literal `true` or `false`. A `memory` that is no object counts so for each of the
+three (`crates/daemon/src/config.rs#switch_at`,
+`packages/opencode-plugin/src/config/project-security.ts#memorySwitchIn`). A
+project's `memory.auto_search.enabled` of such a form counts as a project `false`,
+and a user's as a user `false`, which a project `true` still overrides. A tier file
+that gives no object counts as a `false` of its tier for each of the four; at the
+daemon an earlier object that it holds of that file stands in for it, and a loader
+holds none.
 For a project's `enabled` at the top level that is not `true` the daemon keeps
 the project's memory off, and the loaders drop the key with a warning and read
 memory as if the key were not there.
@@ -80,14 +86,16 @@ The loaders keep a literal `false` through schema recovery with
 (`packages/opencode-plugin/src/config/project-security.ts#keepMemorySwitchOptOuts`). A parse
 that falls back to schema defaults restores the switches from its own input, so
 a user-tier parse keeps the user's `false` (OpenCode
-`packages/opencode-plugin/src/config/index.ts:462`, Pi
-`packages/pi-plugin/src/config/index.ts:433`). A merged parse that cannot be
+`packages/opencode-plugin/src/config/index.ts#pluginConfigFromParse`, Pi
+`packages/pi-plugin/src/config/index.ts#parsePiConfig`). A merged parse that cannot be
 repaired returns a clone of the validated user tier and ignores the project
-config for that load (`packages/opencode-plugin/src/config/index.ts:453`,
-`packages/pi-plugin/src/config/index.ts:428`). After the merged parse, each
-loader restores a `false` from the decoded user tier or the sanitized project
-tier (`packages/opencode-plugin/src/config/index.ts:684`,
-`packages/pi-plugin/src/config/index.ts:580`); in Pi this also restores a
+config for that load, but for its memory switches (the same two functions). After the merged parse, each
+loader restores a `false` from both tiers as their files were read, the user's behind
+the replacement of its tokens, and takes a project's `true` for the search hint
+(`packages/opencode-plugin/src/config/index.ts#inspectPluginConfig`,
+`packages/pi-plugin/src/config/index.ts#loadPiConfigDetailed`). The loaders take the
+two (`packages/opencode-plugin/src/config/project-security.ts#memoryOptOutTier`) ahead
+of `stripUnsafeProjectConfigFields`, which deletes a `memory` that is no object; in Pi this also restores a
 project `false` that the fallback to a user block dropped.
 
 The schedule is user-only (`config.rs:667`), so a project cannot
@@ -110,7 +118,7 @@ switch to `ProjectAllowed` fails to compile.
 
 The daemon reads project config itself (`:262-274`), so TypeScript filtering
 does not replace the Rust policy. TypeScript independently removes project
-`cache_ttl` (`packages/opencode-plugin/src/config/project-security.ts:402-407`) and
+`cache_ttl` and
 `memory.injection_budget_tokens`
 (`packages/opencode-plugin/src/config/project-security.ts#stripUnsafeProjectConfigFields`). The guidance path is resolved
 after the merge from the user tier only (`config.rs:278-279`, `:408-419`);
@@ -144,14 +152,17 @@ resolution, not only the in-memory merge.
 Observe tier policy and file admission apart. In the in-memory merge, the
 project tier is read only through the registered pointers, so a key outside
 `ConfigKey::pointer()` leaves the effective config unchanged, except a `memory`
-that is no object, which reads as `memory.enabled` off, and the keys by which
-`switch_keys` and a top-level `memory.auto_promote` turn a memory switch off. File admission is
+that is no object, which reads as each of the four switches off, a
+`memory.auto_search` that is no object, which reads as its `enabled` off, and the keys by which
+`switch_keys`, a top-level `memory.auto_promote` and a project's top-level
+`memory.auto_capture` turn a memory switch off. File admission is
 a separate verdict: an unknown key inside the `history_summarizer` or
 `compaction` block of a file-backed tier marks the configuration `Unresolved`
 and withdraws fold authority (`authority_rejections`,
 `crates/daemon/src/config.rs#authority_rejections` in the current tree), even when a previously
-admitted copy of that tier still supplies its values, apart from a
-`memory.enabled` that the rejected tier reads as off.
+admitted copy of that tier still supplies its values, apart from each of the four
+switches that the rejected tier reads as off, where no project turns the search
+hint of a rejected user's file on again.
 
 Existing checks remain `unaudited`. The first seven are snapshot evidence at
 `74044960e`:
@@ -184,7 +195,7 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   read the project value with no warning. It has no row whose project value
   equals the user's. The OpenCode and Pi loader tests named "project memory
   switches" assert the agreeing-false row, a non-boolean project value over a
-  user `false` (the loaders warn; the daemon warns for `memory.enabled` alone),
+  user `false` (the loaders warn of the ignored value and of its form),
   both switches in one project block, and the opt-outs through schema recovery.
 - In the current tree, `a_project_turns_text_compression_off_and_not_on`
   (`crates/daemon/src/config.rs#a_project_turns_text_compression_off_and_not_on`) asserts six pairs of
@@ -199,6 +210,13 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   of both files through one configuration cache and asserts `memory.enabled`, the
   admission and each warning that names `/memory/enabled`: for values that are no
   boolean, a `memory` that is no object, and the opt-out of a rejected tier.
+- In the current tree, `a_wrong_form_names_its_key_and_its_file` in
+  `crates/daemon/src/config.rs` and the case of that name in
+  `packages/pi-plugin/src/config/index.test.ts`, which runs both loaders, assert for
+  each of the four switches and each tier the value and the warning. The rows of
+  `memory-switch-cases.json` hold the three readers to one record, but for the
+  differences that `PLUGIN_DIFFERS` in
+  `packages/opencode-plugin/src/config/__tests__/memory-switch-cases.ts` names with their reasons.
 
 These checks justify partial exercise, not a complete independent policy oracle.
 

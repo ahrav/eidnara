@@ -227,6 +227,27 @@ export function readTierFile(
     return { rawText: bytes.toString("utf8"), rejections };
 }
 
+/** So many repeated keys of a file are told of, as at the daemon (`TOLD_REPEATS`). A project's file can hold any number. */
+const TOLD_REPEATS = 8;
+
+/** Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead. */
+function repeatedKeyWarnings(rawText: string): string[] {
+    const keys = repeatedKeyPaths(parseJsoncTree(rawText)).map((path) =>
+        redactConfigIssuePath(path).join("."),
+    );
+    return [...new Set(keys)]
+        .slice(0, TOLD_REPEATS)
+        .map(
+            (key) =>
+                `${key} stands more than once. Only the last one counts, and nothing of the others does.`,
+        );
+}
+
+/** Throws where the text is no JSONC, as its parse behind this does. */
+export function screenProjectTier(rawText: string): ReturnType<typeof screenUserTier> {
+    return { text: rawText, rejections: [], warnings: repeatedKeyWarnings(rawText) };
+}
+
 /** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
 const MAX_TIER_NESTING = 127;
 
@@ -263,11 +284,7 @@ export function screenUserTier(rawText: string): {
         };
     }
     let text = rawText;
-    // Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead.
-    const warnings = repeatedKeyPaths(parseJsoncTree(rawText)).map(
-        (path) =>
-            `${redactConfigIssuePath(path).join(".")} stands more than once. Only the last one counts, and nothing of the others does.`,
-    );
+    const warnings = repeatedKeyWarnings(rawText);
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         warnings.push(warning);
@@ -296,8 +313,8 @@ export function withoutAuthorityBlocks(written: Record<string, unknown>): Record
 export function unresolvedConfigurationWarning(reason: string): string {
     return (
         "configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new " +
-        "summary; its daemon can go by older settings or the defaults. If the file gives no JSON object and the daemon " +
-        `holds no earlier version of it, memory is off for new sessions. (${reason})`
+        "summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for " +
+        `new sessions. (${reason})`
     );
 }
 

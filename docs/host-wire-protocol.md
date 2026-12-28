@@ -2322,28 +2322,33 @@ that time, a yes takes nothing: `memory.capture` answers `store_failed` with an 
 no that the store did not take is lost where the daemon ends ahead of the next look. Where the clock is set back while
 capture is off, a message that bears a later time than the last look can be taken. A tier file that is there and gives
 no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular file, is a link that its tier does not
-follow, or is or lies below a link without a target), or whose path or link's target cannot be looked up, turns
-`memory.enabled` and `memory.auto_promote` off for every route that binds before it reads, with a warning, unless this
-daemon holds the object that an earlier load admitted from that same file; an object admitted from the tier's other
-filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc` where anything
-stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its settings and an
-object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the three still
-holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under each of
-these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
+follow, is or lies below a link without a target, or holds at any depth an object with the key
+`$serde_json::private::RawValue`, which this daemon refuses), or whose path or link's target cannot be looked up, turns
+`memory.enabled`, `memory.auto_promote` and `memory.auto_capture` off for every route that binds before it reads, with a
+warning, unless this daemon holds the object that an earlier load admitted from that same file; an object admitted from
+the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc`
+where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its
+settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the
+three still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
+each of these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
 `memory.enabled` written as one key at the top level, and `enabled` inside a top-level `memory`. The names are compared
 without letter case, and `enabled` with or without its last letter. A `true` sets nothing under any of them but
 `memory.enabled` itself, and undoes no `false`. A top-level `memory` in other letters that holds anything but an object,
 `true` among them, counts as `memory.enabled` set to `false` too; of an object there the daemon reads the switch alone,
-also beside a block `memory`. A top-level key `memory.auto_promote` turns `memory.auto_promote` off where it is `false`,
-and else sets nothing, and in a project's file `memory.auto_capture` does so for `memory.auto_capture`. A project's
-value reaches no other project, but for a route below a checkout's root, as given behind this. The daemon warns of each
-such key that the schema does not hold, of a top-level `enabled` that is no boolean, and of a project's that is `false`.
-It warns of every other key at the top level or inside `memory` that the schema does not hold, and changes nothing for
-it, but can turn capture off for one in the user's own file. Each plugin refuses to start over a switch in another
-spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a warning, and ignores a
-project's with a warning. The pinned build of the portable contract's release 1 follows `memory.enabled` alone. Where a
-route's project root holds no entry `.git` and a directory above it does, the project tier of the nearest such
-directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture` opt-outs and nothing
+also beside a block `memory`. Inside `memory`, an `auto_promote` or an `auto_capture` that is no boolean counts as
+`false` in either tier, with a warning, and where `memory` is no object each of the three does. A top-level key
+`memory.auto_promote`, in exactly these letters, turns `memory.auto_promote` off where it is `false` or no boolean, and
+in a project's file a top-level key `memory.auto_capture`, in exactly these letters, turns `memory.auto_capture` off
+where it is `false` or no boolean, each also beside a nested literal `true`. A `true` sets nothing under either key, and
+undoes no `false`. A project's value reaches no other project, but for a route below a checkout's root, as given behind
+this. The daemon warns of each such key that the schema does not hold, of a top-level `enabled` that is no boolean, and
+of a project's that is `false`. It warns of every other key at the top level or inside `memory` that the schema does not
+hold, and changes nothing for it, but can turn capture off for one in the user's own file. Each plugin refuses to start
+over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
+warning, and ignores a project's with a warning. The pinned build of the portable contract's release 1 follows
+`memory.enabled` alone. Where a route's project root holds no entry `.git` and a directory above it does, the project
+tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture`
+opt-outs and nothing
 else: where that tier turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
 route's own project tier says, and no earlier object stands in for that file. `memory.statement_reading.enabled`,
