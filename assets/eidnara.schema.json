@@ -336,12 +336,10 @@
           "type": "object",
           "properties": {
             "default": {
+              "default": "5m",
               "type": "string"
             }
           },
-          "required": [
-            "default"
-          ],
           "additionalProperties": {
             "type": "string"
           }

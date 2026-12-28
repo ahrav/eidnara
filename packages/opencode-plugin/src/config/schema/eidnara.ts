@@ -436,7 +436,10 @@ export const EidnaraConfigSchema = z
             "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
         ),
         cache_ttl: z
-            .union([z.string(), z.strictObject({ default: z.string() }).catchall(z.string())])
+            .union([
+                z.string(),
+                z.strictObject({ default: z.string().default("5m") }).catchall(z.string()),
+            ])
             .default("5m")
             .describe(
                 'Cache TTL: string (e.g. "5m", "1h", "30s") or per-model object ({ default: "5m", "model-id": "10m" }). Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
