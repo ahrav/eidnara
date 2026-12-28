@@ -6,7 +6,7 @@ export const MEMORY_STATUS_KEY = "eidnara-memory";
 
 export interface StatusLineDeps {
     projectIdentity: string;
-    /** Returning `undefined` clears `MEMORY_STATUS_KEY` at session start. */
+    /** Returning `undefined` clears `MEMORY_STATUS_KEY`. */
     memoryNotice?: (ctx: ExtensionContext) => string | undefined;
 }
 
@@ -35,11 +35,14 @@ function reportedTokens(message: unknown): number | undefined {
     return tokens > 0 ? tokens : undefined;
 }
 
-export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps): void {
+/**
+ * Returns what sets the memory key for the project of now, which the caller runs ahead of each prompt: a project's root
+ * can change within a session, as where a directory gets a `.git` of its own, and capture follows it.
+ */
+export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps) {
     void deps.projectIdentity;
 
-    pi.on("session_start", async (_event, ctx) => {
-        updateStatusLine(ctx, deps, true);
+    const paintMemoryNotice = (ctx: ExtensionContext) => {
         if (!deps.memoryNotice) return;
         let notice: string | undefined;
         try {
@@ -48,8 +51,15 @@ export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps): void
             // If project configuration loading throws, the handler clears MEMORY_STATUS_KEY.
         }
         ctx.ui.setStatus(MEMORY_STATUS_KEY, notice);
+    };
+    pi.on("session_start", async (_event, ctx) => {
+        updateStatusLine(ctx, deps, true);
+        paintMemoryNotice(ctx);
     });
-    pi.on("agent_end", async (_event, ctx) => updateStatusLine(ctx, deps));
+    pi.on("agent_end", async (_event, ctx) => {
+        updateStatusLine(ctx, deps);
+        paintMemoryNotice(ctx);
+    });
     // Compaction and tree navigation change the context the last response measured.
     const remeasure = async (_event: unknown, ctx: ExtensionContext) => {
         const sessionId = resolveSessionId(ctx);
@@ -76,6 +86,7 @@ export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps): void
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setStatus(MEMORY_STATUS_KEY, undefined);
     });
+    return paintMemoryNotice;
 }
 
 export function updateStatusLine(ctx: ExtensionContext, deps: StatusLineDeps, force = false): void {

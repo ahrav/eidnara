@@ -22,7 +22,9 @@ import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     loadBeside,
+    type MemoryOffSource,
     type MemoryOptOutTier,
+    memoryOffSources,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
@@ -59,7 +61,7 @@ export interface LoadPiConfigOptions {
 }
 
 export interface LoadPiConfigResult {
-    config: EidnaraConfig;
+    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
@@ -552,10 +554,12 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
     }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
-    for (const warning of keepMemorySwitchOptOuts(parsed.config, [
-        { tier: "user", raw: userRaw ?? {} },
-        { tier: "project", raw: projectRaw },
-    ])) {
+    const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
+    const tiers: MemoryOptOutTier[] = [
+        { tier: "user", raw: userRaw ?? {}, path: userLoaded?.path },
+        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
+    ];
+    for (const warning of keepMemorySwitchOptOuts(parsed.config, tiers)) {
         warnings.push(`[merged config] ${warning}`);
     }
     const admission = admissionOf(loadedFiles);
@@ -566,14 +570,13 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         ),
     );
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
-    const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
         projectConfig: projectLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
     };
 
     return {
-        config: parsed.config,
+        config: { ...parsed.config, memoryOffSources: memoryOffSources(tiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,

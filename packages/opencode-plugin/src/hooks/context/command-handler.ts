@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
 import type { PluginContext } from "../../plugin/types";
@@ -496,6 +497,7 @@ const NO_PROJECT: MemoryList = {
 async function executeMemoryMark(
     deps: {
         kernelClient?: KernelClientResolver;
+        memoryOffSources?: readonly MemoryOffSource[];
         isSessionDeleted?: (sessionId: string) => boolean;
         namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
     },
@@ -512,10 +514,8 @@ async function executeMemoryMark(
         return `${answer}\nFrom a shell in the project's directory: ${RUN_FORM} <mark> <object_id> ${MEMORY_MARK_CONFIRM_FLAG}`;
     }
     if (!deps.kernelClient) {
-        return formatMemoryMarkOutcome(
-            { kind: "refused", step: "preview", state: { kind: "disabled" } },
-            parsed.args,
-        );
+        const state = { kind: "disabled", sources: deps.memoryOffSources } as const;
+        return formatMemoryMarkOutcome({ kind: "refused", step: "preview", state }, parsed.args);
     }
     const projectRoot = await deps.namedProjectRoot?.(sessionId);
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
@@ -551,7 +551,7 @@ async function executeMemoryList(
     signal: AbortSignal,
 ): Promise<MemoryList> {
     if (!deps.kernelClient) {
-        const text = renderToolStateText({ kind: "disabled" });
+        const text = renderToolStateText({ kind: "disabled", sources: deps.memoryOffSources });
         return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
     }
     const projectRoot = await deps.namedProjectRoot?.(sessionId);
@@ -616,6 +616,7 @@ interface CommandHandlerDeps extends ReplyDeps {
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
+    memoryOffSources?: readonly MemoryOffSource[];
     /** The daemon keys session state by `(session, project_root)`; commands route by the same directory the transform resolved for the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     /** The same directory, where OpenCode itself named it for the session and it is no fallback. */

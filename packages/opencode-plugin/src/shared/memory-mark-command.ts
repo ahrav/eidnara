@@ -618,11 +618,12 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             ].join("\n");
         }
         case "refused": {
+            const needs = outcome.state.kind === "disabled" ? " A mark needs memory on." : "";
             const recorded = outcome.open === "recorded";
             if (recorded || (outcome.open === "sent" && !repeatCanTell(outcome.state))) {
                 const what = recorded
                     ? "The mark is recorded, and the daemon does not say what it did."
-                    : `An earlier send of the mark had no answer and may have been applied. This line was refused, and a repeat cannot tell. ${renderToolStateText(outcome.state)}`;
+                    : `An earlier send of the mark had no answer and may have been applied. This line was refused, and a repeat cannot tell. ${renderToolStateText(outcome.state)}${needs}`;
                 return [
                     `${title}: Outcome Unknown`,
                     "",
@@ -646,7 +647,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             return [
                 `${title}: ${outcome.step === "preview" ? "Preview" : "Commit"} Refused`,
                 "",
-                `${renderToolStateText(outcome.state)} (${stateKey(outcome.state)})`,
+                `${renderToolStateText(outcome.state)}${needs} (${stateKey(outcome.state)})`,
             ].join("\n");
         }
     }

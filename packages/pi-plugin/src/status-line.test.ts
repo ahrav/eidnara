@@ -123,6 +123,27 @@ describe("Pi footer memory notice", () => {
             expect(statuses.at(-1)).toBeUndefined();
         }
     });
+
+    it("clears a notice that stands where the read of the project's configuration throws", async () => {
+        const off = "Memory is off, by a file.";
+        let refused = false;
+        const counting = createCountingPi();
+        const paint = registerStatusLine(counting.pi as never, {
+            projectIdentity: "",
+            memoryNotice: () => {
+                if (refused) throw new Error("the project's file is refused");
+                return off;
+            },
+        });
+        const { ctx, statuses, keys } = statusRecordingContext("ses-footer-refused", 50_000);
+        paint(ctx as never);
+        expect(statuses.at(-1)).toBe(off);
+        // The root is now one whose file does not load: the sentence of the earlier project must not stand over it.
+        refused = true;
+        paint(ctx as never);
+        expect(keys.at(-1)).toBe(MEMORY_STATUS_KEY);
+        expect(statuses.at(-1)).toBeUndefined();
+    });
 });
 
 function statusRecordingContext(sessionId: string, tokens: number) {

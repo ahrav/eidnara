@@ -63,6 +63,12 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
                 ...settings,
+                // A root that is refused by the time of a refresh leaves the dialog as it stands: a refresh that fails keeps its detail.
+                projectSettings: () => {
+                    const now = deps.resolveProjectSettings(ctx);
+                    if (typeof now === "string") throw new Error(now);
+                    return now;
+                },
             };
             const root = resolveProjectRootDirectory(ctx.cwd);
 
@@ -150,6 +156,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) lines.push("", ...statusProjectLines(root, root));
                 const memory = [
+                    dialogDeps.storedMemoryOff,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
                     memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
                 ].filter((text) => text !== undefined);

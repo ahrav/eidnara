@@ -10,6 +10,7 @@ import {
     MIN_EXECUTE_THRESHOLD_PERCENTAGE,
     MIN_EXECUTE_THRESHOLD_TOKENS,
     parseEidnaraConfig,
+    shownFilePath,
     unknownConfigKeyGroups,
 } from "./schema/eidnara";
 
@@ -708,10 +709,29 @@ export function constrainProjectTextCompression(args: {
     return warnings;
 }
 
-/** A decoded config tier and the name a restored-switch warning gives it. */
+/** A decoded config tier, the name a restored-switch warning gives it, and the path of the file that `raw` was read from. */
 export interface MemoryOptOutTier {
     tier: "user" | "project";
     raw: Record<string, unknown>;
+    path?: string;
+}
+
+/** A file that turns memory off. `shownPath` is for a text alone: `shownFilePath` has escaped and clipped it. */
+export type MemoryOffSource = Readonly<{ tier: MemoryOptOutTier["tier"]; shownPath: string }>;
+
+function tiersTurningOff(tiers: readonly MemoryOptOutTier[], leaf: keyof EidnaraConfig["memory"]) {
+    return tiers.filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false);
+}
+
+/**
+ * The files among `tiers` that hold a `false` at `memory.enabled`, as the load read them; `undefined` where it can name
+ * no file, which says nothing of whether memory is on. It reads the raw tiers, since the merged value names no file.
+ */
+export function memoryOffSources(tiers: readonly MemoryOptOutTier[]) {
+    const sources = tiersTurningOff(tiers, "enabled").flatMap(({ tier, path }) =>
+        path === undefined ? [] : [{ tier, shownPath: shownFilePath(path) }],
+    );
+    return sources.length > 0 ? sources : undefined;
 }
 
 /**
@@ -732,9 +752,7 @@ export function keepMemorySwitchOptOuts(
     }
     for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
         if (config.memory[leaf] === false) continue;
-        const sources = tiers
-            .filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false)
-            .map(({ tier }) => tier);
+        const sources = tiersTurningOff(tiers, leaf).map(({ tier }) => tier);
         if (sources.length === 0) continue;
         config.memory[leaf] = false;
         const holders =
@@ -758,8 +776,8 @@ export function loadBeside<T>(path: string, load: (beside: string) => T | null):
  * literal `false` of `enabled` and below `memory`, and the user's whole `pi` and `system_prompt_injection`, so that
  * neither a plugin nor a project turns on or widens what that file turns off or restricts. A `context_researcher` that
  * the user's file sets up in any way stays off. The daemon keeps the `false` of `memory.enabled` and then promotes nothing either (`read_discovered` in
- * `crates/daemon/src/config.rs`). A file with an unknown key comes back whole and under its own name, and the loader's
- * check of the keys refuses it.
+ * `crates/daemon/src/config.rs`). A file with an unknown key comes back whole, and the loader's check of the keys refuses
+ * it. The tier's path is then that of the `eidnara.json`, so that a text on a value names the file that holds it.
  */
 export function optOutsBeside(beside: TierText | null): Partial<TierText> {
     if (!beside) return {};
@@ -780,7 +798,7 @@ export function optOutsBeside(beside: TierText | null): Partial<TierText> {
         if (beside.tokensSubstituted && Object.hasOwn(config, key)) off[key] = config[key];
     // The file that cannot be read may turn the agent off, and a block without `disable` runs on the host's model.
     if (off.context_researcher !== undefined) off.context_researcher = { disable: true };
-    return { config: off };
+    return { path, config: off };
 }
 
 /**
