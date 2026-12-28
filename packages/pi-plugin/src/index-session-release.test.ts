@@ -46,6 +46,7 @@ import {
     piCaptureMessages,
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
+import { CAPTURE_OFF_FILES } from "@eidnara/opencode/testing/capture-off-files";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
@@ -538,7 +539,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(texts).toHaveLength(1);
             // The session stores this answer, so the file has no directory in it.
             expect(texts[0]).toContain(
-                `**Memory:** ${saidOf("eidnara.jsonc")} Automatic capture is off`,
+                `**Memory:** ${saidOf("eidnara.jsonc")} Memory is off for this project (eidnara.jsonc). What you say here can still be read`,
             );
             // The command and both tools get the file from the same load.
             const cause = `(memory.enabled = false in the project's file ${file})`;
@@ -559,6 +560,52 @@ describe("Pi daemon transport across runtime teardown", () => {
                 );
                 expect(JSON.stringify(answer?.content)).toContain(cause);
             }
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each(
+        CAPTURE_OFF_FILES,
+    )("the_status_under_a_projects_no_says_what_can_still_be_read: $name", async (files) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            capture: "off",
+        }));
+        try {
+            const { registrations, shutdown } = await registeredHandlers({
+                memory: files.user,
+                // Without a summarizer Pi has no dialog.
+                history_summarizer: { model: "provider/m" },
+            });
+            const cwd = projectDirectory();
+            const file = join(cwd, ".eidnara", "eidnara.jsonc");
+            writeFileSync(file, JSON.stringify({ memory: files.project }));
+            const texts: string[] = [];
+            Object.assign(registrations.pi, {
+                appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
+            });
+            let drawn = "";
+            const custom = async (
+                open: (...args: unknown[]) => { render(width: number): string[]; dispose?(): void },
+            ) => {
+                const same = (_name: string, text: string) => text;
+                const theme = { fg: same, bold: (text: string) => text };
+                const dialog = open({ requestRender() {} }, theme, undefined, () => {});
+                drawn = Bun.stripANSI(dialog.render(200).join(" ")).replace(/[│\s]+/g, " ");
+                dialog.dispose?.();
+            };
+            const base = captureContext({});
+            const ctx = { ...base, cwd, ui: { ...base.ui, custom } };
+            const status = registrations.commandHandlers.get("eidnara-status");
+            await status?.("", { ...ctx, hasUI: false });
+            await status?.("", { ...ctx, hasUI: true });
+            // The session stores the text, so the file has no directory in it. The line on memory that a file turned off stays ahead.
+            expect(texts).toHaveLength(1);
+            expect(texts[0]?.match(/^\*\*Memory:\*\* .*$/m)?.[0]).toEndWith(
+                ` ${files.said("eidnara.jsonc")}`,
+            );
+            expect(drawn).toContain(` ${files.said(file)} `);
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();

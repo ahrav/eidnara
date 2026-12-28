@@ -10,6 +10,7 @@ import {
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "../config/fold-authority";
+import type { LoadedOffSources } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
@@ -284,16 +285,43 @@ export function waitingMessagesText(status: unknown): string | undefined {
 }
 
 /**
+ * What a status says while capture is off where the project's file alone turned it off, as the plugin's own load read it:
+ * what is said then can be read once the line is gone. `undefined` beside a no in the user's own file, for a file that gave
+ * no object and so holds no such line, and where a switch that is misread or `memory.auto_promote` keeps capture off too.
+ * With `isStored` the file goes by its name alone, as in {@link storedMemoryOffNotice}.
+ */
+export function projectCaptureOffText(
+    config: LoadedOffSources & { memory?: { auto_promote?: boolean } },
+    isStored = false,
+): string | undefined {
+    const { memory, memoryOffSources = [], captureOffSources = [], isSwitchMisread } = config;
+    if (isSwitchMisread || memory?.auto_promote === false) return undefined;
+    const noes = [...memoryOffSources, ...captureOffSources];
+    const [no] = noes;
+    const isProjects = noes.every(({ tier, unread }) => tier === "project" && !unread);
+    if (no === undefined || !isProjects) return undefined;
+    const what = memoryOffSources.length > 0 ? "Memory" : "Automatic capture";
+    const file = isStored ? basename(no.shownPath) : no.shownPath;
+    return `${what} is off for this project (${file}). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.`;
+}
+
+/**
  * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
  * `session.status`, how many of them this session does not get, and then `notice`.
  * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
- * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
- * matter. What the store
+ * has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one. This
+ * session gives nothing to a model for it then, so a model that is missing does not matter. What the store
  * of sources and the reviews do goes by switches of their own, of which this says nothing.
  */
-export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
+export function memoryStatusText(
+    status: unknown,
+    notice: string | undefined,
+    projectOff?: string,
+): string | undefined {
     const isOff = isCaptureOff(status);
-    const off = "Automatic capture is off: it takes nothing from what you say in this session now.";
+    const off =
+        projectOff ??
+        "Automatic capture is off: it takes nothing from what you say in this session now.";
     const waits = waitingIn(status);
     if (waits === undefined) return isOff ? off : notice;
     const { count, since, others } = waits;

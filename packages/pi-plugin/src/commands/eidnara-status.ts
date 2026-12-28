@@ -201,7 +201,11 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     dialogDeps.storedMemoryOff,
                     dialogDeps.standingNotice,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
-                    memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
+                    memoryStatusText(
+                        daemonStatus,
+                        dialogDeps.memoryNotice,
+                        dialogDeps.storedProjectCaptureOff,
+                    ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);

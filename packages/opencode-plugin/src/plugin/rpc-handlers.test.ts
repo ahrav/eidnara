@@ -4,8 +4,9 @@ import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } fro
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { inspectPluginConfig } from "../config";
 import type { ConfigAdmission } from "../config/fold-authority";
-import type { MemoryOffSource } from "../config/project-security";
+import type { LoadedOffSources } from "../config/project-security";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
@@ -31,6 +32,7 @@ import {
 } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
+import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-files";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import {
@@ -83,7 +85,7 @@ function register(
     /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
     named: (sessionId: string) => string | null = () => directory,
     admission: ConfigAdmission = ADMITTED,
-    memoryOffSources?: readonly MemoryOffSource[],
+    sources: LoadedOffSources = {},
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -110,7 +112,7 @@ function register(
                 host: { connection_file: MISSING_CONNECTION_FILE },
                 ...configOverrides,
             }),
-            memoryOffSources,
+            ...sources,
         },
         admission,
         client: naming(named),
@@ -313,13 +315,45 @@ describe("registerRpcHandlers", () => {
                 undefined,
                 undefined,
                 undefined,
-                [source],
+                { memoryOffSources: [source] },
             );
             const detail = (await handlers.get("status-detail")?.({
                 sessionId: "ses-handler-memory-off",
             })) as unknown as StatusDetail;
             expect(detail.memoryNotice).toStartWith(said);
             expect(detail.memoryNotice).toContain(capture);
+        }
+    });
+
+    test.each(
+        CAPTURE_OFF_FILES,
+    )("the_status_under_a_projects_no_says_what_can_still_be_read: status-detail, $name", async (files) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-status-capture-off-"));
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        try {
+            const file = writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, root);
+            const { memory, memoryOffSources, captureOffSources, isSwitchMisread } =
+                inspectPluginConfig(root).config;
+            const { handlers } = register(
+                { memory },
+                { ...DAEMON_STATUS, capture: "off" },
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                { memoryOffSources, captureOffSources, isSwitchMisread },
+            );
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: "ses-handler-capture-off",
+            })) as unknown as StatusDetail;
+            expect(detail.memoryNotice).toBe(files.said(file));
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
         }
     });
 
@@ -537,23 +571,29 @@ describe("registerRpcHandlers", () => {
         afterAll(() => rmSync(work, { recursive: true, force: true }));
 
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
-        function two(named: (sessionId: string) => string | null, summary = "") {
+        function two(
+            named: (sessionId: string) => string | null,
+            status: { summary?: string; capture?: "off" } = {},
+        ) {
             const ends = new AbortController();
             const instance = (
                 directory: string,
                 percentage: number,
                 settings: Record<string, unknown>,
             ) => {
+                const shownPath = join(directory, "eidnara.jsonc");
                 const live = createLiveSessionState();
                 const { authority, published } = recordedAuthority();
                 const { handlers, calls } = register(
                     { execute_threshold_percentage: percentage, ...settings },
-                    { ...DAEMON_STATUS, summary },
+                    { ...DAEMON_STATUS, summary: "", ...status },
                     live,
                     authority,
                     ends.signal,
                     directory,
                     named,
+                    undefined,
+                    { captureOffSources: [{ tier: "project", shownPath }] },
                 );
                 return { live, handlers, calls, published };
             };
@@ -605,6 +645,20 @@ describe("registerRpcHandlers", () => {
             }
         });
 
+        test("is told of the file of its own project that turned capture off, and of none where no instance runs it", async () => {
+            for (const [at, said] of [
+                [
+                    otherAt,
+                    `Automatic capture is off for this project (${join(otherAt, "eidnara.jsonc")}).`,
+                ],
+                [join(work, "elsewhere"), "Automatic capture is off: it takes nothing"],
+            ] as const) {
+                const { poll, end } = two(() => at, { capture: "off" });
+                expect((await poll(`ses-off-${at.length}`)).notice).toStartWith(said);
+                end();
+            }
+        });
+
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {
             const elsewhere = two(() => join(work, "elsewhere"));
             expect(await elsewhere.poll("ses-elsewhere")).toEqual(OF_NOBODY);
@@ -618,10 +672,9 @@ describe("registerRpcHandlers", () => {
             unnamed.end();
 
             // The daemon says that it does not fold this session.
-            const native = two(
-                () => null,
-                "fold authority native; user config none; session ses: idle",
-            );
+            const native = two(() => null, {
+                summary: "fold authority native; user config none; session ses: idle",
+            });
             expect(await native.poll("ses-native")).toEqual({ ...OF_NOBODY, compaction: false });
             native.end();
         });

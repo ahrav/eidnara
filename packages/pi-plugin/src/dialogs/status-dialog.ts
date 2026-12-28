@@ -90,6 +90,10 @@ export interface StatusDialogDeps {
     memoryOff?: string;
     /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
     storedMemoryOff?: string;
+    /** What stands while the daemon says that capture is off, where the project's file alone turned it off. */
+    projectCaptureOff?: string;
+    /** `projectCaptureOff` for the text answer, as `storedMemoryOff`. */
+    storedProjectCaptureOff?: string;
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
@@ -617,7 +621,10 @@ export function buildPiStatusDetail(
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
     const memoryText =
-        [deps.standingNotice, memoryStatusText(daemonStatus, deps.memoryNotice)]
+        [
+            deps.standingNotice,
+            memoryStatusText(daemonStatus, deps.memoryNotice, deps.projectCaptureOff),
+        ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);

@@ -622,6 +622,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
+    /** What the status says while capture is off, where the project's file alone turned it off. */
+    projectCaptureOff?: string;
     /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
     memoryOffUnread?: string;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
@@ -904,7 +906,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
-                    memoryStatusText(rustStatus, deps.memoryNotice),
+                    memoryStatusText(rustStatus, deps.memoryNotice, deps.projectCaptureOff),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const combinedStatus = lines.join("\n");

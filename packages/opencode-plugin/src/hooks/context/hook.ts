@@ -10,7 +10,7 @@ import {
     compactionOffText,
     emptyChainCause,
 } from "../../config/fold-authority";
-import type { MemoryOffSource } from "../../config/project-security";
+import type { LoadedOffSources } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
@@ -57,6 +57,7 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     openCodeQuestionAnswers,
+    projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
     storedMemoryOffNotice,
@@ -189,7 +190,7 @@ export interface EidnaraDeps {
     directory: string;
     onSessionCacheInvalidated?: (sessionId: string) => void;
     liveSessionState?: LiveSessionState;
-    config: {
+    config: LoadedOffSources & {
         protected_tags: number;
         /** User-level setting that lets a session started exactly in the canonical home directory use it as the project. */
         allow_home_project?: boolean;
@@ -220,7 +221,6 @@ export interface EidnaraDeps {
             enabled: boolean;
             min_chars: number;
         };
-        memoryOffSources?: readonly MemoryOffSource[];
         host?: { connection_file: string };
         /** Compaction-off mode gate. Resolved ONCE here at the
          *  session-hook construction boundary via isCompactionEnabled; the
@@ -1675,6 +1675,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         servesEditor,
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config, deps.admission),
+        projectCaptureOff: projectCaptureOffText(deps.config, true),
         memoryOffUnread: isMemoryOffUnread(deps.config)
             ? storedMemoryOffNotice(deps.config)
             : undefined,

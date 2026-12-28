@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
-import type { MemoryOffSource } from "../config/project-security";
+import type { LoadedOffSources } from "../config/project-security";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
     readGitEntry,
@@ -71,6 +71,7 @@ import {
     memoryExtractionNotice,
     memoryOffNotice,
     memoryStatusText,
+    projectCaptureOffText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
@@ -134,6 +135,8 @@ interface SessionOwner {
     /** The loaded settings, read by key. */
     config: Record<string, unknown>;
     memoryNotice: string | undefined;
+    /** What the status says while capture is off, where the project's file alone turned it off. */
+    projectCaptureOff: string | undefined;
     /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
     memoryOffUnread: string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
@@ -874,7 +877,7 @@ export function registerRpcHandlers(
     rpcServer: EidnaraRpcServer,
     args: {
         directory: string;
-        config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+        config: EidnaraConfig & LoadedOffSources;
         /** The loader's word on the files that `config` came from. */
         admission: ConfigAdmission;
         client: PluginContext["client"] | null;
@@ -926,6 +929,7 @@ export function registerRpcHandlers(
         liveSessionState,
         config: rawConfig,
         memoryNotice: memoryExtractionNotice(config, args.admission),
+        projectCaptureOff: projectCaptureOffText(config),
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
@@ -1067,7 +1071,7 @@ export function registerRpcHandlers(
         const memory = [
             owner?.memoryOffUnread,
             owner?.liveSessionState.standingNotices.get(sessionId),
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice),
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, owner?.projectCaptureOff),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const offers = owner?.offersCapture === true && !detail.isSubagent;

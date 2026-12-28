@@ -23,10 +23,10 @@ import {
     constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
     loadBeside,
-    type MemoryOffSource,
+    loadedOffSources,
     type MemoryOptOutTier,
-    memoryOffSources,
     memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -68,7 +68,7 @@ export interface LoadPiConfigOptions {
 }
 
 export interface LoadPiConfigResult {
-    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+    config: EidnaraConfig & LoadedOffSources;
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
@@ -590,7 +590,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     };
 
     return {
-        config: { ...parsed.config, memoryOffSources: memoryOffSources(optOutTiers) },
+        config: { ...parsed.config, ...loadedOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,

@@ -1,0 +1,94 @@
+/**
+ * The settings files that turn capture off, and the sentence that both harnesses' statuses then have. The daemon says
+ * `capture: "off"` in each of these states, whoever wrote the no.
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+interface CaptureOffFiles {
+    name: string;
+    /** The `memory` of the user's own file, where it holds one. */
+    user?: Record<string, unknown>;
+    /** The same of the project's file. */
+    project?: Record<string, unknown>;
+    /** The sentence, with the project's file as the status shows it. */
+    said: (file: string) => string;
+}
+
+const OWN_NO = () =>
+    "Automatic capture is off: it takes nothing from what you say in this session now.";
+const LATER =
+    "What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
+
+export const CAPTURE_OFF_FILES: readonly CaptureOffFiles[] = [
+    {
+        name: "the project's file, memory.enabled",
+        project: { enabled: false },
+        said: (file) => `Memory is off for this project (${file}). ${LATER}`,
+    },
+    {
+        name: "the project's file, memory.auto_capture",
+        user: { auto_capture: true },
+        project: { auto_capture: false },
+        said: (file) => `Automatic capture is off for this project (${file}). ${LATER}`,
+    },
+    {
+        name: "the project's file, both keys",
+        project: { enabled: false, auto_capture: false },
+        said: (file) => `Memory is off for this project (${file}). ${LATER}`,
+    },
+    { name: "the user's own file, memory.enabled", user: { enabled: false }, said: OWN_NO },
+    {
+        name: "the user's own file, memory.auto_capture",
+        user: { auto_capture: false },
+        project: { auto_capture: true },
+        said: OWN_NO,
+    },
+    {
+        name: "both files, memory.auto_capture",
+        user: { auto_capture: false },
+        project: { auto_capture: false },
+        said: OWN_NO,
+    },
+    {
+        name: "both files, each with a key of its own",
+        user: { auto_capture: false },
+        project: { enabled: false },
+        said: OWN_NO,
+    },
+    {
+        name: "both files, each with the other's key",
+        user: { enabled: false },
+        project: { auto_capture: false },
+        said: OWN_NO,
+    },
+    // A value that is no boolean counts as a no, so the project's line is not all that keeps capture off.
+    {
+        name: "both files, the user's with a word in place of the false",
+        user: { auto_capture: "off" },
+        project: { auto_capture: false },
+        said: OWN_NO,
+    },
+    {
+        name: "the project's file, with a word for memory.enabled",
+        project: { enabled: "no", auto_capture: false },
+        said: OWN_NO,
+    },
+];
+
+/** Writes the files, the user's below `configHome`, and returns the path of the project's. */
+export function writeCaptureOffFiles(
+    { user, project }: CaptureOffFiles,
+    configHome: string,
+    directory: string,
+): string {
+    const file = join(directory, ".eidnara", "eidnara.jsonc");
+    for (const [path, settings] of [
+        [join(configHome, "eidnara", "eidnara.jsonc"), { memory: user }],
+        [file, { memory: project }],
+    ] as const) {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, JSON.stringify(settings));
+    }
+    return file;
+}

@@ -51,6 +51,7 @@ import {
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
+import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-off-files";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
@@ -9981,6 +9982,34 @@ describe("eidnara hook", () => {
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
             expect([text, answer.includes(text)]).toEqual([text, text === notice]);
         expect(answer.match(/disabled at plugin startup \((.+?)\) —/)?.[1]).toBe(cause);
+    });
+
+    it.each(
+        CAPTURE_OFF_FILES,
+    )("the_status_under_a_projects_no_says_what_can_still_be_read: /eidnara-status, $name", async (files) => {
+        const root = useTempDataHome("hook-status-capture-off-");
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        try {
+            const project = join(root, "project");
+            writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, project);
+            const fake = createFakeModuleClient(() => ({ result: { capture: "off" } }));
+            const config = buildEidnaraHookConfig(inspectPluginConfig(project).config);
+            const deps = createDeps({ config, rustModeModuleClient: fake.client });
+            const answer = await answerOf(
+                requireHook(createEidnaraHook(deps))["command.execute.before"](
+                    { command: "eidnara-status", sessionID: "ses-capture-off", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+            // The answer can stand in a log, so the file has no directory in it.
+            expect(answer.match(/^\*\*Memory:\*\* .*$/m)?.[0]).toBe(
+                `**Memory:** ${files.said("eidnara.jsonc")}`,
+            );
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+        }
     });
 
     it("/eidnara-status names the window that OpenCode gives the model in this directory", async () => {

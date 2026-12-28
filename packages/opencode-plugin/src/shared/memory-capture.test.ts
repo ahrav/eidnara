@@ -29,6 +29,7 @@ import {
     openCodeQuestionAnswers,
     piCaptureMessages,
     piUserOffer,
+    projectCaptureOffText,
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
     WAITING_MESSAGES_EXPIRE,
@@ -663,6 +664,30 @@ describe("what a status says of memory", () => {
             `1 earlier message is still stored for it, the oldest since ${since}. It can be a part of a longer one. This session gives it to no model`,
         );
         expect(memoryStatusText(status(2, "on"), undefined)).toContain("2 messages wait");
+    });
+
+    it("keeps the words of the user's own no where the project's line is not all that keeps capture out", () => {
+        const project = { tier: "project" as const, shownPath: "/repo/.eidnara/eidnara.jsonc" };
+        const user = { tier: "user" as const, shownPath: "/u/eidnara.jsonc" };
+        const unread = { unread: true as const };
+        for (const config of [
+            {},
+            // Written by nobody: a file that could not be read holds no line to take out.
+            { memoryOffSources: [{ ...project, ...unread }], captureOffSources: [project] },
+            { memoryOffSources: [project, { ...user, ...unread }] },
+            // Promotion that is off keeps capture off as well, and the load names no file for it.
+            { memory: { auto_promote: false }, captureOffSources: [project] },
+        ])
+            expect(projectCaptureOffText(config)).toBeUndefined();
+        // The project's words stand for the first sentence alone, and only while capture is off.
+        const status = { waiting_messages: { count: 1, oldest_at_ms: Date.UTC(2026, 11, 24, 9) } };
+        const own = memoryStatusText({ ...status, capture: "off" }, undefined);
+        const said = projectCaptureOffText({ captureOffSources: [project] });
+        expect(said).toStartWith("Automatic capture is off for this project (/repo/.eidnara/");
+        expect(memoryStatusText({ ...status, capture: "off" }, undefined, said)).toBe(
+            own?.replace(/^.*? now\./, () => said ?? ""),
+        );
+        expect(memoryStatusText(status, undefined, said)).toBe(memoryStatusText(status, undefined));
     });
 
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
