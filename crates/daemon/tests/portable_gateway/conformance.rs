@@ -396,7 +396,10 @@ impl Provider for Library {
                     writer: writer(memory.author.as_ref()),
                 };
                 let standing = match (&memory.author, memory.own) {
-                    (_, true) => SeedStanding::Own,
+                    (None, true) => {
+                        return Err(ProviderError("an own memory names no author".into()));
+                    }
+                    (Some(_), true) => SeedStanding::Own,
                     (Some(_), false) => SeedStanding::Authored,
                     (None, false) => SeedStanding::Unnamed,
                 };

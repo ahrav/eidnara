@@ -443,15 +443,16 @@ impl Site {
     }
 }
 
-/// The handle of the answer to `bind`. The answer names a version that `bind` offered, and its workspace and principal
-/// in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
+/// The handle of the answer to `bind`. The answer names the highest version that `bind` offered, and its workspace and
+/// principal in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
 /// client.
 fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
     let handle = handle_of(answer, &bind.request_id);
-    let offered = &bind.versions;
-    assert!(
-        offered.iter().any(|version| answer["version"] == *version),
-        "bound at a version that is none of {offered:?}: {answer}"
+    let highest = bind.versions.iter().max();
+    assert_eq!(
+        answer["version"].as_u64(),
+        highest.map(|version| u64::from(*version)),
+        "not bound at the highest version offered: {answer}"
     );
     let scope = &answer["scope"];
     assert_eq!(
@@ -887,7 +888,8 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
 }
 
 /// `bound_handle`, `keys` and `assert_content` take a right answer, a bound one also with a member that a later build
-/// adds. A bound answer fails where it names a version that its Bind did not offer, below or above the offered one, or
+/// adds. A bound answer fails where it names another version than the highest that its Bind offered, a lower one that it
+/// offered too, or
 /// another workspace or principal, and a content where another text stands in one of its three members or in a
 /// further one. Each of the three fails where it refuses as well, and `content` fails on an answer of its process that
 /// holds no content.
@@ -895,11 +897,11 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
 fn a_wrong_answer_fails_the_helper_that_reads_it() {
     let bind = Who::new("ws", "p").request("b-1");
     let scope = json!({"workspace": "ws", "principal": "p", "later": true});
-    let bound = json!({"request_id": "b-1", "version": 1, "handle": "h", "scope": scope});
+    let bound = json!({"request_id": "b-1", "version": 2, "handle": "h", "scope": scope});
     assert_eq!(bound_handle(&bound, &bind), "h");
     let above = bind.versions.iter().max().expect("an offered version") + 1;
     for (member, wrong) in [
-        ("/version", json!(0)),
+        ("/version", json!(1)),
         ("/version", json!(above)),
         ("/scope/workspace", json!("ws-other")),
         ("/scope/principal", json!("p-other")),

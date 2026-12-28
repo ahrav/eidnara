@@ -1,11 +1,13 @@
 use std::collections::BTreeSet;
 
 use portable_contract::BindRequest;
-use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed};
+use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed_as};
 use serde_json::json;
 
 use super::cited::ONE_MEMORY;
-use super::harness::{Site, Table, Who, assert_missing, content, ended, found, keys, set};
+use super::harness::{
+    Site, Table, Who, assert_missing, attribution, content, ended, found, keys, set,
+};
 use super::support::gateway_process::find;
 
 /// The root of the unmapped workspace `acme`: `printf 'eidnara.portable.workspace.v1\0acme' | sha256sum`.
@@ -129,7 +131,13 @@ async fn case3_two_organizations() {
         writer: "ann",
     };
     one.settled(2).await;
-    let written = seed(&one.config(), &acme.request("seed"), &put).await;
+    let written = seed_as(
+        &one.config(),
+        &acme.request("seed"),
+        &put,
+        SeedStanding::Authored,
+    )
+    .await;
     let cobalt = written.expect("acme's note is written");
     let (mut ann, ann_handle) = one.bound(2, &acme).await;
     assert_eq!(
@@ -183,11 +191,12 @@ async fn write_at_once(table: &mut Table) {
             writer: &writers[index].principal,
         };
         let statements = [put(0), put(1), put(2), put(3)];
+        let named = SeedStanding::Authored;
         let answers = tokio::join!(
-            seed(&config, &requests[0], &statements[0]),
-            seed(&config, &requests[1], &statements[1]),
-            seed(&config, &requests[2], &statements[2]),
-            seed(&config, &requests[3], &statements[3]),
+            seed_as(&config, &requests[0], &statements[0], named),
+            seed_as(&config, &requests[1], &statements[1], named),
+            seed_as(&config, &requests[2], &statements[2], named),
+            seed_as(&config, &requests[3], &statements[3], named),
         );
         for (index, answer) in [answers.0, answers.1, answers.2, answers.3]
             .into_iter()
@@ -224,7 +233,9 @@ async fn write_at_once(table: &mut Table) {
             };
             let writer = &writers[index].principal;
             let text = format!("{writer} files the quarterly count {round}");
-            content(own.0, own.1, note, &text);
+            let answer = content(own.0, own.1, note, &text);
+            let by_writer = json!({"scope": "workspace", "author": writer});
+            assert_eq!(attribution(&answer), by_writer);
             assert_missing(other.0, other.1, note);
         }
     }

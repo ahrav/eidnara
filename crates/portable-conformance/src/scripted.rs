@@ -25,15 +25,16 @@ use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
     CONTRACT_VERSION_2, Candidate, Capability, Coverage, FindAnswer, FindBody, FindRequest,
     FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, Operation, Provenance, RankEntry,
-    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request, expired,
-    query_terms, rank,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, NAME_BYTES, Operation, Provenance,
+    RankEntry, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request,
+    expired, query_terms, rank,
 };
 
 use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE, REACH_WORD, of_contract};
 use crate::provider::{
-    Caution, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, Statement,
+    StoreState, Stored,
 };
 
 /// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
@@ -371,6 +372,9 @@ impl Row {
         self.live
             && self.owner == *owner
             && (!self.memory.own || reader.is_some() && reader == self.memory.author.as_ref())
+            && (reader.is_none()
+                || (self.memory.author.iter())
+                    .all(|name| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name.len())))
             && [&content.category, &content.summary, &content.rationale]
                 .iter()
                 .all(|text| text.len() <= MAX_TEXT_FIELD_BYTES)
@@ -381,6 +385,20 @@ impl Row {
     /// The label every answer that holds the row carries.
     fn label(&self) -> Label {
         self.caution.map_or(Label::Inferred, Caution::label)
+    }
+
+    /// What a Read answers of the row beside its text, with the names and the row's own scope where the binding is sent them.
+    fn provenance(&self, is_attributed: bool) -> Provenance {
+        let stated = is_attributed.then(|| self.attribution());
+        let stated = stated.unwrap_or(Attribution::WORKSPACE);
+        Provenance {
+            source_kind: self.memory.writer.clone(),
+            lineage: self.memory.lineage.clone(),
+            label: Some(self.label()),
+            scope: stated.scope,
+            author: stated.author,
+            applies_to: stated.applies_to,
+        }
     }
 
     /// What an answer under version 2 says of who sees the row, who wrote it and whom it applies to.
@@ -471,6 +489,9 @@ impl Provider for ScriptedProvider {
                 }
                 self.store.owners.insert(workspace.clone(), owner);
                 Ok(None)
+            }
+            Statement::Put { memory, .. } if memory.own && memory.author.is_none() => {
+                Err(ProviderError(OWN_WITHOUT_AUTHOR.into()))
             }
             Statement::Put { workspace, memory } => {
                 let owner = (self.store.owners.get(workspace).cloned())
@@ -576,15 +597,10 @@ impl Provider for ScriptedProvider {
                 body,
             })
         };
-        let version = choose_version(&request.versions, self.versions);
-        // No route names a principal with a NUL, which a binding of version 2 asks for.
-        if version == Some(CONTRACT_VERSION_2) && request.principal.contains('\0') {
-            return refused(Refusal::MalformedRequest, None);
-        }
         if self.store.gateways.contains_key(gateway) {
             return refused(Refusal::AlreadyBound, None);
         }
-        let Some(version) = version else {
+        let Some(version) = choose_version(&request.versions, self.versions) else {
             return refused(Refusal::UnsupportedVersion, Some(self.versions.to_vec()));
         };
         let directory = request.directory.as_ref();
@@ -779,26 +795,11 @@ impl Provider for ScriptedProvider {
                     .find(|row| row.key == request.key && row.visible_to(owner, binding.reader()));
                 match found {
                     None => ReadOutcome::Missing,
-                    Some(row) if row.revision == request.revision => {
-                        let attribution = binding.reader().map(|_| row.attribution());
-                        let Attribution {
-                            scope,
-                            author,
-                            applies_to,
-                        } = attribution.unwrap_or(Attribution::WORKSPACE);
-                        ReadOutcome::Content {
-                            revision: row.revision,
-                            content: row.memory.content.clone(),
-                            provenance: Provenance {
-                                source_kind: row.memory.writer.clone(),
-                                lineage: row.memory.lineage.clone(),
-                                label: Some(row.label()),
-                                scope,
-                                author,
-                                applies_to,
-                            },
-                        }
-                    }
+                    Some(row) if row.revision == request.revision => ReadOutcome::Content {
+                        revision: row.revision,
+                        content: row.memory.content.clone(),
+                        provenance: row.provenance(binding.reader().is_some()),
+                    },
                     Some(row) => ReadOutcome::Changed {
                         key: row.key.clone(),
                         revision: row.revision,

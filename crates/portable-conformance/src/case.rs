@@ -29,7 +29,9 @@ use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::provider::{BIND_FIELDS, Caution, FIND_FIELDS, READ_FIELDS, Sent, StoreState};
+use crate::provider::{
+    BIND_FIELDS, Caution, FIND_FIELDS, OWN_WITHOUT_AUTHOR, READ_FIELDS, Sent, StoreState,
+};
 use crate::suite::REQUEST_IDS;
 
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
@@ -1764,11 +1766,14 @@ impl Case {
                     Some(author) if !(fewest..=most).contains(&author.len()) => {
                         return Err(format!("an author holds {fewest} to {most} bytes"));
                     }
+                    Some(author) if author.contains('\0') => {
+                        return Err("an author holds a NUL, which no route names".into());
+                    }
                     Some(author) if put.own => {
                         (declared.readers).insert(put.memory.clone(), author.clone());
                     }
                     None if put.own => {
-                        return Err("a principal's own memory names its author".into());
+                        return Err(OWN_WITHOUT_AUTHOR.into());
                     }
                     _ => {}
                 }

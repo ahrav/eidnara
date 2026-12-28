@@ -8,10 +8,11 @@ use std::path::Path;
 use host_runtime::{ClientRoute, RouteTarget, TargetKind};
 use portable_contract::{BindRequest, ReachRequest, ReachSource, ReadAnswer};
 use portable_gateway::{
-    Gateway, SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed_as,
+    Gateway, SeedError, SeedLine, SeedMemory, SeedStanding, SeedStatement, Written, seed_as,
 };
 use serde_json::{Value, json};
 
+use super::process::{place_marker, seeded};
 use super::scripted::{find_request, read_request};
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, start};
 
@@ -62,7 +63,8 @@ impl Reader {
         .await
     }
 
-    async fn of(mut gateway: Gateway, request: BindRequest) -> Self {
+    async fn of(gateway: Gateway, request: BindRequest) -> Self {
+        let mut gateway = gateway.with_clock(start);
         let handle = handle_of(&gateway.bind(&request).await);
         Self {
             gateway,
@@ -140,7 +142,8 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
         old.expect("the unnamed note is written");
         if has_hers {
             for name in ["a", "b", "c", "d", "e"] {
-                let hers = note(name, "alice keeps the harbor ledger", "alice");
+                let text = format!("alice keeps the harbor ledger {name}");
+                let hers = note(name, &text, "alice");
                 let hers = state(daemon, "alice", &hers, SeedStanding::Own).await;
                 own.push(hers.expect("her own note is written"));
             }
@@ -206,13 +209,17 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
         Reader::reaching(&with, "alice").await,
     ] {
         let answer = decoded(&hers.find("ledger", 32).await);
-        let keys: BTreeSet<&str> = (answer["results"].as_array().unwrap().iter())
+        let results = answer["results"].as_array().unwrap();
+        let keys: BTreeSet<&str> = (results.iter())
             .map(|result| result["key"].as_str().unwrap())
             .collect();
         let expected: BTreeSet<&str> = own.iter().map(|memory| &*memory.object_id).collect();
-        assert_eq!(keys, expected);
-        let read = hers.read(&own[0].object_id, 1).await;
-        assert_eq!(read["content"]["summary"], "alice keeps the harbor ledger");
+        assert_eq!((keys, results.len()), (expected, 5));
+        for (memory, name) in own.iter().zip(["a", "b", "c", "d", "e"]) {
+            let read = hers.read(&memory.object_id, 1).await;
+            let text = format!("alice keeps the harbor ledger {name}");
+            assert_eq!(read["content"]["summary"], text);
+        }
         hers.gateway.close().await;
     }
 }
@@ -307,6 +314,15 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
     moved.expect("his correction of her workspace note is written");
     let read = hers.read(&authored.object_id, 2).await;
     assert_eq!(read["provenance"]["author"], "bob", "{read}");
+    let found = decoded(&hers.find("moved", 4).await);
+    let by_bob = json!([{
+        "source": "memory",
+        "key": authored.object_id,
+        "revision": 2,
+        "label": "inferred",
+        "provenance": {"scope": "workspace", "author": "bob"},
+    }]);
+    assert_eq!(found["results"], by_bob);
     for reader in [hers, bob, earlier] {
         reader.gateway.close().await;
     }
@@ -320,7 +336,8 @@ fn with(mut value: Value, more: &Value) -> Value {
 }
 
 /// RM3, I4: no statement moves a note out of its principal's scope, and each refused one writes nothing. A repeated
-/// statement is answered as the first, and alice's own correction keeps her as its reader.
+/// statement is answered as the first, and under another standing it is no replay: a used name is refused, and an own
+/// note is a record of its own. Alice's own correction keeps her as its reader.
 #[tokio::test]
 async fn a_correction_that_would_change_a_records_reader_is_refused() {
     let daemon = Daemon::start().await;
@@ -332,6 +349,23 @@ async fn a_correction_that_would_change_a_records_reader_is_refused() {
     let again = state(&daemon, "alice", &put, SeedStanding::Own).await;
     assert_eq!(again.as_ref(), Ok(&first), "a repeated statement");
     assert_eq!(daemon.tip().await, tip, "a repeated statement wrote");
+    let shared = note("tea", "the crew takes its tea at four", "alice");
+    let unnamed = state(&daemon, "alice", &shared, SeedStanding::Unnamed).await;
+    let used = Err(SeedError::Rejected("invalid: already_exists".to_owned()));
+    let named = state(&daemon, "alice", &shared, SeedStanding::Authored).await;
+    assert_eq!(named, used, "the same name under another standing");
+    let hers = state(&daemon, "alice", &shared, SeedStanding::Own).await;
+    let keys = [unnamed, hers].map(|written| written.expect("it is written").object_id);
+    assert_ne!(keys[0], keys[1], "her own note is a record of its own");
+    for standing in [SeedStanding::Authored, SeedStanding::Own] {
+        let another = note("tea", "the crew takes its tea at five", "bob");
+        let tip = daemon.tip().await;
+        let request = bind_request("s", &[1], WORKSPACE, "alice");
+        let answer = seed_as(&daemon.config(), &request, &another, standing).await;
+        assert_eq!(daemon.tip().await, tip);
+        let refused = SeedError::Rejected("writer_not_the_principal".to_owned());
+        assert_eq!(answer, Err(refused), "{standing:?}");
+    }
     let correct = |writer| SeedStatement::Correct {
         predecessor: &first,
         memory: SeedMemory::tool("DECISION", "alice wants her summaries in german"),
@@ -415,6 +449,14 @@ async fn a_memory_in_a_name_that_holds_a_secret_is_refused() {
     assert_eq!(answer, rejected);
 }
 
+/// Stores `payload` as the decision's of the object `id`, beside the kernel's write.
+fn plant(daemon: &Daemon, id: &str, payload: &str) {
+    let path = "eidnara/context/kernel/kernel.sqlite";
+    let store = rusqlite::Connection::open(daemon.fixture.root().join(path)).unwrap();
+    let set = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB) WHERE object_id=?2";
+    assert_eq!(store.execute(set, [payload, id]).unwrap(), 1);
+}
+
 /// An earlier build's scanner can have stored a name that this one flags, as a text. The gateway and each kind of page
 /// answer the text masked and both names to the byte, beside a text that holds a secret and beside one that holds none.
 /// Each of the three values is answered as stored: the scope is the row's own, also where the stored `applies_to` does
@@ -427,8 +469,6 @@ async fn stored_names_are_answered_unmasked_beside_a_masked_text() {
     let shown = "a beacon rule GPG_PASSPHRASE=<REDACTED:password>";
     let (own, shared) = (SeedStanding::Own, SeedStanding::Authored);
     let mut planted = Vec::new();
-    let path = "eidnara/context/kernel/kernel.sqlite";
-    let store = rusqlite::Connection::open(daemon.fixture.root().join(path)).unwrap();
     for (name, is_flagged, standing, names) in [
         ("clean", false, own, &both),
         ("holding", true, own, &both),
@@ -449,8 +489,7 @@ async fn stored_names_are_answered_unmasked_beside_a_masked_text() {
         });
         let summary = json!(summary);
         let payload = format!(r#"{{"summary":{summary},"rationale":""{author}{applies_to}}}"#);
-        let set = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB) WHERE object_id=?2";
-        assert_eq!(store.execute(set, [&payload, &id]).unwrap(), 1);
+        plant(&daemon, &id, &payload);
         let scope = if standing == own {
             "principal"
         } else {
@@ -459,8 +498,6 @@ async fn stored_names_are_answered_unmasked_beside_a_masked_text() {
         let content = with(json!({"summary": shown, "rationale": ""}), names);
         planted.push((id, content, with(json!({"scope": scope}), names)));
     }
-    drop(store);
-
     for (principal, served) in [("alice", &planted[..]), ("bob", &planted[3..])] {
         let reader = Reader::bound(&daemon, principal, 2).await;
         let found = decoded(&reader.find("beacon", 8).await);
@@ -513,5 +550,90 @@ async fn stored_names_are_answered_unmasked_beside_a_masked_text() {
             })
             .collect();
         assert_eq!((rows.len(), served.len()), (count, count), "{asks}");
+    }
+}
+
+/// A client takes no line that holds a name of no bytes or of more than 256. The daemon's route stores none, so the rows
+/// are planted: under version 2 a Find leaves them out and says so, and their Reads answer `missing` at every revision;
+/// under version 1, which is sent no name, they are served.
+#[tokio::test]
+async fn a_record_with_a_stored_name_out_of_its_bounds_is_served_by_version_1_alone() {
+    let daemon = Daemon::start().await;
+    let (longest, past) = ("n".repeat(256), "n".repeat(257));
+    let mut fitting = BTreeSet::new();
+    let mut every = BTreeSet::new();
+    for (name, member, value) in [
+        ("longest", "author", &*longest),
+        ("past", "author", &past),
+        ("shortest", "applies_to", "n"),
+        ("none", "applies_to", ""),
+    ] {
+        let shared = note(name, "a beacon rule", "alice");
+        let shared = state(&daemon, "alice", &shared, SeedStanding::Unnamed).await;
+        let id = shared.expect("the note is written").object_id;
+        let payload =
+            format!(r#"{{"summary":"a beacon rule","rationale":"","{member}":"{value}"}}"#);
+        plant(&daemon, &id, &payload);
+        if (1..=256).contains(&value.len()) {
+            fitting.insert(id.clone());
+        }
+        every.insert(id);
+    }
+    let cut = json!({"source": "memory", "outcome": "partial", "gap": "read_interrupted", "freshness": "current"});
+    let whole = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    for (version, served, report) in [(2, &fitting, cut), (1, &every, whole)] {
+        let reader = Reader::bound(&daemon, "bob", version).await;
+        let found = decoded(&reader.find("beacon", 8).await);
+        let keys: BTreeSet<String> = (found["results"].as_array().unwrap().iter())
+            .map(|result| result["key"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!((&keys, &found["sources"][0]), (served, &report));
+        for id in &every {
+            let read = reader.read(id, 1).await;
+            let is_served = read["outcome"] == "content";
+            assert_eq!(is_served, served.contains(id), "version {version}: {read}");
+            assert!(is_served || reader.read(id, 7).await == missing());
+        }
+        reader.gateway.close().await;
+    }
+}
+
+/// A line of the seeding mode writes in its author's name, and with `own` for that principal alone. One that is `own` and
+/// names nobody, decoded past the line's own check, writes nothing.
+#[tokio::test]
+async fn a_seeding_line_names_its_author_and_its_reader() {
+    let daemon = Daemon::start().await;
+    let managed = place_marker(&daemon);
+    let line = |name: &str, more: Value| {
+        let memory = json!({
+            "category": "DECISION",
+            "summary": format!("the {name} beacon"),
+            "rationale": "",
+            "source_kind": "assistant",
+            "lineage": "eidnara_memory",
+        });
+        let put = json!({"put": {"name": name, "memory": memory}});
+        with(json!({"workspace": WORKSPACE, "write": put}), &more)
+    };
+    let authored = line("authored", json!({"author": "alice"}));
+    let own = line("own", json!({"author": "alice", "own": true}));
+    for line in [&authored, &own] {
+        seeded(&daemon, &line.to_string()).await;
+    }
+    let tip = daemon.tip().await;
+    let nobodys: SeedLine = serde_json::from_value(line("n", json!({"own": true}))).unwrap();
+    let refused = "the statement is its author's own and names no author".to_owned();
+    let answer = nobodys.seed(&daemon.config(), &managed).await;
+    assert_eq!(answer, Err(SeedError::Rejected(refused)));
+    assert_eq!(daemon.tip().await, tip);
+    let shared = json!({"scope": "workspace", "author": "alice"});
+    let hers = json!({"scope": "principal", "author": "alice", "applies_to": "alice"});
+    for (principal, stated) in [("alice", vec![&hers, &shared]), ("bob", vec![&shared])] {
+        let reader = Reader::bound(&daemon, principal, 2).await;
+        let found = decoded(&reader.find("beacon", 4).await);
+        let results = found["results"].as_array().unwrap().iter();
+        let found: Vec<&Value> = results.map(|result| &result["provenance"]).collect();
+        assert_eq!(found, stated, "{principal}");
+        reader.gateway.close().await;
     }
 }

@@ -7,13 +7,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use portable_conformance::{
-    Case, CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement,
+    Case, CaseResult, Memory, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement,
     StoreState, Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest,
-    Freshness, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope,
+    Freshness, MemoryContent, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope,
 };
 use serde_json::{Map, Value, json};
 
@@ -115,6 +115,11 @@ enum Fault {
     AppliesANoteToItsAuthor,
     /// A result under version 2 says of each record that the whole workspace reads it.
     CallsEachResultShared,
+    /// A result under version 2 names no author, a Read says of an own note that the whole workspace reads it, or a Read
+    /// under version 1 names an author.
+    NamesNoAuthorInAFind,
+    CallsAReadRecordShared,
+    NamesAnAuthorOnVersion1,
 }
 
 #[test]
@@ -196,6 +201,9 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::NamesNoAuthor, "author-of-a-note", 5),
         (Fault::AppliesANoteToItsAuthor, "author-of-a-note", 5),
         (Fault::MapsOnVersion1, "author-of-a-note", 8),
+        (Fault::NamesNoAuthorInAFind, "author-of-a-note", 4),
+        (Fault::CallsAReadRecordShared, "own-note", 8),
+        (Fault::NamesAnAuthorOnVersion1, "author-of-a-note", 9),
     ];
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
@@ -264,7 +272,8 @@ fn text_of(file: &str) -> Value {
 }
 
 /// The loader refuses a step of `own-note` once it states an own memory of a binding that no build serves it to, or its
-/// absence on the one that finds it, and a put that says whose own it is with no author or with one out of its bounds.
+/// absence on the one that finds it, and a put that says whose own it is with no author, or with one out of its bounds or
+/// with a NUL. The scripted provider, asked past the loader, stores no own memory that names no author.
 #[test]
 fn the_loader_holds_an_own_memory_to_its_reader() {
     let own = "/steps/3/put";
@@ -299,6 +308,9 @@ fn the_loader_holds_an_own_memory_to_its_reader() {
         ),
         ("/steps/3/put/author", author(0), Some("1 to 256 bytes")),
         ("/steps/3/put/author", author(257), Some("1 to 256 bytes")),
+        ("/steps/2/put/author", author(1), None),
+        ("/steps/2/put/author", author(256), None),
+        ("/steps/2/put/author", json!("al\0ice"), Some("a NUL")),
         (own, Value::Null, Some("names its author")),
         ("/steps/8/read/expect", reads("content"), None),
     ];
@@ -319,6 +331,33 @@ fn the_loader_holds_an_own_memory_to_its_reader() {
             }
             None => assert_eq!(checked, Ok(()), "{place}"),
         }
+    }
+    let mut provider = ScriptedProvider::both_versions();
+    provider.open(None).expect("the store opens");
+    let workspace = "a".to_owned();
+    let stated = Statement::Workspace {
+        workspace: workspace.clone(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&stated).expect("the workspace is stated");
+    let mut memory = Memory {
+        content: MemoryContent {
+            category: "DECISION".into(),
+            summary: "delta".into(),
+            rationale: String::new(),
+        },
+        writer: "assistant".into(),
+        lineage: "l".into(),
+        author: None,
+        own: true,
+    };
+    for (author, stores) in [(None, false), (Some("alice"), true)] {
+        memory.author = author.map(str::to_owned);
+        let (workspace, memory) = (workspace.clone(), memory.clone());
+        let stored = provider.seed(&Statement::Put { workspace, memory });
+        assert_eq!(stored.is_ok(), stores, "{author:?}");
     }
 }
 
@@ -929,6 +968,10 @@ impl Provider for Faulty {
                 let stated = results.iter_mut().filter_map(|r| r.provenance.as_mut());
                 stated.for_each(|provenance| provenance.scope = Scope::Workspace);
             }
+            if self.has(Fault::NamesNoAuthorInAFind) {
+                let stated = results.iter_mut().filter_map(|r| r.provenance.as_mut());
+                stated.for_each(|provenance| provenance.author = None);
+            }
             if self.has(Fault::SendsACandidatesProvenance) {
                 let candidates = results.iter_mut().filter(|r| r.provenance.is_none());
                 candidates.for_each(|r| r.provenance = Some(Attribution::WORKSPACE));
@@ -967,6 +1010,12 @@ impl Provider for Faulty {
         if let ReadOutcome::Content { provenance, .. } = outcome {
             if self.has(Fault::NamesNoAuthor) {
                 provenance.author = None;
+            }
+            if self.has(Fault::CallsAReadRecordShared) {
+                provenance.scope = Scope::Workspace;
+            }
+            if self.has(Fault::NamesAnAuthorOnVersion1) && gateway == "h" {
+                provenance.author = Some("alice".into());
             }
             if self.has(Fault::AppliesANoteToItsAuthor) {
                 provenance.applies_to.clone_from(&provenance.author);

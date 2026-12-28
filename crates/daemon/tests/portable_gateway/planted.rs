@@ -97,7 +97,8 @@ type Member = (&'static str, &'static str, Value, &'static str);
 /// error: the request id an answer echoes, both ends of a handle's and of a key's length, a revision's range, and
 /// one key for one memory, which every put under one key breaks at the second. A key's length is changed in a
 /// correction's pair, since every put under one key out of its bounds fails at the second put also where the
-/// runner holds no length.
+/// runner holds no length. No row changes `author` or `applies_to`, since no generated put names either; the cases of
+/// version 2 hold them.
 fn members() -> Vec<Member> {
     let another = || json!("another");
     vec![

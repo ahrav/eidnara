@@ -10,7 +10,7 @@ use portable_contract::{
     ReadRequest,
 };
 
-use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, page};
+use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, names_fit, page};
 use crate::route::{Daemon, Rows};
 
 /// Answers `request` from `source`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
@@ -166,7 +166,7 @@ async fn resolve<D: Daemon>(
 }
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
-/// serve by its portable fields ([`Row::ranks`]); `changed` naming the current key and the head's revision where
+/// serve by its portable fields ([`Row::ranks`]), or that stores a name out of its bounds ([`names_fit`]); `changed` naming the current key and the head's revision where
 /// the request names another key or another revision; else the content of that same row, its texts as
 /// [`Payload::answered`](crate::find::Payload::answered) gives them, labeled with `caution`, the word of the lookup
 /// that resolved the key to this head, with the scope, the author and the applicability that
@@ -182,6 +182,12 @@ fn compare<R>(request: &ReadRequest, source: &Source<'_, R>, head: Head, row: Ro
     let (true, Some(revision), Some(mut decision)) = (row.ranks(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
+    let attribution = source
+        .take_attribution(&row.scope_id, &mut decision.payload)
+        .unwrap_or(Attribution::WORKSPACE);
+    if !names_fit(&attribution) {
+        return ReadOutcome::Missing;
+    }
     if request.key != current_key || request.revision != revision {
         return ReadOutcome::Changed {
             key: current_key,
@@ -192,9 +198,7 @@ fn compare<R>(request: &ReadRequest, source: &Source<'_, R>, head: Head, row: Ro
         scope,
         author,
         applies_to,
-    } = source
-        .take_attribution(&row.scope_id, &mut decision.payload)
-        .unwrap_or(Attribution::WORKSPACE);
+    } = attribution;
     let (summary, rationale) = decision.payload.answered();
     ReadOutcome::Content {
         revision,
