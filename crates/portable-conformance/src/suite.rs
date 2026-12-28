@@ -15,7 +15,7 @@ use portable_contract::{
     Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Scope, choose_version, decode_request,
+    Refusal, Retention, Scope, choose_version, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -23,7 +23,7 @@ use serde_json::Map;
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, EndCall, EndExpect, FindCall, FindExpect, Grant, KeyRef,
     MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement,
-    load_cases, of_contract, one_report, source_name,
+    load_cases, may_name, of_contract, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -133,6 +133,7 @@ fn report(
         listed: HashSet::new(),
         lacking: Vec::new(),
         issued_handles: HashSet::new(),
+        classes: HashMap::new(),
     };
     let cases: Vec<CaseReport> = cases
         .iter()
@@ -185,6 +186,9 @@ struct Run<'p> {
     lacking: Vec<Vec<(u32, Needed)>>,
     /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again.
     issued_handles: HashSet<String>,
+    /// The retention class that the run's first capability of a source under version 2 names, or that it names none: a
+    /// constant of the build, which every later one names alike.
+    classes: HashMap<String, Option<Retention>>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -568,7 +572,7 @@ impl Run<'_> {
         let request = sent.request;
         match (&bind.expect, answer.body) {
             (
-                BindExpect::Bound { version },
+                BindExpect::Bound { version, retention },
                 BindBody::Bound {
                     version: bound,
                     handle,
@@ -646,10 +650,27 @@ impl Run<'_> {
                     return Err("a binding of version 2 lists more than `memory` and `host_records`, the latter with Find alone and candidates, and every other name is an alias of the host's".into());
                 }
                 let offered = listed(&capabilities);
+                for Capability {
+                    source, retention, ..
+                } in &capabilities
+                {
+                    if !may_name(source, *retention, bound == CONTRACT_VERSION_2) {
+                        return Err(format!(
+                            "the capability of {source:?} names the retention class {retention:?}, which the contract does not give it under version {bound}"
+                        ));
+                    }
+                    if bound == CONTRACT_VERSION_2
+                        && *self.classes.entry(source.clone()).or_insert(*retention) != *retention
+                    {
+                        return Err(format!(
+                            "a retention class is a constant of the build, and the capability of {source:?} names another than the run's first"
+                        ));
+                    }
+                }
                 let mut taking = HashSet::new();
-                for capability in capabilities.into_iter().filter(|c| c.candidates) {
+                for capability in capabilities.iter().filter(|c| c.candidates) {
                     let find = Needed {
-                        source: capability.source,
+                        source: capability.source.clone(),
                         operation: Operation::Find,
                     };
                     if !offered.contains(&find) {
@@ -669,14 +690,36 @@ impl Run<'_> {
                 if *first.or_insert_with(|| listing.clone()) != listing {
                     return Err("the build's capabilities are the same for every binding of one version, and this Bind answer lists others than the case's first of its version".into());
                 }
+                if state
+                    .listings
+                    .values()
+                    .any(|(_, other)| *other != listing.1)
+                {
+                    return Err("which sources take candidates is the same for every binding of a build, and this Bind answer lists others than an earlier one of the case, of another version".into());
+                }
                 let needs = state.pending.take().into_iter().flatten();
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
                 let first = lacking.first().cloned();
                 if first.is_some() {
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
                     self.lacking.push(lacking.collect());
+                    return Ok(first);
                 }
-                Ok(first)
+                // Behind the needs, since a case that the build does not serve is no failure.
+                for (source, expected) in retention {
+                    let Some(listed) = capabilities.iter().find(|c| c.source == *source) else {
+                        return Err(format!(
+                            "the case expects the retention class of {source:?}, which no capability lists"
+                        ));
+                    };
+                    let named = listed.retention;
+                    if named != *expected {
+                        return Err(format!(
+                            "the retention class of {source:?} is {named:?}, not {expected:?}"
+                        ));
+                    }
+                }
+                Ok(None)
             }
             (BindExpect::Refused(expected), BindBody::Refused { refusal, versions })
                 if *expected == refusal =>
@@ -854,16 +897,10 @@ impl CaseState {
         })
     }
 
-    /// The sources that take candidates: as the version of the gateway's binding lists them, or where it holds none, as
-    /// every version that the case has bound does, version 1 among them. `None` elsewhere.
-    fn taking(&self, gateway: &str) -> Option<&HashSet<String>> {
-        let own = self.grants.get(gateway).and_then(|grant| grant.version);
-        if let Some(version) = own {
-            return self.listings.get(&version).map(|(_, taking)| taking);
-        }
-        let first = &self.listings.get(&CONTRACT_VERSION)?.1;
-        let mut all = self.listings.values();
-        all.all(|(_, taking)| taking == first).then_some(first)
+    /// The sources that take candidates, one set for every binding of a build, so for a gateway that holds a binding and
+    /// for one that holds none alike. `None` ahead of the case's first accepted Bind.
+    fn taking(&self) -> Option<&HashSet<String>> {
+        self.listings.values().next().map(|(_, taking)| taking)
     }
 
     /// Keeps what an answer shows of a version, and refuses what another answer of the case rules out.
@@ -967,7 +1004,7 @@ impl Run<'_> {
         encodes(&answer.body)?;
         // A Find's candidates pass only where each names a source that takes them and the Find asks one that does.
         let request = &sent.request;
-        let taking = state.taking(&find.gateway);
+        let taking = state.taking();
         let passes = request.candidates.as_ref().zip(taking);
         let passes = passes.map(|(candidates, takes)| {
             request.sources.iter().any(|source| takes.contains(source))
@@ -1028,6 +1065,10 @@ impl Run<'_> {
         // breaks several rules keeps the reason of the first one judged.
         let (mut any_lost, mut unheld, mut of_records, mut of_copy) = (false, false, true, true);
         if let FindBody::Found { results, sources } = &answer.body {
+            let hosted = |result: &&FindResult| supplied(&sent.request, result);
+            if (results.iter().filter(hosted)).any(|result| result.label.is_some()) {
+                return Err("a result that the request supplied carries a label, the store's caution on a record of its own".into());
+            }
             let stale = sources.iter().any(|report| match &report.coverage {
                 Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
                     report.source == MEMORY_SOURCE && *freshness == Freshness::Stale

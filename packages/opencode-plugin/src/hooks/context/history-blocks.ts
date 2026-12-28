@@ -15,6 +15,9 @@ const areUnread = (summaries: string): boolean =>
         .split(/\n+(?=## )/)
         .every((summary) => UNREAD_SUMMARY.test(summary));
 
+/** Whether an m0 text has the project's memory. The wire document puts that block at its end. */
+export const endsInMemory = (m0: string): boolean => m0.endsWith("\n</project-memory>");
+
 /**
  * The place behind the block `tag` that begins at `from` in `text`, and behind the `gap` that follows
  * it: `from` where none begins there, -1 where it does not end. A closing tag counts only where

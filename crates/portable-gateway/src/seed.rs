@@ -401,12 +401,24 @@ pub(crate) struct Intent<'a> {
     pub cause: &'a str,
 }
 
-/// Sends `operation`, alone and with no token, through the route's `kernel.commit`.
+/// [`commit_within`] with no deadline of its own, so that the daemon's stands.
 pub(crate) async fn commit(
     route: &Route,
     intent: &Intent<'_>,
     source_kind: &str,
     operation: Value,
+) -> Result<Value, Failure> {
+    commit_within(route, intent, source_kind, operation, None).await
+}
+
+/// Sends `operation`, alone and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
+/// given.
+pub(crate) async fn commit_within(
+    route: &Route,
+    intent: &Intent<'_>,
+    source_kind: &str,
+    operation: Value,
+    deadline_ms: Option<u64>,
 ) -> Result<Value, Failure> {
     let operations = Value::Array(vec![operation]);
     let mut body = route.body("kernel.commit");
@@ -420,6 +432,9 @@ pub(crate) async fn commit(
     body["tokens"] = json!([]);
     body["operations"] = operations;
     body["source_kind"] = json!(source_kind);
+    if let Some(deadline_ms) = deadline_ms {
+        body["deadline_ms"] = json!(deadline_ms);
+    }
     route.request(&body).await
 }
 

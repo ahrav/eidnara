@@ -7,7 +7,7 @@ import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "../config";
 import { compactionOffCause, isCompactionEnabled } from "../config/agent-disable";
-import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
+import { RefusedConfigError, shownPlainText } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
     type ConflictResult,
@@ -145,6 +145,16 @@ function conflictMode(loaded: LoadResultDetailed | undefined) {
     };
 }
 
+/**
+ * An answer sooner than this behind the dialog's coming is one to something else: whoever opens a session again can type
+ * yes to the agent's last question at once, and nobody has read the findings by then.
+ */
+const CONFLICT_UNREAD_MS = 2_000;
+/** It stands ahead of the findings, since a small terminal cuts the end of a dialog. */
+const CONFLICT_QUESTION =
+    "Type yes to fix these, and any other conflict found then. That edits OpenCode's settings and those of the plugins " +
+    "named below. Enter alone changes nothing.";
+
 /** `files` is OpenCode's compaction by its files at the start, where `result` can go by the running OpenCode's word. */
 function showConflictDialog(
     api: TuiPluginApi,
@@ -155,11 +165,34 @@ function showConflictDialog(
     const disabled = result.disposition === "disable";
     const findings = [...result.reasons, ...result.unresolved].join("\n");
     const stillWord = disabled ? "Disabled" : "Warning";
+    const leave = () => {
+        showToast(api, {
+            message: disabled
+                ? "Eidnara remains disabled. Run: eidnara doctor"
+                : "The configuration warning remains. Run: eidnara doctor",
+            variant: "warning",
+        });
+    };
+    // The dialog opens by itself and can edit another plugin's settings. In OpenCode's own question Enter is a yes, also
+    // one that was meant for the prompt, so the yes is a word that nobody types by accident.
+    const openedAt = performance.now();
     api.ui.dialog.replace(() => (
-        <api.ui.DialogConfirm
+        <api.ui.DialogPrompt
             title={disabled ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning"}
-            message={`${findings}\n\nFix these, and any other conflict found when you confirm, automatically?`}
-            onConfirm={() => {
+            description={() => (
+                <text
+                    fg={api.theme.current.textMuted}
+                >{`${CONFLICT_QUESTION}\n\n${findings}`}</text>
+            )}
+            placeholder="yes"
+            onConfirm={(answer) => {
+                // DialogPrompt leaves its dialog open.
+                api.ui.dialog.clear();
+                const isUnread = performance.now() - openedAt < CONFLICT_UNREAD_MS;
+                if (isUnread || answer.trim().toLowerCase() !== "yes") {
+                    leave();
+                    return;
+                }
                 // `fixConflicts` edits only existing files and lets `writeFileSync` errors escape, so both
                 // an empty action list and a thrown error mean the conflict stands.
                 let actions: string[] = [];
@@ -199,7 +232,7 @@ function showConflictDialog(
                 }
                 const written = actions.length > 0 || failure !== null;
                 if (written) current = look().standing;
-                // DialogConfirm calls dialog.clear() after onConfirm, so defer the next dialog
+                // Behind the end of this dialog, whichever of the two ends it.
                 setTimeout(() => {
                     if (!written && current.length === 0) {
                         showConfigFileDialog(api, "Nothing left to repair. Restart OpenCode.");
@@ -252,14 +285,7 @@ function showConflictDialog(
                     ));
                 }, 50);
             }}
-            onCancel={() => {
-                showToast(api, {
-                    message: disabled
-                        ? "Eidnara remains disabled. Run: eidnara doctor"
-                        : "The configuration warning remains. Run: eidnara doctor",
-                    variant: "warning",
-                });
-            }}
+            onCancel={leave}
         />
     ));
 }
@@ -571,7 +597,7 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                             </box>
                             <R
                                 t={t()}
-                                l="Active"
+                                l="Memories"
                                 v={formatMemoryStatus(s())}
                                 fg={s().memoryState === "available" ? t().accent : t().warning}
                             />
@@ -754,12 +780,6 @@ function getModelKeyFromMessages(api: TuiPluginApi, sessionId: string): string |
     return undefined;
 }
 
-/** What stands in for the status dialog where no answer has a text of its own. */
-const STATUS_UNREAD = {
-    title: "Eidnara Status: Unavailable",
-    message: "The status could not be read. To check Eidnara's setup, run:\neidnara doctor",
-};
-
 /**
  * Opens the status dialog. Where the read of what it shows fails, a dialog with a text opens instead: that
  * of the `answer`, which is the status as the command read it. An answer leaves an open dialog as it is,
@@ -784,8 +804,9 @@ async function showStatusDialog(
     if (typeof detail === "object") {
         api.ui.dialog.replace(() => <StatusDialog api={api} s={detail} />);
     } else {
-        const { title, message } = answer ?? STATUS_UNREAD;
-        showResultDialog(api, title, answer ? message : (detail ?? message));
+        const unread = { title: "Eidnara Status: Unavailable", message: detail };
+        const { title, message } = answer ?? unread;
+        showResultDialog(api, title, message);
     }
     return true;
 }
@@ -1095,7 +1116,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     try {
         loaded = loadSessionConfigDetailed(directory);
     } catch (error) {
-        if (error instanceof UnknownConfigKeyError) {
+        if (error instanceof RefusedConfigError) {
             showConfigFileDialog(api, openCodeConfigFileNotice(error));
             if (!(await hasLiveEndpoint(directory))) return;
         }

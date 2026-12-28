@@ -30,6 +30,7 @@ mod censoring;
 mod census;
 mod checkpoint;
 mod claim;
+mod compare;
 pub mod decimal;
 mod eligibility;
 mod event;
@@ -104,6 +105,7 @@ pub use claim::{
     AnchorRole, AnchorSet, AnchorTask, AnchorVerdict, ClaimClass, ClaimDerivation,
     TransferCriterion, UnmetClause, WorldProvenance, derive_claim_class,
 };
+pub use compare::*;
 pub use eligibility::*;
 pub use event::*;
 pub use failure_class::{

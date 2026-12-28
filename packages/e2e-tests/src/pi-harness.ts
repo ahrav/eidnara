@@ -22,8 +22,6 @@ export interface PiTestHarnessOptions {
     command?: string;
     /** See `PiRunnerOptions.extraEnv`. */
     extraEnv?: Record<string, string>;
-    /** The `ANTHROPIC_API_KEY` that the session shows the daemon. */
-    anthropicKey?: string;
     /** An isolated environment the caller owns and removes; a fresh one when unset. */
     env?: PiIsolatedEnv;
 }
@@ -72,7 +70,6 @@ export class PiTestHarness {
             promptTemplates: options.promptTemplates,
             command: options.command,
             extraEnv: options.extraEnv,
-            anthropicKey: options.anthropicKey,
         });
         const ownsEnv = options.env === undefined;
 

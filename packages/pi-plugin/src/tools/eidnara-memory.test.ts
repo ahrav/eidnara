@@ -611,3 +611,62 @@ describe("Pi eidnara_memory candidates", () => {
         expect(await noteFor(["candidates", "dispute"])).not.toContain("not admitted");
     });
 });
+
+describe("Pi eidnara_memory on what serves a write", () => {
+    it("a_write_says_that_it_is_stored_for_search_and_enters_no_block", async () => {
+        const kernel = new FakeKernel();
+        const tool = harness(kernel);
+        const answer = async (args: Record<string, unknown>, callId: string) =>
+            parseResult<Record<string, unknown>>(await tool.execute(args, callId));
+        const written = async (
+            args: Record<string, unknown>,
+            callId: string,
+            retired: string[] = [],
+        ) => {
+            const seq = kernel.tip + 1;
+            const fresh = await answer(args, callId);
+            const objectId = [...kernel.objects.values()].find(
+                (object) => object.created_commit_seq === seq,
+            )?.object_id as string;
+            const applied = {
+                action: args.action,
+                outcome: "applied",
+                commitSeq: seq,
+                knownAsOf: seq,
+                objectId,
+                objects: [...retired, objectId].sort(),
+                served: "search_only",
+                note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
+            };
+            expect(fresh).toEqual(applied);
+            expect(await answer(args, callId)).toEqual({ ...applied, outcome: "already applied" });
+            return objectId;
+        };
+        const first = await written(createArgs("Use tabs."), "call-1");
+        const second = await written(createArgs("Use two spaces in YAML."), "call-2");
+        const revised = await written(
+            { action: "revise", objectId: first, content: "Use tabs in Go." },
+            "call-3",
+            [first],
+        );
+        const merged = await written(
+            { action: "merge", objectIds: [revised, second], content: "Tabs in Go, not YAML." },
+            "call-4",
+            [revised, second],
+        );
+        const others = [
+            await answer({ action: "get", objectIds: [merged] }, "call-5"),
+            await answer({ action: "archive", objectId: merged }, "call-6"),
+            await answer({ action: "archive", objectId: merged }, "call-6"),
+        ];
+        expect(others.map((said) => said.outcome)).toEqual([
+            undefined,
+            "applied",
+            "already applied",
+        ]);
+        for (const said of others) {
+            expect(said).not.toHaveProperty("served");
+            expect(said).not.toHaveProperty("note");
+        }
+    });
+});

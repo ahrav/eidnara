@@ -1066,13 +1066,23 @@ fn same_envelope_subject_decision_after_admission_uses_the_recorded_prior() {
                     name: "name-candidate".to_string(),
                 },
             )?;
+            assert!(!envelope.contest_observation_marked("object")?);
             let decision =
                 envelope.record_admission(subject_request("object", EventKind::MarkStale))?;
             assert_eq!(decision.historical_maturity, Maturity::Verified);
             assert_eq!(decision.sensitivity, Sensitivity::Normal);
+            assert!(envelope.contest_observation_marked("object")?);
             Ok(String::new())
         })
         .unwrap();
+    let ids = ["object".to_owned()];
+    assert_eq!(
+        store
+            .contest_marked_ids_as_of(store.tip().unwrap(), &ids)
+            .unwrap()
+            .as_slice(),
+        &ids
+    );
     assert_eq!(
         inspect(
             directory.path(),

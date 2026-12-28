@@ -614,7 +614,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         for (const fact of [
             "HistorySummarizer: The last try to summarize this session failed.",
             `The call to \`${unknown}\` was refused`,
-            "The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session.",
+            "The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         ])
             expect(shown).toContain(fact);
 

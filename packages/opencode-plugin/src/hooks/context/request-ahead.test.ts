@@ -7,6 +7,7 @@ import {
     namesSummaryRun,
     pause,
     SUMMARY_WAIT_NOTICES,
+    sureTextBytes,
     textBytes,
 } from "./request-ahead";
 
@@ -86,6 +87,10 @@ describe("the count of a request ahead of its answer", () => {
             state: { status: "error", error: "aborted", ...members },
         });
         const said = (...words: string[]) => Buffer.byteLength(["tool", ...words].join(""));
+        const leftOver = {
+            output: "left over",
+            attachments: [{ type: "file", mime: "image/png", filename: "a.png", url: "data:" }],
+        };
         for (const [value, bytes] of [
             [state({ metadata: { interrupted: true, output: "héllo" } }), said("error", "héllo")],
             // An empty output takes the place of the error too.
@@ -93,6 +98,19 @@ describe("the count of a request ahead of its answer", () => {
             [state({ metadata: { interrupted: true } }), said("error", "aborted")],
             [state({ metadata: { interrupted: "yes", output: "x" } }), said("error", "aborted")],
             [state({ metadata: { output: "x" } }), said("error", "aborted")],
+            // Nothing else is sent that the call still holds.
+            [
+                state({ metadata: { interrupted: true, output: "héllo" }, ...leftOver }),
+                said("error", "héllo"),
+            ],
+            [
+                state({ metadata: { interrupted: true, output: 7 }, ...leftOver }),
+                said("error", "aborted"),
+            ],
+            [
+                state({ metadata: { interrupted: true }, error: undefined, ...leftOver }),
+                said("error"),
+            ],
             [
                 state({
                     status: "completed",
@@ -111,13 +129,18 @@ describe("the count of a request ahead of its answer", () => {
                             status: "error",
                             error: "aborted",
                             metadata: { interrupted: true, output: "one" },
+                            ...leftOver,
                         },
                     },
                 },
-                said("error", "aborted", "one"),
+                said("error", "aborted", "one", "left over", "file", "image/png", "a.png", "data:"),
             ],
-        ] as const)
+        ] as const) {
             expect({ value, bytes: textBytes(value) }).toEqual({ value, bytes });
+        }
+        const stopped = state({ metadata: { interrupted: true, output: "héllo" } });
+        const holdsMore = state({ metadata: { interrupted: true, output: "héllo" }, ...leftOver });
+        expect(sureTextBytes(holdsMore)).toBe(sureTextBytes(stopped));
     });
 
     it("sees a run to wait for where the daemon began one or follows one", () => {

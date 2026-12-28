@@ -69,6 +69,7 @@ import {
     inspectReferenceableMessages,
     messageId,
     readOwnDataProperty,
+    rejectionText,
     rootArrayRejection,
     type TransformCaptureAdmission,
 } from "./transform-capture";
@@ -617,8 +618,8 @@ export function createRustModeTransform(
     options: RustModeTransformOptions,
 ): {
     /**
-     * Resolves with the pass's outcome, or `undefined` where none was sent: it was declined before that, or
-     * the array is for OpenCode's own summary call.
+     * Resolves with the pass's outcome, or `undefined` where it says nothing of the session's requests: none was
+     * sent, the array is for OpenCode's own summary call, or the user stopped the turn.
      */
     run: (
         sessionId: string,
@@ -822,7 +823,7 @@ export function createRustModeTransform(
                     throw new PassDeclined(
                         sessionId,
                         "unsupported_source",
-                        `${rootRejection.reason} at ${rootRejection.path}`,
+                        rejectionText(rootRejection),
                         rootRejection.reason === "prototype_accessor" ? "warn" : "debug",
                     );
                 // The directory names the discovery route, reads no source, and records a host-reported `parentID` the subagent classification reads.
@@ -1150,7 +1151,8 @@ export function createRustModeTransform(
                 passSource(sessionId, output, target, summarizes, turn.signal, lease, added),
             );
             const isOwn = outcome.kind === "declined" && !outcome.isWithoutHistory;
-            if (isOwn && !summarizes && !turn.signal.aborted) deps.onHistory?.(sessionId);
+            if (summarizes || turn.signal.aborted) return undefined;
+            if (isOwn) deps.onHistory?.(sessionId);
             return outcome;
         } finally {
             deps.lifetime?.removeEventListener("abort", onDispose);

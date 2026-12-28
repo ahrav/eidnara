@@ -56,7 +56,7 @@ describe("runContextResearcher", () => {
             config: baseConfig,
         });
 
-        expect(result).toBe("Relevant memory briefing");
+        expect(result).toEqual({ kind: "found", text: "Relevant memory briefing" });
         expect(client.session.create).toHaveBeenCalledWith({
             body: { parentID: "ses-parent", title: "eidnara-context_researcher" },
             query: { directory: "/repo/project" },
@@ -109,11 +109,13 @@ describe("runContextResearcher", () => {
                 config: baseConfig,
             });
 
-            expect(result).toBe(expected);
+            expect(result).toEqual(
+                expected === null ? { kind: "failed" } : { kind: "found", text: expected },
+            );
         }
     });
 
-    it("returns null for the no-result sentinel instead of an augmentation", async () => {
+    it("says for the no-result sentinel that it found nothing, and not that it failed", async () => {
         const client = createContextResearcherClient({
             messages: [
                 {
@@ -135,12 +137,12 @@ describe("runContextResearcher", () => {
             config: baseConfig,
         });
 
-        expect(result).toBeNull();
+        expect(result).toEqual({ kind: "nothing" });
         // The sentinel is a completed run, so it must not trigger a fallback-model retry.
         expect(client.session.prompt).toHaveBeenCalledTimes(1);
     });
 
-    it("returns null when the child session cannot be created", async () => {
+    it("fails when the child session cannot be created", async () => {
         const client = createContextResearcherClient({ createSessionId: null });
 
         const result = await runContextResearcher({
@@ -150,11 +152,11 @@ describe("runContextResearcher", () => {
             config: baseConfig,
         });
 
-        expect(result).toBeNull();
+        expect(result).toEqual({ kind: "failed" });
         expect(client.session.delete).not.toHaveBeenCalled();
     });
 
-    it("returns null when prompting fails and still deletes the child session", async () => {
+    it("fails when prompting fails and still deletes the child session", async () => {
         const client = createContextResearcherClient();
         (client.session.prompt as ReturnType<typeof mock>).mockRejectedValue(
             new Error("prompt timed out after 5000ms"),
@@ -167,7 +169,7 @@ describe("runContextResearcher", () => {
             config: baseConfig,
         });
 
-        expect(result).toBeNull();
+        expect(result).toEqual({ kind: "failed" });
         expect(client.session.delete).toHaveBeenCalledTimes(1);
     });
 

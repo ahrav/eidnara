@@ -306,7 +306,7 @@ impl CanonicalMemorySnapshot {
     /// The snapshot with what `other` renders and shows, for a test that compares the rows of
     /// two reads.
     #[cfg(test)]
-    fn rendering_as(mut self, other: &Self) -> Self {
+    pub(crate) fn rendering_as(mut self, other: &Self) -> Self {
         self.inventory = other.inventory.clone();
         self.shown = other.shown.clone();
         self
@@ -1179,10 +1179,9 @@ fn marked_line(
 ///
 /// The observations are read by id in one project-scoped read on explicit
 /// search at the response's snapshot, so a contest shows the text of a
-/// memory that is live, belongs to the project, is not hidden, and has
-/// normal sensitivity there; a labeled observation, such as an assistant's
-/// report, is one. One read gives the commit times of the statements that
-/// are rewritten. A failed read fails the pass.
+/// memory that is live, belongs to the project, is not hidden, stale or disputed,
+/// and has normal sensitivity there. An active labeled observation, such as an
+/// assistant's report, can still be quoted. A failed read fails the pass.
 fn show_contests(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -1218,9 +1217,8 @@ fn show_contests(
     Ok(())
 }
 
-/// The quotable observations among `ids` at commit `as_of`, by id: live, not hidden, of normal
-/// sensitivity, a memory decision, and no pasted block of a user message, which is kept for
-/// explicit search alone.
+/// The quotable observations among `ids` at commit `as_of`: live memory decisions of normal
+/// sensitivity, neither hidden, stale, disputed nor pasted blocks.
 fn quotable_observations(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -1228,6 +1226,7 @@ fn quotable_observations(
     ids: &[String],
 ) -> Result<std::collections::HashMap<String, String>, kernel::KernelError> {
     let mut observations = std::collections::HashMap::new();
+    let mut labeled = Vec::new();
     for (row, decision) in served_objects(store, project, Surface::ExplicitSearch, as_of, ids)? {
         if row.visibility != SurfaceVisibility::Hidden
             && row.object.sensitivity == kernel::Sensitivity::Normal
@@ -1235,8 +1234,16 @@ fn quotable_observations(
             && let Some(decision) = decision
             && !crate::memory_capture::is_pasted_text(&decision)
         {
+            if row.visibility == SurfaceVisibility::Labeled {
+                labeled.push(decision.object_id.clone());
+            }
             observations.insert(decision.object_id, decision.payload.summary);
         }
+    }
+    // Explicit search can still serve a marked observation. Withhold its quote using the same
+    // historical cut as the visibility read.
+    for marked in store.contest_marked_ids_as_of(as_of, &labeled)? {
+        observations.remove(&marked);
     }
     Ok(observations)
 }

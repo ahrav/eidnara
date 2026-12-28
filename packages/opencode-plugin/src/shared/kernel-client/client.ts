@@ -25,7 +25,9 @@ import {
     type Parsed,
     type PreviewPayload,
     parseCandidatesResponse,
+    parseChainHeads,
     parseCommitResponse,
+    parseContestMarks,
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
@@ -211,11 +213,14 @@ export interface CandidatesArgs extends CallOptions {
 export type CandidatesResult = KernelResult<CandidatesPayload>;
 
 /**
- * A read projected to the value injectors and status surfaces carry: the
- * state, the rows (empty unless `available`), and the snapshot position the
- * rows were read at (`null` unless `available`).
+ * A read projected to the value injectors and status surfaces carry: the state, the rows, and the snapshot position the
+ * rows were read at. Without an `available` read there are no rows and no position, but for one case: where
+ * `leavesCanonicalRows` holds of the gate's state, `readSearchMemorySnapshot` puts the rows and the position of an ungated
+ * read under that state.
  */
 export interface KernelMemorySnapshot {
+    /** Those of `rows` that a person marked stale, `atLeast` where not every row that can be was asked about. `null` where the daemon did not say; absent where no row can be, and where nobody asked. */
+    markedStale?: { ids: ReadonlySet<string>; atLeast: boolean } | null;
     state: MemoryState;
     rows: ReadRow[];
     knownAsOf: number | null;
@@ -640,19 +645,26 @@ export class KernelClient {
         return this.transport.connectionIdentity?.();
     }
 
+    /** A budget on this client's clock, for calls that share it. */
+    startDeadline(timeoutMs: number): Deadline {
+        return Deadline.start(timeoutMs, this.clock);
+    }
+
     /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
     async staleMarks(
         args: CallOptions & { objectIds: readonly string[] },
     ): Promise<KernelResult<{ stale: string[] }>> {
-        const deadline = this.deadline(args);
-        if (!(deadline instanceof Deadline)) return { state: deadline };
-        const { result } = await this.call(
-            "kernel.chain",
-            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
-            { signal: args.signal, deadline, reissuable: true },
-            (raw) => parseStaleMarks(raw, args.objectIds),
+        return await this.chain(args, parseStaleMarks);
+    }
+
+    /** The tip's own-head cautions and unread ids for contest excerpts, in 2 s at most where the caller names no deadline. */
+    async contestMarks(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ marked: string[]; unread: string[] }>> {
+        return await this.chain(
+            { ...args, deadlineMs: args.deadlineMs ?? 2_000 },
+            parseContestMarks,
         );
-        return result;
     }
 
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */
@@ -804,7 +816,8 @@ export class KernelClient {
                 if (!isAvailable(single)) return single.state;
                 // A one-object filter cannot exceed the byte budget, so a truncated empty reply is a daemon contract violation, not proof of retraction.
                 if (single.truncated && single.rows.length === 0) {
-                    return nonAvailable(invalid("internal"));
+                    const error = new Error("one object alone did not fit an answer");
+                    return nonAvailable(this.internal("kernel.read", error));
                 }
             }
         }
@@ -949,5 +962,28 @@ export class KernelClient {
             ...args,
             operations: [{ op: "retire_decision", object_id: objectId }],
         });
+    }
+
+    /** The newest version of each of `objectIds`, 1 to 64, that has a live one; an id that no correction replaced is its own. The daemon tells one that a surface hides as it tells a served one, so a caller names a head only where its own read serves it. */
+    async chainHeads(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ heads: ReadonlyMap<string, string> }>> {
+        return await this.chain(args, parseChainHeads);
+    }
+
+    /** One `kernel.chain` call for `objectIds`. A lookup has no side effects, so an ambiguous transport outcome reissues once. */
+    private async chain<P>(
+        args: CallOptions & { objectIds: readonly string[] },
+        parse: (raw: unknown, ids: readonly string[]) => Parsed<P>,
+    ): Promise<KernelResult<P>> {
+        const deadline = this.deadline(args);
+        if (!(deadline instanceof Deadline)) return { state: deadline };
+        const { result } = await this.call(
+            "kernel.chain",
+            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
+            { signal: args.signal, deadline, reissuable: true },
+            (raw) => parse(raw, args.objectIds),
+        );
+        return result;
     }
 }

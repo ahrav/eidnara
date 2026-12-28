@@ -36,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "e8dbf8769fc218e15645eb678d99a5d5e925c6b57400242472a733cc2c08b7f4";
+    "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "cf7fc4472a152a2a5c9002ee92bbc6e6fbe39fa26615eebaee480d652b859d51";
+    "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -129,6 +129,18 @@ fn run_with_envelope_and_env(
             .expect("eidnara-host exits with a code"),
         stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
         stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+    }
+}
+
+/// Runs the test seeder with `statement` under the data root `root`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn seed_with(root: &Path, statement: &str) -> CliOutput {
+    use support::gateway_process::{ended, seeding_command};
+    let (code, stdout, stderr) = ended(seeding_command(root, statement));
+    CliOutput {
+        code,
+        stdout,
+        stderr,
     }
 }
 
@@ -2449,6 +2461,9 @@ fn await_model_call(
         identity
             .credential_fingerprints
             .insert(provider.to_owned(), claim);
+        identity
+            .provider_addresses
+            .insert(provider.to_owned(), "not_moved".to_owned());
         let target = host_runtime::RouteTarget {
             module_id: "model_execution".to_owned(),
             kind: host_runtime::TargetKind::ManagementSurface,
@@ -3843,7 +3858,7 @@ async fn a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8() {
         "ledger",
         "the ledger sits under the north window",
     );
-    let seeded = run(&data, &["gateway", "--seed", &seed]);
+    let seeded = seed_with(&data, &seed);
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
 
     let found = || {
@@ -5856,8 +5871,8 @@ async fn activated_connections(observer: &host_runtime::Client) -> u64 {
 
 /// ID5 and C8: on a daemon the binary started with no harness, a gateway's connect, Bind, Find and Read leave the
 /// active selection file, its bytes and its inode, and the daemon id as they were read before the session, and the
-/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before a gateway seeds one
-/// memory, so the comparison covers both gateway processes. ID5's "sends no start request": an observer's connection
+/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before the test seeder writes
+/// one memory, so the comparison covers the seeder and the gateway. ID5's "sends no start request": an observer's connection
 /// counts the connections the daemon activated across the session, which is the gateway's own and no other, and a
 /// `start` at the running daemon, which answers `already_running` and changes nothing else, raises that count. Once
 /// the daemon is stopped, a gateway under the same data root, where the staged payload a start
@@ -5894,10 +5909,7 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     let (workspace, summary) = ("ws-preserved", "the ledger sits under the north window");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
-    let seeded = run(
-        &data,
-        &["gateway", "--seed", &put(workspace, "ledger", summary)],
-    );
+    let seeded = seed_with(&data, &put(workspace, "ledger", summary));
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
     let written = seeded.json();
     let key = written["object_id"]
@@ -6067,6 +6079,35 @@ fn kill_and_wait(pid: i32) {
     }
 }
 
+/// The answer to the first Find of a daemon that has just started, which builds the scanner's rules for the first text
+/// that it serves. A host at its load can hold the daemon for the five seconds that a Find waits at the most. The
+/// answer names the gap `deadline` then, or is `unavailable` with no page read, and the Find is asked again under an id
+/// of its own. Each other answer is returned with the id of its try, for the caller to judge.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn first_find(
+    session: &mut support::gateway_process::GatewayProcess,
+    request_id: &str,
+    handle: &str,
+    query: &str,
+) -> (String, Value) {
+    let mut late = Vec::new();
+    while late.len() < 3 {
+        let request_id = format!("{request_id}-{}", late.len() + 1);
+        let asked = Instant::now();
+        let answer = session.exchange(&support::gateway_process::find(&request_id, handle, query));
+        let took = asked.elapsed();
+        let source = &answer["sources"][0];
+        let is_late = source["gap"] == "deadline"
+            || (source["outcome"] == "unavailable" && took >= Duration::from_secs(5));
+        if !is_late {
+            eprintln!("a Find was answered after {took:?}: {answer}");
+            return (request_id, answer);
+        }
+        late.push((took, answer));
+    }
+    panic!("each Find took as long as its deadline: {late:?}");
+}
+
 /// An outside seat's probe (h94, attack, hardening): the daemon's process ended by SIGKILL twice in a row with a
 /// gateway bound, the second time while the new daemon inspects its context store.
 ///
@@ -6108,10 +6149,7 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
     let (workspace, summary) = ("ws-killed", "the lantern rests under the stair");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
-    let seeded = run(
-        &data,
-        &["gateway", "--seed", &put(workspace, "lantern", summary)],
-    );
+    let seeded = seed_with(&data, &put(workspace, "lantern", summary));
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
     let written = seeded.json();
     let key = written["object_id"]
@@ -6201,10 +6239,8 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
     wait_for_storage(&data, root.path()).await;
     let mut session = GatewayProcess::start(&data, &[]);
     let handle = handle_of(&session.exchange(&bind("b-2", workspace)), "b-2");
-    assert_eq!(
-        session.exchange(&find("f-3", &handle, "lantern stair")),
-        found("f-3")
-    );
+    let (request_id, answer) = first_find(&mut session, "f-3", &handle, "lantern stair");
+    assert_eq!(answer, found(&request_id));
     let content = session.exchange(&read("r-1", &handle, &key, revision));
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(content["content"]["summary"], summary);
@@ -6287,7 +6323,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
     let seed = |write: &str| {
-        let seeded = run(&data, &["gateway", "--seed", write]);
+        let seeded = seed_with(&data, write);
         assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
         seeded.json()
     };

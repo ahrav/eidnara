@@ -1,4 +1,5 @@
 import { statSync } from "node:fs";
+import { loadUserTierConfigDetailed } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     emptyChainCause,
@@ -61,6 +62,22 @@ export function userFileMark(): string {
         if (found) return `${path} ${found.ino} ${found.mtimeMs} ${found.size}`;
     } catch {}
     return "none";
+}
+
+let counted = { mark: "", names: "" };
+
+/**
+ * What the user's file has the daemon ask, as it stands: each model that it names, and those of the reviewer by their place,
+ * since the daemon derives the one of the first stage where none is named. The daemon goes by these at once, and reviews
+ * nothing by one that the file did not name as a route was bound beside another one of its provider, so a route is opened
+ * anew behind another list. A file that cannot be read names none.
+ */
+export function namesInUserFile(): string {
+    const mark = userFileMark();
+    if (mark === counted.mark) return counted.names;
+    const { config } = loadUserTierConfigDetailed(resolveEidnaraUserConfigPath());
+    counted = { mark, names: JSON.stringify([askedModels(config), activeReviewer(config)]) };
+    return counted.names;
 }
 
 /**

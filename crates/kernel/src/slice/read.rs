@@ -760,26 +760,45 @@ fn load_decision_payload_sizes(
 }
 
 /// A stored decision payload as this store's reads decode one: its two texts, borrowed from the payload's bytes where they
-/// hold no escape, and the two names. A name that is no string, `null` apart, or that stands twice is an error, as a
-/// missing text is.
-#[derive(Deserialize)]
+/// hold no escape, and the two names. A name that is no string, `null` among them, or that stands twice is an error, as
+/// a missing text is: read as absent, a `null` for `applies_to` would say the whole workspace.
 pub struct StoredDecision<'a> {
-    #[serde(borrow)]
     pub summary: Cow<'a, str>,
-    #[serde(borrow)]
     pub rationale: Cow<'a, str>,
     pub author: Option<String>,
     pub applies_to: Option<String>,
 }
 
+/// A name that is present, which is a string.
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
+}
+
 impl<'a> StoredDecision<'a> {
     /// Decodes `payload`, whose members are read by their names alone: a payload stored as a list of the two texts names
-    /// nobody.
+    /// nobody, and a list of any other length is none.
     pub fn decode(payload: &'a [u8]) -> serde_json::Result<Self> {
         #[derive(Deserialize)]
         struct Listed<'a>(#[serde(borrow)] Cow<'a, str>, #[serde(borrow)] Cow<'a, str>);
+        #[derive(Deserialize)]
+        struct Named<'a> {
+            #[serde(borrow)]
+            summary: Cow<'a, str>,
+            #[serde(borrow)]
+            rationale: Cow<'a, str>,
+            #[serde(default, deserialize_with = "present")]
+            author: Option<String>,
+            #[serde(default, deserialize_with = "present")]
+            applies_to: Option<String>,
+        }
         if payload.trim_ascii_start().starts_with(b"{") {
-            return serde_json::from_slice(payload);
+            let named: Named<'a> = serde_json::from_slice(payload)?;
+            return Ok(Self {
+                summary: named.summary,
+                rationale: named.rationale,
+                author: named.author,
+                applies_to: named.applies_to,
+            });
         }
         let Listed(summary, rationale) = serde_json::from_slice(payload)?;
         Ok(Self {

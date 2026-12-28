@@ -1703,6 +1703,7 @@ impl HistorySummarizerProducerFactory for RecordingFactory {
         project_root: &Path,
         harness: &str,
         credential_fingerprints: &std::collections::BTreeMap<String, String>,
+        provider_addresses: &StatedAddresses,
     ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
     {
         *self.connected.lock().unwrap() = Some(ConnectArgs {
@@ -1714,7 +1715,12 @@ impl HistorySummarizerProducerFactory for RecordingFactory {
         self.before_first_start.fetch_add(1, Ordering::SeqCst);
         let inner = match self
             .inner
-            .connect(project_root, harness, credential_fingerprints)
+            .connect(
+                project_root,
+                harness,
+                credential_fingerprints,
+                provider_addresses,
+            )
             .await
         {
             Ok(inner) => inner,
@@ -2144,6 +2150,7 @@ async fn cancel_and_purge(
             &connect.project_root,
             &connect.harness,
             &connect.credential_fingerprints,
+            &Default::default(),
         )
         .await
     {
@@ -2748,7 +2755,12 @@ async fn the_recorder_keeps_start_errors_and_every_drained_outcome() {
         connects: AtomicUsize::new(0),
     };
     let mut driver = factory
-        .connect(Path::new("/"), "opencode", &Default::default())
+        .connect(
+            Path::new("/"),
+            "opencode",
+            &Default::default(),
+            &Default::default(),
+        )
         .await
         .unwrap();
     assert!(driver.start("s", "sys", "p1", "m").await.is_err());

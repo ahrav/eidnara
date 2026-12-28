@@ -131,6 +131,12 @@ fn members() -> Vec<Member> {
             json!({"source": "memory", "operations": ["find", "read"], "candidates": true}),
             ANSWERS,
         ),
+        (
+            "bind",
+            "capabilities/*",
+            json!({"source": "memory", "operations": ["find", "read"], "retention": "durable"}),
+            ANSWERS,
+        ),
         ("bind", "scope/workspace", another(), ANSWERS),
         ("bind", "scope/principal", another(), ANSWERS),
         ("bind", "versions", json!([9]), ANSWERS),

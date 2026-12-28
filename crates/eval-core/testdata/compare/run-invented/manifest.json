@@ -1,0 +1,79 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "build": {
+    "kind": "absent",
+    "reason": "an invented run has no build"
+  },
+  "host_revision": "invented",
+  "fixed": {
+    "time": {
+      "digest": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "value": {
+        "commit_date": "2026-01-01T00:00:00Z",
+        "history_deadline_ms": 600,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 300
+      }
+    },
+    "permissions": {
+      "digest": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    },
+    "evidence": {
+      "digest": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+    },
+    "model": {
+      "digest": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+      "value": "invented-model"
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 20000,
+        "max_tokens_out": 2000,
+        "hard_deadline_ms": 300,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 32000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "invented-harness",
+      "version": "0.0.0"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "invented-workflow",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "unknown"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "invented-harness",
+      "workflow": "invented-workflow",
+      "age": "fresh",
+      "means": [
+        "none",
+        "keyed",
+        "eidnara"
+      ]
+    },
+    {
+      "harness": "invented-harness",
+      "workflow": "invented-workflow",
+      "age": "aged",
+      "means": [
+        "none",
+        "keyed",
+        "eidnara",
+        "eidnara_off"
+      ]
+    }
+  ]
+}

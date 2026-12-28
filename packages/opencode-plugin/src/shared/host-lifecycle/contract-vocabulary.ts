@@ -106,6 +106,7 @@ export const HARNESS_UNAVAILABLE_REASONS = [
     "credential_missing",
     "credential_value_too_large",
     "credential_snapshot_mismatch",
+    "provider_address_mismatch",
 ] as const;
 
 /** `install_layouts` */

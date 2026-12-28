@@ -226,3 +226,11 @@ export function fakeKernelResolver(kernel = new FakeKernel()): {
             }),
     };
 }
+
+export async function eventually(holds: () => boolean): Promise<void> {
+    const until = Date.now() + 3_000;
+    while (!holds()) {
+        if (Date.now() > until) throw new Error(`did not hold within 3 s: ${holds}`);
+        await Bun.sleep(1);
+    }
+}

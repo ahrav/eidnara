@@ -6,9 +6,11 @@ import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     type ConfigAdmission,
     emptyChainCause,
+    namesModel,
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "../config/fold-authority";
+import type { LoadedOffSources } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
@@ -17,6 +19,7 @@ import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
+import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
@@ -226,9 +229,16 @@ export const WAITING_MESSAGES_EXPIRE =
 
 /** For a footer, which has one line and cuts what is longer, the command at its end first. */
 export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
-/** What becomes of messages while `history_summarizer.disable` is true and capture is on. */
-export const MESSAGES_WAIT_WHILE_OFF =
-    "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
+/**
+ * What becomes of messages while the `disable` of `block`, the `history_summarizer` of the user's file, is true and capture is
+ * on. Without a model beside it nothing reads them once the key is out, either.
+ */
+export function messagesWaitWhileOff(block: unknown): string {
+    const once = namesModel(block)
+        ? "take the key out"
+        : "take the key out and name a summarizer model";
+    return `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`;
+}
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
 
@@ -250,28 +260,64 @@ export function countsParts(count: number): string {
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
-/**
- * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, and then `notice`.
- * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
- * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
- * matter. What the store of sources and the reviews do goes by switches of their own, of which this says nothing.
- */
-export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
+/** `waiting_messages` of a `session.status`, and the words for its count; `undefined` where none waits. */
+function waitingIn(status: unknown) {
     const {
         count,
         oldest_at_ms: oldest,
         in_other_sessions: others,
     } = record(record(status)?.waiting_messages) ?? {};
-    const isOff = record(status)?.capture === "off";
-    const off = "Automatic capture is off: it takes nothing from what you say in this session now.";
-    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") {
-        return isOff ? off : notice;
-    }
+    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
     const since = new Date(oldest).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
     });
+    const text = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}`;
+    return { count, since, others, text };
+}
+
+/** How many messages wait for a model and since when, for the start of a sentence; `undefined` also while capture is off. */
+export function waitingMessagesText(status: unknown): string | undefined {
+    return record(status)?.capture === "off" ? undefined : waitingIn(status)?.text;
+}
+
+/**
+ * What a status says while capture is off where the project's file alone turned it off, as the plugin's own load read it:
+ * what is said then can be read once the line is gone. `undefined` beside a no in the user's own file, and for a file that
+ * gave no object and so holds no such line. With `isStored` the file goes by its name alone, as in
+ * {@link storedMemoryOffNotice}.
+ */
+export function projectCaptureOffText(
+    { memoryOffSources = [], captureOffSources = [], isOffByUser }: LoadedOffSources,
+    isStored = false,
+): string | undefined {
+    const [no] = [...memoryOffSources, ...captureOffSources];
+    if (isOffByUser || no?.tier !== "project" || no.unread) return undefined;
+    const what = memoryOffSources.length > 0 ? "Memory" : "Automatic capture";
+    const file = isStored ? basename(no.shownPath) : no.shownPath;
+    return `${what} is off for this project (${file}). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.`;
+}
+
+/**
+ * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
+ * `session.status`, how many of them this session does not get, and then `notice`.
+ * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
+ * has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one. This
+ * session gives nothing to a model for it then, so a model that is missing does not matter. What the store
+ * of sources and the reviews do goes by switches of their own, of which this says nothing.
+ */
+export function memoryStatusText(
+    status: unknown,
+    notice: string | undefined,
+    projectOff?: string,
+): string | undefined {
+    const isOff = record(status)?.capture === "off";
+    const off =
+        projectOff ??
+        "Automatic capture is off: it takes nothing from what you say in this session now.";
+    const waits = waitingIn(status);
+    if (waits === undefined) return isOff ? off : notice;
+    const { count, since, others } = waits;
     const elsewhere =
         typeof others === "number" && others > 0
             ? ` ${others} of ${count} ${others === 1 ? "waits for its" : "wait for their"} own session, since this one ${OTHER_KEY}.`
@@ -280,7 +326,7 @@ export function memoryStatusText(status: unknown, notice: string | undefined): s
         const [messages, them] = count === 1 ? ["message is", "it"] : ["messages are", "them"];
         return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
     }
-    const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
+    const waiting = `${waits.text}.${countsParts(count)}${elsewhere}`;
     return notice === undefined ? waiting : `${waiting} ${notice}`;
 }
 
@@ -339,7 +385,7 @@ export function noticeUnreadText(
     const ways =
         model === undefined
             ? `If you want no memories, set memory.auto_capture to false in eidnara.jsonc. ${way}`
-            : `Check your key or sign-in for that model. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
+            : `Check your key or sign-in for that model, and that its account has credit left. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
     const settle = (isShown: boolean) => {
         shown[UNREAD_NOTICE_SHOWN] = isShown;
     };
@@ -363,11 +409,16 @@ export function memoryOffNotice(config: KernelClientConfig): string | undefined 
 
 /** `memoryOffNotice` for a text that Pi's session or the log keeps: each file by its name, with no directory. */
 export function storedMemoryOffNotice(config: KernelClientConfig): string | undefined {
-    const memoryOffSources = config.memoryOffSources?.map(({ tier, shownPath }) => ({
-        tier,
-        shownPath: basename(shownPath),
+    const memoryOffSources = config.memoryOffSources?.map((source) => ({
+        ...source,
+        shownPath: basename(source.shownPath),
     }));
     return memoryOffNotice({ ...config, memoryOffSources });
+}
+
+/** Whether memory is off since a settings file could not be read, and not by a switch that somebody wrote. */
+export function isMemoryOffUnread(config: KernelClientConfig): boolean {
+    return config.memoryOffSources?.some(({ unread }) => unread) === true;
 }
 
 /**
@@ -385,7 +436,7 @@ export function memoryExtractionNotice(
     if (cause === undefined || !memoryAutoCaptureEnabled(config)) return undefined;
     if (admission.status === "unresolved") return SETTINGS_REFUSED_NOTICE;
     return isSummarizerTurnedOff(config)
-        ? `${SUMMARIZER_DISABLED_NOTICE} ${MESSAGES_WAIT_WHILE_OFF}`
+        ? `${SUMMARIZER_DISABLED_NOTICE} ${messagesWaitWhileOff(config.history_summarizer)}`
         : MEMORY_EXTRACTION_WAITS_NOTICE;
 }
 
@@ -988,7 +1039,8 @@ export function captureCameOnNotice(connectionFile: string | undefined): string 
             : `${file} is not there, and without one it is on`;
     return (
         `Eidnara takes what you say into memory again. It was off, and ${why}. ` +
-        "What you said while it was off is not read. " +
+        // The review of single memories can read from another store what was said meanwhile.
+        "Capture passes over what you said while it was off. " +
         "If you want it off, set memory.auto_capture to false in that file."
     );
 }
@@ -1016,8 +1068,8 @@ function unreadConfigurationNotice(config: UserFileConfig): string {
         connectionFile === undefined
             ? [
                   `your configuration file (most likely ${likelyUserFile()})`,
-                  "Run `eidnara doctor` to see what is wrong with the file. A daemon that was started with another " +
-                      "`XDG_CONFIG_HOME` or `HOME` reads the file there.",
+                  "`eidnara doctor` says what is wrong with the file. A daemon started with another " +
+                      "`XDG_CONFIG_HOME` or `HOME` reads it there.",
               ]
             : [
                   "the configuration file of the daemon that `host.connection_file` names",
@@ -1155,37 +1207,50 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
  * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
  * for the other harness, and the notice names no path, since it can reach any terminal. A model gave no answer where some
  * waited for neither, and none reads anything where `cause` ({@link emptyChainCause}) says why the user's file has none. */
-export function givenUpNotice(
+function givenUpParts(
     count: number,
     unopened = 0,
     elsewhere = 0,
     cause?: string | undefined,
-): string {
-    const isRead =
-        cause === undefined
-            ? "What still waits there is read once you open that project in that harness and send a message. "
-            : "";
-    const inAnother =
-        elsewhere > 0
-            ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. ${isRead}`
-            : "";
+): NoticePart[] {
     const reader =
         cause === SUMMARIZER_DISABLED
-            ? ` No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
-            : " Run `eidnara setup` to choose the model that reads them.";
-    const step = cause !== undefined || count > unopened + elsewhere ? reader : "";
-    const waited =
-        unopened > 0
-            ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `
-            : "";
-    return (
-        `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
-        "saving memories from them failed nine times, or they waited for more than seven days. " +
-        waited +
-        inAnother +
-        `Capture saved no memory from them.${step}`
-    );
+            ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
+            : "Run `eidnara setup` to choose the model that reads them.";
+    const parts: [text: string, rank: number, isSaid?: boolean][] = [
+        [
+            `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
+                "saving memories from them failed nine times, or they waited for more than seven days.",
+            0,
+        ],
+        [
+            `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}.`,
+            3,
+            unopened > 0,
+        ],
+        [
+            `${elsewhere} of ${count} waited thirty days in another project or for the other harness.`,
+            2,
+            elsewhere > 0,
+        ],
+        [
+            "What still waits there is read once you open that project in that harness and send a message.",
+            4,
+            elsewhere > 0 && cause === undefined,
+        ],
+        ["Capture saved no memory from them.", 1],
+        [reader, 1, cause !== undefined || count > unopened + elsewhere],
+    ];
+    return parts.flatMap(([text, rank, isSaid = true]) => (isSaid ? [{ text, rank }] : []));
 }
+
+/** All of it, for the log. */
+export const givenUpNotice = (...given: Parameters<typeof givenUpParts>): string =>
+    wholeNotice(givenUpParts(...given));
+
+/** The same as a notice that comes by itself. */
+export const givenUpToast = (...given: Parameters<typeof givenUpParts>): string =>
+    fitNotice(givenUpParts(...given));
 
 /** The most rejected memories the daemon names in one answer. */
 const MAX_REJECTED_REPEATS = 64;
@@ -1220,22 +1285,25 @@ export function rejectedRepeatNotice(memories: readonly string[]): string {
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
  * `onGivenUp` gets each count of given-up messages that an answer carries: the
  * daemon names each message in one answer alone. `onRepeats` receives the rejected
- * memories the session's user stated again, where the last answer has any. */
+ * memories the session's user stated again, where the last answer has any. Each hears
+ * whether the call was unattended: the daemon tells the next one that is not of the same. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
-    input: { sessionId: string; projectRoot: string; model?: string },
+    input: MemoryCaptureScope,
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
-    onUnread?: (unread: UnreadText) => void,
-    onGivenUp?: (count: number, unopened: number, elsewhere: number) => void,
-    onRepeats?: (memories: string[]) => void,
+    onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
+    onGivenUp?: (count: number, unopened: number, elsewhere: number, isUnattended: boolean) => void,
+    onRepeats?: (memories: string[], isUnattended: boolean) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
     const call = async (
         method: "memory.capture.next" | "memory.capture.submit",
         extra: Record<string, unknown> = {},
-    ): Promise<unknown> => {
+    ): Promise<Answered> => {
+        // Behind a close the screen is gone, or goes before the answer comes.
+        const isUnattended = input.isUnattended?.() === true || signal?.aborted === true;
         const answer: unknown = await client.call({
             sessionId: input.sessionId,
             projectRoot: input.projectRoot,
@@ -1245,6 +1313,7 @@ export async function flushMemoryCapture(
                 method,
                 session_id: input.sessionId,
                 project_root: input.projectRoot,
+                ...(isUnattended ? { unattended: true } : {}),
                 ...extra,
             },
         });
@@ -1257,15 +1326,16 @@ export async function flushMemoryCapture(
                     return boundedInteger(part, givenUp) ? part : 0;
                 },
             );
-            onGivenUp?.(givenUp, unopened, elsewhere);
+            onGivenUp?.(givenUp, unopened, elsewhere, isUnattended);
         }
-        return answer;
+        return { answer, isUnattended };
     };
     const unfinished = () =>
         new Error("Memory capture has unfinished work; durable facts are not yet confirmed saved.");
-    const tellUnread = (answer: unknown, model?: string) => {
-        const oldest = record(answer)?.oldest_unread_at_ms;
-        if (typeof oldest === "number" && !hasToldOfLoss) onUnread?.({ oldestAtMs: oldest, model });
+    const tellUnread = (answered: Answered | undefined, model?: string) => {
+        const oldest = record(answered?.answer)?.oldest_unread_at_ms;
+        if (answered !== undefined && typeof oldest === "number" && !hasToldOfLoss)
+            onUnread?.({ oldestAtMs: oldest, model }, answered.isUnattended);
     };
     // Losing this notification leaves an expiring lease, not a successful capture. The result is
     // the daemon's answer, or `undefined` when the notification was lost.
@@ -1277,8 +1347,9 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        const response = await call("memory.capture.next", { model: input.model });
-        tellUnread(response);
+        const answered = await call("memory.capture.next", { model: input.model });
+        const response = answered.answer;
+        tellUnread(answered);
         const state = stateOf(response);
         const outcome = flushOutcome(state);
         if (outcome === "failed") throw unfinished();
@@ -1286,7 +1357,7 @@ export async function flushMemoryCapture(
             // `stale` counts as `pending` for the drain and names no memories.
             const names = state === "ready" || state === "pending";
             const repeats = names ? rejectedRepeats(response) : [];
-            if (repeats.length > 0 && !signal?.aborted) onRepeats?.(repeats);
+            if (repeats.length > 0 && !signal?.aborted) onRepeats?.(repeats, answered.isUnattended);
             return outcome;
         }
         let lease: string;
@@ -1330,7 +1401,7 @@ export async function flushMemoryCapture(
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
-            if (stateOf(settled) === "processed" && !signal?.aborted) continue;
+            if (stateOf(settled?.answer) === "processed" && !signal?.aborted) continue;
             tellUnread(settled, work.model);
             throw failure;
         } finally {
@@ -1341,7 +1412,7 @@ export async function flushMemoryCapture(
             model: result.model,
             output: result.text,
         });
-        const receipt = stateOf(submitted);
+        const receipt = stateOf(submitted.answer);
         if (receipt === "processed") continue;
         if (receipt === "disabled") return "disabled";
         if (receipt === "pending" || receipt === "stale") return "pending";
@@ -1354,6 +1425,15 @@ export interface MemoryCaptureScope {
     sessionId: string;
     projectRoot: string;
     model?: string;
+    /** Whether nobody sees a notice of this process, asked at each call. What the daemon tells it then waits on for a
+     * terminal. */
+    isUnattended?: () => boolean;
+}
+
+/** The daemon's answer to one call of a drain. */
+interface Answered {
+    answer: unknown;
+    isUnattended: boolean;
 }
 
 export interface MemoryCaptureDrainHooks {
@@ -1362,12 +1442,18 @@ export interface MemoryCaptureDrainHooks {
     /** Receives only failures thrown by `flushMemoryCapture`, and whether the same pass has called `onGivenUp`. */
     onFailed(scope: MemoryCaptureScope, error: unknown, isLossTold: boolean): void;
     /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
-    onUnread?(scope: MemoryCaptureScope, unread: UnreadText): void;
+    onUnread?(scope: MemoryCaptureScope, unread: UnreadText, isUnattended: boolean): void;
     /** Receives how many messages the daemon gave up, of any project, while the pass still runs. The daemon says each
-     * number once, so one that arrives during a close is received as well. */
-    onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number, elsewhere: number): void;
+     * number once to a user and once to an unattended caller, so one that arrives during a close is received as well. */
+    onGivenUp(
+        scope: MemoryCaptureScope,
+        count: number,
+        unopened: number,
+        elsewhere: number,
+        isUnattended: boolean,
+    ): void;
     /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again. */
-    onRepeats?(scope: MemoryCaptureScope, memories: string[]): void;
+    onRepeats?(scope: MemoryCaptureScope, memories: string[], isUnattended: boolean): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -1416,12 +1502,12 @@ export function createMemoryCaptureDrain(
                         scope,
                         execute,
                         closing.signal,
-                        (unread) => notify(() => hooks.onUnread?.(scope, unread)),
-                        (count, unopened, elsewhere) => {
+                        (...unread) => notify(() => hooks.onUnread?.(scope, ...unread)),
+                        (...givenUp) => {
                             isLossTold = true;
-                            guarded(() => hooks.onGivenUp(scope, count, unopened, elsewhere));
+                            guarded(() => hooks.onGivenUp(scope, ...givenUp));
                         },
-                        (memories) => notify(() => hooks.onRepeats?.(scope, memories)),
+                        (...repeats) => notify(() => hooks.onRepeats?.(scope, ...repeats)),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));
@@ -1484,7 +1570,7 @@ function refusedWhole(state: string | undefined, response: unknown): boolean {
 /** Whether `error` refuses a session whose earlier sources the store keeps for another project.
  * Every later checkpoint of that session meets the same answer while the store keeps them. */
 export function refusesForeignSession(error: unknown): boolean {
-    return error instanceof Error && "code" in error && error.code === "project_mismatch";
+    return error instanceof Error && caughtField(error, "code") === "project_mismatch";
 }
 
 /** What the user is told of such a session; `remedy` is what the harness offers. The queue alone refuses it. The files

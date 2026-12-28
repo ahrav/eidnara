@@ -257,9 +257,13 @@ fn each_requests_table_lists_its_own_members() {
 }
 
 /// The sentences in which the document states the properties that version 2's words carry, and the rows of Find's and
-/// Read's outcomes that do, each with the property of the parent specification (#1622) that it states. Each is written
-/// out here from the ruled words on the issues #1815 and #1870, not read from the document.
-const PROPERTY_SENTENCES: [(&str, &str); 10] = [
+/// Read's outcomes that do. The first ten stand each with the property of the parent specification (#1622) that it
+/// states, written out here from the ruled words on the issues #1815 and #1870, not read from the document. The last
+/// fifteen are the ruled sentences of the retention classes that state a requirement or an invariant of their parent
+/// specification (#2021), each with the one it states, written out from the ruled words on the issue #2055; the
+/// sentences that only define a word are not among them. The row of "Nor does a digest of one." begins at the standing
+/// sentence that the ruling places it behind, which holds its subject.
+const PROPERTY_SENTENCES: [(&str, &str); 25] = [
     (
         "AU1",
         "In version 2 the host alone sends `reach` and `end` as well.",
@@ -311,6 +315,73 @@ const PROPERTY_SENTENCES: [(&str, &str); 10] = [
          `denied`, and answers a `reach` or an `end` `denied`, where a build that serves version 1 alone refuses the \
          line with `malformed_request` and the request id the line yields.",
     ),
+    (
+        "R1",
+        "Under version 2 a capability can name it: `durable` for `memory`, whose records the daemon keeps, and \
+         `transient` for `host_records`, of which the provider keeps nothing.",
+    ),
+    (
+        "R1",
+        "No capability lists an alias, and a mapped alias has the retention class of `memory`.",
+    ),
+    (
+        "R1",
+        "| `retention` | string | the source's retention class: `durable`, `reference` or `transient`; under version 2 \
+         alone, and left out by a build that names none | no |",
+    ),
+    (
+        "R1",
+        "A host reads it in Bind's answer before it sends anything under the source; no request carries a class, and \
+         a request with a member that states one is refused with `malformed_request`.",
+    ),
+    (
+        "I3",
+        "no candidate, field or result enters a log, a file or a store. Nor does a digest of one.",
+    ),
+    (
+        "R7",
+        "`complete` for such a source speaks of the candidates of this request alone: it says nothing of a record \
+         that the host did not send, and nothing of the system the host took the candidates from.",
+    ),
+    (
+        "R1",
+        "In version 2 a client reads an absent `retention` member or an unknown retention word in a capability as \
+         `durable`; what this document says that a provider keeps of `host_records` holds whether or not its class is \
+         named.",
+    ),
+    (
+        "I2",
+        "Version 2 lets a build name a retention class for each source it lists.",
+    ),
+    (
+        "I3",
+        "Of a `reference` source a provider keeps identifiers and the metadata the host permits, and no content, no \
+         length of content and no digest of content.",
+    ),
+    (
+        "I3",
+        "Of a `transient` source it keeps no content and no digest of it, as the section on records the host owns \
+         gives for `host_records`.",
+    ),
+    (
+        "I6",
+        "A retention class says what a provider keeps, and nothing of what a host or a harness keeps itself.",
+    ),
+    (
+        "R1",
+        "On a version 2 binding, Bind's answer adds `\"retention\":\"durable\"` to the capability for `memory` and \
+         `\"retention\":\"transient\"` to the capability for `host_records`.",
+    ),
+    (
+        "I1",
+        "On a version 1 binding this build omits `retention`, as does the pinned build.",
+    ),
+    ("R2", "This build serves no `reference` source."),
+    (
+        "R2",
+        "For a candidate returned from `host_records`, Find returns the key and revision as sent, and the host \
+         rereads a selected record through its own access.",
+    ),
 ];
 
 /// The property sentences that do not stand whole and once in `document`, whose runs of white space are single spaces.
@@ -323,7 +394,9 @@ fn lost(document: &str) -> Vec<&'static str> {
 
 /// The document holds each sentence whole, at one place. A document that drops one, or turns a word of it, fails here:
 /// one that no longer says that the host alone sends `reach` and `end`, that a mapped binding takes no second one, that `denied`
-/// is one answer for a written, a retired and an unwritten key, or that a key of another source answers `missing`. The
+/// is one answer for a written, a retired and an unwritten key, or that a key of another source answers `missing`; and
+/// of the retention classes, one that no longer says that no digest of a candidate is kept, that `complete` speaks of
+/// this request's candidates alone, or that a client reads an unknown class as `durable`. The
 /// control takes the word at the middle of each sentence from the document and finds that sentence alone lost, so no
 /// sentence is held by another's words.
 #[test]

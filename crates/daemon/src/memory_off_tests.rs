@@ -890,6 +890,45 @@ async fn a_route_whose_memory_is_off_hands_out_and_stores_nothing() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The daemon refuses a plugin's commit over an emptied project file by itself, whatever the client read there, and
+/// writes nothing. The same request commits on the session's route that was opened over the whole file. Rejects a daemon
+/// that leaves this refusal to its clients, or that takes the emptied file for none.
+#[tokio::test]
+async fn a_plugins_commit_over_an_emptied_file_is_refused() {
+    for harness in ["pi", "opencode"] {
+        let records = Records::with_memory_off(harness, EMPTIED).await;
+        let decision = json!({"op": "insert_decision", "spec": {
+            "decision_id": "dec-typed",
+            "object_id": "mem-typed",
+            "domain_id": "memory",
+            "decision_kind": "PROJECT_RULES",
+            "payload": {"summary": "Rule t.", "rationale": ""},
+            "source_id": "eidnara_memory",
+            "source_revision": 1,
+        }});
+        let request = kernel_route_fixtures::commit_request(
+            &records.project,
+            "ses",
+            "typed",
+            vec![decision],
+            Vec::new(),
+        );
+        let tip = records.kernel.tip().unwrap();
+
+        let refused = records.ask(MAIN, request.clone()).await;
+
+        let policy = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
+        assert_eq!(refused, policy, "{harness}");
+        assert_eq!(records.kernel.tip().unwrap(), tip, "{harness}");
+        let written = records.ask(OTHER, request).await;
+        assert_eq!(
+            written["state"]["kind"], "available",
+            "{harness}: {written}"
+        );
+        assert_eq!(records.kernel.tip().unwrap(), tip + 1, "{harness}");
+    }
+}
+
 /// The native request of a session of `harness` whose window holds `turns`, each an id, a role, and a text. Every
 /// window length has a render configuration of its own, so each such pass renders and commits.
 fn native_turns(harness: &str, turns: &[(&str, &str, &str)], member: Option<bool>) -> Value {

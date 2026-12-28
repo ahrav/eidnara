@@ -20,6 +20,11 @@ import {
 
 export { CONTEXT_RESEARCHER_SYSTEM_PROMPT };
 
+/** `nothing`: it ran, and found nothing that helps. `failed`: there is no answer, for a cause that the log has. */
+export type ResearcherAnswer =
+    | { readonly kind: "found"; readonly text: string }
+    | { readonly kind: "nothing" | "failed" };
+
 export async function runContextResearcher(deps: {
     client: PluginContext["client"];
     sessionId?: string;
@@ -28,7 +33,7 @@ export async function runContextResearcher(deps: {
     config: ContextResearcherConfig;
     sessionDirectory?: string;
     language?: string;
-}): Promise<string | null> {
+}): Promise<ResearcherAnswer> {
     const fallbackModels = resolveFallbackChain(deps.config.fallback_models);
     let agentSessionId: string | null = null;
     const logFailure = (message: string, error: unknown): void => {
@@ -100,12 +105,12 @@ export async function runContextResearcher(deps: {
         // The no-result sentinel is a valid completion, not a failure, so it is filtered
         // after validation rather than thrown into the fallback-model retry.
         if (isEmptyContextResearcherResult(context_researcherRun.validated)) {
-            return null;
+            return { kind: "nothing" };
         }
-        return context_researcherRun.validated;
+        return { kind: "found", text: context_researcherRun.validated };
     } catch (error) {
         logFailure("context_researcher failed:", error);
-        return null;
+        return { kind: "failed" };
     } finally {
         if (agentSessionId && !shouldKeepSubagents()) {
             await deleteChildSession(deps.client, agentSessionId).catch((error: unknown) => {

@@ -18,7 +18,7 @@ use super::model_response::StopReason;
 use crate::HistorySummarizerProducerFactory;
 use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::{
-    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome,
+    ErrorClass, HistorySummarizerProducerError, StatedAddresses,
 };
 
 /// The credential an attempt marker names for a request the host carries: the host's own credential source, held by the host and its harness child.
@@ -38,6 +38,7 @@ pub struct HostExecution {
     project_root: PathBuf,
     harness: String,
     credential_fingerprints: BTreeMap<String, String>,
+    provider_addresses: StatedAddresses,
     model_ref: String,
     identity: String,
 }
@@ -92,7 +93,7 @@ fn deletion_wait_until(now: Instant, deadline: Instant) -> Instant {
     (now + DELETION_WAIT).min(deadline.checked_sub(DELETION_MARGIN).unwrap_or(deadline))
 }
 
-/// A failed host request and whether the request reached the model runtime.
+/// A failed host request and whether a model can have seen it. A request that the host refuses ahead of a run, for the session's credential or address or for the harness, was not sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HostFailure {
     pub error: SendError,
@@ -106,6 +107,7 @@ impl HostExecution {
         project_root: PathBuf,
         harness: String,
         credential_fingerprints: BTreeMap<String, String>,
+        provider_addresses: StatedAddresses,
         model_ref: String,
     ) -> Result<Self, SendError> {
         let canonical = model_ref
@@ -120,6 +122,7 @@ impl HostExecution {
             project_root,
             harness,
             credential_fingerprints,
+            provider_addresses,
             model_ref,
             identity,
         })
@@ -184,7 +187,7 @@ impl HostExecution {
         .await
     }
 
-    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host.
+    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host. A send that the host refuses ahead of a run is an unsent [`SendError::NotReady`].
     #[allow(clippy::too_many_arguments)]
     pub async fn complete_gated(
         &self,
@@ -205,6 +208,7 @@ impl HostExecution {
             &self.project_root,
             &self.harness,
             &self.credential_fingerprints,
+            &self.provider_addresses,
         );
         let mut child = match tokio::time::timeout(remaining(), connect).await {
             Ok(Ok(producer)) => ChildSession {
@@ -248,7 +252,7 @@ impl HostExecution {
         let handle = match started {
             Ok(Ok(handle)) => handle,
             Ok(Err(error)) => {
-                let sent = error.send_outcome() != Some(HistorySummarizerSendOutcome::NotSent);
+                let sent = !error.is_unsent();
                 child.end(deadline).await;
                 return Err(HostFailure {
                     error: if sent {

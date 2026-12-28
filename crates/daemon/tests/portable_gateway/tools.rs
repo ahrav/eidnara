@@ -12,11 +12,11 @@ use portable_contract::{
     MAX_REVISION, WORD_BYTES,
 };
 use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
-use super::{Daemon, served};
+use super::{ALPHA_ROOT, Daemon, label, served, served_under_version_2};
 use crate::support::gateway_process::{
     GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
 };
@@ -55,6 +55,19 @@ fn read_call(id: u64, key: &Value, revision: u64) -> String {
     call(id, "memory_read", &arguments.to_string())
 }
 
+/// The call that asks what the request line `asked` asks a plain gateway.
+fn called(id: u64, asked: &Value) -> String {
+    let (operation, body) = asked
+        .as_object()
+        .and_then(|asked| asked.iter().next())
+        .expect("an operation");
+    let mut arguments = body.clone();
+    for own in ["request_id", "handle", "deadline_ms"] {
+        arguments.as_object_mut().expect("a body").remove(own);
+    }
+    call(id, &format!("memory_{operation}"), &arguments.to_string())
+}
+
 /// Sends `line` and returns the reply's result.
 fn result(server: &mut Process, line: &str) -> Value {
     server.send(line.as_bytes());
@@ -90,14 +103,14 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
 }
 
 /// `tools/list` is the listing that `README.md` holds, member for member, and each bound a description states is the
-/// contract crate's constant. A third tool, a drifted schema or a bound written by hand that the constant left behind
-/// fails.
+/// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
+/// of the contract. A third tool, a drifted schema, a bound written by hand that the constant left behind or two
+/// labels' words exchanged in both copies fails.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
-    let (_, section) = README
-        .split_once("\n### The gateway's tool mode\n")
-        .expect("the README's subsection");
-    let (_, listing) = section.split_once("```text\n").expect("the listing");
+    let (_, listing) = tool_mode_section()
+        .split_once("```text\n")
+        .expect("the listing");
     let (listing, _) = listing.split_once("```").expect("the listing's end");
     let listing: Value = serde_json::from_str(listing).expect("the listing is JSON");
 
@@ -113,6 +126,32 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let reads = listed["tools"][1]["description"].as_str();
     assert!(reads.is_some_and(|text| text.contains("at most three follows per original Read")));
     assert_eq!(MAX_CHANGED_FOLLOWS, 3, "the listing's `three`");
+    for tool in [0, 1] {
+        let described = listed["tools"][tool]["description"].as_str();
+        let described = described.expect("a description");
+        for (label, opening, of_row) in [
+            (
+                "inferred",
+                "no verification or approval stands behind the record: a claim to check",
+                "Use it as a claim: show the caution with it, and check what it says",
+            ),
+            (
+                "outdated",
+                "the store holds it as stale, as after the user's `mark_stale`: use it as history and look for the \
+                 current fact",
+                "Use it as history, and look for the current fact",
+            ),
+            (
+                "disputed",
+                "rely on it only where another source confirms it",
+                "rely on it only where another source confirms it",
+            ),
+        ] {
+            let says = format!("`{label}` ({opening}");
+            assert!(described.contains(&says), "{says}: {described}");
+            assert!(action(label).contains(of_row), "{label}");
+        }
+    }
 
     let member = |tool: usize, member: &str| {
         let described = &listed["tools"][tool]["inputSchema"]["properties"][member]["description"];
@@ -403,9 +442,12 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
         let note = refused(daemon.fixture.root(), bind, word);
         let versions = (*word == "unsupported_version").then(|| json!([1, 2]));
         assert_eq!(note.get("versions"), versions.as_ref(), "{note}");
+        let mapped = (*word != "malformed_request").then(|| json!(*word == "directory_unresolved"));
+        assert_eq!(note.get("mapped"), mapped.as_ref(), "{note}");
     }
     let note = refused(elsewhere.path(), &good.to_string(), "daemon_unreachable");
     assert_eq!(note["cause"], "discovery_failed", "{note}");
+    assert_eq!(note["mapped"], false, "{note}");
     // A `<bind>` outside UTF-8 is a text that breaks Bind's shape too, and no usage error.
     let mut no_text = good.to_string().into_bytes();
     let place = no_text.len() - 3;
@@ -426,6 +468,42 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
     let mut open = Process::start(daemon.fixture.root(), &["--tools", "{}"]);
     let status = open.wait_for_exit("the server waited for its input behind the refusal");
     assert_eq!(status.code(), Some(3));
+}
+
+/// The launch's line says whether its Bind maps the workspace to an existing project, as the decoded Bind has it: also
+/// where the Bind is refused behind the decode, and not at all where the text is no Bind request. A log that says
+/// `bound` alike for both fails, and so does a `mapped` read from the text by a rule of its own, which would take a
+/// `directory` alone or a statement of `false` for a mapping, or answer for a text that the decoder refuses. The
+/// `false` of a workspace alone is `launched`'s in `scripted.rs`.
+#[tokio::test]
+async fn a_launch_that_maps_an_existing_project_says_so_in_its_log() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "mapped");
+    #[rustfmt::skip]
+    let launches = [
+        (json!({"directory": project, "existing_project": true}), "bound", Some(true)),
+        (json!({"directory": project}), "bound", Some(false)),
+        (json!({"directory": project, "existing_project": false}), "bound", Some(false)),
+        (json!({"directory": project.join("absent"), "existing_project": true}), "directory_unresolved", Some(true)),
+        (json!({"existing_project": true}), "malformed_request", None),
+    ];
+    for (mut added, outcome, mapped) in launches {
+        let mut bind = bind("launch", "ws-mapped")["bind"].take();
+        let members = bind.as_object_mut().expect("an object");
+        members.append(added.as_object_mut().expect("an object"));
+        // A spelling that a search for the compact text of a member misses.
+        let bind = bind.to_string().replace("\":", "\" : ");
+        let (status, replies, log) = started(&daemon, &["--tools", &bind]).await.finish();
+        let ended = if outcome == "bound" { 0 } else { 3 };
+        assert_eq!((status, replies), (ended, vec![]), "{bind}: {log}");
+        let launched = &notes(&log)[0];
+        assert_eq!(launched["outcome"], outcome, "{bind}: {log}");
+        assert_eq!(
+            launched.get("mapped"),
+            mapped.map(Value::from).as_ref(),
+            "{bind}: {log}"
+        );
+    }
 }
 
 /// The launch whose workspace is unmapped while anything stands at the reserved path is refused as every other, through
@@ -687,6 +765,16 @@ async fn each_message_gets_the_reply_of_its_arm() {
     );
 }
 
+/// The README's subsection on the tool mode, from its heading to the next of its level or above.
+fn tool_mode_section() -> &'static str {
+    let (_, section) = README
+        .split_once("\n### The gateway's tool mode\n")
+        .expect("the README's subsection");
+    let ends = ["\n## ", "\n### "].map(|heading| section.find(heading));
+    let end = ends.into_iter().flatten().min().unwrap_or(section.len());
+    &section[..end]
+}
+
 /// Whether `text` holds a run of exactly 64 hexadecimal digits, the form of a handle.
 fn holds_a_handle(text: &str) -> bool {
     text.split(|letter: char| !letter.is_ascii_hexdigit())
@@ -694,8 +782,9 @@ fn holds_a_handle(text: &str) -> bool {
 }
 
 /// I5: neither the log nor a result, but for an answer's own `content`, holds a handle, the daemon's key, a query, a
-/// memory's text, the workspace or the principal, over a session with a Find, a Read, a refused call, a call of another
-/// tool and an unread line. The key of the memory stands in a result, as the answer has it, and in no line of the log.
+/// memory's text, the workspace, the principal or the project's directory, over a session with a Find, a Read, a
+/// refused call, a call of another tool and an unread line, once under a launch of a workspace alone and once under one
+/// that maps a project. The key of the memory stands in a result, as the answer has it, and in no line of the log.
 /// The launch's line names the build's version and capabilities. The control is a plain gateway, whose Bind answer
 /// holds a handle in the form looked for.
 #[tokio::test]
@@ -709,20 +798,51 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     assert!(holds_a_handle(&bound.to_string()), "{bound}");
     assert_eq!(plain.finish().0, 0);
 
+    let project = checkout(&daemon, "quiet-mooring");
+    let mapped = |text: &str| {
+        let mut request: Value = serde_json::from_str(text).expect("a request");
+        request["directory"] = json!(project);
+        request["existing_project"] = json!(true);
+        request.to_string()
+    };
+    let kept_there = seeded(&daemon, &mapped(&put(workspace, "ferry", summary))).await;
     let query = "ferry breakwater";
-    let lines = [
-        request(1, "initialize", json!({"protocolVersion": workspace})).to_string(),
-        find_call(2, query),
-        read_call(3, &kept["object_id"], 1),
-        call(
-            4,
-            "memory_find",
-            &json!({"query": query, "handle": query}).to_string(),
-        ),
-        call(5, query, &json!({"query": query}).to_string()),
-        format!("{{{query}"),
-    ];
-    let (replies, log) = session(server(&daemon, workspace).await, &lines);
+    let (mut replies, mut log) = (Vec::new(), String::new());
+    for (bind, kept) in [
+        (launch(workspace), kept),
+        (mapped(&launch(workspace)), kept_there),
+    ] {
+        let lines = [
+            request(1, "initialize", json!({"protocolVersion": workspace})).to_string(),
+            find_call(2, query),
+            read_call(3, &kept["object_id"], 1),
+            call(
+                4,
+                "memory_find",
+                &json!({"query": query, "handle": query}).to_string(),
+            ),
+            call(5, query, &json!({"query": query}).to_string()),
+            format!("{{{query}"),
+        ];
+        let (replied, logged) = session(started(&daemon, &["--tools", &bind]).await, &lines);
+        let found: Value = serde_json::from_str(&replied[1]).expect("the Find's reply");
+        let results = found["result"]["structuredContent"]["results"].as_array();
+        let keys: Vec<&Value> = results
+            .expect("results")
+            .iter()
+            .map(|it| &it["key"])
+            .collect();
+        assert_eq!(
+            keys,
+            [&kept["object_id"]],
+            "each binding's own memory alone"
+        );
+        let key = kept["object_id"].as_str().expect("a key");
+        assert!(!logged.contains(key), "the log holds a memory's key");
+        replies.extend(replied);
+        log.push_str(&logged);
+    }
+    let written = json!({"category": "FACT", "summary": summary, "rationale": ""});
     let (mut shown, mut read) = (String::new(), 0);
     for reply in &replies {
         let mut reply: Value = serde_json::from_str(reply).expect("a reply");
@@ -734,21 +854,16 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
             assert!(copy == result["structuredContent"], "the two copies differ");
             for answer in [&mut copy, &mut result["structuredContent"]] {
                 let content = answer.as_object_mut().expect("an answer").remove("content");
-                assert!(content.is_some_and(|content| content["summary"] == summary));
+                assert!(content.as_ref() == Some(&written), "the content is another");
             }
             result["content"][0]["text"] = json!(copy.to_string());
             read += 1;
         }
         shown.push_str(&reply.to_string());
     }
-    let key = kept["object_id"].as_str().expect("a key");
-    assert!(shown.contains(key));
-    assert_eq!(read, 1, "the Read answered its content");
-    let answered = outcomes(&log);
-    assert_eq!(
-        answered,
-        ["bound", "complete", "content", "malformed_request"]
-    );
+    assert_eq!(read, 2, "each Read answered its content");
+    let answered = ["bound", "complete", "content", "malformed_request"];
+    assert_eq!(outcomes(&log), [answered, answered].concat());
     let keys = key_forms(&daemon);
     let secrets = keys.iter().map(String::as_str);
     let secrets = secrets.chain([
@@ -759,6 +874,7 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
         workspace,
         "p-1",
         "s-1",
+        "quiet-mooring",
     ]);
     for (position, secret) in secrets.enumerate() {
         // The message names the value by its position alone: the value may be the daemon key.
@@ -772,11 +888,26 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
         );
     }
     assert!(!holds_a_handle(&log) && !holds_a_handle(&shown));
-    assert!(!log.contains(key), "{log}");
+    let mut launches = notes(&log);
+    launches.retain(|note| note["outcome"] == "bound");
+    for launched in launches {
+        assert_eq!(launched["request_id"], "launch");
+        assert_eq!(launched["version"], 1);
+        assert_eq!(launched["capabilities"], served(), "{log}");
+    }
+}
+
+/// A launch that binds version 2 logs the retention classes of the capabilities, which the line copies whole.
+#[tokio::test]
+async fn a_launch_of_version_2_logs_the_retention_classes() {
+    let daemon = Daemon::start().await;
+    let mut bind: Value = serde_json::from_str(&launch("ws-classes")).expect("the launch's Bind");
+    bind["versions"] = json!([1, 2]);
+    let server = started(&daemon, &["--tools", &bind.to_string()]).await;
+    let (_, log) = session(server, &[]);
     let launched = &notes(&log)[0];
-    assert_eq!(launched["request_id"], "launch");
-    assert_eq!(launched["version"], 1);
-    assert_eq!(launched["capabilities"], served(), "{log}");
+    assert_eq!(launched["version"], 2, "{log}");
+    assert_eq!(launched["capabilities"], served_under_version_2(), "{log}");
 }
 
 /// ID6: the binding is the launch's alone. The same Find answers the same line from another working directory, with a
@@ -832,6 +963,30 @@ async fn a_tool_server_has_a_serving_gateways_huge_page_flag() {
     }
 }
 
+/// `memory_find`'s advice on a standing rule holds: a rule about an act has no word of the file to be changed, so a Find
+/// of the file's words answers `complete` with no result; one of the act's word finds it, and so does one of a part of a
+/// word. A build that matched whole words alone, or anything but the text, fails.
+#[tokio::test]
+async fn a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word() {
+    let daemon = Daemon::start().await;
+    let rule = "until Friday, don't push to main";
+    let rule = label::put(&daemon, "ws-alpha", "rule", rule).await;
+    let mut server = server(&daemon, "ws-alpha").await;
+    for (id, query, found) in [
+        (1, "parser header", None),
+        (2, "push", Some(&rule.object_id)),
+        (3, "rida", Some(&rule.object_id)),
+    ] {
+        let answer = result(&mut server, &find_call(id, query))["structuredContent"].take();
+        assert_eq!(answer["sources"][0]["outcome"], "complete", "{answer}");
+        let results = answer["results"].as_array().expect("results");
+        let keys: Vec<_> = results.iter().map(|it| it["key"].as_str()).collect();
+        let expected: Vec<_> = found.iter().map(|key| Some(key.as_str())).collect();
+        assert_eq!(keys, expected, "{query}");
+    }
+    assert_eq!(server.finish().0, 0);
+}
+
 /// The third column of `word`'s row in the contract's table "The caller's action for each word".
 fn action(word: &str) -> &'static str {
     let (_, table) = CONTRACT
@@ -847,16 +1002,41 @@ fn action(word: &str) -> &'static str {
         .expect("the third column")
 }
 
-/// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `denied` and
-/// `unavailable` the row less what a host does, and of `malformed_request` the row less what it says of a `reach` and of
-/// an `end`, written
-/// by hand here and held to the row's words.
+/// The last block of an answer that carries `label` alone.
+fn label_block(label: &str) -> String {
+    format!("{label}: {}", action(label))
+}
+
+/// The sentence of `content` beside the label `outdated`, where the row would call a stale record current: written by
+/// hand here and held to the row's first and last words.
+fn sentence_of_an_outdated_record() -> &'static str {
+    let kept = "Use the content as the label's line below says; it is the record at the revision asked for.";
+    for text in [kept, action("content")] {
+        assert!(text.starts_with("Use the content"), "{text}");
+        assert!(text.ends_with("the revision asked for."), "{text}");
+    }
+    assert!(!kept.contains("current"));
+    kept
+}
+
+/// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `changed` the row with
+/// the client rule's bound in the place of the rule's name; of `denied` and `unavailable` the row less what a host does,
+/// and of `malformed_request` the row less what it says of a `reach` and of an `end`, written by hand here and held to
+/// the row's words.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
         "complete" => {
             let (first, second) = row.split_once(". Each ").expect("two sentences");
             format!("{first}; each {second}")
+        }
+        "changed" => {
+            let opening = "Read again with the key and revision it names,";
+            let bound = "at most three times for one Read";
+            assert!(row.starts_with(opening), "{row}");
+            let rule = format!("\n- It follows `changed` {bound} ");
+            assert!(CONTRACT.contains(&rule), "the client rule");
+            format!("{opening} {bound}.")
         }
         "denied" => {
             let kept = "Do not resend; the binding does not allow the request.";
@@ -888,11 +1068,12 @@ fn sentence(word: &str) -> String {
 }
 
 /// Each answer word: the result's `structuredContent` is the JSON of its first text block and, but for the request
-/// id, the answer of a plain gateway to the same request; the second block is the word's sentence; and `isError` stands
-/// for `malformed_request` alone. The word of a Find is its `memory` report's, also where another source's report stands
-/// first, and `denied` where it asks no `memory`. The last two stand behind the daemon's end: an idle server stays up,
-/// also behind a Find with no term, which asks the daemon nothing, and the call that finds the daemon lost answers
-/// `unavailable` and ends it with status 1.
+/// id, the answer of a plain gateway to the same request; the second block is the word's sentence; a third stands where
+/// that answer carries a label, `inferred` for each memory here; and `isError` stands for `malformed_request` alone. The
+/// word of a Find is its `memory` report's, also where another source's report stands first, and `denied` where it asks
+/// no `memory`. The last two stand behind the daemon's end: an idle server stays up, also behind a Find with no term,
+/// which asks the daemon nothing, and the call that finds the daemon lost answers `unavailable` and ends it with status
+/// 1.
 #[tokio::test]
 async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     let mut daemon = Daemon::start().await;
@@ -957,21 +1138,15 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
             body["request_id"] = json!(format!("r-{id}"));
         }
         let mut plainly = plain.exchange(&asked);
-        let (operation, mut arguments) = asked
-            .as_object()
-            .expect("a request")
-            .iter()
-            .next()
-            .map(|(operation, body)| (operation.clone(), body.clone()))
-            .expect("an operation");
-        for own in ["request_id", "handle", "deadline_ms"] {
-            arguments.as_object_mut().expect("a body").remove(own);
-        }
-        let called = call(id, &format!("memory_{operation}"), &arguments.to_string());
-        let result = result(&mut server, &called);
+        let result = result(&mut server, &called(id, &asked));
         let mut answer = result["structuredContent"].clone();
         let blocks = result["content"].as_array().expect("the blocks");
-        assert_eq!(blocks.len(), 2, "{result}");
+        let labeled = plainly.to_string().contains(r#""label""#);
+        assert_eq!(blocks.len(), if labeled { 3 } else { 2 }, "{result}");
+        assert!(labeled || word != "partial", "{plainly}");
+        if labeled {
+            assert_eq!(blocks[2]["text"], label_block("inferred"), "{word}");
+        }
         assert!(
             blocks.iter().all(|block| block["type"] == "text"),
             "{result}"
@@ -998,6 +1173,159 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     assert!(left.is_empty(), "{left:?}");
     assert_eq!(notes(&log).last().expect("a line")["event"], "daemon_lost");
     assert_eq!(plain.finish().0, 1);
+}
+
+/// Sends `asked` to the plain gateway and the call that asks the same to the tool server, whose call `id` it is by the
+/// server's own count. The result holds the plain gateway's line, byte for byte, then a block for each of `behind`, that
+/// line's JSON as `structuredContent` and nothing else, but for `isError` where the answer is `malformed_request`.
+/// Returns the plain gateway's line.
+fn compared(
+    plain: &mut Process,
+    server: &mut Process,
+    id: u64,
+    mut asked: Value,
+    behind: &[String],
+) -> String {
+    for body in asked.as_object_mut().expect("a request").values_mut() {
+        body["request_id"] = json!(format!("call-{id}"));
+    }
+    plain.send(asked.to_string().as_bytes());
+    let line = plain.answer_line();
+    let answer: Value = serde_json::from_str(&line).expect("an answer");
+    let is_error = answer["refusal"] == "malformed_request";
+    let blocks: Vec<Value> = std::iter::once(&line)
+        .chain(behind)
+        .map(|text| json!({"type": "text", "text": text}))
+        .collect();
+    let mut expected = json!({"content": blocks, "structuredContent": answer});
+    if is_error {
+        expected["isError"] = json!(true);
+    }
+    assert_eq!(result(server, &called(id, &asked)), expected, "{asked}");
+    line
+}
+
+/// O1.5 and O1.3: a Read and a Find that carry a label hold a last block with the label and its row of the contract,
+/// also where the sentence of the answer's word says otherwise: beside `outdated` no block calls the content current. A
+/// Find of every label holds one line for each in the table's order, though its results stand in another and hold two
+/// labels twice, and none for the result without one; one of two labels holds no line for the third. All else is the
+/// plain gateway's answer, as [`compared`] has it. A text that drifts from the contract's row, a Find that says what its
+/// first result's label asks alone or what every label asks, a mode that keeps the row of `content` beside a stale
+/// record, one that marks it an error and one that drops a member from both copies fail.
+#[tokio::test]
+async fn an_answer_that_carries_a_label_carries_the_labels_row() {
+    let daemon = Daemon::start().await;
+    let stale = Some(("mark_stale", "stale"));
+    let disputed = Some(("mark_disputed", "disputed"));
+    let mut kept = Vec::new();
+    for (name, label, event) in [
+        ("cedar", "outdated", stale),
+        ("birch", "inferred", None),
+        ("maple", "disputed", disputed),
+        ("aspen", "inferred", None),
+        ("hazel", "outdated", stale),
+    ] {
+        let written = label::put(&daemon, "ws-alpha", name, &format!("a {name} lantern")).await;
+        if let Some((event, disposition)) = event {
+            let root = Path::new(ALPHA_ROOT);
+            daemon
+                .dispose(root, &written.object_id, event, disposition)
+                .await;
+        }
+        kept.push((name, label, written));
+    }
+    let verified = format!("mem_{}", "0b".repeat(16));
+    daemon.verified(&kept[0].2.object_id, &verified, "a rowan lantern");
+
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bind("b-1", "ws-alpha")), "b-1");
+    let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch("ws-alpha")]);
+    let mut calls = 0;
+    let mut ask = |asked: Value, behind: &[String]| -> Value {
+        calls += 1;
+        let line = compared(&mut plain, &mut server, calls, asked, behind);
+        serde_json::from_str(&line).expect("an answer")
+    };
+    let labels = |found: &Value| -> Vec<Value> {
+        let results = found["results"].as_array().expect("results");
+        results.iter().map(|it| it["label"].clone()).collect()
+    };
+    for (name, label, written) in &kept {
+        let next = match *label {
+            "outdated" => sentence_of_an_outdated_record().to_owned(),
+            _ => sentence("content"),
+        };
+        let asked = read("r", &handle, &written.object_id, written.revision);
+        let answer = ask(asked, &[next, label_block(label)]);
+        assert_eq!(answer["provenance"]["label"], *label, "{answer}");
+        let summary = format!("a {name} lantern");
+        assert_eq!(answer["content"]["summary"], summary, "{answer}");
+
+        let behind = [sentence("complete"), label_block(label)];
+        let found = ask(find("r", &handle, name), &behind);
+        assert_eq!(labels(&found), [*label], "{found}");
+    }
+    let lines = |labels: &[&str]| labels.iter().copied().map(label_block).collect::<Vec<_>>();
+    let every = lines(&["inferred", "outdated", "disputed"]).join("\n");
+    let mut asked = find("r", &handle, "lantern");
+    let found = ask(asked.clone(), &[sentence("complete"), every]);
+    let newest_first = json!([
+        null, "outdated", "inferred", "disputed", "inferred", "outdated"
+    ]);
+    assert_eq!(json!(labels(&found)), newest_first, "{found}");
+    asked["find"]["limit"] = json!(3);
+    let two = lines(&["inferred", "outdated"]).join("\n");
+    let found = ask(asked, &[sentence("complete"), two]);
+    let newest_first = json!([null, "outdated", "inferred"]);
+    assert_eq!(json!(labels(&found)), newest_first, "{found}");
+    assert_eq!((server.finish().0, plain.finish().0), (0, 0));
+}
+
+/// O1.3: an answer that carries no label holds two blocks and no other, the line a plain gateway answers to the same
+/// request, byte for byte, and its word's sentence: each word that has no result, and a Read and a Find of a memory
+/// served with no caution. A mode that reads an absent label as an unknown one, or that writes the answer anew, fails.
+#[tokio::test]
+async fn an_answer_without_a_label_is_as_today() {
+    let mut daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let workspace = "ws-plain";
+    let kept = seeded(&daemon, &put(workspace, "one", "a lantern stands")).await;
+    let correct = json!({"workspace": workspace, "write": {"correct": {"predecessor": kept,
+        "memory": text("a lantern stands lit")}}});
+    seeded(&daemon, &correct.to_string()).await;
+    let kept = kept["object_id"].as_str().expect("a key");
+    let verified = format!("mem_{}", "0b".repeat(16));
+    daemon.verified(kept, &verified, "a rowan stands");
+
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bind("b-1", workspace)), "b-1");
+    let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch(workspace)]);
+    let mut other = read("r", &handle, "k", 1);
+    other["read"]["source"] = json!("other");
+    let mut nowhere = find("r", &handle, "rowan");
+    nowhere["find"]["sources"] = json!([]);
+    let asks = [
+        ("changed", read("r", &handle, kept, 1)),
+        ("missing", read("r", &handle, "k", 1)),
+        ("denied", other),
+        ("malformed_request", nowhere),
+        ("complete", find("r", &handle, "harbor")),
+        ("content", read("r", &handle, &verified, 1)),
+        ("complete", find("r", &handle, "rowan")),
+        ("unavailable", read("r", &handle, &verified, 1)),
+    ];
+    let mut lines = Vec::new();
+    for (id, (word, asked)) in (1..).zip(asks) {
+        if word == "unavailable" {
+            daemon.fixture.kill();
+        }
+        let line = compared(&mut plain, &mut server, id, asked, &[sentence(word)]);
+        assert!(line.contains(&format!(r#""{word}""#)), "{word}: {line}");
+        assert!(!line.contains(r#""label""#), "{word}: {line}");
+        lines.push(line);
+    }
+    assert!(lines[4].contains(r#""results":[]"#), "{}", lines[4]);
+    assert!(lines[6].contains(&verified), "{}", lines[6]);
 }
 
 /// A launch may allow `host_records`, whose candidates no call carries. A Find of that source answers `complete` for it,
@@ -1155,4 +1483,80 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     assert_eq!(found["results"][0]["key"], kept["object_id"], "{found}");
     assert_eq!(read["outcome"], "content", "{read}");
     assert_eq!((off.finish().0, on.finish().0), (0, 0));
+}
+
+/// The keys that a `memory_find` of `query` returns, its source `complete`, from the server that `line` starts in a shell.
+async fn keys_through_a_shell(daemon: &Daemon, line: &str, query: &str) -> Vec<Value> {
+    let programs = Path::new(env!("CARGO_BIN_EXE_eidnara-host")).parent();
+    let mut command = std::process::Command::new("/bin/sh");
+    command
+        .args(["-c", &format!("exec {line}")])
+        .env_clear()
+        .env("XDG_DATA_HOME", daemon.fixture.root())
+        .env("PATH", programs.expect("the program's directory"));
+    daemon.await_live_connections(1).await;
+    let mut server = Process::spawn(command);
+    let found = result(&mut server, &find_call(1, query));
+    let answer = &found["structuredContent"];
+    assert_eq!(answer["sources"][0]["outcome"], "complete", "{found}");
+    let results = answer["results"].as_array().expect("results");
+    let keys = results.iter().map(|it| it["key"].clone()).collect();
+    assert_eq!(server.finish().0, 0);
+    keys
+}
+
+/// O1.5: the README's two launches as its text gives them, each line run by a shell with nothing changed but the
+/// placeholder, on a daemon that holds one memory a plugin's route wrote for a checkout. The one that names the checkout
+/// finds the memory, and the other, which is the same launch without the two members, finds nothing. A README whose
+/// launch still binds a workspace of its own fails, and so does a gateway that ignores the mapping.
+#[tokio::test]
+async fn the_readmes_mapped_launch_reads_the_projects_memory() {
+    let launches: Vec<&str> = tool_mode_section()
+        .lines()
+        .filter(|line| line.starts_with("eidnara-host gateway --tools '"))
+        .collect();
+    let [alone, mapped] = launches[..] else {
+        panic!("the README gives two launches: {launches:?}");
+    };
+    let members = |line: &str| -> Map<String, Value> {
+        let bind = line.split('\'').nth(1).expect("a quoted <bind>");
+        serde_json::from_str(bind).expect("a launch's <bind> is a JSON object")
+    };
+    let mut others = members(mapped);
+    assert_eq!(others.remove("directory"), Some(json!("<project root>")));
+    assert_eq!(others.remove("existing_project"), Some(json!(true)));
+    assert_eq!(members(alone), others);
+
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "mapped");
+    daemon.plugin_put(&project, "mem-mapped").await;
+    let mapped = mapped.replace("<project root>", project.to_str().expect("a UTF-8 path"));
+    let nothing: [Value; 0] = [];
+    assert_eq!(
+        keys_through_a_shell(&daemon, alone, "plugin").await,
+        nothing
+    );
+    let keys = keys_through_a_shell(&daemon, &mapped, "plugin").await;
+    assert_eq!(keys, ["mem-mapped"]);
+}
+
+/// A project's path written into a quoted launch by the README's rule, each `'` as `\u0027`, each `"` as `\"` and each
+/// `\` as `\\`, reaches the gateway as it is: the launch finds the memory of the checkout whose name holds all three. A
+/// rule that leaves one of them as it stands starts no server or names another directory.
+#[tokio::test]
+async fn a_path_written_by_the_readmes_rule_maps_its_own_project() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, r#"pat's "map\ped""#);
+    daemon.plugin_put(&project, "mem-quoted").await;
+    let path = project.to_str().expect("a UTF-8 path");
+    let path = path.replace('\\', r"\\");
+    let path = path.replace('"', r#"\""#);
+    let path = path.replace('\'', r"\u0027");
+    let bind = launch("ws-quoted");
+    let bind = bind.trim_end_matches('}');
+    let line = format!(
+        r#"eidnara-host gateway --tools '{bind},"directory":"{path}","existing_project":true}}'"#
+    );
+    let keys = keys_through_a_shell(&daemon, &line, "plugin").await;
+    assert_eq!(keys, ["mem-quoted"]);
 }

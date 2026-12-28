@@ -16,6 +16,7 @@ use portable_contract::{
 };
 use serde::Serialize;
 
+use crate::identity::maps;
 use crate::{Cause, Daemon, Gateway, Received, word};
 
 /// How [`serve`], [`serve_arrivals`] or [`serve_tools`](crate::serve_tools) ended.
@@ -401,6 +402,8 @@ pub(crate) struct Answered {
     pub(crate) outcome: String,
     fault: Option<Fault>,
     cause: Option<Cause>,
+    /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
+    pub(crate) mapped: Option<bool>,
 }
 
 impl Answered {
@@ -415,6 +418,7 @@ impl Answered {
             outcome,
             fault: None,
             cause: None,
+            mapped: None,
         })
     }
 }
@@ -518,6 +522,7 @@ pub(crate) async fn answer<D: Daemon>(
             Ok(Answered {
                 fault,
                 cause,
+                mapped: Some(maps(&request)),
                 ..answered
             })
         }

@@ -168,6 +168,19 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         expect(sessionStart(refused.handlers, UI)).toEqual([]);
     }, 15_000);
 
+    it("stays off and says so for a user file whose principal no route takes", async () => {
+        const configPath = writeConfig(userConfigPath(isolateXdgEnv()), { principal: 7 });
+        const refused = await refusedFactory();
+        expect(sessionStart(refused.handlers, UI)).toEqual([
+            [
+                `Eidnara is off: The "principal" in ${configPath} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
+                    "Without the name, your statements would be stored as the project's. " +
+                    `Correct the file, or take the name out. ${RELOAD}`,
+                "warning",
+            ],
+        ]);
+    });
+
     it("reports each refused run's own notice when the later run starts its UI first", async () => {
         const root = isolateXdgEnv();
         const configPath = writeConfig(userConfigPath(root), { first_typo: true });
@@ -394,7 +407,7 @@ describe("Pi factory with a configuration that the daemon refuses", () => {
         const notice = (retry: string) => [
             "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, " +
                 "and a folded one may get no new summary; its daemon can go by older settings or the defaults. " +
-                "If the file gives no JSON object and the daemon holds no earlier version of it, memory is off for new sessions. " +
+                "If the file gives no JSON object, memory can be off for new sessions. " +
                 `(${configPath}: not valid UTF-8, so Eidnara's daemon does not read it) ` +
                 `Run \`eidnara doctor\` for details. ${retry}`,
             "warning",

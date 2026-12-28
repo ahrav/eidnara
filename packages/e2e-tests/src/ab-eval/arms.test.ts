@@ -35,6 +35,7 @@ describe("Pi arm process", () => {
             ["pi-off", []],
             ["pi-on", ["--extension", plugin]],
             ["pi-onraw", ["--extension", plugin]],
+            ["pi-keyed", ["--extension", "builtin:mcp"]],
         ] as const) {
             expect(piArmLaunch(armSpec(name), "/install")).toEqual({
                 args: [entry, ...flags, ...extension, "--model", MODEL_REF],
@@ -66,11 +67,28 @@ describe("Pi arm process", () => {
 describe("arm names", () => {
     it("maps the five supported names to their specs", () => {
         expect(["pi-off", "pi-on", "pi-onraw", "oc-off", "oc-on"].map(armSpec)).toEqual([
-            { name: "pi-off", harness: "pi", eidnara: false, stripClosureTemperature: false },
-            { name: "pi-on", harness: "pi", eidnara: true, stripClosureTemperature: true },
-            { name: "pi-onraw", harness: "pi", eidnara: true, stripClosureTemperature: false },
-            { name: "oc-off", harness: "opencode", eidnara: false, stripClosureTemperature: false },
-            { name: "oc-on", harness: "opencode", eidnara: true, stripClosureTemperature: true },
+            { name: "pi-off", harness: "pi", memory: "none", stripClosureTemperature: false },
+            { name: "pi-on", harness: "pi", memory: "eidnara", stripClosureTemperature: true },
+            { name: "pi-onraw", harness: "pi", memory: "eidnara", stripClosureTemperature: false },
+            { name: "oc-off", harness: "opencode", memory: "none", stripClosureTemperature: false },
+            {
+                name: "oc-on",
+                harness: "opencode",
+                memory: "eidnara",
+                stripClosureTemperature: true,
+            },
+        ]);
+    });
+
+    it("names a keyed arm for each harness, which strips nothing", () => {
+        expect(["pi-keyed", "oc-keyed"].map(armSpec)).toEqual([
+            { name: "pi-keyed", harness: "pi", memory: "keyed", stripClosureTemperature: false },
+            {
+                name: "oc-keyed",
+                harness: "opencode",
+                memory: "keyed",
+                stripClosureTemperature: false,
+            },
         ]);
     });
 
@@ -99,16 +117,18 @@ class FailingTeardownArm extends Arm {
     }
 }
 
+/** An arm of no directory, for the cases that write nothing. */
+const ctx = {
+    root: "/nonexistent/arm",
+    resultsDir: "/nonexistent/results",
+    workdir: "/nonexistent/work",
+    sandboxDir: "",
+    enforceWindow: false,
+    onCall: () => {},
+    fixtureBin: "/nonexistent/fixture",
+};
+
 describe("host liveness", () => {
-    const ctx = {
-        root: "/nonexistent/arm",
-        resultsDir: "/nonexistent/results",
-        workdir: "/nonexistent/work",
-        sandboxDir: "",
-        enforceWindow: false,
-        onCall: () => {},
-        fixtureBin: "/nonexistent/fixture",
-    };
     class DeadHostArm extends FailingTeardownArm {
         harnessPid(): number | undefined {
             return process.pid;
@@ -149,6 +169,67 @@ describe("host liveness", () => {
         }
     });
 
+    it("fails a keyed arm whose turn was offered fewer than its two tools", async () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-keyed-arm-"));
+        const arm = new DeadHostArm(armSpec("oc-keyed"), {
+            ...ctx,
+            root,
+            resultsDir: root,
+            upstream: async () => {
+                throw new Error("a scripted turn forwards no call");
+            },
+        });
+        const request = async (...offers: string[]) => {
+            const response = await fetch(`${arm.main.http1Url}/model/x/converse`, {
+                method: "POST",
+                body: JSON.stringify({
+                    messages: [{ role: "user", content: [{ text: "hello" }] }],
+                    toolConfig: { tools: offers.map((name) => ({ toolSpec: { name } })) },
+                }),
+            });
+            expect(response.status).toBe(200);
+        };
+        const turn = (key: string) => {
+            const steps = [{ kind: "text" as const, text: "Hello." }];
+            const scripted = {
+                index: 0,
+                kind: "filler" as const,
+                user: "hello",
+                steps,
+                factIds: [],
+            };
+            arm.setTurn({ key, turn: scripted, probe: null, deadlineAt: Date.now() + 10_000 });
+        };
+        try {
+            await arm.start();
+            turn("0:0");
+            // A turn that ended ahead of its first request says nothing of the tools.
+            expect(() => arm.assertAlive("0:0", "timeout")).not.toThrow();
+            // One that was answered without a request the gateway knows is no turn of a keyed arm.
+            expect(() => arm.assertAlive("0:0")).toThrow("offered no keyed_lookup, keyed_search");
+            await request("bash", "keyed_lookup");
+            // The two tools come too late for a turn that began without one of them.
+            await request("bash", "keyed_lookup", "keyed_search");
+            expect(() => arm.assertAlive("0:0")).toThrow("turn 0:0 offered no keyed_search");
+            turn("0:2");
+            await request("bash", "keyed_search");
+            expect(() => arm.assertAlive("0:2")).toThrow("turn 0:2 offered no keyed_lookup");
+            // An error behind a request says nothing for the turn: the request had its tools or it had not.
+            expect(() => arm.assertAlive("0:2", "timeout")).toThrow(
+                "turn 0:2 offered no keyed_lookup",
+            );
+            turn("0:1");
+            await request("bash", "keyed_lookup", "keyed_search");
+            // A subagent of the harness can have fewer tools than the agent that started it.
+            await request("bash");
+            expect(() => arm.assertAlive("0:1")).not.toThrow();
+        } finally {
+            await arm.main.stop();
+            await arm.closure.stop();
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     it("fails any arm whose harness is gone", () => {
         class DeadHarnessArm extends FailingTeardownArm {
             harnessPid(): number | undefined {
@@ -158,6 +239,38 @@ describe("host liveness", () => {
         expect(() => new DeadHarnessArm(armSpec("pi-off"), ctx).assertAlive("0:1")).toThrow(
             /harness.*0:1/,
         );
+    });
+});
+
+describe("an arm's gateways", () => {
+    it("both forward to the upstream of the arm's context", async () => {
+        const sent: unknown[] = [];
+        const arm = new FailingTeardownArm(armSpec("pi-off"), {
+            ...ctx,
+            upstream: async (command) => {
+                sent.push(command.input.messages);
+                return { usage: { inputTokens: 1 } };
+            },
+        });
+        // A request that offers no `bash` is no call of the agent, so a gateway forwards it.
+        const forward = async (gateway: Arm["main"], said: string) => {
+            const messages = [{ role: "user", content: [{ text: said }] }];
+            const response = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                method: "POST",
+                body: JSON.stringify({ messages }),
+            });
+            expect(response.status).toBe(200);
+            return messages;
+        };
+        try {
+            await arm.start();
+            const main = await forward(arm.main, "An invented call of the main gateway.");
+            const closure = await forward(arm.closure, "An invented call of the closure gateway.");
+            expect(sent).toEqual([main, closure]);
+        } finally {
+            await arm.main.stop();
+            await arm.closure.stop();
+        }
     });
 });
 

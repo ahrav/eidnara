@@ -2,7 +2,12 @@ import { realpathSync } from "node:fs";
 import { sep } from "node:path";
 import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
 import { BoundedSessionMap } from "./bounded-session-map";
-import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
+import { piModelRefToCanonical } from "./harness-provider-map";
+import { processAwsSource, selectAwsSource } from "./host-client/aws-source";
+import {
+    MODEL_EXECUTION_PROVIDERS,
+    providerRowEntries,
+} from "./host-client/credential-fingerprint";
 import { NOT_MOVED } from "./host-client/provider-address-form";
 import type { ModelExecutionProvider, ProviderAddresses } from "./host-client/types";
 import { type MovedAddresses, NOT_TOLD, OTHER_LIBRARY, urlOf } from "./moved-address";
@@ -168,7 +173,8 @@ export function openCodeAddresses(
 /**
  * Whether an entry of OpenCode's answer has the form in which {@link configured} finds an address. In another one an
  * address can stand where nobody looks for it. OpenCode 1.19.6 gives each model a text for both members of `api`, an empty
- * one where it names no address.
+ * one where it names no address. Without a model, or with one that names neither an address nor a library, nothing says
+ * where the calls go.
  */
 function hasKnownForm(entry: unknown): boolean {
     const options = member(entry, "options");
@@ -179,20 +185,75 @@ function hasKnownForm(entry: unknown): boolean {
         isRecord(options) &&
         ["baseURL", "endpoint", "region"].every((name) => isTextOrUnset(options[name])) &&
         isRecord(models) &&
+        Object.keys(models).length > 0 &&
         Object.values(models)
             .map((model) => member(model, "api"))
-            .every((api) => isText(member(api, "url")) && isText(member(api, "npm")))
+            .map((api) => [member(api, "url"), member(api, "npm")])
+            .every((texts) => texts.every(isText) && texts.some(setting))
     );
 }
 
 /**
  * The providers in OpenCode's answer to `config.providers()` that it describes in a known form. The answer can come ahead
- * of a provider that is signed in to later.
+ * of a provider that is signed in to later. A key or a sign-in that OpenCode has of its own says nothing here: the user
+ * has set the key of the environment for the daemon's calls, as setup tells one who is signed in inside the harness.
  */
 const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutionProvider[] =>
     MODEL_EXECUTION_PROVIDERS.filter((provider) =>
         hasKnownForm(providers.find((entry) => member(entry, "id") === provider)),
     );
+
+/** Whether a session with `env` claims no credential for `provider`. The daemon calls it for no such session. */
+function isWithoutKey(provider: ModelExecutionProvider, env: Environment): boolean {
+    if (providerRowEntries(provider, env) !== undefined) return false;
+    if (provider !== "amazon-bedrock") return true;
+    // The process selects its profile once, and claims that one whatever `env` says since.
+    const source = env === process.env ? processAwsSource() : selectAwsSource(env);
+    return source.mode !== "profile";
+}
+
+/**
+ * Whether an entry under `provider` of OpenCode's configuration names an address or a client library, for all its models or
+ * for one. An entry that is no object can say anything.
+ */
+function namesItsOwnWay(entry: unknown): boolean {
+    if (!isRecord(entry)) return true;
+    const names = (part: unknown, ...keys: string[]) =>
+        keys.some((key) => member(part, key) != null);
+    return (
+        names(entry, "api", "npm") ||
+        names(entry.options, "baseURL", "endpoint", "enterpriseUrl", "resourceName", "fetch") ||
+        Object.values(entry.models ?? {}).some((model) =>
+            names(member(model, "provider"), "api", "npm"),
+        )
+    );
+}
+
+/**
+ * The providers that OpenCode's `configuration` only switches off, or that `env` has no key for. OpenCode leaves them off
+ * its list and calls none of them. Unstated, one without a key that the user named second would keep all that he types from
+ * memory. It is not among them where its own entry names an address or a client library, and other entries say nothing of
+ * it: the daemon calls no provider for a session that claims no key for it. One that has a key is not where it has an entry
+ * of its own, whatever that says, nor where an entry of another name has an address or a client library and is not switched
+ * off itself: under such a name a firm's gateway can serve its models.
+ */
+function leftOut(configuration: unknown, env: Environment): readonly ModelExecutionProvider[] {
+    const disabled = member(configuration, "disabled_providers");
+    const enabled = member(configuration, "enabled_providers");
+    const own = member(configuration, "provider") ?? {};
+    if (!isRecord(own)) return [];
+    const isOff = (provider: string) =>
+        (Array.isArray(disabled) && disabled.includes(provider)) ||
+        (Array.isArray(enabled) && !enabled.includes(provider));
+    const canServeAnother = Object.entries(own).some(
+        ([name, entry]) => !isOff(name) && namesItsOwnWay(entry),
+    );
+    return MODEL_EXECUTION_PROVIDERS.filter((provider) => {
+        const entry = own[provider];
+        if (isWithoutKey(provider, env)) return entry === undefined || !namesItsOwnWay(entry);
+        return entry === undefined && isOff(provider) && !canServeAnother;
+    });
+}
 
 /** The provider that the daemon knows by `name` of Pi's. */
 const ofPi = (name: unknown): ModelExecutionProvider | undefined =>
@@ -219,14 +280,18 @@ export function listedInPi(
 
 /**
  * Of the models in Pi's list, those that `named` names, for each provider of the daemon's of which the list has all of
- * these, and else each one. Pi's list grows from the network as OpenCode's does ({@link configured}).
+ * these, and else each one. Pi's list grows from the network as OpenCode's does ({@link configured}). A name means the
+ * model under each spelling that Pi has of the provider, since the daemon asks Pi for them in turn.
  */
 function countedInPi(models: readonly unknown[], named: readonly string[]): readonly unknown[] {
-    const nameOf = (model: unknown) => `${member(model, "provider")}/${member(model, "id")}`;
+    if (named.length === 0) return models;
+    const nameOf = (model: unknown) =>
+        piModelRefToCanonical(`${member(model, "provider")}/${member(model, "id")}`);
+    const names = named.map(piModelRefToCanonical);
     const listed = new Set(models.map(nameOf));
     return models.filter((model) => {
         const provider = ofPi(member(model, "provider"));
-        const asked = named.filter((name) => ofPi(name.split("/", 1)[0]) === provider);
+        const asked = names.filter((name) => ofPi(name.split("/", 1)[0]) === provider);
         const areThere = asked.length > 0 && asked.every((name) => listed.has(name));
         return !areThere || asked.includes(nameOf(model));
     });
@@ -277,10 +342,13 @@ export interface AddressSource {
     /** `undefined` while the harness has not said. */
     readonly current: () => MovedAddresses | undefined;
     /**
-     * The providers that the harness's list has in a form that shows where it calls them. Of any other one it is not known
-     * that it is called at its own address, and a source without this member knows it of none.
+     * The providers that the harness's list has in a form that shows where it calls them, and in OpenCode those that the
+     * user has only switched off or has no key for. Of any other one it is not known that it is called at its own
+     * address, and a source without this member knows it of none.
      */
     readonly listed?: () => readonly ModelExecutionProvider[];
+    /** The models that the daemon can be asked for as the user's file stands. Behind another list a route is opened anew. */
+    readonly names?: () => string;
     /** Settles once `current` can say it. */
     readonly known?: Promise<unknown>;
     /** Asks the harness once more, where it has not said and nobody asks it already. */
@@ -374,6 +442,12 @@ export function startedWith(directory: string, own?: AddressSource): Environment
     return sourcesFor(directory, own).find(({ environment }) => environment)?.environment;
 }
 
+/** {@link AddressSource.names} of a session in `directory`, which are the same for each instance of a process. */
+export const namesOf = (directory: string, own?: AddressSource): string | undefined =>
+    sourcesFor(directory, own)
+        .find(({ names }) => names)
+        ?.names?.();
+
 /** `undefined` where one of the sources does not know, or where nobody registered any. */
 export function movedAddresses(directory: string, own?: AddressSource): MovedAddresses | undefined {
     const sources = sourcesFor(directory, own);
@@ -438,7 +512,8 @@ export function askAddresses(directory: string, own?: AddressSource): Promise<un
 /**
  * The source of an OpenCode instance. `read` asks `config.providers()`, and `found` takes each answer with the number
  * of its request: an answer counts however late it comes, but not behind that of a later request. One that is slow or
- * fails is asked again with the next call, since it would cost a user who moved nothing the whole session otherwise.
+ * fails is asked again with the next call, since it would cost a user who moved nothing the whole session otherwise. An
+ * empty one takes back what an earlier one said, and is asked again too.
  *
  * The environment is read each time, since a plugin can set a variable behind the answer and OpenCode makes the client of
  * a provider at its first use. It keeps that client, so a provider that a variable has moved once stays moved here.
@@ -450,6 +525,7 @@ export function openCodeAddressSource(
     named: () => readonly string[] | undefined = () => undefined,
 ) {
     let answer: readonly unknown[] | undefined;
+    let configuration: unknown;
     let byVariable: MovedAddresses = {};
     let latest = 0;
     let isAsking = false;
@@ -466,8 +542,15 @@ export function openCodeAddressSource(
         found(providers: readonly unknown[], request: number): void {
             if (request < latest) return;
             latest = request;
-            answer = providers;
-            first.resolve();
+            answer = providers.length > 0 ? providers : undefined;
+            if (answer) first.resolve();
+        },
+        /**
+         * Takes OpenCode's own configuration, with the settings of every file that counts for the directory. It is read when
+         * the list is, since OpenCode hands the same object to the plugins behind this one, and each can change it.
+         */
+        configuredBy(own: unknown): void {
+            configuration = own;
         },
         current(): MovedAddresses | undefined {
             if (answer === undefined) return undefined;
@@ -480,7 +563,14 @@ export function openCodeAddressSource(
             byVariable = { ...byVariable, ...Object.fromEntries(others) };
             return { ...byVariable, ...moved };
         },
-        listed: (): readonly ModelExecutionProvider[] => listedInOpenCode(answer ?? []),
+        listed(): readonly ModelExecutionProvider[] {
+            const isListed = (provider: string) =>
+                answer?.some((entry) => member(entry, "id") === provider);
+            // Until OpenCode has said its configuration, nobody knows what that names.
+            const off = configuration === undefined ? [] : leftOut(configuration, env);
+            const unlisted = off.filter((provider) => !isListed(provider));
+            return [...listedInOpenCode(answer ?? []), ...unlisted];
+        },
         known: first.promise,
     };
 }

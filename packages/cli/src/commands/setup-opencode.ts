@@ -41,6 +41,7 @@ import {
 } from "../adapters/opencode";
 import {
     type AgentBlockKind,
+    droppedAgentFields,
     pruneInvalidAgentFields,
     removeModuleChain,
 } from "../lib/agent-config";
@@ -448,9 +449,7 @@ export function withClaudeMaxCacheTtl(
 
 function warnPrunedAgentFields(configPath: string, kind: AgentBlockKind, removed: string[]): void {
     if (removed.length === 0) return;
-    log.warn(
-        `Dropped invalid ${kind} field${removed.length > 1 ? "s" : ""} ${removed.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
-    );
+    log.warn(droppedAgentFields(configPath, kind, removed));
 }
 
 /** Chosen models count too: `pickModel` accepts manual entry when discovery returns nothing. */
@@ -693,7 +692,6 @@ export async function runSetup(
     // Ahead of the answers, which are put into this very object.
     const stood = normalizeSummarizerChain(existing).length > 0;
     const summarizer = await pickSummarizer(io, allModels, existing, "opencode");
-    if (summarizer === undefined) return 1;
     const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
     const pastedText = await askPastedText(
         io,

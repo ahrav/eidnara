@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import { bedrockSettings, parseShownEndpoint, type ShownEndpoint } from "../bedrock";
+import { type CaptureQueue, parseCaptureQueue } from "../capture-queue";
 import { MAX_PACKAGE_JSON_BYTES } from "../harness-closure-fit";
 import {
     type AuthenticatedPeer,
@@ -196,6 +197,13 @@ export function summarizerFailuresObservation(
     metrics: Record<string, unknown>,
 ): FailedRuns | undefined {
     return parseFailedRuns(componentMetrics(metrics, "context")?.summarizer_failures);
+}
+
+/** The daemon's `memory_capture`, or `undefined` when it holds no sample of the queue or the block is malformed. */
+export function memoryCaptureObservation(
+    metrics: Record<string, unknown>,
+): CaptureQueue | undefined {
+    return parseCaptureQueue(componentMetrics(metrics, "context")?.memory_capture) ?? undefined;
 }
 
 /** The limit on open files of `host.status`, which the host reports only where it is below what its connections need. */
@@ -473,11 +481,13 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
     const aws_credentials = awsCredentialsObservation(status.metrics);
     const summarizer_failures = summarizerFailuresObservation(status.metrics);
     const open_files = openFilesObservation(status.sharedMemory);
+    const memory_capture = memoryCaptureObservation(status.metrics);
     return {
         ...compatibility,
         ...(aws_credentials === undefined ? {} : { aws_credentials }),
         ...(summarizer_failures === undefined ? {} : { summarizer_failures }),
         ...(open_files === undefined ? {} : { open_files }),
+        ...(memory_capture === undefined ? {} : { memory_capture }),
         readiness: {
             transport: { state: "ready", reason: "healthy" },
             storage: {

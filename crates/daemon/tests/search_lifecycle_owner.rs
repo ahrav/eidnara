@@ -726,7 +726,7 @@ async fn shutdown_releases_the_owners_kernel_lease_to_a_successor() {
     }
     let descriptor = daemon::dev_descriptor_at(first.data_home().to_str().unwrap());
     let second = daemon::Handler::new();
-    second.disable_kernel_sampler_for_test();
+    second.disable_background_samplers_for_test();
     PrimaryComponent::initialize(
         &second,
         HostInit {

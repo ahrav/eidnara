@@ -10,7 +10,7 @@ use serde_json::Value;
 
 /// One answer of each type with every member, and beside them members no shape defines that hold each kind of
 /// value: numbers with a sign, a fraction and an exponent, the three names, escapes, lists and objects.
-const BIND: &str = r#"{"request_id":"b-1","version":1,"handle":"h\u00e9","capabilities":[{"source":"memory","operations":["find","read"],"candidates":true,"later":-0.5e+3}],"scope":{"workspace":"ws","principal":"p"},"later":[true,false,null,{"a":[]},"\ud83d\ude00\n"]}"#;
+const BIND: &str = r#"{"request_id":"b-1","version":2,"handle":"h\u00e9","capabilities":[{"source":"memory","operations":["find","read"],"candidates":true,"retention":"transient","later":-0.5e+3}],"scope":{"workspace":"ws","principal":"p"},"later":[true,false,null,{"a":[]},"\ud83d\ude00\n"]}"#;
 const FIND: &str = r#"{"request_id":"r-1","results":[{"source":"memory","key":"a key of more than sixty-four bytes, so that a read of it takes every step of the reader","revision":10,"label":"inferred","provenance":{"scope":"principal","author":"a","applies_to":"b"}}],"sources":[{"source":"memory","outcome":"partial","gap":"deadline","freshness":"current"}],"took":1E2}"#;
 const READ: &str = r#"{"request_id":"r-1","outcome":"content","revision":7,"content":{"category":"c","summary":"s \"quoted\"","rationale":"r\\"},"provenance":{"source_kind":"k","lineage":"l","label":"outdated","scope":"principal","author":"a","applies_to":"b"},"later":{"x":0,"y":[1,2]}}"#;
 const REACH: &str = r#"{"request_id":"h-1","outcome":"reached","later":[-1,"\u00e9"]}"#;

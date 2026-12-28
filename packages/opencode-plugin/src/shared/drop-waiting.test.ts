@@ -221,6 +221,14 @@ describe("drop-waiting", () => {
             expect(dropped?.text).toContain("some of the messages may be");
             expect(dropped?.text).not.toContain("Nothing was dropped.");
             expect(dropped?.text.endsWith("the daemon went away")).toBe(call === lost);
+            const all = await answerTo("drop-waiting all --yes", { call });
+            for (const [answer, again] of [
+                [dropped, "/eidnara-memory-mark drop-waiting"],
+                [all, "/eidnara-memory-mark drop-waiting all"],
+            ] as const)
+                expect(answer?.text).toContain(
+                    `To see how many still wait, run:\n${again}\nIt drops none without your yes.`,
+                );
         }
     });
 

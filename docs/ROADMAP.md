@@ -224,7 +224,9 @@ No build of `main` was read by an evaluator between the two runs, so no check co
 2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
    it before and after.
 3. A change that admits more is checked with a store that fills the block, at 4,000 and at 1,350 tokens, for the rows that
-   it pushes out.
+   it pushes out. Which rows those are is a rule of the daemon's: work in progress first, then the last statement of the
+   order (`a_statement_that_comes_into_a_full_block_costs_work_and_then_the_last_statement` in
+   `crates/daemon/src/m0_compose.rs`).
 
 ### First: findings of the outside run of 2026-12-12
 
@@ -250,7 +252,8 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
    not a measurement, is about 0.1 ms, so nearly all of the 1.33 s difference is waiting. #1298 waits for a narrowed
    design (D21).
 4. A store shared by several people: one person's hand-off rule reached another person's work in 537 of 1,830
-   cells, against 53 for Claude Code. A statement carries no speaker scope.
+   cells, against 53 for Claude Code. A statement carries no speaker scope unless its
+   session names a principal.
 5. Recall of the agent's own earlier answers: 3 of 24 judge points with Eidnara against 14 of 24 for Pi alone.
 6. A speed reading of the Pi plugin's prompt observation when its cached record is invalidated by a compaction, a
    context edit or a branch change (#1285, limits).
@@ -354,7 +357,9 @@ under a heading that says that no model has sorted them yet and that they can ho
   installs whatever the registry serves that day.
 - The packages are not on the npm registry (D10).
 - The scheduled CI job that builds with the latest dependency versions has failed on its weekly runs since
-  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`.
+  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`:
+  `napi-derive-backend` had moved to `syn` 3 within 6.1. `packages/shm-native/Cargo.toml` now holds that crate at
+  6.1.3. The entry goes when the job has passed.
 - The payload package ships no third-party notices for the Rust crates linked into `eidnara-host` and the addon.
   Generating them is a blocker for publishing the packages (D10).
 - The daemon bounds its log at a start alone: what one daemon writes until its end has no bound.

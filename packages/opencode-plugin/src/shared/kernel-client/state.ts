@@ -89,13 +89,26 @@ export interface Guidance {
     tool: string;
 }
 
-/** The switch, with each file in which the plugin's own load read its `false`. */
+/**
+ * The switch, with each file in which the plugin's own load read its `false`. Of a file that it could not read it says that
+ * instead, since nobody wrote the switch there.
+ */
 export function memoryOffCause(sources: readonly MemoryOffSource[] = []): string {
-    const files = sources.map(
-        ({ tier, shownPath }) =>
-            ` in ${tier === "user" ? "your own file" : "the project's file"} ${shownPath}`,
-    );
-    return `memory.enabled = false${files.join(" and")}`;
+    const files = (isUnread: boolean) =>
+        sources
+            .filter(({ unread = false }) => unread === isUnread)
+            .map(
+                ({ tier, shownPath }) =>
+                    `${tier === "user" ? "your own file" : "the project's file"} ${shownPath}`,
+            );
+    const [unread, off] = [files(true), files(false)];
+    const causes =
+        unread.length > 0
+            ? [`Eidnara cannot read ${unread.join(" and ")}; \`eidnara doctor\` says why`]
+            : [];
+    if (off.length > 0 || causes.length === 0)
+        causes.push(`memory.enabled = false${off.map((file) => ` in ${file}`).join(" and")}`);
+    return causes.join(", and ");
 }
 
 function memoryOffSentence(sources?: readonly MemoryOffSource[]): string {

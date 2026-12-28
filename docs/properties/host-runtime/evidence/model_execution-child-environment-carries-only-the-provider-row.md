@@ -100,8 +100,9 @@ other credential did.
 covers the send-time check in
 `CredentialVerifier::verify` (`crates/host-runtime/src/model_execution/mod.rs#verify`): a route without a fingerprint
 gets `credential_unavailable` and `backend.starts() == 0`, and so does one with
-the claim of another key; a route with the correct fingerprint refuses a provider
-the host has no row for in the same way, and then admits and starts one backend.
+the claim of another key; a route with the correct fingerprint that also states
+`not_moved` for the provider refuses a provider the host has no row for
+in the same way, and then admits and starts one backend.
 
 ## Failure scenario
 
@@ -171,7 +172,7 @@ row" at the spawn boundary rather than at the `provider_row` unit boundary.
 - Findings: none. Every `capture_from` and `new_with_credentials` call is in
   a test. `ModelExecutionComponent::new` at `crates/host-runtime/src/model_execution/mod.rs#new` sets `credential_verifier`
   to `None`, so a component built that way skips the fingerprint check at
-  `mod.rs:487-499`.
+  `crates/host-runtime/src/model_execution/mod.rs#handle`.
 - Missing evidence: the daemon wiring that constructs the snapshot from the
   process environment and chooses between `new` and `new_with_credentials`.
 - Conclusion: resolved with answer: the record is `test-only`. In this checkout

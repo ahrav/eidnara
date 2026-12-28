@@ -136,7 +136,7 @@ async fn an_erase_names_no_joined_record_of_another_project() {
 }
 
 /// Writes the user's statement record `id` as capture does; `digit` tells its message from another's.
-fn state(
+pub fn state(
     envelope: &mut Envelope<'_>,
     scope: &str,
     id: &str,
@@ -155,7 +155,7 @@ fn state(
     envelope.record_admission(accepted).map(drop)
 }
 
-fn approve(envelope: &mut Envelope<'_>, id: &str, statement: &str) -> Result<(), KernelError> {
+pub fn approve(envelope: &mut Envelope<'_>, id: &str, statement: &str) -> Result<(), KernelError> {
     let model = (SourceClass::ModelInference, TaintClass::AssistantInference);
     let mut approved = admission(id, EventKind::Approve, None, model);
     approved.event.approval_object_id = Some(statement.to_string());

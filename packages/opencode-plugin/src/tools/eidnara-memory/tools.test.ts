@@ -2108,3 +2108,81 @@ describe("eidnara_memory candidates", () => {
         expect(h.calls).toHaveLength(1);
     });
 });
+
+describe("eidnara_memory on what serves a write", () => {
+    test("a_write_says_that_it_is_stored_for_search_and_enters_no_block", async () => {
+        const tool = harness();
+        const answer = async (args: Record<string, unknown>, callID: string) =>
+            parseJson<Record<string, unknown>>(await tool.execute(args, callID));
+        const written = async (
+            args: Record<string, unknown>,
+            callID: string,
+            retired: string[] = [],
+        ) => {
+            const seq = tool.kernel.tip + 1;
+            const fresh = await answer(args, callID);
+            const objectId = [...tool.kernel.objects.values()].find(
+                (object) => object.created_commit_seq === seq,
+            )?.object_id as string;
+            const applied = {
+                action: args.action,
+                outcome: "applied",
+                commitSeq: seq,
+                knownAsOf: seq,
+                objectId,
+                objects: [...retired, objectId].sort(),
+                served: "search_only",
+                note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
+            };
+            const replayed = { ...applied, outcome: "already applied" };
+            expect(fresh).toEqual(applied);
+            expect(await answer(args, callID)).toEqual(replayed);
+            return { objectId, replayed };
+        };
+        try {
+            setSystemTime(new Date("2026-01-01T12:00:00Z"));
+            const { objectId: first } = await written(createArgs("Use tabs."), "call-1");
+            const { objectId: second } = await written(createArgs("Use two spaces."), "call-2");
+            const { objectId: revised } = await written(
+                { action: "revise", objectId: first, content: "Use tabs in Go." },
+                "call-3",
+                [first],
+            );
+            const { objectId: merged } = await written(
+                { action: "merge", objectIds: [revised, second], content: "Tabs in Go alone." },
+                "call-4",
+                [revised, second],
+            );
+            const rejected = {
+                action: "create",
+                category: "REJECTED_APPROACH",
+                antiMemory: {
+                    trigger: "session caching",
+                    rejectedStrategy: "Redis",
+                    rejectionReason: "it creates split ownership",
+                },
+            };
+            const { replayed } = await written(rejected, "call-5");
+            // Past the day its expiry was made on, the replay is answered from the stored row and not from a receipt.
+            setSystemTime(new Date("2026-01-03T12:00:00Z"));
+            expect(await answer(rejected, "call-5")).toEqual(replayed);
+
+            const others = [
+                await answer({ action: "get", objectIds: [merged] }, "call-6"),
+                await answer({ action: "archive", objectId: merged }, "call-7"),
+                await answer({ action: "archive", objectId: merged }, "call-7"),
+            ];
+            expect(others.map((said) => said.outcome)).toEqual([
+                undefined,
+                "applied",
+                "already applied",
+            ]);
+            for (const said of others) {
+                expect(said).not.toHaveProperty("served");
+                expect(said).not.toHaveProperty("note");
+            }
+        } finally {
+            setSystemTime();
+        }
+    });
+});

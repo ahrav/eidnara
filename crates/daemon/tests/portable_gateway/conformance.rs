@@ -778,7 +778,7 @@ fn every_case_file_runs_through_the_library() {
 fn every_case_of_version_2_passes_through_the_library() {
     let dir = fixtures_version_2_dir();
     let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
-    assert_eq!(report.cases.len(), 16);
+    assert_eq!(report.cases.len(), 20);
     for case in &report.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }

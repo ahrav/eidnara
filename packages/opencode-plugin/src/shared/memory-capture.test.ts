@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyChainCause } from "../config/fold-authority";
+import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -29,6 +30,7 @@ import {
     openCodeQuestionAnswers,
     piCaptureMessages,
     piUserOffer,
+    projectCaptureOffText,
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
     WAITING_MESSAGES_EXPIRE,
@@ -103,7 +105,7 @@ describe("a configuration file that the daemon cannot read", () => {
         ]);
         // The last `disabled` does not say that the file was read.
         expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
-        expect(shown[0]).toContain("Run `eidnara doctor`");
+        expect(shown[0]).toContain("`eidnara doctor` says");
     });
 
     it("names the key that nobody knows, by the file as it stands", async () => {
@@ -336,7 +338,10 @@ describe("capture that came on again behind the user's no", () => {
         try {
             const file = join(base, "eidnara", "eidnara.jsonc");
             const named = `your configuration file (most likely ${shownFilePath(file)})`;
-            expect(captureCameOnNotice(undefined)).toContain(`${named} is not there`);
+            const notice = captureCameOnNotice(undefined);
+            expect(notice).toContain(`${named} is not there`);
+            // A review that the user turned on can read it, so the notice speaks of capture alone.
+            expect(notice).toContain("Capture passes over what you said while it was off. ");
             const waiting = Promise.withResolvers<() => string>();
             const client = tellingOfTheSwitch({ call: async () => accepted(5) }, {}, (notice) => {
                 waiting.resolve(notice);
@@ -379,10 +384,14 @@ describe("memory extraction notice", () => {
     });
 
     it("names the key where history_summarizer.disable is true, whatever models stand beside it", () => {
-        for (const models of [{}, { model: "provider/summarizer" }, { module_model: "a/b" }]) {
+        for (const [models, once] of [
+            [{}, "take the key out and name a summarizer model"],
+            [{ model: "provider/summarizer" }, "take the key out"],
+            [{ module_model: "a/b" }, "take the key out"],
+        ] as const) {
             const history_summarizer = { ...models, disable: true };
             expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
-                "history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.",
+                `history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`,
             );
             // A footer names the key too, and not the setup that would write a model.
             expect(memoryExtractionStatus({ history_summarizer }, admitted)).toBe(
@@ -441,6 +450,24 @@ describe("the sign of memory that is off", () => {
         expect(memoryOffNotice({ memory: { enabled: false }, memoryOffSources })).toBe(
             `Memory is off (memory.enabled = false in the project's file ${file}), and nothing you say in this session is stored as a memory while it is off.`,
         );
+        // Rejects a text that puts the switch into a file that could not be read.
+        const unread = {
+            tier: "user" as const,
+            shownPath: "/u/eidnara.jsonc",
+            unread: true,
+        } as const;
+        const cause =
+            "Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara doctor` says why";
+        for (const [sources, said] of [
+            [[unread], cause],
+            [
+                [unread, ...memoryOffSources],
+                `${cause}, and memory.enabled = false in the project's file ${file}`,
+            ],
+        ] as const)
+            expect(
+                memoryOffNotice({ memory: { enabled: false }, memoryOffSources: sources }),
+            ).toStartWith(`Memory is off (${said}), and nothing you say`);
         // With capture or promotion off memory is on, and a status has other words for those.
         for (const memory of [
             undefined,
@@ -638,6 +665,35 @@ describe("what a status says of memory", () => {
             `1 earlier message is still stored for it, the oldest since ${since}. It can be a part of a longer one. This session gives it to no model`,
         );
         expect(memoryStatusText(status(2, "on"), undefined)).toContain("2 messages wait");
+    });
+
+    it("keeps the words of the user's own no where the project's line is not all that keeps capture out", () => {
+        const file = "/repo/.eidnara/eidnara.jsonc";
+        const project = {
+            tier: "project" as const,
+            path: file,
+            raw: { memory: { auto_capture: false } },
+        };
+        const user = { tier: "user" as const, path: "/u/eidnara.jsonc", raw: {} };
+        const textOf = (...tiers: MemoryOptOutTier[]) =>
+            projectCaptureOffText(loadedOffSources(tiers));
+        for (const tiers of [
+            [user],
+            // Written by nobody: a file that could not be read holds no line to take out.
+            [user, { ...project, unread: true }],
+            [{ ...user, unread: true }, project],
+            [{ ...user, raw: { enabled: null } }, project],
+        ])
+            expect(textOf(...tiers)).toBeUndefined();
+        // The project's words stand for the first sentence alone, and only while capture is off.
+        const status = { waiting_messages: { count: 1, oldest_at_ms: Date.UTC(2026, 11, 24, 9) } };
+        const own = memoryStatusText({ ...status, capture: "off" }, undefined);
+        const said = textOf({ ...user, raw: { enabled: true } }, project);
+        expect(said).toStartWith("Automatic capture is off for this project (/repo/.eidnara/");
+        expect(memoryStatusText({ ...status, capture: "off" }, undefined, said)).toBe(
+            own?.replace(/^.*? now\./, () => said ?? ""),
+        );
+        expect(memoryStatusText(status, undefined, said)).toBe(memoryStatusText(status, undefined));
     });
 
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {

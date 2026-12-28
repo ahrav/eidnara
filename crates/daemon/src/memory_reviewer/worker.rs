@@ -39,8 +39,10 @@ use super::stage_one::{Decider, StageOneBook};
 use crate::HistorySummarizerProducerFactory;
 use crate::claim_sources::ClaimProgress;
 use crate::config::{ReviewApply, ReviewReads, Stage1Model};
+use crate::history_summarizer_producer::StatedAddresses;
 use crate::memory_capture::UserConsent;
 use crate::memory_capture::switch::CaptureWord;
+use crate::panic_words::how_it_ended;
 
 /// The pause between two stage-1 attempts of one run after one ended without an answer.
 #[cfg(not(test))]
@@ -118,6 +120,7 @@ pub struct ReviewSwitch {
     pub record_sentences: bool,
     pub harness: String,
     pub credential_fingerprints: BTreeMap<String, String>,
+    pub provider_addresses: StatedAddresses,
 }
 
 /// What the worker holds for projects under the review switch: the way to the host's model execution, whether another owner publishes claim descriptors, and the claim consumer's position when this worker publishes them.
@@ -298,11 +301,13 @@ pub(crate) fn module_projects(
     bindings: &Mutex<RouteBindings>,
     user_tier: Option<&crate::config::DaemonConfig>,
 ) -> Vec<ProjectRoute> {
+    // The user can name a model while a session is open whose key or address differs for its provider: the host would refuse the calls, and each refusal costs a job an attempt. As at a bind, each model that the configuration asks counts.
+    let serves = |it: &SessionBinding| !user_tier.unwrap_or(&it.config).is_review_refused(it);
     let (mut roots, bound): (Vec<(bool, u64, SessionBinding)>, BTreeSet<PathBuf>) = {
         let bindings = bindings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let reviewed = bindings.review_roots();
+        let reviewed = bindings.review_roots(serves);
         let latest = bindings.latest_per_root();
         let unreviewed = latest
             .iter()
@@ -346,6 +351,7 @@ pub(crate) fn module_projects(
                     && binding.config.memory_auto_capture,
                 harness: binding.harness.clone(),
                 credential_fingerprints: binding.credential_fingerprints.clone(),
+                provider_addresses: binding.provider_addresses.clone(),
             });
         // The switch is the user's consent to review this root's memories, so the root takes the authority every review row is keyed and fenced by.
         if review.is_some() {
@@ -595,6 +601,7 @@ impl Worker {
             root.project_root.clone(),
             switch.harness.clone(),
             switch.credential_fingerprints.clone(),
+            switch.provider_addresses.clone(),
             model.clone(),
         )
         .ok()?;
@@ -658,7 +665,10 @@ impl Worker {
         })
         .await;
         caught_up.unwrap_or_else(|error| {
-            reportln!("daemon: memory_reviewer claim catch-up task ended: {error}");
+            reportln!(
+                "daemon: memory_reviewer claim catch-up task ended: {}",
+                how_it_ended(&error)
+            );
             false
         })
     }
@@ -728,6 +738,7 @@ impl Worker {
                 root.project_root.clone(),
                 switch.harness.clone(),
                 switch.credential_fingerprints.clone(),
+                switch.provider_addresses.clone(),
                 switch.model_ref.clone(),
             ) else {
                 reportln!(
@@ -897,7 +908,7 @@ impl Worker {
                     Ok((list(&store)?, holds_left))
                 })
                 .await
-                .unwrap_or_else(|error| Err(error.to_string()))
+                .unwrap_or_else(|error| Err(how_it_ended(&error).to_owned()))
             };
             let (mut ready, holds_left) = match ready {
                 Ok(ready) => ready,
@@ -1012,7 +1023,9 @@ impl Worker {
                                     )
                                 })
                                 .await
-                                .unwrap_or_else(|error| Applied::Refused(error.to_string()))
+                                .unwrap_or_else(|error| {
+                                    Applied::Refused(how_it_ended(&error).to_owned())
+                                })
                             };
                             // A change proposal a reader has yet to settle holds its memory: new evidence waits for it. A proposal the write refused keeps its review hold too, and takes the memory's place only when no earlier proposal holds it.
                             if applied.holds_memory()
@@ -1121,7 +1134,7 @@ impl Worker {
                         .map_err(|error| error.to_string())
                 })
                 .await
-                .unwrap_or_else(|error| Err(error.to_string()))
+                .unwrap_or_else(|error| Err(how_it_ended(&error).to_owned()))
             };
             let mut ready = match ready {
                 Ok(ready) => ready,
@@ -1205,7 +1218,7 @@ impl Worker {
                 worker.prepare_job(&kernel, &route, &job, &kernel_incarnation)
             })
             .await
-            .map_err(|error| InvestigationError::Store(error.to_string()))??
+            .map_err(|error| InvestigationError::Store(how_it_ended(&error).to_owned()))??
         };
         let Some(mut prepared) = prepared else {
             return Ok(None);
@@ -1456,6 +1469,7 @@ mod tests {
             record_sentences: true,
             harness: "pi".to_string(),
             credential_fingerprints: BTreeMap::new(),
+            provider_addresses: StatedAddresses::default(),
         }
     }
 

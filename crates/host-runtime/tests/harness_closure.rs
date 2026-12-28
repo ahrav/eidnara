@@ -348,6 +348,28 @@ fn retained_executable_loads_dependency_and_extension_after_source_deletion() {
     assert_eq!(output.stdout, b"dependencyextension");
 }
 
+/// A disk can still name a file and give its size where the read of its bytes fails. The memory of a process is such a file:
+/// it opens, it has the size zero, and no page lies at its start.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_of_the_install_whose_read_fails_is_a_fault_of_the_source() {
+    let (temp, _source, mut candidate) = setup();
+    let store = HarnessClosureStore::open(&temp.path().join("closures")).expect("store");
+    let unread = &mut candidate.manifest.nodes[0];
+    (unread.source_root, unread.source_path) = ("unread".to_owned(), "mem".to_owned());
+    (unread.size_bytes, unread.sha256) = (0, sha256(b""));
+    candidate.manifest.source_roots.push("unread".to_owned());
+    let process = PathBuf::from(format!("/proc/{}", std::process::id()));
+    candidate.source_roots.insert("unread".to_owned(), process);
+    let error = store
+        .materialize(&candidate, &BTreeSet::new())
+        .expect_err("a source that cannot be read");
+    assert_eq!(
+        (error.detail(), error.is_of_source()),
+        ("source node read failed", true)
+    );
+}
+
 #[test]
 fn source_and_retained_hash_mismatches_fail_closed() {
     let (temp, _source, candidate) = setup();

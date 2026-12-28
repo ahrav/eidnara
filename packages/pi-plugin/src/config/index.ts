@@ -13,6 +13,7 @@ import {
     isMissingTier,
     readTierFile,
     rejectedAuthorityKeys,
+    screenProjectTier,
     screenUserTier,
     withdrawUnresolvedFoldAuthority,
 } from "@eidnara/opencode/config/fold-authority";
@@ -22,23 +23,32 @@ import {
     constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
     loadBeside,
-    type MemoryOffSource,
+    loadedOffSources,
     type MemoryOptOutTier,
-    memoryOffSources,
+    memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "@eidnara/opencode/config/project-security";
-import { pruneConfigLeaves } from "@eidnara/opencode/config/prune-config-leaf";
+import {
+    dropFailedEntries,
+    ENTRY_DROPPED,
+    pruneConfigLeaves,
+} from "@eidnara/opencode/config/prune-config-leaf";
 import {
     assertKnownConfigKeys,
     type ConfigKeySource,
     dropRemovedConfigKeys,
     type EidnaraConfig,
     EidnaraConfigSchema,
+    keepPrincipal,
+    lostPrincipalToken,
     parseEidnaraConfig,
+    refuseUnusablePrincipal,
     shownFilePath,
+    writesPrincipal,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     describeRejectedKeyPath,
@@ -62,7 +72,7 @@ export interface LoadPiConfigOptions {
 }
 
 export interface LoadPiConfigResult {
-    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+    config: EidnaraConfig & LoadedOffSources;
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
@@ -97,6 +107,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
+    /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
+    unreadPath?: string;
 }
 
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
@@ -107,10 +119,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         read = readTierFile(path, scope);
         const { rawText, rejections: refusals } = read;
         checkNesting(rawText, 1);
-        const screen =
-            scope === "user"
-                ? screenUserTier(rawText)
-                : { text: rawText, rejections: [], warnings: [] };
+        const screen = scope === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
         const substituted = substituteConfigVariables({
             text: screen.text,
             configPath: path,
@@ -129,6 +138,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             throw new Error(`config root must be a JSON object, got ${redactConfigValue(parsed)}`);
         }
         const config = parsed;
+        if (scope === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
                 `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
@@ -168,8 +178,10 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             writtenText: "",
             tokensSubstituted: scope === "user",
             scope,
-            config: {},
+            config:
+                scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {},
             ...optOutsBeside(beside),
+            unreadPath: path,
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
@@ -290,6 +302,7 @@ function parsePiConfig(
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source);
+    if (source) refuseUnusablePrincipal(parsed, source.path);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }
@@ -315,7 +328,6 @@ function parsePiConfig(
 
     for (const key of errorPaths) {
         recoveredTopLevelKeys.push(key);
-        const isAgentConfig = key === "context_researcher";
         const issuePaths = issuePathsByKey.get(key) ?? [];
         const projectIssue =
             merged !== undefined &&
@@ -336,7 +348,11 @@ function parsePiConfig(
             continue;
         }
 
-        if (isAgentConfig) {
+        // A `disable` of a wrong form may be meant as a no, so the agent goes. Any other wrong field takes its default below.
+        if (
+            key === "context_researcher" &&
+            issuePaths.some((path) => path.length < 2 || path[1] === "disable")
+        ) {
             delete patched[key];
             warnings.push(
                 `"${key}": invalid agent configuration, ignoring. Check your eidnara.jsonc.`,
@@ -405,7 +421,12 @@ function parsePiConfig(
         );
     }
 
-    const retryParsed = parseEidnaraConfig(patched);
+    let retryParsed = parseEidnaraConfig(patched);
+    if (!retryParsed.success) {
+        const rest = dropFailedEntries(patched, retryParsed.error.issues);
+        warnings.push(...rest.keys.map((key) => `"${key}": ${ENTRY_DROPPED}`));
+        retryParsed = parseEidnaraConfig(rest.patched);
+    }
     if (retryParsed.success) {
         return { config: retryParsed.data, warnings };
     }
@@ -416,6 +437,7 @@ function parsePiConfig(
     }
     warnings.push("Config recovery failed, using all defaults.");
     warnings.push(...keepMemorySwitchOptOuts(defaults, [{ tier, raw: rawConfig }]));
+    keepPrincipal(defaults, rawConfig);
     return { config: defaults, warnings };
 }
 
@@ -488,6 +510,9 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (a.scope === b.scope) return 0;
         return a.scope === "user" ? -1 : 1;
     });
+    const optOutTiers = mergeFiles.map((file) =>
+        memoryOptOutTier(file.scope, file, file.loadOutcome),
+    );
     const userLoaded = mergeFiles.find((f) => f.scope === "user");
     const userRaw = userLoaded?.config;
     if (userLoaded) {
@@ -557,29 +582,26 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
     }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
-    const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
-    const tiers: MemoryOptOutTier[] = [
-        { tier: "user", raw: userRaw ?? {}, path: userLoaded?.path },
-        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
-    ];
-    for (const warning of keepMemorySwitchOptOuts(parsed.config, tiers)) {
-        warnings.push(`[merged config] ${warning}`);
-    }
     const admission = admissionOf(loadedFiles);
     // First, since the start toast and the doctors show a few warnings alone.
     warnings.unshift(
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(
             (warning) => `[config] ${warning}`,
         ),
+        ...keepMemorySwitchOptOuts(parsed.config, optOutTiers).map(
+            (warning) => `[merged config] ${warning}`,
+        ),
     );
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
-        projectConfig: projectLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
+        projectConfig:
+            loadedFiles.find((loaded) => loaded.scope === "project")?.loadOutcome ??
+            ("ok" as LoadOutcome),
     };
 
     return {
-        config: { ...parsed.config, memoryOffSources: memoryOffSources(tiers) },
+        config: { ...parsed.config, ...loadedOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,

@@ -2674,6 +2674,420 @@
         }
       ],
       "name": "compaction_summary_shares_a_call_id"
+    },
+    {
+      "expected": [
+        {
+          "ck": {
+            "content": [
+              {
+                "kind": {
+                  "id": "call_half",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_half",
+                  "output": {
+                    "kind": {
+                      "text": "Compiling daemon\n",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_silent",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_silent",
+                  "output": {
+                    "kind": {
+                      "text": "",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_unstarted",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_unstarted",
+                  "output": {
+                    "kind": {
+                      "text": "Tool execution aborted",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_failed",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_failed",
+                  "output": {
+                    "kind": {
+                      "text": "Command timed out",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_half_with_more",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_half_with_more",
+                  "output": {
+                    "kind": {
+                      "text": "Compiling daemon\n",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_silent_with_more",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_silent_with_more",
+                  "output": {
+                    "kind": {
+                      "text": "",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_unstarted_with_more",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_unstarted_with_more",
+                  "output": {
+                    "kind": {
+                      "text": "Tool execution aborted",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_no_text_with_more",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_no_text_with_more",
+                  "output": {
+                    "kind": {
+                      "text": "Tool execution aborted",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_finished",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_finished",
+                  "output": {
+                    "kind": {
+                      "text": "Compiling daemon\nFinished\n",
+                      "type": "text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              }
+            ],
+            "meta": {
+              "errored": false,
+              "harness_id": "msg_stopped",
+              "summary": false,
+              "synthetic": false
+            },
+            "role": "assistant"
+          },
+          "mid": "msg_stopped"
+        }
+      ],
+      "messages": [
+        {
+          "info": {
+            "id": "msg_stopped",
+            "role": "assistant",
+            "sessionID": "ses_parity"
+          },
+          "parts": [
+            {
+              "callID": "call_half",
+              "state": {
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": "Compiling daemon\n"
+                },
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_silent",
+              "state": {
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": ""
+                },
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_unstarted",
+              "state": {
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true
+                },
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_failed",
+              "state": {
+                "error": "Command timed out",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "output": "Compiling daemon\n"
+                },
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_half_with_more",
+              "state": {
+                "attachments": [
+                  {
+                    "filename": "plot.png",
+                    "mime": "image/png",
+                    "type": "file",
+                    "url": "data:image/png;base64,iVBORw0KGgo="
+                  }
+                ],
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": "Compiling daemon\n"
+                },
+                "output": "left over",
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_silent_with_more",
+              "state": {
+                "attachments": [
+                  {
+                    "filename": "plot.png",
+                    "mime": "image/png",
+                    "type": "file",
+                    "url": "data:image/png;base64,iVBORw0KGgo="
+                  }
+                ],
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": ""
+                },
+                "output": "left over",
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_unstarted_with_more",
+              "state": {
+                "attachments": [
+                  {
+                    "filename": "plot.png",
+                    "mime": "image/png",
+                    "type": "file",
+                    "url": "data:image/png;base64,iVBORw0KGgo="
+                  }
+                ],
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true
+                },
+                "output": "left over",
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "attachments": [
+                {
+                  "filename": "plot.png",
+                  "mime": "image/png",
+                  "type": "file",
+                  "url": "data:image/png;base64,iVBORw0KGgo="
+                }
+              ],
+              "callID": "call_no_text_with_more",
+              "state": {
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": 7
+                },
+                "output": "left over",
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_finished",
+              "state": {
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": "Compiling daemon\n"
+                },
+                "output": "Compiling daemon\nFinished\n",
+                "status": "completed"
+              },
+              "tool": "bash",
+              "type": "tool"
+            }
+          ]
+        }
+      ],
+      "name": "stopped_calls"
     }
   ],
   "description": "OpenCode native windows and the CK the OpenCode plugin encodes from each (opencode-transform-adapter.ts encodeOpenCodeWindowToCk). The daemon's OpenCode codec derives the same CK from `messages` after removing only its ordinals and block identity stamps (crates/daemon/src/codec/opencode.rs). Each refusal records the code and text the daemon answers the window with on either path. Regenerate with EIDNARA_WRITE_OPENCODE_CODEC_PARITY=1: first `bun test opencode-codec-parity` for `expected`, then `cargo nextest run -p daemon -E 'test(a_malformed_opencode_window)'` for each `refusal`.",

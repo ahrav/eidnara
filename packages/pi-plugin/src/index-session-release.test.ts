@@ -1,4 +1,14 @@
-import { afterEach, describe, expect, it, jest, mock, setSystemTime, spyOn } from "bun:test";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    jest,
+    mock,
+    setSystemTime,
+    spyOn,
+} from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     appendFileSync,
@@ -24,6 +34,8 @@ import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-tran
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
+import * as lifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -34,7 +46,9 @@ import {
     piCaptureMessages,
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
-import { createCountingPi } from "./__tests__/test-utils";
+import { CAPTURE_OFF_FILES } from "@eidnara/opencode/testing/capture-off-files";
+import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
+import { createCountingPi, eventually } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import * as kernelClientPi from "./kernel-client-pi";
 import {
@@ -190,6 +204,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Always run clippy.",
             labeled: false,
+            source_id: "memory_capture",
         });
         const answered = spyOn(registrations.pi, "appendEntry");
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -245,16 +260,18 @@ describe("a memory list under way when Pi leaves its session", () => {
             });
         // The page holds the rule alone, so what contests it takes a read of its own.
         kernel.readRowCap = 1;
-        const reads: string[] = [];
+        const calls: Array<[sessionId: string, method: string]> = [];
         let signal: AbortSignal | undefined;
-        let onRead = async (_sessionId: string): Promise<unknown> => undefined;
+        let onReply = async (_sessionId: string): Promise<void> => undefined;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => {
-                if (request.method !== "kernel.read") return { state: "ready" };
-                reads.push(request.sessionId);
+                if (request.method !== "kernel.read" && request.method !== "kernel.chain") {
+                    return { state: "ready" };
+                }
+                calls.push([request.sessionId, request.method]);
                 signal = request.signal;
                 const reply = kernel.reply(request);
-                await onRead(request.sessionId);
+                await onReply(request.sessionId);
                 return reply;
             },
         );
@@ -264,17 +281,27 @@ describe("a memory list under way when Pi leaves its session", () => {
             cwd: root,
             hasUI: false,
         });
+        const methods = ["kernel.read", "kernel.read", "kernel.chain"];
         try {
             await list("list", contextOf("ses-stays"));
-            expect(reads).toEqual(["ses-stays", "ses-stays"]);
+            expect(calls).toStrictEqual(methods.map((method) => ["ses-stays", method]));
             expect(answered).toHaveBeenCalledTimes(1);
-            onRead = (sessionId) =>
-                Promise.resolve(beforeSwitch({ reason: "resume" }, contextOf(sessionId)));
-            await list("list", contextOf("ses-leaves"));
-            expect(reads).toEqual(["ses-stays", "ses-stays", "ses-leaves"]);
-            expect(answered).toHaveBeenCalledTimes(1);
-            // The runtime goes on, so this is the command's own abort, which reaches the call beside the runtime's signal.
-            expect(signal?.aborted).toBe(true);
+            for (const endsAt of [1, 2, 3]) {
+                const before = calls.length;
+                const session = `ses-leaves-${endsAt}`;
+                onReply = async (sessionId) => {
+                    if (calls.length - before === endsAt) {
+                        await beforeSwitch({ reason: "resume" }, contextOf(sessionId));
+                    }
+                };
+                await list("list", contextOf(session));
+                expect(calls.slice(before)).toStrictEqual(
+                    methods.slice(0, endsAt).map((method) => [session, method]),
+                );
+                expect(answered).toHaveBeenCalledTimes(1);
+                // The runtime goes on; it is the command's signal that ends.
+                expect(signal?.aborted).toBe(true);
+            }
         } finally {
             call.mockRestore();
         }
@@ -297,11 +324,21 @@ function branchReader(branch: unknown[]) {
             if (index < 0) return undefined;
             return { ...entries[index], parentId: index > 0 ? entries[index - 1]?.id : null };
         },
+        buildSessionProjection: () => ({
+            messages: (branch as { message?: unknown }[]).flatMap(({ message }) => message ?? []),
+        }),
     };
 }
 
 describe("Pi daemon transport across runtime teardown", () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // These tests read what a run's end has sent once its handler returns, which waits where the session has a route.
+    let serves: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+        serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
+    });
+    afterEach(() => serves.mockRestore());
 
     function captureContext(args: {
         model?: { provider: string; id: string; api?: string };
@@ -514,7 +551,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(texts).toHaveLength(1);
             // The session stores this answer, so the file has no directory in it.
             expect(texts[0]).toContain(
-                `**Memory:** ${saidOf("eidnara.jsonc")} Automatic capture is off`,
+                `**Memory:** ${saidOf("eidnara.jsonc")} Memory is off for this project (eidnara.jsonc). What you say here can still be read`,
             );
             // The command and both tools get the file from the same load.
             const cause = `(memory.enabled = false in the project's file ${file})`;
@@ -534,6 +571,63 @@ describe("Pi daemon transport across runtime teardown", () => {
                     ctx as never,
                 );
                 expect(JSON.stringify(answer?.content)).toContain(cause);
+            }
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each(
+        CAPTURE_OFF_FILES,
+    )("the_status_under_a_projects_no_says_what_can_still_be_read: $name", async (files) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            capture: "off",
+        }));
+        try {
+            const { registrations, shutdown } = await registeredHandlers({
+                ...files.beside,
+                memory: files.user,
+                // Without a summarizer Pi has no dialog.
+                history_summarizer: { model: "provider/m" },
+            });
+            const cwd = projectDirectory();
+            const file = join(cwd, ".eidnara", "eidnara.jsonc");
+            writeFileSync(file, JSON.stringify({ memory: files.project }));
+            const texts: string[] = [];
+            Object.assign(registrations.pi, {
+                appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
+            });
+            let drawn = "";
+            const custom = async (
+                open: (...args: unknown[]) => { render(width: number): string[]; dispose?(): void },
+            ) => {
+                const same = (_name: string, text: string) => text;
+                const theme = { fg: same, bold: (text: string) => text };
+                const dialog = open({ requestRender() {} }, theme, undefined, () => {});
+                drawn = Bun.stripANSI(dialog.render(200).join(" ")).replace(/[│\s]+/g, " ");
+                dialog.dispose?.();
+            };
+            const base = captureContext({});
+            const ctx = { ...base, cwd, ui: { ...base.ui, custom } };
+            const status = registrations.commandHandlers.get("eidnara-status");
+            await status?.("", { ...ctx, hasUI: false });
+            await status?.("", { ...ctx, hasUI: true });
+            // The session stores the text, so the file has no directory in it. The line on memory that a file turned off stays ahead.
+            expect(texts).toHaveLength(1);
+            expect(texts[0]?.match(/^\*\*Memory:\*\* .*$/m)?.[0]).toEndWith(
+                ` ${files.said("eidnara.jsonc")}`,
+            );
+            expect(drawn).toContain(` ${files.said(file)} `);
+            // In the home directory, which is no project here, nothing is ever taken.
+            const home = projectDirectory();
+            writeFileSync(join(home, ".eidnara", "eidnara.jsonc"), readFileSync(file));
+            __setProjectIdentityTestHooks({ homeDirectory: () => home });
+            await status?.("", { ...ctx, cwd: home, hasUI: false });
+            await status?.("", { ...ctx, cwd: home, hasUI: true });
+            for (const text of [texts[1], drawn]) {
+                expect(text).toContain("Automatic capture is off: it takes nothing");
+                expect(text).not.toContain("is off for this project");
             }
             await shutdown({ reason: "quit" }, ctx);
         } finally {
@@ -1063,32 +1157,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    /** Puts `answer` in place of the daemon below the module transport, whose lanes are the real ones. */
-    function daemonBelowTransport(answer: (body: { method: string }) => Promise<unknown>) {
-        const client = {
-            isClosed: false,
-            closeRoute: async () => {},
-            request: (_route: unknown, body: { method: string }) => answer(body),
-        };
-        const transport = HostModuleTransport.prototype as unknown as {
-            ensureRoute(sessionId: string, projectRoot: string): Promise<unknown>;
-        };
-        return spyOn(transport, "ensureRoute").mockImplementation(async function (
-            this: { client: unknown; connectionGeneration: number },
-            sessionId: string,
-            projectRoot: string,
-        ) {
-            this.client = client;
-            return {
-                client,
-                route: { channel: 7, epoch: 1 },
-                routeKey: `${sessionId}\0${projectRoot}`,
-                projectRoot,
-                generation: this.connectionGeneration,
-            };
-        });
-    }
-
     it.each([
         ["an answer of the opening's reading", { state: "work", lease: "a".repeat(32) }],
         ["the opening's claim", undefined],
@@ -1107,7 +1175,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         const branch = [userEntry("asked", "Use port 4321.")];
         const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
         try {
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             await handlerOf(registrations, "session_start")({ reason: "startup" }, ctx);
             await behindTheFirstDrain();
@@ -1202,9 +1269,19 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 stderr.mockRestore();
             }
+            const unattended = () =>
+                call.mock.calls
+                    .filter(([{ method }]) => method === "memory.capture.next")
+                    .map(([{ body }]) => (body as Record<string, unknown>).unattended === true);
+            expect(unattended()).toEqual([true]);
             const ctx = captureContext({ model });
+            const warned = spyOn(loggerModule.log, "warn");
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
+            const logged = warned.mock.calls.map(([line]) => String(line));
+            warned.mockRestore();
+            expect(logged).toEqual([expect.stringContaining("Eidnara gave up on 2 messages")]);
+            expect(unattended()).toEqual([true, false]);
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
                 [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],
             ]);
@@ -4435,6 +4512,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 return { state: "accepted" };
             },
         );
+        serves.mockImplementation(() => !daemon.away);
         const { registrations } = await typingExtension(branch);
         const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
         const turn = async (id: string) => {
@@ -4451,6 +4529,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             answer.message.role = "assistant";
             branch.push(answer);
             await handlerOf(registrations, "agent_end")({}, ctx);
+            if (daemon.away) await eventually(() => daemon.attempts === 2);
             await __test.settleMemoryCapture();
         };
         return { daemon, call, registrations, ctx, turn };
@@ -4691,8 +4770,11 @@ describe("Pi daemon transport across runtime teardown", () => {
     it("offers a waiting entry as this process paired it where its record could not be written", async () => {
         const { offered, call } = captureCalls();
         let away = true;
+        let attempts = 0;
+        serves.mockImplementation(() => !away);
         call.mockImplementation(async (input) => {
             if (input.method !== "memory.capture") return { state: "ready" };
+            attempts += 1;
             if (away) throw new Error("no daemon runs");
             offered.push(...offeredIn(input.body));
             return { state: "accepted" };
@@ -4711,6 +4793,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("expanded", "The template's body."));
             await context({ type: "context", messages: [] }, ctx);
             await handlerOf(registrations, "agent_end")({}, ctx);
+            await eventually(() => attempts === 2);
             away = false;
             await input({ type: "input", text: "Typed.", source: "interactive" }, ctx);
             branch.push(userEntry("typed", "Typed."));
@@ -5220,15 +5303,15 @@ describe("Pi daemon transport across runtime teardown", () => {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             await handlerOf(registrations, "input")(
                 { type: "input", text: "/release v1", source: "interactive" },
                 ctx,
             );
-            branch.push(userEntry("expanded", "The template's body."));
+            const expanded = userEntry("expanded", "The template's body.");
+            branch.push(expanded);
             await handlerOf(registrations, "context")(
-                { type: "context", messages: [{ role: "user", content: "body", timestamp: 1 }] },
+                { type: "context", messages: [structuredClone(expanded.message)] },
                 ctx,
             );
             const transform = methods.findIndex((method) => method.startsWith("transform"));
@@ -5329,6 +5412,223 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("asks for the daemon at the shutdown behind a start that failed, where it still holds a message", async () => {
+        const { offered, call } = captureCalls();
+        const accepts = call.getMockImplementation();
+        let isPausing = true;
+        const endBackoff = spyOn(HostModuleTransport.prototype, "endBackoff").mockImplementation(
+            () => {
+                isPausing = false;
+            },
+        );
+        call.mockImplementation(async (input) => {
+            if (isPausing) throw new Error("daemon connection backoff active for another 900 ms");
+            return accepts?.(input);
+        });
+        try {
+            for (const isUp of [false, true]) {
+                isPausing = !isUp;
+                offered.length = 0;
+                endBackoff.mockClear();
+                const branch: unknown[] = [userEntry("typed", "Use tabs.")];
+                const { registrations } = await typingExtension(branch);
+                const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                expect(offered).toHaveLength(isUp ? 1 : 0);
+                expect(endBackoff).not.toHaveBeenCalled();
+                await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+                expect(offered.map(({ id }) => id)).toEqual(["typed"]);
+                // With nothing left to hand in, a quit asks nobody.
+                expect(endBackoff).toHaveBeenCalledTimes(isUp ? 0 : 1);
+            }
+        } finally {
+            endBackoff.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    /** A daemon whose answer to `method` never comes. As the transport's own, a call ends with its signal. */
+    function silentDaemon(method: string) {
+        const asked: { id: string }[][] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation((input) => {
+            if (input.method === "memory.capture") asked.push(offeredIn(input.body));
+            const state = input.method === "memory.capture" ? "accepted" : "ready";
+            if (input.method !== method) return Promise.resolve({ state });
+            const { signal } = input;
+            return new Promise((_resolve, reject) => {
+                if (signal?.aborted) reject(signal.reason);
+                signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+            });
+        });
+        return { asked, call };
+    }
+
+    it.each([
+        "the offer of a typed message",
+        "the last checkpoint",
+        "a lease",
+        "the close of the connection",
+    ])("ends a quit at one deadline where the daemon does not answer: %s", async (silent) => {
+        const claims = silent === "a lease";
+        const { asked, call } = silentDaemon(
+            claims
+                ? "memory.capture.next"
+                : silent === "the close of the connection"
+                  ? "none"
+                  : "memory.capture",
+        );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
+        const sweep = spyOn(owner, "closeProcessHostClients").mockImplementation(() =>
+            silent === "the close of the connection"
+                ? new Promise(() => undefined)
+                : Promise.resolve(),
+        );
+        const { forMs } = __test.endWait;
+        try {
+            // More than two batches hold.
+            const branch: unknown[] = Array.from({ length: 80 }, (_, n) =>
+                userEntry(`m${n}`, `Statement ${n}.`),
+            );
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            if (silent === "the offer of a typed message") {
+                await handlerOf(registrations, "input")(
+                    { type: "input", text: "Use tabs.", source: "interactive" },
+                    ctx,
+                );
+                branch.push(userEntry("typed", "Use tabs."));
+                await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            }
+            if (claims) {
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                expect(call.mock.calls.at(-1)?.[0].method).toBe("memory.capture.next");
+            }
+            asked.length = 0;
+            __test.endWait.forMs = 61;
+            const timers = spyOn(globalThis, "setTimeout");
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            const deadlines = timers.mock.calls.filter(([, ms]) => ms === 61);
+            timers.mockRestore();
+            expect(deadlines).toHaveLength(1);
+            expect(end).toHaveBeenCalledTimes(1);
+            expect(sweep).toHaveBeenCalledTimes(1);
+            if (silent === "the last checkpoint") expect(asked).toHaveLength(1);
+        } finally {
+            __test.endWait.forMs = forMs;
+            sweep.mockRestore();
+            end.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        "ahead of its last wait",
+        "during its last wait",
+    ])("ends the wait of a run that is stopped %s, and a quit behind it at once", async (stopped) => {
+        const { asked, call } = silentDaemon("memory.capture");
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
+        const sweep = spyOn(owner, "closeProcessHostClients").mockResolvedValue(undefined);
+        const { forMs } = __test.endWait;
+        try {
+            const branch: unknown[] = [userEntry("m1", "Use tabs.")];
+            const { registrations } = await typingExtension(branch);
+            const run = new AbortController();
+            const ctx = {
+                ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
+                signal: run.signal,
+            };
+            __test.endWait.forMs = 61;
+            if (stopped === "ahead of its last wait") run.abort();
+            const ended = handlerOf(registrations, "agent_end")({}, ctx);
+            run.abort();
+            await ended;
+            expect(asked).toHaveLength(1);
+            // The checkpoint goes on for a user who stays.
+            const { signal } = call.mock.calls.at(-1)?.[0] ?? {};
+            expect(signal?.aborted).toBe(false);
+
+            const timers = spyOn(globalThis, "setTimeout");
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            const full = timers.mock.calls.filter(([, ms]) => ms === 61);
+            timers.mockRestore();
+            expect(full).toHaveLength(0);
+            expect(signal?.aborted).toBe(true);
+            expect(end).toHaveBeenCalledTimes(1);
+        } finally {
+            __test.endWait.forMs = forMs;
+            sweep.mockRestore();
+            end.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["what a stopped run has left of it, right behind that run", true, 650, 350],
+        ["all of it, a moment later", true, 651, 1000],
+        ["all of it, behind a run that nobody stopped", false, 400, 1000],
+    ])("gives the end of a session %s", async (_case, isStopped, endsAt, expected) => {
+        let at = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => at);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => {
+            at = 400;
+            return { state: "accepted" };
+        });
+        const { forMs } = __test.endWait;
+        try {
+            const branch: unknown[] = [userEntry("m1", "Use tabs.")];
+            const { registrations } = await typingExtension(branch);
+            const run = new AbortController();
+            const ctx = {
+                ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
+                signal: run.signal,
+            };
+            __test.endWait.forMs = 1000;
+            if (isStopped) run.abort();
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            expect(at).toBe(400);
+            at = endsAt;
+            const timers = spyOn(globalThis, "setTimeout");
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            const waits = timers.mock.calls.map(([, ms]) => ms);
+            timers.mockRestore();
+            expect(waits).toContain(expected);
+        } finally {
+            __test.endWait.forMs = forMs;
+            call.mockRestore();
+            clock.mockRestore();
+        }
+    });
+
+    it("reads the messages behind a refused batch at the shutdown alone", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "queue_full",
+            accepted: [],
+        }));
+        try {
+            const read = new Set<string>();
+            const branch: unknown[] = Array.from({ length: 80 }, (_, n) => {
+                const entry = userEntry(`m${n}`, `Statement ${n}.`);
+                const { content } = entry.message;
+                Object.defineProperty(entry.message, "content", {
+                    get: () => {
+                        read.add(entry.id);
+                        return content;
+                    },
+                });
+                return entry;
+            });
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            // A batch holds 32, and the first message that is too many for it sends it.
+            expect(read.size).toBe(33);
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            expect(read.size).toBe(80);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("pairs an entry no model call has read at the shutdown, and writes a failed record again", async () => {
         const { offered, call } = captureCalls();
         try {
@@ -5386,7 +5686,6 @@ describe("Pi daemon transport across runtime teardown", () => {
                 throw new Error("EIO");
             };
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             await handlerOf(registrations, "input")(
                 { type: "input", text: "/release v1", source: "interactive" },
@@ -5540,7 +5839,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             const base = Date.now() - 600_000;
             const plain = "Use port 4321 for staging.";
@@ -5790,7 +6088,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             [`${given}\n\nSummarize the open issues.`],
         );
         try {
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             // The command leaves the blanks around its arguments out of what it sends, and the
             // offer holds none of them.
             const text = await aug(` ${given}\n`);
@@ -6331,6 +6628,92 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // The transport is the real one here, with its pause of a second behind a start that failed.
+    it("asks for the daemon once more where a start of before the quit fails during it", async () => {
+        const { offered, call } = captureCalls();
+        const accepts = call.getMockImplementation();
+        const endBackoff = spyOn(HostModuleTransport.prototype, "endBackoff").mockImplementation(
+            () => undefined,
+        );
+        const pause = Object.assign(
+            new Error("daemon connection backoff active for another 900 ms"),
+            {
+                code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            },
+        );
+        const other = Object.assign(new Error("no answer"), { code: "deadline_expired" });
+        try {
+            // What the calls of the quit meet, one behind the other, and how many of them there are.
+            for (const [meets, calls] of [
+                [[pause], 2],
+                [[pause, pause], 2],
+                [[other], 1],
+            ] as const) {
+                const errors: Error[] = [];
+                let asked = 0;
+                call.mockImplementation(async (input) => {
+                    if (input.method !== "memory.capture") return accepts?.(input);
+                    asked += 1;
+                    const error = errors.shift();
+                    if (error) throw error;
+                    return accepts?.(input);
+                });
+                offered.length = 0;
+                const branch: unknown[] = [];
+                const { registrations } = await typingExtension(branch);
+                const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+                branch.push(userEntry("typed", "Use tabs."));
+                errors.push(pause);
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                // Only the quit asks again.
+                expect(asked).toBe(1);
+                asked = 0;
+                endBackoff.mockClear();
+                errors.push(...meets);
+                await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+                expect(asked).toBe(calls);
+                expect(endBackoff).toHaveBeenCalledTimes(calls);
+                expect(offered.map(({ id }) => id)).toEqual(meets.length < calls ? ["typed"] : []);
+            }
+        } finally {
+            endBackoff.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("asks for the daemon once more at a quit behind a failed start, and waits for no start that takes longer", async () => {
+        const asked: (AbortSignal | undefined)[] = [];
+        const refused = { ok: false, reason: "startup_timeout", state: "stopped", checks: [] };
+        const policy = spyOn(lifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            hasLaunchTarget: false,
+            obstacle: () => undefined,
+            demandStart: ({ signal }: { signal?: AbortSignal }) => {
+                asked.push(signal);
+                if (asked.length === 1) return Promise.resolve({ result: refused, storage: null });
+                // As the policy has it, a caller leaves with its signal, and the start hears nothing of that.
+                return new Promise((_resolve, reject) =>
+                    signal?.addEventListener("abort", () =>
+                        reject(new WaiterDetachedError("aborted")),
+                    ),
+                );
+            },
+        } as never);
+        const { forMs } = __test.endWait;
+        try {
+            const branch: unknown[] = [userEntry("typed", "Use tabs.")];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            expect(asked).toHaveLength(1);
+            __test.endWait.forMs = 61;
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            expect(asked.map((signal) => signal?.aborted)).toEqual([true, true]);
+        } finally {
+            __test.endWait.forMs = forMs;
+            policy.mockRestore();
+        }
+    });
+
     it("disconnects the runtime's transport on session_shutdown, for a reload and for a quit", async () => {
         for (const reason of ["reload", "quit"]) {
             const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(
@@ -6417,7 +6800,12 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     it("stops an in-flight capture drain on session_shutdown so nothing dials the disconnected transport", async () => {
         const next = Promise.withResolvers<unknown>();
-        const calls: Array<{ method: string; afterDisconnect: boolean; error?: unknown }> = [];
+        const calls: Array<{
+            method: string;
+            afterDisconnect: boolean;
+            error?: unknown;
+            unattended?: unknown;
+        }> = [];
         let disconnected = false;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
@@ -6425,8 +6813,11 @@ describe("Pi daemon transport across runtime teardown", () => {
                     method: input.method,
                     afterDisconnect: disconnected,
                     error: (input.body as { error?: unknown } | undefined)?.error,
+                    unattended: (input.body as { unattended?: unknown } | undefined)?.unattended,
                 });
                 if (input.method === "memory.capture.next") return next.promise;
+                if (input.method === "memory.capture.submit")
+                    return { state: "pending", given_up: 1 };
                 return { state: "accepted" };
             },
         );
@@ -6461,8 +6852,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(
                 calls
                     .filter((entry) => entry.method === "memory.capture.submit")
-                    .map((e) => e.error),
-            ).toEqual(["cancelled"]);
+                    .map((e) => [e.error, e.unattended]),
+            ).toEqual([["cancelled", true]]);
+            // The daemon keeps the number of that answer for the next terminal.
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
             expect(setStatus).not.toHaveBeenCalledWith(
                 "eidnara-capture",
                 "Memory capture: unconfirmed",

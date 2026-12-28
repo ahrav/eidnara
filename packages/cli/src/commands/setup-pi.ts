@@ -13,6 +13,7 @@ import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import {
     type AgentBlockKind,
+    droppedAgentFields,
     pruneInvalidAgentFields,
     removeModuleChain,
 } from "../lib/agent-config";
@@ -30,7 +31,12 @@ import {
 } from "../lib/pi-helpers";
 import type { PromptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
-import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
+import {
+    keepResearcher,
+    missingLevelNotice,
+    pickResearcher,
+    standingResearcher,
+} from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
     editedText,
@@ -332,7 +338,6 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     // Ahead of the answers, which are put into this very object.
     const stood = normalizeSummarizerChain(existing).length > 0;
     const summarizer = await pickSummarizer(prompts, allModels, existing, "pi");
-    if (summarizer === undefined) return 1;
     const history_summarizerModel = summarizer.kind === "model" ? summarizer.model : undefined;
     const pastedText = await askPastedText(
         prompts,
@@ -364,14 +369,9 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 : undefined;
         context_researcherThinkingLevel =
             kept ?? (await pickCopilotThinkingLevel(prompts, context_researcherModel));
-    } else if (
-        researcher.kind === "keep" &&
-        standing.model?.startsWith("github-copilot/") &&
-        standing.thinkingLevel === undefined
-    ) {
-        prompts.log.warn(
-            `context_researcher runs ${standing.model} without a thinking level, which GitHub Copilot refuses for a reasoning model. Setup leaves the block as it is; set context_researcher.thinking_level in ${configPath}, such as "medium".`,
-        );
+    } else if (researcher.kind === "keep") {
+        const levelless = missingLevelNotice(standing, configPath);
+        if (levelless !== undefined) prompts.log.warn(levelless);
     }
 
     const eidnara = readEidnaraModes(configPath, { summarizerModel: history_summarizerModel });
@@ -401,9 +401,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             context_researcherModel,
             context_researcherThinkingLevel,
             onInvalidAgentFields: (kind, fields) =>
-                prompts.log.warn(
-                    `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
-                ),
+                prompts.log.warn(droppedAgentFields(configPath, kind, fields)),
             onModuleChainRemoved: (notice) => prompts.log.warn(notice),
             user,
         });

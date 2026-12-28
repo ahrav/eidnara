@@ -5,6 +5,7 @@ import {
     serializedJsonText,
     serializeJsonBody,
 } from "../../shared/host-client/serialized-json-body";
+import { stoppedCallText } from "./request-ahead";
 
 /** The module facade accepts request pages up to 512 KiB. */
 export const MODULE_PAGE_MAX_BYTES = 512 * 1024;
@@ -784,6 +785,7 @@ export function encodeOpenCodeMessagesToCk(
                 }
                 if (status === "completed" || status === "error") {
                     const isError = status === "error";
+                    const stopped = isError ? stoppedCallText(state) : undefined;
                     const outputValue =
                         state.output !== undefined
                             ? state.output
@@ -798,7 +800,10 @@ export function encodeOpenCodeMessagesToCk(
                             type: "tool_result",
                             id: callId,
                             tool_name: toolName,
-                            output: toolOutput(part, state, isError, outputText),
+                            output:
+                                stopped === undefined
+                                    ? toolOutput(part, state, isError, outputText)
+                                    : { kind: { type: "error_text", text: stopped } },
                             ...providerExecuted,
                         },
                     });

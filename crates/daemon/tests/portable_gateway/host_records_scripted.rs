@@ -162,11 +162,21 @@ async fn a_candidate_is_counted_against_the_terms_of_the_scan() {
 }
 
 /// The ranges step weighs the candidates against the build's capabilities ahead of the handle: under a handle no Bind
-/// gave, a Find it refuses is malformed and one it passes is denied. A step that weighs the first entry alone, passes an
-/// empty list on any source or asks the binding first answers a row otherwise.
+/// gave, a Find it refuses is malformed and one it passes is denied, alike on a gateway that holds no binding, one of
+/// version 1 and one of version 2. A step that weighs the first entry alone, passes an empty list on any source, asks the
+/// binding first or takes another source under one version answers a row otherwise.
 #[tokio::test]
 async fn candidates_pass_the_ranges_step_only_where_each_source_named_takes_them() {
-    let (fixture, _) = bound_to(&["memory", "host_records"]).await;
+    let mut fixtures = [(); 3].map(|()| Fixture::new());
+    for (fixture, version) in fixtures[1..].iter_mut().zip([1, 2]) {
+        let sources = ["memory", "host_records"].map(str::to_owned).to_vec();
+        let request = BindRequest {
+            sources,
+            ..bind_request("b-1", &[version], "ws-alpha", "p-1")
+        };
+        fixture.bind(&request).await;
+        assert_eq!(fixture.calls(), [Call::Open]);
+    }
     let (host, memory) = (
         || candidate("host_records", "k", "alpha"),
         || candidate("memory", "k", "alpha"),
@@ -190,9 +200,14 @@ async fn candidates_pass_the_ranges_step_only_where_each_source_named_takes_them
         } else {
             json!({"request_id": "f-1", "refusal": "malformed_request"})
         };
-        assert_eq!(fixture.find(&request).await, expected, "{request:?}");
+        for (at, fixture) in fixtures.iter().enumerate() {
+            let answer = fixture.find(&request).await;
+            assert_eq!(answer, expected, "gateway {at}: {request:?}");
+        }
     }
-    assert_eq!(fixture.calls(), []);
+    for fixture in &fixtures {
+        assert_eq!(fixture.calls(), []);
+    }
 }
 
 /// The budget is read before each candidate and once behind the ranking. The clock moves a millisecond at each reading,

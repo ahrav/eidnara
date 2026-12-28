@@ -810,6 +810,7 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
     ] {
         let root = dir.path().join(case);
         copy_family(&written, &root);
+        set_mode(&wal_path(&root), 0o640);
         match bytes {
             Some(bytes) => fs::write(record_path(&root), bytes).unwrap(),
             None => fs::remove_file(record_path(&root)).unwrap(),
@@ -820,6 +821,9 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
             "{case}"
         );
         assert_eq!(KernelStore::open(&root).map(drop), opened, "{case}");
+        if opened.is_err() {
+            assert_eq!(mode_of(&wal_path(&root)), 0o640, "{case}");
+        }
         assert_eq!(record(&root), left, "{case}");
         assert!(!root.join(".acknowledged-commits.tmp").exists(), "{case}");
     }
@@ -836,7 +840,9 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
     fs::rename(record_path(&root), root.join("elsewhere")).unwrap();
     std::os::unix::fs::symlink(root.join("elsewhere"), record_path(&root)).unwrap();
     let log = fs::read(wal_path(&root)).unwrap();
+    set_mode(&wal_path(&root), 0o640);
     assert_eq!(KernelStore::open(&root).map(drop), refused);
+    assert_eq!(mode_of(&wal_path(&root)), 0o640);
     assert!(kernel::store_refused_by_its_record(&root).is_some());
     assert!(fs::read(wal_path(&root)).unwrap() == log);
     // A record whose publication a kill cut stands under another name, which the next open clears.
@@ -1247,6 +1253,7 @@ fn a_root_replaced_before_the_first_write_is_refused_before_it_is_stamped() {
         .unwrap()
     });
     let moved = parent.path().join("moved-away");
+    lay_sidecars(&root, 0o640);
 
     let error = KernelStore::open_with_hook_for_test(&root, |phase| {
         if phase == OpenPhase::BeforeFirstWrite {
@@ -1256,6 +1263,8 @@ fn a_root_replaced_before_the_first_write_is_refused_before_it_is_stamped() {
     })
     .unwrap_err();
     assert_eq!(error, KernelError::Io);
+    // The refused family had passed its classification, behind which the open sets both sidecars to owner-only.
+    assert_eq!(sidecar_modes(&moved), [0o600; 2]);
 
     // The replacement's fence is exactly what it was: nothing was stamped
     // through a connection the held root does not cover.
@@ -1273,6 +1282,28 @@ fn a_root_replaced_before_the_first_write_is_refused_before_it_is_stamped() {
     std::fs::rename(&moved, &root).unwrap();
     drop(KernelStore::open(&root).unwrap());
     drop(KernelStore::open(&other).unwrap());
+}
+
+/// If another store replaces the root between the last root check and the classification, `KernelStore::open` returns
+/// `KernelError::Io` and preserves the modes of the replacement's sidecars.
+#[test]
+fn a_root_replaced_before_its_classification_keeps_the_replacements_modes() {
+    let parent = tempfile::tempdir().unwrap();
+    let [root, other, moved] =
+        ["store", "other", "moved-away"].map(|name| parent.path().join(name));
+    drop(KernelStore::open(&root).unwrap());
+    drop(KernelStore::open(&other).unwrap());
+    lay_sidecars(&other, 0o640);
+
+    let error = KernelStore::open_with_hook_for_test(&root, |phase| {
+        if phase == OpenPhase::BeforeDatabaseOpen {
+            fs::rename(&root, &moved).unwrap();
+            fs::rename(&other, &root).unwrap();
+        }
+    })
+    .unwrap_err();
+    assert_eq!(error, KernelError::Io);
+    assert_eq!(sidecar_modes(&root), [0o640; 2]);
 }
 
 /// A pristine root replaced by an empty owner-only directory before the
@@ -1443,11 +1474,13 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
     let dir = tempfile::tempdir().unwrap();
     prior_baseline(dir.path());
     let (before_main, before_wal) = write_wal_sentinel_and_snapshot(dir.path(), b"prior wal");
+    set_mode(&wal_path(dir.path()), 0o640);
 
     assert_eq!(
         KernelStore::open(dir.path()).unwrap_err(),
         KernelError::IdentityMismatch
     );
+    assert_eq!(mode_of(&wal_path(dir.path())), 0o640);
     assert_family_bytes_unchanged(dir.path(), &before_main, &before_wal, "prior baseline");
     assert_refusal_left_only_open_scaffolding(dir.path());
 }
@@ -1581,6 +1614,26 @@ fn an_exhausted_fence_is_refused_ahead_of_the_lease_and_its_repair_reopens() {
 
 fn family_path(root: &Path, suffix: &str) -> PathBuf {
     root.join(format!("kernel.sqlite{suffix}"))
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+fn mode_of(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+fn lay_sidecars(root: &Path, mode: u32) {
+    // The sidecars are nonempty because SQLite sets the mode of an empty sidecar when it opens one.
+    for (suffix, bytes) in [("-wal", 8), ("-shm", 32_768)] {
+        fs::write(family_path(root, suffix), vec![0; bytes]).unwrap();
+        set_mode(&family_path(root, suffix), mode);
+    }
+}
+
+fn sidecar_modes(root: &Path) -> [u32; 2] {
+    ["-wal", "-shm"].map(|suffix| mode_of(&family_path(root, suffix)))
 }
 
 /// The rollback journal SQLite leaves beside a database whose commit a process's end interrupts, by SQLite's file
@@ -2486,4 +2539,149 @@ fn a_first_open_cut_between_its_page_writes_is_made_again() {
     let root = dir.path().join("kernel");
     lay(&root, half_a_schema, no_page);
     assert_ne!(recovered_incarnation(&root), INCARNATION);
+}
+
+/// A store whose file the user may not write is refused, and opens once the file is writable again: the refused open
+/// leaves no file of its own making that the next open fails on.
+#[test]
+fn a_store_refused_as_read_only_opens_once_its_file_is_writable_again() {
+    if rustix::process::geteuid().is_root() {
+        return; // The mode below stops no write of root's.
+    }
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let store = core_path(dir.path());
+    let kept = fs::read(&store).unwrap();
+
+    set_mode(&store, 0o400);
+    assert_eq!(KernelStore::open(dir.path()).unwrap_err(), KernelError::Io);
+    assert_eq!(mode_of(&store), 0o400);
+    assert!(fs::read(&store).unwrap() == kept, "the store's bytes");
+
+    set_mode(&store, 0o600);
+    let family: BTreeMap<OsString, String> = family_entries(dir.path())
+        .into_keys()
+        .map(|name| {
+            let mode = format!("{:o}", mode_of(&dir.path().join(&name)));
+            (name, mode)
+        })
+        .collect();
+    assert!(
+        KernelStore::open(dir.path()).is_ok(),
+        "the store's file is the owner's to write again, and the open is still refused; the family: {family:?}"
+    );
+}
+
+/// The closed store has a nonempty, read-only wal-index. The other root copies an open store.
+#[test]
+fn a_root_left_in_the_dead_end_opens() {
+    if rustix::process::geteuid().is_root() {
+        return; // The modes below stop no write of root's.
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (closed, left) = (dir.path().join("closed"), dir.path().join("left"));
+    drop(KernelStore::open(&closed).unwrap());
+    fs::write(family_path(&closed, "-shm"), [0; 32_768]).unwrap();
+    set_mode(&family_path(&closed, "-shm"), 0o400);
+
+    let written = dir.path().join("written");
+    let store = KernelStore::open(&written).unwrap();
+    commit_domain(&store, "in-the-log").unwrap();
+    copy_family(&written, &left);
+    drop(store);
+    assert_ne!(fs::metadata(wal_path(&left)).unwrap().len(), 0);
+    set_mode(&wal_path(&left), 0o400);
+
+    let opened = [&closed, &left].map(|root| KernelStore::open(root).map(drop));
+    assert_eq!(opened, [Ok(()); 2]);
+    assert_eq!(highest_commit(&left), 1);
+}
+
+/// A store that is refused once its log is open, beside a sidecar that was read-only, loses no commit: the close of the
+/// refused writer moves the log into the store's file. The fence at its last epoch, itself in the log, refuses it.
+#[test]
+fn a_store_refused_behind_its_log_beside_a_read_only_sidecar_keeps_every_commit() {
+    if rustix::process::geteuid().is_root() {
+        return; // The modes below stop no write of root's.
+    }
+    let set_fence = |root: &Path, epoch: i64| {
+        let conn = Connection::open(core_path(root)).unwrap();
+        let set = "UPDATE writer_fence SET writer_epoch=?1 WHERE id=0";
+        assert_eq!(conn.execute(set, [epoch]), Ok(1));
+    };
+    for suffix in ["-wal", "-shm"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (written, root) = (dir.path().join("written"), dir.path().join("left"));
+        let store = KernelStore::open(&written).unwrap();
+        for key in ["a", "b"] {
+            commit_domain(&store, key).unwrap();
+        }
+        set_fence(&written, i64::MAX);
+        copy_family(&written, &root);
+        drop(store);
+        fs::write(family_path(&root, "-shm"), [0; 32_768]).unwrap();
+        set_mode(&family_path(&root, suffix), 0o400);
+
+        assert_eq!(
+            KernelStore::open(&root).unwrap_err(),
+            KernelError::IdentityMismatch,
+            "{suffix}"
+        );
+        assert!(!wal_path(&root).exists(), "{suffix}: the log");
+        set_fence(&root, 41);
+        drop(KernelStore::open(&root).unwrap());
+        let commits: Vec<String> = inspect(&root, |conn| {
+            let sql = "SELECT operation_key FROM commit_log ORDER BY commit_seq";
+            let mut rows = conn.prepare(sql).unwrap();
+            let keys = rows.query_map([], |row| row.get(0)).unwrap();
+            keys.map(Result::unwrap).collect()
+        });
+        assert_eq!(commits, ["a", "b"], "{suffix}");
+    }
+}
+
+/// Classification refuses a linked log. In rollback mode classification succeeds, and the open that follows refuses a
+/// symbolic link, a hard link or a directory at `-shm`. The outside file keeps its mode and its bytes.
+#[test]
+fn a_store_beside_a_sidecar_that_is_a_link_leaves_the_file_behind_it_alone() {
+    if rustix::process::geteuid().is_root() {
+        return; // Root's open of a mode-0400 sidecar can write it.
+    }
+    type LayBeside = fn(&Path, &Path) -> std::io::Result<()>;
+    let link: LayBeside = |to, name| std::os::unix::fs::symlink(to, name);
+    let second_name: LayBeside = |to, name| fs::hard_link(to, name);
+    let directory: LayBeside = |_, name| fs::create_dir(name);
+    let (unknown, mismatch, io) = (
+        KernelError::Inconclusive,
+        KernelError::IdentityMismatch,
+        KernelError::Io,
+    );
+    let rows: [(&str, Lay, &str, LayBeside, KernelError, bool); 4] = [
+        ("a linked log", opened, "-wal", link, unknown, false),
+        ("a linked index", committed, "-shm", link, mismatch, true),
+        ("a second name", committed, "-shm", second_name, io, true),
+        ("a directory", committed, "-shm", directory, io, true),
+    ];
+    for (case, store, suffix, lay, refusal, reaches_the_writer) in rows {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, outside) = (dir.path().join("kernel"), dir.path().join("outside"));
+        store(&root);
+        fs::write(&outside, b"another's").unwrap();
+        set_mode(&outside, 0o400);
+        let sidecar = family_path(&root, suffix);
+        lay(&outside, &sidecar).unwrap();
+        let mode = mode_of(&sidecar);
+
+        let mut reached = false;
+        let open = KernelStore::open_with_hook_for_test(&root, |phase| {
+            reached |= phase == OpenPhase::BeforeFirstWrite;
+        });
+        assert_eq!(
+            (open.unwrap_err(), reached),
+            (refusal, reaches_the_writer),
+            "{case}"
+        );
+        assert_eq!(mode_of(&sidecar), mode, "{case}");
+        assert_eq!(fs::read(&outside).unwrap(), b"another's", "{case}");
+    }
 }
