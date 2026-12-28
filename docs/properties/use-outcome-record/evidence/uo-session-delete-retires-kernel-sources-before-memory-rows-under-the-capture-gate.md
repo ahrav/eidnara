@@ -19,15 +19,24 @@ revision.
   31 lines.
 
 - Guarantee under test: `session.delete` holds the capture commit gate, retires
-  the session's Kernel sources in pages, then deletes the Memory Store rows; a
-  Kernel failure returns before the Memory Store is touched.
+  the session's Kernel sources in pages with the evidence that no other live row
+  cites, hands the artifacts to the collector, then deletes the Memory Store
+  rows; a Kernel failure returns before the Memory Store is touched.
+- Since [#2026](https://github.com/ahrav/eidnara/issues/2026) a page's commit
+  retires the descriptors first and then the evidence they name, where no other
+  live row cites it (`crates/daemon/src/source_capture.rs#retire_page`). Pages
+  behind them retire the uncited captures whose descriptors ended earlier, as
+  behind a tool call that ran again, which
+  `crates/kernel/src/source_descriptor.rs#captures_without_live_descriptor`
+  lists. Behind the pages, also where one failed, the artifacts they name go to
+  the collector (`crates/kernel/src/cas/gc.rs#reclaim_artifact`), whose answer
+  changes nothing of what the delete answers. None goes while the listing thread
+  runs: it holds one of the two pooled readers while it waits for a page to be
+  taken, and a hand-over waits for a reader.
 - Existing check:
-  `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
-  (`crates/daemon/src/source_capture_tests.rs:1575`);
-  `session_delete_with_the_kernel_starting_deletes_nothing`
-  (`crates/daemon/src/source_capture_tests.rs:1645`);
-  `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`
-  (`crates/daemon/src/source_capture_tests.rs:1717`);
+  `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`;
+  `crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`;
+  `crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`;
   `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
   (`crates/daemon/src/lib.rs:27857`);
   `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
@@ -36,18 +45,26 @@ revision.
 ## Failure scenario
 
 A memory delete before the Kernel step would leave a later retry with no session
-to mark.
+to mark. A delete that retired descriptors alone would leave the text of the
+session's captures readable by evidence id until their retention ends, up to 30
+days later.
 
 ## Timing windows and dependencies
 
-Between the Kernel step and the memory delete.
+Between the Kernel step and the memory delete; between two pages; between a
+page's commit and the hand-over behind the last page, where a stop of the daemon
+leaves the artifacts to the collector's own run, behind the later of its grace
+of 14 days and the capture's retention deadline.
 
 ## What a test must construct
 
-The existing stop-between-stores test.
+The existing stop-between-stores test, whose session holds a tool call that ran
+again and a capture that a live memory cites, and the stop-between-pages test
+beside the same session id under another project and another harness.
 
 Required faults and enabling state: A session with captured sources; the
-`stop_after_retirement` hook.
+`stop_after_retirement` hook; a registered consumer that has passed the
+descriptors, without which no artifact leaves.
 
 ## Investigation log
 
@@ -57,3 +74,19 @@ Required faults and enabling state: A session with captured sources; the
 - Findings: the cited code and tests agree with the guarantee at this tip.
 - Missing evidence: none for the guarantee as stated.
 - Conclusion: resolved with answer - no open question.
+
+### Q: What does the record rest on since the deletion ends the captures too?
+
+- Sources examined: `crates/daemon/src/source_capture.rs#retire_session_pages`
+  and the two session-delete tests of `crates/daemon/src/source_capture_tests.rs`
+  that the trail names, at the branch of #2026.
+- Findings: the tests read each capture by its evidence id behind a stop between
+  the stores, behind a stop between two pages, and behind a deletion. The
+  stop-between-stores test looks for the objects too, behind the deletion and
+  behind a retirement one of whose pages is refused.
+  `crates/daemon/src/source_capture_tests.rs#session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`
+  takes more pages than one snapshot lists in one call.
+- Missing evidence: a stop of the daemon between a page's commit and the
+  hand-over, and a hand-over that fails, of which one that waited out a lock of
+  another process ends the hand-overs of its call; both are by reading.
+- Conclusion: resolved with answer.

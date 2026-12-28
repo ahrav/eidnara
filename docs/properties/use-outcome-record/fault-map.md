@@ -35,7 +35,7 @@ the link between a marker and its test is the Observed column.
 | `uo-disposition-events-append-rows-and-newest-by-commit-seq-wins` | A `mark_stale` and a `mark_disputed` committed together. |
 | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts` | More than 64 expired captures; a hold acquired between selection and commit. |
 | `uo-expiry-keeps-pinned-and-cited-evidence` | An expired capture cited by a live observation; one pinned by a live hold. |
-| `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | A session with captured sources; the `stop_after_retirement` hook. |
+| `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | A session with captured sources, a tool call of it that ran again, and one capture that a live memory cites; the `stop_after_retirement` hook. |
 | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | A route closed without `session.delete` after a HARD fold. |
 | `uo-per-session-pass-timestamps-die-with-the-session` | A session with committed passes, then `session.delete`. |
 | `uo-kernel-opens-only-at-the-compiled-baseline-identity` | A family at another baseline, with a valid marker naming that baseline. |

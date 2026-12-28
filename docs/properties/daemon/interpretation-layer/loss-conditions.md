@@ -109,14 +109,15 @@ incarnation, project, and name are then recorded in `swept_paths`
 (`source_capture.rs:241`, recorded at `:950`), and later passes of the daemon
 incarnation skip the path's inventory, which scans every live
 `RepositoryDocuments` descriptor of the store
-(`source_capture_tests.rs:3150`).
+(`crates/daemon/src/source_capture_tests.rs#the_stale_identity_inventory_runs_once_per_path_and_incarnation`).
 
 A build that keys documents as `(P, P, path)` publishes beside a `(P, git:R,
 path)` row and leaves it live, so running such a build against a database
 this capture has written leaves two live rows for the path. The next daemon
 incarnation of this capture retires the `(P, P, path)` row on its first pass
 that settles the path and publishes the current text under `git:R`
-(`source_capture_tests.rs:3179`). Until then, both rows are retrievable.
+(`crates/daemon/src/source_capture_tests.rs#a_legacy_document_row_moves_to_the_derived_repository_identity_after_restart`).
+Until then, both rows are retrievable.
 
 ## Capture pre-screen dispositions at HEAD
 
@@ -148,7 +149,7 @@ refuses it as an identity conflict (`harness_sources.rs:1294`, through
 a reclaiming reservation passes the check; batch ingest then refuses the whole
 batch with `KernelError::Conflict` naming no unit
 (`crates/kernel/src/cas/ingest.rs:822-827`; the batch contract at `:693`), the
-pass counts `kernel_error` (`source_capture.rs:1525-1530`), every keyed unit
+pass counts `kernel_error` (`crates/daemon/src/source_capture.rs#kernel_end`), every keyed unit
 stays pending (`source_capture.rs:864-889`), so the reclaiming unit's siblings
 wait with it, and the units publish once reclamation finishes. A purge committed after the screening read and before
 the commit takes the same path for one pass; the next pass's screening read

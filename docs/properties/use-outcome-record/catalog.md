@@ -85,7 +85,7 @@ Check semantics: 31 `always`, 1 `always-or-unreached`, 2 `always(!X)`. No record
 | [`uo-disposition-events-append-rows-and-newest-by-commit-seq-wins`](#uo-disposition-events-append-rows-and-newest-by-commit-seq-wins) | existing | safety | `always` | default-production | yes | active |
 | [`uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts`](#uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts) | existing | safety | `always` | default-production | yes | active |
 | [`uo-expiry-keeps-pinned-and-cited-evidence`](#uo-expiry-keeps-pinned-and-cited-evidence) | existing | safety | `always` | default-production | yes | active |
-| [`uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate`](#uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate) | existing | safety | `always` | default-production | yes | active |
+| [`uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate`](#uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate) | existing | safety | `always` | default-production | partial | active |
 | [`uo-route-teardown-purges-process-state-but-deletes-no-durable-row`](#uo-route-teardown-purges-process-state-but-deletes-no-durable-row) | existing | safety | `always` | default-production | partial | active |
 | [`uo-per-session-pass-timestamps-die-with-the-session`](#uo-per-session-pass-timestamps-die-with-the-session) | existing | safety | `always` | default-production | yes | active |
 | [`uo-kernel-opens-only-at-the-compiled-baseline-identity`](#uo-kernel-opens-only-at-the-compiled-baseline-identity) | existing | safety | `always` | default-production | yes | active |
@@ -577,23 +577,32 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - three source-capture tests cover the order, a Kernel that is
-starting, and a stop between the stores; the use-outcome step runs in the same
-Kernel step
+Exercised: partial - three source-capture tests cover the order, a Kernel that
+is starting, and a stop between the stores and between two pages, two of them
+with the evidence of the session's captures; the use-outcome step runs in the
+same Kernel step. Unexercised: a stop between a page's commit and the hand-over
 Guarantee: `session.delete` holds the capture commit gate, retires the session's
-Kernel sources in pages, then deletes the Memory Store rows; a Kernel failure
+Kernel sources in pages, each source with its evidence where no other live row
+cites it, then the uncited evidence of sources that ended earlier, hands each
+artifact to the collector, then deletes the Memory Store rows; a Kernel failure
 returns before the Memory Store is touched.
 Check: `always` - after `ok` the Kernel step and the memory delete both ran in
-that order; after `kernel_unavailable` the memory rows are intact.
-Fault/timing angle: A stop between the stores, then a retry; a Kernel that is
-starting.
-Required faults and enabling state: A session with captured sources; the
+that order, and live capture evidence of the session is evidence that a live row
+outside the session's sources cites; after `kernel_unavailable` the memory rows
+are intact.
+Fault/timing angle: A stop between the stores or between two pages, then a
+retry; a Kernel that is starting. A stop between a page's commit and the
+hand-over behind the last page leaves the artifacts to the collector's own run,
+since a retry lists no retired evidence.
+Required faults and enabling state: A session with captured sources, a tool call
+of it that ran again, and one capture that a live memory cites; the
 `stop_after_retirement` hook.
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
 `capture_commit_gate`, taken there; Kernel step `retire_captured_sources`
-(`crates/daemon/src/lib.rs#retire_captured_sources`); the memory
+(`crates/daemon/src/lib.rs#retire_captured_sources`), one page of it
+`crates/daemon/src/source_capture.rs#retire_page`; the memory
 delete follows it in the same handler.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
