@@ -612,6 +612,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
+    /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
+    memoryOffUnread?: string;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
@@ -887,6 +889,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers =
                     deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
                 const memory = [
+                    deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
                     memoryStatusText(rustStatus, deps.memoryNotice),
