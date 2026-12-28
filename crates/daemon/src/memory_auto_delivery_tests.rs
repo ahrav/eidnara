@@ -2658,8 +2658,9 @@ async fn fridays_served(
     )
 }
 
-/// The state that answers a drain of `session` with no work left for it, and the
-/// rejected memories the answer names.
+/// The state that answers a drain of `session` with no work left for it, and each
+/// rejected memory the answer names with how the repeat of it starts. Null where the
+/// answer names none.
 async fn drained(handler: &Handler, channel: u16, session: &str) -> (String, Value) {
     drained_by(handler, channel, session, json!({})).await
 }
@@ -2680,10 +2681,30 @@ async fn drained_by(
             .handle_native_capture_next(test_route(channel), &next)
             .await,
     );
-    (
-        answer["state"].as_str().unwrap().to_owned(),
-        answer["rejected_repeats"].clone(),
-    )
+    let starts = &answer["rejected_repeat_starts"];
+    let told = match answer["rejected_repeats"].as_array() {
+        Some(ids) => {
+            let named = |id: &Value| {
+                (
+                    id.as_str().unwrap().to_owned(),
+                    starts[id.as_str().unwrap()].clone(),
+                )
+            };
+            let told: serde_json::Map<String, Value> = ids.iter().map(named).collect();
+            assert_eq!(told.len(), ids.len(), "{answer}");
+            Value::Object(told)
+        }
+        None => Value::Null,
+    };
+    // A start is a string and stands beside its id alone.
+    let given = starts.as_object().into_iter().flatten();
+    assert!(
+        given
+            .clone()
+            .all(|(id, start)| start.is_string() && told[id] == *start),
+        "{answer}"
+    );
+    (answer["state"].as_str().unwrap().to_owned(), told)
 }
 
 /// States [`FRIDAYS`] in one session, rejects it, and queues it again from the
@@ -2700,7 +2721,7 @@ async fn fridays_repeated(handler: &Handler, project: &Path) -> (String, String)
 }
 
 /// The session where a rejected rule is stated again is told of it once, with the
-/// memory rejected first, when its own drain ends. The session whose drain
+/// memory rejected first and the start of what it said, when its own drain ends. The session whose drain
 /// extracted and committed the repeat is told nothing, and neither is a session with
 /// the same id in another project or in the other harness.
 #[tokio::test]
@@ -2730,7 +2751,10 @@ async fn a_rejected_rule_stated_again_is_told_once_where_it_was_said() {
     for channel in [34, 35] {
         assert_eq!(drained(&handler, channel, "says").await, ready(Value::Null));
     }
-    assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
+    assert_eq!(
+        drained(&handler, 32, "says").await,
+        ready(json!({first.as_str(): FRIDAYS}))
+    );
     assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
 }
 
@@ -2745,7 +2769,7 @@ async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
     drain(&handler, 33, "works", &repeat, |_, _| vec![fact(FRIDAYS)]).await;
     let ready = |told: Value| ("ready".to_owned(), told);
     let by_a_run = async || drained_by(&handler, 32, "says", json!({ "unattended": true })).await;
-    assert_eq!(by_a_run().await, ready(json!([first])));
+    assert_eq!(by_a_run().await, ready(json!({first.as_str(): FRIDAYS})));
     assert_eq!(by_a_run().await, ready(Value::Null));
 
     let once_more = [("once-more", "user", FRIDAYS)];
@@ -2754,11 +2778,11 @@ async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
         vec![fact(FRIDAYS)]
     })
     .await;
-    assert_eq!(by_a_run().await, ready(json!([first])));
+    assert_eq!(by_a_run().await, ready(json!({first.as_str(): FRIDAYS})));
     let attended = json!({ "unattended": false });
     assert_eq!(
         drained_by(&handler, 32, "says", attended).await,
-        ready(json!([first]))
+        ready(json!({first.as_str(): FRIDAYS}))
     );
     assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
     assert_eq!(by_a_run().await, ready(Value::Null));
@@ -2770,6 +2794,172 @@ async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
     assert!(
         matches!(&refused, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
         "{refused:?}"
+    );
+}
+
+/// Queues `text` as the message `id` of `session`, and answers each work item with the
+/// message whole, in the words the daemon serves it. Returns the memory of it.
+async fn say_whole(
+    handler: &Handler,
+    (channel, session): (u16, &str),
+    id: &str,
+    text: &str,
+) -> String {
+    let job = enqueue(handler, channel, session, &[(id, "user", text)])
+        .await
+        .remove(0);
+    let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    let work = body(
+        handler
+            .handle_native_capture_next(test_route(channel), &next)
+            .await,
+    );
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let message = &prompt["messages"][0];
+    // What the typed text holds reaches the record's own mask.
+    assert_eq!(message["text"], text);
+    let memory = json!({
+        "category": "PROJECT_RULES",
+        "content": "A project fact.",
+        "quote": message["text"],
+        "speaker": "user",
+    });
+    let decisions = json!([{"message_id": message["id"], "memories": [memory]}]);
+    let output = json!({"version": 1, "decisions": decisions}).to_string();
+    submit_capture(handler, channel, session, &work, output).await;
+    let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
+    format!("mem_{}", &digest[..32])
+}
+
+/// What a session is answered of its sentence is cut from the quotation that the
+/// Kernel stored, so a value that redaction took out of it is in no answer. The start is
+/// at most 80 characters, also where some take several bytes.
+#[tokio::test]
+async fn the_start_of_a_repeat_is_cut_from_the_quotation_that_the_kernel_stored() {
+    // The queue keeps this value ahead of a tab, so the record's mask is the one that takes it out.
+    let value = ["lantern", "4482"].concat();
+    for (sentence, start) in [
+        (
+            "Für jede Änderung an der Größe der Übersicht schreibt Zoë zuerst einen Prüfplan — und erst dann Code."
+                .to_owned(),
+            "Für jede Änderung an der Größe der Übersicht schreibt Zoë zuerst einen Prüfplan ",
+        ),
+        (
+            format!("The staging api_key: {value}\tprod is the one that Zoë rotates every Friday, so nobody pastes it into a chat."),
+            "The staging api_key: <REDACTED:api_key>\tprod is the one that Zoë rotates every F",
+        ),
+        (
+            format!("Before each release Zoë checks that the größere staging host has api_key: {value}\tand says so."),
+            "Before each release Zoë checks that the größere staging host has api_key: <REDAC",
+        ),
+        (
+            "We should never\nuse force push on main.".to_owned(),
+            "We should never",
+        ),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, 31, &project, "states", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = say_whole(&handler, (31, "states"), "first", &sentence).await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        let repeat = say_whole(&handler, (32, "says"), "again", &sentence).await;
+
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): start}))
+        );
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let rows = kernel
+            .decisions_for_objects_as_of(&[repeat], kernel.tip().unwrap())
+            .unwrap();
+        let record: Value = serde_json::from_str(&rows[0].payload.rationale).unwrap();
+        assert!(record["quote"].as_str().unwrap().starts_with(start), "{record}");
+    }
+}
+
+/// A repeat whose record the Kernel redacted past parsing has no start. Its session is still told that the rule
+/// was kept out, by the id alone.
+#[tokio::test]
+async fn a_repeat_without_a_start_is_told_by_its_id_alone() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, 32, &project, "says", capture_config());
+    let first = state_fridays(&handler, &project, 31, "states").await;
+    mark(&handler, &project, &first, "explicit_reject").await;
+    say_whole(&handler, (32, "says"), "Set API_KEY=", FRIDAYS).await;
+    let next = json!({"method": "memory.capture.next", "session_id": "says"});
+    let answer = body(
+        handler
+            .handle_native_capture_next(test_route(32), &next)
+            .await,
+    );
+    assert_eq!(answer["rejected_repeats"], json!([first]));
+    assert_eq!(answer.get("rejected_repeat_starts"), None, "{answer}");
+}
+
+/// An erase takes the start that the daemon holds of a kept-out sentence along: of the rejected memory, of the row
+/// that holds the sentence, and of the project. The session is told the id alone. The erase of another memory, or of
+/// another project, takes no start.
+#[tokio::test]
+async fn an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told() {
+    for erased in ["rejected", "repeat", "project", "other", "elsewhere"] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        for (channel, session) in [(31, "states"), (32, "says"), (33, "works")] {
+            bind(&handler, channel, &project, session, capture_config());
+        }
+        let other = say_whole(&handler, (33, "works"), "other", "Logs rotate every night.").await;
+        let first = state_fridays(&handler, &project, 31, "states").await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        let repeat = say_whole(&handler, (32, "says"), "again", FRIDAYS).await;
+        let mut operation = match erased {
+            "rejected" => json!({"op": "erase_decision", "object_id": first}),
+            "repeat" => json!({"op": "erase_decision", "object_id": repeat}),
+            "other" => json!({"op": "erase_decision", "object_id": other}),
+            _ => json!({"op": "erase_project"}),
+        };
+        operation["operator_id"] = json!("operator");
+        let elsewhere = tempfile::tempdir().unwrap();
+        let mut root = project.as_path();
+        if erased == "elsewhere" {
+            root = elsewhere.path();
+            bind(&handler, SECOND, root, "s2", capture_config());
+        }
+        let answer = commit_operation(&handler, root, "erase", operation).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+
+        let start = ["other", "elsewhere"].contains(&erased).then_some(FRIDAYS);
+        let told = |told: Value| ("ready".to_owned(), told);
+        let run = json!({ "unattended": true });
+        for more in [run, json!({})] {
+            assert_eq!(
+                drained_by(&handler, 32, "says", more).await,
+                told(json!({first.as_str(): start})),
+                "{erased}"
+            );
+        }
+        assert_eq!(drained(&handler, 32, "says").await, told(Value::Null));
+    }
+}
+
+/// Two messages state one rejected rule again ahead of one answer. It names the memory
+/// once, with the start of the sentence that was committed last.
+#[tokio::test]
+async fn of_two_repeats_of_one_rule_the_later_one_is_quoted() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, 32, &project, "says", capture_config());
+    let first = state_fridays(&handler, &project, 31, "states").await;
+    mark(&handler, &project, &first, "explicit_reject").await;
+    // A space before the closing mark makes no other statement.
+    let later = "Always deploy on Fridays .";
+    for (id, sentence) in [("one", FRIDAYS), ("two", later)] {
+        say_whole(&handler, (32, "says"), id, sentence).await;
+    }
+    assert_eq!(
+        drained(&handler, 32, "says").await,
+        ("ready".to_owned(), json!({first.as_str(): later}))
+    );
+    assert_eq!(
+        drained(&handler, 32, "says").await,
+        ("ready".to_owned(), Value::Null)
     );
 }
 
@@ -2806,8 +2996,13 @@ async fn a_repeat_committed_by_a_later_drain_is_told_where_it_was_said() {
                 .await;
             assert_eq!(body(answer)["ok"], true);
             assert!(held().is_empty());
+            bind(&handler, 34, &project, "says", capture_config());
+            assert_eq!(drained(&handler, 34, "says").await, ready(Value::Null));
         } else {
-            assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
+            assert_eq!(
+                drained(&handler, 32, "says").await,
+                ready(json!({first.as_str(): FRIDAYS}))
+            );
         }
     }
 }

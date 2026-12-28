@@ -85,20 +85,22 @@ impl NativeCaptureState {
         self.unanswered.forget(rowid);
     }
 
-    /// Holds, for the session of `job`, the rejected `memories` its message states
-    /// again. One that already waits for the session is held once.
-    pub(super) fn hold_repeats(&mut self, job: &CaptureJob, memories: Vec<String>) {
-        for memory in memories {
+    /// Holds, for the session of `job`, the rejected memories its message states
+    /// again. One that already waits for the session is held once, with the start of
+    /// the sentence that was committed last.
+    pub(super) fn hold_repeats(&mut self, job: &CaptureJob, repeated: Vec<RepeatedRule>) {
+        for RepeatedRule { memory, start } in repeated {
             let repeat = RejectedRepeat {
                 key: (job.project.clone(), job.harness.clone()),
                 session: job.session_id.clone(),
                 memory,
+                start,
                 is_logged: false,
             };
             let mut held = self.repeats.iter_mut();
             if let Some(held) = held.find(|held| held.is_of(&repeat)) {
                 // It was stated once more, so an unattended caller hears of it once more too.
-                held.is_logged = false;
+                *held = repeat;
                 continue;
             }
             if self.repeats.len() == MAX_HELD_REPEATS {
@@ -117,10 +119,14 @@ impl NativeCaptureState {
         mut answer: Value,
     ) -> PreparedOutcome {
         let mut told = Vec::new();
+        let mut starts = serde_json::Map::new();
         self.repeats.retain_mut(|repeat| {
             let theirs = repeat.key == *key && repeat.session == session;
             if theirs && !(is_unattended && repeat.is_logged) {
                 told.push(repeat.memory.clone());
+                if let Some((_, start)) = &repeat.start {
+                    starts.insert(repeat.memory.clone(), json!(start));
+                }
                 repeat.is_logged = true;
             }
             !theirs || is_unattended
@@ -128,7 +134,20 @@ impl NativeCaptureState {
         if !told.is_empty() {
             answer["rejected_repeats"] = json!(told);
         }
+        if !starts.is_empty() {
+            answer["rejected_repeat_starts"] = Value::Object(starts);
+        }
         respond(answer)
+    }
+
+    /// Drops the start held for a repeat of `project` where `is_erased` says of the rejected memory, or of the row that
+    /// holds the repeat, that its text was erased. The id still waits for its session.
+    pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
+        for repeat in &mut self.repeats {
+            if repeat.key.0 == project {
+                (repeat.start).take_if(|(row, _)| is_erased(&repeat.memory) || is_erased(row));
+            }
+        }
     }
 
     /// Releases what is held for a deleted session: its sources' readings, their ends without an answer, and its
@@ -230,6 +249,8 @@ struct RejectedRepeat {
     key: LeaseKey,
     session: String,
     memory: String,
+    /// The row of the sentence that states it again, and how that starts ([`RepeatedRule::start`]).
+    start: Option<(String, String)>,
     /// Whether an unattended caller was answered with it.
     is_logged: bool,
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { plain } from "../testing/plain";
 import {
     createMemoryCaptureDrain,
     flushMemoryCapture,
@@ -510,12 +511,21 @@ describe("memory capture drain", () => {
     it("hands the rejected memories a drain's end names to the hook, with the session that asked", async () => {
         const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
         const answers = [
-            { state: "ready", rejected_repeats: [first, "mem_short", 7, second, first] },
-            { state: "pending", rejected_repeats: [second] },
+            {
+                state: "ready",
+                rejected_repeats: [first, "mem_short", 7, second, first],
+                rejected_repeat_starts: { [first]: "Use tabs", [second]: 7, mem_short: "Use" },
+            },
+            {
+                state: "pending",
+                rejected_repeats: [second],
+                rejected_repeat_starts: { [second]: "Deploy on Fri" },
+            },
             { state: "disabled", rejected_repeats: [first] },
             { state: "ready", rejected_repeats: first },
             { state: "ready", rejected_repeats: [] },
             { state: "stale", rejected_repeats: [first] },
+            { state: "ready", rejected_repeats: [first] },
         ];
         const repeats: unknown[] = [];
         const failed: unknown[] = [];
@@ -523,23 +533,93 @@ describe("memory capture drain", () => {
             onSettled: () => undefined,
             onFailed: (_scope, error) => failed.push(error),
             onGivenUp: () => undefined,
-            onRepeats: (asked, memories) => repeats.push([asked.sessionId, memories]),
+            onRepeats: (asked, memories, _isUnattended, starts) =>
+                repeats.push([asked.sessionId, memories, [...starts]]),
         });
-        for (const sessionId of ["first", "second", "third", "fourth", "fifth", "sixth"]) {
+        for (const sessionId of [
+            "first",
+            "second",
+            "third",
+            "fourth",
+            "fifth",
+            "sixth",
+            "seventh",
+        ]) {
             drain.schedule({ ...scope, sessionId });
             await drain.settle();
         }
         expect(failed).toEqual([]);
         expect(repeats).toEqual([
-            ["first", [first, second]],
-            ["second", [second]],
+            ["first", [first, second], [[first, "Use tabs"]]],
+            ["second", [second], [[second, "Deploy on Fri"]]],
+            ["seventh", [first], []],
         ]);
-        expect(rejectedRepeatNotice([first])).toBe(
-            `You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale ${first}`,
+    });
+
+    it("quotes how each repeat starts, and shows the id alone of one without a start", () => {
+        const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const back = "/eidnara-memory-mark mark_stale";
+        const one = (quoted: string) =>
+            `You took this rule out of memory before, so it stays out${quoted}. To bring it back, try this and then state it again:\n${back} ${first}`;
+        expect(rejectedRepeatNotice([first])).toBe(one(""));
+        expect(rejectedRepeatNotice([first], new Map([[first, 'Use tabs in "Make']]))).toBe(
+            one(': "Use tabs in "Make…"'),
         );
-        expect(rejectedRepeatNotice([first, second])).toBe(
-            `You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:\n/eidnara-memory-mark mark_stale ID\n${first}\n${second}`,
+
+        const several = (...lines: string[]) =>
+            [
+                "You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:",
+                `${back} ID`,
+                ...lines,
+            ].join("\n");
+        const both = [first, second];
+        const starts = [
+            [first, "Use tabs"],
+            [second, "Deploy on Fri"],
+        ] as const;
+        expect(rejectedRepeatNotice(both)).toBe(several(first, second));
+        expect(rejectedRepeatNotice(both, new Map(starts))).toBe(
+            several(first, '  "Use tabs…"', second, '  "Deploy on Fri…"'),
         );
+        expect(rejectedRepeatNotice(both, new Map([starts[1]]))).toBe(
+            several(first, second, '  "Deploy on Fri…"'),
+        );
+    });
+
+    it.each<[string, unknown, boolean]>([
+        ["of 80 characters", "é".repeat(80), true],
+        ["of 80 characters that take two units each", "\u{1f600}".repeat(80), true],
+        ["with a tab and a placeholder", plain("The api_key¦: <REDACTED:api_key>\tprod"), true],
+        ["of 81 characters", "é".repeat(81), false],
+        ["that is no string", ["Use tabs"], false],
+        ["without a character", "", false],
+        ...["\n", "\r", "\u0085", "\u2028", "\u2029", "\u001b"].map(
+            (sign): [string, unknown, boolean] => [
+                `with ${JSON.stringify(sign)}`,
+                `Use${sign}tabs`,
+                false,
+            ],
+        ),
+    ])("reads a start %s as the ruled member allows", async (_what, start, isRead) => {
+        const id = `mem_${"a".repeat(32)}`;
+        const other = `mem_${"b".repeat(32)}`;
+        const heard: unknown[] = [];
+        await flushMemoryCapture(
+            {
+                call: async () => ({
+                    state: "ready",
+                    rejected_repeats: [id],
+                    rejected_repeat_starts: { [id]: start, [other]: "Of no id of the array" },
+                }),
+            },
+            scope,
+            noExecutor,
+            undefined,
+            undefined,
+            undefined,
+            (memories, isUnattended, starts) => heard.push(memories, isUnattended, [...starts]),
+        );
+        expect(heard).toEqual([[id], false, isRead ? [[id, start]] : []]);
     });
 
     it("coalesces schedules for one project into a single rerun", async () => {

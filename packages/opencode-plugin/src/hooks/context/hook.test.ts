@@ -52,6 +52,7 @@ import {
 } from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
+import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
@@ -3074,9 +3075,14 @@ describe("eidnara hook", () => {
             const memory = `mem_${"b".repeat(32)}`;
             const fake = createFakeModuleClient(({ method }) =>
                 method === "memory.capture.next"
-                    ? { state: "ready", rejected_repeats: [memory] }
+                    ? {
+                          state: "ready",
+                          rejected_repeats: [memory],
+                          rejected_repeat_starts: { [memory]: "Zebras count lanterns" },
+                      }
                     : { state: "accepted" },
             );
+            const logged = everyLogCall(spyOn);
             const { hook, client } = createCaptureHook(
                 fake,
                 [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
@@ -3096,7 +3102,7 @@ describe("eidnara hook", () => {
                 {
                     type: "toast",
                     payload: {
-                        message: `${rejectedRepeatNotice([memory])}\nYou find this again behind /eidnara-memory-mark`,
+                        message: `${rejectedRepeatNotice([memory], new Map([[memory, "Zebras count lanterns"]]))}\nYou find this again behind /eidnara-memory-mark`,
                         duration: 30_000,
                     },
                 },
@@ -3107,6 +3113,11 @@ describe("eidnara hook", () => {
             expect(showToast).toHaveBeenCalledTimes(1);
             expect(JSON.stringify(showToast.mock.calls)).toContain("had taken out of memory");
             expect(JSON.stringify(showToast.mock.calls)).not.toContain(memory);
+            expect(JSON.stringify(showToast.mock.calls)).not.toContain("lanterns");
+            // The log has the id and none of the user's words.
+            logged.restore();
+            expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
 
             const answer = await answerOf(
                 hook["command.execute.before"](
@@ -3352,7 +3363,12 @@ describe("eidnara hook", () => {
             const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
             delete shown[UNREAD_NOTICE_SHOWN];
             const loss = { state: "ready", given_up: 1 };
-            const repeat = { state: "ready", rejected_repeats: [`mem_${"e".repeat(32)}`] };
+            const memory = `mem_${"e".repeat(32)}`;
+            const repeat = {
+                state: "ready",
+                rejected_repeats: [memory],
+                rejected_repeat_starts: { [memory]: "Zebras count lanterns" },
+            };
             const waits = { state: "pending", oldest_unread_at_ms: 1 };
             const nexts: unknown[] = [loss, repeat, waits, waits, waits];
             const fake = createFakeModuleClient(({ method }) =>
@@ -3363,7 +3379,7 @@ describe("eidnara hook", () => {
                 [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
                 { processArgv: startedAs("serve") },
             );
-            const logged = spyOn(logger.log, "warn").mockImplementation(() => undefined);
+            const logged = everyLogCall(spyOn);
             const held = screenHeld(client);
             const idle = async (times: number) => {
                 for (let pass = 0; pass < times; pass++) {
@@ -3382,10 +3398,12 @@ describe("eidnara hook", () => {
                     await held.move(ANSWER_WAIT_MS);
                     expect(held.said()).toEqual([]);
                     // The daemon says it in each answer, and the log has it once.
-                    const lines = logged.mock.calls.filter(([line]) =>
+                    const lines = logged.calls.filter(([line]) =>
                         String(line).includes("has waited"),
                     );
                     expect(lines).toHaveLength(1);
+                    expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
+                    expect(logged.text()).not.toMatch(/zebras|lanterns/i);
                 });
                 await inHost(undefined, true, async () => {
                     await idle(1);
@@ -3393,7 +3411,7 @@ describe("eidnara hook", () => {
                     expect(held.said()).toEqual([expect.stringContaining("has waited")]);
                 });
             } finally {
-                logged.mockRestore();
+                logged.restore();
                 delete shown[UNREAD_NOTICE_SHOWN];
             }
         });
@@ -3643,9 +3661,18 @@ describe("eidnara hook", () => {
             await hook.event({
                 event: { type: "session.deleted", properties: { info: { id: SESSION } } },
             });
-            next.resolve({ state: "ready", rejected_repeats: [`mem_${"d".repeat(32)}`] });
+            const memory = `mem_${"d".repeat(32)}`;
+            const logged = everyLogCall(spyOn);
+            next.resolve({
+                state: "ready",
+                rejected_repeats: [memory],
+                rejected_repeat_starts: { [memory]: "Zebras count lanterns" },
+            });
             await hook.memoryCaptureDrain.settle();
             await Bun.sleep(0);
+            logged.restore();
+            expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
             expect(__waitingAnswersForTests(SESSION)).toEqual([]);
             expect(client.tui.showToast).not.toHaveBeenCalled();
         });

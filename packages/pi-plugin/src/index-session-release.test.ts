@@ -46,6 +46,7 @@ import {
     piCaptureMessages,
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
+import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
@@ -1241,14 +1242,21 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     it("tells of a rejected rule stated again in the session where it was stated, and in no other", async () => {
         const memory = `mem_${"c".repeat(32)}`;
+        const start = "Zebras count lanterns";
+        const answer = {
+            state: "ready",
+            rejected_repeats: [memory],
+            rejected_repeat_starts: { [memory]: start },
+        };
         const next = Promise.withResolvers<unknown>();
         let held = true;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
                 if (input.method !== "memory.capture.next") return { state: "accepted" };
-                return held ? next.promise : { state: "ready", rejected_repeats: [memory] };
+                return held ? next.promise : answer;
             },
         );
+        const logged = everyLogCall(spyOn);
         try {
             const { agentEnd, registrations } = await agentEndHandler();
             const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
@@ -1258,7 +1266,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The context goes on to another session while the first one's drain is out.
             const { getSessionId } = ctx.sessionManager;
             ctx.sessionManager.getSessionId = () => "another-session";
-            next.resolve({ state: "ready", rejected_repeats: [memory] });
+            next.resolve(answer);
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify).not.toHaveBeenCalled();
 
@@ -1267,8 +1275,22 @@ describe("Pi daemon transport across runtime teardown", () => {
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
-            expect(ctx.ui.notify).toHaveBeenCalledWith(rejectedRepeatNotice([memory]), "warning");
+            expect(ctx.ui.notify).toHaveBeenCalledWith(
+                rejectedRepeatNotice([memory], new Map([[memory, start]])),
+                "warning",
+            );
+
+            // Print mode has no UI: the log alone tells of it, by the id.
+            const headless = { ...ctx, hasUI: false, mode: "print" };
+            await sessionStart({ reason: "startup" }, headless);
+            await agentEnd({}, headless);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
+            const line = [`[eidnara][pi] ${rejectedRepeatNotice([memory])}`];
+            expect(logged.calls.filter(([said]) => said === line[0])).toEqual([line, line, line]);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
         } finally {
+            logged.restore();
             call.mockRestore();
         }
     });

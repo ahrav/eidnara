@@ -542,9 +542,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         // This comes by itself. A row of the session would make an undo final that still waits, and a
         // dialog would take the keys from a user who types, so it is a toast that waits for the session.
-        onRepeats: ({ sessionId }, memories, isAskedUnattended) => {
-            const text = rejectedRepeatNotice(memories);
-            sessionLog(sessionId, text);
+        onRepeats: ({ sessionId }, memories, isAskedUnattended, starts) => {
+            sessionLog(sessionId, rejectedRepeatNotice(memories));
             if (deletedSessions.has(sessionId)) return;
             const earlier = rejectedRepeats.get(sessionId) ?? [];
             const named = [...new Set([...memories, ...earlier])].slice(0, MAX_LISTED_REPEATS);
@@ -563,7 +562,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     sessionId,
                     type: "toast",
                     payload: {
-                        message: `${text}\nYou find this again behind ${list}`,
+                        message: `${rejectedRepeatNotice(memories, starts)}\nYou find this again behind ${list}`,
                         variant: "warning",
                         duration: REPEATS_TOAST_MS,
                     },

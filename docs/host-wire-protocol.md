@@ -1613,7 +1613,9 @@ when that was four days ago or longer.
 
 `ready` and `pending` can carry `rejected_repeats`, an array of memory ids: the user of the calling session stated again,
 in a message of that session, a rule they had rejected or quarantined, and the commit stored the repeat `rejected`
-(below). Each id is that memory's and not the repeat's. It does not matter which session's drain did the work, nor
+(below). Each id is that memory's and not the repeat's.
+Beside it the answer can carry `rejected_repeat_starts`, an object that gives, for an id of that array, a string: how a sentence that was kept out as its repeat starts, at most 80 characters of that sentence as the Kernel stored it after redaction. The sentence is of a message of the calling session, so the string holds words that the session sent, with a placeholder where redaction wrote one; it is not taken from the rejected memory, whose rule it states again. An id without an entry has none, and a client then shows the id alone. A client writes no start to a log, also where it writes the rest of the answer to one (below).
+It does not matter which session's drain did the work, nor
 whether the commit came with a submission or with a later `next`. The daemon holds the ids in memory, by project, harness
 and session, at most 64 in all, and drops the oldest past that; one that waits already for the session is held once. The
 answer that carries them ends their wait, but for a call that is `unattended` (below): one that does not arrive is not

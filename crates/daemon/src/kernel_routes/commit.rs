@@ -1471,7 +1471,7 @@ fn run_and_settle(
         // The commit or receipt is already applied. Settlement observes its existing deadline, not cancellation.
         Some(object_id) => {
             let record = (object_id, receipt.commit_seq);
-            super::erase::settle(store, &plan.project, record, data_home, deadline)
+            super::erase::settle(store, &plan.project, record, waiting, data_home, deadline)
         }
         // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
         None => {
@@ -1658,6 +1658,7 @@ impl HandlerCore {
         let waiting = super::erase::WaitingMessages {
             store: self.store(),
             gate: Arc::clone(&self.capture_commit_gate),
+            held: Arc::clone(&self.native_capture),
         };
         let write = write_unit(runner, move || {
             match run_and_settle(&store, plan, &waiting, data_home.as_deref(), &shared) {

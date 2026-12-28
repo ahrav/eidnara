@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
-use std::sync::{Arc, TryLockError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
@@ -211,6 +211,7 @@ pub(super) fn settle(
     store: &KernelStore,
     project: &ProjectBinding,
     (object_id, commit_seq): (&str, i64),
+    waiting: &WaitingMessages,
     data_home: Option<&Path>,
     deadline: Instant,
 ) -> Result<Value, KernelError> {
@@ -222,6 +223,9 @@ pub(super) fn settle(
         .collect();
     let until: Until = (deadline, &|| false);
     let cause = left_outside(store, &decisions, false, commit_seq, data_home, until);
+    waiting.drop_starts(project, |id| {
+        decisions.iter().any(|row| row.object_id == id)
+    });
     Ok(erase_member(cause, &record.joined))
 }
 
@@ -277,13 +281,21 @@ fn left_outside(
     }
 }
 
-/// The queue of captured messages that wait to become records, and the gate that its publications take.
+/// The queue of captured messages that wait to become records, the gate that its publications take, and what is held of
+/// the messages for the sessions they came from.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
+    pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
 }
 
 impl WaitingMessages {
+    /// Drops the starts of kept-out sentences that wait to be told, where `is_erased` names their memory or their row.
+    fn drop_starts(&self, project: &ProjectBinding, is_erased: impl Fn(&str) -> bool) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.drop_starts(project.digest(), is_erased);
+    }
+
     /// Abandons each message of `project` that waits and truncates the log that still holds its text. Answers whether it
     /// found one and whether the log was truncated; `None` where the budget ended ahead of either step, the write failed
     /// or no store is open.
@@ -370,6 +382,8 @@ pub(super) fn erase_project(
             Err(error) => return Err(error),
         }
     }
+    // Behind the last batch, since a sentence that was kept out during the batches is erased by one of them too.
+    waiting.drop_starts(project, |_| true);
     let Some((found, log_is_truncated)) = abandoned else {
         return answer(Some("records"));
     };
@@ -550,6 +564,7 @@ mod tests {
             let waiting = WaitingMessages {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
+                held: Arc::default(),
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
