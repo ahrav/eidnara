@@ -175,8 +175,8 @@ fn named_other() -> Option<PathBuf> {
     std::env::var_os("EIDNARA_OTHER_HOST").map(PathBuf::from)
 }
 
-/// The fixture's directories are their owner's alone where the caller's umask is open, and the provider takes the data
-/// root. The umask is the one of a process of its own, which runs this test again.
+/// The fixture's scratch directory and its data root are their owner's alone where the caller's umask is open, and the
+/// provider takes the data root. The umask is the one of a process of its own, which runs this test again.
 #[test]
 fn the_fixture_is_private_under_an_open_umask() {
     const OPEN: &str = "OTHER_BUILD_UNDER_AN_OPEN_UMASK";

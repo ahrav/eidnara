@@ -88,7 +88,7 @@ threads-required = 'num-test-threads'
 # since no test ahead of it in its hosted shard builds it, and in a run of `-p daemon` a second daemon library. To run no
 # cargo inside this bound or the one of the planted faults, build the seeder ahead and name it:
 # cargo build --locked --workspace --all-features --example test_seeder
-# EIDNARA_TEST_SEEDER_BIN=target/debug/examples/test_seeder, as an absolute path
+# EIDNARA_TEST_SEEDER_BIN="$PWD/target/debug/examples/test_seeder"
 [[profile.default.overrides]]
 filter = 'binary(kernel_power_cut_states) | binary(host_power_cut_states)'
 threads-required = 'num-test-threads'
