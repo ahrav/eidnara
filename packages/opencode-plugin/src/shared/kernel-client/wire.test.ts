@@ -4,6 +4,7 @@ import {
     isMemoryDecisionRow,
     parseChainHeads,
     parseCommitResponse,
+    parseContestMarks,
     parseKernelResponse,
     parsePreviewResponse,
     parseQueryResponse,
@@ -270,6 +271,44 @@ describe("parseStaleMarks", () => {
                 payload: null,
             });
         }
+    });
+});
+
+test("only the same live head answers the contest-mark check", () => {
+    const resolved = (head_id: string, caution?: string, head_live = true) => ({
+        state: "resolved",
+        head_id,
+        head_live,
+        caution,
+    });
+    const ids = [
+        "stale",
+        "disputed",
+        "active",
+        "visible",
+        "moved",
+        "retired",
+        "absent",
+        "unread",
+        "unknown",
+    ];
+    const chains = [
+        resolved("stale", "outdated"),
+        resolved("disputed", "disputed"),
+        resolved("active", "inferred"),
+        resolved("visible"),
+        resolved("successor"),
+        resolved("retired", undefined, false),
+        { state: "absent" },
+        { state: "unresolved" },
+        resolved("unknown", "another-caution"),
+    ];
+    expect(parseContestMarks({ state: { kind: "available" }, chains }, ids)).toStrictEqual({
+        state: { kind: "available" },
+        payload: {
+            marked: ["stale", "disputed"],
+            unread: ["moved", "retired", "absent", "unread", "unknown"],
+        },
     });
 });
 

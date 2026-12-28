@@ -9431,12 +9431,12 @@ describe("eidnara hook", () => {
         const shared = sharedStateForTest(kernelConfig)?.module;
         if (!shared) throw new Error("the kernel client must resolve a shared transport");
         shared.closeSession = () => undefined;
-        const reads: string[] = [];
-        let onRead = async (_id: string): Promise<void> => undefined;
+        const calls: Array<[sessionId: string, method: string]> = [];
+        let onReply = async (_id: string): Promise<void> => undefined;
         shared.call = async (request) => {
-            reads.push(request.sessionId);
+            calls.push([request.sessionId, request.method]);
             const reply = kernel.reply(request);
-            await onRead(request.sessionId);
+            await onReply(request.sessionId);
             return reply;
         };
         const list = (sessionID: string) =>
@@ -9445,8 +9445,9 @@ describe("eidnara hook", () => {
                 { parts: [] } as never,
             );
 
+        const methods = ["kernel.read", "kernel.read", "kernel.chain"];
         await expect(list("ses-stays")).rejects.toMatchObject({ status: 400 });
-        expect(reads).toEqual(["ses-stays", "ses-stays"]);
+        expect(calls).toStrictEqual(methods.map((method) => ["ses-stays", method]));
         // No terminal is connected, so OpenCode's own toast says that there is an answer.
         await Bun.sleep(0);
         const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
@@ -9462,13 +9463,24 @@ describe("eidnara hook", () => {
                 },
             ],
         ]);
-        onRead = (id) =>
-            hook.event({ event: { type: "session.deleted", properties: { info: { id } } } });
-        await expect(list("ses-goes")).rejects.toMatchObject({ status: 204 });
-        expect(reads).toEqual(["ses-stays", "ses-stays", "ses-goes"]);
+        for (const endsAt of [1, 2, 3]) {
+            const before = calls.length;
+            const session = `ses-goes-${endsAt}`;
+            onReply = async (id) => {
+                if (calls.length - before === endsAt) {
+                    await hook.event({
+                        event: { type: "session.deleted", properties: { info: { id } } },
+                    });
+                }
+            };
+            await expect(list(session)).rejects.toMatchObject({ status: 204 });
+            expect(calls.slice(before)).toStrictEqual(
+                methods.slice(0, endsAt).map((method) => [session, method]),
+            );
+        }
 
         // An answer that waits for a terminal to name its session goes with the session.
-        onRead = async () => undefined;
+        onReply = async () => undefined;
         registerNotificationSink({ protocol: 2, send: () => undefined });
         __setAnswerWaitForTests(20);
         await expect(list("ses-waits")).rejects.toMatchObject({ status: 400 });

@@ -1162,6 +1162,14 @@ impl Envelope<'_> {
             .collect())
     }
 
+    /// Whether a stale or disputed mark bars `object_id` from a contest in this envelope.
+    pub fn contest_observation_marked(&self, object_id: &str) -> Result<bool, KernelError> {
+        Ok(
+            !KernelStore::contest_marked_at(self.tx, self.commit_seq, &[object_id.to_owned()])?
+                .is_empty(),
+        )
+    }
+
     /// Returns the prior decision and supporting approval id from the same cache
     /// used by admission evaluation, including writes within this envelope.
     pub fn subject_admission(
@@ -3278,6 +3286,54 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub fn take_domain_reads_by_commits_for_test() -> usize {
         DOMAIN_READS_BY_COMMITS.with(|count| count.replace(0))
+    }
+
+    /// Which named objects have a governing stale or disputed mark at `requested`.
+    /// The caller selects and authorizes the objects separately; this reads only their dispositions.
+    pub fn contest_marked_ids_as_of(
+        &self,
+        requested: i64,
+        ids: &[String],
+    ) -> Result<Vec<String>, KernelError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.read_snapshot(requested, |tx, _| {
+            Self::contest_marked_at(tx, requested, ids)
+        })
+        .map(|(_, marked)| marked)
+    }
+
+    fn contest_marked_at(
+        tx: &Transaction<'_>,
+        requested: i64,
+        ids: &[String],
+    ) -> Result<Vec<String>, KernelError> {
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT o.object_id FROM json_each(:ids) ids
+                 JOIN object_registry o ON o.object_id=ids.value
+                     AND o.created_commit_seq<=:governing_as_of
+                 LEFT JOIN admission_decisions d ON d.admission_decision_id={own}
+                 LEFT JOIN admission_decisions s ON s.admission_decision_id={lineage}
+                 WHERE d.disposition IN (:stale,:disputed) OR s.disposition IN (:stale,:disputed)",
+                own = served_own_decision_sql("own"),
+                lineage = served_lineage_decision_sql("lineage"),
+            )
+        });
+        let ids = serde_json::to_string(ids).map_err(|_| KernelError::InvalidInput)?;
+        tx.prepare_cached(&SQL)
+            .map_err(map_sqlite)?
+            .query_map(
+                rusqlite::named_params! {
+                    ":ids": ids, ":governing_as_of": requested,
+                    ":stale": Disposition::Stale.as_str(), ":disputed": Disposition::Disputed.as_str(),
+                },
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(map_sqlite)
     }
 
     /// Serving reads must use this filtered view; `known_as_of` remains an audit/replay view.
