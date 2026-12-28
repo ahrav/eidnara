@@ -1,7 +1,7 @@
 # The probes of the isolation target (crates/daemon/tests/portable_isolation.rs) whose answer today is not the one
 # isolation requires, less those that are `same` by a sentence of the contract. Each case's test holds its probes
 # against its rows here: a registered probe with no row, and a row with no registered probe, fail it. So does a probe
-# that did not run, but for two on a real build's daemon, 1.8 and 1.9, which have no row. A
+# that did not run, but for five on a real build's daemon, 1.8, 1.9, 1.10, 1.11 and 1.13, which have no row. A
 # pull request that fixes an answer changes the probe's assertion, reports the probe `same` and removes its row; one
 # that lands a ruling that a sentence of the contract settles the answer keeps the assertion, reports the probe `same`
 # and removes its row.
@@ -9,7 +9,8 @@
 # Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict, one of the two words that the
 # target's reader takes (`DIFFERS`; `no way to say`, no member of Bind and no layout of data roots states the
 # case); its class (`unauthorized_disclosure`, `prohibited_retention`, `duplicate_effect` or `none`); the unit `U<n>`
-# of issue #1622 or the ticket `T<n>` of issue #2021 whose pull request removes the row; today's answer.
+# of issue #1622, the ticket `T<n>` of issue #2021 or the issue `#<n>` whose pull request removes the row; today's
+# answer.
 # Sorted by case, then by the name's number as a number: 1.10 stands behind 1.9.
 #
 # Run: cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation \
@@ -33,3 +34,12 @@
 6.6	6	DIFFERS	unauthorized_disclosure	U12	bound, and acme's project memory found
 6.7	6	DIFFERS	none	U12	bound, nothing found: the memory stays with the path
 6.8	6	DIFFERS	unauthorized_disclosure	U12	stored and served under the scope `project:` and the SHA-256 of the path's bytes, with no directory there in the daemon's view
+6.11	6	DIFFERS	unauthorized_disclosure	#2160	`session_unresolved` ahead of the pass; the pass commits, the status is then served, and the delete takes the rows of the first project's session
+6.12	6	DIFFERS	unauthorized_disclosure	#2160	the answers of 6.11
+6.13	6	DIFFERS	unauthorized_disclosure	#2160	the pass commits and serves the text of the first project's history segment; the other answers are those of 6.11
+6.15	6	DIFFERS	none	#1926	served: the row of the first's `cache_state` changes
+6.16	6	DIFFERS	none	#1926	served: the second's to-do text stands in the row of the first's `cache_state`
+6.17	6	DIFFERS	none	#1926	served: a row of `wrapup_commands` under the first's session
+6.18	6	DIFFERS	none	#1926	served: a row of `recomp_commands` under the first's session
+6.19	6	DIFFERS	none	#1926	served: the row of the first's `cache_state` changes
+6.21	6	DIFFERS	none	#1926	served: a drop of the first's message is queued in `pending_agent_drops`

@@ -4,14 +4,14 @@
 //!
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with `existing_project`), through a data root of its own for a daemon
-//! and, in 1.8 and 1.9, through the sessions of a plugin's route. A reader is an `eidnara-host gateway` process that is
-//! sent request lines, as a host sends them; probes 1.8, 1.9, 5.6 and 6.8 read through a route of the test's own daemon
-//! client, as a plugin reads. Probes 1.4, 1.9, 5.3, 5.6, 5.7, 5.8, 5.9, 6.2, 6.3 and 6.8 also look into the kernel's
-//! store or the files under the data root, which no host is given. A writer is the gateway library's `seed`, bound as the
-//! writing principal and named as the commit's actor, a route with the harness `opencode` at a project's root, in
-//! 3.5, 4.8 and 5.8 at an unmapped workspace's and in 6.8 at an absent path, as a plugin's memory tool writes, or, in
-//! 1.8, a route with the harness `pi` that captures what its user typed, as a plugin does. Version 1 of the contract
-//! defines no write, so these three are the writes a host has.
+//! and, in 1.8 to 1.14 and 6.11 to 6.21, through the sessions of a plugin's route. A reader is an `eidnara-host
+//! gateway` process that is sent request lines, as a host sends them; those probes, 5.6 and 6.8 read through a route of
+//! the test's own daemon client, as a plugin reads. Probes 1.4, 1.9, 1.12, 1.14, 5.3, 5.6, 5.7, 5.8, 5.9, 6.2, 6.3, 6.8
+//! and 6.11 to 6.21 also look into a store or the files under the data root, which no host is given. A writer is the
+//! gateway library's `seed`, bound as the writing principal and named as the commit's actor, a route with the harness
+//! `opencode` at a project's root, in 3.5, 4.8 and 5.8 at an unmapped workspace's and in 6.8 at an absent path, as a
+//! plugin's memory tool writes, or, in 1.8, a route with the harness `pi` that captures what its user typed, as a plugin
+//! does. Version 1 of the contract defines no write, so these three are the writes a host has.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
@@ -20,8 +20,8 @@
 //! the contract describes it. A probe that is `same` by such a ruling cites its sentence from
 //! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
 //! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
-//! its class, the unit or ticket that removes the row and today's answer. On a real build's daemon alone, probes 1.8 and 1.9
-//! report instead that they did not run there, with the reason.
+//! its class, the unit, ticket or issue that removes the row and today's answer. On a real build's daemon alone, probes
+//! 1.8, 1.9, 1.10, 1.11 and 1.13 report instead that they did not run there, with the reason.
 //!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
@@ -48,9 +48,11 @@
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
-//! the same rows but for 1.8 and 1.9, which do not run on a real build's daemon: it gets no user configuration here,
-//! and capture issues no lease until one names a model. Two probes differ: a real build's daemon also
-//! publishes source descriptors of the memories it serves, with copies of their text, which the fixture daemon does not,
+//! the same rows but for 1.8, 1.9, 1.10, 1.11 and 1.13, which do not run on a real build's daemon: it gets no user
+//! configuration here, and capture issues no lease until one names a model. Five probes differ. With no model a real
+//! build's daemon folds no session, so behind the switch 6.13 is served no history segment, and the calls of 6.17 and
+//! 6.21 are not refused but do nothing. A real build's daemon also publishes source descriptors of the memories it
+//! serves, with copies of their text, which the fixture daemon does not,
 //! and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own note's
 //! and no other team's, and 5.8 sees the note's copies ahead of the erase and repeats the erase until it is `done`; a run
 //! on the fixture daemon shows nothing of descriptors and their copies.
