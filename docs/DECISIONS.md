@@ -625,7 +625,8 @@ repository.
 - Known limits: the line is offered once. The log says that it is lost where it is proven that the daemon has nothing
   of it: a full queue or another project's session that refuses it whole, a daemon whose own configuration has capture
   off, a call that the transport reports as not sent, a deletion of the session or a close of the plugin, as at a
-  reload, before the line was sent, and a submission after that close. An OpenCode that a signal ends, such as
+  reload, before the line was sent, and a submission after that close began. A close first waits up to three seconds
+  for the daemon to take what the user has typed, a prompt as well as such a line. An OpenCode that a signal ends, such as
   `opencode serve` at a SIGTERM, closes no plugin, and then nothing is logged. In every other case the log says that
   the line is not confirmed, since the daemon may hold all or part of it: an answer that did not come, a daemon that
   could not be reached, a call in the transport that a deletion or the time limit ended, sent or not, a store that

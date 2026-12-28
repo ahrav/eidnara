@@ -63,7 +63,7 @@ import {
     REFUSED_UNFOLDED_NOTICE,
 } from "./event-handler";
 import * as eventResolvers from "./event-resolvers";
-import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
+import { __closeWaitForTest, __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
     createKernelClient,
     resetKernelClientsForTest,
@@ -146,16 +146,20 @@ function installOneRawMessage(sessionId: string): MessageLike[] {
 
 // A prompt of a session with no name is let go at once, but where a test says otherwise.
 const NAME_WAIT = { ...__nameWaitForTest };
+// A close lets go at once of what waits, but where a test says otherwise.
+const CLOSE_WAIT = { ...__closeWaitForTest };
 /** An offered message without the time that it carries. */
 const withoutTime = ({ id, role, text }: CaptureMessage) => ({ id, role, text });
 beforeEach(() => {
     __nameWaitForTest.forMs = 0;
+    __closeWaitForTest.forMs = 0;
     // A test of the turns gives them a time of its own.
     __longestTurnForTest.ms = 0;
 });
 
 afterEach(() => {
     Object.assign(__nameWaitForTest, NAME_WAIT);
+    Object.assign(__closeWaitForTest, CLOSE_WAIT);
     __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
     __sessionDirectoryTest.reset();
     expect(defaultTransformCaptureAdmission.activePasses).toBe(0);
@@ -3744,6 +3748,66 @@ describe("eidnara hook", () => {
             expect(closed).toBe(false);
             first.resolve({ state: "accepted" });
             await closing;
+        });
+
+        describe("with a prompt on its way to the daemon", () => {
+            /** A hook with two prompts typed, of which the daemon has the first and answers it by `first`. */
+            async function typedTwice() {
+                useTempDataHome("capture-close-wait-");
+                const first = Promise.withResolvers<unknown>();
+                const offered: string[] = [];
+                const fake = createFakeModuleClient(({ method, body, signal }) => {
+                    if (method !== "memory.capture") return { state: "ready" };
+                    const { messages } = body as { messages: CaptureMessage[] };
+                    offered.push(...messages.map(({ id }) => id));
+                    if (offered.length > 1) return { state: "accepted" };
+                    // The transport rejects a written request with this kind once its signal aborts.
+                    signal?.addEventListener("abort", () =>
+                        first.reject(
+                            new HostCallError("outcome_unknown", "aborted behind the write"),
+                        ),
+                    );
+                    return first.promise;
+                });
+                const client = createClientMock(undefined, "/project");
+                const hook = requireHook(
+                    createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+                );
+                const type = (id: string, sessionID = SESSION) =>
+                    hook["chat.message"](
+                        { sessionID, model: { providerID: "provider", modelID: "model" } },
+                        {
+                            message: { id, role: "user", sessionID },
+                            parts: [{ type: "text", text: `Fact ${id}.` }],
+                        },
+                    );
+                await type("native-1");
+                await type("native-2");
+                for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+                expect(offered).toEqual(["native-1"]);
+                return { hook, first, offered, type };
+            }
+
+            it("waits until the daemon has both, and takes no prompt that comes behind it", async () => {
+                __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
+                const { hook, first, offered, type } = await typedTwice();
+                const closing = hook.closeMemoryCapture();
+                // No other prompt of its session holds this one back.
+                await type("native-3", "another");
+                for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+                first.resolve({ state: "accepted" });
+                await closing;
+                expect(offered).toEqual(["native-1", "native-2"]);
+            });
+
+            it("ends the wait behind its time where the daemon does not answer", async () => {
+                __closeWaitForTest.forMs = 10;
+                const { hook, offered } = await typedTwice();
+                await hook.closeMemoryCapture();
+                expect(offered).toEqual(["native-1"]);
+                // OpenCode's terminal ends the process behind five seconds.
+                expect(CLOSE_WAIT.forMs).toBeLessThanOrEqual(4_000);
+            });
         });
 
         it("hands back at once a claim that is answered while capture closes", async () => {

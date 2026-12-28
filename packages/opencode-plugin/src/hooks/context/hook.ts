@@ -124,6 +124,12 @@ const nameWait = { forMs: 10_000, stepMs: 100 };
 /** Tests shorten the wait. */
 export const __nameWaitForTest = nameWait;
 
+/** How long a close waits for the daemon to take what the user has typed. OpenCode's terminal ends the process five
+ * seconds into a quit, and the steps behind this wait need the rest. */
+const closeWait = { forMs: 3_000 };
+/** Tests set the wait. */
+export const __closeWaitForTest = closeWait;
+
 /** Long enough to copy a memory's id out of the toast that names it. */
 const REPEATS_TOAST_MS = 30_000;
 /** The list of memories is cut to a small terminal, and these stand ahead of it. */
@@ -553,9 +559,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The private capture project is configured through its own `opencode.json`; without
         // project config layers the capture agent does not exist, so nothing is queued for it.
         projectConfigDisabled();
-    /** Set by `closeMemoryCapture`; checkpoints that resume afterwards write nothing. */
+    /** Set as `closeMemoryCapture` begins; nothing new is offered from then on. */
+    let isCaptureClosing = false;
+    /** Set by `closeMemoryCapture` behind its wait; checkpoints that resume afterwards write nothing. */
     let captureClosed = false;
-    /** Aborted by `closeMemoryCapture`: a checkpoint's call that waits in the transport is never sent,
+    /** Aborted by `closeMemoryCapture` behind its wait: a checkpoint's call that waits in the transport is never sent,
      * and one that was sent waits for its answer no longer. */
     const captureStop = new AbortController();
     /** Capture excludes deleted and child sessions. Callers re-check after `sessionDirectoryFor`
@@ -721,7 +729,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const stopped = (reason: string): void =>
             tell(offer.maybeStored ? reason : `${reason} before it was sent`);
         const closed = (): void => stopped("capture closed");
-        if (captureClosed) {
+        if (isCaptureClosing) {
             closed();
             return;
         }
@@ -741,7 +749,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 (error) => {
                     if (captureClosed && !offer.handed) return closed();
                     tell(failureName(error), error);
-                    if (captureClosed) return;
+                    if (isCaptureClosing) return;
                     if (refusesForeignSession(error)) warnForeignSession(sessionId);
                     else
                         warnCaptureIncomplete(
@@ -752,7 +760,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             .finally(() => waitingLines.delete(waiting));
     };
     const checkpointUser = (sessionId: string, output: unknown): void => {
-        if (captureClosed || captureDisabled()) return;
+        if (isCaptureClosing || captureDisabled()) return;
         try {
             const messages = [
                 ...openCodeCaptureMessages(
@@ -778,7 +786,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Offers what the user typed in answer to OpenCode's `question` tool as its call completes,
      * ahead of the prompt they send behind it. `part` is the stored tool part. */
     const checkpointAnswers = (part: unknown): void => {
-        if (captureClosed || captureDisabled()) return;
+        if (isCaptureClosing || captureDisabled()) return;
         const {
             sessionID: sessionId,
             messageID: messageId,
@@ -811,7 +819,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         );
     };
     const checkpointMemory = async (sessionId: string): Promise<void> => {
-        if (captureClosed || captureDisabled() || excludedFromCapture(sessionId)) return;
+        if (isCaptureClosing || captureDisabled() || excludedFromCapture(sessionId)) return;
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
         let scope: MemoryCaptureScope | undefined;
@@ -936,7 +944,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 captureWatermark.set(sessionId, { ...held, waits: held.waits + 1 });
             log(`memory capture checkpoint pending: ${failureMessage(error)}`);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
-            if (captureClosed) return;
+            if (isCaptureClosing) return;
             if (refusesForeignSession(error)) warnForeignSession(sessionId);
             else warnCaptureIncomplete(scope?.projectRoot ?? deps.directory);
         } finally {
@@ -947,17 +955,26 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** Stops capture for this hook before its transport is torn down: later checkpoints write
-     * nothing, no text that still waits to be offered is sent, pending user checkpoints settle, and
-     * the drain cancels its batch in flight. A call of the drain that waits in the transport is not
+     * nothing, what the user has typed has {@link closeWait} to reach the daemon and is not sent behind
+     * it, pending user checkpoints settle, and the drain cancels its batch in flight. A call of the drain that waits in the transport is not
      * stopped: it is sent in its turn. */
     const closeMemoryCapture = async (): Promise<void> => {
-        captureClosed = true;
-        // OpenCode's terminal ends the process five seconds into a quit, which the waits below can
-        // outlast, so what is lost is said and written first.
-        for (const waiting of waitingLines) waiting();
-        captureStop.abort(new Error("memory capture closed"));
+        isCaptureClosing = true;
         // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
         const drained = memoryCaptureDrain.close();
+        // Nobody else hands in what the user typed last, unless the session is opened again.
+        if (pendingUserCaptures.size > 0 && closeWait.forMs > 0) {
+            const taken = new AbortController();
+            await Promise.race([
+                Promise.allSettled(pendingUserCaptures.values()),
+                delay(closeWait.forMs, undefined, { signal: taken.signal }).catch(() => undefined),
+            ]);
+            taken.abort();
+        }
+        captureClosed = true;
+        // The process can end during the waits below, so what is lost is said and written first.
+        for (const waiting of waitingLines) waiting();
+        captureStop.abort(new Error("memory capture closed"));
         // A call that stood in the transport has ended by the next turn, and its line has said so.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         flushLogger();
