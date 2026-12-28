@@ -5,7 +5,11 @@ import { KernelClient } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
-import { EIDNARA_MEMORY_ACTOR, executeEidnaraMemory } from "./execute";
+import {
+    EIDNARA_MEMORY_ACTOR,
+    type EidnaraMemoryWriteIdentity,
+    executeEidnaraMemory,
+} from "./execute";
 import type { EidnaraMemoryAction, EidnaraMemoryArgs } from "./types";
 
 const SESSION = "ses-exec";
@@ -110,6 +114,24 @@ describe("the ids of a write", () => {
             expect(commit.operations[0]?.spec).toMatchObject(ids);
         }
         expect(kernel.liveRows()).toHaveLength(2);
+        // An identity may hold its two fields as getters of its class.
+        const identity = Object.create({
+            get sessionId() {
+                return vector.session;
+            },
+            get toolCallId() {
+                return vector.call;
+            },
+        }) as EidnaraMemoryWriteIdentity;
+        const [first] = vector.projects;
+        const { client } = harness(undefined, first?.root, vector.session);
+        const input = { client, args, identity, actor: EIDNARA_MEMORY_ACTOR };
+        const text = await executeEidnaraMemory({
+            ...input,
+            action: "create",
+            disputeAdmitted: false,
+        });
+        expect(JSON.parse(text)).toMatchObject({ objectId: first?.object_id });
         // A path may hold the separator of the digest's fields.
         const { call } = vectorTool(kernel, "/srv/a\u001fb");
         expect(JSON.parse(await call("create", args))).toMatchObject({ outcome: "applied" });

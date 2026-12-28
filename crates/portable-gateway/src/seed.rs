@@ -180,9 +180,10 @@ impl fmt::Display for SeedError {
 /// with the same statement and writer; where the first attempt made no commit, the repeat makes the
 /// first write. Two workspace ids that map one existing project share its names. A build whose keys held the session
 /// gave a statement another key: a Put under a name that such a build seeded writes a second memory, and the first
-/// stays as it is, while a Correct or a Retire that it applied is rejected and writes nothing. A receipt whose stored result the daemon cannot read is answered with no token, which confirms
-/// nothing, so its statement stays unknown on every resend. A mapped directory is resolved again on every call,
-/// so under another root a repeated Put writes a
+/// stays as it is, while a Correct or a Retire that it applied is rejected and writes nothing. A Retire that gives
+/// another revision has another key: of a retired memory it is rejected with `not_found`. A receipt whose stored
+/// result the daemon cannot read is answered with no token, which confirms nothing, so its statement stays unknown on
+/// every resend. A mapped directory is resolved again on every call, so under another root a repeated Put writes a
 /// new memory and settles nothing about the first, and a repeated Correct or Retire, whose memory belongs to the
 /// first root's project, is rejected. Only a statement equal in every field replays: the commit's request digest
 /// covers the operation, the source kind and the writer, so a statement that keeps its name, its predecessor or its
