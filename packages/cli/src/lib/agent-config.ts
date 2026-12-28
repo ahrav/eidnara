@@ -7,7 +7,8 @@ import {
 export type AgentBlockKind = "history_summarizer" | "context-researcher";
 
 /**
- * Config loading drops an entire `history_summarizer` or `context_researcher` block when any field in it fails validation ("invalid agent configuration, ignoring"), so a stale field would silently discard the model setup just wrote.
+ * Takes each field out of `block` that its schema refuses, and names them, so that a file from setup loads without a
+ * warning. A `disable` of a wrong form left in would keep the agent off beside the model that setup just wrote.
  * Fields are deleted in place because a comment-json block carries its
  * comments as symbol-keyed metadata that a copy would lose.
  */
