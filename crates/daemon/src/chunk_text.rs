@@ -833,8 +833,9 @@ mod tests {
             &*format!("{REMINDER}\n\n<a title=\"x > y\">\nUse tabs."),
             &*format!("{REMINDER}\n\n<system-reminder source=\"fixture\">\nUse tabs."),
             "<log>\n<system-reminder>\n</log>\nUse tabs.\n<log>\n</system-reminder>\n</log>",
-            // A byte order mark hides neither of the two.
+            // A byte order mark hides neither of the two, and the name of a file from neither side.
             &*format!("\u{FEFF}[/work/notes.txt]\n\n{REMINDER}\nRead these notes."),
+            &*format!("[/work/notes.txt]\u{FEFF}\n\n{REMINDER}\nRead these notes."),
             &*format!("{REMINDER}\n\u{FEFF}<notes>\nUse tabs.\n\u{FEFF}</notes>"),
             // The tags do not come in plain pairs.
             &*format!("<system-reminder> is what I see.\n\n{REMINDER}"),

@@ -53435,20 +53435,13 @@ mod tests {
         }
     }
 
-    /// The first run of an emergency pass sees the edit and stores the new content. The inline firing lands and the pass runs
-    /// again, for the same request: its answer is the first that carries the edit, so nothing is cut of the message in it.
+    /// The first run of an emergency pass sees the edit and stores the new content. A firing lands and the pass runs again,
+    /// for the same request: its answer is the first that carries the edit, so nothing is cut of the message in it. Where a
+    /// firing of an earlier request is still under way, the pass runs behind that one and once more behind its own.
     #[tokio::test(flavor = "current_thread")]
     async fn handler_emergency_rerun_serves_an_edited_message_as_it_is() {
-        let (handler, store, _dir, _project) =
-            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         const REMINDER: &str = "<system-reminder>x</system-reminder>";
-        let asked = |said: &str, used: u64, limit: u64| {
-            let mut messages = big_messages();
-            messages[78] = ck("m79", 79, &format!("{said}\n\n{REMINDER}"));
-            let mut request = request_with_usage(messages, used, limit);
-            request["protected_tags"] = json!(0);
-            request
-        };
+        const CHANNEL: u16 = 8;
         let served = |response: &Value, said: &str| -> String {
             let messages = response["messages"].as_array().expect("messages");
             let texts = messages.iter().flat_map(|message| {
@@ -53460,24 +53453,58 @@ mod tests {
             assert_eq!(found.next(), None);
             text.to_string()
         };
+        // The hook stands under the session's name for the whole process.
+        for (session, runs) in [("ses-edit-two-runs", 2), ("ses-edit-three-runs", 3)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            handler.bind_route(
+                test_route(CHANNEL),
+                binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
+            );
+            let transform_at = |said: &str, used: u64, limit: u64| {
+                let mut messages = big_messages();
+                messages[78] = ck("m79", 79, &format!("{said}\n\n{REMINDER}"));
+                let mut request = request_with_usage(messages, used, limit);
+                request["session_id"] = json!(session);
+                request["protected_tags"] = json!(0);
+                call_transform_request_on_channel(&handler, CHANNEL, request)
+            };
 
-        let first = call_transform_request(&handler, asked("Use tabs.", 1_000, 2_000_000)).await;
-        assert!(!served(&first, "Use tabs.").contains(REMINDER), "{first}");
-        assert!(store.load_history_segments("ses").unwrap().is_empty());
+            let first = transform_at("Use tabs.", 1_000, 2_000_000).await;
+            assert!(!served(&first, "Use tabs.").contains(REMINDER), "{first}");
+            assert!(store.load_history_segments(session).unwrap().is_empty());
+            if runs == 3 {
+                producer.block_output.store(true, Ordering::SeqCst);
+                let before = transform_at("Use tabs.", 45_000, 50_000).await;
+                assert_eq!(before["history_summarizer"]["fired"], true, "{before}");
+                wait_for_count(&producer.starts, 1).await;
+                let producer = Arc::clone(&producer);
+                transform::install_transform_attempt_hook(
+                    &format!("emergency_wait:{session}"),
+                    move || {
+                        producer.block_output.store(false, Ordering::SeqCst);
+                        producer.notify.notify_waiters();
+                    },
+                );
+            }
 
-        let edited = call_transform_request(&handler, asked("Use spaces.", 48_000, 50_000)).await;
-        assert_eq!(edited["history_summarizer"]["fired"], true, "{edited}");
-        assert!(m0_text(&edited).contains("autonomous summary"));
-        let folds = store.load_history_segments("ses").unwrap();
-        assert!(folds.last().is_some_and(|fold| fold.end_message < 79));
-        assert!(
-            served(&edited, "Use spaces.").contains(REMINDER),
-            "{edited}"
-        );
+            let edited = transform_at("Use spaces.", 48_000, 50_000).await;
+            assert_eq!(edited["history_summarizer"]["fired"], true, "{edited}");
+            assert!(m0_text(&edited).contains("autonomous summary"));
+            // Each firing has stored its fold, and the pass ran behind each.
+            let folds = store.load_history_segments(session).unwrap();
+            assert_eq!(folds.len(), runs - 1, "{folds:?}");
+            assert!(folds.last().is_some_and(|fold| fold.end_message < 79));
+            assert!(
+                served(&edited, "Use spaces.").contains(REMINDER),
+                "{runs} runs: {edited}"
+            );
 
-        store.arm_soft_refresh("ses").unwrap();
-        let later = call_transform_request(&handler, asked("Use spaces.", 1_000, 2_000_000)).await;
-        assert!(!served(&later, "Use spaces.").contains(REMINDER), "{later}");
+            store.arm_soft_refresh(session).unwrap();
+            let later = transform_at("Use spaces.", 1_000, 2_000_000).await;
+            assert!(!served(&later, "Use spaces.").contains(REMINDER), "{later}");
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
