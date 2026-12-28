@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { KernelClient, renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
 import { checkoutTree } from "@eidnara/opencode/testing/checkout-tree";
+import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import { EIDNARA_SEARCH_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-search/constants";
+import { createEidnaraSearchTools } from "@eidnara/opencode/tools/eidnara-search/tools";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
+import { createEidnaraMemoryTool } from "./eidnara-memory";
 import { createEidnaraSearchTool } from "./eidnara-search";
 
 const OBJECT_A = `mem_${"a".repeat(32)}`;
@@ -160,6 +163,54 @@ describe("createEidnaraSearchTool", () => {
         expect(text).toContain("Direct id hit for the short-circuit.");
         const read = tool.transport.calls[1]?.body as { object_ids?: string[] };
         expect(read.object_ids).toEqual([OBJECT_A]);
+    });
+
+    it("finds what the other harness recorded of an investigation, with its evidence once on its own line", async () => {
+        const fake = fakeKernelResolver();
+        const deps = { kernelClient: fake.kernelClient, resolveProjectPath: () => "git:test" };
+        const args = (content: string, evidence: string) =>
+            ({ action: "create", category: "FINDING", content, evidence }) as never;
+        const openCode = (sessionID: string) =>
+            ({ sessionID, directory: process.cwd(), callID: "call-1", agent: "primary" }) as never;
+        const pi = (session: string) => fakeContext(session, process.cwd()) as never;
+        await createEidnaraMemoryTools(deps).eidnara_memory.execute(
+            args("The nightly import stops.", "src/queue.rs:41 returns AttemptsExhausted"),
+            openCode("ses-1"),
+        );
+        await createEidnaraMemoryTool(deps).execute(
+            "call-1",
+            args("The weekly export hangs.", "cargo test -p exporter fails"),
+            undefined,
+            undefined,
+            pi("ses-2"),
+        );
+
+        const search = createEidnaraSearchTool(deps);
+        const inPi = await search.execute(
+            "call-2",
+            { query: "nightly import" } as never,
+            undefined,
+            undefined,
+            pi("ses-3"),
+        );
+        const inOpenCode = await createEidnaraSearchTools(deps).eidnara_search.execute(
+            { query: "weekly export" },
+            openCode("ses-4"),
+        );
+        for (const [text, body] of [
+            [
+                textOf(inPi),
+                "The nightly import stops.\nEvidence: src/queue.rs:41 returns AttemptsExhausted",
+            ],
+            [
+                String(inOpenCode),
+                "The weekly export hangs.\nEvidence: cargo test -p exporter fails",
+            ],
+        ] as const) {
+            const [block = ""] = text.split("\n\n").filter((part) => part.startsWith("[1]"));
+            expect(block).toContain(" category=FINDING ");
+            expect(block.slice(block.indexOf("\n") + 1)).toBe(body);
+        }
     });
 
     it("rejects unknown sources instead of searching nothing", async () => {

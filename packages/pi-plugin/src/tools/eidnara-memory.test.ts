@@ -612,6 +612,53 @@ describe("Pi eidnara_memory candidates", () => {
     });
 });
 
+describe("Pi eidnara_memory create of a finding", () => {
+    const finding = {
+        action: "create",
+        category: "FINDING",
+        content: "The nightly import stops at the staging queue.",
+        evidence: "src/queue.rs:41 returns AttemptsExhausted",
+    };
+
+    it("says in its schema what the evidence is", () => {
+        const { tool } = harness();
+        expect(tool.parameters.properties.evidence).toMatchObject({
+            type: "string",
+            description:
+                "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.",
+        });
+    });
+
+    it("stores a finding sent twice under one tool call once, with its evidence as the rationale", async () => {
+        const tool = harness();
+        // The evidence stands ahead of the reason, and a reduced call carries it as well.
+        const args = { ...finding, reason: "kept for later" };
+        const first = parseResult<CommitJson>(await tool.execute(args, "call-finding"));
+        const second = parseResult<CommitJson>(await tool.execute(reduced(args), "call-finding"));
+        expect(first.outcome).toBe("applied");
+        expect(second).toMatchObject({ outcome: "already applied", objects: first.objects });
+        expect(tool.kernel.liveRows().map((row) => row.decision)).toEqual([
+            {
+                decision_kind: "FINDING",
+                payload: { summary: finding.content, rationale: finding.evidence },
+            },
+        ]);
+    });
+
+    it("refuses a finding without evidence by what is missing and sends nothing", async () => {
+        const tool = harness();
+        const { evidence: _, ...bare } = finding;
+        for (const args of [bare, { ...bare, evidence: " \n" }, { ...bare, reason: "kept" }]) {
+            const result = await tool.execute(args, "call-bare");
+            expect(result.isError).toBe(true);
+            expect(textOf(result)).toBe(
+                "Error: a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.",
+            );
+        }
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+});
+
 describe("Pi eidnara_memory on what serves a write", () => {
     it("a_write_says_that_it_is_stored_for_search_and_enters_no_block", async () => {
         const kernel = new FakeKernel();

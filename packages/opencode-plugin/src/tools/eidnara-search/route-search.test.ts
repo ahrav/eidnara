@@ -1097,6 +1097,44 @@ describe("eidnara_search through the fused route", () => {
         expect(execution.text).toContain(`Contested by ${id(2)}: ${JSON.stringify(observation)}`);
     });
 
+    it("shows a finding's evidence on its own line and another category's rationale in the text, on the route and on the fallback", async () => {
+        for (const fallback of [false, true]) {
+            const { kernel, run } = harness();
+            const seed = (n: number, decision_kind: string, rationale: string) =>
+                kernel.seedDecision({
+                    object_id: id(n),
+                    decision_kind,
+                    summary: `The nightly import stops at queue ${n}.`,
+                    rationale,
+                });
+            seed(3, "FINDING", "src/queue.rs:41 returns AttemptsExhausted");
+            seed(2, "CONSTRAINTS", "agreed in review");
+            seed(1, "PASTED_TEXT", "");
+            kernel.routeReply = () =>
+                fallback
+                    ? { kind: "terminal", terminal: "disabled" }
+                    : fused([3, 2, 1].map((n) => ({ object: id(n) })));
+            const { text } = await run({ query: "nightly import" });
+            const bodies = Object.fromEntries(
+                text
+                    .split("\n\n")
+                    .filter((block) => block.includes("[memory]"))
+                    .map((block) => {
+                        const [header, ...body] = block.split("\n");
+                        return [header?.match(/category=(\S+)/)?.[1], body];
+                    }),
+            );
+            expect(bodies).toEqual({
+                FINDING: [
+                    "The nightly import stops at queue 3.",
+                    "Evidence: src/queue.rs:41 returns AttemptsExhausted",
+                ],
+                CONSTRAINTS: ["The nightly import stops at queue 2.", "agreed in review"],
+                PASTED_TEXT: ["The nightly import stops at queue 1."],
+            });
+        }
+    });
+
     it("names what changed a statement a session review replaced or made moot, after its whole text, on the route and on the fallback", async () => {
         // A statement longer than the field cap keeps its change line.
         const replaced = `User stated: Cut release branches on Thursdays. ${"Keep notes. ".repeat(120)}`;

@@ -64,6 +64,8 @@ export interface EidnaraMemoryArgs extends ImitatedReducedArgs {
     /** `get` targets; for `merge`, the objects folded into one survivor. */
     objectIds?: string[];
     reason?: string;
+    /** What showed a finding; stored as the rationale, ahead of `reason`. */
+    evidence?: string;
 }
 
 export type { KernelClientResolver };

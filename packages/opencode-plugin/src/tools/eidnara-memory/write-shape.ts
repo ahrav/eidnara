@@ -31,6 +31,7 @@ export function assertEidnaraMemoryFieldTypes(args: EidnaraMemoryWriteShape): vo
         "content",
         "category",
         "reason",
+        "evidence",
         "objectId",
         "event",
         "evidenceId",

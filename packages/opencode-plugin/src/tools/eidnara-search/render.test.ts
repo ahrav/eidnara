@@ -106,6 +106,28 @@ describe("packed search text rendering", () => {
         expect(Buffer.byteLength(body, "utf8")).toBeLessThanOrEqual(MAX_RENDER_FIELD_BYTES);
     });
 
+    it("renders a finding's evidence once, bounded, on a line of its own behind the bounded text", () => {
+        const finding = {
+            ...memoryResult(1, "The nightly import stops at the staging queue."),
+            category: "FINDING",
+            evidence: "src/queue.rs:41 returns AttemptsExhausted",
+            changedBy: { effect: "moot" as const },
+        };
+        const header = `[1] [memory] score=0.90 id=${finding.objectId} category=FINDING match=exact`;
+        expect(formatSearchResults("import", [finding]).split("\n").slice(2)).toEqual([
+            header,
+            "The nightly import stops at the staging queue.",
+            "Evidence: src/queue.rs:41 returns AttemptsExhausted",
+            "Changed (moot)",
+        ]);
+        const long = { ...finding, content: "c".repeat(2000), evidence: "e".repeat(2000) };
+        expect(formatSearchResults("import", [long]).split("\n").slice(2, 5)).toEqual([
+            header,
+            "c".repeat(1024),
+            `Evidence: ${"e".repeat(1024)}`,
+        ]);
+    });
+
     it("bounds the echoed query", () => {
         const text = formatSearchResults("q".repeat(5000), []);
         expect(Buffer.byteLength(text, "utf8")).toBeLessThan(MAX_RENDER_FIELD_BYTES + 200);

@@ -2109,6 +2109,45 @@ describe("eidnara_memory candidates", () => {
     });
 });
 
+describe("eidnara_memory create of a finding", () => {
+    const finding = {
+        action: "create",
+        category: "FINDING",
+        content: "The nightly import stops at the staging queue.",
+        evidence: "src/queue.rs:41 returns AttemptsExhausted",
+    };
+
+    test("a finding sent twice under one tool call is one memory with its evidence as the rationale", async () => {
+        const tool = harness();
+        // The evidence stands ahead of the reason, and a reduced call carries it as well.
+        const args = { ...finding, reason: "kept for later" };
+        const first = parseJson<CommitJson>(await tool.execute(args, "call-finding"));
+        const second = parseJson<CommitJson>(await tool.execute(reduced(args), "call-finding"));
+        expect(first.outcome).toBe("applied");
+        expect(second).toMatchObject({ outcome: "already applied", objectId: first.objectId });
+        expect(tool.kernel.liveRows().map((row) => row.decision)).toEqual([
+            {
+                decision_kind: "FINDING",
+                payload: { summary: finding.content, rationale: finding.evidence },
+            },
+        ]);
+    });
+
+    test("a finding without evidence is refused by what is missing and sends nothing", async () => {
+        const tool = harness();
+        const { evidence: _, ...bare } = finding;
+        const refusal =
+            "Error: a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.";
+        for (const args of [bare, { ...bare, evidence: " \n" }, { ...bare, reason: "kept" }]) {
+            expect(await tool.execute(args, "call-bare")).toBe(refusal);
+        }
+        expect(await tool.execute({ ...bare, evidence: 41 }, "call-number")).toBe(
+            "Error: 'evidence' must be a string",
+        );
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+});
+
 describe("eidnara_memory on what serves a write", () => {
     test("a_write_says_that_it_is_stored_for_search_and_enters_no_block", async () => {
         const tool = harness();

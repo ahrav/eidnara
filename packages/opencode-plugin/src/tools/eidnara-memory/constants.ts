@@ -6,7 +6,7 @@ import {
     type EidnaraMemoryAction,
 } from "./types";
 
-/** Positive-memory categories the tool accepts; the daemon validates categories on commit. */
+/** Positive-memory categories the tool accepts. The daemon stores a category as text, so the plugins alone refuse one. */
 export const V2_MEMORY_CATEGORIES = [
     "PROJECT_RULES",
     "ARCHITECTURE",
@@ -15,8 +15,15 @@ export const V2_MEMORY_CATEGORIES = [
     "NAMING",
 ] as const;
 
-/** Every category a write may carry: the positive taxonomy plus the anti-memory category. */
-export const WRITABLE_MEMORY_CATEGORIES = [...V2_MEMORY_CATEGORIES, ANTI_MEMORY_CATEGORY] as const;
+/** A result of an investigation, which carries what showed it. The daemon holds a frozen copy of the positive list, so this category stands apart from it. */
+export const FINDING_CATEGORY = "FINDING";
+
+/** Every category a write may carry: the positive taxonomy plus the finding and the anti-memory category. */
+export const WRITABLE_MEMORY_CATEGORIES = [
+    ...V2_MEMORY_CATEGORIES,
+    FINDING_CATEGORY,
+    ANTI_MEMORY_CATEGORY,
+] as const;
 
 /** One gloss per positive category; the `Record` key type fails to compile when the taxonomy changes without it. */
 const V2_MEMORY_CATEGORY_GLOSS: Record<(typeof V2_MEMORY_CATEGORIES)[number], string> = {
@@ -32,6 +39,9 @@ const POSITIVE_CATEGORY_LINE = V2_MEMORY_CATEGORIES.map(
 ).join(", ");
 
 export const EIDNARA_MEMORY_TOOL_NAME = "eidnara_memory";
+/** The schema's `evidence` description in both harnesses. */
+export const EIDNARA_MEMORY_EVIDENCE_DESCRIPTION =
+    "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.";
 export const EIDNARA_MEMORY_DESCRIPTION = `Durable project memories shared across sessions, served by the memory daemon.
 
 Memories are addressed by object id (mem_<32hex>). revise and merge supersede their targets with one new object and return its id; no token is passed. A result starting with "Error:" names the memory state and what to do next.
@@ -44,6 +54,7 @@ Actions:
 - merge: objectIds into one survivor + content/category or antiMemory.
 
 Positive categories (exact names): ${POSITIVE_CATEGORY_LINE}.
+${FINDING_CATEGORY}: a result of an investigation, kept with what showed it; give \`evidence\`.
 ${ANTI_MEMORY_CATEGORY} requires antiMemory, not content. Do not invent category names.
 
 A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.`;
@@ -123,6 +134,7 @@ export const EIDNARA_MEMORY_UNWRAP_RULES: ImitatedArgsSchema = {
     objectId: "string",
     objectIds: { type: "array", items: "string", maxItems: 20 },
     reason: "string",
+    evidence: "string",
     event: { type: "enum", values: EIDNARA_MEMORY_DISPUTE_EVENTS },
     evidenceId: "string",
     path: "string",

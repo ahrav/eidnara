@@ -27,6 +27,7 @@ import {
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
 import { isRecord } from "../../shared/record-type-guard";
+import { FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
     MAX_QUERY_ATOMS,
     MAX_RENDER_FIELD_BYTES,
@@ -65,6 +66,8 @@ export interface MemorySearchResult {
     work?: WorkInProgress;
     /** Present on a labeled capture row whose rationale holds `changed_by`: a session review found a later user message that replaced the statement or made it moot. */
     changedBy?: MemoryChange;
+    /** The rationale of a finding, which `content` then leaves out. */
+    evidence?: string;
 }
 
 /** A labeled row whose `changed_by` holds `effect` `replaced` or `moot`, a string `session`, and a string `message` supplies `effect`, and `memory` when the record names the row of the user's later sentence as a string. */
@@ -433,12 +436,15 @@ export function memoryResultFromRow(
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
     const work = decision ? workInProgressOf(row, decision) : undefined;
     const changedBy = decision ? changeOf(row, decision) : undefined;
+    const evidence =
+        decision?.decision_kind === FINDING_CATEGORY ? decision.payload.rationale : undefined;
     return {
         source: "memory",
         // `rowText` ranks the rationale, so the rationale renders too; a hit matched only in the rationale would otherwise display none of the matched terms and read as unrelated.
-        content: decision?.payload.rationale
-            ? `${decision.payload.summary}\n${decision.payload.rationale}`
-            : (decision?.payload.summary ?? ""),
+        content:
+            decision?.payload.rationale && evidence === undefined
+                ? `${decision.payload.summary}\n${decision.payload.rationale}`
+                : (decision?.payload.summary ?? ""),
         score,
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
@@ -447,6 +453,7 @@ export function memoryResultFromRow(
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),
         ...(changedBy === undefined ? {} : { changedBy }),
+        ...(evidence ? { evidence } : {}),
     };
 }
 
