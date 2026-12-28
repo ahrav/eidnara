@@ -95,10 +95,9 @@ impl GatewayProcess {
 
     pub fn send(&mut self, line: &[u8]) {
         let input = self.input.as_mut().expect("the input is open");
-        let written = input
-            .write_all(line)
-            .and_then(|()| input.write_all(b"\n"))
-            .and_then(|()| input.flush());
+        // One write of the line with its break: the process may end between two.
+        let line = [line, b"\n"].concat();
+        let written = input.write_all(&line).and_then(|()| input.flush());
         if let Err(error) = written {
             panic!(
                 "a request line was not written ({error}); standard error: {}",
@@ -285,9 +284,18 @@ pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
 
 /// `eidnara-host workspace erase-record` with `args` under `data_root`, in an environment that holds nothing else.
 pub fn erase_command(data_root: &Path, args: &[&str]) -> Command {
+    workspace_command(data_root, "erase-record", args)
+}
+
+/// `eidnara-host workspace delete-memory`, as [`erase_command`].
+pub fn delete_command(data_root: &Path, args: &[&str]) -> Command {
+    workspace_command(data_root, "delete-memory", args)
+}
+
+fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command {
     let mut command = Command::new(BIN);
     command
-        .args(["workspace", "erase-record"])
+        .args(["workspace", act])
         .args(args)
         .env_clear()
         .env("XDG_DATA_HOME", data_root);

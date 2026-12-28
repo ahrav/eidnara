@@ -187,8 +187,9 @@ sessions, and a long session keeps working inside its context window.
   and with the sign-in that it has itself. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
-  erased by its object id, as [Erasing one memory](#erasing-one-memory) says; no command erases the memory of one
-  project. A mark can take a memory out of the block and of search and leaves its text in the store. Deleting an OpenCode
+  erased by its object id, as [Erasing one memory](#erasing-one-memory) says, and every memory of one project by one
+  command, as [Deleting one project's memory](#deleting-one-projects-memory) says. A mark can take a memory out of the
+  block and of search and leaves its text in the store. Deleting an OpenCode
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
   statements. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until the store is removed. A note that the agent wrote with `eidnara_note` and dismissed
@@ -569,8 +570,9 @@ What a fresh install does:
   reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
   OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone.
   With `memory.auto_capture` set to `false`, no turn is queued
-  and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again
-  or drop it. `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
+  and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again,
+  drop it or delete the project's memory.
+  `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
   counts as several there. A later session of the same project and harness sends what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
   address, sends nothing of it, and neither does a session of OpenCode that calls a provider that your configuration
@@ -744,10 +746,11 @@ build, see `host status` read `stopped`, move its `context` away, put a copy of 
 build with its `--payload-dir` and digest. What the later build stored is then gone, and what you marked, retired,
 dropped or deleted after you made the copy is back as it stood then: a retired or marked memory is found and read again,
 messages that you dropped wait again, and the rows of a deleted session return and stay, since OpenCode no longer has
-that session to delete; mark, retire or drop the rest again. Where a memory's text was erased after you made the copy
-(the operation `erase_decision`, section 7.16 of [the wire document](docs/host-wire-protocol.md)), or an artifact was
-purged, do not put the copy back, and delete it, since it still holds that text. Right behind the start a Find can
-answer `unavailable` until the store is read: send it again.
+that session to delete; mark, retire or drop the rest again. Where a memory's text was erased or a project's
+memory was deleted after you made the copy (the operations `erase_decision` and `erase_project`, sections 7.16 and 7.17
+of [the wire document](docs/host-wire-protocol.md)), or an artifact was purged, do not put the copy back, and delete it,
+since it still holds that text. Right behind the start a Find can answer `unavailable` until the store is
+read: send it again.
 
 `host` works from any directory of the shell that ran the block; a new shell sets `contract` to the directory's path and
 defines `host` again. Once this build has been started under a data root, `host start` there takes no argument, until a
@@ -1178,8 +1181,10 @@ Turning Eidnara off deletes nothing. One memory is erased while the daemon runs,
 daemon stopped. Then run `eidnara daemon status` with the same two, and go on only when it says
 `stopped (not_running)`: a daemon that still runs writes on. With that answer the command exits with 1 and prints
 `Remediation: run_daemon_start`, which does not apply here. A daemon that `host.connection_file` names is stopped
-where it was started, and what it stored is there. Then delete what follows. There is no way back, and none to do it
-for one project.
+where it was started, and what it stored is there. Then delete what follows. There is no way back. For one project
+alone, its memories are erased while the daemon runs, as
+[Deleting one project's memory](#deleting-one-projects-memory) says; a delete leaves its sessions' history and its
+notes.
 
 - `~/.local/share/eidnara`: the memory and the history of every project, and the daemon's own files.
 - `~/.local/share/search-families` and `~/.local/share/search-lifecycle`, where they stand: the search files built from
@@ -1251,6 +1256,32 @@ command removes it short of deleting the store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
 rejected the erased one.
+
+### Deleting one project's memory
+
+`eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
+daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every
+revision in the store and retires the memory. It does the same for the list of files that your messages named. There
+is no way back. Run it as that section says, and for the memory of a project that a harness works in add `--directory`
+in the same way. The directory alone then says whose memory is deleted, and the id is not read, so check the directory
+before you run it. The delete also removes the messages that it finds waiting to be read for new memories. Close the
+project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that
+the delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a
+rule, so check the id: a mistyped one prints `done` too.
+
+Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
+says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
+as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
+it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
+command again; every other cause is one of an erase, and that section says what to do. The same command with the same
+`--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
+script that runs again by itself.
+
+A delete does not reach what an erase does not reach. Of a message that waited it can leave a copy of the text in the
+Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
+histories and summaries, the project's notes, source messages stored where source capture or memory review was turned
+on, and the record of which memories each session was shown; deleting all, as [Removing what Eidnara
+stored](#removing-what-eidnara-stored) says, removes these too.
 
 ## Configuration
 
