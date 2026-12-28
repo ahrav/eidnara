@@ -486,6 +486,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         dryRun
             ? "Dry run complete — nothing was written."
             : `Start a Pi session${canAugment ? " and try /eidnara-aug" : ""}`,
+        { harness: "Pi", models: allModels },
     );
     return 0;
 }

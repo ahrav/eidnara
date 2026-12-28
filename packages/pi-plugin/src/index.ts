@@ -107,6 +107,7 @@ import {
     TYPED_RECORD,
     tellingOfTheSwitch,
 } from "@eidnara/opencode/shared/memory-capture";
+import { beginsWithMemories } from "@eidnara/opencode/shared/memory-list";
 import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
@@ -146,7 +147,7 @@ import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-revi
 import { piNetworkEnvironment } from "./network-environment";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
-import { registerStatusLine } from "./status-line";
+import { registerStatusLine, showPass } from "./status-line";
 import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
 import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -247,7 +248,7 @@ function announceConfigRefusal(
     error: UnknownConfigKeyError,
     firstFactoryRun: boolean,
 ): void {
-    const refusal = `Eidnara is off: ${error.message}`;
+    const refusal = configRefusal(error);
     log.error(`${PREFIX} ${refusal} ${PI_RELOAD_RETRY}`);
     let reported = false;
     pi.on("session_start", (_event, ctx) => {
@@ -266,6 +267,8 @@ function announceConfigRefusal(
         }
     });
 }
+
+const configRefusal = (error: UnknownConfigKeyError) => `Eidnara is off: ${error.message}`;
 
 /** Module instances share the `globalThis` flag across `/reload`, so Pi shows the home-directory warning at most once per process. */
 const PI_HOME_NOTICE_SHOWN = Symbol.for("eidnara.pi.home-notice-shown");
@@ -767,6 +770,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return resolveProjectDepsForDir(ctx.cwd);
     }
 
+    /** The project of `ctx`, or what the start says of a root whose file it refuses, for a status that names the state. */
+    function resolveProjectDepsOrRefusal(ctx: { cwd: string }): ResolvedPiProjectDeps | string {
+        try {
+            return resolveCurrentProjectDeps(ctx);
+        } catch (error) {
+            if (error instanceof UnknownConfigKeyError) return configRefusal(error);
+            throw error;
+        }
+    }
+
     const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, loaded);
     projectDepsByDir.set(projectDir, bootProjectDeps);
     const todowriteEnabled = bootProjectDeps.config.todowrite.enabled !== false;
@@ -978,7 +991,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         ...daemonSessionDeps,
         kernelClient,
         resolveProjectSettings: (ctx) => {
-            const { projectIdentity: identity, config: cfg } = resolveCurrentProjectDeps(ctx);
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string") return deps;
+            const { projectIdentity: identity, config: cfg, admission } = deps;
             return {
                 projectIdentity: identity,
                 protectedTags: cfg.protected_tags,
@@ -987,8 +1002,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 executeThresholdTokens: cfg.execute_threshold_tokens,
                 memoryOff: memoryOffNotice(cfg),
                 storedMemoryOff: storedMemoryOffNotice(cfg),
-                memoryNotice: memoryExtractionNotice(cfg),
+                memoryNotice: memoryExtractionNotice(cfg, admission),
                 unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
+                beginsWithMemories: beginsWithMemories(cfg),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
         },
@@ -996,11 +1012,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-status");
     const paintMemoryNotice = registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) =>
-            memoryOffNotice(resolveCurrentProjectDeps(ctx).config) ??
-            memoryExtractionStatus(resolveCurrentProjectDeps(ctx).config) ??
-            (unreadProjectFileNotice(ctx.cwd) &&
-                "A settings file in this directory is not read: see /eidnara-status."),
+        memoryNotice: (ctx) => {
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string") return deps;
+            return (
+                // Off is what a file says readably, so it holds also where another part of the settings is refused.
+                memoryOffNotice(deps.config) ??
+                memoryExtractionStatus(deps.config, deps.admission) ??
+                (unreadProjectFileNotice(ctx.cwd) &&
+                    "A settings file in this directory is not read: see /eidnara-status.")
+            );
+        },
     });
     const offNotice = summarizerOffNotice(config);
     if (offNotice !== undefined) warn(offNotice);
@@ -1077,7 +1099,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
             return identity ? root : undefined;
         },
-        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        memoryNotice: (ctx) => {
+            const { config, admission } = resolveCurrentProjectDeps(ctx);
+            return memoryExtractionNotice(config, admission);
+        },
         autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
@@ -1134,12 +1159,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
-        // The plugin sends the offer for the paired user entries after the transform runs.
-        const offerTyped = prepareTypedOffer(sessionId, ctx);
+        // Ahead of the transform, which can wait for the daemon's store. A Pi that is killed during that wait takes with
+        // it what it has not sent.
+        offerTyped(sessionId, ctx);
         try {
             const deps = resolveCurrentProjectDeps(ctx);
             const eidnaraFolds = isCompactionEnabled(deps.config);
-            if (!eidnaraFolds && !deps.projectIdentity) return undefined;
+            if (!eidnaraFolds && !deps.projectIdentity) {
+                showPass(ctx, sessionId, false);
+                return undefined;
+            }
             const model = ctx.model;
             const geometry = model
                 ? resolvePiWindowGeometry({ rawContextWindow: model.contextWindow, model })
@@ -1215,6 +1244,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     })),
             });
             const { outcome } = result;
+            showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
             for (const [isDue, noticed, notice] of [
                 [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
@@ -1257,9 +1287,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             return { messages: result.messages as unknown as typeof event.messages };
         } catch (error) {
             warnFailed(sessionId, "context transform declined:", error);
+            showPass(ctx, sessionId, false);
             return undefined;
-        } finally {
-            offerTyped?.();
         }
     });
     info("registered context transform handler");
@@ -1312,9 +1341,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** The context of the latest call of capture, for what an answer of the daemon says to the user. */
     let captureContext: ExtensionContext | undefined;
     const captureClient = tellingOfTheSwitch(moduleClient, config, (notice, isFirst) => {
-        if (isFirst) warn(notice);
+        const words = notice();
+        if (isFirst) warn(words);
         if (!captureContext?.hasUI) return false;
-        captureContext.ui.notify(notice, "warning");
+        captureContext.ui.notify(words, "warning");
         return true;
     });
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
@@ -1696,29 +1726,28 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return (entryId: string) => paired?.peek(entryId);
     }
     /**
-     * Ahead of a model call, pairs the new user entries and returns the start of their offer, so
-     * that a run that never ends still has its typed text captured. The offer first holds what the
-     * daemon may not have taken of the last 48 hours, so that its queue takes the messages in the
-     * branch's order: the entries behind the stored leaf, or from the branch's start where this
-     * process holds none, up to the one the pairing last read. The daemon can still extract out of
-     * that order: a source that waits for a retry lets later ones pass, and its clock, which dates
-     * each source, can step back between two. Where the branch no longer holds that leaf or that
-     * last entry, the offer is the new entries alone. Those carry no age bound: the run's end skips
-     * one that a clock's step put past 48 hours. Where the daemon refuses an offer for what it
-     * holds, the new entries go alone, so that an entry it never takes holds back no newly typed
-     * statement; a full queue, a failed store or a lost call keeps the order for a later offer. The
-     * offer does not wait for the daemon; the run's end, a switch and the shutdown await it before
-     * they read the branch or close the session's routes, and the checkpoint's receipts then skip
-     * the same message.
+     * Ahead of a model call, pairs the new user entries and starts their offer, so that a run that
+     * never ends still has its typed text captured. The offer first holds what the daemon may not
+     * have taken of the last 48 hours, so that its queue takes the messages in the branch's order:
+     * the entries behind the stored leaf, or from the branch's start where this process holds none,
+     * up to the one the pairing last read. The daemon can still extract out of that order: a source
+     * that waits for a retry lets later ones pass, and its clock, which dates each source, can step
+     * back between two. Where the branch no longer holds that leaf or that last entry, the offer is
+     * the new entries alone. Those carry no age bound: the run's end skips one that a clock's step
+     * put past 48 hours. Where the daemon refuses an offer for what it holds, the new entries go
+     * alone, so that an entry it never takes holds back no newly typed statement; a full queue, a
+     * failed store or a lost call keeps the order for a later offer. The offer does not wait for
+     * the daemon; the run's end, a switch and the shutdown await it before they read the branch or
+     * close the session's routes, and the checkpoint's receipts then skip the same message.
      */
-    function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
+    function offerTyped(sessionId: string, ctx: ExtensionContext): void {
         // The pairing moves this mark past the entries it pairs.
         const lastRead = typingBySession.get(sessionId)?.readLeaf;
         const paired = pairTypedSafely(sessionId, ctx.sessionManager);
-        if (paired.length === 0) return undefined;
+        if (paired.length === 0) return;
         try {
             const scope = captureScope(ctx);
-            if (!scope) return undefined;
+            if (!scope) return;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
             const stored = checkpointedLeafBySession.get(sessionId);
             // The pairing has synced the branch's index.
@@ -1735,35 +1764,31 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const earlier = [...piCaptureMessages(waiting, { notBefore, typed })];
             const added = [...piCaptureMessages(paired, { typed })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
-            return () => {
-                const previous = typedOffers.get(sessionId);
-                const offer = (async () => {
-                    await previous;
-                    try {
-                        await send([...earlier, ...added]).catch((error) => {
-                            if (error?.code !== "invalid_params" || earlier.length === 0)
-                                throw error;
-                            warnFailed(
-                                sessionId,
-                                "memory capture refused; offering the new input alone:",
-                                error,
-                            );
-                            return send(added);
-                        });
-                    } catch (error) {
-                        warnFailed(sessionId, "memory capture of typed input pending:", error);
-                        logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
-                    }
-                })();
-                typedOffers.set(sessionId, offer);
-                void offer.then(() => {
-                    if (typedOffers.get(sessionId) === offer) typedOffers.delete(sessionId);
-                });
-            };
+            const previous = typedOffers.get(sessionId);
+            const offer = (async () => {
+                await previous;
+                try {
+                    await send([...earlier, ...added]).catch((error) => {
+                        if (error?.code !== "invalid_params" || earlier.length === 0) throw error;
+                        warnFailed(
+                            sessionId,
+                            "memory capture refused; offering the new input alone:",
+                            error,
+                        );
+                        return send(added);
+                    });
+                } catch (error) {
+                    warnFailed(sessionId, "memory capture of typed input pending:", error);
+                    logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
+                }
+            })();
+            typedOffers.set(sessionId, offer);
+            void offer.then(() => {
+                if (typedOffers.get(sessionId) === offer) typedOffers.delete(sessionId);
+            });
         } catch (error) {
             warnFailed(sessionId, "memory capture of typed input not offered:", error);
             logFact("capture", { event: "lost", ...errorFields(error) }, sessionId);
-            return undefined;
         }
     }
     function setCaptureStatus(ctx: ExtensionContext, status: string | undefined): void {
@@ -1929,7 +1954,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (ctx.mode === "print" || ctx.mode === "json") return;
         const drain = () => {
             try {
-                if (memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config)) return;
+                const { config, admission } = resolveCurrentProjectDeps(ctx);
+                if (memoryExtractionNotice(config, admission)) return;
                 const scope = captureScope(ctx);
                 if (scope) scheduleMemoryDrain(ctx, scope);
             } catch (error) {

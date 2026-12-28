@@ -216,7 +216,7 @@ pub(crate) struct ArrayView<'a, 'm> {
 }
 
 impl ArrayView<'_, '_> {
-    fn has(&self, mid: &str) -> bool {
+    pub(crate) fn has(&self, mid: &str) -> bool {
         let mut live = self.messages.live_messages();
         live.any(|message| message.mid == mid)
     }
@@ -227,18 +227,9 @@ impl ArrayView<'_, '_> {
         live.any(|message| id_digest(&message.mid) == digest)
     }
 
-    /// Whether the user took back the turn of the list whose message stood at `place`.
-    ///
-    /// An undo cuts the end of the array off, from a prompt on, and the next prompt comes in its place. So the newest
-    /// message is gone, and the prompt of the list's turn, and that of the turn behind it. What was known before ends with
-    /// the message right ahead of that prompt, or further ahead where the undo went back more turns than this one: then
-    /// that message is gone as well, and the first one of the array still stands. A compaction of the host takes the
-    /// beginning of the array, and a context edit something between.
-    ///
-    /// Behind an undo of the very first turn nothing known is left, and the array is the next prompt alone. That is all
-    /// that can show it for a list without a place: a hook can come late, behind passes that did not see its call, so
-    /// nobody knows of which turn it is.
-    fn shows_an_undo(&self, place: Option<&TodoPlace>) -> bool {
+    /// Whether the end of the array was cut off behind [`Self::last_known`], with a prompt in its place, as an undo
+    /// leaves it. Behind an undo of the very first turn nothing known is left, and the array is the next prompt alone.
+    pub(crate) fn ends_in_a_new_prompt(&self) -> bool {
         let newest_seen = self.newest_seen.and_then(split_block_id);
         if newest_seen.is_none_or(|(mid, _)| self.has(mid)) {
             return false;
@@ -252,11 +243,25 @@ impl ArrayView<'_, '_> {
             let is_a_summary = message.ck.meta.summary || is_reserved_id(&message.mid);
             is_prompt(message) && !(is_a_summary && self.last_known.is_none())
         });
-        if !is_next_prompt {
+        is_next_prompt && (self.last_known.is_some() || behind.next().is_none())
+    }
+
+    /// Whether the user took back the turn of the list whose message stood at `place`.
+    ///
+    /// An undo cuts the end of the array off, from a prompt on, and the next prompt comes in its place. So the newest
+    /// message is gone, and the prompt of the list's turn, and that of the turn behind it. What was known before ends
+    /// with the message right ahead of that prompt, or further ahead where the undo went back more turns than this one:
+    /// then that message is gone as well, and the first one of the array still stands. A compaction of the host takes
+    /// the beginning of the array, and a context edit something between.
+    ///
+    /// An undo of the very first turn is all that can show it for a list without a place: a hook can come late, behind
+    /// passes that did not see its call, so nobody knows of which turn it is.
+    fn shows_an_undo(&self, place: Option<&TodoPlace>) -> bool {
+        if !self.ends_in_a_new_prompt() {
             return false;
         }
         if self.last_known.is_none() {
-            return behind.next().is_none();
+            return true;
         }
         let Some(place) = place else {
             return false;

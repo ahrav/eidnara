@@ -18,9 +18,10 @@
 //! with the time that stands is not read, and a message of the time that capture was off, whose time is later than that
 //! of the last look, can be.
 
+use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use memory_store::{CaptureMark, MemoryStore};
 use serde_json::json;
@@ -31,6 +32,9 @@ use crate::config::{
 };
 use crate::dispatch::PreparedOutcome;
 use crate::{now_ms, respond};
+
+/// How long a [`UserConsent`] waits for a look, for the line of who tells that one gave no answer.
+pub(crate) const LOOK_ANSWERS_WITHIN: Duration = USER_FILE_ANSWERS;
 
 /// How long a session that was opened with capture off has no look made behind one that found a no.
 const LOOKS_AGAIN_AFTER_MS: i64 = 60 * 1_000;
@@ -287,7 +291,7 @@ impl UserConsent<(CaptureWord, SummaryWord)> {
     /// What the user's file says of capture and of new summaries, by the file under the base directories that `base`
     /// names. One look finds both.
     pub(crate) fn of_user_file(
-        base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
+        base: impl Fn() -> (Option<OsString>, Option<OsString>) + Send + Sync + 'static,
         switch: &Arc<CaptureSwitch>,
     ) -> Self {
         let switch = Arc::clone(switch);

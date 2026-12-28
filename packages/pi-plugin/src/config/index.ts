@@ -3,10 +3,12 @@ import { realpathSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
     resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
     findTierFile,
     isMissingTier,
     readTierFile,
@@ -104,6 +106,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         // a directory, so either becomes this file's load warning instead of a hang.
         read = readTierFile(path, scope);
         const { rawText, rejections: refusals } = read;
+        checkNesting(rawText, 1);
         const screen =
             scope === "user"
                 ? screenUserTier(rawText)
@@ -115,6 +118,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             // Project configs cannot expand `{env:}` or `{file:}` tokens because they may expose secrets.
             isProjectConfig: scope === "project",
         });
+        // A token outside a string can bring containers with it.
+        checkNesting(substituted.text);
         const rejectedKeyPaths: (string | number)[][] = [];
         const parsed = parseConfigJsonc<unknown>(substituted.text, {
             onRejectedKey: (keyPath) => rejectedKeyPaths.push([...keyPath]),
@@ -475,6 +480,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
+    const fault = userPath === undefined ? homeFault("load") : undefined;
+    if (fault) warnings.push(`[user config] ${fault}; using defaults for this file.`);
 
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {

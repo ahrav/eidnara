@@ -13,6 +13,7 @@ import {
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
 import {
+    checkNesting,
     describeFoldAuthority,
     type FoldAuthority,
     findTierFile,
@@ -382,16 +383,17 @@ export async function runDoctor(
     let failCount = 0;
     // Failures that a `--force` repair verifiably cleared; the exit code excludes them.
     let repairedCount = 0;
+    // The words are doctor's for Pi: a screen reader says no sign, and a search finds a word.
     const pass = (msg: string) => {
-        log.success(msg);
+        log.success(`PASS ${msg}`);
         passCount++;
     };
     const warn = (msg: string) => {
-        log.warn(msg);
+        log.warn(`WARN ${msg}`);
         warnCount++;
     };
     const fail = (msg: string) => {
-        log.error(msg);
+        log.error(`FAIL ${msg}`);
         failCount++;
     };
 
@@ -586,11 +588,13 @@ export async function runDoctor(
             const { rawText, rejections } = readTierFile(tier.path, tier.label);
             if (rejections.length > 0) throw new Error(rejections.join("; "));
             failed = "parse failed";
+            checkNesting(rawText, 1);
             const substituted = substituteConfigVariables({
                 text: rawText,
                 configPath: tier.path,
                 isProjectConfig: tier.isProjectConfig,
             }).text;
+            checkNesting(substituted);
             parseJsoncObject(substituted);
             pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC`);
         } catch (err) {
