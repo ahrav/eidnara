@@ -431,26 +431,32 @@ fn clear_claims(
             held.insert(digest);
         }
     }
-    let (descriptors, evidence) = published_ids(decisions.iter())?;
+    let (_, evidence) = published_ids(decisions.iter())?;
     let own: HashSet<&String> = evidence.iter().collect();
-    let (_, (stands, end)) = store.preview(Instant::now() + READ_WAIT, |preview| {
-        let mut stands = false;
-        for id in &evidence {
-            stands |= preview.evidence_standing(id)?.is_some_and(|standing| {
-                let live = &standing.live_evidence;
-                project && live.contains(id)
-                    || held.contains(&standing.artifact_digest)
-                        && live.iter().all(|id| own.contains(id))
-            });
+    let (mut stands, mut end) = (false, commit_seq);
+    // A reader and a look at a stop for each part, since a project's ids are many.
+    for decisions in decisions.chunks(width) {
+        if stopped() {
+            return Err(KernelError::Deadline);
         }
-        let mut end = commit_seq;
-        for id in &descriptors {
-            if let Some(state) = preview.object_state(id)? {
-                end = end.max(state.object.invalidated_commit_seq.unwrap_or(i64::MAX));
+        let (descriptors, evidence) = published_ids(decisions.iter())?;
+        store.preview(Instant::now() + READ_WAIT, |preview| {
+            for id in &evidence {
+                stands |= preview.evidence_standing(id)?.is_some_and(|standing| {
+                    let live = &standing.live_evidence;
+                    project && live.contains(id)
+                        || held.contains(&standing.artifact_digest)
+                            && live.iter().all(|id| own.contains(id))
+                });
             }
-        }
-        Ok((stands, end))
-    })?;
+            for id in &descriptors {
+                if let Some(state) = preview.object_state(id)? {
+                    end = end.max(state.object.invalidated_commit_seq.unwrap_or(i64::MAX));
+                }
+            }
+            Ok(())
+        })?;
+    }
     Ok((!stands, end))
 }
 
