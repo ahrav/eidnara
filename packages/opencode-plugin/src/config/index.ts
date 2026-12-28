@@ -12,6 +12,7 @@ import { setWindowOverlayPath } from "../shared/window-geometry";
 import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
     findTierFile,
     isMissingTier,
     readTierFile,
@@ -155,6 +156,7 @@ function loadConfigTextDetailed(
     refusals: readonly string[] = [],
 ): LoadedConfigFileDetailed {
     try {
+        checkNesting(rawText, 1);
         const screen =
             source === "user"
                 ? screenUserTier(rawText)
@@ -164,6 +166,8 @@ function loadConfigTextDetailed(
             configPath,
             isProjectConfig: source === "project",
         });
+        // A token outside a string can bring containers with it.
+        checkNesting(substituted.text);
         const rejectedKeyPaths: (string | number)[][] = [];
         const parsed: unknown = parseConfigJsonc(substituted.text, {
             onRejectedKey: (path) => rejectedKeyPaths.push([...path]),
