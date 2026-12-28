@@ -4,7 +4,7 @@ import productionInputs from "../../../../../release/production-inputs.lock.json
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
-import { installFitsClosure } from "../../shared/harness-closure-fit";
+import { anyRelease, installFitsClosure } from "../../shared/harness-closure-fit";
 import {
     AdmissionClass,
     AwsSourceError,
@@ -63,8 +63,12 @@ import {
 } from "../../shared/host-lifecycle/paths";
 import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
 import { startingEnvironment } from "../../shared/host-lifecycle/starting-environment";
+import {
+    unconfirmedDaemon,
+    unconfirmedDaemonOf,
+} from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { log, logFact } from "../../shared/logger";
-import type { MovedAddresses } from "../../shared/moved-address";
+import { type MovedAddresses, NOT_TOLD } from "../../shared/moved-address";
 import { networkNotice } from "../../shared/network-report";
 import {
     type AddressSource,
@@ -102,6 +106,8 @@ const REQUEST_TIMER_MARGIN_MS = 1_000;
 export interface ManagedDemandResult {
     ok: boolean;
     reason: string;
+    /** The daemon's state behind a refused start. */
+    state?: string;
     storage: StorageReadiness | null;
     /** `false` where no daemon said so: the look for the store failed. */
     storageReported?: boolean;
@@ -120,6 +126,8 @@ export interface ManagedDemandStart {
     reportRefusedRoot?: (obstacle?: string) => void;
     /** Reports that the daemon the user's connection file names is of another build. A managed one is judged by the start check. */
     reportForeignDaemon?: () => void;
+    /** Reports that the user's connection file is not there. A file that is refused, or whose daemon is gone, is no such case. */
+    reportAbsentConnectionFile?: (file: string) => void;
 }
 
 export interface HostModuleTransportOptions {
@@ -159,6 +167,7 @@ export interface LazyManagedDemandStartOptions {
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
     onForeignDaemon?: () => void;
+    onAbsentConnectionFile?: (file: string) => void;
     /** Receives the {@link networkNotice} of a daemon that reaches the providers by another way than this process. */
     onNetworkNotice?: (notice: string) => void;
     /** The environment that decides how the daemon's model calls reach a provider; by default the one this process was started with. */
@@ -173,14 +182,16 @@ const movedProviders = (addresses: MovedAddresses | undefined): readonly string[
 
 /**
  * The version of what a route claims by `env` and `addresses`. While these are not known it claims as if each provider
- * were moved, and an answer that names all of them has a version of its own, or nobody would be told of it.
+ * were moved, and an answer that names all of them has a version of its own, or nobody would be told of it. The same holds
+ * for Bedrock while the daemon has not told its address.
  */
 function claimVersion(
     env: Record<string, string | undefined>,
     addresses: MovedAddresses | undefined,
 ): string {
     const version = managedCredentialSourceVersion(env, movedProviders(addresses));
-    return addresses === undefined ? `unknown ${version}` : version;
+    if (addresses === undefined) return `unknown ${version}`;
+    return Object.values(addresses).includes(NOT_TOLD) ? `not told ${version}` : version;
 }
 
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
@@ -351,15 +362,40 @@ export function harnessForParentPackage(parentPackageName: string): ClosureHarne
     return null;
 }
 
+/**
+ * Whether the launcher of Pi's own installer started this Pi on the Node.js that the installer brought, which it puts
+ * ahead of PATH. The launcher leaves its directory in `PI_MANAGED_INSTALL_ROOT`. Each child inherits that, so this Pi has
+ * to be one of the releases there, and its Node.js the one that the launcher takes.
+ */
+function isInstallersNode(
+    executable: string,
+    entrypoint: string | undefined,
+    resolvePath: (path: string) => string,
+    env: Readonly<Record<string, string | undefined>>,
+): boolean {
+    const install = env.PI_MANAGED_INSTALL_ROOT;
+    const data = env.XDG_DATA_HOME || (env.HOME && `${env.HOME}/.local/share`);
+    if (!install || !data || entrypoint === undefined) return false;
+    try {
+        return (
+            resolvePath(entrypoint).startsWith(`${resolvePath(`${install}/releases`)}/`) &&
+            resolvePath(executable) === resolvePath(`${data}/pi-node/current/bin/node`)
+        );
+    } catch {
+        return false;
+    }
+}
+
 function closureCandidate(
     closure: HarnessClosure,
     executable: string,
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
+    env: Readonly<Record<string, string | undefined>>,
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
-    | { withheld: string; otherRelease?: true; otherNode?: true } {
+    | { withheld: string; otherRelease?: true; otherNode?: Withheld["otherNode"] } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
@@ -375,7 +411,9 @@ function closureCandidate(
         ) {
             return {
                 withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
-                otherNode: true,
+                otherNode: isInstallersNode(executable, entrypoint, resolvePath, env)
+                    ? "brought"
+                    : true,
             };
         }
         const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
@@ -428,17 +466,18 @@ function runnerOffer(
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
+    env: Readonly<Record<string, string | undefined>> = process.env,
 ): RunnerOffer {
     // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
     // release than the one that runs here.
     const attempts = closures.map((closure) =>
-        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
+        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion, env),
     );
     // Where no closure fits, the reason that counts is that of the one whose release is installed.
     const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
     const result = attempts.find((attempt) => "candidate" in attempt) ??
         attempts[installed] ?? {
-            withheld: `the installed release is not ${closures.map(({ version }) => version).join(" or ")}`,
+            withheld: `the installed release is not ${anyRelease(closures.map(({ version }) => version))}`,
         };
     if ("candidate" in result) return { candidate: result.candidate };
     // The daemon can have its copy from before an upgrade. It takes the one of this digest, or of another that it
@@ -447,7 +486,7 @@ function runnerOffer(
     return {
         withheld: {
             reason: result.withheld,
-            ...("otherNode" in result ? { otherNode: true } : {}),
+            ...("otherNode" in result ? { otherNode: result.otherNode } : {}),
         },
         ...(named === undefined
             ? {}
@@ -511,6 +550,7 @@ export function buildManagedStartupEnvelope(
             entrypoint,
             resolvePath,
             interpreterVersion,
+            env,
         );
         candidate = offer.candidate;
         if (offer.withheld !== undefined) reportWithheld(harness, offer.withheld.reason);
@@ -539,14 +579,14 @@ export function createLazyManagedDemandStart(
     const start: ManagedDemandStart = async (request): Promise<ManagedDemandResult> => {
         // The caller's time runs from here. Preparation is synchronous and can outlast it, as where a busy disk syncs the launcher's copy; `demandStart` then begins the start and lets the caller go.
         const cameAt = performance.now();
-        const attempt =
-            policy ??
-            createManagedLifecyclePolicy({
-                mode: "mutating",
-                declaringModuleUrl: options.declaringModuleUrl,
-                parentPackageName: options.parentPackageName,
-                startedEnvironment: options.startedEnvironment,
-            });
+        const attempt = policy?.hasLaunchTarget
+            ? policy
+            : createManagedLifecyclePolicy({
+                  mode: "mutating",
+                  declaringModuleUrl: options.declaringModuleUrl,
+                  parentPackageName: options.parentPackageName,
+                  startedEnvironment: options.startedEnvironment,
+              });
         if (attempt.hasLaunchTarget) policy = attempt;
         let startupEnvelope: NativeStartupEnvelope;
         let started: Readonly<Record<string, string | undefined>>;
@@ -587,6 +627,7 @@ export function createLazyManagedDemandStart(
         return {
             ok: outcome.result.ok,
             reason: outcome.result.reason,
+            state: outcome.result.state,
             storage: outcome.storage,
             ...(outcome.storageReported === undefined
                 ? {}
@@ -602,6 +643,7 @@ export function createLazyManagedDemandStart(
         options.onRefusal?.(reason, remediation, undefined, "unavailable", obstacle);
     };
     start.reportForeignDaemon = () => options.onForeignDaemon?.();
+    start.reportAbsentConnectionFile = (file) => options.onAbsentConnectionFile?.(file);
     return start;
 }
 
@@ -1572,7 +1614,8 @@ export class HostModuleTransport {
         // The client of a Pi reads its variables at each call, and an extension can set one behind Pi's start.
         const environments = () =>
             getHarness() === "pi" ? [startedWith(projectRoot, source) ?? {}, process.env] : [];
-        const endpoint = environments().some((env) => calledEndpoint(env) !== undefined)
+        const namesEndpoint = () => environments().some((env) => calledEndpoint(env) !== undefined);
+        let endpoint = namesEndpoint()
             ? await untilAborted(
                   bedrockEndpointOf(
                       client,
@@ -1704,6 +1747,13 @@ export class HostModuleTransport {
                         setTimeout(resolve, budget.stageBudgetMs(delayMs)),
                     );
                     delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
+                    // A daemon that is starting can tell its address once it has measured its model calls.
+                    if (endpoint === undefined && namesEndpoint())
+                        endpoint = await bedrockEndpointOf(
+                            client,
+                            budget.stageBudgetMs(BEDROCK_QUESTION_MS),
+                            checked.expectedDaemonId,
+                        );
                     if (budget.isExpired()) throw refused;
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
                     assertWanted();
@@ -1919,11 +1969,9 @@ export class HostModuleTransport {
             ...(deadline ? { deadlineMs: Math.max(0, deadline.remainingMs()) } : {}),
         });
         if (!outcome.ok) {
-            const error = new Error(`managed daemon demand failed: ${outcome.reason}`) as Error & {
-                code?: string;
-            };
-            error.code = outcome.reason;
-            throw error;
+            const { reason: code, state } = outcome;
+            const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
+            throw Object.assign(new Error(said), { code, state });
         }
         if (outcome.storage !== "ready") {
             const code =
@@ -2188,6 +2236,8 @@ export class HostModuleTransport {
                 const expiry = isSnapshotDeadlineExpiry(error);
                 this.snapshotExpiries = expiry ? this.snapshotExpiries + 1 : 0;
                 if (!expiry || this.snapshotExpiries > 1) this.beginBackoff(error);
+                if (this.connectionOrigin === "explicit" && errorCodeOf(error) === "not_found")
+                    this.demandStart?.reportAbsentConnectionFile?.(connectionFile);
                 throw error;
             }
         })();
@@ -2215,7 +2265,8 @@ export class HostModuleTransport {
     private connectionBackoffError(): Error & { code?: string; behind?: unknown } {
         const remainingMs = Math.max(0, Math.ceil(this.nextProbeMs - performance.now()));
         const error = new Error(
-            `daemon connection backoff active for another ${remainingMs} ms`,
+            unconfirmedDaemonOf(this.failure) ??
+                `daemon connection backoff active for another ${remainingMs} ms`,
         ) as Error & { code?: string; behind?: unknown };
         error.code = CONNECTION_BACKOFF_CODE;
         // Not its `cause`: a chain with a lost connection in it reads as one.

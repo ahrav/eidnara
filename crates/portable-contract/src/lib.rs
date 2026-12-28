@@ -63,12 +63,11 @@ pub use request::{
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach`. The gateway does not serve it yet, so [`SERVED_VERSIONS`] does not hold it; the
-/// conformance crate's `ScriptedProvider::both_versions` serves it from a list of its own.
+/// The contract version that adds `reach`.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.
-pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION];
+pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION, CONTRACT_VERSION_2];
 
 /// The source of the records a host sends in a Find's `candidates`, one fixed name for every host. A build serves it
 /// only where its capabilities list it.

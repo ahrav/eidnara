@@ -23,7 +23,7 @@
 //! A case of version 2 of the contract sends `reach` ([`ReachCall`]) on a binding of that version, and names a memory of
 //! a workspace it mapped under the alias that reaches it. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version. No case of the release is one:
-//! [`ScriptedProvider::both_versions`] serves this crate's own, and a real build binds version 1 alone. They fail behind
+//! [`ScriptedProvider::both_versions`] serves this crate's own, and so does a build whose gateway binds version 2. They fail behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and one of them ranks records by their count of
 //! terms, where the contract leaves scoring to the provider.
 //!
@@ -110,7 +110,7 @@ pub fn fixtures_dir() -> PathBuf {
 }
 
 /// The directory of this crate's cases of version 2 of the contract, which no release names yet.
-/// [`ScriptedProvider::both_versions`] serves them, and no build of this repository binds version 2 yet. A repository
+/// [`ScriptedProvider::both_versions`] serves them, and so does a build whose gateway binds version 2. A repository
 /// that takes this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2.
 ///
 /// The path is `fixtures-version-2/` of the crate's manifest directory, fixed and unchecked as [`fixtures_dir`]'s is.

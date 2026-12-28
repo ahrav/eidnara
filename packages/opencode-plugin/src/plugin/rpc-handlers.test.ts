@@ -15,6 +15,7 @@ import type { RustModeModuleClient } from "../hooks/context/transform-session-cl
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
+import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
 import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
@@ -385,6 +386,9 @@ describe("registerRpcHandlers", () => {
         })) as unknown as StatusDetail;
         expect(diskReads).toBe(1);
         expect(detail.foldAuthorityLines).toContain(
+            "- Compaction is disabled: no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart",
+        );
+        expect(detail.foldAuthorityLines).toContain(
             "- On disk: OpenCode's native compaction folds (no summarizer model is configured)",
         );
     });
@@ -677,6 +681,18 @@ describe("registerRpcHandlers", () => {
         });
         // A failure is not cached, so the next poll asks the daemon again.
         expect(calls).toEqual(["session.status", "session.status"]);
+
+        const refused = Object.assign(new Error("a text"), {
+            code: "incompatible_daemon",
+            state: "running",
+        });
+        const behindAnUpdate = register({}, refused).handlers;
+        expect(await behindAnUpdate.get("status-detail")?.({ sessionId })).toEqual({
+            error: UNCONFIRMED_DAEMON,
+        });
+        expect(await behindAnUpdate.get("sidebar-snapshot")?.({ sessionId })).toEqual({
+            error: "sidebar snapshot unavailable",
+        });
     });
 
     test("status-detail classifies a restored child from host metadata before reporting isSubagent", async () => {

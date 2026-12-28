@@ -10,7 +10,7 @@ use std::{ffi::OsString, time::Duration};
 use host_runtime::CancellationToken;
 use host_runtime::model_execution::aws_source::AwsProfileSource;
 use host_runtime::model_execution::backend::{
-    BackendFuture, BackendRequest, EventSink, Harness, LlmExecutionBackend,
+    BackendFuture, BackendRequest, EventSink, Harness, HarnessDispatchBackend, LlmExecutionBackend,
 };
 use host_runtime::model_execution::protocol::{self, Request};
 use host_runtime::model_execution::subprocess::EnvSnapshot;
@@ -525,6 +525,42 @@ async fn health_reports_unavailable_when_no_harness_can_run() {
     assert_eq!(
         state(&[Harness::OpenCode, Harness::Pi]).await,
         (host_runtime::HealthStatus::Degraded, "unavailable".into())
+    );
+}
+
+/// Each health round asks for what a backend knows, through the dispatch as well, and never the question that reads a
+/// whole closure.
+#[tokio::test]
+async fn health_does_not_have_a_closure_read() {
+    struct Standing;
+    impl LlmExecutionBackend for Standing {
+        fn execute(
+            &self,
+            _request: BackendRequest,
+            _events: EventSink,
+            _cancel: CancellationToken,
+        ) -> BackendFuture {
+            unreachable!("health never executes a run")
+        }
+        fn unavailable_reason(&self, _harness: Harness) -> Option<&'static str> {
+            Some("closure_incomplete")
+        }
+        fn standing_reason(&self, _harness: Harness) -> Option<&'static str> {
+            None
+        }
+    }
+    let component = ModelExecutionComponent::new(
+        Arc::new(HarnessDispatchBackend::new(
+            Arc::new(Standing),
+            Arc::new(Unavailable(&[Harness::Pi])),
+        )),
+        support::model_execution::state_root(),
+    );
+    let report = component.health().await;
+    assert_eq!(report.status, host_runtime::HealthStatus::Ok);
+    assert_eq!(
+        report.metrics.expect("model_execution reports metrics")["model_execution_state"],
+        "ready"
     );
 }
 

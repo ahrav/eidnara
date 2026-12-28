@@ -90,15 +90,15 @@ describe("README search claim", () => {
         );
     });
 
-    test("the Scope and lifetime bullet says that another worktree, clone or submodule has none of a project's statements", () => {
-        expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
-            "A second worktree (git worktree add), a second clone and a submodule are projects of their own: each begins without the statements of the others, and no command copies them. Memory is kept by the path, so a checkout made where another one stood before has that one's statements.",
+    test("the bullet on moved and copied checkouts says that another worktree, clone or submodule has none of a project's statements", () => {
+        expect(bullet(read("README.md"), "Moved and copied checkouts")).toContain(
+            "a second clone, a second worktree (`git worktree add`), a submodule. No command copies the statements of another one. A new project at the path of an earlier one is given the earlier one's statements.",
         );
     });
 
-    test("the Scope and lifetime bullet says how a statement of an earlier checkout at a path leaves the block, behind the sentence on the path", () => {
-        expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
-            " so a checkout made where another one stood before has that one's statements. Marking one stale by its id, or erasing it by its object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. ",
+    test("the bullet on moved and copied checkouts says how a statement of an earlier checkout at a path leaves the block, behind the sentence on the path", () => {
+        expect(bullet(read("README.md"), "Moved and copied checkouts")).toContain(
+            " A new project at the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. ",
         );
     });
 

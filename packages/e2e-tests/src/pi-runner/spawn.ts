@@ -207,17 +207,22 @@ export interface PiRunnerOptions {
      * OpenCode runner passes none.
      */
     command?: string;
+    /** What the user's shell has beside: the one way for a credential to reach a Pi that `command` starts. */
+    extraEnv?: Record<string, string>;
     /**
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: `models.json` points it at
      * `baseUrl` and `anthropic` at `anthropicSentinelUrl`, `model` is the default, and the child
-     * gets `env` as its only `AWS_*` variables, with no `ANTHROPIC_API_KEY`.
+     * gets `env` as its only `AWS_*` variables, with no `ANTHROPIC_API_KEY`. Without an address
+     * `models.json` names none, and Pi calls where `env` says.
      */
     bedrock?: {
-        baseUrl: string;
+        baseUrl?: string;
         model: string;
         env: Record<string, string>;
-        anthropicSentinelUrl: string;
+        anthropicSentinelUrl?: string;
     };
+    /** The file of the session that Pi goes on with; a new session when unset. */
+    sessionFile?: string;
 }
 
 export function createPiIsolatedEnv(): PiIsolatedEnv {
@@ -297,8 +302,13 @@ export function writeConfigs(env: PiIsolatedEnv, opts: PiRunnerOptions): void {
     const models = {
         providers: opts.bedrock
             ? {
-                  "amazon-bedrock": { baseUrl: opts.bedrock.baseUrl, modelOverrides },
-                  anthropic: { baseUrl: opts.bedrock.anthropicSentinelUrl },
+                  "amazon-bedrock": {
+                      ...(opts.bedrock.baseUrl ? { baseUrl: opts.bedrock.baseUrl } : {}),
+                      modelOverrides,
+                  },
+                  ...(opts.bedrock.anthropicSentinelUrl
+                      ? { anthropic: { baseUrl: opts.bedrock.anthropicSentinelUrl } }
+                      : {}),
               }
             : {
                   anthropic: {
@@ -343,7 +353,7 @@ const INHERITED_ROLE_MARKERS = new Set([
 
 export function childEnv(
     env: PiIsolatedEnv,
-    opts: Pick<PiRunnerOptions, "anthropicKey" | "bedrock" | "command"> = {},
+    opts: Pick<PiRunnerOptions, "anthropicKey" | "bedrock" | "command" | "extraEnv"> = {},
 ): Record<string, string> {
     const result: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
@@ -366,5 +376,5 @@ export function childEnv(
     else result.ANTHROPIC_API_KEY = opts.anthropicKey ?? "test-key-not-real";
     result.PI_OFFLINE = "1";
     result.PI_SKIP_VERSION_CHECK = "1";
-    return result;
+    return { ...result, ...opts.extraEnv };
 }

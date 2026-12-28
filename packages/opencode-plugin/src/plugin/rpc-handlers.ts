@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
+import { compactionOffText } from "../config/fold-authority";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
     readGitEntry,
@@ -54,6 +55,7 @@ import {
     reportFoldAuthority,
     withDiskAuthority,
 } from "../shared/fold-authority-status";
+import { unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
     isServedMemoryDecisionRow,
@@ -988,7 +990,7 @@ export function registerRpcHandlers(
         dir: string,
         owner: SessionOwner | undefined,
         publish: boolean,
-    ): Promise<(DaemonAnswers & { ownership: CompactionOwnership }) | undefined> => {
+    ): Promise<(DaemonAnswers & { ownership: CompactionOwnership }) | string> => {
         try {
             const answers = await (owner?.ask ?? askWithoutOwner)(sessionId, dir, !publish);
             const summary = answers.moduleStatus?.summary;
@@ -1006,7 +1008,7 @@ export function registerRpcHandlers(
             return { ...answers, ownership: { ...owner.ownership, foldAuthority } };
         } catch (error) {
             sessionLog(sessionId, "[rpc] session.status unavailable:", error);
-            return undefined;
+            return unconfirmedDaemonOf(error) ?? "";
         }
     };
 
@@ -1015,7 +1017,7 @@ export function registerRpcHandlers(
         if (!sessionId) return { error: "unavailable" };
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, true);
-        if (!inputs) return { error: "sidebar snapshot unavailable" };
+        if (typeof inputs === "string") return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,
             dir,
@@ -1033,7 +1035,7 @@ export function registerRpcHandlers(
         if (!sessionId) return { error: "unavailable" };
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
-        if (!inputs) return { error: "status detail unavailable" };
+        if (typeof inputs === "string") return { error: inputs || "status detail unavailable" };
         const { foldAuthority } = inputs.ownership;
         const ownership =
             foldAuthority && owner?.foldAuthority
@@ -1054,6 +1056,8 @@ export function registerRpcHandlers(
         );
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
+        const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
+        if (cause) detail.foldAuthorityLines?.push(`- Compaction is disabled: ${cause}`);
         const memory = memoryStatusText(inputs.moduleStatus, owner?.memoryNotice);
         if (memory !== undefined) detail.memoryNotice = memory;
         const offers = owner?.offersCapture === true && !detail.isSubagent;

@@ -1,23 +1,66 @@
 import type { ConfigAdmission, EidnaraPluginConfig } from "@eidnara/opencode/config";
-import { emptyChainCause, SUMMARIZER_DISABLED } from "@eidnara/opencode/config/fold-authority";
+import {
+    emptyChainCause,
+    normalizeSummarizerChain,
+    SUMMARIZER_DISABLED,
+} from "@eidnara/opencode/config/fold-authority";
+import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
+import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
+import {
+    MODEL_EXECUTION_PROVIDERS,
+    providerRowEntries,
+} from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import {
     isSummarizerTurnedOff,
     memoryExtractionNotice,
     WAITING_MESSAGES_EXPIRE,
 } from "@eidnara/opencode/shared/memory-capture";
+import { credentialName } from "@eidnara/opencode/shared/moved-address";
 import { CHOOSE_MODEL_ANSWER } from "@eidnara/opencode/shared/setup-answers";
 import type { PromptIO } from "./prompts";
 
 type Settings = Pick<EidnaraPluginConfig, "enabled" | "memory" | "history_summarizer" | "host">;
 
 /**
- * Ends setup with `line`. Where `document`, the user's file as setup leaves it, has no model that Eidnara asks, that is
- * what is still missing, and it is the last line.
+ * What setup and doctor say where this shell has no credential for the first summarizer model of `document`, the user's
+ * file. A user who signed in inside the harness has chosen that model from the harness's own list, and that sign-in is
+ * nothing to the daemon. The daemon asks no second model where the first has no key, and none at all where the file
+ * leaves it nothing to do. A daemon that the file names was started elsewhere, and nobody here knows with what.
+ */
+export function keylessModelNotice(
+    document: Partial<Settings> & Parameters<typeof daemonJobs>[0],
+    env: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+    if (document.enabled === false) return undefined;
+    if (document.host?.connection_file !== undefined) return undefined;
+    const model = normalizeSummarizerChain(document.history_summarizer)[0];
+    if (model === undefined) return undefined;
+    const jobs = daemonJobs(document);
+    if (jobs.length === 0) return undefined;
+    const canonical = piModelRefToCanonical(model);
+    const named = canonical.split("/", 1)[0];
+    const provider = MODEL_EXECUTION_PROVIDERS.find((known) => known === named);
+    if (provider === undefined || providerRowEntries(provider, env) !== undefined) return undefined;
+    if (provider === "amazon-bedrock" && env.AWS_PROFILE) return undefined;
+    const spelling = canonical === model ? "" : ` With that key the model is written ${canonical}.`;
+    return (
+        `This shell has no ${credentialName(provider)}. The daemon asks ${model} to ${jobs.join(" and ")}, with the one ` +
+        "from the environment that OpenCode or Pi starts in, and a sign-in inside OpenCode or Pi does not serve for that. " +
+        `Set it there before you start, or name a model first whose key you have.${spelling}`
+    );
+}
+
+/**
+ * Ends setup with `line`, behind what {@link keylessModelNotice} says. Where `document`, the user's file as setup leaves
+ * it, has no model that Eidnara asks, that is what is still missing, and it is the last line.
  */
 export function endSetup(prompts: PromptIO, document: Record<string, unknown>, line: string): void {
     const cause =
         document.enabled === false ? undefined : emptyChainCause(document.history_summarizer);
     if (cause === undefined) {
+        // The text as it stands: each switch counts as off for `false` alone, whatever else is written there.
+        const keyless = keylessModelNotice(document as Parameters<typeof keylessModelNotice>[0]);
+        if (keyless !== undefined) prompts.log.warn(keyless);
         prompts.outro(line);
         return;
     }
