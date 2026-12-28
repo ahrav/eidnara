@@ -173,7 +173,8 @@ repository.
 
 ### D15. A research campaign delivers its landed work while it runs
 
-- State: in force from 2026-12-09. D17 turns off the numbered block's default.
+- State: in force from 2026-12-09 to 2026-12-28, when the owner closed the campaign (D131). D17 turns off the numbered
+  block's default.
 - Choice: the campaign rsw-mem1 (a lead agent and ten helper agents on one workstation, from 2026-12-06 to
   2026-12-13, extended by the owner on 2026-12-11) lands each change on its own branch through the repository's
   checks, a scan for evaluation content, and a review round. Each landed product change reaches `main` as a pull
@@ -2605,3 +2606,20 @@ exception and no precedent.
 - Evidence: `packages/opencode-plugin/src/shared/notice-limit.test.ts`, which makes each notice in its cases for both
   harnesses, `packages/opencode-plugin/src/index-startup-notices.test.ts`, and
   `packages/pi-plugin/src/index-home-directory-notice.test.ts`.
+
+### D131. What the campaign rsw-mem1 shipped, and what it left behind
+
+- State: in force. The owner closed the campaign on 2026-12-28 at 23:14Z.
+- Shipped is what stands on `main` and in the seven releases from `contract-release-1` to the one cut from a932e6fb7. Each
+  change has its review rounds and its limits in its own pull request.
+- Not shipped is a stack of 94 commits that lay ready for the eighth release. Its Rust suite and its end to end
+  run had not ended, and half of its reviews had. Nothing of it counts as a result. In it are: a check of the folder
+  behind the opened route ahead of a delete; a store that is kept where a shell says `NODE_ENV=test`; fewer words lost
+  beside a section sign; a fetch of the daemon's own Pi by setup; a delete of one Pi session's data; a session read for
+  memory that ended without the daemon; a rule that comes back to its own session behind a summary; the daemon's model
+  calls in the status; pictures counted by their pixels; and one act that marks all memories of a project.
+- Tried and left: summaries that stay behind a compaction by the harness. Neither harness says for certain what its user
+  took back, and what was taken back must not stay to be found.
+- Choice: the pieces go on as ordinary changes of this repository, one by one, each with a run of its own. The first are
+  those that cure a fault that users of the last release have.
+- What the campaign measured about memory stays in its own records, apart from what was shipped.
