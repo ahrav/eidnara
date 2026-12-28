@@ -2260,7 +2260,7 @@ pinned build byte for byte; no tag stands on a commit between the two.
 What #1887 does about it: version 2's cases stand in `crates/portable-conformance/fixtures-version-2`, which the crate
 names by `fixtures_version_2_dir()`; `AGENTS.md` names where each version's cases stand and keeps "in one PR" for
 every later change; the contract says, in the section on the default branch's build, that its gateway serves version 1
-alone.
+alone. Since the gateway serves version 2, that section says that the build's served versions are 1 and 2.
 
 What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
 version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded

@@ -2,7 +2,8 @@
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
 //! ends the binding or one source of it by an `end`,
-//! and seeds test memory and erases one memory for an operator through the daemon's commit. [`serve`] frames the five as
+//! and seeds test memory, and erases one memory or deletes a workspace's for an operator, through the daemon's commit.
+//! [`serve`] frames the five as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
 //! two tools of the Model Context Protocol.
@@ -91,7 +92,8 @@
 //!
 //! # Runtime and connections
 //!
-//! What this section says of a [`seed`] call holds for a [`RecordErase::send`] too. A Bind or a [`seed`] call that goes
+//! What this section says of a [`seed`] call holds for a [`RecordErase::send`] and a [`MemoryDelete::send`] too. A
+//! Bind or a [`seed`] call that goes
 //! on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
 //! its first step, which waits under a deadline, so this holds also where no connection file stands and the call
@@ -159,7 +161,8 @@
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
 //! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
-//! escapes; the same holds for every [`seed`] and [`RecordErase::send`] call, and for each entry of a `reach`, whose
+//! escapes; the same holds for every [`seed`], [`RecordErase::send`] and [`MemoryDelete::send`] call, and for each
+//! entry of a `reach`, whose
 //! roots are all resolved ahead of its first open and each once more behind its own. The probe speaks for the daemon only
 //! where both processes see
 //! one filesystem. The cure for the mapped residual, which a later release may take, is the daemon pinning the
@@ -175,6 +178,7 @@
     clippy::disallowed_methods
 )]
 
+mod delete;
 mod erase;
 mod find;
 mod identity;
@@ -190,14 +194,15 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION_2, Capability, Coverage,
-    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
-    HOST_RECORDS_SOURCE, Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SERVED_VERSIONS,
-    SourceReport, choose_version,
+    BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
+    Capability, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody,
+    FindRequest, HOST_RECORDS_SOURCE, Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, Retention,
+    SERVED_VERSIONS, SourceReport, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
+pub use delete::MemoryDelete;
 pub use erase::RecordErase;
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
@@ -460,31 +465,35 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
     }
 }
 
-/// What the build serves by a source's name, whatever a request allowed: [`MEMORY_SOURCE`] with Find and Read, and
-/// [`HOST_RECORDS_SOURCE`] with Find over the candidates a request carries. No capability lists an alias, `reach` or
-/// `end`.
-pub fn capabilities() -> Vec<Capability> {
+/// What the build serves by a source's name on a binding of `version`, whatever a request allowed: [`MEMORY_SOURCE`]
+/// with Find and Read, and [`HOST_RECORDS_SOURCE`] with Find over the candidates a request carries. No capability lists
+/// an alias, `reach` or `end`. Under version 2 each capability names its retention class, a constant of the build; version 1 has
+/// no such member. The two versions list the same sources, operations and `candidates`.
+pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
+    let class = |class| (version == CONTRACT_VERSION_2).then_some(class);
     vec![
         Capability {
             source: MEMORY_SOURCE.to_owned(),
             operations: SERVED_OPERATIONS.to_vec(),
             candidates: false,
+            retention: class(Retention::Durable),
         },
         Capability {
             source: HOST_RECORDS_SOURCE.to_owned(),
             operations: vec![Operation::Find],
             candidates: true,
+            retention: class(Retention::Transient),
         },
     ]
 }
 
 /// The ranges step of a Find's `candidates`: absent, or each entry names a source that takes candidates and the Find
 /// asks one that does.
-fn takes_candidates(request: &FindRequest) -> bool {
+fn takes_candidates(version: u32, request: &FindRequest) -> bool {
     let Some(entries) = &request.candidates else {
         return true;
     };
-    let served = capabilities();
+    let served = capabilities(version);
     let takes = |source: &String| {
         (served.iter()).any(|capability| capability.candidates && capability.source == *source)
     };
@@ -668,7 +677,7 @@ impl<D: Daemon> Gateway<D> {
             body: BindBody::Bound {
                 version,
                 handle,
-                capabilities: capabilities(),
+                capabilities: capabilities(version),
                 scope,
             },
         }
@@ -844,7 +853,7 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Answers a Find received at `received`, checked in the contract's order: a request whose `candidates` the build's
-    /// [`capabilities`] do not take is refused with `malformed_request`; an unknown handle, a Find before Bind and a
+    /// capabilities do not take is refused with `malformed_request`; an unknown handle, a Find before Bind and a
     /// binding that does not allow Find answer `denied` for every requested source; then each source the binding does
     /// not serve Find on answers `denied`, and the others are searched. A Find sends the daemon nothing before it
     /// searches a source of memory, and nothing at all where it searches none.
@@ -891,7 +900,9 @@ impl<D: Daemon> Gateway<D> {
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
-        if !takes_candidates(request) {
+        // Where no binding is held version 1's list stands in: both versions list the same sources with `candidates`.
+        let version = (self.binding.as_ref()).map_or(CONTRACT_VERSION, |held| held.version);
+        if !takes_candidates(version, request) {
             return FindAnswer {
                 request_id,
                 body: FindBody::Refused {

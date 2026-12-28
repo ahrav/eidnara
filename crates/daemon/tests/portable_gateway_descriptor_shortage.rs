@@ -39,7 +39,7 @@ use sha2::{Digest as _, Sha256};
 use support::direct_host::{
     FixtureProcess, Launch, under_descriptor_limit, under_descriptor_limits,
 };
-use support::gateway_process::{GatewayProcess, bind, gateway_command, handle_of, put};
+use support::gateway_process::{GatewayProcess, bind, handle_of, put, seeding_command};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
@@ -143,10 +143,9 @@ impl Host {
 
     /// Commits a memory of `summary`.
     fn commit(&self, summary: &str) {
-        let output = gateway_command(&self.data, &["--seed", &put("ws", summary, summary)])
-            .stdin(Stdio::null())
+        let output = seeding_command(&self.data, &put("ws", summary, summary))
             .output()
-            .expect("the seeding mode runs");
+            .expect("the test seeder runs");
         assert!(output.status.success(), "{summary}: {output:?}");
     }
 

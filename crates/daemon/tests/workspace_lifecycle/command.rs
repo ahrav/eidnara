@@ -36,7 +36,7 @@ fn erase_in(root: &Path, workspace: &[&str], key: &str) -> (i32, Value, String) 
 }
 
 /// The one line of `stdout` as a JSON object, `null` where there is none.
-fn printed(stdout: &str) -> Value {
+pub fn printed(stdout: &str) -> Value {
     if stdout.is_empty() {
         return Value::Null;
     }
@@ -465,10 +465,10 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
 /// A host in the daemon's place that answers each request with `answer` and keeps the requests and the harness of each
 /// route it opened.
 #[derive(Clone)]
-struct Scripted {
-    answer: Arc<Mutex<Result<Value, &'static str>>>,
-    requests: Arc<Mutex<Vec<Value>>>,
-    routes: Arc<Mutex<Vec<String>>>,
+pub struct Scripted {
+    pub answer: Arc<Mutex<Result<Value, &'static str>>>,
+    pub requests: Arc<Mutex<Vec<Value>>>,
+    pub routes: Arc<Mutex<Vec<String>>>,
 }
 
 impl HostHandler for Scripted {

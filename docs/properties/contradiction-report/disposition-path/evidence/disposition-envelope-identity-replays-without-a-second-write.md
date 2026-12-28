@@ -19,20 +19,20 @@ per report.
 ## Evidence trail
 
 - Key derivation: `operation_key = sha256(producer, actor, operationId)`
-  (`shared/kernel-client/client.ts:314-320`); `request_digest = sha256(
-  stable(operations, source_kind, asserted classes))` (`:302-311`). The
+  (`shared/kernel-client/client.ts:319-325`); `request_digest = sha256(
+  stable(operations, source_kind, asserted classes))` (`:307-316`). The
   daemon prefixes the key with the project and `RECEIPT_FAMILY = "commit"`
   (`project.rs:78-83`, `:152-163`; `crates/daemon/src/kernel_routes/commit.rs#RECEIPT_FAMILY`).
 - `commit_prepared_with_writer` opens the writer transaction, checks the
-  fence, then `stored_receipt` (`crates/kernel/src/envelope.rs:1884-1902`):
+  fence, then `stored_receipt` (`crates/kernel/src/envelope.rs:2024-2042`):
   a `Some` returns the stored receipt without running the operation;
   `Conflict` when the digest differs (`crates/kernel/src/envelope.rs#stored_receipt`).
 - `operation_receipts` is `UNIQUE(producer, operation_key)` with no-delete
   and identity-immutable triggers (`schema.rs:42`); `commit_log` has
   `idx_commit_operation UNIQUE(producer, operation_key)` (`:26`).
 - The route maps a `Conflict` before entering the operation to
-  `OperationKeyReused` (`commit.rs:1412`) and reports
-  `invalid/operation_key_reused` (`commit.rs:514`).
+  `OperationKeyReused` (`commit.rs:1438`) and reports
+  `invalid/operation_key_reused` (`commit.rs:538`).
 - The replayed receipt's `result` is the original `CommitResult` JSON;
   the route re-derives `tokens` from `touched` with `known_as_of =
   receipt.commit_seq` and copies `dispositions` (`crates/daemon/src/kernel_routes/commit.rs#commit_response`), so a
@@ -47,7 +47,7 @@ per report.
   does not ask it, so a producer of the daemon still replays
   (`crates/kernel/tests/kernel_slice.rs#a_commit_of_a_daemon_producer_replays_behind_a_remediation`).
 - Reissue: the client reissues a write once under the same identity after
-  an ambiguous send (`client.ts:330-331`, `:505-511`), relying on this
+  an ambiguous send (`client.ts:335-336`, `:511-515`), relying on this
   property.
 - Tests: `kernel_routes.rs:4984-5090` (replay equal `dispositions` and
   `tokens`, counts unchanged; reused key refused; token abort drops the
