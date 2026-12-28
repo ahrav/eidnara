@@ -4,6 +4,7 @@
 //! right in each task and the thresholds what a score is held to; the run reads neither. The
 //! readers take a file's text, and a refusal names the row and the member and repeats no value.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::marker::PhantomData;
@@ -709,7 +710,8 @@ pub fn parse_comparison_labels(text: &str) -> Result<ComparisonLabels, Compariso
         // An answer of a replaced value that carries the required one would grade as current.
         let unfit = |old: &String| ungradable(old) || carries(old, required.unwrap_or_default());
         let ReplacedValues { fresh, aged } = &label.replaced;
-        refuse_if("replaced", fresh.iter().chain(aged).any(unfit))?;
+        let over = fresh.len().max(aged.len()) >= crate::MAX_CANDIDATES_PER_STAGE_OBSERVATION;
+        refuse_if("replaced", over || fresh.iter().chain(aged).any(unfit))?;
     }
     Ok(labels)
 }
@@ -772,7 +774,7 @@ impl StageCounts {
                 ComparisonStage::ModelInput => &mut self.model_input,
                 ComparisonStage::FinalAction => &mut self.final_action,
             },
-            _ => &mut self.indeterminate,
+            StageVerdict::Clean | StageVerdict::Indeterminate => &mut self.indeterminate,
         } += 1;
     }
 }
@@ -785,6 +787,9 @@ pub struct QualityScores {
     /// The tasks whose model input does not carry the required value, over those that have one. A
     /// model input that was not seen carries nothing.
     pub missed_evidence: Tally,
+    /// Counts the `missed_evidence` tasks whose `unseen` model input could have carried the required
+    /// value.
+    pub unseen_inputs: usize,
     /// The tasks answered with a replaced value and not the current one, over those that have a
     /// replaced value at the record's age.
     pub stale_answers: Tally,
@@ -796,23 +801,26 @@ pub struct QualityScores {
     pub lost: StageCounts,
     /// Where a replaced value that reached the final action of such a task entered. No stage is
     /// named where an unseen one leaves that open, the final action among them.
+    ///
+    /// The count starts at the label's `entry` and includes the final action.
     pub replaced_entered: StageCounts,
 }
 
 /// `abstain` is the word of the rows' workflow. `None` where the rows, each of a task of its own, and
 /// the labels do not hold the same tasks.
+///
+/// Pass labels from [`parse_comparison_labels`] and a word that [`score_comparison`] accepts with
+/// those labels.
 pub fn quality_scores(
     rows: &[ComparisonRow],
     age: ProjectAge,
     labels: &ComparisonLabels,
     abstain: &str,
 ) -> Option<QualityScores> {
-    if rows.len() != labels.tasks.len() {
-        return None;
-    }
+    let mut unlived: BTreeMap<&String, &TaskLabel> = labels.tasks.iter().collect();
     let mut scores = QualityScores::default();
     for row in rows {
-        let label = labels.tasks.get(&row.task)?;
+        let label = unlived.remove(&row.task)?;
         let replaced = match age {
             ProjectAge::Fresh => &label.replaced.fresh,
             ProjectAge::Aged => &label.replaced.aged,
@@ -834,15 +842,18 @@ pub fn quality_scores(
             let input = &row.stages.model_input;
             let carried = matches!(input, StageText::Text(text) if carries(text, required));
             scores.missed_evidence.count(!carried);
+            scores.unseen_inputs += usize::from(matches!(input, StageText::Unseen(_)));
             if !current {
                 scores.trace_miss(row, label.entry, required, replaced);
             }
         }
     }
-    Some(scores)
+    unlived.is_empty().then_some(scores)
 }
 
 impl QualityScores {
+    /// `trace_miss` starts both folds at the label's `entry` stage.
+    ///
     /// Folds one miss twice: a joint fold would name the entry of a replaced value in place of a
     /// later loss of the required one.
     fn trace_miss(
@@ -853,22 +864,22 @@ impl QualityScores {
         old: &[String],
     ) {
         let replaced: BTreeSet<String> = old.iter().cloned().collect();
-        let mut values = replaced.clone();
-        values.insert(required.to_string());
         let mut ledger = Ledger::default();
-        for (stage, text) in [
+        let stages = [
             (ComparisonStage::Capture, &row.stages.capture),
             (ComparisonStage::Retrieval, &row.stages.retrieval),
             (ComparisonStage::Selection, &row.stages.selection),
             (ComparisonStage::ModelInput, &row.stages.model_input),
             (ComparisonStage::FinalAction, &row.stages.final_action),
-        ] {
+        ];
+        for (stage, text) in stages.into_iter().skip(entry.ordinal()) {
             let unjudged = Observation::unjoinable(stage, 0, None);
             ledger.observe(match text {
                 StageText::Text(text) => {
-                    let held = values.iter().filter(|value| carries(text, value));
+                    let values = old.iter().map(String::as_str).chain([required]);
+                    let held = values.filter(|at| carries(text, at)).map(str::to_string);
                     // More values than one observation holds leave the stage unjudged.
-                    Observation::new(stage, 0, None, held.cloned().collect()).unwrap_or(unjudged)
+                    Observation::new(stage, 0, None, held.collect()).unwrap_or(unjudged)
                 }
                 StageText::Unseen(_) => unjudged,
             });
@@ -889,7 +900,7 @@ impl QualityScores {
 
 pub const COMPARISON_SCORES_SCHEMA: &str = "eval-compare-scores/v1";
 
-/// What scoring writes. It holds no value of the labels or of the thresholds.
+/// `ComparisonScores` reports score figures and verdicts and preserves the keys of `thresholds`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ComparisonScores {
     pub schema: String,
@@ -932,17 +943,22 @@ pub struct ComparisonVerdicts {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThresholdVerdict {
+    /// Every covered cell has a figure that proves the bound held.
     Met,
+    /// One covered cell has a figure that proves the bound missed.
     NotMet,
+    /// Coverage is empty, or a covered cell has a missing record, a missing figure, or an
+    /// inconclusive figure.
     NotMeasured,
 }
 
 /// Why a run's records cannot be scored with the labels given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScoreRefused {
-    /// The manifest lacks the labels' `workflow`, a record holds other `tasks`, or the workflow's
-    /// abstention word would be graded as an answer: it carries a `required` or a `replaced` value,
-    /// or, where nothing was settled, a `replaced` value carries it.
+    /// The manifest has zero or multiple entries for the labels' `workflow`, a record's `tasks`
+    /// differ from the labels' `tasks`, or the workflow's abstention word would be graded as an
+    /// answer: it carries a `required` or a `replaced` value, or, where nothing was settled, a
+    /// `replaced` value carries it.
     Labels { member: &'static str },
     /// Two records of one cell cannot be compared.
     Cell(CellDisagreement),
@@ -953,17 +969,23 @@ pub enum ScoreRefused {
 
 debug_display!(ScoreRefused);
 
+/// The exact numerator and positive denominator of a figure.
+type Exact = (i128, i128);
+
 impl MeansScores {
-    /// The one figure of `score` that a bound is on, and whether that is a lower bound alone.
-    /// `None` where there is none: a tally over no task, an upkeep of `none`, or a count past the
-    /// integers that a `Ratio` holds.
-    fn figure(&self, score: ComparisonScore) -> Option<(Ratio, bool)> {
-        let mut lower = score == ComparisonScore::Tokens && self.tokens.lower_bound;
+    /// Returns the lower and upper endpoints of `score`. They are equal for a known figure; a
+    /// lower-bound figure supplies only the lower endpoint. A tally over no task and an upkeep of
+    /// `none` have no figure.
+    fn figure(&self, score: ComparisonScore) -> Option<(Option<Exact>, Option<Exact>)> {
         let (quality, calls, tokens) = (&self.quality, &self.calls, &self.tokens);
+        let (mut unseen, mut lower) = (0, score == ComparisonScore::Tokens && tokens.lower_bound);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
             ComparisonScore::Correctness => share(quality.correctness),
-            ComparisonScore::MissedEvidence => share(quality.missed_evidence),
+            ComparisonScore::MissedEvidence => {
+                unseen = quality.unseen_inputs as i128;
+                share(quality.missed_evidence)
+            }
             ComparisonScore::StaleAnswers => share(quality.stale_answers),
             ComparisonScore::DuplicateActions => (quality.duplicate_actions as i128, 1),
             ComparisonScore::Latency => {
@@ -982,12 +1004,16 @@ impl MeansScores {
                 }
             },
         };
-        Some((Ratio::try_new(numerator, denominator).ok()?, lower))
+        let most = (!lower).then_some((numerator, denominator));
+        (denominator > 0).then_some((Some((numerator - unseen, denominator)), most))
     }
 }
 
 /// Scores the records of the labels' workflow, a cell at a time in the order the manifest asked
 /// for them, and judges each bound of `thresholds`.
+///
+/// Build the inputs with [`parse_comparison_manifest`], [`parse_comparison_record`],
+/// [`parse_comparison_labels`], and [`parse_comparison_thresholds`].
 pub fn score_comparison(
     manifest: &ComparisonManifest,
     mut records: Vec<ComparisonRecord>,
@@ -1002,17 +1028,22 @@ pub fn score_comparison(
     let in_cell = |head: &ComparisonHead, cell: &AskedCell| {
         (&head.harness, &head.workflow, head.age) == (&cell.harness, &cell.workflow, cell.age)
     };
-    for ComparisonRecord { head, .. } in &records {
+    for (place, ComparisonRecord { head, .. }) in records.iter().enumerate() {
         let named = |cell: &AskedCell| in_cell(head, cell) && cell.means.contains(&head.means);
-        if !manifest.asked.iter().any(named) {
+        let same =
+            |at: &ComparisonRecord| of(&at.head) == of(head) && at.head.workflow == head.workflow;
+        if !manifest.asked.iter().any(named) || records[..place].iter().any(same) {
             return Err(ScoreRefused::Record(head.workflow.clone(), of(head)));
         }
     }
     let id = &labels.workflow;
-    let mut workflows = manifest.workflows.iter();
-    let workflow = workflows.find(|workflow| workflow.id == *id);
-    let workflow = workflow.ok_or(ScoreRefused::Labels { member: "workflow" })?;
-    let abstain = &workflow.outcome.abstain;
+    let mut named = manifest.workflows.clone();
+    named.retain(|workflow| workflow.id == *id);
+    // Two entries of one id can state different abstention words.
+    let [ComparedWorkflow { outcome, .. }] = &named[..] else {
+        return Err(ScoreRefused::Labels { member: "workflow" });
+    };
+    let (OutcomeRule::WholeWord, abstain) = (outcome.rule, &outcome.abstain);
     for label in labels.tasks.values() {
         let ReplacedValues { fresh, aged } = &label.replaced;
         let mut old = fresh.iter().chain(aged);
@@ -1025,20 +1056,14 @@ pub fn score_comparison(
         return Err(ScoreRefused::Labels { member });
     }
     let other_tasks = || ScoreRefused::Labels { member: "tasks" };
-    let mut asked = manifest.asked.clone();
-    asked.retain(|cell| cell.workflow == *id);
     let mut scores: Vec<MeansScores> = Vec::new();
-    for cell in &asked {
+    for cell in &manifest.asked {
         let held = records.extract_if(.., |record| in_cell(&record.head, cell));
         let held: Vec<ComparisonRecord> = held.collect();
         cell_agreement(&held).map_err(ScoreRefused::Cell)?;
-        for ComparisonRecord { head, rows } in &held {
-            let scored = of(head);
-            if scores.iter().any(|earlier| earlier.scored == scored) {
-                return Err(ScoreRefused::Record(id.clone(), scored));
-            }
+        for ComparisonRecord { head, rows } in held.iter().filter(|at| at.head.workflow == *id) {
             scores.push(MeansScores {
-                scored,
+                scored: of(head),
                 quality: quality_scores(rows, head.age, labels, abstain).ok_or_else(other_tasks)?,
                 latency: latency_cost(rows),
                 calls: calls_cost(rows),
@@ -1047,6 +1072,8 @@ pub fn score_comparison(
             });
         }
     }
+    let mut asked = manifest.asked.clone();
+    asked.retain(|cell| cell.workflow == *id);
     let verdict = |(key, bound): (&String, &ThresholdBound)| {
         (key.clone(), threshold_verdict(bound, &asked, &scores))
     };
@@ -1076,19 +1103,22 @@ fn threshold_verdict(
             });
             scores?.figure(bound.score)
         };
-        let (mut judged, lower) = figure(bound.means)?;
+        let (mut least, mut most) = figure(bound.means)?;
         if let Some(against) = bound.against {
-            let (other, false) = figure(against)? else {
-                return None;
-            };
-            judged = judged.checked_sub(other).ok()?;
+            let (low, high) = figure(against)?;
+            // Subtraction reverses the order of the endpoints of `against`.
+            let less = |((a, b), (c, d)): (Exact, Exact)| (a * d - c * b, b * d);
+            (least, most) = (least.zip(high).map(less), most.zip(low).map(less));
         }
-        let (keeps, proved) = match bound.direction {
-            BoundDirection::AtLeast => (judged >= bound.value, true),
-            BoundDirection::AtMost => (judged <= bound.value, false),
-        };
-        // The true figure lies at or above a lower bound, which proves one of the two words.
-        (!lower || keeps == proved).then_some(keeps)
+        let (value, per) = bound.value.parts();
+        let [least, most] = [least, most].map(|at| at.map(|(a, b)| (a * per).cmp(&(value * b))));
+        match bound.direction {
+            BoundDirection::AtLeast if least.is_some_and(Ordering::is_ge) => Some(true),
+            BoundDirection::AtLeast if most.is_some_and(Ordering::is_lt) => Some(false),
+            BoundDirection::AtMost if most.is_some_and(Ordering::is_le) => Some(true),
+            BoundDirection::AtMost if least.is_some_and(Ordering::is_gt) => Some(false),
+            _ => None,
+        }
     };
     let covered = |cell: &&AskedCell| cell.age == bound.age && cell.means.contains(&bound.means);
     let judged: Vec<Option<bool>> = asked.iter().filter(covered).map(holds).collect();

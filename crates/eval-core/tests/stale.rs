@@ -401,6 +401,7 @@ fn the_grader_applies_the_knowledge_update_rule_without_a_model() {
         ("anything", "", false),
         ("port 48213.", "48213", true),
         ("amber-fox-123", "amber-fox-12", false),
+        ("é48213é", "48213", true),
     ] {
         assert_eq!(carries(text, token), expected, "{token} in {text}");
     }

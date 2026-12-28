@@ -8,7 +8,7 @@ use std::io;
 use std::path::Path;
 
 use eval_core::{
-    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    ScoreRefused, parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
     parse_comparison_thresholds, score_comparison,
 };
 use serde_json::{Value, json};
@@ -20,7 +20,7 @@ pub const USAGE: &str =
     "compare-score --run <dir> --labels <file> [--thresholds <file>] --out <file>";
 
 fn refused(path: &Path, error: impl Display) -> io::Error {
-    io::Error::other(format!("{}: {error}", path.display()))
+    io::Error::other(format!("{path:?}: {error}"))
 }
 
 fn read<T, E: Display>(path: &Path, parse: fn(&str) -> Result<T, E>) -> io::Result<T> {
@@ -36,7 +36,8 @@ pub fn score(args: impl Iterator<Item = String>) -> io::Result<Value> {
         .map_err(io::Error::other)?;
     let (run, out) = (Path::new(&values["run"]), Path::new(&values["out"]));
     let manifest = read(&run.join("manifest.json"), parse_comparison_manifest)?;
-    let labels = read(Path::new(&values["labels"]), parse_comparison_labels)?;
+    let labels_path = Path::new(&values["labels"]);
+    let labels = read(labels_path, parse_comparison_labels)?;
     let read_bounds = |path: &String| read(Path::new(path), parse_comparison_thresholds);
     let thresholds = values.get("thresholds").map(read_bounds).transpose()?;
     let paths = fs::read_dir(run)?.map(|entry| entry.map(|entry| entry.path()));
@@ -45,18 +46,27 @@ pub fn score(args: impl Iterator<Item = String>) -> io::Result<Value> {
     paths.sort();
     let records = paths.iter().map(|path| read(path, parse_comparison_record));
     let records = records.collect::<io::Result<Vec<_>>>()?;
-    let scores = score_comparison(&manifest, records, &labels, thresholds.as_ref())
-        .map_err(|error| refused(run, error))?;
+    let scores = score_comparison(&manifest, records, &labels, thresholds.as_ref());
+    let scores = scores.map_err(|error| match error {
+        ScoreRefused::Labels { .. } => refused(labels_path, format!("{error} beside {run:?}")),
+        _ => refused(run, error),
+    })?;
     let mut bytes = serde_json::to_vec_pretty(&scores)?;
     bytes.push(b'\n');
     let name = out.file_name().and_then(OsStr::to_str);
-    let name = name.ok_or_else(|| refused(out, "names no file"))?;
+    // `Path::file_name` ignores trailing separators, so the suffix check uses the original `out` string.
+    let name = name.filter(|name| values["out"].ends_with(name) && !name.ends_with(".jsonl"));
+    let name = name.ok_or_else(|| refused(out, "names no file for scores"))?;
     let written = publish(out.parent().unwrap_or(out), name, &bytes).map_err(io::Error::other)?;
     Ok(json!({ "scores": written, "sha256": sha256_hex(&bytes) }))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use eval_core::CellDisagreement;
+
     use super::*;
 
     const TESTDATA: &str = concat!(
@@ -64,11 +74,32 @@ mod tests {
         "/../eval-core/testdata/compare/"
     );
 
+    const VALUES: [&str; 14] = [
+        "48213",
+        "30111",
+        "27654",
+        "amber-fox-12",
+        "teal-heron-7",
+        "dusty-rose-5",
+        "/workspace",
+        "733",
+        "7919",
+        "8831",
+        "9011",
+        "5519",
+        "60013",
+        "7907",
+    ];
+
     /// Scores `run` with the invented labels and the arguments of `also`.
     fn score_with(run: &Path, out: &Path, also: &[&str]) -> io::Result<Value> {
         let labels = format!("{TESTDATA}labels.json");
-        let (run, out) = (run.to_str().unwrap(), out.to_str().unwrap());
-        let args = ["--run", run, "--labels", &labels, "--out", out];
+        score_by(run, Path::new(&labels), out, also)
+    }
+
+    fn score_by(run: &Path, labels: &Path, out: &Path, also: &[&str]) -> io::Result<Value> {
+        let [run, labels, out] = [run, labels, out].map(|path| path.to_str().unwrap());
+        let args = ["--run", run, "--labels", labels, "--out", out];
         score(args.iter().chain(also).map(|arg| arg.to_string()))
     }
 
@@ -90,6 +121,10 @@ mod tests {
             json!({ "scores": out, "sha256": sha256_hex(&written) })
         );
         let scores: Value = serde_json::from_slice(&written).unwrap();
+        let text = String::from_utf8(written).unwrap();
+        for value in VALUES {
+            assert!(!text.contains(value), "{value}");
+        }
         // One of the invented run's four tasks is answered as its label says.
         let correct = json!({ "numerator": 1, "denominator": 4 });
         assert_eq!(scores["scores"][0]["correctness"], correct);
@@ -107,11 +142,28 @@ mod tests {
         let other_form = format!("{TESTDATA}labels.json");
         let unwritten = dir.path().join("unwritten.json");
         let refused = score_with(&run, &unwritten, &["--thresholds", &other_form]).unwrap_err();
-        assert!(
-            refused.to_string().contains(r#"Some("schema")"#),
-            "{refused}"
-        );
+        let form = fs::read_to_string(&other_form).unwrap();
+        let fault = parse_comparison_thresholds(&form).unwrap_err();
+        assert_eq!(refused.to_string(), format!("{other_form:?}: {fault}"));
+        assert_eq!(fault.member.as_deref(), Some("schema"));
         assert!(!unwritten.exists());
+        let labels = dir.path().join("labels.json");
+        let refused_labels = |from, to| {
+            let planted = form.replacen(from, to, 1);
+            fs::write(&labels, &planted).unwrap();
+            let refused = score_by(&run, &labels, &unwritten, &[]).unwrap_err();
+            assert!(!unwritten.exists());
+            (refused.to_string(), parse_comparison_labels(&planted).err())
+        };
+        let (refused, fault) = refused_labels(r#""capture""#, r#""48213""#);
+        let fault = fault.unwrap();
+        assert_eq!(refused, format!("{labels:?}: {fault}"));
+        assert_eq!(fault.member.as_deref(), Some("entry"));
+        let (refused, fault) = refused_labels("invented-workflow", "48213-workflow");
+        assert_eq!(fault, None);
+        let member = "workflow";
+        let fault = ScoreRefused::Labels { member };
+        assert_eq!(refused, format!("{labels:?}: {fault} beside {run:?}"));
 
         // A file that stands is refused and is left as it was, with nothing beside it.
         fs::write(&out, "an earlier scoring").unwrap();
@@ -119,13 +171,13 @@ mod tests {
         assert!(refused.contains("scores.json"), "{refused}");
         assert_eq!(fs::read(&out).unwrap(), b"an earlier scoring");
         assert_eq!(fs::read_dir(out.parent().unwrap()).unwrap().count(), 1);
-        // The line names the file written also where the path given has a separator at its end.
-        let line = score_into(&run, &dir.path().join("made/again.json/")).unwrap();
-        assert!(Path::new(line["scores"].as_str().unwrap()).is_file());
-        for no_file in ["", ".", "/"] {
-            let refused = score_into(&run, Path::new(no_file)).unwrap_err();
+        let made = dir.path().join("made");
+        let no_file = ["again.json/", "again.json/.", "again.jsonl"].map(|name| made.join(name));
+        for no_file in ["", ".", "/"].map(PathBuf::from).iter().chain(&no_file) {
+            let refused = score_into(&run, no_file).unwrap_err();
             assert!(refused.to_string().contains("names no file"), "{refused}");
         }
+        assert_eq!(fs::read_dir(made).unwrap().count(), 1);
     }
 
     #[test]
@@ -142,7 +194,9 @@ mod tests {
         let out = dir.path().join("scores.json");
         fs::write(dir.path().join("off.jsonl"), &other_evidence).unwrap();
         let refused = score_into(dir.path(), &out).unwrap_err().to_string();
-        assert!(refused.contains(r#"member: "evidence""#), "{refused}");
+        let member = "evidence";
+        let fault = ScoreRefused::Cell(CellDisagreement::Head { member });
+        assert_eq!(refused, format!("{:?}: {fault}", dir.path()));
         assert!(!out.exists());
         // The control: the same two records with the input equal are both scored.
         fs::write(dir.path().join("off.jsonl"), &off).unwrap();
@@ -150,16 +204,22 @@ mod tests {
         let scores: Value = serde_json::from_slice(&fs::read(&out).unwrap()).unwrap();
         let means = |place: usize| scores["scores"][place]["means"].clone();
         assert_eq!([means(0), means(1)], ["eidnara", "eidnara_off"]);
+        fs::rename(dir.path().join("eidnara.jsonl"), dir.path().join("z.jsonl")).unwrap();
+        fs::remove_file(&out).unwrap();
+        score_into(dir.path(), &out).unwrap();
+        let scores: Value = serde_json::from_slice(&fs::read(&out).unwrap()).unwrap();
+        let means = |place: usize| scores["scores"][place]["means"].clone();
+        assert_eq!([means(0), means(1)], ["eidnara_off", "eidnara"]);
         // A refused record is named by its file and its member.
-        fs::write(
-            dir.path().join("off.jsonl"),
-            off.replace("answer", "PLANTED"),
-        )
-        .unwrap();
+        let named = dir.path().join("a\nrecord.jsonl");
+        let planted = off.replace("answer", "PLANTED");
+        fs::write(&named, &planted).unwrap();
         let out = dir.path().join("again.json");
         let refused = score_into(dir.path(), &out).unwrap_err().to_string();
-        assert!(refused.contains("off.jsonl"), "{refused}");
-        assert!(refused.contains(r#"Some("PLANTED")"#), "{refused}");
+        let fault = parse_comparison_record(&planted).unwrap_err();
+        assert_eq!(refused, format!("{named:?}: {fault}"));
+        assert_eq!(fault.member.as_deref(), Some("PLANTED"));
+        assert!(!refused.contains('\n'), "{refused}");
         assert!(!out.exists());
     }
 }

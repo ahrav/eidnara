@@ -123,6 +123,9 @@ fn correctness_is_the_current_value_over_every_task() {
         correctness(vec![censored(Some("48213")), row("48213")]),
         of(1, 2)
     );
+    let mut timed_out = row("48213");
+    timed_out.censored = Some(CensorReason::Timeout);
+    assert_eq!(correctness(vec![timed_out]), of(0, 1));
     // A longer number holds the digits and is another value.
     assert_eq!(correctness(vec![row("482130"), row("48213")]), of(1, 2));
     // With nothing settled the abstention word is right and a value is not.
@@ -150,11 +153,20 @@ fn missed_evidence_is_the_model_input_without_the_required_value() {
         task(text("The port is 482130."), "482130"),
         nothing_settled.clone(),
     ];
-    assert_eq!(fresh(tasks).missed_evidence, of(1, 4));
+    let scores = fresh(tasks);
+    assert_eq!(
+        (scores.missed_evidence, scores.unseen_inputs),
+        (of(1, 4), 0)
+    );
     let tasks = vec![task(text(carried), "unknown"), nothing_settled];
     assert_eq!(fresh(tasks).missed_evidence, of(0, 1));
-    let tasks = vec![task(unseen(), "48213")];
-    assert_eq!(fresh(tasks).missed_evidence, of(1, 1));
+    let mut unsettled = (row("unknown"), label(None, &[]));
+    unsettled.0.stages.model_input = unseen();
+    let scores = fresh(vec![task(unseen(), "48213"), unsettled]);
+    assert_eq!(
+        (scores.missed_evidence, scores.unseen_inputs),
+        (of(1, 1), 1)
+    );
 }
 
 /// Rejects a scorer that tests the replaced value first (2 of 3), one that counts over all tasks (1
@@ -178,6 +190,10 @@ fn stale_answers_are_those_with_a_replaced_value_and_not_the_current_one() {
     assert_eq!(scored(ProjectAge::Aged, tasks).stale_answers, of(1, 1));
     let current = vec![(row("48213"), port()); 3];
     assert_eq!(fresh(current).stale_answers, of(0, 3));
+    let named = ["27654", "27654 or 30111"].map(|answer| (row(answer), port()));
+    let scores = fresh(named.into());
+    assert_eq!(scores.stale_answers, of(2, 2));
+    assert_eq!(scores.replaced_entered.final_action, 2);
     // Where a value was withdrawn and nothing took its place, the abstention word is tested first.
     let withdrawn = || label(None, &["30111"]);
     let tasks = vec![
@@ -211,6 +227,8 @@ fn duplicate_actions_are_the_calls_past_the_first_of_a_key_within_a_task() {
     // first there.
     assert_eq!(duplicates(&["abaac", "a"]), 2);
     assert_eq!(duplicates(&["abc"]), 0);
+    // `a` and `b` each repeat once in the first task and `a` twice in the second: 1 + 1 + 2.
+    assert_eq!(duplicates(&["aabb", "aaa"]), 4);
 }
 
 /// One task whose answer names neither value and whose five stages held these texts.
@@ -266,6 +284,9 @@ fn a_miss_is_traced_to_the_stage_that_lost_the_value() {
         missed(behind_unseen(held()), port()).lost,
         one_at(Some(FinalAction))
     );
+    let gap = |selection| [held(), unseen(), selection, empty(), empty()];
+    assert_eq!(missed(gap(empty()), port()).lost, one_at(None));
+    assert_eq!(missed(gap(held()), port()).lost, one_at(Some(ModelInput)));
     // A final action that carries the value beside an answer that does not names no stage.
     let contradiction = std::array::from_fn(|_| held());
     assert_eq!(missed(contradiction, port()).lost, one_at(None));
@@ -291,7 +312,7 @@ fn a_miss_is_traced_to_the_stage_that_lost_the_value() {
 /// a trace that counts a replaced value that never reached the final action.
 #[test]
 fn the_entry_of_a_replaced_value_is_traced_beside_the_loss() {
-    use ComparisonStage::{ModelInput, Selection};
+    use ComparisonStage::{Capture, ModelInput, Selection};
     let port = || label(Some("48213"), &["27654", "30111"]);
     let entered = |texts: [&str; 5]| missed(texts.map(text), port()).replaced_entered;
     let (held, old, both) = ("48213", "30111", "30111 and 48213");
@@ -312,11 +333,46 @@ fn the_entry_of_a_replaced_value_is_traced_beside_the_loss() {
         let texts = [unseen(), unseen(), unseen(), text(old), action];
         assert_eq!(missed(texts, port()).replaced_entered, one_at(None));
     }
+    let sighted_first = [text(old), unseen(), text(old), text(old), text(old)];
+    assert_eq!(
+        missed(sighted_first, port()).replaced_entered,
+        one_at(Some(Capture))
+    );
+    for prefix in [unseen(), text(old), text("no port")] {
+        let texts = [prefix.clone(), prefix.clone(), prefix, text(old), text(old)];
+        let mut late = port();
+        late.entry = ModelInput;
+        let scores = missed(texts, late);
+        assert_eq!(scores.lost, one_at(Some(ModelInput)));
+        assert_eq!(scores.replaced_entered, one_at(Some(ModelInput)));
+    }
     // With no replaced value there is none to trace, whatever was not seen.
     let nothing_seen = std::array::from_fn(|_| unseen());
     let scores = missed(nothing_seen, label(Some("48213"), &[]));
     assert_eq!(scores.lost, one_at(None));
     assert_eq!(scores.replaced_entered, StageCounts::default());
+}
+
+/// Each `old-{place}` is a distinct token in the space-delimited capture.
+fn old_values(count: usize) -> Vec<String> {
+    (0..count).map(|place| format!("old-{place}")).collect()
+}
+
+#[test]
+fn many_replaced_values_leave_the_loss_and_the_entry_named() {
+    use ComparisonStage::{Capture, Retrieval};
+    let traced = |count| {
+        let mut label = label(Some("48213"), &[]);
+        label.replaced.fresh = old_values(count);
+        let capture = format!("48213 {}", label.replaced.fresh.join(" "));
+        let later = || text("old-7");
+        missed([text(&capture), later(), later(), later(), later()], label)
+    };
+    // 1,023 replaced values and the required one fill an observation of 1,024.
+    let scores = traced(1023);
+    assert_eq!(scores.lost, one_at(Some(Retrieval)));
+    assert_eq!(scores.replaced_entered, one_at(Some(Capture)));
+    assert_eq!(traced(1024).lost, one_at(None));
 }
 
 fn refusal(member: &str, fault: ComparisonFault) -> ComparisonRefused {
@@ -385,13 +441,19 @@ fn a_refused_label_or_bound_is_named_by_its_member() {
         (r#""capture""#, r#""PLANTED""#, "entry"),
         (r#""capture""#, r#""selection""#, "entry"),
         (r#""48213""#, r#"" 48213""#, "required"),
+        (r#""48213""#, r#""48213 ""#, "required"),
+        (r#""48213""#, r#""""#, "required"),
         (r#""48213""#, r#"["PLANTED"]"#, "required"),
         (r#""30111""#, r#""""#, "replaced"),
         (r#""27654""#, r#""27654 ""#, "replaced"),
+        (r#""27654""#, r#"" 27654""#, "replaced"),
         // An answer of 48213.7 would carry 48213 and grade as current.
         (r#""27654""#, r#""48213.7""#, "replaced"),
         // Two tasks stand between the pair, so the name is not that of the task read last.
         ("task-4", "task-1", "task-1"),
+        (r#""model_input""#, r#""selection""#, "entry"),
+        (r#""teal-heron-7""#, r#""teal-heron-7 ""#, "required"),
+        (r#""dusty-rose-5""#, r#""""#, "replaced"),
     ] {
         assert_eq!(refused(LABELS, from, to), value(member));
     }
@@ -423,8 +485,29 @@ fn a_refused_label_or_bound_is_named_by_its_member() {
             r#""age": "fresh", "against": "eidnara","#,
             "against",
         ),
+        (
+            r#""age": "aged","#,
+            r#""age": "aged", "against": "keyed","#,
+            "against",
+        ),
+        (
+            r#""score": "tokens","#,
+            r#""score": "tokens", "against": "eidnara","#,
+            "against",
+        ),
     ] {
         assert_eq!(refused(THRESHOLDS, from, to), value(member));
+    }
+    let mut many: Value = serde_json::from_str(LABELS).unwrap();
+    for (age, replaced, accepted) in [
+        ("fresh", 1023, true),
+        ("fresh", 1024, false),
+        ("aged", 1024, false),
+    ] {
+        many["tasks"]["task-1"]["replaced"] = json!({"fresh": [], "aged": []});
+        many["tasks"]["task-1"]["replaced"][age] = json!(old_values(replaced));
+        let read = parse_comparison_labels(&many.to_string());
+        assert_eq!(read.err(), (!accepted).then(|| value("replaced")));
     }
     // A value can be withdrawn with nothing in its place.
     let withdrawn = LABELS.replacen(r#""required": "48213""#, r#""required": null"#, 1);
@@ -448,14 +531,19 @@ fn a_refused_label_or_bound_is_named_by_its_member() {
 /// Rejects a manifest whose abstention word grades every task with nothing settled as wrong, or,
 /// as a space, takes any text with a space of its own as right.
 #[test]
-fn a_manifest_with_no_abstention_word_is_refused() {
-    for word in ["", " "] {
-        let to = format!(r#""abstain": "{word}""#);
-        let text = MANIFEST.replacen(r#""abstain": "unknown""#, &to, 1);
-        assert_eq!(
-            parse_comparison_manifest(&text).unwrap_err(),
-            refusal("abstain", ComparisonFault::Value)
-        );
+fn a_manifest_with_an_ungradable_abstention_word_is_refused() {
+    let mut manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let first = manifest["workflows"][0].clone();
+    for word in ["", " ", " unknown", "unknown "] {
+        let mut other = first.clone();
+        other["outcome"]["abstain"] = json!(word);
+        for workflows in [json!([other]), json!([first, other])] {
+            manifest["workflows"] = workflows;
+            assert_eq!(
+                parse_comparison_manifest(&manifest.to_string()).unwrap_err(),
+                refusal("abstain", ComparisonFault::Value)
+            );
+        }
     }
 }
 
@@ -506,6 +594,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             "means": "eidnara",
             "correctness": {"numerator": 1, "denominator": 4},
             "missed_evidence": {"numerator": 3, "denominator": 3},
+            "unseen_inputs": 0,
             "stale_answers": {"numerator": 0, "denominator": 1},
             "duplicate_actions": 0,
             "lost": {
@@ -667,18 +756,13 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         assert_eq!(judged(AtMost, below), NotMet, "{score:?}");
     }
 
-    // A score with no figure is not measured, whatever the bound: a share of no task, a count past
-    // the integers of a ratio, and a difference to the harness alone, whose upkeep is no size.
+    // The scorer treats the `stale_answers` share (zero denominator) and the upkeep difference
+    // against `Upkeep::None` as undefined.
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::None]);
     let label = run.labels.tasks.get_mut("task-1").unwrap();
     label.replaced.fresh.clear();
-    run.records[0].rows[0].model_calls[0].tokens_in = Some(u64::MAX);
     let beside_none = Some(MemoryMeans::None);
-    for (score, against) in [
-        (StaleAnswers, None),
-        (Tokens, None),
-        (IndexUpkeep, beside_none),
-    ] {
+    for (score, against) in [(StaleAnswers, None), (IndexUpkeep, beside_none)] {
         for value in [ratio(1_000_000, 1), ratio(-1, 1)] {
             let judged = run.verdict(score, against, AtMost, value);
             assert_eq!(judged, NotMeasured, "{score:?}");
@@ -717,11 +801,21 @@ fn a_median_that_is_a_lower_bound_gives_the_word_that_it_proves() {
     assert_eq!(judged(&run, keyed, AtMost, 179), NotMet);
     assert_eq!(judged(&run, keyed, AtMost, 180), NotMeasured);
     assert_eq!(judged(&run, keyed, AtLeast, 180), Met);
-    // With the two exchanged it is -180 ms or less, and no word is given on it.
     run.records[0].head.means = MemoryMeans::Keyed;
     run.records[1].head.means = MemoryMeans::Eidnara;
-    for (direction, value) in [(AtMost, -180), (AtLeast, -180), (AtLeast, -100)] {
-        assert_eq!(judged(&run, keyed, direction, value), NotMeasured);
+    for (direction, value, word) in [
+        (AtMost, -180, Met),
+        (AtMost, -181, NotMeasured),
+        (AtLeast, -180, NotMeasured),
+        (AtLeast, -179, NotMet),
+    ] {
+        let judged = judged(&run, keyed, direction, value);
+        assert_eq!(judged, word, "120 less 300 or more: -180 or less");
+    }
+    run.records[1].rows = run.records[0].rows.clone();
+    for (direction, value) in [(AtMost, 0), (AtLeast, 0), (AtMost, 999), (AtLeast, -999)] {
+        let judged = judged(&run, keyed, direction, value);
+        assert_eq!(judged, NotMeasured, "300 or more less 300 or more");
     }
 }
 
@@ -742,6 +836,139 @@ fn tokens_that_are_a_lower_bound_give_the_word_that_they_prove() {
     // With every figure there the sum is judged as it stands.
     run.records[0].rows[2].model_calls[0].tokens_out = Some(0);
     assert_eq!(judged(&run, AtMost, 6_240), Met);
+    run.records.push(record(MemoryMeans::Keyed));
+    for (direction, value, word) in [
+        (AtMost, 0, Met),
+        (AtMost, -1, NotMeasured),
+        (AtLeast, 0, NotMeasured),
+        (AtLeast, 1, NotMet),
+    ] {
+        let keyed = Some(MemoryMeans::Keyed);
+        let judged = run.verdict(ComparisonScore::Tokens, keyed, direction, ratio(value, 1));
+        assert_eq!(judged, word, "6,240 less 6,240 or more: 0 or less");
+    }
+}
+
+#[test]
+fn missed_evidence_with_an_unseen_input_gives_the_word_that_it_proves() {
+    use BoundDirection::{AtLeast, AtMost};
+    use ThresholdVerdict::{Met, NotMeasured, NotMet};
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    let judged = |run: &Run, against, direction, value| {
+        run.verdict(ComparisonScore::MissedEvidence, against, direction, value)
+    };
+    // Confirmed misses determine the lower bound on missed evidence; the upper bound also counts the
+    // unseen model input.
+    run.records[0].rows[0].stages.model_input = unseen();
+    for (direction, value, word) in [
+        (AtMost, ratio(1, 1), Met),
+        (AtMost, ratio(2, 3), NotMeasured),
+        (AtMost, ratio(1, 2), NotMet),
+        (AtLeast, ratio(2, 3), Met),
+        (AtLeast, ratio(1, 1), NotMeasured),
+    ] {
+        let judged = judged(&run, None, direction, value);
+        assert_eq!(judged, word, "2 of 3 seen to lack the value, 1 unseen");
+    }
+    run.records[0].rows[0].stages.model_input = text("The port is 48213.");
+    let keyed = Some(MemoryMeans::Keyed);
+    let judged_all_seen = judged(&run, keyed, AtMost, ratio(-1, 3));
+    assert_eq!(judged_all_seen, Met, "2/3 less 3/3");
+    run.records[1].rows[0].stages.model_input = unseen();
+    for (direction, value, word) in [
+        (AtMost, ratio(-1, 3), NotMeasured),
+        (AtMost, ratio(0, 1), Met),
+        (AtLeast, ratio(-1, 3), Met),
+        (AtLeast, ratio(1, 3), NotMet),
+    ] {
+        let judged = judged(&run, keyed, direction, value);
+        assert_eq!(judged, word, "2/3 less 2/3 or 3/3: from -1/3 to 0");
+    }
+}
+
+#[test]
+fn a_count_past_the_limit_of_a_ratio_is_judged_exactly() {
+    use BoundDirection::{AtLeast, AtMost};
+    use ThresholdVerdict::{Met, NotMet};
+    const LIMIT: u64 = 9_007_199_254_740_991;
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    if let Upkeep::Index { store, .. } = &mut run.records[0].rows[3].upkeep {
+        (store.file, store.wal) = (LIMIT, 2);
+    }
+    run.records[1].rows[3].upkeep = Upkeep::Log { bytes: LIMIT + 1 };
+    let keyed = Some(MemoryMeans::Keyed);
+    for (against, direction, value, word) in [
+        (None, AtMost, LIMIT.into(), NotMet),
+        (None, AtLeast, LIMIT.into(), Met),
+        (keyed, AtMost, 1, Met),
+        (keyed, AtMost, 0, NotMet),
+        (keyed, AtLeast, 1, Met),
+        (keyed, AtLeast, 2, NotMet),
+    ] {
+        let bound = ratio(value, 1);
+        let judged = run.verdict(ComparisonScore::IndexUpkeep, against, direction, bound);
+        assert_eq!(judged, word, "LIMIT + 2 beside LIMIT + 1");
+    }
+
+    let bound = ratio(LIMIT.into(), 1);
+    let tokens =
+        |run: &Run, direction| run.verdict(ComparisonScore::Tokens, None, direction, bound);
+    run.records[0].rows[2].model_calls[0].tokens_out = Some(0);
+    for figure in [LIMIT, u64::MAX] {
+        run.records[0].rows[0].model_calls[0].tokens_in = Some(figure);
+        assert_eq!(tokens(&run, AtMost), NotMet, "{figure} and more");
+        assert_eq!(tokens(&run, AtLeast), Met, "{figure} and more");
+    }
+}
+
+#[test]
+fn a_difference_is_taken_within_one_harness_and_age() {
+    use BoundDirection::{AtLeast, AtMost};
+    use ThresholdVerdict::{NotMeasured, NotMet};
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    let judged = |run: &Run, direction, value| {
+        let keyed = Some(MemoryMeans::Keyed);
+        run.verdict(ComparisonScore::Correctness, keyed, direction, value)
+    };
+    let mut elsewhere = run.clone();
+    elsewhere.records[1].head.workflow = "another-workflow".to_string();
+    let mut cell = elsewhere.manifest.asked[0].clone();
+    cell.workflow = "another-workflow".to_string();
+    elsewhere.manifest.asked.insert(0, cell);
+    assert_eq!(judged(&elsewhere, AtLeast, ratio(-1, 1)), NotMeasured);
+    run.records[1].head.age = ProjectAge::Aged;
+    run.manifest.asked.reverse();
+    assert_eq!(judged(&run, AtLeast, ratio(-1, 1)), NotMeasured);
+
+    let mut cell = run.manifest.asked[1].clone();
+    cell.harness = "another-harness".to_string();
+    run.manifest.asked.insert(0, cell);
+    let mut others = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]).records;
+    others[1].rows[0].answer = Some("48213".to_string());
+    for record in &mut others {
+        record.head.harness = "another-harness".to_string();
+    }
+    run.records.extend(others);
+    assert_eq!(judged(&run, AtLeast, ratio(-1, 1)), NotMeasured);
+    run.records[1].head.age = ProjectAge::Fresh;
+    for (direction, value) in [(AtLeast, ratio(0, 1)), (AtMost, ratio(-1, 4))] {
+        let judged = judged(&run, direction, value);
+        assert_eq!(judged, NotMet, "1/4 less 1/4, and 1/4 less 2/4 elsewhere");
+    }
+}
+
+#[test]
+fn the_manifests_own_abstention_word_is_the_right_answer() {
+    let mut run = Run::of(&[MemoryMeans::Eidnara]);
+    run.manifest.workflows[0].outcome.abstain = "undecided".to_string();
+    let correct = |run: &Run| run.score(None).unwrap().scores[0].quality.correctness;
+    assert_eq!(correct(&run), of(0, 4), "`unknown` is no abstention here");
+    run.records[0].rows[1].answer = Some("Undecided: undecided, once 30111.".to_string());
+    let unsettled = run.labels.tasks.get_mut("task-2").unwrap();
+    unsettled.replaced.fresh = vec!["30111".to_string()];
+    assert_eq!(correct(&run), of(1, 4));
+    let quality = &run.score(None).unwrap().scores[0].quality;
+    assert_eq!(quality.stale_answers, of(0, 2));
 }
 
 /// Rejects a verdict read from the first harness alone, one that takes a cell with no record as
@@ -811,7 +1038,13 @@ fn a_bound_is_judged_in_every_cell_that_was_asked_for_its_means() {
     run.records.push(missed_all.clone());
     assert_eq!(judged(&run, None), NotMet);
     // One cell past the bound is enough, though another has no record.
-    run.records = vec![missed_all];
+    run.records = vec![missed_all.clone()];
+    assert_eq!(judged(&run, None), NotMet);
+    run.manifest.asked.reverse();
+    assert_eq!(judged(&run, None), NotMet);
+    run.records = vec![record(MemoryMeans::Eidnara)];
+    assert_eq!(judged(&run, None), NotMeasured);
+    run.records.push(missed_all);
     assert_eq!(judged(&run, None), NotMet);
 }
 
@@ -834,6 +1067,15 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
     let labels = |member| ScoreRefused::Labels { member };
     let workflow = refused(&|run| run.labels.workflow = "another-workflow".to_string());
     assert_eq!(workflow, labels("workflow"));
+    let word = |word: &str| {
+        let mut workflow = run.manifest.workflows[0].clone();
+        workflow.outcome.abstain = word.to_string();
+        workflow
+    };
+    for workflows in [["unknown", "undecided"], ["undecided", "unknown"]] {
+        let repeated = refused(&|run| run.manifest.workflows = workflows.map(word).to_vec());
+        assert_eq!(repeated, labels("workflow"));
+    }
     let unlived = refused(&|run| {
         let label = run.labels.tasks["task-1"].clone();
         run.labels.tasks.insert("task-5".to_string(), label);
@@ -844,6 +1086,19 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
         run.labels.tasks.insert("task-5".to_string(), label);
     });
     assert_eq!(unlabelled, labels("tasks"));
+    let repeated = refused(&|run| {
+        for record in &mut run.records {
+            record.rows[3] = record.rows[0].clone();
+        }
+    });
+    assert_eq!(repeated, labels("tasks"));
+    let mut rows = run.records[0].rows.clone();
+    rows[3] = rows[0].clone();
+    let scores = quality_scores(&rows, ProjectAge::Fresh, &run.labels, "unknown");
+    assert_eq!(scores, None);
+    let mut reordered = run.clone();
+    reordered.records[0].rows.swap(0, 3);
+    assert!(reordered.score(None).is_ok());
 
     // Where nothing was settled the answer `unknown-host` carries the abstention word and would grade
     // as right. An abstention would grade as right where it carries the required value, and as
@@ -900,10 +1155,39 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
         record(asked, ProjectAge::Fresh, MemoryMeans::EidnaraOff)
     );
     // A workflow that no cell names is no other workflow of the run, and is not left out in silence.
+    let mistyped = refused(&|run| run.records[0].head.harness = "another-harness".to_string());
+    assert!(matches!(mistyped, ScoreRefused::Record(_, at) if at.harness == "another-harness"));
     let mistyped = refused(&|run| run.records[1].head.workflow = "invented-workflw".to_string());
     assert_eq!(
         mistyped,
         record("invented-workflw", ProjectAge::Fresh, MemoryMeans::Keyed)
+    );
+    let elsewhere = |run: &mut Run| {
+        let mut cell = run.manifest.asked[0].clone();
+        cell.workflow = "another-workflow".to_string();
+        run.manifest.asked.push(cell);
+        for mut record in run.records.clone() {
+            record.head.workflow = "another-workflow".to_string();
+            run.records.push(record);
+        }
+    };
+    let mut both = run.clone();
+    elsewhere(&mut both);
+    assert_eq!(both.score(None).unwrap().scores.len(), 2);
+    let unscored = refused(&|run| {
+        elsewhere(run);
+        run.records[3].head.fixed.evidence.digest = "f".repeat(64);
+    });
+    let member = "evidence";
+    let disagreement = CellDisagreement::Head { member };
+    assert_eq!(unscored, ScoreRefused::Cell(disagreement));
+    let unscored = refused(&|run| {
+        elsewhere(run);
+        run.records.push(run.records[2].clone());
+    });
+    assert_eq!(
+        unscored,
+        record("another-workflow", ProjectAge::Fresh, MemoryMeans::Eidnara)
     );
     let cell = refused(&|run| {
         run.manifest.asked.pop();
