@@ -518,9 +518,11 @@ What a fresh install does:
   file, once per process, and none where the user configuration sets it to `false`; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, and while
   `history_summarizer.disable` is `true`, captured turns wait in the queue, where a later turn can drop one that waited
-  over seven days, and over 30 days where that turn is in another project or in the other harness. So what you typed
+  over seven days, and over 30 days where that turn is in another project, under another `principal` or none, or in the
+  other harness. So what you typed
   lies unread in your own store for up to that long, and longer where no turn follows;
-  `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in. When you come
+  `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in, under the
+  `principal` that you have set, or under none where you have set none. When you come
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
   again only once it was in use for an hour. A run that a timer starts, as with `pi -p`, is such a turn too. It can drop
   what waits in your other projects while you are away, and then it has the only notice of it, in its output or in the
@@ -535,8 +537,8 @@ What a fresh install does:
   under the key or the sign-in that this session has; one whose key is not the daemon's sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in. `/eidnara-memory-mark drop-waiting` drops
-  them unread, and with `all` those of every project of this harness; it asks first, or tells you the line that ends in
-  `--yes`. Taking a message back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still
+  them unread, and with `all` those of every project of this harness under the same `principal`, or none; it asks
+  first, or tells you the line that ends in `--yes`. Taking a message back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still
   become a memory. Capture makes no memory of what a drop took, also when its session is opened again within 30 days. A
   fork that you made of that session can offer the messages again, and so can the session itself where you delete it and
   bring it back. Where you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its

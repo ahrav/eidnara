@@ -829,7 +829,7 @@ attempt. The effect counters `attestation_committed`, `attestation_replayed`, `s
 `session.status` of the `context` component reports what waits for a model as
 `waiting_messages`, with `count` and `oldest_at_ms`: how many pending
 sources without a frozen plan stand in the capture queue of the session's
-project and harness, and when the oldest was first queued. A part of a long
+route (Section 7.9), and when the oldest was first queued. A part of a long
 message counts as one. The next session of that queue sends them, under the
 credentials that it has. `in_other_sessions` is how many of them waited when the daemon was
 started and are of other sessions, so that this one does not get them: it shows
@@ -1254,7 +1254,7 @@ different project, or under another principal or none, cannot be captured here w
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
 first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until an enqueue deletes them (below) or their session is deleted. Unacknowledged input
 must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
-and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own project and harness, and once more than 30 days have passed, by an enqueue of any other: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where that project and harness have asked for work (`memory.capture.next`) for an hour or longer when the enqueue runs, by the host's clock, since the host was started and with no 24 hours between two such calls. Until then the 30 days hold for its own enqueues too, so what waited while the user worked elsewhere is asked for before it can expire. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
+and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below), and once more than 30 days have passed, by an enqueue of any other: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where routes of that queue have asked for work (`memory.capture.next`) for an hour or longer when the enqueue runs, by the host's clock, since the host was started and with no 24 hours between two such calls. Until then the 30 days hold for its own enqueues too, so what waited while the user worked elsewhere is asked for before it can expire. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
@@ -1566,7 +1566,7 @@ the documented ceiling is refused by releasing the lease with `cancelled`.
 A `ready` reply, and a `pending` one that read the queue, hold the
 project-level counts `pending`, `failed`, and `completed`. Where the
 history-summarizer model chain is empty, such a reply also holds
-`oldest_unread_at_ms`: when the oldest source of this project and harness that
+`oldest_unread_at_ms`: when the oldest source of the route's queue that
 can expire (`memory.capture`, above) was first queued. It is absent where no
 such source waits: what waits elsewhere is kept for 30 days. A plugin tells the user once in a process
 when that was four days ago or longer.
@@ -1752,8 +1752,8 @@ completion. Other submission states include `stale`, `pending`, `disabled`,
 and `store_failed`; mismatched models and malformed envelopes are errors.
 
 The `pending` reply to an extraction that ended in `provider_unavailable` holds
-`oldest_unread_at_ms`: when the oldest source without a frozen plan of this
-project and harness was first queued. Such a failure abandons no source, so what
+`oldest_unread_at_ms`: when the oldest source without a frozen plan of the
+route's queue was first queued. Such a failure abandons no source, so what
 waits expires by its age alone (`memory.capture`, above). The replies to every
 other error and to a reading hold no such field. A plugin names the model of the
 lease to the user, once in a process with the notice of `next` (above), when
@@ -2198,7 +2198,8 @@ called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
-or with `all` those of every project of the route's harness. The booleans `all`
+or with `all` those of every project of the route's harness from routes that name the same principal, or none where the
+calling route names none. The booleans `all`
 and `preview` are both required, and `preview` counts and writes nothing. Its
 answer names as `through` the last source that it counted, where it counted any: a whole number from 1 to
 9,223,372,036,854,775,807 without a leading zero, `-`, and sixteen lower-case hexadecimal digits. A client
@@ -2220,7 +2221,7 @@ up, and the capture switches are not asked. The answer is
 `{"state":"waiting","count":3,"elsewhere":5,"through":"812-9f3c5a7e1b2d4068"}`, and behind a
 drop `{"state":"dropped","count":3,"since":1,"elsewhere":5}`: `count` is what was
 counted or dropped, `since` what the request covers and was queued behind `through`,
-which still waits, and `elsewhere` what waits in the other projects of the harness,
+which still waits, and `elsewhere` what of these waits in the other projects of the harness,
 always 0 with `all`. Beside them `review_of` stands where the user's own file, as it reads
 at the call, has `memory_reviewer.enabled` on with a model and does not turn it off by
 `history_summarizer.disable`: `"sessions"` under `review` `session` and an `apply` other than `propose`, and

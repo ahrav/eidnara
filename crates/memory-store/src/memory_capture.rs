@@ -255,15 +255,19 @@ fn expire_unprepared_captures(
     Ok(jobs.into_iter().map(|(_, _, source)| source).collect())
 }
 
-/// The project, the job and the row of each pending source of `harness` that holds no frozen plan.
+/// The project, the job and the row of each pending source of `harness` that holds no frozen plan, in the queues of the
+/// principal that the key `project` names behind its project, or of none where it names none.
 fn unprepared_of_harness(
     conn: &GuardedConn<'_>,
+    project: &str,
     harness: &str,
 ) -> rusqlite::Result<Vec<(String, String, i64)>> {
+    let name = project.split_once(':').unzip().1;
     let mut statement = conn.prepare_cached(UNPREPARED_OF_HARNESS_SQL)?;
-    statement
-        .query_map([harness], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect()
+    let rows = statement.query_map([harness], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    let mut waiting: Vec<(String, _, _)> = rows.collect::<rusqlite::Result<_>>()?;
+    waiting.retain(|(owner, ..)| owner.split_once(':').unzip().1 == name);
+    Ok(waiting)
 }
 
 /// A prune that an enqueue runs.
@@ -343,7 +347,8 @@ struct ExpiredSource {
 /// One native completed text message, scoped by the host's route.
 pub struct CaptureSource<'a> {
     /// The key of a project and its principal, as the host makes it, which the pending bound and the status count by
-    /// across harnesses; it names a queue together with `harness`. The store reads nothing out of it.
+    /// across harnesses; it names a queue together with `harness`. What stands behind a `:` is the principal, and the drop of
+    /// what waits in every project keeps to it; the store reads nothing else out of the key.
     pub project: &'a str,
     pub harness: &'a str,
     pub session_id: &'a str,
@@ -1467,7 +1472,7 @@ impl MemoryStore {
     ) -> Result<UnpreparedCaptures, MemoryStoreError> {
         self.inner
             .with_conn(|conn| {
-                let mut waiting = unprepared_of_harness(conn, harness)?;
+                let mut waiting = unprepared_of_harness(conn, project, harness)?;
                 let of_harness = waiting.len();
                 waiting.retain(|(owner, ..)| every_project || owner == project);
                 Ok(UnpreparedCaptures {
@@ -1499,7 +1504,7 @@ impl MemoryStore {
         PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
             let tx = tx.tx();
             let mut dropped = DroppedCaptures { count: 0, since: 0, elsewhere: 0 };
-            for (owner, job, rowid) in unprepared_of_harness(tx, harness)? {
+            for (owner, job, rowid) in unprepared_of_harness(tx, project, harness)? {
                 if !every_project && owner != project {
                     dropped.elsewhere += 1;
                 } else if through.is_some_and(|through| rowid > through) {

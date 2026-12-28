@@ -1011,6 +1011,46 @@ async fn a_persons_source_that_the_kernel_took_in_before_is_extracted_once_more_
     assert_eq!(rig.status(ALICE)["completed"], 1);
 }
 
+/// Alice has three messages in this project and one in another. A drop of every project on bob's route, and on one that
+/// names nobody, neither counts nor takes them, and hers takes all four.
+#[tokio::test]
+async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
+    let rig = Rig::new().await;
+    for id in ["a1", "a2", "a3"] {
+        rig.offer(ALICE, id, RULE).await;
+    }
+    rig.offer(BOB, "b1", PNPM).await;
+    rig.offer(NOBODY, "n1", PNPM).await;
+    let other = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
+    let source = CaptureSource {
+        project: &other.read_by(Some("alice")).reader_key(),
+        harness: "pi",
+        session_id: "alice-elsewhere",
+        message_id: "a4",
+        role: "user",
+        text: RULE,
+    };
+    rig.store.enqueue_memory_capture(source, now_ms()).unwrap();
+    let ask = async |(channel, session, _): Route, all: bool, preview: bool| {
+        let request = json!({"method": "memory.capture.drop", "session_id": session, "all": all, "preview": preview});
+        let (handler, route) = (&rig.handler, test_route(channel));
+        let answer = body(handler.handle_memory_capture_drop(route, &request).await);
+        json!([answer["count"], answer["elsewhere"]])
+    };
+    for (route, one, every) in [(ALICE, [3, 1], 4), (BOB, [1, 0], 1), (NOBODY, [1, 0], 1)] {
+        assert_eq!(ask(route, false, true).await, json!(one), "{route:?}");
+        assert_eq!(ask(route, true, true).await, json!([every, 0]), "{route:?}");
+    }
+    for (route, taken, left) in [(BOB, 1, 3), (NOBODY, 1, 3), (ALICE, 4, 0)] {
+        assert_eq!(
+            ask(route, true, false).await,
+            json!([taken, 0]),
+            "{route:?}"
+        );
+        assert_eq!(rig.status(ALICE)["pending"], left, "{route:?}");
+    }
+}
+
 /// A session belongs to the queue that first took a source of it: under another name, or under none, it is told
 /// `project_mismatch`, and nothing of what it offers is stored.
 #[tokio::test]
