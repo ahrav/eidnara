@@ -3403,6 +3403,31 @@ describe("a provider whose address the harness moved", () => {
         ]);
     });
 
+    // The daemon reviews nothing by a model that the configuration of the route's bind did not name beside another one of its
+    // provider: `a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refuse` in the Rust tests.
+    test("opens anew once the user's file names other models, though what it states stays the same", async () => {
+        for (const isShared of [false, true]) {
+            let names = "openai/one";
+            const source: AddressSource = {
+                current: () => ({}),
+                listed: () => ["openai"],
+                names: () => names,
+            };
+            const stop = watchAddresses(tmpdir(), source);
+            const own = isShared ? (undefined as unknown as AddressSource) : source;
+            const { stated, closed, open } = claiming(own);
+            await open();
+            await open();
+            expect(stated).toHaveLength(1);
+            names = "openai/one openai/two";
+            await open();
+            await open();
+            stop();
+            expect(stated).toEqual(Array(2).fill({ openai: "not_moved" }));
+            expect(closed.map(({ channel }) => channel)).toEqual([1]);
+        }
+    });
+
     // The daemon takes a changed fold authority at the first pass of a route that is the session's only one:
     // `a_quiescent_bind_changes_authority_in_both_directions_through_the_reset` and
     // `a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind` in the Rust tests. With both routes bound it

@@ -225,7 +225,7 @@ use history_summarizer_chunk::{
 };
 use history_summarizer_producer::{
     HistorySummarizerProducer, HistorySummarizerProducerConfig, HistorySummarizerProducerError,
-    HistorySummarizerSendOutcome, RunState, StatedAddresses,
+    RunState, StatedAddresses, shown_by,
 };
 use prompt_surface::{PromptSurfacePreset, PromptSurfaceSelection};
 use selection::SelKind;
@@ -511,7 +511,7 @@ impl RouteBindings {
             .map(|route| (route.seq, &route.binding))
     }
 
-    /// The participating bindings whose session is not known to have other keys than the daemon's, nor an address for an asked provider that no call goes to; a session that shows no key and states such an address counts as before. A model call for a root runs under its binding's claims, so the reviews and the scheduler's tasks take one of these, and a newer session with other keys does not stand in for it.
+    /// The participating bindings whose session is not known to have other keys than the daemon's, nor an address for an asked provider that is not stated or not the kept one; a session that shows no key counts as before. A model call for a root runs under its binding's claims, so the scheduler's tasks take one of these, and a newer session with other keys does not stand in for it. The reviews go by the models of the moment ([`Self::review_roots`]).
     fn model_callers(&self) -> impl Iterator<Item = (u64, &SessionBinding)> {
         self.by_route
             .values()
@@ -538,14 +538,23 @@ impl RouteBindings {
         projects.into_iter().collect()
     }
 
-    /// The roots whose stored memories are reviewed, with the binding a review runs under: the newest that a model can be called under, and for a root under the review switch with no such route open, the binding that last set the switch. A binding that `serves` refuses is neither.
+    /// The roots whose stored memories are reviewed, with the binding a review runs under: the newest participating one that `serves` takes, and for a root under the review switch with no such route open, the binding that last set the switch. `serves` goes by the models that are named now, so a session that was bound with other keys has the reviews once these ask none of them. A session that has bound anew has said what holds for it: an older binding of it that is open or kept is none where `serves` refuses a later one that is open or kept too. One that was held at its bind and has closed is neither, and leaves nothing to go by.
     pub(crate) fn review_roots(
         &self,
         serves: impl Fn(&SessionBinding) -> bool,
     ) -> BTreeMap<&Path, (u64, &SessionBinding)> {
-        let mut roots = newest_per_root(self.model_callers().filter(|(_, found)| serves(found)));
-        for (root, (seq, binding)) in self.reviewed.iter().filter(|(_, (_, found))| serves(found)) {
-            roots.entry(root.as_path()).or_insert((*seq, binding));
+        let kept = (self.reviewed.values()).map(|(seq, binding)| (*seq, binding));
+        let refused = self.participating().chain(kept.clone());
+        let refused: Vec<_> = refused.filter(|(_, found)| !serves(found)).collect();
+        let stands = |(seq, found): &(u64, &SessionBinding)| {
+            let is_replaced = |(later, other): &(u64, &SessionBinding)| {
+                later > seq && other.harness == found.harness && other.session == found.session
+            };
+            serves(found) && !refused.iter().any(is_replaced)
+        };
+        let mut roots = newest_per_root(self.participating().filter(stands));
+        for (seq, binding) in kept.filter(stands) {
+            roots.entry(&binding.project_root).or_insert((seq, binding));
         }
         roots
     }
@@ -3581,6 +3590,7 @@ struct WrapupPrepareContext {
     now: i64,
     snapshot_generation: u64,
     project_path: String,
+    model_chain: Vec<String>,
     allow_unknown_module_retry: bool,
 }
 
@@ -5136,6 +5146,7 @@ impl HandlerCore {
             harness: identity.harness.clone(),
             differences: differences.cloned().unwrap_or_default(),
             held: false,
+            named: config.models_at_bind(),
         };
         if other_keys {
             config.keep_text_from_models();
@@ -6283,7 +6294,6 @@ impl HandlerCore {
         drop(latch);
 
         let session_id = parsed.session_id.clone();
-        let credential_fingerprints = binding.credential_fingerprints.clone();
         let guard = ReattachGuard {
             sessions: Arc::clone(&self.reattaching_sessions),
             session_id: session_id.clone(),
@@ -6294,7 +6304,9 @@ impl HandlerCore {
             .producer_harness
             .clone()
             .unwrap_or_else(|| OPENCODE_HARNESS.to_string());
-        let provider_addresses = binding.provider_addresses.of(&binding.harness, &harness);
+        let is_own = binding.harness == harness;
+        let credential_fingerprints = shown_by(is_own, &binding.credential_fingerprints);
+        let provider_addresses = shown_by(is_own, &binding.provider_addresses);
         let summarizer_run = self
             .summarizer_failures
             .resume(&harness, &parsed.session_id);
@@ -7198,6 +7210,7 @@ impl HandlerCore {
             now,
             snapshot_generation,
             project_path,
+            model_chain,
             allow_unknown_module_retry,
         } = context;
         let loaded = match store.load(&parsed.session_id) {
@@ -7262,7 +7275,7 @@ impl HandlerCore {
                 project_path: project_path.clone(),
                 project_slug: project_slug.clone(),
                 project_memory: self.project_facts_read(binding, &cfg, &parsed.session_id),
-                model_chain: cfg.model_chain.clone(),
+                model_chain,
                 token_budget: derive_history_summarizer_chunk_tokens(
                     cfg.history_summarizer_context_limit_tokens,
                 ),
@@ -9168,6 +9181,7 @@ impl HandlerCore {
                     now: round_now,
                     snapshot_generation: ready.generation,
                     project_path: project_path.clone(),
+                    model_chain: wrapup_cfg.model_chain.clone(),
                     allow_unknown_module_retry: unknown_module_observed_at.is_some(),
                 },
             );
@@ -13133,12 +13147,12 @@ impl MemoryClassifierRuntime {
                 Err(_) => Err(HistorySummarizerProducerError::TimedOut),
             };
             // Only a start error carries proof that no model ran: the request
-            // was not sent, or the host refused it for the provider's credential.
+            // was not sent, or the host refused it for the provider's credential,
+            // for the address that the session's route stated, or for the harness.
             // An error from the await path follows a run that already started.
             let start_not_sent = matches!(
                 &started,
-                Err(error) if error.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
-                    || error.is_credential_refusal()
+                Err(error) if error.is_unsent()
             );
             // The run handle is the dispatch marker a later incarnation resolves
             // against the runtime; a dispatched run the ledger cannot follow
@@ -13475,14 +13489,16 @@ impl MemoryClassifierRuntime {
         // The runtime keys a run by `(project_root, harness, session)`, so the
         // probe uses the identity the attempt was dispatched under, not the
         // route the retry arrived on.
-        let provider_addresses = (route.provider_addresses).of(route.harness, &marker.harness);
+        let is_own = route.harness == marker.harness;
+        let credential_fingerprints = shown_by(is_own, route.credential_fingerprints);
+        let provider_addresses = shown_by(is_own, route.provider_addresses);
         let probe = async {
             let mut producer = self
                 .producer_factory
                 .connect(
                     Path::new(&marker.project_root),
                     &marker.harness,
-                    route.credential_fingerprints,
+                    &credential_fingerprints,
                     &provider_addresses,
                 )
                 .await?;
@@ -23343,13 +23359,17 @@ mod tests {
         StatedAddresses([("anthropic".to_owned(), format!("https://{harness}.test"))].into())
     }
 
+    fn claims_of(harness: &str) -> BTreeMap<String, String> {
+        [("anthropic".to_owned(), format!("a claim of {harness}"))].into()
+    }
+
     impl ProducerState {
         /// Each model call so far was asked for with the addresses of a binding of `harness`.
         fn assert_stated_as(&self, harness: &str) {
             let stated = self.stated.lock().unwrap();
             assert!(!stated.is_empty());
-            for stated in stated.iter() {
-                assert_eq!(*stated, addresses_of(harness));
+            for shown in stated.iter() {
+                assert_eq!(shown.1, addresses_of(harness));
             }
         }
     }
@@ -23367,7 +23387,7 @@ mod tests {
             model_key: None,
             config: default_test_config(),
             history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
-            credential_fingerprints: std::collections::BTreeMap::new(),
+            credential_fingerprints: claims_of(harness),
             provider_addresses: addresses_of(harness),
             context_capabilities: context_capabilities::LatchedCapabilities::Unreadable(
                 "no_declaration",
@@ -26610,7 +26630,7 @@ mod tests {
         output_bounds: Mutex<Vec<u32>>,
         harnesses: Mutex<Vec<String>>,
         /// The provider addresses that each connection states, in order.
-        stated: Mutex<Vec<StatedAddresses>>,
+        stated: Mutex<Vec<(BTreeMap<String, String>, StatedAddresses)>>,
         sessions: Mutex<Vec<String>>,
         purges: Mutex<Vec<String>>,
         /// `session_events` preserves start/purge order that separate logs lose.
@@ -26667,7 +26687,7 @@ mod tests {
             &self,
             _project_root: &Path,
             harness: &str,
-            _credential_fingerprints: &std::collections::BTreeMap<String, String>,
+            credential_fingerprints: &std::collections::BTreeMap<String, String>,
             provider_addresses: &StatedAddresses,
         ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
         {
@@ -26676,7 +26696,7 @@ mod tests {
                 .stated
                 .lock()
                 .expect("stated mutex")
-                .push(provider_addresses.clone());
+                .push((credential_fingerprints.clone(), provider_addresses.clone()));
             self.state
                 .harnesses
                 .lock()
@@ -42578,7 +42598,7 @@ mod tests {
         // The start stated the addresses of its own binding. Those of the retry's are of another harness.
         assert_eq!(
             *producer.stated.lock().unwrap(),
-            [addresses_of("pi"), StatedAddresses::default()]
+            [(claims_of("pi"), addresses_of("pi")), Default::default()]
         );
         assert_eq!(
             producer.status_runs.lock().unwrap().as_slice(),
@@ -43188,9 +43208,11 @@ mod tests {
         let bind = |channel: u16, session: &str, differs: bool| {
             let found = differs
                 .then(|| keys_found([("anthropic", host_runtime::CredentialDifference::Differs)]));
+            let mut identity = kernel_route_fixtures::route_identity(&root, "opencode", session);
+            identity.credential_fingerprints = [("anthropic".into(), session.into())].into();
             harness.handler.bind_session(
                 test_route(channel),
-                kernel_route_fixtures::route_identity(&root, "opencode", session),
+                identity,
                 found.as_ref(),
                 (
                     Arc::new(config.clone()),
@@ -43199,10 +43221,11 @@ mod tests {
             );
         };
         let reviewed_under = || {
-            let bindings = harness.handler.bindings.lock().unwrap();
-            let roots = bindings.review_roots(|_| true);
-            let found = roots.get(root.as_path());
-            found.map(|(_, binding)| binding.session.clone())
+            let bindings = &harness.handler.bindings;
+            let projects =
+                memory_reviewer::worker::module_projects(&harness.store, bindings, Some(&config));
+            let review = projects.into_iter().find_map(|project| project.review)?;
+            review.credential_fingerprints.get("anthropic").cloned()
         };
         let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
 
@@ -50213,6 +50236,47 @@ mod tests {
         assert_eq!(store.load_history_segments("ses").unwrap().len(), 10);
     }
 
+    /// The user's file names another model while a wrap-up runs. The statement of its route was made by the models of its start,
+    /// so each of its rounds asks these. The plugin opens a new route behind the file, and the next wrap-up goes by both.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_keeps_its_first_models_and_the_next_one_goes_by_the_file() {
+        let producer = Arc::new(ProducerState::default());
+        let (_, store, dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let home = dir.path().join("config");
+        std::fs::create_dir_all(home.join("eidnara")).unwrap();
+        let file = home.join("eidnara/eidnara.jsonc");
+        let name = move |model: &str| {
+            let named = json!({ "history_summarizer": { "model": model } });
+            std::fs::write(&file, named.to_string()).unwrap();
+        };
+        name("test/first");
+        let state = Arc::clone(&producer);
+        let mut handler = Handler::with_producer_factory_and_config(
+            Arc::new(TestProducerFactory { state }),
+            default_test_config(),
+        );
+        let core = Arc::get_mut(&mut handler.core).unwrap();
+        core.fixed_config = None;
+        core.tier_reader = config::tiers_with_the_users_in(&home);
+        handler.install_store_for_test(store);
+        handler.bind_route(test_route(7), binding(project.to_str().unwrap(), "ses"));
+        cache_wrapup_messages(&handler, wrapup_messages(11, 36_000));
+        *producer.on_start.lock().unwrap() = Some(Box::new(move || name("test/second")));
+        for (keep, model) in [(6, "test/first"), (1, "test/second")] {
+            producer.attempts.lock().unwrap().clear();
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": keep });
+            let body = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+            assert_eq!(body["disposition"], json!("completed"), "{body}");
+            let attempts = producer.attempts.lock().unwrap();
+            assert_eq!(attempts.len(), 5);
+            assert!(
+                attempts.iter().all(|attempt| attempt.model == model),
+                "{model}"
+            );
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn session_wrapup_stops_on_normal_producer_failure_state() {
         let producer = Arc::new(ProducerState::default());
@@ -52772,6 +52836,7 @@ mod tests {
                 now: stored_at - 1_000,
                 snapshot_generation: 1,
                 project_path: project.to_str().unwrap().to_string(),
+                model_chain: vec!["test/model".to_string()],
                 allow_unknown_module_retry: false,
             },
         );
@@ -53125,7 +53190,7 @@ mod tests {
         wait_for_idle(&store).await;
         // The run is of OpenCode, and the route of another harness, whose addresses say nothing of OpenCode's.
         let stated = producer.stated.lock().unwrap().clone();
-        assert_eq!(stated, [StatedAddresses::default()]);
+        assert_eq!(stated, [Default::default()]);
 
         let state = store.load("ses").unwrap().meta.history_summarizer;
         assert_eq!(state.last_failure, None, "{state:?}");
@@ -53166,6 +53231,7 @@ mod tests {
         let messages = seed_a_run_that_waits(&store, &producer);
         let mut identity = kernel_route_fixtures::route_identity(&project, "opencode", "ses");
         identity.provider_addresses = addresses_of("opencode").0;
+        identity.credential_fingerprints = claims_of("opencode");
         let loaded = (
             Arc::new(default_test_config()),
             kernel_routes::ProjectBinding::new(&project),
@@ -53175,6 +53241,7 @@ mod tests {
         assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
         wait_for_idle(&store).await;
         producer.assert_stated_as("opencode");
+        assert_eq!(producer.stated.lock().unwrap()[0].0, claims_of("opencode"));
     }
 
     /// A reattachment must use the retry budget; otherwise it restores aliases the live cut removed from an oversized message and can accept facts citing unseen bytes.

@@ -324,7 +324,9 @@ impl DaemonHost {
 }
 
 /// A run that waited when the daemon stopped has no model call by the start alone, nor by the open of a route: the daemon asks
-/// for its connection at a pass of the session, whose binding says what the harness states.
+/// for its connection at a pass of the session, whose binding says what the harness states. The wait here is a sample: it
+/// would miss a call that a timer brings later. With the host that verifies, `gateway-opencode.test.ts` of the end-to-end
+/// tests holds the same for a new run, which is refused until a session states where it calls the provider.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_run_that_waited_over_a_restart_asks_for_no_connection_ahead_of_a_pass() {
     let producer = Arc::new(ProducerState::default());

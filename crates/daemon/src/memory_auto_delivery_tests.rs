@@ -21624,7 +21624,8 @@ async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_late
 
 /// A session with another key than the daemon, for a provider that the configuration asks, leaves its messages in no
 /// queue and takes nobody's from one, and its text is archived for no review. The user's switch for the project stands.
-/// A key that no configured model needs, one that the daemon has none of, and a session that shows none change nothing.
+/// A key that no configured model needs, one that the daemon has none of, and a session that shows none change nothing of
+/// that. The host makes no review call for the last two, so a review goes under another session of the root there.
 /// The address at which the session's harness calls the provider counts as the key does, and so does one that it does not
 /// state.
 #[tokio::test]
@@ -21736,15 +21737,23 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
         let (_, switched) = &bindings.reviewed[&project];
         let reviewed = if apart { "s3" } else { "s2" };
         assert_eq!(switched.session, reviewed, "{case}");
+        let refused = apart || found.credentials.contains_key(ASKED);
         // The handler of a test has a session of its own on the project, and it has the daemon's keys.
         bindings.remove(&test_route(7));
-        // A review runs under the claims of a session with the daemon's keys, while one is open and after.
+        // A review runs under the claims of a session with the daemon's keys, while one is open and after where it was the last.
         for closed in [None, Some(FIRST), Some(THIRD)] {
             if let Some(channel) = closed {
                 bindings.remove(&test_route(channel));
             }
-            let (_, binding) = bindings.review_roots(|_| true)[project.as_path()];
-            assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
+            let roots = bindings.review_roots(|found| !config.is_review_refused(found));
+            let session = roots
+                .get(project.as_path())
+                .map(|(_, found)| &*found.session);
+            let lends = match closed {
+                Some(THIRD) if refused && !apart => None,
+                _ => Some(if refused { "s3" } else { "s2" }),
+            };
+            assert_eq!(session, lends, "{case}, {closed:?} closed");
         }
     }
 }

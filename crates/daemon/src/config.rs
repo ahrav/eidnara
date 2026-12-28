@@ -43,6 +43,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use host_runtime::model_execution::provider_address::NOT_MOVED;
 use host_runtime::model_execution::subprocess::canonical_provider;
 use host_runtime::{
     AddressDifference, CredentialDifference, CredentialDifferences, RouteDifferences,
@@ -417,6 +418,9 @@ pub struct SessionKeys {
     pub differences: RouteDifferences,
     /// Whether the bind took capture back for them ([`DaemonConfig::keep_text_from_models`]). The user had it on.
     pub held: bool,
+    /// The models that the configuration of the bind named. The harness's plugin can state an address for a provider by
+    /// these alone, where its list has them all, so of another model of the provider the address says nothing.
+    pub named: Vec<String>,
 }
 
 impl DaemonConfig {
@@ -498,6 +502,41 @@ impl DaemonConfig {
             },
             None => default_stage1_model(review_model),
         })
+    }
+
+    /// Whether no review by these settings goes under `binding`: they ask a model of a provider that the session is held for
+    /// ([`Self::asks_under_other_keys`]), or the host refuses the review's own calls for it, as also for a session that shows
+    /// no key, or nobody knows where its harness calls a model of the review: one that the configuration of its bind did not
+    /// name, though it named another one of the provider.
+    pub(crate) fn is_review_refused(&self, binding: &crate::SessionBinding) -> bool {
+        let keys = &binding.config.session_keys;
+        let named = || keys.named.iter().map(String::as_str);
+        // A review of whole sessions runs no first stage.
+        let stages = 1 + usize::from(self.review_reads() == ReviewReads::Memories);
+        self.asks_under_other_keys(&keys.harness, &keys.differences)
+            || self.review_models().take(stages).any(|model| {
+                let is_new = !keys.named.contains(&model);
+                any_counts([&*model].into_iter(), &keys.harness, |provider| {
+                    let stated = binding.provider_addresses.0.get(provider);
+                    stated.is_some_and(|entry| entry != NOT_MOVED)
+                        || keys.differences.credentials.contains_key(provider)
+                        || keys.differences.addresses.contains_key(provider)
+                        || (is_new && any_counts(named(), &keys.harness, |other| other == provider))
+                })
+            })
+    }
+
+    /// The models of the review's two stages, where it is on.
+    fn review_models(&self) -> impl Iterator<Item = String> {
+        let review = self.memory_reviewer_model().map(str::to_owned);
+        let first_stage = (self.memory_reviewer_stage1_model()).map(|model| model.reference);
+        [review, first_stage].into_iter().flatten()
+    }
+
+    /// [`SessionKeys::named`] of a session that binds by this configuration.
+    pub(crate) fn models_at_bind(&self) -> Vec<String> {
+        let captures = self.capture_models().map(str::to_owned);
+        captures.chain(self.review_models()).collect()
     }
 
     /// The typed classifier that decides stage 1 while the switch is on, when the user tier names one.
@@ -12214,6 +12253,15 @@ mod interleaved_loads {
                     config.asks_under_other_keys(harness, &differences),
                     asked && other,
                     "{harness}, {provider}, the address: {difference:?}"
+                );
+                let beside = RouteDifferences {
+                    credentials: [(provider, CredentialDifference::AbsentOnHost)].into(),
+                    ..differences
+                };
+                assert_eq!(
+                    config.asks_under_other_keys(harness, &beside),
+                    asked && other,
+                    "{harness}, {provider}, the address beside a key: {difference:?}"
                 );
             }
         }

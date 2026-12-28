@@ -275,8 +275,9 @@ enum CallFailure {
     /// it as `model_failed`.
     Refused,
     /// No model has seen the request: Pi does not have the model that the call
-    /// named, the host refused the send for its provider's credential or for
-    /// where the session's harness calls it, or the call's wait ended before the send was let go. Holds the class that the
+    /// named, the host refused the send for its provider's credential, for
+    /// where the session's harness calls it or for the harness, or the call's
+    /// wait ended before the send was let go. Holds the class that the
     /// run reports.
     Unsent(&'static str),
     /// [`Asked::NotPermitted`]. Where `may_be_asked`, a first send had gone out
@@ -697,7 +698,7 @@ impl Run {
             Ok(Err(HistorySummarizerProducerError::TimedOut)) | Err(_) => {
                 return Err(out_of_time());
             }
-            Ok(Err(error)) if error.is_credential_refusal() => {
+            Ok(Err(error)) if error.is_host_terminal() && error.is_unsent() => {
                 return Err(CallFailure::Unsent("model_failed"));
             }
             // The producer asks once more ahead of a repeat, and gives the end of the first send where that is refused.

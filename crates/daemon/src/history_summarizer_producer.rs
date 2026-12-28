@@ -223,15 +223,10 @@ pub enum RunState {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct StatedAddresses(pub BTreeMap<String, String>);
 
-impl StatedAddresses {
-    /// These, which a route of the harness `stated_by` brought, for a call of `harness`: none where the two are not one.
-    pub(crate) fn of(&self, stated_by: &str, harness: &str) -> Self {
-        if stated_by == harness {
-            self.clone()
-        } else {
-            Self::default()
-        }
-    }
+/// What a route showed of its harness, its claims or its addresses, for a call of another route: none of it where that one
+/// is of another harness (`is_own` is false), of which it would say something untrue.
+pub(crate) fn shown_by<Shown: Clone + Default>(is_own: bool, shown: &Shown) -> Shown {
+    is_own.then_some(shown).cloned().unwrap_or_default()
 }
 
 impl std::fmt::Debug for StatedAddresses {
@@ -439,6 +434,14 @@ impl HistorySummarizerProducerError {
     /// goes to no other provider for it, since the user has not asked for that.
     pub(crate) fn is_credential_refusal(&self) -> bool {
         self.is_host_terminal() && self.code() == Some(Self::CREDENTIAL_UNAVAILABLE_CODE)
+    }
+
+    /// No model saw the request: it was not sent, or the host refused it ahead of a run, as [`Self::is_credential_refusal`]
+    /// says or because it cannot run the harness. It asks that of a new run alone, so a first try made none either.
+    pub(crate) fn is_unsent(&self) -> bool {
+        self.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
+            || self.is_credential_refusal()
+            || (self.is_host_terminal() && self.code() == Some("host.harness_unavailable"))
     }
 
     pub fn is_idempotency_conflict(&self) -> bool {
@@ -2933,6 +2936,19 @@ mod tests {
             ))
         };
         let code_here = HistorySummarizerProducerError::CREDENTIAL_UNAVAILABLE_CODE;
+        for unsent in [
+            wrapped,
+            host_terminal_for_test("harness_unavailable"),
+            of_call(NotSent, "any"),
+        ] {
+            assert!(unsent.is_unsent(), "{unsent:?}");
+        }
+        for sent in [
+            of_call(OutcomeUnknown, "host.harness_unavailable"),
+            host_terminal_for_test("internal_error"),
+        ] {
+            assert!(!sent.is_unsent(), "{sent:?}");
+        }
         for other in [
             host_terminal_for_test("harness_unavailable"),
             of_call(Terminal, code),

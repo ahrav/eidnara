@@ -64,6 +64,7 @@ import {
 import {
     activeReviewer,
     namedForDaemon,
+    namesInUserFile,
     userFileMark,
 } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
@@ -682,6 +683,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const addresses: AddressSource = {
         current: () => session && piAddresses(calledModels(session), environment, named()),
         listed: () => listedForSession(session),
+        names: namesInUserFile,
         environment,
     };
     let unserved: (() => UnservedAddresses) | undefined;

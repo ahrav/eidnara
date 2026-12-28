@@ -1035,6 +1035,7 @@ async fn a_call_that_no_model_has_seen_leaves_its_rows_to_a_later_run() {
     let beyond_the_wait = Duration::from_secs(91);
     for (case, class, sent, is_asked_again) in [
         ("the credential is refused", "model_failed", 1, true),
+        ("the harness cannot run", "model_failed", 1, true),
         ("the route is not open", "timed_out", 0, true),
         (
             "the look at the file outlasts the wait",
@@ -1058,6 +1059,7 @@ async fn a_call_that_no_model_has_seen_leaves_its_rows_to_a_later_run() {
             "the credential is refused" => {
                 answers(host_terminal_for_test("credential_unavailable"));
             }
+            "the harness cannot run" => answers(host_terminal_for_test("harness_unavailable")),
             "the route is not open" => producer.block_route.store(true, Ordering::SeqCst),
             "the look at the file outlasts the wait" => {
                 look_ms.store(beyond_the_wait.as_millis() as u64, Ordering::SeqCst);

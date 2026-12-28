@@ -76,6 +76,7 @@ import {
     askAddresses,
     bedrockByVariable,
     movedAddresses,
+    namesOf,
     sourceFor,
     startedWith,
     statedAddresses,
@@ -196,19 +197,22 @@ interface ShownAddresses {
     /** `undefined` while the harness has not said. */
     readonly addresses: MovedAddresses | undefined;
     readonly stated: ProviderAddresses;
+    /** {@link AddressSource.names} */
+    readonly names: string | undefined;
 }
 
 /**
  * The version of what a route claims by `env` and `addresses`, and of what it states. While the addresses are not known it
  * claims as if each provider were moved, and an answer that names all of them has a version of its own, or nobody would be
- * told of it. The same holds for Bedrock while the daemon has not told its address.
+ * told of it. The same holds for Bedrock while the daemon has not told its address. The models that are named count as
+ * well: the statement is made by these, and the daemon reviews nothing by one that the route's bind did not know.
  */
 function claimVersion(
     env: Record<string, string | undefined>,
-    { addresses, stated }: ShownAddresses,
+    { addresses, stated, names }: ShownAddresses,
 ): string {
     const version = managedCredentialSourceVersion(env, movedProviders(addresses));
-    const shown = [version, ...Object.entries(stated).flat()].join(" ");
+    const shown = [version, ...Object.entries(stated).flat(), names].join(" ");
     if (addresses === undefined) return `unknown ${shown}`;
     return Object.values(addresses).includes(NOT_TOLD) ? `not told ${shown}` : shown;
 }
@@ -1661,7 +1665,8 @@ export class HostModuleTransport {
             const named = movedAddresses(projectRoot, own);
             const byVariable = environments().map((env) => bedrockByVariable(endpoint, env));
             const addresses = named && Object.assign({}, ...byVariable, named);
-            return { addresses, stated: statedAddresses(projectRoot, own, addresses) };
+            const stated = statedAddresses(projectRoot, own, addresses);
+            return { addresses, stated, names: namesOf(projectRoot, own) };
         };
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
         this.assertGoesOn(generation, assertSessionOpen);

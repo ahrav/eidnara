@@ -301,11 +301,7 @@ pub(crate) fn module_projects(
     user_tier: Option<&crate::config::DaemonConfig>,
 ) -> Vec<ProjectRoute> {
     // The user can name a model while a session is open whose key or address differs for its provider: the host would refuse the calls, and each refusal costs a job an attempt. As at a bind, each model that the configuration asks counts.
-    let serves = |binding: &SessionBinding| {
-        let keys = &binding.config.session_keys;
-        let config = user_tier.unwrap_or(&binding.config);
-        !config.asks_under_other_keys(&keys.harness, &keys.differences)
-    };
+    let serves = |it: &SessionBinding| !user_tier.unwrap_or(&it.config).is_review_refused(it);
     let (mut roots, bound): (Vec<(bool, u64, SessionBinding)>, BTreeSet<PathBuf>) = {
         let bindings = bindings
             .lock()
