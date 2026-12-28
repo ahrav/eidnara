@@ -97,11 +97,8 @@ struct Binding {
     owner: Owner,
     /// The memory each alias reaches that no `end` named.
     aliases: HashMap<String, Owner>,
-    /// Whether a `reach` has mapped the binding.
-    mapped: bool,
-    /// Whether an `end` has ended the binding, whose handle then names none.
-    over: bool,
-    /// The Bind, whose `sources` lose each that an `end` named.
+    /// The Bind, whose `sources` lose each that an `end` named, and whose `operations` lose `reach` once one has mapped the
+    /// binding.
     request: BindRequest,
 }
 
@@ -114,7 +111,8 @@ struct Store {
     rows: Vec<Row>,
     /// How many puts and corrections the store has applied.
     writes: u64,
-    gateways: HashMap<String, Binding>,
+    /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
+    gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
     /// The rows as the derived state holds them while it is behind.
     behind: Option<Vec<Row>>,
@@ -196,8 +194,8 @@ impl ScriptedProvider {
 
     /// The binding the gateway holds, when the request names its handle and no `end` has ended it.
     fn binding(&self, gateway: &str, handle: &str) -> Option<&Binding> {
-        (self.store.gateways.get(gateway))
-            .filter(|binding| binding.handle == handle && !binding.over)
+        let binding = self.store.gateways.get(gateway)?.as_ref();
+        binding.filter(|binding| binding.handle == handle)
     }
 
     /// Whether the binding serves the operation on the source: the host allowed both, and the provider lists them. An
@@ -245,7 +243,6 @@ impl ScriptedProvider {
     ) -> Result<HashMap<String, Owner>, ReachBody> {
         let allowed = |binding: &&Binding| {
             binding.takes(REACH_WORD)
-                && !binding.mapped
                 && (request.sources.iter()).all(|entry| binding.names(&entry.source))
         };
         let Some(binding) = self.binding(gateway, &request.handle).filter(allowed) else {
@@ -591,11 +588,9 @@ impl Provider for ScriptedProvider {
             version,
             owner,
             aliases: HashMap::new(),
-            mapped: false,
-            over: false,
             request,
         };
-        self.store.gateways.insert(gateway.to_owned(), binding);
+        (self.store.gateways).insert(gateway.to_owned(), Some(binding));
         let body = BindBody::Bound {
             version,
             handle,
@@ -619,8 +614,9 @@ impl Provider for ScriptedProvider {
         let body = match self.mapping(gateway, request) {
             Ok(aliases) => {
                 let binding = self.store.gateways.get_mut(gateway).expect("it is bound");
+                let binding = binding.as_mut().expect("its binding stands");
                 binding.aliases = aliases;
-                binding.mapped = true;
+                binding.request.operations.retain(|word| word != REACH_WORD);
                 let outcome = ReachOutcome::Reached;
                 ReachBody::Answered { outcome }
             }
@@ -640,13 +636,13 @@ impl Provider for ScriptedProvider {
         let allowed = |binding: &&Binding| binding.takes(END_WORD);
         let allowed = self.binding(gateway, &request.handle).filter(allowed);
         let outcome = if allowed.is_some() {
-            let binding = self.store.gateways.get_mut(gateway).expect("it is bound");
-            match &request.source {
-                Some(source) => {
+            let held = self.store.gateways.get_mut(gateway).expect("it is bound");
+            match (&request.source, &mut *held) {
+                (Some(source), Some(binding)) => {
                     binding.request.sources.retain(|listed| listed != source);
                     binding.aliases.remove(source);
                 }
-                None => binding.over = true,
+                _ => *held = None,
             }
             EndOutcome::Ended
         } else {
