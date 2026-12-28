@@ -18,6 +18,7 @@ import { basename, dirname, join } from "node:path";
 import { _resetHarnessForTesting, setHarness } from "./harness";
 import * as cache from "./models-dev-cache";
 import { type ModelLimits, resolveLimit, setOutputReserveConfig } from "./models-dev-cache";
+import { movedAddresses, openCodeAddressSource, statedAddresses } from "./provider-address";
 import { formatWindowDerivationLine } from "./window-geometry";
 
 const HERE = "/work/here";
@@ -877,15 +878,41 @@ describe("models-dev-cache (SDK-only)", () => {
         late.resolve({ data: { providers } });
         await Bun.sleep(0);
         expect(named).toEqual([[providers, 1]]);
+        // A provider can also be none any more, and the list says so. The limits go on by the last one that names any.
         await cache.refreshModelLimitsFromApi(slow, makeClient([]));
         await cache.refreshModelLimitsFromApi(slow, makeClient(providers));
         expect(named).toEqual([
             [providers, 1],
+            [[], 2],
             [providers, 3],
         ]);
         cache.endModelLimits(slow);
         await cache.refreshModelLimitsFromApi(slow, makeClient(providers));
-        expect(named).toHaveLength(2);
+        expect(named).toHaveLength(3);
+    });
+
+    test("an empty list takes back what the address source said, and leaves the limits as they were", async () => {
+        const limits = cache.createModelLimits(undefined, 1_000);
+        const source = openCodeAddressSource(async () => {}, {});
+        limits.onProviders = source.found;
+        const stated = () => statedAddresses("/a", source, movedAddresses("/a", source));
+        const api = { url: "", npm: "@ai-sdk/google" };
+        const google = [
+            { id: "google", options: {}, models: { m: { api, limit: { context: 32_000 } } } },
+        ];
+        await cache.refreshModelLimitsFromApi(limits, makeClient(google));
+        expect(stated()).toEqual({ google: "not_moved" });
+        const late = Promise.withResolvers<{ data: { providers: unknown[] } }>();
+        const older = cache.refreshModelLimitsFromApi(limits, {
+            config: { providers: () => late.promise },
+        });
+        await cache.refreshModelLimitsFromApi(limits, makeClient([]));
+        late.resolve({ data: { providers: google } });
+        await older;
+        expect([source.current(), stated()]).toEqual([undefined, {}]);
+        expect(cache.getSdkContextLimit(limits, "google", "m")).toBe(32_000);
+        await cache.refreshModelLimitsFromApi(limits, makeClient(google));
+        expect(stated()).toEqual({ google: "not_moved" });
     });
 
     test("no more than four reads of an instance hang at a time", async () => {

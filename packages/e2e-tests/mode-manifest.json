@@ -421,6 +421,14 @@
             ]
         },
         {
+            "path": "tests/stored-credential-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what the plugin takes from the pinned OpenCode of the credential of its calls (#1973): its own answer to `config/providers`, unedited, has OpenAI stated as not moved with the key of the environment alone, and not with a stored key, a ChatGPT login, such a login beneath a configured key, or a configured header with a credential",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/typed-capture-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",
