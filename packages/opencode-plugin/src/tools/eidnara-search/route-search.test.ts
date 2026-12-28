@@ -1575,36 +1575,6 @@ describe("eidnara_search through the fused route", () => {
             }
         });
 
-        it("leaves out a warning that expires while its row is read", async () => {
-            try {
-                for (const ranked of [true, false]) {
-                    setSystemTime(new Date("2026-03-01T12:00:00Z"));
-                    const expiresAt = Date.now() + 1_000;
-                    const { kernel, run } = revised();
-                    kernel.seedDecision({
-                        object_id: id(1),
-                        decision_kind: "REJECTED_APPROACH",
-                        summary: renderAntiMemoryContent({
-                            trigger: "a rename",
-                            rejectedStrategy: "Keep both names",
-                            rejectionReason: "it confuses",
-                            expiresAt,
-                        }),
-                    });
-                    if (ranked) kernel.routeReply = ranksLive(kernel);
-                    expect((await run({ query: id(1) })).text).toContain("Keep both names");
-                    const reply = kernel.reply.bind(kernel);
-                    kernel.reply = (call) => {
-                        if (call.method === "kernel.read") setSystemTime(expiresAt);
-                        return reply(call);
-                    };
-                    expect((await run({ query: id(1) })).text).not.toContain("Keep both names");
-                }
-            } finally {
-                setSystemTime();
-            }
-        });
-
         it("keeps the places of the ids, and shows a newest version that is named twice once", async () => {
             const { kernel, run, lookups } = revised(1);
             kernel.seedDecision({
@@ -1645,9 +1615,106 @@ describe("eidnara_search through the fused route", () => {
             }
         });
 
-        it("tells nothing of a newest version that is hidden, beside one that is served", async () => {
+        it("fills the places of the limit in the order asked, however the route ranks", async () => {
+            const { kernel, run } = revised(1, 2, 3);
+            const inOrder = ranksLive(kernel);
+            kernel.routeReply = ({ query }) =>
+                inOrder({ query: String(query).split(" ").reverse().join(" ") });
+            const firstOf = async (...asked: number[]) => {
+                const found = await run({ query: asked.map(id).join(" "), limit: 1 });
+                if (found.status !== "complete") throw new Error(found.text);
+                const [first] = found.delivered.map(({ objectId }) => objectId);
+                return { first, saysOf1: found.text.includes(sentence(1)) };
+            };
+            expect(await firstOf(1, 12, 3)).toEqual({ first: id(11), saysOf1: true });
+            expect(await firstOf(12, 1)).toEqual({ first: id(12), saysOf1: false });
+            // When id(1) follows its newest version id(11), id(11) fills the single slot and the text still names id(1).
+            expect(await firstOf(11, 1)).toEqual({ first: id(11), saysOf1: true });
+        });
+
+        it("leaves out a warning that expires while its row is read", async () => {
+            try {
+                for (const ranked of [true, false]) {
+                    setSystemTime(new Date("2026-03-01T12:00:00Z"));
+                    const expiresAt = Date.now() + 1_000;
+                    const { kernel, run } = revised();
+                    kernel.seedDecision({
+                        object_id: id(1),
+                        decision_kind: "REJECTED_APPROACH",
+                        summary: renderAntiMemoryContent({
+                            trigger: "a rename",
+                            rejectedStrategy: "Keep both names",
+                            rejectionReason: "it confuses",
+                            expiresAt,
+                        }),
+                    });
+                    if (ranked) kernel.routeReply = ranksLive(kernel);
+                    expect((await run({ query: id(1) })).text).toContain("Keep both names");
+                    const reply = kernel.reply.bind(kernel);
+                    kernel.reply = (call) => {
+                        if (call.method === "kernel.read") setSystemTime(expiresAt);
+                        return reply(call);
+                    };
+                    expect((await run({ query: id(1) })).text).not.toContain("Keep both names");
+                }
+            } finally {
+                setSystemTime();
+            }
+        });
+
+        it("gives the lookup what the route budget has left", async () => {
+            const { kernel, transport, run } = revised(1);
+            kernel.routeReply = () => {
+                const until = performance.now() + 40;
+                while (performance.now() < until) {
+                    // The ranking spends 40 ms of the search's budget.
+                }
+                return fused([]);
+            };
+            await run({ query: id(1) });
+            const lookup = transport.calls.find(({ method }) => method === "kernel.chain");
+            expect(lookup?.timeoutMs).toBeLessThanOrEqual(ROUTE_SEARCH_DEADLINE_MS - 35);
+        });
+
+        it("answers for a lone hidden newest version as for an id that was never written", async () => {
+            for (const ranked of [true, false]) {
+                const { kernel, run, transport } = revised(1);
+                const hidden = kernel.objects.get(id(11));
+                if (hidden) hidden.sensitivity = "secret";
+                if (ranked) kernel.routeReply = ranksLive(kernel);
+                const asked = await run({ query: id(1) });
+                expect(transport.calls.at(-1)?.body).toMatchObject({ object_ids: [id(11)] });
+                const never = await run({ query: id(9) });
+                expect(asked.text).toBe(never.text.replaceAll(id(9), id(1)));
+            }
+        });
+
+        it("keeps a served newest version where the pass without the hidden one is refused", async () => {
             for (const ranked of [true, false]) {
                 const { kernel, run } = revised(1, 2);
+                const hidden = kernel.objects.get(id(12));
+                if (hidden) hidden.sensitivity = "secret";
+                let rankings = 0;
+                kernel.routeReply = (body) => {
+                    rankings += 1;
+                    if (rankings === 3) return { kind: "terminal", terminal: "deadline" };
+                    return ranked
+                        ? ranksLive(kernel)(body)
+                        : { kind: "terminal", terminal: "disabled" };
+                };
+                const both = await run({ query: `${id(1)} ${id(2)}` });
+                expect(rankings).toBe(3);
+                if (both.status !== "complete") throw new Error(both.text);
+                expect(both.delivered.map(({ objectId }) => objectId)).toEqual([id(11)]);
+                expect(both.text).toStartWith(sentence(1));
+                expect(both.text).not.toContain(id(12));
+                expect(both.text).not.toContain("after ranking");
+            }
+        });
+
+        it("tells nothing of a newest version that is hidden, beside one that is served", async () => {
+            for (const ranked of [true, false]) {
+                const { kernel, run, transport, lookups } = revised(1, 2);
                 const hidden = kernel.objects.get(id(12));
                 if (hidden) hidden.sensitivity = "secret";
                 if (ranked) kernel.routeReply = ranksLive(kernel);
@@ -1657,6 +1724,9 @@ describe("eidnara_search through the fused route", () => {
                 expect(both.text).not.toContain(id(12));
                 expect(both.text).not.toContain("New name 2.");
                 expect(both.text).not.toContain("after ranking");
+                expect(lookups()).toEqual([[id(1), id(2)]]);
+                const rankings = methods(transport).filter((sent) => sent === "retrieval.query");
+                expect(rankings).toHaveLength(3);
             }
         });
     });

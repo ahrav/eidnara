@@ -467,47 +467,51 @@ function canonicalTipNote(state: MemoryState): string | undefined {
 }
 
 /**
- * `answer`, or for a query of ids that names earlier versions of memories the answer of a further pass, which reads their
- * newest versions in their place and says so. A pass can say of a memory that it could not be read, so where one leaves
- * out a newest version, the next one does not ask for it: the pass that answers tells nothing of a hidden memory.
+ * For a query of ids that names earlier versions, further passes read the newest versions in their place. A pass's `note`
+ * can reveal an omitted newest version, so the pass includes `note` only when it serves every requested replacement.
  */
 async function withNewestVersions(
     pass: SearchPass,
     answer: EidnaraSearchExecution,
 ): Promise<EidnaraSearchExecution> {
-    const { ids } = pass;
+    const { client, ids, limit } = pass;
     if (ids === null || answer.status !== "complete") return answer;
     const found = idsOf(answer.prePack);
     const unfound = ids.filter((id) => !found.has(id));
-    let heads = await newestVersions(pass.client, unfound, { signal: pass.toolContext.abort });
-    while (heads.size > 0) {
+    const deadlineMs = pass.routeDeadline.remainingMs();
+    const signal = pass.toolContext.abort;
+    let asked = [...(await newestVersions(client, unfound, { signal, deadlineMs }))];
+    let best = answer;
+    while (asked.length > 0) {
+        const heads = new Map(asked);
         const newestIds = [...new Set(ids.map((id) => heads.get(id) ?? id))];
         const query = newestIds.map((id) => `id:${JSON.stringify(id)}`).join(" ");
-        const asked = [...heads];
-        // Empty where the pass is refused, and `answer` stands then.
-        let served: ReadonlySet<string> = new Set();
+        // `kept` stays empty where the pass is refused.
+        let kept: typeof asked = [];
         const newest = await searchPass({
             ...pass,
             query,
             ids: newestIds,
             snapshotQuery: query,
-            // Each id has a place here, so one that is not served takes none from another, and the caller's limit cuts what is.
-            limit: Math.max(pass.limit, newestIds.length),
+            // The pass reads every id, and `places` applies the caller's limit to the served ones.
+            limit: Math.max(limit, newestIds.length),
             completeFrom: (results, note) => {
-                served = idsOf(results);
-                const shown = results.slice(0, pass.limit);
-                const shownIds = idsOf(shown);
-                const notes = asked
-                    .filter(([, head]) => shownIds.has(head))
+                const served = idsOf(results);
+                kept = asked.filter(([, head]) => served.has(head));
+                const places = new Set(newestIds.filter((id) => served.has(id)).slice(0, limit));
+                const notes = kept
+                    .filter(([, head]) => places.has(head))
                     .map(([id, head]) => earlierVersionText(id, head));
-                return pass.completeFrom(shown, [...notes, ...(note ? [note] : [])].join("\n"));
+                if (note && kept.length === asked.length) notes.push(note);
+                const shown = results.filter(({ objectId }) => places.has(objectId));
+                return pass.completeFrom(shown, notes.join("\n"));
             },
         });
-        const kept = asked.filter(([, head]) => served.has(head));
-        if (kept.length === asked.length) return newest;
-        heads = new Map(kept);
+        if (newest.status === "complete") best = kept.length > 0 ? newest : answer;
+        if (kept.length === asked.length) break;
+        asked = kept;
     }
-    return answer;
+    return best;
 }
 
 function idsOf(results: readonly KernelMemorySearchResult[]): ReadonlySet<string> {
