@@ -361,8 +361,9 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
     assert_eq!((left(root), live(root, "evidence")), (0, 0));
 }
 
-/// Another writer that waits for the store gets it between two batches: of the commits that a second thread makes one
-/// after the other meanwhile, at least one stands behind every second batch.
+/// Another writer that waits for the store gets it between two batches: with a second thread that commits one after the
+/// other meanwhile, no more than half of the batches stand right behind another. One of its commits writes a record of the
+/// project behind the first batch, and a later batch of the same call takes it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_waiting_writer_commits_between_the_batches() {
     let daemon = KernelDaemon::start().await;
@@ -371,14 +372,26 @@ async fn a_waiting_writer_commits_between_the_batches() {
     let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let writer = std::thread::spawn({
         let ended = Arc::clone(&ended);
+        let (root, project) = (root.to_owned(), daemon.project().to_owned());
         move || {
             let deadline = Instant::now() + Duration::from_secs(30);
+            let mut late = false;
             for at in 0.. {
                 if ended.load(std::sync::atomic::Ordering::SeqCst) {
                     return;
                 }
+                let now = !late && !batches(&root).is_empty();
+                late |= now;
                 let beside = intent(&format!("beside-{at}"));
-                let written = store.commit_before(deadline, beside, |_| Ok(String::new()));
+                let written = store.commit_before(deadline, beside, |envelope| {
+                    if now {
+                        let (_, scope) = ensure_route_scope(envelope, &project)?;
+                        let text = prose("late", 12);
+                        let late = memory_decision_spec("late", &scope, "DECISION", &text);
+                        envelope.insert_decision(late)?;
+                    }
+                    Ok(String::new())
+                });
                 written.unwrap();
             }
         }
@@ -388,6 +401,7 @@ async fn a_waiting_writer_commits_between_the_batches() {
     assert_eq!(erased(&daemon.call(request).await), &done());
     ended.store(true, std::sync::atomic::Ordering::SeqCst);
     writer.join().unwrap();
+    assert_eq!((left(root), payload(root, "late")), (0, marker()));
     let batches = batches(root).len();
     // The batches that stand right behind another one.
     let back_to_back = "SELECT COUNT(*) FROM commit_log a JOIN commit_log b ON b.commit_seq=a.commit_seq+1
