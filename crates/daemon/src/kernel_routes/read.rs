@@ -1245,6 +1245,16 @@ struct ServingOrderKey {
     domain_id: String,
 }
 
+impl ServingOrderKey {
+    /// This key at the commit `as_of`.
+    fn at(&self, as_of: i64) -> Self {
+        Self {
+            as_of,
+            ..self.clone()
+        }
+    }
+}
+
 #[derive(Debug)]
 struct ServingOrder {
     key: ServingOrderKey,
@@ -1276,7 +1286,10 @@ impl ServingOrder {
 /// alone: a pass whose project's history holds no commit since the pass before it takes the list that pass read,
 /// where the kernel would judge every decision of the domain again to answer the same rows. A list is kept under
 /// its [`ServingOrderKey`], so a commit, a restore, a classification change, another project or another reader of
-/// the project reads its own.
+/// the project reads its own. One kind of commit ends no kept list: the record of a serve, which the daemon
+/// writes at each session's first pass ([`crate::use_outcome_writer::PRODUCER`]) and which inserts a use outcome
+/// and its served decisions alone, rows the list does not read. A list kept at an earlier commit answers a later
+/// one where the commits between them are all such records.
 #[derive(Debug, Default)]
 pub(crate) struct ServingOrderMemo {
     lists: Mutex<std::collections::VecDeque<Arc<ServingOrder>>>,
@@ -1311,18 +1324,42 @@ impl ServingOrderMemo {
                     domain_id: domain_id.to_owned(),
                 });
         if let Some(key) = &key {
-            let kept = self
-                .lists
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .iter()
-                .find(|kept| kept.key == *key)
-                .cloned();
+            let (kept, earlier) = {
+                let lists = self.lists.lock().unwrap_or_else(PoisonError::into_inner);
+                (
+                    lists.iter().find(|kept| kept.key == *key).cloned(),
+                    lists
+                        .iter()
+                        .find(|kept| kept.key.as_of < key.as_of && kept.key.at(key.as_of) == *key)
+                        .cloned(),
+                )
+            };
             if let Some(kept) = kept {
                 #[cfg(test)]
                 self.replays
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 return Ok((kept.known_as_of, kept.tip, kept.rows.clone()));
+            }
+            // A serve record moves the tip with each session's first pass and changes no row of the list, so the
+            // list an earlier tip was read at answers this one where serve records alone lie between them.
+            if let Some(earlier) = earlier
+                && store.commits_are_of(
+                    earlier.key.as_of,
+                    key.as_of,
+                    crate::use_outcome_writer::PRODUCER,
+                )?
+            {
+                let carried = Arc::new(ServingOrder {
+                    key: key.clone(),
+                    known_as_of: as_of,
+                    tip: earlier.tip.max(as_of),
+                    rows: earlier.rows.clone(),
+                });
+                self.keep(Arc::clone(&carried));
+                #[cfg(test)]
+                self.replays
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return Ok((carried.known_as_of, carried.tip, carried.rows.clone()));
             }
         }
         let (known_as_of, tip, rows) =
@@ -1332,17 +1369,7 @@ impl ServingOrderMemo {
             && store.egress_snapshot()?.classification_generation
                 == Some(key.classification_generation)
         {
-            let mut lists = self.lists.lock().unwrap_or_else(PoisonError::into_inner);
-            // A list of the same reader, surface and domain under an older key answers no later request.
-            lists.retain(|kept| {
-                kept.key.reader != key.reader
-                    || kept.key.surface != key.surface
-                    || kept.key.domain_id != key.domain_id
-            });
-            if lists.len() == SERVING_ORDER_LISTS {
-                lists.pop_front();
-            }
-            lists.push_back(Arc::new(ServingOrder {
+            self.keep(Arc::new(ServingOrder {
                 key,
                 known_as_of,
                 tip,
@@ -1350,6 +1377,21 @@ impl ServingOrderMemo {
             }));
         }
         Ok((known_as_of, tip, rows))
+    }
+
+    /// Keeps `list` in the place of the one kept for its reader, surface and domain: a list under an older key
+    /// answers no later request.
+    fn keep(&self, list: Arc<ServingOrder>) {
+        let mut lists = self.lists.lock().unwrap_or_else(PoisonError::into_inner);
+        lists.retain(|kept| {
+            kept.key.reader != list.key.reader
+                || kept.key.surface != list.key.surface
+                || kept.key.domain_id != list.key.domain_id
+        });
+        if lists.len() == SERVING_ORDER_LISTS {
+            lists.pop_front();
+        }
+        lists.push_back(list);
     }
 
     /// The calls a kept list answered.

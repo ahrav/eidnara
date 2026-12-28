@@ -17,7 +17,9 @@ use crate::kernel_routes::project::ScopeFilter;
 use crate::kernel_routes::read::MAX_READ_ROWS;
 use crate::kernel_routes::{KernelOpenCoordinator, ProjectBinding};
 
-const PRODUCER: &str = "eidnara-daemon/use-outcome";
+/// The producer of a serve record's commit. Such a commit inserts a use outcome and its served decisions and nothing
+/// else, so it changes no row that a read of a domain's visible decisions answers.
+pub(crate) const PRODUCER: &str = "eidnara-daemon/use-outcome";
 const FAMILY: &str = "use-outcome";
 const REQUEST_DOMAIN: &[u8] = b"eidnara-use-outcome-serve-v1\n";
 const DELETE_PRODUCER: &str = "eidnara-daemon/use-outcome-delete";

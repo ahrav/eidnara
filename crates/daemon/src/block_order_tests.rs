@@ -3344,3 +3344,63 @@ async fn a_list_read_for_one_principal_answers_no_other_reader_of_the_project() 
     assert_eq!(read(&hers), ["object-hers", "object-shared"]);
     assert_eq!(read(&workspace), ["object-shared"]);
 }
+
+/// A serve record moves the tip with each session's first pass and changes no row of the list: the read behind one
+/// takes the kept list and delivers what the read before it delivered, where a memo that keeps to the commit alone
+/// counts no replay there. A commit of another writer ends the kept list though it changes no row: a memo that
+/// carried a list across any commit would count a replay here, and in the test above it delivers a withdrawn row.
+#[tokio::test]
+async fn a_serve_record_ends_no_kept_list_and_another_writers_commit_ends_it() {
+    use crate::use_outcome_writer::{self, Serve, UseOutcomeWrite};
+    let (handler, _producer, _dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let reader = scope(&project);
+    let replays = || handler.kernel.serving_order().replays();
+    let read =
+        || canonical_memory::read_project_memory(&handler.kernel, &reader, "reader", UNBOUNDED);
+    let conventions: Vec<String> = (0..3).map(convention).collect();
+    seed(&handler, &project, 0..3);
+    let first = read();
+    assert_eq!(contents(first.rows()), conventions);
+    assert_eq!(replays(), 0);
+
+    let canonical_memory::CanonicalMemoryRead::Available(snapshot) = &first else {
+        panic!("the read was withheld");
+    };
+    let served = snapshot.served_set();
+    let tip = store.tip().unwrap();
+    let serve = Serve {
+        project: &reader,
+        harness: "pi",
+        session_id: "reader",
+        is_subagent: false,
+        served: &served,
+        recorded_at: 1,
+    };
+    assert_eq!(
+        use_outcome_writer::record_serve(&handler.kernel, &serve, use_outcome_writer::WRITE_BUDGET),
+        Some(UseOutcomeWrite::Written)
+    );
+    assert_eq!(store.tip().unwrap(), tip + 1, "a serve record is a commit");
+    assert_eq!(contents(read().rows()), conventions);
+    assert_eq!(
+        replays(),
+        1,
+        "the read behind a serve record takes the kept list"
+    );
+
+    store
+        .commit(kernel_route_fixtures::intent("another writer"), |_| {
+            Ok(String::new())
+        })
+        .unwrap();
+    assert_eq!(store.tip().unwrap(), tip + 2);
+    assert_eq!(contents(read().rows()), conventions);
+    assert_eq!(
+        replays(),
+        1,
+        "the read behind another writer's commit reads the list anew"
+    );
+    assert_eq!(contents(read().rows()), conventions);
+    assert_eq!(replays(), 2);
+}

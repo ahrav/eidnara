@@ -1285,6 +1285,28 @@ impl KernelStore {
         Self::tip_on(&reader)
     }
 
+    /// Whether `producer` wrote every commit of `(after, through]`; a range that holds no commit answers `true`.
+    /// One statement is its own snapshot, and the log is append-only, so the answer for a range at or below the
+    /// tip holds for good on this history.
+    pub fn commits_are_of(
+        &self,
+        after: i64,
+        through: i64,
+        producer: &str,
+    ) -> Result<bool, KernelError> {
+        let reader = self.lock_reader()?;
+        reader
+            .query_row_cached(
+                "SELECT NOT EXISTS(
+                     SELECT 1 FROM commit_log
+                     WHERE commit_seq>?1 AND commit_seq<=?2 AND producer<>?3
+                 )",
+                params![after, through, producer],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(map_sqlite)
+    }
+
     /// When commit `commit_seq` was recorded, in writer-clock milliseconds
     /// since the Unix epoch, or `None` for a sequence the log does not hold.
     #[cfg(feature = "test-support")]
