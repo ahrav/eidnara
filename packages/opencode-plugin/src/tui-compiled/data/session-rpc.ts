@@ -111,11 +111,7 @@ export async function loadSidebarSnapshot(
             { sessionId, directory },
         );
         if (isRpcError(result)) {
-            if (result.error === SESSION_OUTDATED) {
-                // It can be another process of the project that says so, and the next look finds this one's own server first.
-                rpcClient?.reset();
-                return SESSION_OUTDATED;
-            }
+            if (result.error === SESSION_OUTDATED) return SESSION_OUTDATED;
             return recallSidebarSnapshot(sessionId, directory);
         }
         // Every successful snapshot, including a zero-token one, becomes the newest cached value so a later failure replays current memory counts.

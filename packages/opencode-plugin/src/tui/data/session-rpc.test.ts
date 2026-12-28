@@ -111,18 +111,6 @@ describe("TUI context RPC data", () => {
         expect(await loadStatusDetail(sessionId, directory)).toBeUndefined();
     });
 
-    test("a server that an update left behind gives way to one that starts later in the project", async () => {
-        const dataHome = makeDataHome();
-        const directory = "/repo-reopened";
-        const sessionId = "ses_reopened";
-        await startServer(dataHome, directory, () => ({ error: UPDATED_SENTENCE }));
-        initRpcClient(directory);
-        expect(await loadSidebarSnapshot(sessionId, directory)).toBe(UPDATED_SENTENCE);
-        const counted = snapshot(sessionId, 250);
-        await startServer(dataHome, directory, () => ({ ...counted }));
-        expect(await loadSidebarSnapshot(sessionId, directory)).toEqual(counted);
-    });
-
     test("a remembered answer keeps its counts and leaves open whether a summary runs", async () => {
         const dataHome = makeDataHome();
         const directory = "/repo-running";
