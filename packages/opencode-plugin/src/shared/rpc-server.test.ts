@@ -535,7 +535,8 @@ describe("EidnaraRpcServer acknowledgement scope", () => {
             expect(received[1]).toEqual(received[0]);
             ws.send(JSON.stringify({ type: "ack", ids: [received[0]?.id] }));
             await names("ses_A");
-            // Behind this hello, since a server that takes the acknowledgement later sends a third answer.
+            // Waiting after the hello lets the test detect a server that processes the hello before the
+            // acknowledgement.
             await waitFor(
                 () => __waitingAnswersForTests("ses_A").length === 0,
                 "the acknowledgement",
