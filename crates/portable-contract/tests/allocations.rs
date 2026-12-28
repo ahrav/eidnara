@@ -7,7 +7,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use portable_contract::{
-    BindAnswer, BindBody, Client, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES,
+    BindAnswer, BindBody, Client, EndAnswer, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, ReachAnswer, ReadAnswer, ReadBody, ReadOutcome,
     ReadRequest, Refusal, Reply, SourceReport, decode_answer,
 };
@@ -67,13 +67,14 @@ fn grown<T>(entries: Vec<T>) -> usize {
     .1
 }
 
-/// Whether the line decodes as Bind, as Find, as Read and as `reach`, each with the bytes it asked for.
-fn as_each(line: &[u8]) -> [(bool, usize); 4] {
+/// Whether the line decodes as Bind, as Find, as Read, as `reach` and as `end`, each with the bytes it asked for.
+fn as_each(line: &[u8]) -> [(bool, usize); 5] {
     [
         asked(|| decode_answer::<BindAnswer>(line).is_some()),
         asked(|| decode_answer::<FindAnswer>(line).is_some()),
         asked(|| decode_answer::<ReadAnswer>(line).is_some()),
         asked(|| decode_answer::<ReachAnswer>(line).is_some()),
+        asked(|| decode_answer::<EndAnswer>(line).is_some()),
     ]
 }
 
@@ -179,7 +180,7 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
         format!(r#"{{"request_id":"{id}","outcome":"reached"}} x"#),
     ];
     for line in late {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 4], "{line}");
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 5], "{line}");
     }
 }
 
@@ -189,7 +190,7 @@ fn a_line_whose_root_is_no_object_costs_nothing() {
     let deep = "[".repeat(8_300_000) + &"]".repeat(8_300_000);
     let long = format!("[{}1]", "1,".repeat(8_000_000));
     for line in [deep, long] {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 4]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 5]);
     }
 }
 
@@ -199,7 +200,7 @@ fn a_find_answer_costs_nothing_behind_a_result_that_is_none() {
     let small = vec![result("k"); 100_000].join(",");
     for results in [result(&"k".repeat(512)), small] {
         let line = format!(r#"{{"request_id":"r-1","results":[null,{results}],"sources":[]}}"#);
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 4]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 5]);
     }
 }
 

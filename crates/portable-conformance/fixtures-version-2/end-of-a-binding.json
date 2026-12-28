@@ -1,0 +1,27 @@
+{
+  "name": "behind an end of the binding every request answers as under a handle that no gateway issued, the gateway takes no other Bind, and another gateway serves on",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory of Bind's own workspace", "writer": "assistant", "lineage": "own"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "the memory of the alias", "writer": "assistant", "lineage": "in-b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "reach", "end"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "reach", "end"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"reach": {"gateway": "h", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["own", "in-b"]}}},
+    {"end": {"gateway": "g", "expect": "ended"}},
+    {"find": {"gateway": "z", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "name": "no-binding", "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "denied"}, {"source": "north", "outcome": "denied"}]}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "no-binding"}}},
+    {"read": {"gateway": "z", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "name": "denied", "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "denied", "equal_to": "denied"}}},
+    {"read": {"gateway": "g", "source": "north", "key": {"latest": "in-b"}, "deadline_ms": 1000, "expect": {"outcome": "denied", "equal_to": "denied"}}},
+    {"end": {"gateway": "g", "expect": "denied"}},
+    {"end": {"gateway": "g", "source": "north", "expect": "denied"}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "denied"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "already_bound"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "denied", "equal_to": "denied"}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["own", "in-b"]}}},
+    {"read": {"gateway": "h", "source": "north", "key": {"latest": "in-b"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "in-b"}}}
+  ]
+}

@@ -471,8 +471,9 @@ message to be learned from, until the daemon is started with the new ones. In pl
 When a gateway binds, the daemon reads whether memory is on, from the user configuration of the environment the daemon
 was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
 another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
-off reaches none of the project's memory. One bound before that serves it until it ends: when its host closes its input
-or, once the daemon is stopped, at its next Find or Read that calls the daemon. The
+off reaches none of the project's memory. One bound before that serves it until its host ends the binding with an
+`end` or the gateway ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read
+that calls the daemon. The
 [pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
 the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
 project's memory until it ends, also where the file never turned memory off, as the

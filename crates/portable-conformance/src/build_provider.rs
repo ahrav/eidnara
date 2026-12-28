@@ -11,10 +11,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, HOST_RECORDS_SOURCE, MAX_LINE_BYTES, ReachAnswer, ReachBody,
-    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    SourceReport, query_terms,
+    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, EndAnswer,
+    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
+    MAX_LINE_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Request, SourceReport, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -843,16 +843,44 @@ impl Provider for BuildProvider {
             let outcome = ReachOutcome::Reached;
             if echoed && answer.body == (ReachBody::Answered { outcome }) {
                 let aliases = request.request.sources.iter().map(|entry| &entry.source);
-                answering.reached = aliases.cloned().collect();
+                answering.reached = Some(aliases.cloned().collect());
             }
             return Ok(answer);
         }
-        // The gateway ended with its daemon: a binding that a `reach` has mapped takes no second one, and any other finds
-        // no daemon.
-        let outcome = (!answering.reached.is_empty()).then_some(ReachOutcome::Denied);
+        // The gateway ended with its daemon: a binding that a `reach` has mapped, or that an `end` has ended, takes no
+        // other, and any other finds no daemon.
+        let spent = answering.reached.is_some() || answering.over;
+        let outcome = spent.then_some(ReachOutcome::Denied);
         let denied = outcome.map(|outcome| ReachBody::Answered { outcome });
         let body = denied.unwrap_or(unreachable);
         Ok(ReachAnswer { request_id, body })
+    }
+
+    fn end(
+        &mut self,
+        gateway: &str,
+        request: &Sent<EndRequest>,
+    ) -> Result<EndAnswer, ProviderError> {
+        let answer = self.call::<EndAnswer>(gateway, false, &request.line(), READY_WAIT)?;
+        // The contract gives this `end` no answer, and this provider makes none.
+        let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `end`"))?;
+        let answering = self.store.gateways.get_mut(gateway).expect("called");
+        let request = &request.request;
+        let outcome = EndOutcome::Ended;
+        if answer.request_id.as_ref() == Some(&request.request_id)
+            && answer.body == (EndBody::Answered { outcome })
+        {
+            // Behind the answer the gateway closes a route, which can find the daemon lost.
+            answering.may_end = !self.ready;
+            match &request.source {
+                Some(source) => {
+                    let reached = answering.reached.iter_mut();
+                    reached.for_each(|aliases| aliases.retain(|alias| alias != source));
+                }
+                None => answering.over = true,
+            }
+        }
+        Ok(answer)
     }
 
     fn find(
@@ -944,19 +972,22 @@ struct Gateway {
     unreported: usize,
     /// `may_end` that the last answer, to the line sent while the provider holds its daemon down, may have found the
     /// daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
-    /// denied, a Read answered unavailable, or a `reach` refused with `daemon_unreachable`. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// denied, a Read answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended`, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
-    /// wire from one that found the daemon lost. `bound` that its Bind was accepted. `reached` the aliases its `reach` mapped.
+    /// wire from one that found the daemon lost. `bound` that its Bind was accepted. `reached` the aliases its `reach` mapped,
+    /// less each that an `end` named, and `over` that an `end` ended its binding.
     may_end: bool,
     bound: bool,
-    reached: Vec<String>,
+    reached: Option<Vec<String>>,
+    over: bool,
 }
 
 impl Gateway {
     /// Whether the binding reaches `source`, where its Bind listed it.
     fn reaches(&self, source: &str) -> bool {
-        of_contract(source) || self.reached.iter().any(|alias| alias == source)
+        let mut aliases = self.reached.iter().flatten();
+        !self.over && (of_contract(source) || aliases.any(|alias| alias == source))
     }
 
     fn start(command: &mut Command) -> Result<Self, ProviderError> {
@@ -979,7 +1010,8 @@ impl Gateway {
             unreported: 0,
             may_end: false,
             bound: false,
-            reached: Vec::new(),
+            reached: None,
+            over: false,
         };
         spawn(move || {
             // A first write that takes no byte reports 0: the line never reached the gateway.

@@ -137,8 +137,8 @@ fn served(client: &mut Client, request: Request) -> bool {
             };
             written(&answer)
         }
-        // The client has no `reach`, so the filter answers as a gateway of version 1 alone does.
-        Request::Reach(_) => refused(Some(id)),
+        // The client has neither, so the filter answers as a gateway of version 1 alone does.
+        Request::Reach(_) | Request::End(_) => refused(Some(id)),
     }
 }
 

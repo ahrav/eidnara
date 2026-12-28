@@ -1,5 +1,6 @@
-//! What the loader takes of a `reach` step and of the calls behind one. The words each `reach` may be answered with are
-//! written out from the contract's text, and a case that loads with the word the scripted provider answers passes there.
+//! What the loader takes of a `reach` or an `end` step and of the calls behind one. The words each may be answered with
+//! are written out from the contract's text, and a case that loads with the word the scripted provider answers passes
+//! there.
 
 use portable_conformance::{
     Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
@@ -39,6 +40,19 @@ fn reach(entries: &str, word: &str) -> Value {
     json!({"reach": {"gateway": "g", "sources": entries.collect::<Vec<_>>(), "expect": expect}})
 }
 
+/// An `end` on `g` of the source, or of the binding where the text is empty.
+fn end(source: &str, word: &str) -> Value {
+    let expect = match word {
+        "ended" | "denied" => json!(word),
+        refusal => json!({ "refused": refusal }),
+    };
+    let mut end = json!({"end": {"gateway": "g", "expect": expect}});
+    if !source.is_empty() {
+        end["end"]["source"] = source.into();
+    }
+    end
+}
+
 /// A Find on `g` of these sources, which expects what the text holds.
 fn find(sources: &str, expect: &str) -> Vec<Value> {
     let sources: Vec<&str> = sources.split(' ').collect();
@@ -72,6 +86,9 @@ fn ahead(of: &str) -> Vec<Value> {
         "bound, lost" => bound.push(lost),
         "mapped, lost" => bound.extend([map, lost]),
         "no word" => return on(&[2], "find read"),
+        "ends" => return on(&[2], "find read reach end"),
+        "ends, mapped" => return [on(&[2], "find read reach end"), vec![map]].concat(),
+        "ends, version 1" => return on(&[1], "find read reach end"),
         "version 1" => return on(&[1], "find read reach"),
         "undecided" => return on(&[1, 2], "find read reach"),
         "undecided, shown" => {
@@ -476,16 +493,143 @@ fn joined_reads_are_held_to_the_records_of_their_source() {
 
 /// A client in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
 #[test]
-fn a_reach_fails_its_case_on_a_provider_that_carries_none() {
-    let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
-    let case = case([ahead("version 1"), vec![reach("north b", "denied")]].concat());
-    let report = run(&mut provider, &[case], "t");
-    let result = &report.cases[0].result;
-    let carries = |reason: &str| reason.contains("carries no `reach`");
-    assert!(
-        matches!(result, CaseResult::Fail { step: Some(11), reason } if carries(reason)),
-        "{result:?}"
-    );
+fn a_reach_and_an_end_fail_their_case_on_a_provider_that_carries_none() {
+    for (call, words) in [
+        (reach("north b", "denied"), "carries no `reach`"),
+        (end("north", "denied"), "carries no `end`"),
+    ] {
+        let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
+        let case = case([ahead("version 1"), vec![call]].concat());
+        let report = run(&mut provider, &[case], "t");
+        let result = &report.cases[0].result;
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(11), reason } if reason.contains(words)),
+            "{result:?}"
+        );
+    }
+}
+
+/// Each row is the steps ahead of an `end`, its source, or the empty text for none, and the words some build may answer
+/// it with, the scripted provider's own first. The loader takes those and refuses every other.
+#[test]
+fn an_end_expects_only_a_word_that_some_build_answers_it_with() {
+    // A build that serves version 1 alone refuses the line that one of version 2 denies.
+    let either = "denied malformed_request";
+    let rows = [
+        ("ends", "", "ended"),
+        ("ends, mapped", "north", "ended"),
+        ("ends", "north", "ended"),
+        ("ends", "west", "ended"),
+        ("ends", "memory", "malformed_request"),
+        ("ends", "host_records", "malformed_request"),
+        ("ends", "North", "malformed_request"),
+        ("nothing", "memory", "malformed_request"),
+        ("bound", "", "denied"),
+        ("mapped", "north", "denied"),
+        ("nothing", "", either),
+        ("ends, version 1", "north", either),
+    ];
+    for (of, source, words) in rows {
+        let words: Vec<&str> = words.split(' ').collect();
+        let mut own = Vec::new();
+        for word in ["ended"].iter().chain(&WORDS[1..]) {
+            let case = case([ahead(of), vec![end(source, word)]].concat());
+            let loaded = case.check();
+            let met = loaded.is_ok() == words.contains(word);
+            assert!(met, "{of}, {source:?}, {word}: {loaded:?}");
+            if loaded.is_ok() && passes(ScriptedProvider::both_versions(), case) {
+                own.push(*word);
+            }
+        }
+        assert_eq!(own, words[..1], "{of}, {source:?}: the provider's own word");
+    }
+    let refused = vec![end("north", "malformed_request")];
+    let steps = [ahead("ends, version 1"), refused].concat();
+    assert!(passes(ScriptedProvider::new(), case(steps)));
+}
+
+/// Behind an `end` the loader holds each call to what is left of the binding: an ended alias is mapped by no `reach`, a
+/// binding whose every alias was ended takes no second one, and an ended binding allows nothing and gives no place to
+/// another Bind.
+#[test]
+fn the_calls_behind_an_end_expect_only_what_it_leaves_of_the_binding() {
+    let north = || end("north", "ended");
+    let bound = |expect| vec![bind("g", &[2], "find", expect)];
+    let already = || bound(json!({"refused": "already_bound"}));
+    let in_b = r#"{"includes": ["in-b"]}"#;
+    let shut = Some("does not allow answers denied");
+    let unmapped = Some("no answer to this `reach`");
+    let rows = [
+        (
+            "ends, mapped",
+            north(),
+            find("north", in_b),
+            Some("no alias reaches it"),
+        ),
+        (
+            "ends, mapped",
+            north(),
+            read("north", "in-b", "missing"),
+            shut,
+        ),
+        (
+            "ends, mapped",
+            north(),
+            read("south", "in-c", "content"),
+            None,
+        ),
+        ("ends", north(), vec![reach("north b", "reached")], unmapped),
+        ("ends", north(), vec![reach("south c", "reached")], None),
+        (
+            "ends, mapped",
+            north(),
+            vec![reach("south c", "reached")],
+            unmapped,
+        ),
+        ("ends, mapped", north(), already(), None),
+        (
+            "ends, mapped",
+            end("", "ended"),
+            read("memory", "in-a", "content"),
+            shut,
+        ),
+        (
+            "ends, mapped",
+            end("", "ended"),
+            read("south", "in-c", "denied"),
+            None,
+        ),
+        (
+            "ends",
+            end("", "ended"),
+            vec![reach("north b", "reached")],
+            unmapped,
+        ),
+        (
+            "ends",
+            end("", "ended"),
+            vec![north()],
+            Some("no answer to this `end`"),
+        ),
+        ("ends", end("", "ended"), already(), None),
+        (
+            "ends",
+            end("", "ended"),
+            bound(json!({"bound": {}})),
+            Some("holds a binding already"),
+        ),
+    ];
+    for (number, (of, ends, behind, refusal)) in rows.into_iter().enumerate() {
+        let case = case([ahead(of), vec![ends], behind].concat());
+        match (case.check(), refusal) {
+            (Ok(()), None) => {
+                let passed = passes(ScriptedProvider::both_versions(), case);
+                assert!(passed, "row {number}");
+            }
+            (Err(reason), Some(words)) if reason.contains(words) => {}
+            (loaded, _) => panic!("row {number}, {refusal:?}: {loaded:?}"),
+        }
+    }
 }
 
 /// Bind answers list what the build serves by version, and a case that needs a source which the contract does not name

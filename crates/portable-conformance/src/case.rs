@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use portable_contract::{
-    BindRequest, CONTRACT_VERSION_2, Candidate, Coverage, FindRequest, Freshness, Gap,
+    BindRequest, CONTRACT_VERSION_2, Candidate, Coverage, EndRequest, FindRequest, Freshness, Gap,
     HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
     Operation, REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, Refusal, SourceReport,
     decode_request, expired, query_terms,
@@ -54,6 +54,9 @@ pub(crate) fn of_contract(source: &str) -> bool {
 
 /// The word of Bind's `operations` that allows a binding of version 2 its `reach`.
 pub(crate) const REACH_WORD: &str = "reach";
+
+/// The word of Bind's `operations` that allows a binding of version 2 its `end`s.
+pub(crate) const END_WORD: &str = "end";
 
 /// The source whose Find a case needs where it states a caution or hides a memory: a provider that lists it serves
 /// both statements.
@@ -178,6 +181,7 @@ pub enum Step {
     Store(StoreState),
     Bind(BindCall),
     Reach(ReachCall),
+    End(EndCall),
     Find(FindCall),
     Read(ReadCall),
     Close(CloseCall),
@@ -321,6 +325,30 @@ pub enum ReachExpect {
     /// A refusal with this word. A well-formed `reach` that the binding does not allow is refused with
     /// `malformed_request` by a build of version 1 alone. Where several words apply, a provider may answer another of
     /// them, so a case gives one cause.
+    Refused(#[serde(deserialize_with = "closed")] Refusal),
+}
+
+/// An `end` on a gateway: of the binding, or of the one source it names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndCall {
+    pub gateway: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// Another gateway whose binding's handle the call sends in place of its own gateway's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handle_of: Option<String>,
+    pub expect: EndExpect,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum EndExpect {
+    /// The binding does not reach the source, or is ended, and every call behind this one is held to it.
+    Ended,
+    /// The binding does not allow the `end`, and the build serves version 2.
+    Denied,
+    /// Refused with this word, `malformed_request`: a line out of its form, or a build of version 1 alone.
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
@@ -737,10 +765,11 @@ struct Declared {
     lapsed: HashSet<String>,
     /// The versions the case shows the build not to serve: those that Binds expected refused with
     /// `unsupported_version` offer, those above the version a Bind is expected bound at that it offers, and version 2
-    /// where a well-formed `reach` that no binding allows is refused.
+    /// where a well-formed `reach` or `end` that no binding allows is refused.
     unserved_versions: HashSet<u32>,
     /// Sets of versions of which the build serves at least one each: what a Bind offers that is bound or refused behind
-    /// the choice of the version, or the one version it states, and version 2 where a `reach` is answered otherwise.
+    /// the choice of the version, or the one version it states, and version 2 where a `reach` or an `end` is answered
+    /// otherwise.
     needed_versions: Vec<Vec<u32>>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
@@ -880,6 +909,12 @@ impl Declared {
             "a build serves one set of versions, and the case shows a version it needs unserved"
                 .into()
         })
+    }
+
+    /// Keeps that the build serves no version 2, as a well-formed `reach` or `end` shows that it refuses.
+    fn shows_no_version_2(&mut self) -> Result<(), String> {
+        self.unserved_versions.insert(CONTRACT_VERSION_2);
+        self.one_build()
     }
 
     /// Holds what joined calls answer together, and adds to what the case needs what `Case::capability` names: the
@@ -1509,8 +1544,8 @@ pub(crate) struct Grant {
     operations: Vec<String>,
     /// The binding's version; `None` where the loader cannot tell it, since the Bind offers several and states none.
     pub(crate) version: Option<u32>,
-    /// The case's name of the workspace each alias reaches: empty until a `reach` maps the binding.
-    aliases: BTreeMap<String, String>,
+    /// The case's name of the workspace each alias reaches that no `end` named: `None` until a `reach` maps the binding.
+    aliases: Option<BTreeMap<String, String>>,
 }
 
 impl Grant {
@@ -1520,20 +1555,45 @@ impl Grant {
             sources: bind.sources.clone(),
             operations: bind.operations.clone(),
             version,
-            aliases: BTreeMap::new(),
+            aliases: None,
         }
     }
 
     pub(crate) fn set_aliases(&mut self, entries: &[ReachEntry]) {
         let entries = entries.iter().cloned();
-        self.aliases = entries.map(|e| (e.source, e.workspace)).collect();
+        self.aliases = Some(entries.map(|e| (e.source, e.workspace)).collect());
+    }
+
+    /// Whether a `reach` of the binding mapped the alias and no `end` named it.
+    fn maps(&self, source: &str) -> bool {
+        (self.aliases.as_ref()).is_some_and(|aliases| aliases.contains_key(source))
     }
 
     /// Whether a binding of version 2 with this grant allows a `reach` of these entries.
     pub(crate) fn takes(&self, entries: &[ReachEntry]) -> bool {
         self.operations.iter().any(|word| word == REACH_WORD)
-            && self.aliases.is_empty()
+            && self.aliases.is_none()
             && (entries.iter()).all(|entry| self.sources.contains(&entry.source))
+    }
+
+    /// Whether the binding allows an `end`.
+    pub(crate) fn takes_end(&self) -> bool {
+        self.version == Some(CONTRACT_VERSION_2)
+            && self.operations.iter().any(|word| word == END_WORD)
+    }
+
+    /// Behind an `end` of the source it is as one that Bind did not list, and behind one of the binding nothing is allowed.
+    pub(crate) fn end(&mut self, source: Option<&String>) {
+        let Some(source) = source else {
+            self.sources.clear();
+            self.operations.clear();
+            self.aliases = None;
+            return;
+        };
+        self.sources.retain(|listed| listed != source);
+        if let Some(aliases) = &mut self.aliases {
+            aliases.remove(source);
+        }
     }
 
     /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` and
@@ -1548,7 +1608,7 @@ impl Grant {
 
     /// Whether the source answers from the records of a workspace: `memory`, or an alias that a `reach` mapped.
     pub(crate) fn of_records(&self, source: &str) -> bool {
-        source == MEMORY_SOURCE || self.aliases.contains_key(source)
+        source == MEMORY_SOURCE || self.maps(source)
     }
 
     /// The source of the records that the source answers from: itself, or `memory` for one that a build derives.
@@ -1562,7 +1622,7 @@ impl Grant {
 
     /// The capability that serves the operation on the source.
     pub(crate) fn needs(&self, source: &str, operation: Operation) -> Needed {
-        let alias = self.aliases.contains_key(source);
+        let alias = self.maps(source);
         Needed {
             source: if alias { MEMORY_SOURCE } else { source }.to_owned(),
             operation,
@@ -1576,7 +1636,8 @@ impl Grant {
         home: &str,
         stated: impl Fn(&str) -> &'a WorkspaceStatement,
     ) -> Option<&'a str> {
-        let aliases = self.aliases.iter().map(|(alias, of)| (alias.as_str(), of));
+        let aliases = self.aliases.iter().flatten();
+        let aliases = aliases.map(|(alias, of)| (alias.as_str(), of));
         (std::iter::once((MEMORY_SOURCE, &self.workspace)).chain(aliases))
             .find(|(_, workspace)| stated(workspace).memory() == stated(home).memory())
             .map(|(source, _)| source)
@@ -1624,14 +1685,17 @@ impl Case {
         };
         // What the expectations show of the build's versions holds for each step, whatever step shows it.
         for step in &self.steps {
-            match step {
-                Step::Bind(bind) => bind.shows(&mut declared),
-                Step::Reach(reach)
-                    if reach.expect != ReachExpect::Refused(Refusal::MalformedRequest) =>
-                {
-                    declared.needed_versions.push(vec![CONTRACT_VERSION_2]);
-                }
-                _ => {}
+            let malformed = Refusal::MalformedRequest;
+            let of_version_2 = match step {
+                Step::Reach(reach) => reach.expect != ReachExpect::Refused(malformed),
+                Step::End(end) => end.expect != EndExpect::Refused(malformed),
+                _ => false,
+            };
+            if of_version_2 {
+                declared.needed_versions.push(vec![CONTRACT_VERSION_2]);
+            }
+            if let Step::Bind(bind) = step {
+                bind.shows(&mut declared);
             }
         }
         declared.one_build()?;
@@ -1646,7 +1710,7 @@ impl Case {
         let call = |step: &Step| {
             matches!(
                 step,
-                Step::Bind(_) | Step::Reach(_) | Step::Find(_) | Step::Read(_)
+                Step::Bind(_) | Step::Reach(_) | Step::End(_) | Step::Find(_) | Step::Read(_)
             )
         };
         if !self.steps.iter().any(call) {
@@ -1802,6 +1866,7 @@ impl Case {
             }
             Step::Bind(bind) => bind.check(declared)?,
             Step::Reach(reach) => reach.check(declared)?,
+            Step::End(end) => end.check(declared)?,
             Step::Close(close) => {
                 if !declared.gateways.remove(&close.gateway) {
                     return Err(format!(
@@ -2227,8 +2292,7 @@ impl ReachCall {
             ));
         }
         if malformed && !allowed {
-            declared.unserved_versions.insert(CONTRACT_VERSION_2);
-            declared.one_build()?;
+            declared.shows_no_version_2()?;
         }
         if self.expect == ReachExpect::Reached {
             let grant = declared.bound.get_mut(&self.gateway);
@@ -2252,6 +2316,50 @@ impl ReachCall {
         };
         let extra = Map::new();
         Sent { request, extra }.line()
+    }
+}
+
+impl EndCall {
+    /// Refuses an `end` whose expectation no answer meets, and ends what it names where it is expected `ended`.
+    fn check(&self, declared: &mut Declared) -> Result<(), String> {
+        declared.known_bound(self.handle_of.as_ref())?;
+        declared.gateways.insert(self.gateway.clone());
+        let malformed = self.expect == EndExpect::Refused(Refusal::MalformedRequest);
+        let request = EndRequest {
+            request_id: format!("{REQUEST_IDS}1"),
+            handle: "h".into(),
+            source: self.source.clone(),
+        };
+        let extra = Map::new();
+        if decode_request(&Sent { request, extra }.line()).is_err() {
+            return match malformed {
+                true => Ok(()),
+                false => Err("the call's request is malformed, so it is refused".into()),
+            };
+        }
+        let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
+        let allowed = grant.is_some_and(Grant::takes_end);
+        // A build of version 1 alone refuses the `end` that a build of version 2 denies.
+        let met = match self.expect {
+            EndExpect::Ended => allowed,
+            EndExpect::Denied => !allowed,
+            EndExpect::Refused(_) => malformed && !allowed,
+        };
+        if !met {
+            let allows = if allowed { "allows" } else { "does not allow" };
+            return Err(format!(
+                "no answer to this `end`, which the binding {allows}, is {:?}",
+                self.expect
+            ));
+        }
+        if malformed {
+            declared.shows_no_version_2()?;
+        }
+        if self.expect == EndExpect::Ended {
+            let grant = declared.bound.get_mut(&self.gateway);
+            (grant.expect("the binding allows it")).end(self.source.as_ref());
+        }
+        Ok(())
     }
 }
 

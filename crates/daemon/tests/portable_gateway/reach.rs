@@ -29,8 +29,8 @@ use super::{
 
 /// A route of the double: the root it was opened at, and whether the workspace's memory was off then.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Opened {
-    root: PathBuf,
+pub(super) struct Opened {
+    pub(super) root: PathBuf,
     is_off: bool,
 }
 
@@ -41,40 +41,42 @@ type Stored = (i64, String, String);
 type Behind = (usize, &'static str, Box<dyn FnOnce(&mut Store) + Send>);
 
 /// How a call fails; `None` is an answer that refuses the route's root.
-type Fails = Option<CallFailed>;
+pub(super) type Fails = Option<CallFailed>;
 
 /// What a further route's open meets: it fails with the cause, it never ends, or it succeeds while something appears at
 /// the path, which refuses an unmapped workspace.
-enum AtOpen {
+pub(super) enum AtOpen {
     Fail(Cause),
     Pend,
     Reserve(PathBuf),
 }
 
-/// What a close of a further route meets where it does not end that route alone.
+/// What a close meets where it does not end its route alone.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum AtClose {
+pub(super) enum AtClose {
     Pend,
     EndConnection,
 }
 
 #[derive(Default)]
-struct Store {
+pub(super) struct Store {
     memories: BTreeMap<PathBuf, Vec<Stored>>,
     tip: i64,
     /// The workspaces whose memory is off, which a route reads as it opens.
     off: BTreeSet<PathBuf>,
     /// The routes that stand, in the order of their opens.
-    open: Vec<Opened>,
+    pub(super) open: Vec<Opened>,
     /// The connections a gateway took: one for each route that no other stood beside.
-    connects: usize,
+    pub(super) connects: usize,
     /// What happens at a further route's open once as many as the count have opened.
-    at_open: Option<(usize, AtOpen)>,
-    at_close: Option<AtClose>,
+    pub(super) at_open: Option<(usize, AtOpen)>,
+    pub(super) at_close: Option<AtClose>,
+    /// The roots of the routes that a close ended, in the order of the closes.
+    pub(super) closed: Vec<PathBuf>,
     /// Each call by its route's root and its kind: `page`, `look` for a read of no object, `heads` or `chain`.
-    calls: Vec<(PathBuf, &'static str)>,
+    pub(super) calls: Vec<(PathBuf, &'static str)>,
     /// How a call of the kind is answered on the route at the root.
-    failing: Vec<(PathBuf, &'static str, Fails)>,
+    pub(super) failing: Vec<(PathBuf, &'static str, Fails)>,
     /// The members that take the place of its own in the next answer to a call of the kind on the route at the root.
     alters: Option<(PathBuf, &'static str, Value)>,
     /// The commit that hid each object id.
@@ -84,22 +86,22 @@ struct Store {
     behind: Option<Behind>,
     /// The time a call takes on the clock, by its route's root.
     takes: BTreeMap<PathBuf, Duration>,
-    elapsed: Duration,
+    pub(super) elapsed: Duration,
     /// The time that passes behind each reading of the clock.
     tick: Duration,
 }
 
 /// A daemon that holds the memory of several workspaces, each under its root.
 #[derive(Clone, Default)]
-struct Workspaces(Arc<Mutex<Store>>);
+pub(super) struct Workspaces(Arc<Mutex<Store>>);
 
 impl Workspaces {
-    fn store(&self) -> MutexGuard<'_, Store> {
+    pub(super) fn store(&self) -> MutexGuard<'_, Store> {
         self.0.lock().unwrap()
     }
 
     /// Writes a memory of the unmapped `workspace` at the commit `seq`.
-    fn write(&self, workspace: &str, seq: i64, id: &str, summary: &str) {
+    pub(super) fn write(&self, workspace: &str, seq: i64, id: &str, summary: &str) {
         self.store().write(workspace, seq, id, summary);
     }
 
@@ -216,6 +218,7 @@ impl Seam for Workspaces {
         let mut store = self.store();
         let position = store.open.iter().position(|open| open == route);
         store.open.remove(position.expect("the route stands"));
+        store.closed.push(route.root.clone());
         at_close.is_none()
     }
 
@@ -291,7 +294,7 @@ impl Seam for Workspaces {
 }
 
 /// The source of the candidates a Find carries.
-const HOST: &str = "host_records";
+pub(super) const HOST: &str = "host_records";
 
 fn candidate(key: &str, text: &str) -> Candidate {
     Candidate {
@@ -303,7 +306,7 @@ fn candidate(key: &str, text: &str) -> Candidate {
 }
 
 /// A Bind of the workspace `own` at version 2 that allows Find, Read and a `reach` of `aliases`, and `host_records`.
-fn bind_of(own: &str, aliases: &[&str]) -> BindRequest {
+pub(super) fn bind_of(own: &str, aliases: &[&str]) -> BindRequest {
     let sources = ["memory", HOST].iter().chain(aliases);
     BindRequest {
         sources: sources.map(|source| (*source).to_owned()).collect(),
@@ -313,7 +316,7 @@ fn bind_of(own: &str, aliases: &[&str]) -> BindRequest {
 }
 
 /// A `reach` that maps each alias to the unmapped workspace beside it.
-fn reach_of(handle: &str, entries: &[(&str, &str)]) -> ReachRequest {
+pub(super) fn reach_of(handle: &str, entries: &[(&str, &str)]) -> ReachRequest {
     let entries = entries.iter().map(|(source, workspace)| ReachSource {
         source: (*source).to_owned(),
         workspace: (*workspace).to_owned(),
@@ -328,7 +331,7 @@ fn reach_of(handle: &str, entries: &[(&str, &str)]) -> ReachRequest {
 }
 
 /// A Find of `query` over `sources`.
-fn find_over(handle: &str, sources: &[&str], query: &str, limit: u32) -> FindRequest {
+pub(super) fn find_over(handle: &str, sources: &[&str], query: &str, limit: u32) -> FindRequest {
     FindRequest {
         sources: sources.iter().map(|source| (*source).to_owned()).collect(),
         ..find_request(handle, query, limit, 1000)
@@ -336,18 +339,18 @@ fn find_over(handle: &str, sources: &[&str], query: &str, limit: u32) -> FindReq
 }
 
 /// A gateway on the double, bound to `ws-own`, with the binding's handle.
-struct Bound {
-    gateway: Gateway<Workspaces>,
+pub(super) struct Bound {
+    pub(super) gateway: Gateway<Workspaces>,
     double: Workspaces,
-    handle: String,
+    pub(super) handle: String,
     /// What a Find of `host_records` carries.
     candidates: Vec<Candidate>,
-    began: Instant,
+    pub(super) began: Instant,
     scratch: tempfile::TempDir,
 }
 
 impl Bound {
-    async fn new(double: &Workspaces, bind: &BindRequest) -> Self {
+    pub(super) async fn new(double: &Workspaces, bind: &BindRequest) -> Self {
         let scratch = tempfile::tempdir().unwrap();
         let config = GatewayConfig::new(scratch.path().join("connection.json"))
             .with_home(None)
@@ -380,12 +383,12 @@ impl Bound {
     }
 
     /// The answer to a `reach` under the binding's handle, without its request id.
-    async fn reach(&mut self, entries: &[(&str, &str)]) -> Value {
+    pub(super) async fn reach(&mut self, entries: &[(&str, &str)]) -> Value {
         let answer = self.gateway.reach(&reach_of(&self.handle, entries)).await;
         without_id(serde_json::to_value(answer).unwrap(), "h-1")
     }
 
-    async fn find(&self, sources: &[&str], query: &str, limit: u32) -> Value {
+    pub(super) async fn find(&self, sources: &[&str], query: &str, limit: u32) -> Value {
         let received = Received {
             at: self.began + self.double.store().elapsed,
             unix_ms: 1_000_000,
@@ -397,7 +400,7 @@ impl Bound {
         without_id(serde_json::to_value(answer).unwrap(), "f-1")
     }
 
-    async fn read(&self, source: &str, key: &str) -> Value {
+    pub(super) async fn read(&self, source: &str, key: &str) -> Value {
         let mut request = read_request(&self.handle, key, 1, 1000);
         request.source = source.to_owned();
         let received = self.began + self.double.store().elapsed;
@@ -406,7 +409,7 @@ impl Bound {
     }
 
     /// Serves `requests` as lines, and answers how the serving ended, the answers and the log.
-    async fn serve(&mut self, requests: &[Request]) -> (Served, Vec<Value>, Vec<Value>) {
+    pub(super) async fn serve(&mut self, requests: &[Request]) -> (Served, Vec<Value>, Vec<Value>) {
         let lines = requests
             .iter()
             .map(|request| json!(request).to_string() + "\n");
@@ -417,7 +420,7 @@ impl Bound {
     }
 }
 
-fn without_id(mut answer: Value, id: &str) -> Value {
+pub(super) fn without_id(mut answer: Value, id: &str) -> Value {
     assert_eq!(
         answer.as_object_mut().unwrap().remove("request_id"),
         Some(json!(id))
@@ -425,7 +428,7 @@ fn without_id(mut answer: Value, id: &str) -> Value {
     answer
 }
 
-fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
+pub(super) fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
     let results = results.iter().map(|(source, key)| {
         let mut result = json!({"source": source, "key": key, "revision": 1});
         if *source != HOST {
@@ -436,7 +439,7 @@ fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
     json!({"results": results.collect::<Vec<_>>(), "sources": reports})
 }
 
-fn complete(source: &str) -> Value {
+pub(super) fn complete(source: &str) -> Value {
     json!({"source": source, "outcome": "complete", "freshness": "current"})
 }
 
@@ -448,7 +451,7 @@ fn interrupted(source: &str) -> Value {
     json!({"source": source, "outcome": "partial", "gap": "read_interrupted", "freshness": "current"})
 }
 
-fn word(source: &str, outcome: &str) -> Value {
+pub(super) fn word(source: &str, outcome: &str) -> Value {
     json!({"source": source, "outcome": outcome})
 }
 

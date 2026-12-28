@@ -84,8 +84,8 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let ceiling = format!("1 to {list} distinct entries, each a positive integer below 2^32");
     // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
     let rows = [
-        ("request_id", bytes(id), 4),
-        ("handle", bytes(handle), 4),
+        ("request_id", bytes(id), 5),
+        ("handle", bytes(handle), 5),
         ("versions", format!("1 to {list}"), 2),
         ("versions", ceiling.clone(), 1),
         ("workspace", bytes(name), 2),
@@ -97,6 +97,12 @@ fn the_document_states_each_bound_with_the_constants_value() {
         (
             "source",
             "an alias; neither `memory` nor `host_records`, and no two entries name one".to_owned(),
+            1,
+        ),
+        // The rule of an `end`'s source, held there too.
+        (
+            "source",
+            "a source name; neither `memory` nor `host_records`".to_owned(),
             1,
         ),
         ("operations", format!("1 to {list} distinct words"), 1),
@@ -227,6 +233,7 @@ fn each_requests_table_lists_its_own_members() {
             "request_id versions workspace principal host_session sources operations directory existing_project"),
         (&["\n## Reach\n"], all, Some(&entries), "request_id handle sources"),
         (&["\n## Reach\n", "\nEach entry is an object:\n"], all, None, "source workspace directory existing_project"),
+        (&["\n## End\n"], all, None, "request_id handle source"),
         (&["\n### Find's request\n"], all, Some(&names),
             "request_id handle query sources limit deadline_ms candidates"),
         (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms"),
@@ -247,9 +254,12 @@ fn each_requests_table_lists_its_own_members() {
 
 /// The sentences in which the document states the properties that version 2's words carry, and the rows of Find's and
 /// Read's outcomes that do, each with the property of the parent specification (#1622) that it states. Each is written
-/// out here from the ruled words on issue #1815, not read from the document.
+/// out here from the ruled words on the issues #1815 and #1870, not read from the document.
 const PROPERTY_SENTENCES: [(&str, &str); 10] = [
-    ("AU1", "In version 2 the host alone sends `reach` as well."),
+    (
+        "AU1",
+        "In version 2 the host alone sends `reach` and `end` as well.",
+    ),
     (
         "AU1",
         "In neither version does a member of a Find or a Read change what a binding reaches: a source name selects \
@@ -273,7 +283,8 @@ const PROPERTY_SENTENCES: [(&str, &str); 10] = [
     (
         "SC1",
         "| `denied` | none | a source that Bind's `sources` does not list, that the build does not serve, or that the \
-         build serves for another operation than Find, or, under version 2, an alias that no `reach` has mapped |",
+         build serves for another operation than Find, or, under version 2, an alias that no `reach` has mapped, or one \
+         that an `end` has ended |",
     ),
     (
         "SC1",
@@ -283,7 +294,7 @@ const PROPERTY_SENTENCES: [(&str, &str); 10] = [
     (
         "SC1",
         "| `denied` | none | the source or Read is outside the binding, the handle is unknown, no Bind came first, \
-         or, under version 2, the source is an alias that no `reach` has mapped |",
+         or, under version 2, the source is an alias that no `reach` has mapped, or one that an `end` has ended |",
     ),
     (
         "SC2",
@@ -293,8 +304,8 @@ const PROPERTY_SENTENCES: [(&str, &str); 10] = [
     (
         "SC4",
         "A version 1 binding on such a build answers release 1's fixtures as release 1 does, reports each alias \
-         `denied`, and answers a `reach` `denied`, where a build that serves version 1 alone refuses the line with \
-         `malformed_request` and the request id the line yields.",
+         `denied`, and answers a `reach` or an `end` `denied`, where a build that serves version 1 alone refuses the \
+         line with `malformed_request` and the request id the line yields.",
     ),
 ];
 
@@ -307,7 +318,7 @@ fn lost(document: &str) -> Vec<&'static str> {
 }
 
 /// The document holds each sentence whole, at one place. A document that drops one, or turns a word of it, fails here:
-/// one that no longer says that the host alone sends `reach`, that a mapped binding takes no second one, that `denied`
+/// one that no longer says that the host alone sends `reach` and `end`, that a mapped binding takes no second one, that `denied`
 /// is one answer for a written, a retired and an unwritten key, or that a key of another source answers `missing`. The
 /// control takes the word at the middle of each sentence from the document and finds that sentence alone lost, so no
 /// sentence is held by another's words.
@@ -329,10 +340,12 @@ fn the_document_holds_the_sentences_that_state_version_2s_properties() {
 /// `daemon_busy` and in no other row of the table, as `retryable` has it. A word's row there names `reach` exactly where
 /// the crate reads the word on the answer to one, as a refusal or as an outcome. A table that loses a word's row, and a
 /// row that loses or gains the mark or `reach`, fail here; the words, their order, the two marked rows and the rows
-/// that name `reach` are written out from the document's own rule, not read from the crate.
+/// that name `reach` or `end` are written out from the document's own rule, not read from the crate.
 #[test]
 fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
-    use portable_contract::{ReachAnswer, ReachBody, ReachOutcome, Refusal, decode_answer};
+    use portable_contract::{
+        EndAnswer, ReachAnswer, ReachBody, ReachOutcome, Refusal, decode_answer,
+    };
     let document = include_str!("../../../docs/portable-contract.md");
     let words = [
         "`malformed_request`",
@@ -402,6 +415,32 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
             let known = answered("outcome", &word.replace('`', "\"")) != unknown;
             assert_eq!(names_reach(row), known, "{word} on the answer to a `reach`");
         }
+    }
+    // The rows that name `end`, by the same two rules: `malformed_request` is the one refusal of it.
+    let ending = |row: &[&str]| row[1].split(", ").any(|place| place == "`end`");
+    let named: Vec<&str> = (actions.iter().filter(|row| ending(row)))
+        .map(|row| row[0])
+        .collect();
+    let with_end = [
+        "`ended`",
+        "`denied`",
+        "an unknown outcome",
+        "`malformed_request`",
+        "an unknown refusal",
+    ];
+    assert_eq!(named, with_end);
+    for row in actions.iter().filter(|row| row[0].starts_with('`')) {
+        let member = if words.contains(&row[0]) {
+            "refusal"
+        } else {
+            "outcome"
+        };
+        let word = row[0].replace('`', "\"");
+        let line = format!(r#"{{"request_id":"h-2","{member}":{word}}}"#);
+        let answer: EndAnswer = decode_answer(line.as_bytes()).unwrap();
+        // A word that an `end` never answers reads as unknown, and an unknown word does not encode.
+        let known = serde_json::to_string(&answer).is_ok();
+        assert_eq!(ending(row), known, "{word} on the answer to an `end`");
     }
 }
 

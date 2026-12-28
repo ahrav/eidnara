@@ -320,9 +320,10 @@ pub trait Daemon: Sync {
         async { panic!("{} opens no further route", std::any::type_name::<Self>()) }
     }
 
-    /// Ends `route`, which [`Daemon::open_beside`] gave, and no other route of its connection, unless the close cannot be
-    /// sent: then the connection ends. It answers whether the connection still stands, once the close is sent: the daemon
-    /// frees the route behind that. A second close of one route sends nothing. The default panics as that one's does.
+    /// Ends `route`, which [`Daemon::open`] or [`Daemon::open_beside`] gave, and no other route of its connection, unless
+    /// the close cannot be sent: then the connection ends. It answers whether the connection still stands, once the close is
+    /// sent: the daemon frees the route behind that. A second close of one route sends nothing. The default panics as that
+    /// of `open_beside` does.
     fn close_beside(&self, _route: &Self::Route) -> impl Future<Output = bool> + Send {
         async { panic!("{} closes no further route", std::any::type_name::<Self>()) }
     }
@@ -532,8 +533,9 @@ pub(crate) async fn open_all_beside<D: Daemon>(
     Ok(())
 }
 
-/// Closes each of `routes`, which holds a route until its close is sent.
-async fn close_all_beside<D: Daemon>(daemon: &D, met: &Met, routes: &mut Vec<D::Route>) {
+/// Closes each of `routes`, the last first, which holds a route until its close is sent. A close that finds or causes the
+/// end of the connection marks `met` lost.
+pub(crate) async fn close_all_beside<D: Daemon>(daemon: &D, met: &Met, routes: &mut Vec<D::Route>) {
     while let Some(route) = routes.last() {
         let stands = daemon.close_beside(route).await;
         met.lost.fetch_or(!stands, Ordering::Relaxed);
