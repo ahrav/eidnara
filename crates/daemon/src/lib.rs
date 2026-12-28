@@ -1740,8 +1740,8 @@ impl TransformPageCoordinator {
             .min()
     }
 
-    /// A retained response is replayable only while the session has no live attempt; a
-    /// collector for the same id means the sender is resubmitting pages, which must re-apply.
+    /// A retained response is replayable only while the session has no live attempt. The page handler looks it up and
+    /// stages under one guard, so no page of a retained id opens a collector there.
     fn completed(&self, session_id: &str, transform_id: &str) -> Option<&CompletedTransformPage> {
         self.sessions
             .get(session_id)
@@ -12541,12 +12541,13 @@ impl HandlerCore {
             self.log_transform_page_discard(&session_id, staged_pages, "collector_ttl");
         }
         #[cfg(test)]
-        if let Some(hook) = self
+        let hook = self
             .before_transform_page_stage
             .lock()
             .expect("interleave hook mutex")
-            .take()
-        {
+            .take();
+        #[cfg(test)]
+        if let Some(hook) = hook {
             hook();
         }
         let queued_at_ms = now_ms().max(0) as u64;
@@ -17911,7 +17912,7 @@ fn transform_page_content_digest(request: &Value) -> String {
 /// Digest of a final page's scalar envelope: every field the sender's array digest excludes,
 /// minus the page envelope itself. A replay must match this as well as the array digest, so a
 /// retry that keeps the arrays but changes `render_config`, `model_key`, or another scalar
-/// re-applies instead of receiving the previous attempt's output.
+/// is refused `digest_mismatch` instead of receiving the previous attempt's output.
 fn transform_page_scalar_digest(request: &Value) -> String {
     let Some(object) = request.as_object() else {
         return sha256_hex(b"{}");
@@ -32889,41 +32890,45 @@ mod tests {
             let handler = Arc::new(handler);
             let mut series = native_page_series(&whole, cuts);
             let last = series.pop().unwrap();
-            for page in series {
-                let staged = handler.dispatch_value_for_test(test_route(7), page).await;
+            for page in &series {
+                let staged = handler
+                    .dispatch_value_for_test(test_route(7), page.clone())
+                    .await;
                 assert!(matches!(staged, PreparedOutcome::Response(_)), "{staged:?}");
             }
-            let send = |channel| {
-                let (handler, page) = (Arc::clone(&handler), last.clone());
+            let send = |channel, page: &Value| {
+                let (handler, page) = (Arc::clone(&handler), page.clone());
                 tokio::spawn(async move {
                     match handler
                         .dispatch_value_for_test(test_route(channel), page)
                         .await
                     {
-                        PreparedOutcome::Response(bytes) => Ok(bytes.to_vec()),
+                        PreparedOutcome::Response(bytes) => {
+                            Ok(String::from_utf8(bytes.to_vec()).unwrap())
+                        }
                         refused => Err(error_frame(refused).0),
                     }
                 })
             };
             // A pass's receipt is written by its after-pass job.
             let passes = || async {
-                handler.after_pass_jobs.settled().await;
+                watchdog(handler.after_pass_jobs.settled()).await;
                 let trace = store.load_pass_trace("ses").unwrap().unwrap();
                 trace.receive_count
             };
-            let revision = |bytes: &[u8]| {
-                let body: Value = serde_json::from_slice(bytes).unwrap();
+            let revision = |body: &str| {
+                let body: Value = serde_json::from_str(body).unwrap();
                 body["output_revision"].as_str().unwrap().to_string()
             };
 
             let (mut applying, hook) = BlockingGate::new();
             *handler.after_transform_commit.lock().unwrap() = Some(hook);
-            let first = send(7);
+            let first = send(7, &last);
             applying.wait_entered().await;
             let (mut staging, hook) = BlockingGate::new();
             *handler.before_transform_page_stage.lock().unwrap() =
                 Some(Box::new(move || tokio::task::block_in_place(hook)));
-            let retry = send(retry_channel);
+            let retry = send(retry_channel, &last);
             staging.wait_entered().await;
             drop(applying);
             let first = watchdog(first).await.unwrap().unwrap();
@@ -32932,16 +32937,32 @@ mod tests {
             let retry = watchdog(retry).await.unwrap();
 
             let answer = match retry {
-                Ok(bytes) if bytes == first => "the first call's bytes".to_string(),
-                Ok(bytes) => format!("another output_revision, {}", revision(&bytes)),
+                Ok(body) if body == first => "the first call's bytes".to_string(),
+                Ok(body) => format!("another output_revision, {}", revision(&body)),
                 Err(code) => code,
             };
-            let case = (cuts.len() + 1, retry_channel, alone, passes().await, answer);
+            let behind_both = passes().await;
+            let case = (cuts.len() + 1, retry_channel, alone, behind_both, answer);
             println!(
                 "(pages, retry route, passes behind the first call, behind both, answer) = {case:?}; first output_revision {}",
                 revision(&first)
             );
             seen.push(case);
+
+            // An earlier page or other content under the same identity is refused, and the completing route still replays.
+            let mut scalar = last.clone();
+            scalar["render_config"] = json!("cfg1");
+            let mut window = last.clone();
+            window["native_messages"] = json!([]);
+            window["transform_page_digest"] = json!(transform_page_content_digest(&window));
+            for page in series.into_iter().chain([scalar, window]) {
+                assert_eq!(
+                    watchdog(send(7, &page)).await.unwrap(),
+                    Err("authority_transform_page_digest_mismatch".to_string())
+                );
+            }
+            assert_eq!(watchdog(send(7, &last)).await.unwrap(), Ok(first));
+            assert_eq!(passes().await, behind_both);
         }
         let retained = "the first call's bytes".to_string();
         let refused = "authority_transform_page_attempt_mismatch".to_string();
