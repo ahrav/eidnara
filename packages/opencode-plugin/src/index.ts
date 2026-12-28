@@ -11,7 +11,7 @@ import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable"
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
-import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
+import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
@@ -26,6 +26,7 @@ import {
 } from "./hooks/context/memory-capture-native";
 import {
     configureManagedDemandStart,
+    configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -205,7 +206,7 @@ const server: Plugin = async (ctx) => {
     try {
         loadedPluginConfig = loadSessionConfigDetailed(ctx.directory);
     } catch (error) {
-        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        if (!(error instanceof RefusedConfigError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
         return {};
     }
@@ -226,6 +227,10 @@ const server: Plugin = async (ctx) => {
         heldRefusal = showLong(toast) ? undefined : { toast, managedStartsOk: refusedAt };
     });
     const pluginConfig = loadedPluginConfig.config;
+    // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
+    const read = loadedPluginConfig.sources.userConfig;
+    if (read !== "project-file-io-error" && read !== "project-file-parse-error")
+        configurePrincipal(pluginConfig.principal);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,

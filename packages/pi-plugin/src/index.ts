@@ -34,9 +34,9 @@ import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
 import {
     type ContextResearcherConfig,
     type EidnaraConfig,
+    RefusedConfigError,
     shownFilePath,
     shownPlainText,
-    UnknownConfigKeyError,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     resolveProjectIdentityForSession,
@@ -48,6 +48,7 @@ import {
 } from "@eidnara/opencode/hooks/context/kernel-transport";
 import {
     configureManagedDemandStart,
+    configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -251,7 +252,7 @@ const MAX_SHOWN_REFUSAL_CHARS = 512;
  */
 function announceConfigRefusal(
     pi: ExtensionAPI,
-    error: UnknownConfigKeyError,
+    error: RefusedConfigError,
     firstFactoryRun: boolean,
 ): void {
     const refusal = configRefusal(error);
@@ -274,7 +275,7 @@ function announceConfigRefusal(
     });
 }
 
-const configRefusal = (error: UnknownConfigKeyError) => `Eidnara is off: ${error.message}`;
+const configRefusal = (error: RefusedConfigError) => `Eidnara is off: ${error.message}`;
 
 /** Module instances share the `globalThis` flag across `/reload`, so Pi shows the home-directory warning at most once per process. */
 const PI_HOME_NOTICE_SHOWN = Symbol.for("eidnara.pi.home-notice-shown");
@@ -657,11 +658,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     try {
         loaded = loadPiConfig({ cwd: projectDir });
     } catch (error) {
-        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        if (!(error instanceof RefusedConfigError)) throw error;
         announceConfigRefusal(pi, error, firstFactoryRun);
         return false;
     }
     const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
+    configurePrincipal(config.principal);
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });
@@ -788,7 +790,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             return resolveCurrentProjectDeps(ctx);
         } catch (error) {
-            if (error instanceof UnknownConfigKeyError) return configRefusal(error);
+            if (error instanceof RefusedConfigError) return configRefusal(error);
             throw error;
         }
     }

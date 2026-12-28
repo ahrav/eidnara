@@ -43,8 +43,12 @@ import {
     dropRemovedConfigKeys,
     type EidnaraConfig,
     EidnaraConfigSchema,
+    keepPrincipal,
+    lostPrincipalToken,
     parseEidnaraConfig,
+    refuseUnusablePrincipal,
     shownFilePath,
+    writesPrincipal,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     describeRejectedKeyPath,
@@ -134,6 +138,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             throw new Error(`config root must be a JSON object, got ${redactConfigValue(parsed)}`);
         }
         const config = parsed;
+        if (scope === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
                 `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
@@ -173,7 +178,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             writtenText: "",
             tokensSubstituted: scope === "user",
             scope,
-            config: {},
+            config:
+                scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {},
             ...optOutsBeside(beside),
             unreadPath: path,
             warnings: [warning],
@@ -296,6 +302,7 @@ function parsePiConfig(
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source);
+    if (source) refuseUnusablePrincipal(parsed, source.path);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }
@@ -427,6 +434,7 @@ function parsePiConfig(
     }
     warnings.push("Config recovery failed, using all defaults.");
     warnings.push(...keepMemorySwitchOptOuts(defaults, [{ tier, raw: rawConfig }]));
+    keepPrincipal(defaults, rawConfig);
     return { config: defaults, warnings };
 }
 

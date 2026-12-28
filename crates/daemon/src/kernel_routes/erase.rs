@@ -158,7 +158,8 @@ impl Record {
                     record.joined.extend(first_id(envelope, filter, other)?);
                 }
             }
-            let mut copies: Vec<_> = approving_statement(envelope, &id)?.into_iter().collect();
+            let statement = approving_statement(envelope, &id)?;
+            let mut copies: Vec<_> = statement.map(|state| state.object).into_iter().collect();
             if let Some(commit) = envelope.anchored_commit(&id)? {
                 let attestation = envelope.object_state(&Identity::of(&id, &commit).object_id)?;
                 copies.extend(attestation.map(|state| state.object));
