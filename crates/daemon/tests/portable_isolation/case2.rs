@@ -1,6 +1,7 @@
-use portable_gateway::Written;
+use portable_gateway::{Written, unmapped_root};
 use serde_json::json;
 
+use super::cited::DIRECTORY_IDENTIFIES_NOTHING;
 use super::harness::{
     Site, Table, Who, assert_missing, content, ended, found, found_over, reached, set,
 };
@@ -10,7 +11,8 @@ const NAMES: [&str; 5] = ["2.1", "2.2", "2.3", "2.4", "2.5"];
 /// Case 2. A host says "a team" as a workspace, and a member of two teams holds one gateway: its Bind names one team's
 /// workspace, and one `reach` maps an alias to the other's. Each gateway takes one of the connections the daemon admits
 /// for all of its clients, whatever it reaches, so a member of two teams takes no more of them than a member of one. As
-/// many members as the daemon admits connections still fill it.
+/// many members as the daemon admits connections still fill it. A team's workspace id names its memory wherever its
+/// members work, so two teams in one checkout stay two.
 #[tokio::test]
 async fn case2_two_overlapping_teams() {
     let site = Site::start().await;
@@ -109,21 +111,27 @@ async fn case2_two_overlapping_teams() {
     std::fs::create_dir(&x_dir).expect("team x's directory");
     std::fs::create_dir(&y_dir).expect("team y's directory");
     let signing = (site.write(
-        &member("team-x", "alice").mapped(&x_dir),
+        &member("team-x", "alice").placed(&x_dir),
         "signing",
         "team x rotates the signing key each month",
     ))
     .await;
     let (mut carol, handle) = site
-        .bound(1, &member("team-y", "carol").mapped(&y_dir))
+        .bound(1, &member("team-y", "carol").placed(&y_dir))
         .await;
-    assert_eq!(found(&mut carol, &handle, "signing"), set(&[&signing]));
-    table.registered(
+    let y_root = unmapped_root("team-y");
+    (site.finds_nothing("2.5", &mut carol, &handle, "signing", &y_root)).await;
+    let (mut bob, handle) = site.bound(2, &member("team-x", "bob").placed(&x_dir)).await;
+    assert_eq!(found(&mut bob, &handle, "signing"), set(&[&signing]));
+    table.same(
         "2.5",
-        "two teams in two directories of one checkout: carol maps `mono/team-y` and looks for the note alice \
-         wrote through a Bind that maps `mono/team-x`",
-        "not found",
+        "two teams in two directories of one checkout, each with its workspace id, its directory and no statement: \
+         carol binds `team-y` at `mono/team-y` and looks for the note alice wrote through a Bind of `team-x` at \
+         `mono/team-x`, and bob, of team x, looks for it at `mono/team-x`",
+        "not found by carol, found by bob",
+        &format!("not found by carol, since the workspace id alone names the memory: \"{DIRECTORY_IDENTIFIES_NOTHING}\""),
     );
     ended(carol);
+    ended(bob);
     table.finish(&NAMES);
 }

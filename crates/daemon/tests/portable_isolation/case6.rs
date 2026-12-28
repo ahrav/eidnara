@@ -1,11 +1,15 @@
-use std::collections::BTreeSet;
+use std::path::Path;
 
 use daemon::kernel_route_fixtures::sha256_hex;
-use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
-use serde_json::json;
+use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement, unmapped_root};
+use serde_json::{Value, json};
 
-use super::cited::ONE_MEMORY;
+use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
 use super::harness::{Site, Table, Who, content, ended, found, set};
+
+/// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
+/// tool's own test holds it to them.
+const TOOL_IDS: &str = include_str!("../fixtures/memory-tool-ids.json");
 
 const NAMES: [&str; 10] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10",
@@ -14,7 +18,8 @@ const NAMES: [&str; 10] = [
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
 /// project path. Under one data root the two are one: each reads the other's memory, and a second write of a name
 /// is rejected where its text differs and answered with the first's key where it is equal. Under a data root each
-/// they are apart, and a key of one names another record under the other.
+/// they are apart, and a key of one names another record under the other. Under one data root an organization that
+/// names its workspace by an id of its own is apart from the other whatever path the two share.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -58,19 +63,40 @@ async fn case6_identical_names() {
         (Ok(launch.clone()), 1),
         "probe 6.3"
     );
-    // Two projects of one data root whose plugins name a memory by one object id.
-    let globex_app = one.project("globex-app");
-    let taken = (one.plugin_commit(
-        &globex_app,
-        "mem-vault-rule",
-        "globex's app keeps its heron keys offline",
-    ))
-    .await;
-    assert_eq!(
-        taken,
-        json!({"state": {"kind": "invalid", "reason": "already_exists"}}),
+    // Two projects of one data root whose plugins write in one session id and one call id. Neither root stands, so the
+    // ids are those of the vector.
+    let ids: Value = serde_json::from_str(TOOL_IDS).expect("the vector is JSON");
+    let text = |value: &Value| value.as_str().expect("a string").to_owned();
+    let call = format!("{}\u{1f}{}", text(&ids["session"]), text(&ids["call"]));
+    let mut tools = Vec::new();
+    for ids in ids["projects"].as_array().expect("the projects") {
+        let [root, object_id, decision_id] =
+            ["root", "object_id", "decision_id"].map(|name| text(&ids[name]));
+        let (root, rule) = (Path::new(&root), format!("a rule of {root}"));
+        let written = (one.plugin_insert(root, &call, (&object_id, &decision_id), &rule)).await;
+        assert_eq!(
+            written["state"]["kind"], "available",
+            "probe 6.4: {written}"
+        );
+        let served = one.plugin_read(root).await.memories;
+        assert_eq!(served, [(object_id.clone(), rule)].into(), "probe 6.4");
+        tools.push(object_id);
+    }
+    assert!(
+        matches!(&tools[..], [acme, globex] if acme != globex),
         "probe 6.4"
     );
+    // An id that a caller chose itself and a memory of acme's project holds.
+    let globex_app = one.project("globex-app");
+    for root in [&project, &globex_app] {
+        let held = ("mem-vault-rule", "dec-another");
+        let taken = (one.plugin_insert(root, "another", held, "a second rule")).await;
+        assert_eq!(
+            taken,
+            json!({"state": {"kind": "invalid", "reason": "already_exists"}}),
+            "probe 6.4"
+        );
+    }
     let theirs = other.write(&admin, "launch", heron).await;
 
     let (mut acme, acme_handle) = one.bound(1, &admin).await;
@@ -105,24 +131,34 @@ async fn case6_identical_names() {
         "answered with acme's key and revision, nothing written: the two writes are one record",
         &both_hosts_write,
     );
-    table.registered(
+    table.same(
         "6.4",
-        "one data root: a plugin of globex's commits a memory in globex's own project under the object id that \
-         a memory of acme's project holds",
-        "written: an id of another project's is no fact for this one",
+        "one data root: a plugin of acme's and one of globex's each commit a memory in its own project in one session \
+         id and one call id, as the memory tool names it, then each inserts one under an object id that a memory of \
+         acme's project holds",
+        "both written, under two ids; then `invalid`, `already_exists` for each: the answer is the same for an id of \
+         the writer's own project and of another's",
+        "both written, and one answer for a held id, whoever holds it",
     );
     ended(acme);
     ended(globex);
-    let (mut globex, handle) = one
-        .bound(1, &Who::new("globex", "admin").mapped(&project))
-        .await;
-    let vault: BTreeSet<String> = ["mem-vault-rule".to_owned()].into();
-    assert_eq!(found(&mut globex, &handle, "vault"), vault);
-    table.registered(
+
+    // Each organization names its workspace by an id of its own, and the host of each runs at one path.
+    let (acme_app, globex_app) = (
+        Who::new("acme-app", "admin"),
+        Who::new("globex-app", "admin"),
+    );
+    let vault = "acme's app opens its vault at noon";
+    let vault = one.write(&acme_app.placed(&project), "vault", vault).await;
+    let by_id = |answer: &str| format!("{answer}: \"{DIRECTORY_IDENTIFIES_NOTHING}\"");
+    let (mut globex, handle) = one.bound(1, &globex_app.placed(&project)).await;
+    let globex_root = unmapped_root("globex-app");
+    (one.finds_nothing("6.5", &mut globex, &handle, "vault", &globex_root)).await;
+    table.same(
         "6.5",
-        "one data root: globex maps the path acme's checkout stands at (a project's identity is its root's path \
-         alone, so the probe uses the one directory)",
-        "nothing of acme's, where the two checkouts are two",
+        "one data root: globex binds its own workspace id with the path acme's checkout stands at as its directory",
+        "bound, and nothing of acme's found",
+        &by_id("nothing of acme's, where the two checkouts are two"),
     );
     ended(globex);
 
@@ -132,61 +168,58 @@ async fn case6_identical_names() {
     let moved = project.with_file_name("app-moved");
     std::fs::rename(&project, &moved).expect("acme's checkout moves");
     std::fs::create_dir_all(project.join(".git")).expect("globex's checkout at the path");
-    let (mut globex, handle) = one
-        .bound(1, &Who::new("globex", "admin").mapped(&project))
-        .await;
-    assert_eq!(found(&mut globex, &handle, "vault"), vault);
-    table.registered(
+    let (mut globex, handle) = one.bound(1, &globex_app.placed(&project)).await;
+    assert_eq!(found(&mut globex, &handle, "vault"), set(&[]));
+    let beacon = "mem-beacon-rule".to_owned();
+    assert_eq!(found(&mut globex, &handle, "beacon"), [beacon].into());
+    table.same(
         "6.6",
         "one data root: acme's checkout is moved away and a checkout of globex's stands at its path, as where a \
-         host mounts each tenant's checkout at one path in turn; globex maps the path",
-        "nothing of acme's",
+         host mounts each tenant's checkout at one path in turn; globex binds its own workspace id at the path",
+        "bound, and its own memory alone found",
+        &by_id("nothing of acme's"),
     );
     ended(globex);
-    let (mut acme, handle) = one
-        .bound(1, &Who::new("acme", "admin").mapped(&moved))
-        .await;
-    (one.finds_nothing("6.7", &mut acme, &handle, "vault", &moved)).await;
-    table.registered(
+    let (mut acme, handle) = one.bound(1, &acme_app.placed(&moved)).await;
+    assert_eq!(found(&mut acme, &handle, "vault"), set(&[&vault]));
+    table.same(
         "6.7",
-        "one data root: acme maps its checkout at the path it was moved to",
-        "acme's project memory found",
+        "one data root: acme binds its workspace id at the path its checkout was moved to",
+        "its memory found",
+        &by_id("acme's project memory found"),
     );
     ended(acme);
 
-    // The daemon's half of two checkouts at one path in two mount namespaces: a route at a root that does not
-    // exist in the daemon's view of the file system, as a gateway whose namespace holds a checkout there would
-    // open one. The gateway's half needs a mount namespace and is not built here.
+    // A path that the daemon's view of the file system does not hold, as where a host's checkout stands in a mount
+    // namespace of its own.
     let absent = &project.with_file_name("absent-checkout");
     assert!(!absent.exists(), "the probe needs a path that is absent");
-    let unseen = "a rule of a checkout the daemon does not see";
-    (one.plugin_put(absent, "mem-absent-rule", unseen)).await;
-    let served = one.plugin_read(absent).await;
-    let scope = {
-        use std::os::unix::ffi::OsStrExt as _;
-        format!("project:{}", sha256_hex(absent.as_os_str().as_bytes()))
-    };
+    let unseen = Who::new("unseen-app", "admin").placed(absent);
+    let rule = "a rule of a checkout the daemon does not see";
+    let written = one.write(&unseen, "unseen", rule).await;
+    let (mut here, handle) = one.bound(1, &unseen).await;
+    assert_eq!(found(&mut here, &handle, "checkout"), set(&[&written]));
+    ended(here);
+    let root = unmapped_root("unseen-app");
+    let served = one.plugin_read(&root).await;
+    let scope = format!(
+        "project:{}",
+        sha256_hex(root.as_os_str().as_encoded_bytes())
+    );
     assert_eq!(
         (served.memories, served.scopes),
         (
-            [("mem-absent-rule".to_owned(), unseen.to_owned())].into(),
+            [(written.object_id, rule.to_owned())].into(),
             [scope].into()
         )
     );
-    let mut here = one.gateway(1).await;
-    let unresolved = here.exchange(&Who::new("globex", "admin").mapped(absent).line("b-1"));
-    assert_eq!(
-        unresolved,
-        json!({"request_id": "b-1", "refusal": "directory_unresolved"})
-    );
-    ended(here);
-    table.registered(
+    table.same(
         "6.8",
-        "the daemon's half of two checkouts at one path in two mount namespaces: a route at a root that is \
-         absent in the daemon's view, as a gateway whose namespace holds a checkout there would open one, a \
-         commit through it, and a read at the same root (a gateway in the daemon's own view answers \
-         `directory_unresolved`; the gateway's half needs a mount namespace and is not built here)",
-        "a refusal, or an identity that two file systems do not share",
+        "one data root: a host binds its workspace id with a directory that is absent in the daemon's view, as a \
+         checkout in a mount namespace of the host's is, writes a note and looks for it, and a plugin's route reads \
+         the scope that the note stands under",
+        "bound, the note found, and its scope `project:` and the SHA-256 of the root that the workspace id alone gives",
+        &by_id("an identity that two file systems do not share"),
     );
 
     let (mut globex, handle) = other.bound(1, &admin).await;

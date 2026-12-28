@@ -177,7 +177,8 @@ host that will send it lists it in Bind's `operations`.
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
-  reach one workspace's memory. Two Binds with different ids that no statement maps share nothing but the memory that
+  reach one workspace's memory. A host names a project of its own by the workspace id alone, without the statement.
+  Two Binds with different ids that no statement maps share nothing but the memory that
   a `reach` of either maps, whatever else they hold in common, under the condition that the paragraph below on a
   workspace that no statement maps gives; Binds whose statements map one existing project reach that project's memory,
   whatever their workspace ids. A
@@ -192,7 +193,8 @@ host that will send it lists it in Bind's `operations`.
   nowhere, so a host of a later version can bind to an earlier build with the words it knows.
 - `directory` without `existing_project` tells where the host's session runs and identifies nothing: no build
   derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon.
-- `existing_project: true` states that the workspace is the existing project at `directory`. This statement alone
+- `existing_project: true` states that the workspace is the existing project at `directory`. A host sends the
+  statement only for a project in which the product's own integrations are used. This statement alone
   maps a workspace to an existing project, and with it the directory names which one: the project that the Bind
   algorithm below selects, the nearest directory at or above it that holds a `.git` entry, or the directory's real
   path itself where none does, which is the project
@@ -768,7 +770,8 @@ section on what no answer reveals names among its exceptions.
 
 ## Keys and revisions
 
-A key names one record of one source. It is an opaque string of 1 to 512 bytes, and it survives corrections: a
+A key names one record of one source. Within one store, no two records share a key. It is an opaque string of 1 to
+512 bytes, and it survives corrections: a
 record keeps its key while its content is corrected. A revision is an integer from 0 to 2^53-1 that covers the
 record's content, source kind and lineage. Revisions are compared for equality alone; their order and their
 values mean nothing to a client.

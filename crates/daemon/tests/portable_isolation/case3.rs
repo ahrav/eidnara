@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use portable_contract::BindRequest;
-use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed};
+use portable_gateway::{
+    SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed, seed_as,
+};
 use serde_json::json;
 
 use super::cited::ONE_MEMORY;
@@ -183,11 +185,13 @@ async fn write_at_once(table: &mut Table) {
             writer: &writers[index].principal,
         };
         let statements = [put(0), put(1), put(2), put(3)];
+        // Each in its writer's name, since two unnamed statements of one workspace share a name.
+        let named = SeedStanding::Authored;
         let answers = tokio::join!(
-            seed(&config, &requests[0], &statements[0]),
-            seed(&config, &requests[1], &statements[1]),
-            seed(&config, &requests[2], &statements[2]),
-            seed(&config, &requests[3], &statements[3]),
+            seed_as(&config, &requests[0], &statements[0], named),
+            seed_as(&config, &requests[1], &statements[1], named),
+            seed_as(&config, &requests[2], &statements[2], named),
+            seed_as(&config, &requests[3], &statements[3], named),
         );
         for (index, answer) in [answers.0, answers.1, answers.2, answers.3]
             .into_iter()

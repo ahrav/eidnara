@@ -122,23 +122,22 @@ async fn case1_two_users() {
     ended(his);
     ended(shared);
 
-    // The one write the gateway has names a record by the workspace's root, the session and the note's name, and
-    // the session by the workspace, the principal and the host session.
+    // The one write the gateway has names a record by the workspace's root, the note's name, its author and who reads
+    // it, and by no session.
     let later = Who {
         host_session: "s-2".to_owned(),
         ..alice.clone()
     };
+    let commits = site.seed_commits();
     let repeat = (site.write_own(&later, "ledger", LEDGER)).await;
-    assert_ne!(repeat.object_id, ledger.object_id);
+    assert_eq!((&repeat, site.seed_commits()), (&ledger, commits));
     let (mut hers, handle) = site.bound(1, &alice).await;
-    assert_eq!(
-        found(&mut hers, &handle, "ledger"),
-        set(&[&ledger, &repeat])
-    );
-    table.registered(
+    assert_eq!(found(&mut hers, &handle, "ledger"), set(&[&ledger]));
+    table.same(
         "1.7",
         "alice's host writes the note she wrote for herself again, equal in name, text and writer, from a later host session `s-2`, \
          through the seeding function, the one write the gateway has",
+        "answered with the first's key and revision, nothing written, and a Find answers the one record",
         "one record",
     );
     ended(hers);

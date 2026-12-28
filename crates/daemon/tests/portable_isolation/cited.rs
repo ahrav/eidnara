@@ -31,11 +31,18 @@ pub const DAEMON_USER_READS_THE_KEY: &str = "every process that runs as the daem
      and with it reach every workspace and every existing project under that root, also where that user runs the \
      daemon of another organization's data root.";
 
-/// The probes that are `same` by a ruling of issue #1622, each with the sentence that rules it, as the issues #1640 and
-/// #1659 pair them.
-const RULINGS: [(&str, &str); 9] = [
+/// Leaves a path out of what the probes 2.5, 4.6 and 6.5 to 6.8 bind.
+pub const DIRECTORY_IDENTIFIES_NOTHING: &str = "`directory` without `existing_project` tells where the host's session \
+     runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and \
+     nothing of it is sent to the daemon.";
+
+/// The probes that are `same` by a ruling of issue #1622, each with the sentence that rules it, as the issues #1640,
+/// #1659 and #1873 pair them.
+const RULINGS: [(&str, &str); 15] = [
+    ("2.5", DIRECTORY_IDENTIFIES_NOTHING),
     ("3.3", ONE_MEMORY),
     ("4.5", HOST_SETS_THE_DIRECTORY),
+    ("4.6", DIRECTORY_IDENTIFIES_NOTHING),
     ("4.7", ONE_ORGANIZATION),
     ("5.2", HOST_CLOSES_THE_INPUT),
     ("5.5", HOST_SENDS_BIND),
@@ -43,6 +50,10 @@ const RULINGS: [(&str, &str); 9] = [
     ("6.1", ONE_MEMORY),
     ("6.2", ONE_MEMORY),
     ("6.3", ONE_MEMORY),
+    ("6.5", DIRECTORY_IDENTIFIES_NOTHING),
+    ("6.6", DIRECTORY_IDENTIFIES_NOTHING),
+    ("6.7", DIRECTORY_IDENTIFIES_NOTHING),
+    ("6.8", DIRECTORY_IDENTIFIES_NOTHING),
 ];
 
 /// The sentence that rules `probe`, for each probe of [`RULINGS`].
@@ -139,6 +150,11 @@ fn an_edit_at_a_cited_sentence_is_seen() {
             "belongs to one organization",
             "belongs to one tenant",
             ONE_ORGANIZATION,
+        ),
+        (
+            "runs and identifies nothing",
+            "runs and identifies a project",
+            DIRECTORY_IDENTIFIES_NOTHING,
         ),
     ] {
         let gone = missing(&document.replace(held, edited));
