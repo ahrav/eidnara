@@ -587,6 +587,9 @@ impl Provider for Library {
         };
         let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
+        if gateway.lost() {
+            return Err(ProviderError("the gateway takes no further line".into()));
+        }
         let answer = gateway.end(&request);
         runtime.block_on(gateway.close_ended());
         Ok(answer)
@@ -772,7 +775,7 @@ fn a_restart_of_the_store_starts_another_daemon() {
 
 /// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored
 /// memory's content, and behind each of them the same Read answers `unavailable` and a fresh Bind is refused with
-/// `daemon_unreachable`.
+/// `daemon_unreachable`. An `end` on the gateway that found its daemon lost has no answer.
 #[test]
 fn a_store_stated_unavailable_twice_stays_unavailable() {
     let mut library = Library::new();
@@ -799,7 +802,8 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
     };
     let stored = (library.seed(&put).expect("a put")).expect("a stored memory");
     let bind = |library: &mut Library, gateway: &str| {
-        let request = bind_request("b-1", &[1], "w", "p-1");
+        let mut request = bind_request("b-1", &[2], "w", "p-1");
+        request.operations.push("end".to_owned());
         (library.bind(gateway, &sent(request)).expect("a Bind")).body
     };
     let BindBody::Bound { handle, .. } = bind(&mut library, "g") else {
@@ -841,4 +845,11 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
             "behind {statement}: {refused:?}"
         );
     }
+    let request = EndRequest {
+        request_id: "e-1".to_owned(),
+        handle: handle.clone(),
+        source: None,
+    };
+    let refused = library.end("g", &sent(request)).expect_err("no answer");
+    assert!(refused.0.contains("no further line"), "{refused:?}");
 }
