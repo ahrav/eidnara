@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 /// The regular files under `root`, in the order of their paths. A link among the entries fails, since its target is
 /// not read.
-pub fn files(root: &Path) -> Vec<PathBuf> {
+fn files(root: &Path) -> Vec<PathBuf> {
     fn walk(directory: &Path, files: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(directory).expect("a directory of the data root") {
             let entry = entry.expect("a directory entry");

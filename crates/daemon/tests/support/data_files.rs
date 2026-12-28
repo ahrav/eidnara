@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use aho_corasick::AhoCorasick;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use sha2::Digest as _;
 
 /// The most bytes that a cell may inflate to: the memory store's own bound on a payload that it deflates. A cell that
@@ -29,7 +29,8 @@ const SQLITE_HEADER: &[u8] = b"SQLite format 3\0";
 /// a copy, in the temporary directory, of its bytes and its log's, since SQLite makes the log's index beside a store.
 ///
 /// The scan does not see a truncated or keyed digest, one in capitals, the terms of an index, a vector, the base64 of the
-/// wire, a value that an escape breaks, or a compressed form other than a cell of raw DEFLATE.
+/// wire, a value that an escape breaks, or a compressed form other than a cell of raw DEFLATE. Of a deleted or replaced
+/// row it sees what stands whole in the file's or the log's bytes, and no deflated text or text split across pages.
 pub fn scan(root: &Path, value: &str, texts: &[&str]) -> Vec<String> {
     let mut needles = vec![("value", value.as_bytes().to_vec())];
     for text in [value].iter().chain(texts) {
@@ -48,7 +49,7 @@ pub fn scan(root: &Path, value: &str, texts: &[&str]) -> Vec<String> {
 }
 
 /// For each of `needles`, the files and directories under the data root `root` that hold it as [`scan`] finds a value,
-/// by their paths below the root. No digest is made of a needle.
+/// by their paths below the root. A store is one of them for what its log alone holds, and no digest is made of a needle.
 pub fn holding(root: &Path, needles: &[&str]) -> Vec<Vec<String>> {
     files_holding(root, needles, |file| std::fs::read(file))
 }
@@ -77,9 +78,9 @@ fn search(
     root: &Path,
     matcher: &AhoCorasick,
     read: impl Fn(&Path) -> std::io::Result<Vec<u8>>,
-) -> BTreeSet<(usize, String, String)> {
+) -> Vec<(usize, String, String)> {
     let entries = contents(root, read);
-    let mut found = BTreeSet::new();
+    let mut found = Vec::new();
     for (path, bytes) in &entries {
         let below = path.strip_prefix(root).expect("below the root");
         let file = below.to_string_lossy().into_owned();
@@ -87,25 +88,26 @@ fn search(
         let name = names.next().expect("a name");
         let directory = names.next().unwrap_or_default();
         // What ends in the directory's name is that directory's own place.
-        for held in matcher.find_overlapping_iter(&[directory, name].concat()) {
-            if held.end() > directory.len() {
-                found.insert((held.pattern().as_usize(), file.clone(), "name".to_owned()));
+        for hit in matcher.find_overlapping_iter(&[directory, name].concat()) {
+            if hit.end() > directory.len() {
+                found.push((hit.pattern().as_usize(), file.clone(), "name".to_owned()));
             }
         }
         let Some(bytes) = bytes else { continue };
-        found.extend(held(matcher, bytes).map(|needle| (needle, file.clone(), "bytes".to_owned())));
+        let whole = needles_in(matcher, bytes);
+        found.extend(whole.map(|needle| (needle, file.clone(), "bytes".to_owned())));
         if bytes.starts_with(SQLITE_HEADER) {
-            let cells = copied(path, &entries).and_then(|(store, _copy)| cells(&store, matcher));
-            let cells = cells.unwrap_or_else(|error| panic!("the store {file}: {error}"));
-            found.extend((cells.into_iter()).map(|cell| (cell.needle, file.clone(), cell.at)));
+            let hits = copied(path, &entries).and_then(|(store, _copy)| cells(&store, matcher));
+            let hits = hits.unwrap_or_else(|error| panic!("the store {file}: {error}"));
+            found.extend((hits.into_iter()).map(|hit| (hit.needle, file.clone(), hit.at)));
         }
     }
     found
 }
 
-fn held(matcher: &AhoCorasick, bytes: &[u8]) -> impl Iterator<Item = usize> {
-    let held = matcher.find_overlapping_iter(bytes);
-    held.map(|held| held.pattern().as_usize())
+fn needles_in(matcher: &AhoCorasick, bytes: &[u8]) -> impl Iterator<Item = usize> {
+    let hits = matcher.find_overlapping_iter(bytes);
+    hits.map(|hit| hit.pattern().as_usize())
 }
 
 /// The entries below `root`, a regular file with its bytes, as they stood at one time by [`listing`].
@@ -197,42 +199,39 @@ fn tables(store: &Connection) -> rusqlite::Result<Vec<String>> {
 }
 
 /// A needle, by its number, in a cell of a store, with the cell's row, by its table and its number there, and its place.
-struct Held {
+struct Hit {
     needle: usize,
     row: (String, i64),
     at: String,
 }
 
 /// Each needle in a cell of `store`, all as of one commit. A cell that holds a number is read as text.
-fn cells(store: &Connection, matcher: &AhoCorasick) -> rusqlite::Result<Vec<Held>> {
+fn cells(store: &Connection, matcher: &AhoCorasick) -> rusqlite::Result<Vec<Hit>> {
     let read = store.unchecked_transaction()?;
     let mut found = Vec::new();
     for table in tables(&read)? {
-        // All columns but the hidden ones of a virtual table; a generated column has a cell.
-        let mut statement =
-            read.prepare("SELECT name FROM pragma_table_xinfo(?1) WHERE hidden <> 1")?;
-        let columns = statement.query_map([&table], |row| row.get(0))?;
-        let columns: Vec<String> = columns.collect::<rusqlite::Result<_>>()?;
-        let cells: Vec<String> = (columns.iter())
-            .map(|name| {
-                format!("iif(typeof(\"{name}\") = 'blob', \"{name}\", CAST(\"{name}\" AS TEXT))")
-            })
-            .collect();
-        let sql = format!("SELECT {} FROM \"{table}\"", cells.join(", "));
-        let mut statement = read.prepare(&sql)?;
+        let mut statement = read.prepare(&format!("SELECT * FROM \"{table}\""))?;
+        let columns = statement.column_names().into_iter().map(str::to_owned);
+        let columns: Vec<String> = columns.collect();
         let mut rows = statement.query([])?;
         let mut row = 0;
         while let Some(values) = rows.next()? {
             for (index, column) in columns.iter().enumerate() {
-                let cell = values.get_ref(index)?;
-                let bytes = cell.as_bytes_or_null()?.unwrap_or_default();
-                let blob = cell.data_type() == rusqlite::types::Type::Blob;
-                let inflated = if blob { inflated(bytes) } else { Vec::new() };
-                for (kind, bytes) in [("cell", bytes), ("inflated cell", &inflated)] {
-                    found.extend(held(matcher, bytes).map(|needle| Held {
+                let cell = format!("cell {table}.{column}");
+                let forms = match values.get_ref(index)? {
+                    ValueRef::Null => vec![],
+                    ValueRef::Integer(number) => vec![("", number.to_string().into_bytes())],
+                    ValueRef::Real(number) => vec![("", number.to_string().into_bytes())],
+                    ValueRef::Text(text) => vec![("", text.to_vec())],
+                    ValueRef::Blob(blob) => {
+                        vec![("", blob.to_vec()), ("inflated ", inflated(&cell, blob))]
+                    }
+                };
+                for (kind, bytes) in forms {
+                    found.extend(needles_in(matcher, &bytes).map(|needle| Hit {
                         needle,
                         row: (table.clone(), row),
-                        at: format!("{kind} {table}.{column}"),
+                        at: format!("{kind}{cell}"),
                     }));
                 }
             }
@@ -242,14 +241,15 @@ fn cells(store: &Connection, matcher: &AhoCorasick) -> rusqlite::Result<Vec<Held
     Ok(found)
 }
 
-/// What `cell` inflates to as raw DEFLATE, up to where it is none: nothing for most cells that no writer deflated.
-fn inflated(cell: &[u8]) -> Vec<u8> {
+/// What the `bytes` of `cell` inflate to as raw DEFLATE, up to where they are none: nothing for most that no writer
+/// deflated.
+fn inflated(cell: &str, bytes: &[u8]) -> Vec<u8> {
     let mut inflated = Vec::new();
     let bound = INFLATED_BOUND as u64;
-    let _ = (flate2::read::DeflateDecoder::new(cell).take(bound + 1)).read_to_end(&mut inflated);
+    let _ = (flate2::read::DeflateDecoder::new(bytes).take(bound + 1)).read_to_end(&mut inflated);
     assert!(
         inflated.len() <= INFLATED_BOUND,
-        "a cell inflates past {INFLATED_BOUND} bytes"
+        "the {cell} inflates past {INFLATED_BOUND} bytes"
     );
     inflated
 }
@@ -263,8 +263,8 @@ pub fn rows_holding(store: &Connection, needle: &str) -> Vec<(String, i64)> {
         store.path().unwrap_or_default()
     );
     let matcher = AhoCorasick::new([needle]).expect("a matcher");
-    let held = cells(store, &matcher).expect("the store's cells");
-    let rows: BTreeSet<_> = held.into_iter().map(|held| held.row).collect();
+    let hits = cells(store, &matcher).expect("the store's cells");
+    let rows: BTreeSet<_> = hits.into_iter().map(|hit| hit.row).collect();
     let mut counts = BTreeMap::new();
     for (table, _) in rows {
         *counts.entry(table).or_insert(0) += 1;

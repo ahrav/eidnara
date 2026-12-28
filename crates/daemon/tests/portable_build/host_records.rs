@@ -6,11 +6,12 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{BuildProvider, Memory, Provider as _, Statement};
 use portable_contract::{MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MemoryContent};
+use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use sha2::Digest as _;
 
 use super::Build;
-use super::data_files::scan;
+use super::data_files::{rows_holding, scan};
 use super::data_root::contents;
 use super::gateway_process::{GatewayProcess, bind, find, handle_of};
 
@@ -18,8 +19,8 @@ use super::gateway_process::{GatewayProcess, bind, find, handle_of};
 const MARKER: &str = "heliotrope";
 const KEPT: &str = "saxifrage";
 
-/// States `workspace` and seeds a memory with `summary` there, and waits for the daemon to publish its text as an
-/// artifact. The result is four of the places where a scan for a part of the summary finds what the store keeps: the
+/// States `workspace` and seeds a memory with `summary` there, and waits for the daemon's row of the artifact that
+/// it publishes with the text. The result is four of the places where a scan for a part of the summary finds what the store keeps: the
 /// memory's row, the artifact's bytes, and its digest in its row and its name.
 fn seeded(
     root: &Path,
@@ -51,7 +52,13 @@ fn seeded(
     let kernel = "eidnara/context/kernel";
     let artifact = format!("{kernel}/artifacts/objects/{directory}/{name}");
     let deadline = Instant::now() + Duration::from_secs(60);
-    while !root.join(&artifact).exists() {
+    let published = || {
+        let store = root.join(kernel).join("kernel.sqlite");
+        let store = Connection::open_with_flags(store, OpenFlags::SQLITE_OPEN_READ_ONLY);
+        let tables = rows_holding(&store.expect("the kernel's store"), &digest);
+        tables.iter().any(|(table, _)| table == "evidence_meta")
+    };
+    while !published() {
         assert!(Instant::now() < deadline, "no artifact holds the memory");
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -72,8 +79,8 @@ fn seeded(
 /// The scan does not see a truncated or keyed digest, the terms of an index, a vector or base64. So the last two Finds are
 /// sent behind the daemon's stop, where the gateway is the one process left that can write under the data root, and no
 /// byte of a file there differs behind them; the stop itself changes a file, which is the control that the comparison
-/// sees a write. A gateway that logs a candidate, keeps it or an index of it in a file, hands it to the daemon to store,
-/// or does one of these only for the candidates it left unranked, fails.
+/// sees a write. A gateway that logs a candidate, keeps it or an index of it in a file or hands it to the daemon to store
+/// fails, and so does one that logs or keeps only the candidates it left unranked.
 #[test]
 fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
     let build = Build::new();
@@ -157,11 +164,10 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
     assert!(!log.contains(MARKER), "{log}");
     let kept = scan(&root, KEPT, &[&summary]);
     assert!(stored.iter().all(|place| kept.contains(place)), "{kept:?}");
-    let sent = [asks("", json!([])), spent].map(|request| request["find"]["candidates"].clone());
-    let sent = sent
-        .iter()
-        .flat_map(|sent| sent.as_array().expect("candidates"));
-    let texts = sent.flat_map(|sent| [&sent["key"], &sent["fields"][0]]);
+    let sent = [asks("", json!([])), spent];
+    let sent =
+        (sent.iter()).flat_map(|sent| sent["find"]["candidates"].as_array().expect("candidates"));
+    let texts = sent.flat_map(|candidate| [&candidate["key"], &candidate["fields"][0]]);
     let texts: Vec<&str> = texts.map(|text| text.as_str().expect("a text")).collect();
     assert_eq!(scan(&root, MARKER, &texts), Vec::<String>::new());
 }
@@ -195,10 +201,13 @@ fn a_durable_value_is_found_where_a_transient_one_is_absent() {
         assert_eq!(gateway.finish().0, 0);
         provider.stop().expect("the daemon stops");
         let found = scan(&root, "saffron heron", &[text]);
-        assert_eq!(found.is_empty(), stored.is_empty(), "{source}: {found:?}");
-        assert!(
-            stored.iter().all(|place| found.contains(place)),
-            "{found:?}"
-        );
+        if source == "host_records" {
+            assert_eq!(found, Vec::<String>::new());
+        } else {
+            assert!(
+                stored.iter().all(|place| found.contains(place)),
+                "{found:?}"
+            );
+        }
     }
 }

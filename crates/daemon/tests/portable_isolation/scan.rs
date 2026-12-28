@@ -22,20 +22,23 @@ fn deflated(text: &str) -> Vec<u8> {
     encoder.finish().expect("a deflated text")
 }
 
+/// A store whose name does not say what it is, as the memory store's `store.db` does not.
 fn store(root: &Path) -> Connection {
-    Connection::open(root.join("store.sqlite")).expect("a store")
+    Connection::open(root.join("store")).expect("a store")
 }
 
 /// The places that `scan` finds, each with the needle's form, by the test that plants them: the one table that the same
 /// scan in another language holds too.
-const PLACES: [(u8, &str); 10] = [
-    (1, "store.sqlite: inflated cell pending.payload: value"),
-    (2, "store.sqlite: cell cited.text_hex: hex digest"),
-    (2, "store.sqlite: cell cited.text_raw: raw digest"),
-    (2, "store.sqlite: cell cited.value_hex: hex digest"),
-    (2, "store.sqlite: cell cited.value_raw: raw digest"),
-    (3, "store.sqlite: cell fresh.text: value"),
-    (3, "store.sqlite: cell settled.text: value"),
+const PLACES: [(u8, &str); 12] = [
+    (1, "store: inflated cell pending.payload: value"),
+    (2, "store: bytes: hex digest"),
+    (2, "store: bytes: raw digest"),
+    (2, "store: cell cited.text_hex: hex digest"),
+    (2, "store: cell cited.text_raw: raw digest"),
+    (2, "store: cell cited.value_hex: hex digest"),
+    (2, "store: cell cited.value_raw: raw digest"),
+    (3, "store: cell fresh.text: value"),
+    (3, "store: cell settled.text: value"),
     (
         4,
         "5e/52c818a91ea005f37f353809c6d74b818b56043ad9b0e1b96895cf335e444b: name: hex digest",
@@ -48,9 +51,6 @@ fn places(test: u8) -> Vec<&'static str> {
     let rows = PLACES.iter().filter(|(of, _)| *of == test);
     rows.map(|(_, place)| *place).collect()
 }
-
-/// [`TEXT_DIGEST`] as the kernel names an artifact's file: the first two digits are a directory.
-const SPLIT_DIGEST: &str = "5e/52c818a91ea005f37f353809c6d74b818b56043ad9b0e1b96895cf335e444b";
 
 /// `printf '%s' "$VALUE" | sha256sum`, and the same of [`TEXT`].
 const VALUE_DIGEST: &str = "2a25bf17ff4f0e0df85ad0f22e0b15c27cc0083638f0b72adfb02356e40fd2dd";
@@ -90,12 +90,13 @@ fn the_scan_finds_a_value_in_a_deflated_cell() {
     assert_eq!(taken, Ok(1));
     pending.close().expect("the store closes");
     assert_eq!(scanned(root.path()), places(1));
-    assert_eq!(holding(root.path(), &[VALUE]), [["store.sqlite"]]);
+    assert_eq!(holding(root.path(), &[VALUE]), [["store"]]);
 }
 
 /// Cells hold the digest of the value and that of a longer text around it, as hex behind another word and as 32 raw
 /// bytes, which inflate to nothing. A scan that hashes the value alone, or the text alone, misses two of the four. The
-/// searches by their older names make no digest of a needle.
+/// searches by their older names make no digest of a needle. A store beside a journal, which a write half done leaves,
+/// fails the scan.
 #[test]
 fn the_scan_finds_the_digest_of_a_carrying_text() {
     let root = private_dir();
@@ -106,11 +107,14 @@ fn the_scan_finds_the_digest_of_a_carrying_text() {
                                    'sha256:{VALUE_DIGEST}', unhex('{VALUE_DIGEST}'))"
     );
     store.execute_batch(&digests).expect("a row of digests");
-    let found = scanned(root.path());
-    let cells = found.iter().filter(|place| place.contains(": cell "));
-    assert_eq!(cells.collect::<Vec<_>>(), places(2));
+    assert_eq!(scanned(root.path()), places(2));
     assert_eq!(rows_holding(&store, VALUE), []);
     assert_eq!(holding(root.path(), &[VALUE]), [Vec::<String>::new()]);
+    std::fs::write(root.path().join("store-journal"), "a journal").expect("a journal");
+    let half_done = failure(AssertUnwindSafe(|| {
+        scan(root.path(), VALUE, &[]);
+    }));
+    assert!(half_done.starts_with("the store store: "), "{half_done}");
 }
 
 /// Two long texts are kept on overflow pages, and the value stands across the end of one in each, so the file's bytes
@@ -135,22 +139,24 @@ fn the_scan_finds_a_value_that_only_a_cell_shows() {
     store.execute_batch(log).expect("a table in the log");
     put("fresh", long("in the log alone"));
     let first = holding(root.path(), &["in the log alone"]);
-    assert_eq!(first, [["store.sqlite", "store.sqlite-wal"]]);
-    let bytes = std::fs::read(root.path().join("store.sqlite")).expect("the store's bytes");
+    assert_eq!(first, [["store", "store-wal"]]);
+    let bytes = std::fs::read(root.path().join("store")).expect("the store's bytes");
     assert!(!String::from_utf8_lossy(&bytes).contains("in the log alone"));
     assert_eq!(scanned(root.path()), places(3));
 }
 
-/// The value stands in the names of a file and of an empty directory, and the digest of a text in a file's and its
-/// directory's together, as the kernel names an artifact. A scan of what the files hold finds none of them. A link fails
-/// the scan, which does not read its target.
+/// The value stands in the names of a file and of a directory, and the digest of a text in a file's and its
+/// directory's together, as the kernel names an artifact. A file in the named directory is no place of its own. A scan of
+/// what the files hold finds none of them. A link fails the scan.
 #[test]
 fn the_scan_finds_a_value_in_a_file_name() {
     let root = private_dir();
     std::fs::write(root.path().join(format!("{VALUE}.txt")), "").expect("a file");
     std::fs::create_dir(root.path().join(VALUE)).expect("a directory");
-    std::fs::create_dir(root.path().join("5e")).expect("a directory");
-    std::fs::write(root.path().join(SPLIT_DIGEST), "").expect("a file");
+    std::fs::write(root.path().join(VALUE).join("other"), "").expect("a file");
+    let (directory, name) = TEXT_DIGEST.split_at(2);
+    std::fs::create_dir(root.path().join(directory)).expect("a directory");
+    std::fs::write(root.path().join(directory).join(name), "").expect("a file");
     assert_eq!(scanned(root.path()), places(4));
     std::os::unix::fs::symlink("5e", root.path().join("link")).expect("a link");
     let linked = failure(AssertUnwindSafe(|| {
