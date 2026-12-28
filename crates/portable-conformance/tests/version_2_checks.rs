@@ -564,6 +564,19 @@ fn an_end_shows_which_versions_the_build_serves() {
     let shown = case(vec![open, end("north", "ended")]);
     assert_eq!(shown.check(), Ok(()));
     assert!(passes(ScriptedProvider::both_versions(), shown));
+    // Of versions 2 and 3 a build may bind either, so no word of an `end` is known until the Bind states its version.
+    let of = |bound: Value, word| {
+        let mut bind = bind("g", &[2, 3], "find end", json!({ "bound": bound }));
+        bind["bind"]["sources"] = json!(["memory"]);
+        case(vec![bind, end("", word)]).check()
+    };
+    for word in ["ended", "denied"] {
+        let refused = of(json!({}), word).expect_err("the version is open");
+        assert!(refused.contains("the Bind states it"), "{word}: {refused}");
+    }
+    assert_eq!(of(json!({}), "malformed_request"), Ok(()));
+    assert_eq!(of(json!({"version": 2}), "ended"), Ok(()));
+    assert!(of(json!({"version": 2}), "denied").is_err());
 }
 
 /// Behind an `end` the loader holds each call to what is left of the binding: an ended alias is mapped by no `reach`, a

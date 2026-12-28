@@ -1595,8 +1595,11 @@ impl Grant {
 
     /// Whether the binding is of version 2 and its Bind's `operations` list the word.
     fn takes_word(&self, word: &str) -> bool {
-        self.version == Some(CONTRACT_VERSION_2)
-            && self.operations.iter().any(|listed| listed == word)
+        self.version == Some(CONTRACT_VERSION_2) && self.lists(word)
+    }
+
+    fn lists(&self, word: &str) -> bool {
+        self.operations.iter().any(|listed| listed == word)
     }
 
     /// Whether an `end` has ended the binding: a Bind lists one operation at least.
@@ -2363,6 +2366,10 @@ impl EndCall {
         }
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
         let allowed = grant.is_some_and(Grant::takes_end);
+        let is_open = |grant: &Grant| grant.version.is_none() && grant.lists(END_WORD);
+        if !malformed && grant.is_some_and(is_open) {
+            return Err("the answer to this `end` turns on the version of its binding, so the Bind states it, or the case shows it".into());
+        }
         // A build of version 1 alone refuses the `end` that a build of version 2 denies.
         let met = match self.expect {
             EndExpect::Ended => allowed,
