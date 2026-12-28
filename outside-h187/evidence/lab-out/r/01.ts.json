@@ -1,0 +1,11 @@
+{
+ "ok": true,
+ "result": {
+  "fixture": "/data/tsw/tmp/h187.vKv03H/target/debug/examples/direct_host_fixture",
+  "dataRoot": "/data/tsw/tmp/h187.vKv03H/r17/d",
+  "connectionFile": "/data/tsw/tmp/h187.vKv03H/r17/d/eidnara/run/connection.json",
+  "startMs": 1305
+ },
+ "ms": 1307,
+ "at": "2026-12-28T10:56:43.213Z"
+}

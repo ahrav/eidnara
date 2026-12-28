@@ -1,0 +1,13 @@
+{
+ "ok": true,
+ "result": {
+  "at": "2026-12-28T10:14:28.478Z",
+  "seen": [
+   "{\"type\":\"extension_ui_request\",\"id\":\"ea1e66cc-2382-4525-9cb4-4fbbcd84b39b\",\"method\":\"setStatus\",\"statusKey\":\"eidnara\",\"statusText\":\"eidnara: 0 (0%)\"}",
+   "{\"type\":\"extension_ui_request\",\"id\":\"e7706eb3-83ad-47ec-8fca-6ee0c10c9e16\",\"method\":\"setStatus\",\"statusKey\":\"eidnara-memory\"}"
+  ],
+  "stderr": ""
+ },
+ "ms": 12820,
+ "at": "2026-12-28T10:14:28.479Z"
+}

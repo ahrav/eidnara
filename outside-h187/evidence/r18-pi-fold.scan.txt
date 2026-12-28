@@ -1,0 +1,4 @@
+history_segments rows|2|2|1
+tags rows with h187foldpi0|10
+chunk_transcripts|0
+raw store.db: h187foldpi0=22 h187foldfirstpi=4

@@ -1,0 +1,52 @@
+{
+ "ok": true,
+ "result": {
+  "sessionId": "ses_d43f68e7bffeTHd0xtFa4GHWs7",
+  "segments": 2,
+  "summarizer": {
+   "consecutive_publish_failures": 0,
+   "counters": {
+    "connect_failed": 0,
+    "firings": 1,
+    "invalidated": 0,
+    "published": 1,
+    "superseded_before_activation": 0,
+    "validation_rejected": 0
+   },
+   "pending_eligibility": null,
+   "publish_health_degraded": false,
+   "recent_firings": [
+    {
+     "activated_at_ms": 1798451066763,
+     "activated_by_first_fold": true,
+     "clock": "daemon_wall_ms",
+     "eligible_at_ms": 1798451066813,
+     "fired_at_ms": 1798451066813,
+     "firing_seq": 1,
+     "last_no_fire": {
+      "detail": "trigger_false{eligible~11k,bar~15k,protected_n~2k,ctx_limit=22500}",
+      "reason": "trigger_false"
+     },
+     "outcome": {
+      "kind": "published",
+      "sequence": 2
+     },
+     "output_received_at_ms": 1798451069045,
+     "producer_started_at_ms": 1798451066960,
+     "published_at_ms": 1798451069075,
+     "source": "pressure_path",
+     "trigger_reason": "force_band",
+     "usage": {
+      "context_limit_tokens": 22500,
+      "execute_threshold_percentage": 25,
+      "input_tokens": 27000,
+      "usage_percentage": 120
+     }
+    }
+   ],
+   "run_alive": false
+  }
+ },
+ "ms": 4051,
+ "at": "2026-12-28T09:44:29.267Z"
+}

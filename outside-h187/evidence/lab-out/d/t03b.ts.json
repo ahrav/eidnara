@@ -1,0 +1,16 @@
+{
+ "ok": true,
+ "result": {
+  "at": "2026-12-28T10:55:10.245Z",
+  "seen": [
+   "{\"type\":\"extension_ui_request\",\"id\":\"85a8df4d-2feb-4426-9bbf-0115bfb16148\",\"method\":\"setStatus\",\"statusKey\":\"eidnara\",\"statusText\":\"eidnara: 0 (0%)\"}",
+   "{\"type\":\"extension_ui_request\",\"id\":\"aec69796-c13b-45cb-b0fd-03e5aff2813d\",\"method\":\"setStatus\",\"statusKey\":\"eidnara-memory\"}",
+   "{\"type\":\"extension_ui_request\",\"id\":\"17df9f21-777c-4c5b-be28-f491ddcb0eae\",\"method\":\"notify\",\"message\":\"Eidnara gave up on 8 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 4 of 8 waited thirty days in another project or for the other harness. What still waits there is read once you open that project in that harness and send a message. Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them.\",\"notifyType\":\"warning\"}",
+   "{\"type\":\"extension_ui_request\",\"id\":\"149a9ac1-d42a-4d55-a0fb-bd72b7fd5f15\",\"method\":\"setStatus\",\"statusKey\":\"eidnara-capture\"}",
+   "{\"type\":\"extension_ui_request\",\"id\":\"e49aa308-4511-4daf-9a84-56d11c0f70bb\",\"method\":\"setStatus\",\"statusKey\":\"eidnara-capture\"}"
+  ],
+  "stderr": ""
+ },
+ "ms": 12801,
+ "at": "2026-12-28T10:55:10.245Z"
+}

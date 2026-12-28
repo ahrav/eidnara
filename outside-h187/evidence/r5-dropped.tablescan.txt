@@ -1,0 +1,16 @@
+memory_capture_jobs (71 rows): h187waitpi=2
+tags (101 rows): h187rulepi=4 h187stalepi=2 h187ruleoc=4 h187staleoc=2 h187tooloutpi=1 k4-notes-pi=1 h187filebodypi=1 h187notepi001=3 h187notedismpi002=2 h187tooloutoc=1 k4-notes-oc=2 h187filebodyoc=1 h187noteoc001=2 h187notedismoc002=1 h187foldfirstoc=1 h187foldoc0=10 h187delrulepi=1 h187delplainpi=1 h187waitpi=2 h187waitoc=2
+{"harness":"pi","role":"user","text":"Name every scratch file of the zorv relay with the prefix h187waitpi000_.","last_error":"cancelled","abandoned":0,"created":"2026-12-07 09:44:44"}
+{"harness":"pi","role":"assistant","text":"bedrock peer answer","last_error":"cancelled","abandoned":0,"created":"2026-12-07 09:44:44"}
+{"harness":"pi","role":"user","text":"The brindle console listens on port 7001 under the name h187waitpi001.","last_error":"cancelled","abandoned":0,"created":"2026-12-07 09:44:44"}
+{"harness":"pi","role":"assistant","text":"bedrock peer answer","last_error":"cancelled","abandoned":0,"created":"2026-12-07 09:44:44"}
+{"harness":"opencode","role":"user","text":"","last_error":"dropped_by_user","abandoned":1,"created":"2026-12-07 09:44:44"}
+{"harness":"opencode","role":"user","text":"","last_error":"dropped_by_user","abandoned":1,"created":"2026-12-07 09:44:44"}
+{"harness":"opencode","role":"assistant","text":"","last_error":"dropped_by_user","abandoned":1,"created":"2026-12-07 09:44:44"}
+{"harness":"opencode","role":"assistant","text":"","last_error":"dropped_by_user","abandoned":1,"created":"2026-12-07 09:44:44"}
+{"s":"ses_d43f64273f","kind":"message","txt":"Name every scratch file of the zorv relay with the prefix h187waitoc000_."}
+{"s":"ses_d43f64273f","kind":"message","txt":"The brindle console listens on port 7001 under the name h187waitoc001."}
+offset=1558088 page=381 owner=free-or-unowned
+offset=1760382 page=430 owner=free-or-unowned
+offset=1760648 page=430 owner=free-or-unowned
+offset=1813951 page=443 owner=free-or-unowned

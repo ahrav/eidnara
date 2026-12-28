@@ -1,0 +1,6 @@
+{
+ "ok": false,
+ "error": "Timed out after 60000ms waiting for Pi RPC response to prompt\nError: Timed out after 60000ms waiting for Pi RPC response to prompt\n    at <anonymous> (/data/tsw/tmp/h187.vKv03H/tip/packages/e2e-tests/src/pi-runner/rpc-client.ts:112:25)",
+ "ms": 60107,
+ "at": "2026-12-28T09:37:58.819Z"
+}

@@ -1,0 +1,36 @@
+{
+ "ok": true,
+ "result": {
+  "ocTyped": {
+   "sessionId": "ses_d43fb7ebbffeuihecsFV9ek6fb",
+   "status": {
+    "completed": 63,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "typedMs": 204,
+   "ms": 460
+  },
+  "ocDelete": "true",
+  "ocToolDelete": "true",
+  "piTyped": {
+   "sessionId": "01a2bc04-8564-7188-a38c-0f3014298787",
+   "status": {
+    "completed": 63,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "typedMs": 1005,
+   "ms": 1261
+  },
+  "piSessionFiles": [
+   "/data/tsw/tmp/h187.vKv03H/r1-pi-a/.pi/agent/sessions/--data-tsw-tmp-h187.vKv03H-pa--/2026-12-28T09-39-02-629Z_01a2bc04-8564-7188-a38c-0f3014298787.jsonl"
+  ]
+ },
+ "ms": 5765,
+ "at": "2026-12-28T09:39:07.333Z"
+}

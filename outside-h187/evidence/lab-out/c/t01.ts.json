@@ -1,0 +1,13 @@
+{
+ "ok": true,
+ "result": {
+  "sessionId": "01a2bc10-e673-70f1-b675-794528ade75b",
+  "at": "2026-12-28T09:52:45.801Z",
+  "said": [
+   "> /eidnara-status",
+   "[notify info] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h187.vKv03H/pa\n- Memories: 14, 4 by search alone (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 7, 2026, 9:44 AM. A long one counts as several."
+  ]
+ },
+ "ms": 12485,
+ "at": "2026-12-28T09:52:45.801Z"
+}

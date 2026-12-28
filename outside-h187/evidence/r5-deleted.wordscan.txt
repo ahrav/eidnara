@@ -1,0 +1,12 @@
+h187ruleoc total=28 eidnara/context/store.db=16 eidnara/context/kernel/kernel.sqlite=12
+h187waitoc total=0
+h187tooloutoc total=1 eidnara/context/store.db=1
+h187filebodyoc total=1 eidnara/context/store.db=1
+k4-notes-oc total=2 eidnara/context/store.db=2
+h187foldfirstoc total=0
+h187foldoc0 total=0
+h187noteoc001 total=4 eidnara/context/store.db=4
+h187notedismoc002 total=4 eidnara/context/store.db=4
+h187staleoc total=10 eidnara/context/store.db=4 eidnara/context/kernel/kernel.sqlite=6
+h187delruleoc total=5 eidnara/context/store.db=2 eidnara/context/kernel/kernel.sqlite=3
+h187deltooloutoc total=0

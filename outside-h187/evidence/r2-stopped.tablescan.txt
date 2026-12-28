@@ -1,0 +1,9 @@
+## /data/tsw/tmp/h187.vKv03H/r2-stopped/eidnara/context/store.db
+cache_state (8 rows): h187rulepi=7 h187stalepi=3 h187ruleoc=6 h187staleoc=2 k4-notes-pi=5 h187delruleoc=3 h187delrulepi=2
+changefeed (8 rows): h187notepi001=1 h187notedismpi002=2 h187noteoc001=1 h187notedismoc002=2 h187delnoteoc=2
+history_segments (2 rows): h187foldfirstoc=1 h187foldoc0=2
+memory_capture_jobs (71 rows): h187waitpi=2 h187waitoc=2
+notes (4 rows): h187notepi001=1 h187notedismpi002=1 h187noteoc001=1 h187notedismoc002=1
+tags (101 rows): h187rulepi=4 h187stalepi=2 h187ruleoc=4 h187staleoc=2 h187tooloutpi=1 k4-notes-pi=1 h187filebodypi=1 h187notepi001=3 h187notedismpi002=2 h187tooloutoc=1 k4-notes-oc=2 h187filebodyoc=1 h187noteoc001=2 h187notedismoc002=1 h187foldfirstoc=1 h187foldoc0=10 h187delrulepi=1 h187delplainpi=1 h187waitpi=2 h187waitoc=2
+## /data/tsw/tmp/h187.vKv03H/r2-stopped/eidnara/context/kernel/kernel.sqlite
+decisions (29 rows): h187rulepi=8 h187stalepi=4 h187ruleoc=8 h187staleoc=4 k4-notes-pi=1 h187delruleoc=2 h187delrulepi=2

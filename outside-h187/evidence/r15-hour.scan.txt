@@ -1,0 +1,34 @@
+=== lab p, root r15, 11:21:09 UTC
+01a2bc61-9a54-703b-9c2c-567b9bc1644b 2026-12-28T11:20:59.797Z
+[status eidnara-memory] Memory waits for a model: run eidnara setup
+[status eidnara-memory] Memory waits for a model: run eidnara setup
+[notify warning] Eidnara cannot make memories of what you say yet, because no model is set for that. The oldest message has waited 31 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, run `eidnara setup` and answer `Choose a summarizer model`.
+[status eidnara-capture] Memory capture: pending
+[status eidnara-memory] Memory waits for a model: run eidnara setup
+[notify warning] Eidnara gave up on 4 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them.
+[status eidnara-capture] Memory capture: pending
+[status eidnara-memory] Memory waits for a model: run eidnara setup
+[status eidnara-capture] Memory capture: pending
+[status eidnara-memory] Memory waits for a model: run eidnara setup
+[status eidnara-capture] Memory capture: pending
+> /eidnara-status
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 28, 2026, 10:19 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.
+--- queue rows, daemon running
+pi|user||0|source_expired|2026-12-28 11:20:47|2026-11-27 10:17:58
+pi|assistant||0|source_expired|2026-12-28 11:20:47|2026-11-27 10:17:58
+pi|user||0|source_expired|2026-12-28 11:20:47|2026-11-27 10:18:03
+pi|assistant||0|source_expired|2026-12-28 11:20:47|2026-11-27 10:18:03
+pi|user|h187unreadlaterpi000 a note for today: the wexley client was s|0|-|-|2026-12-28 10:19:07
+pi|assistant|bedrock peer answer|0|-|-|2026-12-28 10:19:08
+pi|user|h187unreadlaterpi001 another note: the wexley client is fine a|0|-|-|2026-12-28 11:20:47
+pi|assistant|bedrock peer answer|0|-|-|2026-12-28 11:20:47
+pi|user|h187unreadlaterpi002 and one more: the harlow gateway was rest|0|-|-|2026-12-28 11:20:52
+pi|assistant|bedrock peer answer|0|-|-|2026-12-28 11:20:52
+raw, running: store.db=2 wal=4
+memory-store: 4 captured turns waited more than seven days for extraction; their text is dropped
+{ "ok": true, "result": {  "piTalkA": "ok",  "piTalkB": "ok",  "gracefulShutdown": "ok",  
+
+--- stopped copy
+raw, stopped: store.db=0
+jobs rows with text|6
+jobs rows with the words|0

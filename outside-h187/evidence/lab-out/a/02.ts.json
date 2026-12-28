@@ -1,0 +1,31 @@
+{
+ "ok": true,
+ "result": {
+  "pi": {
+   "sessionId": "01a2bc02-406b-776a-bb00-af1bf5a5faf4",
+   "status": {
+    "completed": 12,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "typedMs": 2293,
+   "ms": 2556
+  },
+  "oc": {
+   "sessionId": "ses_d43fdaed2ffe48Co4lbnK61NyD",
+   "status": {
+    "completed": 24,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "typedMs": 2890,
+   "ms": 3147
+  }
+ },
+ "ms": 8563,
+ "at": "2026-12-28T09:36:40.876Z"
+}

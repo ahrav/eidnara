@@ -1,0 +1,32 @@
+=== lab d, root r4, 10:55:22 UTC
+01a2bc49-5ca2-744b-b84d-c6486a1d89a4 2026-12-28T10:54:34.599Z
+> /eidnara-status
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 28, 2026, 9:52 AM. A long one counts as several.
+> /eidnara-memory-mark list
+[notify info] ## Eidnara Memory
+
+14 memories of /data/tsw/tmp/h187.vKv03H/pa, page 1 of 3.
+
+- mem_a1eb1370a73ccdfde9704f3734a60d2a
+  block: User stated: Name every scratch file of the zorv relay with 
+--- queue rows, daemon running
+pi|user||5|source_expired|2026-12-28 10:54:17|2026-11-27 09:44:44
+pi|assistant||5|source_expired|2026-12-28 10:54:17|2026-11-27 09:44:44
+pi|user||4|source_expired|2026-12-28 10:54:17|2026-11-27 09:44:44
+pi|assistant||4|source_expired|2026-12-28 10:54:17|2026-11-27 09:44:44
+opencode|user||1|source_expired|2026-12-28 10:54:17|2026-11-27 09:44:44
+opencode|user||1|source_expired|2026-12-28 10:54:17|2026-11-27 09:44:44
+opencode|assistant||1|source_expired|2026-12-28 10:54:17|2026-11-27 09:44:44
+opencode|assistant||0|source_expired|2026-12-28 10:54:17|2026-11-27 09:44:44
+raw, running: store.db=8 wal=51
+memory-store: 8 captured turns waited more than seven days for extraction; their text is dropped
+{ "ok": true, "result": {  "piTalkA": "ok",  "piTalkB": "ok",  "gracefulShutdown": "ok",  
+
+--- stopped copy
+raw, stopped: store.db=4
+jobs rows with text|0
+jobs rows with the words|0
+h187waitoc000: jobs=0 tags=1 raw=1
+h187waitoc001: jobs=0 tags=1 raw=1
+h187waitpi000: jobs=0 tags=1 raw=1
+h187waitpi001: jobs=0 tags=1 raw=1

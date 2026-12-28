@@ -1,0 +1,43 @@
+{
+ "ok": true,
+ "result": {
+  "ids": {
+   "h187stalepi000": "mem_2426bfee6650168044ec96671e7ce220",
+   "h187stalepi001": "mem_c27d1a94dcfa563284336497b8762357",
+   "h187staleoc000": "mem_a776025b466c4f18b936381bf9953714",
+   "h187staleoc001": "mem_2f0637bc5fd05045d10e2e62a436cc3a"
+  },
+  "marks": {
+   "pi": {
+    "/eidnara-memory-mark mark_stale mem_2426bfee6650168044ec96671e7ce220 --yes": {
+     "response": "{\"disposition\":\"handled\"}",
+     "events": [
+      "{\"type\":\"extension_ui_request\",\"id\":\"7a034550-30d3-4d6e-afaf-f41a4ac26f13\",\"method\":\"setStatus\",\"statusKey\":\"eidnara\",\"statusText\":\"eidnara: 0 (0%)\"}",
+      "{\"type\":\"extension_ui_request\",\"id\":\"52778c42-16f9-4262-a6fd-fbddf6c3dcdc\",\"method\":\"setStatus\",\"statusKey\":\"eidnara-memory\"}",
+      "{\"type\":\"entry_appended\",\"entry\":{\"type\":\"custom\",\"customType\":\"eidnara-status\",\"data\":{\"title\":\"/eidnara-memory-mark\",\"text\":\"## Eidnara Memory: Applied\\n\\nDisposition active -> stale, by mark_stale on mem_2426bfee6650168044ec96671e7ce220\\nReceipt #30.\",\"level\":\"success\",\"details\":{\"sessionId\":\"01a2bc09-5c28-75ab-a4ed-7436d157e974\",\"outcome\":{\"kind\":\"applied\",\"result\":{\"object_id\":\"mem_2426bfee6650168044ec96671e7ce220\",\"event\":\"mark_stale\",\"outcome\":\"deny\",\"previous_disposition\":\"active\",\"disposition\":\"stale\",\"denied\":false},\"commitSeq\":30,\"replayed\":false,\"visibilityChanged\":true}}},\"id\":\"5167bfd2\",\"parentId\":\"a2b7bd76\",\"timestamp\":\"2026-12-28T09:44:19.996Z\"}}",
+      "{\"type\":\"extension_ui_request\",\"id\":\"f91e8ab9-ac14-4931-b21e-deb7028ca7f6\",\"method\":\"setStatus\",\"statusKey\":\"eidnara-capture\"}"
+     ]
+    },
+    "/eidnara-memory-mark mark_stale mem_c27d1a94dcfa563284336497b8762357 --yes": {
+     "response": "{\"disposition\":\"handled\"}",
+     "events": [
+      "{\"type\":\"entry_appended\",\"entry\":{\"type\":\"custom\",\"customType\":\"eidnara-status\",\"data\":{\"title\":\"/eidnara-memory-mark\",\"text\":\"## Eidnara Memory: Applied\\n\\nDisposition active -> stale, by mark_stale on mem_c27d1a94dcfa563284336497b8762357\\nReceipt #38.\",\"level\":\"success\",\"details\":{\"sessionId\":\"01a2bc09-5c28-75ab-a4ed-7436d157e974\",\"outcome\":{\"kind\":\"applied\",\"result\":{\"object_id\":\"mem_c27d1a94dcfa563284336497b8762357\",\"event\":\"mark_stale\",\"outcome\":\"deny\",\"previous_disposition\":\"active\",\"disposition\":\"stale\",\"denied\":false},\"commitSeq\":38,\"replayed\":false,\"visibilityChanged\":true}}},\"id\":\"e83c84be\",\"parentId\":\"5167bfd2\",\"timestamp\":\"2026-12-28T09:44:21.514Z\"}}",
+      "{\"type\":\"extension_ui_request\",\"id\":\"d1f35b8b-d267-43a6-a8b4-1d0474c30deb\",\"method\":\"setStatus\",\"statusKey\":\"eidnara-capture\"}"
+     ]
+    },
+    "/eidnara-memory-mark list": {
+     "response": "{\"disposition\":\"handled\"}",
+     "events": [
+      "{\"type\":\"extension_ui_request\",\"id\":\"91aa0f0f-67a8-41fa-9d7e-12a502502eda\",\"method\":\"notify\",\"message\":\"## Eidnara Memory\\n\\n12 memories of /data/tsw/tmp/h187.vKv03H/pa, page 1 of 3.\\n\\n- mem_2f0637bc5fd05045d10e2e62a436cc3a\\n  block: User stated: The brindle console listens on port 7001 under the name h187staleoc001.\\n- mem_a776025b466c4f18b936381bf9953714\\n  block: User stated: Name every scratch file of the zorv relay with the prefix h187staleoc000_.\\n- mem_ddd10e33f0f82698bccbeb50ac4f8eee\\n  block: User stated: Call the import job of the quimby worker the sifter h187ruleoc003.\\n- mem_bcc2b6fb93c10d57146a3e7917db26ba\\n  block: User stated: Never run the harlow export against the canary cluster h187ruleoc002.\\n- mem_ad29c60c52d1b1943e15bdb3df880d90\\n  block: User stated: The brindle console listens on port 7001 under the name h187ruleoc001.\\n\\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\\nNext page:\\n/eidnara-memory-mark list 2\\n\\\"block\\\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\\nFind one by words of its text or by its id:\\n/eidnara-memory-mark list WORDS\\nTake one out of the block. You confirm it first, and it stays listed here:\\n/eidnara-memory-mark mark_stale ID\",\"notifyType\":\"info\"}"
+     ]
+    }
+   },
+   "ocAsk": "400 Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_a776025b466c4f18b936381bf9953714 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_a776025b466c4f18b936381bf9953714 --yes\n\nThe memory, as the list shows it:\n- mem_a776025b466c4f18b936381bf9953714\n  block: User stated: Name every scratch file of the zorv relay with the prefix h187staleoc000_.\n\nmark_stale on mem_a776025b466c4f18b936381bf9953714 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "oc0": "400 Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on mem_a776025b466c4f18b936381bf9953714\nReceipt #39.",
+   "oc1": "400 Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on mem_2f0637bc5fd05045d10e2e62a436cc3a\nReceipt #40.",
+   "ocList": "400 Eidnara Memory\n\n12 memories of /data/tsw/tmp/h187.vKv03H/pa, page 1 of 4.\n\n- mem_ddd10e33f0f82698bccbeb50ac4f8eee\n  block: User stated: Call the import job of the quimby worker the sifter h187ruleoc003.\n- mem_bcc2b6fb93c10d57146a3e7917db26ba\n  block: User stated: Never run the harlow export against the canary cluster h187ruleoc002.\n- mem_ad29c60c52d1b1943e15bdb3df880d90\n  block: User stated: The brindle console listens on port 7001 under the name h187ruleoc001.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  }
+ },
+ "ms": 5452,
+ "at": "2026-12-28T09:44:24.614Z"
+}

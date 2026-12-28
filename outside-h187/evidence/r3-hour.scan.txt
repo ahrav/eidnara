@@ -1,0 +1,38 @@
+=== lab c, root r3, 10:54:38 UTC
+01a2bc49-5c7b-7301-9fcc-ea62af954082 2026-12-28T10:54:34.543Z
+> /eidnara-status
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 28, 2026, 9:52 AM. A long one counts as several.
+> /eidnara-memory-mark list
+[notify info] ## Eidnara Memory
+
+14 memories of /data/tsw/tmp/h187.vKv03H/pa, page 1 of 3.
+
+- mem_a1eb1370a73ccdfde9704f3734a60d2a
+  block: User stated: Name every scratch file of the zorv relay with 
+--- queue rows, daemon running
+pi|user||4|source_expired|2026-12-28 10:54:17|2026-12-07 09:44:44
+pi|assistant||4|source_expired|2026-12-28 10:54:17|2026-12-07 09:44:44
+pi|user||3|source_expired|2026-12-28 10:54:17|2026-12-07 09:44:44
+pi|assistant||3|source_expired|2026-12-28 10:54:17|2026-12-07 09:44:44
+opencode|user|Name every scratch file of the zorv relay with the prefix h187|1|-|-|2026-12-07 09:44:44
+opencode|user|The brindle console listens on port 7001 under the name h187wa|1|-|-|2026-12-07 09:44:44
+opencode|assistant|bedrock peer answer|1|-|-|2026-12-07 09:44:44
+opencode|assistant|bedrock peer answer|0|-|-|2026-12-07 09:44:44
+pi|user|h187laterpi000 a note for today: the wexley client was slow ag|1|cancelled|-|2026-12-28 09:52:37
+pi|assistant|bedrock peer answer|1|cancelled|-|2026-12-28 09:52:37
+pi|user|h187laterpi001 another note: the wexley client is fine again.|0|-|-|2026-12-28 10:54:17
+pi|assistant|bedrock peer answer|0|-|-|2026-12-28 10:54:17
+pi|user|h187laterpi002 and one more: the harlow gateway was restarted.|0|-|-|2026-12-28 10:54:23
+pi|assistant|bedrock peer answer|0|-|-|2026-12-28 10:54:23
+raw, running: store.db=8 wal=40
+memory-store: 4 captured turns waited more than seven days for extraction; their text is dropped
+{ "ok": true, "result": {  "piTalkA": "ok",  "piTalkB": "ok",  "gracefulShutdown": "ok",  
+
+--- stopped copy
+raw, stopped: store.db=6
+jobs rows with text|10
+jobs rows with the words|2
+h187waitoc000: jobs=1 tags=1 raw=2
+h187waitoc001: jobs=1 tags=1 raw=2
+h187waitpi000: jobs=0 tags=1 raw=1
+h187waitpi001: jobs=0 tags=1 raw=1

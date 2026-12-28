@@ -1,0 +1,12 @@
+{
+ "ok": true,
+ "result": {
+  "sessionId": "01a2bc4d-4e9c-739a-becc-37d8f5f00eba",
+  "segments": 2,
+  "piSessionFilesRemoved": {
+   "/data/tsw/tmp/h187.vKv03H/r18-pi-a/.pi/agent/sessions/--data-tsw-tmp-h187.vKv03H-pa--/2026-12-28T10-58-32-732Z_01a2bc4d-4e9c-739a-becc-37d8f5f00eba.jsonl": "lines with h187foldpi0: 10; lines that look like a fold: 0"
+  }
+ },
+ "ms": 5510,
+ "at": "2026-12-28T10:58:37.650Z"
+}

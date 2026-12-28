@@ -1,0 +1,24 @@
+{
+ "ok": true,
+ "result": {
+  "piBash": "h187tooloutpi001 the velkar cache holds 41 rows\n",
+  "piRead": "h187filebodypi001 the corvane ledger keeps nine shelves of the ostrin mirror.\n",
+  "piNote": "Saved session note #1.",
+  "piNote2": "Saved session note #2.",
+  "piNoteRead": "## Session Notes\n\n- **#2**: h187notedismpi002 ask about the quimby worker before Friday\n- **#1**: h187notepi001 revisit the thessaly relay after the release\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "piDismiss": "Note #2 dismissed.",
+  "piNoteReadAfter": "## Session Notes\n\n- **#1**: h187notepi001 revisit the thessaly relay after the release\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "piNoteReadAll": "## Session Notes\n\n- **#2** (dismissed): h187notedismpi002 ask about the quimby worker before Friday\n- **#1**: h187notepi001 revisit the thessaly relay after the release\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocBash": "h187tooloutoc001 the marrow pipeline holds 17 rows\n",
+  "ocRead": "<path>/data/tsw/tmp/h187.vKv03H/pa/docs/k4-notes-oc.txt</path>\n<type>file</type>\n<content>\n1: h187filebodyoc001 the dunmore scheduler keeps four lanes of the tamsin archive.\n\n(End of file - total 1 li",
+  "ocNote": "Saved session note #3.",
+  "ocNote2": "Saved session note #4.",
+  "ocNoteRead": "## Session Notes\n\n- **#4**: h187notedismoc002 ask about the wexley client before Friday\n- **#3**: h187noteoc001 revisit the harlow gateway after the release\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocDismiss": "Note #4 dismissed.",
+  "ocNoteReadAfter": "## Session Notes\n\n- **#3**: h187noteoc001 revisit the harlow gateway after the release\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocDelBash": "h187deltooloutoc001 the pellam queue holds 23 rows\n",
+  "ocDelNote": "Saved session note #5."
+ },
+ "ms": 7914,
+ "at": "2026-12-28T09:36:53.901Z"
+}

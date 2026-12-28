@@ -1,0 +1,23 @@
+{
+ "ok": true,
+ "result": {
+  "sessionId": "01a2bc29-2842-7480-805d-10faab533fbd",
+  "at": "2026-12-28T10:19:15.586Z",
+  "said": [
+   "[status eidnara] eidnara: 0 (0%)",
+   "[status eidnara-memory] Memory waits for a model: run eidnara setup",
+   "[status eidnara-memory] Memory waits for a model: run eidnara setup",
+   "[notify warning] Eidnara cannot make memories of what you say yet, because no model is set for that. The oldest message has waited 5 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, run `eidnara setup` and answer `Choose a summarizer model`.",
+   "[status eidnara-capture] Memory capture: pending",
+   "[status eidnara] eidnara: 0 (0%) · on",
+   "[status eidnara] eidnara: 20 (0%) · on",
+   "[status eidnara-memory] Memory waits for a model: run eidnara setup",
+   "[status eidnara-capture] Memory capture: pending",
+   "> /eidnara-status",
+   "[notify info] ## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h187.vKv03H/pa\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 23, 2026, 10:17 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session."
+  ],
+  "stderr": ""
+ },
+ "ms": 12554,
+ "at": "2026-12-28T10:19:15.586Z"
+}

@@ -1,0 +1,5 @@
+h187stalepi000: eidnara/context/store.db=3 
+h187stalepi001: eidnara/context/store.db=3 eidnara/context/kernel/kernel.sqlite=3 
+tags: 1
+cache_state: 2
+memory_capture_jobs: 0

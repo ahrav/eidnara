@@ -1,0 +1,27 @@
+h187rulepi total=246 eidnara/context/store.db=32 eidnara/context/kernel/kernel.sqlite=12 opencode/opencode.db=13 opencode/opencode.db-wal=189
+h187ruleoc total=277 eidnara/context/store.db=28 eidnara/context/kernel/kernel.sqlite=12 opencode/opencode.db=23 opencode/opencode.db-wal=214
+h187waitpi total=4 eidnara/context/store.db=4
+h187waitoc total=32 eidnara/context/store.db=4 opencode/opencode.db-wal=28
+h187tooloutpi total=0
+h187tooloutoc total=0
+h187filebodypi total=0
+h187filebodyoc total=0
+k4-notes-pi total=6 eidnara/context/store.db=5 eidnara/context/kernel/kernel.sqlite=1
+k4-notes-oc total=1 opencode/snapshot/global/f31f18208fab3e6b13bb14a9d54600ae011b348f/index=1
+h187foldfirstoc total=6 eidnara/context/store.db=4 opencode/opencode.db=2
+h187foldoc0 total=46 eidnara/context/store.db=22 opencode/opencode.db=22 opencode/opencode.db-wal=2
+h187notepi001 total=2 eidnara/context/store.db=2
+h187noteoc001 total=2 eidnara/context/store.db=2
+h187notedismpi002 total=3 eidnara/context/store.db=3
+h187notedismoc002 total=3 eidnara/context/store.db=3
+h187stalepi total=101 eidnara/context/store.db=8 eidnara/context/kernel/kernel.sqlite=6 opencode/opencode.db=7 opencode/opencode.db-wal=80
+h187staleoc total=84 eidnara/context/store.db=6 eidnara/context/kernel/kernel.sqlite=6 opencode/opencode.db=10 opencode/opencode.db-wal=62
+h187delruleoc total=80 eidnara/context/store.db=3 eidnara/context/kernel/kernel.sqlite=3 opencode/opencode.db=8 opencode/opencode.db-wal=66
+h187delplainoc total=15 opencode/opencode.db=4 opencode/opencode.db-wal=11
+h187deltooloutoc total=0
+h187delpromptoc total=0
+h187delnoteoc total=2 eidnara/context/store.db=2
+h187delrulepi total=41 eidnara/context/store.db=3 eidnara/context/kernel/kernel.sqlite=3 opencode/opencode.db-wal=35
+h187delplainpi total=1 eidnara/context/store.db=1
+h187laterpi total=0
+h187lateroc total=0

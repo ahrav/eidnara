@@ -1,0 +1,24 @@
+== r13: eidnara/context/store.db=2 eidnara/context/store.db-wal=4 
+pi|user|Name every scratch file of the zorv relay with the prefix h187unreadpi000_|0|||2026-12-23 10:17:58
+pi|assistant|bedrock peer answer|0|||2026-12-23 10:17:58
+pi|user|The brindle console listens on port 7001 under the name h187unreadpi001.|0|||2026-12-23 10:18:03
+pi|assistant|bedrock peer answer|0|||2026-12-23 10:18:03
+pi|user|h187unreadlaterpi000 a note for today: the wexley client was slow again.|0|||2026-12-28 10:19:07
+pi|assistant|bedrock peer answer|0|||2026-12-28 10:19:08
+tags rows|0
+== r14: eidnara/context/store.db=2 eidnara/context/store.db-wal=4 
+pi|user|Name every scratch file of the zorv relay with the prefix h187unreadpi000_|0|||2026-12-07 10:17:58
+pi|assistant|bedrock peer answer|0|||2026-12-07 10:17:58
+pi|user|The brindle console listens on port 7001 under the name h187unreadpi001.|0|||2026-12-07 10:18:03
+pi|assistant|bedrock peer answer|0|||2026-12-07 10:18:03
+pi|user|h187unreadlaterpi000 a note for today: the wexley client was slow again.|0|||2026-12-28 10:19:08
+pi|assistant|bedrock peer answer|0|||2026-12-28 10:19:08
+tags rows|0
+== r15: eidnara/context/store.db=2 eidnara/context/store.db-wal=4 
+pi|user|Name every scratch file of the zorv relay with the prefix h187unreadpi000_|0|||2026-11-27 10:17:58
+pi|assistant|bedrock peer answer|0|||2026-11-27 10:17:58
+pi|user|The brindle console listens on port 7001 under the name h187unreadpi001.|0|||2026-11-27 10:18:03
+pi|assistant|bedrock peer answer|0|||2026-11-27 10:18:03
+pi|user|h187unreadlaterpi000 a note for today: the wexley client was slow again.|0|||2026-12-28 10:19:07
+pi|assistant|bedrock peer answer|0|||2026-12-28 10:19:08
+tags rows|0
