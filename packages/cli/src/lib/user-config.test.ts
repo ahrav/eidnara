@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
     existsSync,
     lstatSync,
+    mkdirSync,
     mkdtempSync,
     readFileSync,
     rmSync,
@@ -12,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
-import { NO_TARGET } from "./paths";
+import { getSharedUserConfigPath, NO_TARGET } from "./paths";
 import {
     assertUserConfigUnchanged,
     oversizeOf,
@@ -48,6 +49,26 @@ describe("the user's configuration as setup takes it", () => {
     ])("refuses what the writer refuses: %s", (_what, text) => {
         writeFileSync(path, text);
         expect(() => takeUserConfig(path)).toThrow("Refusing to overwrite");
+    });
+
+    // The write makes the directory of its file. Rejects a path that keeps the `..`: no file is found behind `missing`, and once
+    // that directory is made the path leads to the file, which is then written over unread.
+    it("takes the file of a home with a `..` behind a directory that is not there, and does not write over it unread", () => {
+        const saved = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = `${root}/missing/../cfg`;
+        try {
+            const file = join(root, "cfg", "eidnara", "eidnara.jsonc");
+            mkdirSync(join(root, "cfg", "eidnara"), { recursive: true });
+            writeFileSync(file, '{ "memory": { "enabled": false } }\n');
+            const shared = getSharedUserConfigPath() ?? "";
+            const taken = takeUserConfig(shared);
+            expect(taken.document).toEqual({ memory: { enabled: false } });
+            expect(writeUserConfig(taken, '{ "written": true }\n', shared)).toBe(true);
+            expect(readFileSync(file, "utf8")).toBe('{ "written": true }\n');
+        } finally {
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+        }
     });
 
     it("refuses a link without a target, there from the start or put there since", () => {
