@@ -717,21 +717,32 @@ export interface MemoryOptOutTier {
     unreadPath?: string;
 }
 
-/** A file that turns memory off. `shownPath` is for a text alone: `shownFilePath` has escaped and clipped it. */
-export type MemoryOffSource = Readonly<{ tier: MemoryOptOutTier["tier"]; shownPath: string }>;
-
-function tiersTurningOff(tiers: readonly MemoryOptOutTier[], leaf: keyof EidnaraConfig["memory"]) {
-    return tiers.filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false);
-}
+/**
+ * A file that turns memory off. `shownPath` is for a text alone: `shownFilePath` has escaped and clipped it. An `unread`
+ * one gave no object, so it is no `false` that anybody wrote.
+ */
+export type MemoryOffSource = Readonly<{
+    tier: MemoryOptOutTier["tier"];
+    shownPath: string;
+    unread?: true;
+}>;
 
 /**
- * The files among `tiers` that hold a `false` at `memory.enabled`, as the load read them; `undefined` where it can name
- * no file, which says nothing of whether memory is on. It reads the raw tiers, since the merged value names no file.
+ * The files among `tiers` that hold a `false` at `memory.enabled`, as the load read them, and those that gave no object;
+ * `undefined` where it can name no file, which says nothing of whether memory is on. It reads the raw tiers, since the
+ * merged value names no file.
  */
-export function memoryOffSources(tiers: readonly MemoryOptOutTier[]) {
-    const sources = tiersTurningOff(tiers, "enabled").flatMap(({ tier, path }) =>
-        path === undefined ? [] : [{ tier, shownPath: shownFilePath(path) }],
-    );
+export function memoryOffSources(
+    tiers: readonly MemoryOptOutTier[],
+): MemoryOffSource[] | undefined {
+    const sources = tiers.flatMap(({ tier, raw, path, unread, unreadPath }): MemoryOffSource[] => {
+        // An `eidnara.json` beside an unread file counts for nothing once that one can be read.
+        const named = unread ? (unreadPath ?? path) : path;
+        if (named === undefined) return [];
+        const shownPath = shownFilePath(named);
+        if (unread) return [{ tier, shownPath, unread }];
+        return memorySwitchIn(raw, "enabled") === false ? [{ tier, shownPath }] : [];
+    });
     return sources.length > 0 ? sources : undefined;
 }
 

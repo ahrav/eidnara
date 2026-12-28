@@ -193,19 +193,17 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                     expect(occurrences(all, RULE.text)).toBe(state.served ? 1 : 0);
                     if (state.bytes !== "") return;
                     // The extension reads memory as off beside the emptied file, as the daemon does, so its own tools
-                    // refuse in this session and neither call reaches the daemon.
+                    // refuse in this session and neither call reaches the daemon. Nobody wrote a `false`, so they say that
+                    // the file cannot be read. A long path stands in the text by its end.
+                    const refusal =
+                        /^Error: Memory is disabled by configuration \(Eidnara cannot read the project's file \S+\/project\/\.eidnara\/eidnara\.jsonc; `eidnara doctor` says why\)\. The plugin read this when it was loaded\./;
                     const refused = await toolResult(h, "eidnara_memory", {
                         action: "create",
                         content: "Serve no Pi message at all.",
                         category: RULE.category,
                     });
-                    expect(refused).toContain(
-                        "Memory is disabled by configuration (memory.enabled = false)",
-                    );
-                    const found = await toolResult(h, "eidnara_search", query);
-                    expect(found).toBe(
-                        "Error: Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
-                    );
+                    expect(refused).toMatch(refusal);
+                    expect(await toolResult(h, "eidnara_search", query)).toMatch(refusal);
                 } finally {
                     await h.dispose();
                 }

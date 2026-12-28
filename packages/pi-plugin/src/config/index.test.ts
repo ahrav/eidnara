@@ -479,6 +479,7 @@ describe("loadPiConfig", () => {
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
             compaction: { enabled: false },
+            memoryOffSources: [{ tier: "project", shownPath: projectPath, unread: true }],
         });
         expect(result.loadedFromPaths).toEqual([projectPath]);
         expect(result.warnings.join("\n")).toContain("failed to load config");
@@ -989,18 +990,32 @@ describe("loadPiConfig", () => {
         ["both", { enabled: false }, { enabled: false }, ["user", "project"]],
         // A string is a no of its tier, and no file holds a literal `false` to name.
         ["neither, with a string", {}, { enabled: "false" }, undefined],
+        ["the user's, cut short", undefined, {}, ["user"]],
+        [
+            "the project's, cut short, and the user's",
+            { enabled: false },
+            undefined,
+            ["user", "project"],
+        ],
     ] as const)("names the files that turn memory off: %s", (_name, user, project, tiers) => {
         const home = makeTempRoot("eidnara-pi-home-");
         const cwd = makeTempRoot("eidnara-pi-project-");
         withHome(home);
+        const textOf = (memory: object | undefined) =>
+            memory === undefined ? '{ "memory": {' : JSON.stringify({ memory });
         const path = {
-            user: writeUserConfig(home, JSON.stringify({ memory: user })),
-            project: writeProjectConfig(cwd, JSON.stringify({ memory: project })),
+            user: writeUserConfig(home, textOf(user)),
+            project: writeProjectConfig(cwd, textOf(project)),
         };
         const { config } = loadPiConfig({ cwd });
         expect(config.memory.enabled).toBe(false);
+        const isUnread = { user: user === undefined, project: project === undefined };
         expect(config.memoryOffSources).toEqual(
-            tiers?.map((tier) => ({ tier, shownPath: path[tier] })),
+            tiers?.map((tier) => ({
+                tier,
+                shownPath: path[tier],
+                ...(isUnread[tier] && { unread: true }),
+            })),
         );
     });
 
@@ -1391,8 +1406,8 @@ describe("loadPiConfig", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");
         withHome(home);
-        writeUserConfig(home, "null");
-        writeProjectConfig(cwd, "[1, 2]");
+        const userPath = writeUserConfig(home, "null");
+        const projectPath = writeProjectConfig(cwd, "[1, 2]");
 
         const result = loadPiConfigDetailed({ cwd });
 
@@ -1401,6 +1416,10 @@ describe("loadPiConfig", () => {
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
             compaction: { enabled: false },
+            memoryOffSources: [
+                { tier: "user", shownPath: userPath, unread: true },
+                { tier: "project", shownPath: projectPath, unread: true },
+            ],
         });
         expect(result.sources.userConfig).toBe("project-file-parse-error");
         expect(result.sources.projectConfig).toBe("project-file-parse-error");

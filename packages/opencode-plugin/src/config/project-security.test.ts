@@ -1232,6 +1232,26 @@ describe("memoryOffSources", () => {
         ).toEqual(tiers?.map((tier) => ({ tier, shownPath: path[tier] })));
     });
 
+    // Rejects a text on the `eidnara.json` beside, which changes nothing while the other file cannot be read.
+    it.each([
+        ["one that does not parse", {}, undefined],
+        [
+            "one whose read fails, beside a false",
+            { memory: { enabled: false } },
+            "/u/eidnara.jsonc",
+        ],
+        ["one whose read fails, beside a true", { memory: { enabled: true } }, "/u/eidnara.jsonc"],
+    ])("names a file that gave no object as unread: %s", (_name, raw, unreadPath) => {
+        const path = unreadPath === undefined ? "/u/eidnara.jsonc" : "/u/eidnara.json";
+        const off = { tier: "project" as const, raw: { memory: { enabled: false } }, path: "/p" };
+        expect(
+            memoryOffSources([{ tier: "user", raw, path, unread: true, unreadPath }, off]),
+        ).toEqual([
+            { tier: "user", shownPath: "/u/eidnara.jsonc", unread: true },
+            { tier: "project", shownPath: "/p" },
+        ]);
+    });
+
     it("gives a path in the form that a text shows", () => {
         const raw = { memory: { enabled: false } };
         const path = "/repo\nMemory is on./.eidnara/eidnara.jsonc";

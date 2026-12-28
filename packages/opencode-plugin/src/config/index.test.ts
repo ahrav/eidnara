@@ -1768,16 +1768,26 @@ describe("loadPluginConfigDetailed: the files that turn memory off", () => {
         ],
         // A string is a no of its tier, and no file holds a literal `false` to name.
         ["neither, with a string", {}, { enabled: "false" }, undefined],
+        ["the user's, cut short", undefined, {}, [["user", "eidnara/eidnara.jsonc", "unread"]]],
+        [
+            "the project's, cut short, and the user's",
+            { enabled: false },
+            undefined,
+            [
+                ["user", "eidnara/eidnara.jsonc"],
+                ["project", ".eidnara/eidnara.jsonc", "unread"],
+            ],
+        ],
     ])("names %s", (_name, user, project, sources) => {
-        const { config } = loadDetailedWithUserAndProjectConfig(
-            JSON.stringify({ memory: user }),
-            JSON.stringify({ memory: project }),
-        );
+        const textOf = (memory: object | undefined) =>
+            memory === undefined ? '{ "memory": {' : JSON.stringify({ memory });
+        const { config } = loadDetailedWithUserAndProjectConfig(textOf(user), textOf(project));
         expect(config.memory.enabled).toBe(false);
         expect(
-            config.memoryOffSources?.map(({ tier, shownPath }) => [
+            config.memoryOffSources?.map(({ tier, shownPath, unread }) => [
                 tier,
                 shownPath.split("/").slice(-2).join("/"),
+                ...(unread ? ["unread"] : []),
             ]),
         ).toEqual(sources);
     });

@@ -6,6 +6,7 @@
  */
 import {
     chmodSync,
+    lstatSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -234,28 +235,25 @@ function place(dir: string, files: Record<string, FileSpec>): void {
 }
 
 /**
- * The files of the state that hold a `false` at `memory.enabled` and that a plugin reads: of each tier the `eidnara.jsonc`
- * where one stands and can be read, else the `eidnara.json`. It opens each file itself, so a file that gives no object is
- * none of them.
+ * The files of the state that turn memory off in a plugin: of each tier the `eidnara.jsonc` where anything stands at that
+ * path, else the `eidnara.json`, if it holds a `false` at `memory.enabled` or, as an unread one, gives no object. It opens
+ * each file itself.
  */
 function filesTurningOff(dirs: Record<MemoryOffSource["tier"], string>): MemoryOffSource[] {
-    return (["user", "project"] as const).flatMap((tier) => {
-        for (const name of ["eidnara.jsonc", "eidnara.json"]) {
-            const shownPath = join(dirs[tier], name);
-            let text: string;
-            try {
-                text = readFileSync(shownPath, "utf8");
-            } catch {
-                continue;
-            }
-            try {
-                const written = parseConfigJsonc<{ memory?: { enabled?: unknown } }>(text);
-                return written.memory?.enabled === false ? [{ tier, shownPath }] : [];
-            } catch {
-                return [];
-            }
+    return (["user", "project"] as const).flatMap((tier): MemoryOffSource[] => {
+        const shownPath = ["eidnara.jsonc", "eidnara.json"]
+            .map((name) => join(dirs[tier], name))
+            .find((path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined);
+        if (shownPath === undefined) return [];
+        try {
+            const written: unknown = parseConfigJsonc(readFileSync(shownPath, "utf8"));
+            if (typeof written !== "object" || written === null || Array.isArray(written))
+                return [{ tier, shownPath, unread: true }];
+            const { memory } = written as { memory?: { enabled?: unknown } };
+            return memory?.enabled === false ? [{ tier, shownPath }] : [];
+        } catch {
+            return [{ tier, shownPath, unread: true }];
         }
-        return [];
     });
 }
 

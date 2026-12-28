@@ -673,11 +673,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             }),
         );
     }
-    const tiers: MemoryOptOutTier[] = [
-        { tier: "user", raw: userLoaded?.config ?? {}, path: userLoaded?.path },
-        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
-    ];
-    config.memoryOffSources = memoryOffSources(tiers);
+    config.memoryOffSources = memoryOffSources(optOutTiers);
 
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.

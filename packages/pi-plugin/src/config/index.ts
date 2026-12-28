@@ -571,11 +571,6 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
     }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
-    const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
-    const tiers: MemoryOptOutTier[] = [
-        { tier: "user", raw: userRaw ?? {}, path: userLoaded?.path },
-        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
-    ];
     const admission = admissionOf(loadedFiles);
     // First, since the start toast and the doctors show a few warnings alone.
     warnings.unshift(
@@ -589,11 +584,13 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
-        projectConfig: projectLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
+        projectConfig:
+            loadedFiles.find((loaded) => loaded.scope === "project")?.loadOutcome ??
+            ("ok" as LoadOutcome),
     };
 
     return {
-        config: { ...parsed.config, memoryOffSources: memoryOffSources(tiers) },
+        config: { ...parsed.config, memoryOffSources: memoryOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,
