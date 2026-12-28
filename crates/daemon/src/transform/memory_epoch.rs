@@ -1327,6 +1327,23 @@ fn held(profile: &'static str) -> Session {
     s
 }
 
+/// The session keeps serving `FIRST` while its commit 9 read shows both rows and renders `SECOND`
+/// alone.
+fn held_behind_a_newer_block(profile: &'static str) -> Session {
+    let mut s = holding(profile, canonical_read(5, &[FIRST]));
+    let [block, whole] = [&[SECOND][..], &[FIRST, SECOND]].map(|rows| {
+        let Some(CanonicalMemoryRead::Available(read)) = canonical_read(9, rows) else {
+            unreachable!()
+        };
+        read
+    });
+    let rendered = block.inventory().clone();
+    let read = block.rendering_as(&whole).with_inventory(rendered);
+    s.ctx.project_memory = Some(CanonicalMemoryRead::Available(read));
+    assert_eq!(outcome(&s.pass(1_000)), HELD, "{profile}");
+    s
+}
+
 /// [`holding`] over `FIRST` at commit 5 with a rendered summary: a folding pass refreshes m1 only
 /// behind a fold. Its next read gains `SECOND`.
 fn holding_behind_a_fold(profile: &'static str) -> Session {
@@ -1347,19 +1364,34 @@ fn holding_behind_a_fold(profile: &'static str) -> Session {
 /// Stores a note for the session's next m1 and asks for that m1.
 fn add_ready_note(s: &Session) {
     super::deferred_notes::ready_note(&s.store, "git:proj", NOTE);
-    assert!(s.store.arm_soft_refresh("epoch").unwrap());
+    let armed = s.store.arm_soft_refresh("epoch").unwrap();
+    assert!(armed, "{}", s.profile);
+}
+
+fn assert_composed(s: &Session, composition: &Option<ProjectMemoryComposition>) {
+    let (meta, profile) = (s.meta(), s.profile);
+    assert_eq!(&meta.project_memory, composition, "{profile}");
+    let revision = (composition.as_ref()).and_then(ProjectMemoryComposition::revision);
+    assert_eq!(meta.m1_revision, s.digest(revision), "{profile}");
+}
+
+fn steady_pass(s: &Session, ids: &[&str], input_tokens: u64) -> TransformResponse {
+    let row_version = || s.store.load("epoch").unwrap().row_version;
+    let before = row_version();
+    let steady = s.pass_over(ids, input_tokens, false);
+    assert_eq!(
+        (outcome(&steady), steady.committed, row_version()),
+        (STEADY, false, before),
+        "{}",
+        s.profile
+    );
+    steady
 }
 
 /// The next pass answers no epoch, commits nothing and serves the bytes of `expected`.
 fn assert_steady(s: &Session, expected: &TransformResponse) {
-    let steady = s.pass(1_000);
-    let profile = s.profile;
-    assert_eq!(
-        (outcome(&steady), steady.committed),
-        (STEADY, false),
-        "{profile}"
-    );
-    assert_eq!(served(&steady), served(expected), "{profile}");
+    let steady = steady_pass(s, &["u1"], 1_000);
+    assert_eq!(served(&steady), served(expected), "{}", s.profile);
 }
 
 #[test]
@@ -1394,7 +1426,7 @@ fn the_folding_path_holds_m0_while_each_line_shows_and_rebuilds_it_for_a_withdra
         let bytes = served(&rebuilt);
         assert!(bytes.contains(SECOND.2), "{profile}");
         assert!(!bytes.contains(FIRST.2), "{profile}");
-        assert_eq!(s.meta().m1_revision, s.digest(s.frozen_revision()));
+        assert_composed(&s, &s.ctx.project_memory_composition());
         assert_steady(&s, &rebuilt);
         s.ctx.project_memory = canonical_read(13, &[FIRST, SECOND]);
         let again = s.pass(1_000);
@@ -1405,7 +1437,15 @@ fn the_folding_path_holds_m0_while_each_line_shows_and_rebuilds_it_for_a_withdra
         let mut s = holding(profile, canonical_read(5, &[FILE, FIRST]));
         assert!(served(&s.first).contains("src/lib.rs"), "{profile}");
         s.ctx.project_memory = canonical_read(9, &[FIRST]);
-        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert!(!served(&rebuilt).contains("src/lib.rs"), "{profile}");
+
+        let mut s = holding(profile, canonical_read(5, &[]));
+        assert!(!s.inventory().unwrap().holds_memory(), "{profile}");
+        s.ctx.project_memory = canonical_read(9, &[FIRST]);
+        assert_eq!(outcome(&s.pass(1_000)), HELD, "{profile}");
+        assert_steady(&s, &s.first);
     }
 }
 
@@ -1425,19 +1465,30 @@ fn a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved() {
             assert_eq!(s.meta().m1_external_revision, observed, "{profile}");
         }
 
+        let mut s = held_behind_a_newer_block(profile);
+        assert_steady(&s, &s.first);
+        let observed = s.meta().m1_external_revision;
+        s.ctx.project_memory = canonical_read(9, &[SECOND]);
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert_eq!(s.meta().m1_external_revision, observed, "{profile}");
+        assert!(served(&rebuilt).contains(SECOND.2), "{profile}");
+        assert!(!served(&rebuilt).contains(FIRST.2), "{profile}");
+        assert_steady(&s, &rebuilt);
+
         // An m0 frozen from no canonical read is not checked until an epoch.
         let mut s = holding(profile, canonical_read(5, &[FIRST]));
         s.rewrite_meta(|meta| meta.project_memory = None);
         s.ctx.project_memory = Some(read_showing_nothing(5, &[FIRST]));
-        assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile}");
+        assert_steady(&s, &s.first);
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
         assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
 
         // A pass that defers for a lineage anchor rebuilds nothing, as at any other epoch, and the
         // check stays due.
-        let mut s = held(profile);
+        let mut s = held_behind_a_newer_block(profile);
         s.rewrite_meta(|meta| meta.descent_completed = true);
-        s.ctx.project_memory = Some(read_showing_nothing(9, &[FIRST, SECOND]));
+        s.ctx.project_memory = canonical_read(9, &[SECOND]);
         for _ in 0..2 {
             let deferred = s.pass(1_000);
             let expected = ("SOFT+", Some("lineage_anchor_mismatch"), None);
@@ -1445,7 +1496,9 @@ fn a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved() {
             assert!(served(&deferred).contains(FIRST.2), "{profile}");
         }
         s.rewrite_meta(|meta| meta.descent_completed = false);
-        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert!(!served(&rebuilt).contains(FIRST.2), "{profile}");
     }
 }
 
@@ -1474,7 +1527,7 @@ fn a_folding_session_stored_without_an_inventory_takes_its_first_epoch_hard_and_
 
         // With the switch off again a stored inventory holds nothing, and the HARD leaves none.
         s.ctx.folding_epoch_hold = false;
-        assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile}");
+        assert_steady(&s, &held);
         s.ctx.project_memory = canonical_read(13, &[FIRST, SECOND]);
         assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
         assert_eq!(keys(&s), ["m0", "m1"], "{profile}");
@@ -1551,17 +1604,29 @@ fn a_folding_subagent_is_never_held_and_another_profile_rebuilds_the_m0_a_native
         assert!(s.inventory().is_some(), "{profile}");
         assert_steady(&s, &rebuilt);
     }
+
+    for profile in [
+        "claude-code-anthropic",
+        "owned-llmrunner",
+        "owned-model_execution",
+    ] {
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        assert!(!s.inventory().unwrap().oversized, "{profile}");
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert!(served(&rebuilt).contains(SECOND.2), "{profile}");
+    }
 }
 
 #[test]
 fn a_folding_withheld_read_a_disable_and_another_project_rebuild_a_held_m0() {
     for profile in NATIVE {
-        // The HARD composes no memory, a second withheld read rebuilds nothing, and the first
-        // available one brings the block back.
         let mut s = held(profile);
         s.ctx.project_memory = withheld();
         let without = s.pass(1_000);
         assert_eq!(outcome(&without), HARD_EPOCH, "{profile}");
+        assert!(served(&without).contains(PROFILE), "{profile}");
         assert!(!served(&without).contains(FIRST.2), "{profile}");
         assert_steady(&s, &without);
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
@@ -1581,7 +1646,8 @@ fn a_folding_withheld_read_a_disable_and_another_project_rebuild_a_held_m0() {
         s.ctx.memory_project = "another-project";
         let moved = s.pass(1_000);
         assert_eq!(outcome(&moved), HARD_EPOCH, "{profile}");
-        assert_eq!(s.inventory().unwrap().project, "another-project");
+        let project = s.inventory().unwrap().project;
+        assert_eq!(project, "another-project", "{profile}");
         assert_steady(&s, &moved);
     }
 }
@@ -1697,33 +1763,33 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
 fn a_held_folding_epoch_keeps_the_frozen_digest_through_a_soft_and_a_hard_of_another_cause() {
     for profile in NATIVE {
         let s = holding_behind_a_fold(profile);
+        let frozen = s.meta();
         // 150,000 tokens is a bust opportunity.
         let pass = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
         assert_eq!(outcome(&pass()), HELD, "{profile}");
-        let frozen = s.digest(s.frozen_revision());
-        assert_eq!(s.meta().m1_revision, frozen, "{profile}");
-        assert_eq!(outcome(&pass()), STEADY, "{profile}");
+        assert_eq!(s.meta().m1_revision, frozen.m1_revision, "{profile}");
+        assert_composed(&s, &frozen.project_memory);
+        steady_pass(&s, &FOLDED_WINDOW, 150_000);
         // The note gives the SOFT a body, and so a digest to store.
         add_ready_note(&s);
         let soft = pass();
         assert_eq!(outcome(&soft).0, "SOFT", "{profile}");
         assert!(served(&soft).contains("Call Ada"), "{profile}");
         assert_eq!(m0_bytes(&soft), m0_bytes(&s.first), "{profile}");
-        let refreshed = s.digest(s.frozen_revision());
-        assert_ne!(refreshed, frozen, "{profile}");
-        assert_eq!(s.meta().m1_revision, refreshed, "{profile}");
-        assert_eq!(outcome(&pass()), STEADY, "{profile}");
+        assert_ne!(s.meta().m1_revision, frozen.m1_revision, "{profile}");
+        assert_composed(&s, &frozen.project_memory);
+        steady_pass(&s, &FOLDED_WINDOW, 150_000);
 
         // The pass that meets the epoch can be the SOFT, which holds as well.
         let s = holding_behind_a_fold(profile);
+        let frozen = s.meta().project_memory;
         add_ready_note(&s);
-        let pass = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
-        let soft = pass();
+        let soft = s.pass_over(&FOLDED_WINDOW, 150_000, false);
         let expected = ("SOFT", Some("explicit_flush"), Some("held"));
         assert_eq!(outcome(&soft), expected, "{profile}");
         assert_eq!(m0_bytes(&soft), m0_bytes(&s.first), "{profile}");
-        assert_eq!(s.meta().m1_revision, s.digest(s.frozen_revision()));
-        assert_eq!(outcome(&pass()), STEADY, "{profile}");
+        assert_composed(&s, &frozen);
+        steady_pass(&s, &FOLDED_WINDOW, 150_000);
 
         // A render change on the pass that moves the block rebuilds m0 and reports no hold.
         let mut s = holding(profile, canonical_read(5, &[FIRST]));
@@ -1749,7 +1815,7 @@ fn a_pressure_refold_of_a_held_m0_reports_no_hold_and_freezes_the_inventory_it_r
         let expected = ("HARD", Some("pressure_refold"), None);
         assert_eq!(outcome(&refolded), expected, "{profile}");
         assert!(served(&refolded).contains(SECOND.2), "{profile}");
-        assert_eq!(s.meta().m1_revision, s.digest(s.frozen_revision()));
+        assert_composed(&s, &s.ctx.project_memory_composition());
         s.ctx.project_memory = canonical_read(11, &[FILE, FIRST, SECOND, THIRD]);
         let held = s.pass_over(&FOLDED_WINDOW, 1_000, false);
         assert_eq!(outcome(&held), HELD, "{profile}");
@@ -1757,6 +1823,7 @@ fn a_pressure_refold_of_a_held_m0_reports_no_hold_and_freezes_the_inventory_it_r
         s.ctx.project_memory = canonical_read(13, &[FIRST, SECOND, THIRD]);
         let withdrawn = s.pass_over(&FOLDED_WINDOW, 1_000, false);
         assert_eq!(outcome(&withdrawn), HARD_EPOCH, "{profile}");
+        assert!(!served(&withdrawn).contains("src/lib.rs"), "{profile}");
 
         // With the switch off a refold leaves no inventory.
         let mut s = holding_behind_a_fold(profile);
@@ -1794,17 +1861,21 @@ fn a_held_folding_m0_whose_inventory_a_soft_made_oversized_rebuilds_at_the_next_
         let s = holding_behind_a_fold(profile);
         let pass = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
         assert_eq!(outcome(&pass()), HELD, "{profile}");
-        s.rewrite_core(|core| with_m0_of(core, MAX_CORE_WITH_INVENTORY_BYTES));
+        s.rewrite_core(|core| {
+            with_m0_of(core, 0);
+            let rest = serde_json::to_string(core).unwrap().len();
+            with_m0_of(core, MAX_CORE_WITH_INVENTORY_BYTES - rest);
+        });
         // A pass that changes no unit leaves the inventory as it is.
-        assert_eq!(outcome(&pass()), STEADY, "{profile}");
+        steady_pass(&s, &FOLDED_WINDOW, 150_000);
         assert!(!s.inventory().unwrap().oversized, "{profile}");
-        assert!(s.store.arm_soft_refresh("epoch").unwrap());
+        add_ready_note(&s);
         assert_eq!(outcome(&pass()).0, "SOFT", "{profile}");
         assert!(s.inventory().unwrap().oversized, "{profile}");
         // The same read moves no revision: m0 holds that of commit 5, and the read is of commit 9.
         let rebuilt = pass();
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
         assert!(served(&rebuilt).contains(SECOND.2), "{profile}");
-        assert_eq!(outcome(&pass()), STEADY, "{profile}");
+        steady_pass(&s, &FOLDED_WINDOW, 150_000);
     }
 }
