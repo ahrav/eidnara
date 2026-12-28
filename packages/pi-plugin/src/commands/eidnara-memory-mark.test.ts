@@ -479,6 +479,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 summary: "User stated: Always run clippy.",
                 labeled: false,
                 projectRoot,
+                source_id: "memory_capture",
             });
         const listed = await h.run("");
         expect(listed.level).toBe("info");

@@ -1504,6 +1504,7 @@ describe("createEidnaraCommandHandler", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Use tabs.",
                 labeled: false,
+                source_id: "memory_capture",
             });
             const [, id = ""] = (await answer("list tabs")).match(/^- (\S+)$/m) ?? [];
             expect(id).toBe("--id=note%20one%3A%20100%25");
