@@ -10,6 +10,7 @@ mod deleted;
 mod failures;
 mod head;
 mod native;
+mod queue_health;
 mod reading;
 pub(crate) mod switch;
 #[cfg(test)]
@@ -26,6 +27,7 @@ pub(crate) use native::CaptureWaits;
 #[cfg(test)]
 pub(crate) use native::LEASE_DURATION;
 pub(crate) use native::NativeCaptureState;
+pub(crate) use queue_health::{CaptureQueueHealth, CaptureQueueSampler};
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 use switch::CaptureWord;
 
@@ -3118,7 +3120,8 @@ impl CaptureWork {
 
     /// Transport, provider, store, and kernel outcomes say nothing about the
     /// model's answer, so they leave the model-failure allowance untouched.
-    /// Each source backs off by its own dispatch count.
+    /// Each source backs off by its own dispatch count. The code of a model failure stands among those by which
+    /// `MemoryStore::memory_capture_overview` counts what was given up.
     fn failed(&self, jobs: &[CaptureJob], code: &str, now: i64) -> Result<(), &'static str> {
         if self.cancel.is_cancelled() {
             return Ok(());
@@ -3373,7 +3376,8 @@ enum Unpublished {
     /// The plan is released and the source is extracted again.
     Replan,
     /// The plan as frozen cannot commit until canonical state changes; one
-    /// dispatch is recorded under the code.
+    /// dispatch is recorded under the code, which stands among those by which
+    /// `MemoryStore::memory_capture_overview` counts what was given up.
     Refused(&'static str),
     /// The failure says nothing about the plan, which is kept and retried.
     Retained,

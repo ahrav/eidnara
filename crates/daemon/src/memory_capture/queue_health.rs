@@ -1,0 +1,305 @@
+//! The capture queue in the health report. One task samples its counts from the store on a timer and keeps the last
+//! sample in memory; `health()` serves that one and asks the store nothing.
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use host_runtime::reportln;
+use memory_store::MemoryStore;
+use memory_store::memory_capture::CaptureQueueOverview;
+use serde_json::{Value, json};
+use tokio::time::Instant;
+
+use super::NativeCaptureState;
+use crate::kernel_routes::health::{SAMPLE_INTERVAL, SAMPLE_RETRY_INTERVAL, SAMPLE_STALE_AFTER};
+use crate::{TaskAdmission, now_ms};
+
+/// How long a read may take and still leave a sample.
+const READ_BOUND: Duration = Duration::from_secs(1);
+
+/// The last sample as the health report carries it, and when it is too old to serve.
+#[derive(Default)]
+pub(crate) struct CaptureQueueHealth(Mutex<Option<(Value, Instant)>>);
+
+impl CaptureQueueHealth {
+    pub(crate) fn reported(&self) -> Option<Value> {
+        let last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (queue, stale_at) = last.as_ref()?;
+        (Instant::now() < *stale_at).then(|| queue.clone())
+    }
+
+    fn keep(&self, sample: Option<(Value, Instant)>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = sample;
+    }
+}
+
+/// The `memory_capture` block: counts, ages and waits over every project, with no text, no error code and no name.
+fn block(queue: &CaptureQueueOverview, sampled_at_ms: i64) -> Value {
+    json!({
+        "waiting": queue.waiting,
+        "leased": queue.leased,
+        "retrying": queue.retrying,
+        "paused": queue.paused,
+        "prepared": queue.prepared,
+        "oldest_pending_age_ms": queue.oldest_pending_age_ms,
+        "next_pause_end_in_ms": queue.next_pause_end_in_ms,
+        "stored": queue.stored_since_open,
+        "given_up": queue.given_up,
+        "ended": queue.ended_since_open,
+        "refused": queue.refused_since_open,
+        "sampled_at_ms": sampled_at_ms.max(0),
+    })
+}
+
+pub(crate) struct CaptureQueueSampler {
+    pub(crate) native: Arc<Mutex<NativeCaptureState>>,
+    pub(crate) health: Arc<CaptureQueueHealth>,
+    pub(crate) admission: TaskAdmission,
+}
+
+impl CaptureQueueSampler {
+    /// Takes one sample and returns whether it left one. A read that fails leaves none. One that outlasts
+    /// [`READ_BOUND`] leaves none from the end of that bound, and this waits for it, so that no other starts beside it.
+    pub(crate) async fn sample(&self, store: &Arc<MemoryStore>) -> bool {
+        let leased = self
+            .native
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .leased_rows();
+        let now = now_ms();
+        let stale_at = Instant::now() + SAMPLE_STALE_AFTER;
+        let store = Arc::clone(store);
+        let read = move || store.memory_capture_overview(now, &leased);
+        let Some(mut read) = self.admission.spawn_blocking(read) else {
+            return false;
+        };
+        let (failure, is_out) = match tokio::time::timeout(READ_BOUND, &mut read).await {
+            Ok(Ok(Ok(queue))) => {
+                self.health.keep(Some((block(&queue, now), stale_at)));
+                return true;
+            }
+            Ok(Ok(Err(error))) => (error.to_string(), false),
+            Ok(Err(error)) => (error.to_string(), false),
+            Err(_) => (format!("it took longer than {READ_BOUND:?}"), true),
+        };
+        self.health.keep(None);
+        reportln!("daemon: a read of the memory capture queue left no sample: {failure}");
+        if is_out {
+            let _ = read.await;
+        }
+        false
+    }
+
+    /// Samples `store` until the admission's cancel.
+    pub(crate) async fn run(self, store: Arc<MemoryStore>) {
+        let cancel = &self.admission.cancel;
+        loop {
+            let sampled = tokio::select! {
+                () = cancel.cancelled() => return,
+                sampled = self.sample(&store) => sampled,
+            };
+            let interval = if sampled {
+                SAMPLE_INTERVAL
+            } else {
+                SAMPLE_RETRY_INTERVAL
+            };
+            tokio::select! {
+                () = cancel.cancelled() => return,
+                () = tokio::time::sleep(interval) => {}
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
+    use tokio_util::{sync::CancellationToken, task::TaskTracker};
+
+    use super::*;
+    use crate::tests::hold_connection;
+
+    /// A sampler over a store of its own. Under the paused clock a sleep of the test ends behind each read that is out,
+    /// since tokio does not move the clock while work runs on the blocking pool.
+    struct Fixture {
+        store: Arc<MemoryStore>,
+        health: Arc<CaptureQueueHealth>,
+        cancel: CancellationToken,
+        reads: TaskTracker,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            Self {
+                store: Arc::new(MemoryStore::open_for_test(dir.path(), "capture")),
+                health: Arc::default(),
+                cancel: CancellationToken::new(),
+                reads: TaskTracker::new(),
+                _dir: dir,
+            }
+        }
+
+        fn sampler(&self) -> CaptureQueueSampler {
+            CaptureQueueSampler {
+                native: Arc::default(),
+                health: Arc::clone(&self.health),
+                admission: TaskAdmission {
+                    gate: Arc::default(),
+                    cancel: self.cancel.clone(),
+                    tasks: self.reads.clone(),
+                },
+            }
+        }
+
+        fn run(&self) -> tokio::task::JoinHandle<()> {
+            tokio::spawn(self.sampler().run(Arc::clone(&self.store)))
+        }
+
+        fn enqueue(&self, message_id: &str) {
+            let source = CaptureSource {
+                project: "/project",
+                harness: "pi",
+                session_id: "session",
+                message_id,
+                role: "user",
+                text: "Run the linter before each commit.",
+            };
+            let enqueued = self.store.enqueue_memory_capture(source, now_ms()).unwrap();
+            assert!(matches!(enqueued, CaptureEnqueue::Accepted { .. }));
+        }
+
+        /// The count of waiting sources in the last sample; `None` where none is served.
+        fn waiting(&self) -> Option<u64> {
+            Some(self.health.reported()?["waiting"].as_u64().unwrap())
+        }
+
+        fn sql(&self, sql: &str) {
+            self.store.execute_tag_sql_for_test(sql).unwrap();
+        }
+    }
+
+    async fn sleep_ms(ms: u64) {
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+    }
+
+    /// Moves the clock while a read is out, and lets the sampler act on it.
+    async fn advance_ms(ms: u64) {
+        tokio::time::advance(Duration::from_millis(ms)).await;
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// The figures are 30 s behind a sample and 5 s behind a failed read. The end of the daemon ends the task and leaves
+    /// the last sample.
+    #[tokio::test(start_paused = true)]
+    async fn the_sampler_reads_at_once_then_by_what_the_last_read_left() {
+        let queue = Fixture::new();
+        let task = queue.run();
+        assert_eq!(queue.waiting(), None);
+        sleep_ms(100).await;
+        assert_eq!(queue.waiting(), Some(0));
+
+        queue.enqueue("first");
+        sleep_ms(29_800).await;
+        assert_eq!(queue.waiting(), Some(0), "29.9 s behind the first read");
+        sleep_ms(200).await;
+        assert_eq!(queue.waiting(), Some(1), "30.1 s behind the first read");
+
+        queue.sql("ALTER TABLE memory_capture_jobs RENAME TO away");
+        sleep_ms(30_000).await;
+        assert_eq!(queue.waiting(), None, "a failed read leaves no sample");
+        queue.sql("ALTER TABLE away RENAME TO memory_capture_jobs");
+        sleep_ms(4_800).await;
+        assert_eq!(queue.waiting(), None, "4.9 s behind the failed read");
+        sleep_ms(200).await;
+        assert_eq!(queue.waiting(), Some(1), "5.1 s behind the failed read");
+
+        queue.cancel.cancel();
+        task.await.unwrap();
+        assert_eq!(queue.waiting(), Some(1));
+    }
+
+    /// A read that waits for the store's connection leaves the sample before it for one second and none behind that. No
+    /// other read starts while it is out, and what it brings in the end is dropped. A sampler that let go of a slow read
+    /// would have a second one out, and one that took its late result would serve it.
+    #[tokio::test(start_paused = true)]
+    async fn a_read_longer_than_a_second_leaves_no_sample_and_no_second_read() {
+        let queue = Fixture::new();
+        let task = queue.run();
+        sleep_ms(100).await;
+        assert_eq!(queue.waiting(), Some(0));
+
+        let (release, holder) = hold_connection(&queue.store);
+        advance_ms(29_900).await;
+        assert_eq!(queue.reads.len(), 1, "the second read is out");
+        advance_ms(999).await;
+        assert_eq!(queue.waiting(), Some(0), "within its second");
+        advance_ms(1).await;
+        assert_eq!(queue.waiting(), None, "at the end of its second");
+        // No more than leaves the late result young enough to be served, were it kept.
+        for _ in 0..5 {
+            advance_ms(30_000).await;
+            assert_eq!(queue.reads.len(), 1);
+        }
+
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        sleep_ms(4_900).await;
+        assert_eq!(queue.waiting(), None, "the late result is dropped");
+        sleep_ms(200).await;
+        assert_eq!(
+            queue.waiting(),
+            Some(0),
+            "5 s behind the end of the slow read"
+        );
+        queue.cancel.cancel();
+        task.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_sample_older_than_five_minutes_is_not_served() {
+        let queue = Fixture::new();
+        let ahead = now_ms();
+        assert!(queue.sampler().sample(&queue.store).await);
+        let sampled_at_ms = queue.health.reported().unwrap()["sampled_at_ms"].as_i64();
+        assert!((ahead..=now_ms()).contains(&sampled_at_ms.unwrap()));
+        advance_ms(299_999).await;
+        assert_eq!(queue.waiting(), Some(0));
+        advance_ms(1).await;
+        assert_eq!(queue.waiting(), None);
+    }
+
+    /// Each field has a value of its own, so one in the place of another shows, and a clock ahead of 1970 reads 0.
+    #[test]
+    fn the_block_names_each_count_of_the_overview() {
+        let overview = CaptureQueueOverview {
+            waiting: 1,
+            leased: 2,
+            retrying: 3,
+            paused: 4,
+            prepared: 5,
+            oldest_pending_age_ms: 6,
+            next_pause_end_in_ms: 7,
+            stored_since_open: 8,
+            given_up: 9,
+            ended_since_open: 10,
+            refused_since_open: 11,
+        };
+        let expected = |sampled_at_ms: i64| {
+            json!({
+                "waiting": 1, "leased": 2, "retrying": 3, "paused": 4, "prepared": 5,
+                "oldest_pending_age_ms": 6, "next_pause_end_in_ms": 7,
+                "stored": 8, "given_up": 9, "ended": 10, "refused": 11,
+                "sampled_at_ms": sampled_at_ms,
+            })
+        };
+        assert_eq!(
+            block(&overview, 1_798_337_218_984),
+            expected(1_798_337_218_984)
+        );
+        assert_eq!(block(&overview, -5), expected(0));
+    }
+}
