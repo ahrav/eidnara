@@ -333,18 +333,37 @@ fn citations_outside_the_finally_accepted_segment_are_rejected() {
         ExtractionOutcome::Accepted { count: 1 }
     );
     assert_eq!(validated.facts[0].content, "cited inside the kept segment");
-    // A set of which none is left holds no fact, and one that is wrong in itself is refused as a whole.
+    // A set of which none is left holds no fact.
     let later = text.replace("* [s1:0-3] cited inside the kept segment\n", "");
     let validated = validate(&later, &built.chunk);
     assert_eq!(validated.extraction, ExtractionOutcome::NoFacts);
-    let wrong = text.replace("[s1:0-3] cited inside", "[s9:0-3] cited inside");
-    let validated = validate(&wrong, &built.chunk);
-    assert_eq!(
-        validated.extraction,
-        ExtractionOutcome::Rejected {
-            failure: ExtractionFailure::UnknownAlias
-        }
-    );
+    // One wrong citation refuses the whole set, also in a fact that the next run finds again.
+    for (right, wrong, failure) in [
+        (
+            "[s1:0-3] cited inside",
+            "[s9:0-3] cited inside",
+            ExtractionFailure::UnknownAlias,
+        ),
+        (
+            "[s4:0-4] cited inside",
+            "[s4:0-9] cited inside",
+            ExtractionFailure::InvalidSpan,
+        ),
+        (
+            "[s4:0-4] cited inside",
+            "[s4:0-4] [s9:0-3] cited inside",
+            ExtractionFailure::UnknownAlias,
+        ),
+    ] {
+        assert_eq!(text.matches(right).count(), 1, "{right}");
+        let validated = validate(&text.replace(right, wrong), &built.chunk);
+        assert!(validated.facts.is_empty(), "{wrong}");
+        assert_eq!(
+            validated.extraction,
+            ExtractionOutcome::Rejected { failure },
+            "{wrong}"
+        );
+    }
 }
 
 #[test]

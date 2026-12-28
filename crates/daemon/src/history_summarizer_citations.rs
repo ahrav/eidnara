@@ -153,7 +153,7 @@ fn parse_offset(text: &str) -> Option<usize> {
         .flatten()
 }
 
-/// Checks every fact's citations against the alias table and the ordinals of the finally accepted segments. Any failure rejects the whole set (Q30); a set with no failure is accepted whole.
+/// Checks every fact's citations against the alias table and `accepted`, the ordinals that a fact may cite. Any failure rejects the whole set (Q30); a set with no failure is accepted whole.
 pub fn check_fact_set(
     facts: &[FactCandidate],
     table: &FrozenAliasTable,

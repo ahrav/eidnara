@@ -2481,14 +2481,17 @@ exception and no precedent.
 ### D117. A fact of the summary that the next run reads again is left to that run
 
 - State: in force with the pull request that adds this entry.
-- Choice: of the facts beside a summary, one that cites a message behind the last history_segment that stays is left out
-  alone, and the others are judged as before. A run outside of an emergency leaves the last history_segment to the next
-  one where it ends close to the end of the chunk, and that run reads its messages again.
+- Choice: the facts beside a summary are judged as one set first, as before. Of a set that passes, one that cites a
+  message behind the last history_segment that stays is left out alone. A run outside of an emergency leaves the last
+  history_segment to the next one where it ends close to the end of the chunk, and that run reads its messages again.
+- One that cites a message on each side of that end does not wait: it is lost, since no run reads both once more. Of
+  the 41 facts that are left out in the known answers below none does so.
 - Reason: such a fact took all others of the answer along, and those cite messages that no run reads once more. Of 268
   known answers the reader takes 233, and 55 of these have facts and such a last history_segment. 19 lost all their
   facts by it, 144 facts, of which 112 cite nothing of it. That is counted by a port of the rules, with the number of a
   citation taken for the one of its message.
-- A citation that names no message, or a place that its message has not, refuses the set as before.
+- A citation that names no message, or a place that its message has not, refuses the set as before, also in a fact that
+  is left out.
 - Who gains: the facts go to the memory reviewer, and only where the owner of a project has recorded an authority for
   its memories. An ordinary installation sees nothing of this.
 - Evidence: `citations_outside_the_finally_accepted_segment_are_rejected` in
