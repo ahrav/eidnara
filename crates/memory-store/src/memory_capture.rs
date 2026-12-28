@@ -1402,7 +1402,7 @@ impl MemoryStore {
     /// Abandons every pending source of `project`, of each harness, as an operator's delete of its memory does. Unlike
     /// [`Self::drop_unprepared_captures`] it takes a source with a frozen plan too, and the plan with it. The text
     /// goes from the row and stands in the write-ahead log until [`Self::truncate_write_ahead_log`]. The identity
-    /// stays for [`CAPTURE_REPLAY_RETENTION_MS`], and none counts as failed or as given up. Answers whether any waited.
+    /// stays as [`CAPTURE_REPLAY_RETENTION_MS`] says, and none counts as failed or as given up. Answers whether any waited.
     ///
     /// # Errors
     ///
