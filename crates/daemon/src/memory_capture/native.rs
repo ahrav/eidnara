@@ -140,11 +140,11 @@ impl NativeCaptureState {
         respond(answer)
     }
 
-    /// Drops the start held for a repeat of `project` where `is_erased` says of the rejected memory, or of the row that
+    /// Drops the start held for a repeat of `project`, those of each principal among them, where `is_erased` says of the rejected memory, or of the row that
     /// holds the repeat, that its text was erased. The id still waits for its session.
     pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
         for repeat in &mut self.repeats {
-            if repeat.key.0 == project {
+            if repeat.key.0.split(':').next() == Some(project) {
                 (repeat.start).take_if(|(row, _)| is_erased(&repeat.memory) || is_erased(row));
             }
         }

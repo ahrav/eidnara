@@ -2900,17 +2900,31 @@ async fn a_repeat_without_a_start_is_told_by_its_id_alone() {
 }
 
 /// An erase takes the start that the daemon holds of a kept-out sentence along: of the rejected memory, of the row
-/// that holds the sentence, and of the project. The session is told the id alone. The erase of another memory, or of
+/// that holds the sentence, and of the project, also where the session names a principal and the erase none. The session
+/// is told the id alone. The erase of another memory, or of
 /// another project, takes no start.
 #[tokio::test]
 async fn an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told() {
-    for erased in ["rejected", "repeat", "project", "other", "elsewhere"] {
+    for erased in [
+        "rejected",
+        "repeat",
+        "project",
+        "a person's project",
+        "other",
+        "elsewhere",
+    ] {
         let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-        for (channel, session) in [(31, "states"), (32, "says"), (33, "works")] {
-            bind(&handler, channel, &project, session, capture_config());
+        let principal = (erased == "a person's project").then(|| "alice".to_owned());
+        for (channel, session) in [(SECOND, "s2"), (31, "states"), (32, "says"), (33, "works")] {
+            let binding = SessionBinding {
+                config: capture_config(),
+                principal: principal.clone(),
+                ..binding_with_harness(project.to_str().unwrap(), "pi", session)
+            };
+            handler.bind_route(test_route(channel), binding);
         }
         let other = say_whole(&handler, (33, "works"), "other", "Logs rotate every night.").await;
-        let first = state_fridays(&handler, &project, 31, "states").await;
+        let first = say_whole(&handler, (31, "states"), "states", FRIDAYS).await;
         mark(&handler, &project, &first, "explicit_reject").await;
         let repeat = say_whole(&handler, (32, "says"), "again", FRIDAYS).await;
         let mut operation = match erased {
@@ -2921,11 +2935,12 @@ async fn an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told() {
         };
         operation["operator_id"] = json!("operator");
         let elsewhere = tempfile::tempdir().unwrap();
-        let mut root = project.as_path();
-        if erased == "elsewhere" {
-            root = elsewhere.path();
-            bind(&handler, SECOND, root, "s2", capture_config());
-        }
+        let root = match erased {
+            "elsewhere" => elsewhere.path(),
+            _ => project.as_path(),
+        };
+        // The operator's route names no principal.
+        bind(&handler, SECOND, root, "s2", capture_config());
         let answer = commit_operation(&handler, root, "erase", operation).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
 
