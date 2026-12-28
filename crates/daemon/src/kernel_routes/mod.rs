@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use host_runtime::{CancelSignal, RouteHandle};
+use host_runtime::RouteHandle;
 use kernel::{KernelError, KernelStore, ScopeListSlot};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -713,12 +713,12 @@ const WRITE_GATE_POLL: Duration = Duration::from_millis(5);
 
 /// Keeps the existing mutex and its poison policy. A stop leaves no waiter or guard behind.
 pub(crate) fn wait_write_gate<T>(
-    cancel: &CancelSignal,
+    stopped: &dyn Fn() -> bool,
     mut try_lock: impl FnMut() -> Option<T>,
 ) -> Option<T> {
-    while !cancel.is_cancelled() {
+    while !stopped() {
         if let Some(held) = try_lock() {
-            return (!cancel.is_cancelled()).then_some(held);
+            return (!stopped()).then_some(held);
         }
         std::thread::sleep(WRITE_GATE_POLL);
     }

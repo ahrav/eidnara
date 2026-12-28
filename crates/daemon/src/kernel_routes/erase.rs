@@ -8,7 +8,6 @@ use std::path::Path;
 use std::sync::{Arc, TryLockError};
 use std::time::{Duration, Instant};
 
-use host_runtime::CancelSignal;
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::identity_digest;
 use kernel::{
@@ -280,7 +279,6 @@ fn left_outside(
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
-    pub(super) cancel: CancelSignal,
 }
 
 impl WaitingMessages {
@@ -291,22 +289,15 @@ impl WaitingMessages {
         let store = self.store.as_ref()?;
         let found = {
             // An enqueue and a publication hold the gate too: a message stands whole ahead of this or behind it.
-            let _gate = wait_write_gate(&self.cancel, || {
-                if budget.is_exhausted() {
-                    return Some(None);
-                }
-                match self.gate.try_lock() {
-                    Ok(guard) => Some(Some(guard)),
-                    Err(TryLockError::Poisoned(error)) => Some(Some(error.into_inner())),
-                    Err(TryLockError::WouldBlock) => None,
-                }
-            })
-            .flatten()?;
+            let stopped = || budget.is_exhausted();
+            let _gate = wait_write_gate(&stopped, || match self.gate.try_lock() {
+                Ok(guard) => Some(guard),
+                Err(TryLockError::Poisoned(error)) => Some(error.into_inner()),
+                Err(TryLockError::WouldBlock) => None,
+            })?;
             let deadline = budget.deadline();
             store
-                .abandon_captures_of_project(project, crate::now_ms(), deadline, &|| {
-                    budget.is_exhausted()
-                })
+                .abandon_captures_of_project(project, crate::now_ms(), deadline, &stopped)
                 .ok()?
         };
         (!budget.is_exhausted()).then(|| (found, store.truncate_write_ahead_log().is_ok()))
@@ -520,6 +511,7 @@ fn retire_claims(
 
 #[cfg(test)]
 mod tests {
+    use host_runtime::CancelSignal;
     use tokio_util::sync::CancellationToken;
 
     use super::*;
@@ -557,7 +549,6 @@ mod tests {
             let waiting = WaitingMessages {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
-                cancel: CancelSignal::observing(token),
             };
             let by = ("operator", 1);
             let home = Some(dir.path());

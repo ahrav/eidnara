@@ -2620,7 +2620,8 @@ impl HandlerCore {
             }
             // A look can last, so it stands ahead of the gate that a deletion waits for. A stop does not end it.
             let word = consent.word();
-            let Some(deleted) = kernel_routes::wait_write_gate(&cancel, || match gate.try_lock() {
+            let stop = || cancel.is_cancelled();
+            let Some(deleted) = kernel_routes::wait_write_gate(&stop, || match gate.try_lock() {
                 Ok(guard) => Some(guard),
                 Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
                 Err(std::sync::TryLockError::WouldBlock) => {

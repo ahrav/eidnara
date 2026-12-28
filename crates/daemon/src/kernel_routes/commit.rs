@@ -1653,7 +1653,6 @@ impl HandlerCore {
         let waiting = super::erase::WaitingMessages {
             store: self.store(),
             gate: Arc::clone(&self.capture_commit_gate),
-            cancel: runner.cancel_signal(),
         };
         let write = write_unit(runner, move || {
             match run_and_settle(&store, plan, &waiting, data_home.as_deref(), &shared) {
