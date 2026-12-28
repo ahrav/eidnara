@@ -1219,21 +1219,28 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
 }
 
 /// O1.5: the README's launch that names a project's directory, with a checkout for its placeholder, finds the memory that
-/// a plugin's route wrote for that checkout. A README without such a launch, or whose Claude Code part adds other members
-/// to `<bind>`, fails ahead of the daemon, and a gateway that bound a workspace of its own from it finds nothing.
+/// a plugin's route wrote for that checkout. It is the second of the README's two launches, the one that the Claude Code
+/// part names. A README without it, or whose Claude Code part names another or other members, fails ahead of the daemon,
+/// and a gateway that bound a workspace of its own from it finds nothing.
 #[tokio::test]
 async fn the_readmes_mapped_launch_reads_the_projects_memory() {
-    let mut launches = tool_mode_section()
+    let launches: Vec<Value> = tool_mode_section()
         .lines()
         .filter_map(|line| line.strip_prefix("eidnara-host gateway --tools '"))
         .filter_map(|line| line.strip_suffix('\''))
         .map(|bind| serde_json::from_str::<Value>(bind).expect("a launch's <bind> is JSON"))
-        .filter(|bind| bind["existing_project"] == true);
-    let mut bind = launches.next().expect("the README's mapped launch");
-    assert_eq!(launches.next(), None, "one launch to follow");
+        .collect();
+    let [_, mapped] = launches.as_slice() else {
+        panic!("the README gives two launches: {launches:?}");
+    };
+    let mut bind = mapped.clone();
+    assert_eq!(bind["existing_project"], true);
     assert_eq!(bind["directory"], "<project root>");
-    let added = r#"add `"directory":"<project root>","existing_project":true` to `<bind>`"#;
-    assert!(tool_mode_section().contains(added));
+    let named = r#"`<bind>` is the object of the second launch above"#;
+    let members = r#"Its `"directory":"<project root>","existing_project":true` reads"#;
+    for part in [named, members] {
+        assert!(tool_mode_section().contains(part), "{part}");
+    }
 
     let daemon = Daemon::start().await;
     let project = checkout(&daemon, "mapped");
