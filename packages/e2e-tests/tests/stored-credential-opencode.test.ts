@@ -11,6 +11,7 @@ import { rustPrereqs } from "../src/rust-scenario-support";
 
 const made = (...parts: string[]): string => ["made", "up", ...parts].join("-");
 const KEY = made("envkey");
+const HEADER = made("header");
 const STORED = { openai: { type: "api", key: made("stored") } };
 const token = (claims: object): string =>
     ["e30", Buffer.from(JSON.stringify(claims)).toString("base64url"), "none"].join(".");
@@ -25,6 +26,13 @@ const LOGIN = {
 };
 const openai = (options: object) => ({ provider: { openai: { options } } });
 
+/** An entry of OpenCode's answer, in the members that show a credential. */
+interface Shown {
+    id: string;
+    key?: string;
+    options?: { apiKey?: string; headers?: Record<string, string> };
+}
+
 describe.skipIf(!rustPrereqs.ok)(
     "what is stated for the pinned OpenCode whatever its credential",
     () => {
@@ -34,22 +42,35 @@ describe.skipIf(!rustPrereqs.ok)(
         });
 
         it.each([
-            ["the environment's key alone", {}, {}],
-            ["a stored key beside it", STORED, {}],
-            ["a ChatGPT login beside it", LOGIN, {}],
+            // What OpenCode shows of each says that it has the credential. Of a login it shows a mark in the place of a key.
+            [
+                "the environment's key alone",
+                {},
+                {},
+                ({ key, options }: Shown) => key === KEY && options?.apiKey === undefined,
+            ],
+            ["a stored key beside it", STORED, {}, ({ key }: Shown) => key === STORED.openai.key],
+            [
+                "a ChatGPT login beside it",
+                LOGIN,
+                {},
+                ({ options }: Shown) => Boolean(options?.apiKey) && options?.apiKey !== KEY,
+            ],
             [
                 "a ChatGPT login beneath a configured key",
                 LOGIN,
                 openai({ apiKey: "{env:OPENAI_API_KEY}" }),
+                ({ options }: Shown) => options?.apiKey === KEY,
             ],
             [
                 "a header with a credential beside it",
                 {},
                 openai({ headers: { Authorization: "{env:MADE_UP_API_KEY}" } }),
+                ({ options }: Shown) => options?.headers?.Authorization === HEADER,
             ],
-        ])(
+        ] as const)(
             "%s",
-            async (_what, stored, config) => {
+            async (_what, stored, config, hasIt) => {
                 const env = createIsolatedEnv();
                 roots.push(env.configDir, env.dataDir, env.cacheDir, env.workdir);
                 mkdirSync(join(env.dataDir, "opencode"), { recursive: true });
@@ -63,19 +84,24 @@ describe.skipIf(!rustPrereqs.ok)(
                     provisionHost: false,
                     pluginEntry,
                     openCodeConfigExtra: config,
-                    extraEnv: { OPENAI_API_KEY: KEY, MADE_UP_API_KEY: made("header") },
+                    extraEnv: { OPENAI_API_KEY: KEY, MADE_UP_API_KEY: HEADER },
                 });
                 try {
                     const asked = new URL("/config/providers", opencode.url);
                     asked.searchParams.set("directory", env.workdir);
                     const { providers } = (await (await fetch(asked)).json()) as {
-                        providers: { id: string }[];
+                        providers: Shown[];
                     };
-                    expect(providers.map(({ id }) => id)).toContain("openai");
+                    const entry = providers.find(({ id }) => id === "openai");
+                    expect(entry).toBeDefined();
+                    expect(hasIt(entry as Shown), JSON.stringify({ ...entry, models: {} })).toBe(
+                        true,
+                    );
                     const source = openCodeAddressSource(async () => {}, { OPENAI_API_KEY: KEY });
                     source.found(providers, 1);
                     const moved = movedAddresses(env.workdir, source);
-                    expect(statedAddresses(env.workdir, source, moved)).toEqual({
+                    // The test's own OpenCode lists other providers as well.
+                    expect(statedAddresses(env.workdir, source, moved)).toMatchObject({
                         openai: "not_moved",
                     });
                 } finally {

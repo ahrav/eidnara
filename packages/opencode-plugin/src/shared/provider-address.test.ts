@@ -407,14 +407,32 @@ describe("what a route states of the addresses of its harness", () => {
             disabled_providers: ["openai", "anthropic"],
             provider: { openai: entry, mistral: {} },
         });
+        const beside = (corp: unknown) => ({ enabled_providers: ["corp"], provider: { corp } });
+        const ofModel = (provider: object) => beside({ models: { a: {}, m: { provider } } });
         for (const [configuration, expected] of [
             [{ disabled_providers: ["openai", "anthropic", "mistral"] }, both],
             [{ enabled_providers: ["google", "amazon-bedrock"] }, both],
             [{ disabled_providers: ["openai"] }, { ...listed, openai: NOT_MOVED }],
             // What the configuration says of it beside that is not on the list, so nobody can look at it.
-            [own({ options: { baseURL: GATEWAY } }), { ...listed, anthropic: NOT_MOVED }],
             [own({ options: { headers: {} } }), { ...listed, anthropic: NOT_MOVED }],
             [own({}), { ...listed, anthropic: NOT_MOVED }],
+            // A firm's gateway can serve the models of a provider under any name, and that provider is switched off for it.
+            [beside({ npm: "@ai-sdk/openai", options: { baseURL: GATEWAY } }), listed],
+            [own({ options: { baseURL: GATEWAY } }), listed],
+            [beside({ npm: "@ai-sdk/openai" }), listed],
+            [beside({ api: GATEWAY }), listed],
+            [beside({ options: { endpoint: GATEWAY } }), listed],
+            [beside({ options: { enterpriseUrl: "corp.example" } }), listed],
+            [beside({ options: { resourceName: "corp" } }), listed],
+            [beside({ options: { fetch: () => undefined } }), listed],
+            [ofModel({ api: GATEWAY }), listed],
+            [ofModel({ npm: "@ai-sdk/openai" }), listed],
+            [beside("another form"), listed],
+            [{ enabled_providers: ["corp"], provider: [] }, listed],
+            // One that names neither says nothing of a way.
+            [beside({ options: { region: "us-east-1", baseURL: null }, models: { m: {} } }), both],
+            [ofModel({}), both],
+            [{ enabled_providers: ["corp"] }, both],
             // Nobody switched it off, so it is missing for another reason.
             [{}, listed],
             [undefined, listed],
@@ -426,6 +444,15 @@ describe("what a route states of the addresses of its harness", () => {
         expect(statedBy({ disabled_providers: ["openai"] }, moved)).not.toHaveProperty("openai");
         const unknown = [...list, { id: "openai", settings: {} }];
         expect(statedBy({ disabled_providers: ["openai"] }, unknown)).toEqual(listed);
+        // OpenCode hands the same configuration to the plugins behind this one, and makes its list behind them all.
+        const source = openCodeAddressSource(async () => {}, env);
+        const shared: Record<string, unknown> = {};
+        source.configuredBy(shared);
+        shared.disabled_providers = ["openai"];
+        source.found(list, 1);
+        expect(stated("/a", source)).toEqual({ ...listed, openai: NOT_MOVED });
+        shared.provider = { corp: { options: { baseURL: GATEWAY } } };
+        expect(stated("/a", source)).toEqual(listed);
         // The variable that its client asks for the address moves it as before.
         env.OPENAI_BASE_URL = GATEWAY;
         expect(statedBy({ disabled_providers: ["openai"] })).toEqual(listed);

@@ -617,10 +617,13 @@ What a fresh install does:
   to a subscription. With `AWS_PROFILE` set, the daemon renews the
   credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
   `eidnara daemon start` reports `harness_unavailable`. What a session says of its harness's addresses counts beside its
-  key. The daemon keeps, from its start on, where the first session of each harness with its key calls each provider,
-  and it calls a provider only for a session whose harness calls it at the provider's own address, as that first one
-  did. A provider that you have only switched off in OpenCode, by `disabled_providers` or `enabled_providers`, counts as
-  that; one of which OpenCode's configuration says anything else beside it does not. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a session of it opens.
+  key. The daemon keeps, from its start on, the first statement that a session of each harness with its key makes for
+  each provider, and it calls a provider only for a session whose harness calls it at the provider's own address, as
+  that statement has it. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a
+  session of it opens. A provider that you have only switched off in OpenCode, by `disabled_providers` or
+  `enabled_providers`, counts as called there. It does not where OpenCode's configuration has an entry for it under
+  `provider`, or an entry of any name there with an address or a client library of its own, such as a `baseURL` or an
+  `npm`: a gateway can serve that provider's models under another name.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a

@@ -200,13 +200,33 @@ const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutio
     );
 
 /**
- * The providers that OpenCode's `configuration` switches off and says nothing else of. OpenCode leaves them off its list
- * and calls none of them, so nothing of the user's names another address than the provider's own.
+ * Whether an entry under `provider` of OpenCode's configuration names an address or a client library, for all its models or
+ * for one. An entry that is no object can say anything.
+ */
+function namesItsOwnWay(entry: unknown): boolean {
+    if (!isRecord(entry)) return true;
+    const names = (part: unknown, ...keys: string[]) =>
+        keys.some((key) => member(part, key) != null);
+    return (
+        names(entry, "api", "npm") ||
+        names(entry.options, "baseURL", "endpoint", "enterpriseUrl", "resourceName", "fetch") ||
+        Object.values(entry.models ?? {}).some((model) =>
+            names(member(model, "provider"), "api", "npm"),
+        )
+    );
+}
+
+/**
+ * The providers that OpenCode's `configuration` only switches off. OpenCode leaves them off its list and calls none of them.
+ * One with an entry of its own is not among them, whatever the entry says. None is where an entry of any name has an
+ * address or a client library of its own: under such a name a firm's gateway serves the models of a provider that is
+ * switched off for that.
  */
 function switchedOff(configuration: unknown): readonly ModelExecutionProvider[] {
     const disabled = member(configuration, "disabled_providers");
     const enabled = member(configuration, "enabled_providers");
-    const own = member(configuration, "provider");
+    const own = member(configuration, "provider") ?? {};
+    if (!isRecord(own) || Object.values(own).some(namesItsOwnWay)) return [];
     return MODEL_EXECUTION_PROVIDERS.filter(
         (provider) =>
             member(own, provider) === undefined &&
@@ -485,7 +505,7 @@ export function openCodeAddressSource(
     named: () => readonly string[] | undefined = () => undefined,
 ) {
     let answer: readonly unknown[] | undefined;
-    let off: readonly ModelExecutionProvider[] = [];
+    let configuration: unknown;
     let byVariable: MovedAddresses = {};
     let latest = 0;
     let isAsking = false;
@@ -505,9 +525,12 @@ export function openCodeAddressSource(
             answer = providers.length > 0 ? providers : undefined;
             if (answer) first.resolve();
         },
-        /** Takes OpenCode's own configuration, with the settings of every file that counts for the directory. */
-        configuredBy(configuration: unknown): void {
-            off = switchedOff(configuration);
+        /**
+         * Takes OpenCode's own configuration, with the settings of every file that counts for the directory. It is read when
+         * the list is, since OpenCode hands the same object to the plugins behind this one, and each can change it.
+         */
+        configuredBy(own: unknown): void {
+            configuration = own;
         },
         current(): MovedAddresses | undefined {
             if (answer === undefined) return undefined;
@@ -523,7 +546,7 @@ export function openCodeAddressSource(
         listed(): readonly ModelExecutionProvider[] {
             const isListed = (provider: string) =>
                 answer?.some((entry) => member(entry, "id") === provider);
-            const unlisted = off.filter((provider) => !isListed(provider));
+            const unlisted = switchedOff(configuration).filter((provider) => !isListed(provider));
             return [...listedInOpenCode(answer ?? []), ...unlisted];
         },
         known: first.promise,
