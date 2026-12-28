@@ -2496,3 +2496,17 @@ exception and no precedent.
   its memories. An ordinary installation sees nothing of this.
 - Evidence: `citations_outside_the_finally_accepted_segment_are_rejected` in
   `crates/daemon/src/history_summarizer_citations_golden.rs`.
+
+### D123. A model reads a space where a tool has printed a control character
+
+- State: in force with the pull request that adds this entry.
+- Choice: each ASCII control character but a tab and the ends of a line is one space in the text of a session's summary,
+  in the count that decides whether a summary is due, and in both requests of a memory review. A terminal acts on them,
+  and a model gets nothing from them. One byte takes the place of one, so no citation moves.
+- Known limits: a summary that the daemon has asked for when an update stops it is checked behind the update against the
+  text with the spaces. A fact of it that cites such a character, or that stands at the cut of a full request, can be
+  left out, once. The summary stays.
+- Evidence: `a_control_character_of_native_text_is_a_space_in_the_chunk` in
+  `crates/daemon/src/history_summarizer_chunk.rs`, `the_count_of_a_chunk_reads_the_text_that_the_chunk_shows` in
+  `crates/daemon/src/lib.rs` and `both_stages_of_a_review_read_a_control_character_as_a_space` in
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`.

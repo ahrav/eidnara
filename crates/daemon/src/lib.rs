@@ -20248,6 +20248,7 @@ fn cached_boundary_messages<'a>(
                         arc_id: block.arc_id.clone(),
                         original_token_count,
                         original: Arc::clone(&block.bytes),
+                        text: std::borrow::Cow::Borrowed(block.text()),
                         rendered: None,
                         ignored: false,
                     }
@@ -21673,6 +21674,7 @@ mod tests {
                         byte_size: original.len(),
                         arc_id: None,
                         original_token_count: tokenizer::estimate_tokens(&original),
+                        text: original.clone().into(),
                         original: Arc::from(original),
                         rendered: None,
                         ignored: false,
@@ -21903,6 +21905,7 @@ mod tests {
                                 arc_id: block.arc_id.clone(),
                                 original_token_count: tokenizer::estimate_tokens(&block.bytes),
                                 original: Arc::from(block.bytes.to_string()),
+                                text: block.text().to_string().into(),
                                 rendered: None,
                                 ignored: false,
                             })
@@ -22242,6 +22245,33 @@ mod tests {
         );
     }
 
+    /// The count that says whether a chunk is due reads blocks as the daemon builds them, and yet the words of the chunk:
+    /// a space for each control character and for the end of a line, and a quotation mark as it was typed.
+    #[test]
+    fn the_count_of_a_chunk_reads_the_text_that_the_chunk_shows() {
+        let said = [
+            ("user", "Run \u{1b}[1mall\u{1b}[0m the \"slow\"\ntests."),
+            ("assistant", "They\u{8} pass."),
+            ("user", "[SYSTEM DIRECTIVE: EIDNARA - CONTINUE]"),
+            ("assistant", "Nothing is left."),
+        ];
+        let messages = (1..).zip(said).map(|(ordinal, (role, text))| {
+            wire_with_role(&format!("m{ordinal}"), ordinal, role, text)
+        });
+        let request = transform_request(messages.collect(), 1_000, 200_000);
+        let projection = crate::wire::project_messages(&request.messages).unwrap();
+        let token_cache = Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES));
+        let counted = boundary_messages(&request, &projection, &token_cache);
+        let estimate = boundary::chunked_message_estimate(&counted.messages, 1, None, 1e9);
+        assert_eq!(
+            estimate.formatted_blocks,
+            [
+                "[1] U: Run  [1mall [0m the \"slow\" tests.",
+                "[2-4] A: They  pass. / Nothing is left.",
+            ]
+        );
+    }
+
     #[test]
     fn history_summarizer_trigger_token_reuse_matches_retokenized_production_shape() {
         let cold_request = transform_request(trigger_ingress_fixture(1_400, 24), 140_000, 200_000);
@@ -22504,6 +22534,7 @@ mod tests {
                 byte_size: 400,
                 arc_id: None,
                 original: Arc::from("x".repeat(400)),
+                text: "x".repeat(400).into(),
                 original_token_count: tokenizer::estimate_tokens(&"x".repeat(400)),
                 rendered: None,
                 ignored: false,
@@ -22539,6 +22570,7 @@ mod tests {
             byte_size: text.len(),
             arc_id: None,
             original: Arc::from(text),
+            text: text.to_string().into(),
             original_token_count: tokenizer::estimate_tokens(text),
             rendered: None,
             ignored: false,

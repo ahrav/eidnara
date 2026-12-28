@@ -102,6 +102,9 @@ pub struct BoundaryBlock<'a> {
     /// Boundary and trigger token measurement uses `original`, never a rendered reduction placeholder.
     /// Sharing the flat projection allocation avoids cloning raw blocks during trigger evaluation.
     pub original: Arc<str>,
+    /// The text of a text block, decoded. The count of a chunk reads it, as the chunk shows it, and not `original`, which
+    /// is the block's JSON where the daemon builds the block. Empty for each other kind.
+    pub text: Cow<'a, str>,
     /// Boundary-input construction computes this token count for `original` once per pass.
     /// Keeping `token_count` beside `original` lets projected-drop and boundary walks reuse the same measurement.
     /// Reusing the measurement avoids repeated token estimation for unchanged tails.
@@ -1769,9 +1772,10 @@ fn tool_pairs<'m>(messages: &[&'m BoundaryMsg<'_>]) -> ToolPairs<'m> {
 type ToolPairs<'m> = crate::tool_outcome::ToolPairs<'m>;
 
 fn chunk_message_part(message: &BoundaryMsg, pairs: &ToolPairs) -> ChunkMessagePart {
+    let text_parts = text_parts(message);
     let tool_only = match &message.role {
-        Role::User => !has_meaningful_user_text(&message.blocks),
-        Role::Other(role) => role == "tool" && text_parts(message).is_empty(),
+        Role::User => text_parts.iter().all(|text| is_system_directive(text)),
+        Role::Other(role) => role == "tool" && text_parts.is_empty(),
         Role::Assistant | Role::System => false,
     };
     if tool_only {
@@ -1785,7 +1789,6 @@ fn chunk_message_part(message: &BoundaryMsg, pairs: &ToolPairs) -> ChunkMessageP
         return ChunkMessagePart::ToolOnly(tc_summaries.join(" / "));
     }
     let role = compact_role(message.role.as_str());
-    let text_parts = text_parts(message);
     let has_narrative = !text_parts.is_empty();
     let (bare, digests): (Vec<_>, Vec<_>) = tool_call_parts(&message.blocks, pairs, !has_narrative)
         .into_iter()
@@ -1807,6 +1810,8 @@ fn chunk_message_part(message: &BoundaryMsg, pairs: &ToolPairs) -> ChunkMessageP
     }
 }
 
+/// Reads `original`, for the place of the boundary alone. The JSON of a text block is never empty and opens no directive,
+/// so there each text block of the user's counts, and a message of a harness that goes on by itself is a live prompt too.
 fn has_meaningful_user_text(blocks: &[BoundaryBlock]) -> bool {
     blocks.iter().any(|block| {
         if block.ignored || !matches!(block.kind, SelKind::Text) {
@@ -1826,7 +1831,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
             if block.ignored || !matches!(block.kind, SelKind::Text) {
                 return None;
             }
-            let text = block.original.trim();
+            let text = block.text.trim();
             if text.is_empty() {
                 return None;
             }
@@ -2046,6 +2051,7 @@ mod tests {
                         byte_size: block.byte_size,
                         arc_id: block.arc_id.clone(),
                         original: Arc::from(block.original.clone()),
+                        text: Cow::Owned(block.original.clone()),
                         original_token_count: estimate_tokens(&block.original),
                         rendered: block.rendered.clone(),
                         ignored: block.ignored.unwrap_or(false),
@@ -2283,6 +2289,7 @@ mod tests {
                 byte_size: text.len(),
                 arc_id: None,
                 original: Arc::from(text),
+                text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
                 ignored: false,
@@ -2306,6 +2313,7 @@ mod tests {
                 byte_size: 32,
                 arc_id: Some(arc_id.to_string()),
                 original: Arc::from("{\"description\":\"run build\"}"),
+                text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("{\"description\":\"run build\"}"),
                 rendered: None,
                 ignored: false,
@@ -2325,6 +2333,7 @@ mod tests {
                 byte_size: 16,
                 arc_id: Some(arc_id.to_string()),
                 original: Arc::from("signed reasoning"),
+                text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("signed reasoning"),
                 rendered: None,
                 ignored: false,
@@ -2349,6 +2358,7 @@ mod tests {
                 byte_size: text.len(),
                 arc_id: Some(arc_id.to_string()),
                 original: Arc::from(text),
+                text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
                 ignored: false,
@@ -2732,6 +2742,7 @@ mod tests {
                     byte_size: 16,
                     arc_id: Some((*arc).to_string()),
                     original: Arc::from("{}"),
+                    text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens("{}"),
                     rendered: None,
                     ignored: false,
@@ -2755,6 +2766,7 @@ mod tests {
                     byte_size: 21_000,
                     arc_id: Some((*arc).to_string()),
                     original: Arc::from("result ".repeat(3_000)),
+                    text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens(&"result ".repeat(3_000)),
                     rendered: None,
                     ignored: false,
@@ -3116,11 +3128,8 @@ mod digest_tests {
                         provider_executed: false,
                         byte_size: block.bytes.len(),
                         arc_id: block.arc_id.clone(),
-                        // A text block's original is its text, as the boundary token walk reads it.
-                        original: match block.wire.kind() {
-                            BlockKind::Text { text } => Arc::from(text.as_str()),
-                            _ => Arc::clone(&block.bytes),
-                        },
+                        original: Arc::clone(&block.bytes),
+                        text: Cow::Borrowed(block.text()),
                         original_token_count: estimate_tokens(&block.bytes),
                         rendered: None,
                         ignored: false,

@@ -849,6 +849,29 @@ async fn the_small_chat_model_keeps_a_memory_and_flags_on_any_other_answer() {
     }
 }
 
+/// Both models of a review read a later message with a space for the control character that it holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn both_stages_of_a_review_read_a_control_character_as_a_space() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    let [printed, read] =
+        ["\u{8}", " "].map(|mark| TUESDAY.replace(" now", &format!("{mark} now")));
+    rig.user_says_later("later-1", 1_700_000_000_000, &printed)
+        .await;
+    rig.decides(&[UNSURE]);
+    rig.answers(&[RETAIN]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    assert_eq!(
+        attempts.len(),
+        2,
+        "a stage-1 request and a proposal request"
+    );
+    let state: Value = serde_json::from_str(&attempts[0].prompt).expect("the state is JSON text");
+    assert_eq!(state["later"][0]["text"], read);
+    assert!(attempts[1].prompt.contains(&read), "{}", attempts[1].prompt);
+}
+
 /// A later message that holds a credential is no evidence for a review: source capture stores no message it finds a credential in, so the reviewer has nothing to read and sends no request. The same statement without the credential is stored and reviewed, and neither request it causes holds the credential.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_with_a_credential_reaches_neither_model() {

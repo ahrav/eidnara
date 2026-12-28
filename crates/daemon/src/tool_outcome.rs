@@ -106,25 +106,25 @@ impl OutputText<'_> {
             }))
     }
 
-    /// `head` returns the first nonblank line with trailing whitespace trimmed.
+    /// `head` returns the first line that is not blank by [`is_blank`], without the blanks at its end.
     fn head(&self) -> Option<&str> {
         self.pieces().find_map(|piece| {
-            let rest = piece.trim_start();
+            let rest = piece.trim_start_matches(is_blank);
             let first = piece.len() - rest.len();
             (!rest.is_empty()).then(|| {
                 let start = piece[..first].rfind('\n').map_or(0, |newline| newline + 1);
                 let end = rest
                     .find('\n')
                     .map_or(piece.len(), |newline| first + newline);
-                piece[start..end].trim_end()
+                piece[start..end].trim_end_matches(is_blank)
             })
         })
     }
 
-    /// `tail` returns the last nonblank line with trailing whitespace trimmed.
+    /// `tail` returns the last line that is not blank by [`is_blank`], without the blanks at its end.
     fn tail(&self) -> Option<&str> {
         self.pieces().rev().find_map(|piece| {
-            let body = piece.trim_end();
+            let body = piece.trim_end_matches(is_blank);
             (!body.is_empty()).then(|| &body[body.rfind('\n').map_or(0, |newline| newline + 1)..])
         })
     }
@@ -135,6 +135,12 @@ impl OutputText<'_> {
         let tail = head.and_then(|head| self.tail().filter(|tail| !std::ptr::eq(*tail, head)));
         (head, tail)
     }
+}
+
+/// Whether a chunk shows `character` as white space: a control character is a space there
+/// ([`crate::history_summarizer_chunk::blank_controls`]), so a line of them alone is no line to show.
+fn is_blank(character: char) -> bool {
+    character.is_whitespace() || character.is_ascii_control()
 }
 
 /// The status and output text of a tool result as its wire block holds it, the shape the summarizer reads. An error output variant or a denied execution is `error`. The text is the output variant's text as is, its JSON serialized, the text of its content blocks joined by newlines, or a denial's reason.
@@ -486,6 +492,29 @@ mod digest_tests {
                 error.len()
             )
         );
+    }
+
+    /// Excerpts are of the text as the chunk shows it: a line of control characters alone is blank, and one at the end of a
+    /// line is no part of it.
+    #[test]
+    fn the_outer_lines_of_a_long_output_are_chosen_with_its_control_characters_blank() {
+        let shown = |output: &str| {
+            let digest = outcome_digest(ToolStatus::Completed, &OutputText::Text(output));
+            crate::history_summarizer_chunk::blank_controls(&digest).unwrap_or(digest)
+        };
+        for control in ["\0", "\u{8}", "\u{1b}", "\u{7f}"] {
+            let output = format!(
+                "{control}\n\n {control}first{control}line {control}\n{}last line{control}\n{control}{control}\n{control}",
+                filler()
+            );
+            let bytes = output.len();
+            assert_eq!(
+                shown(&output),
+                format!("; completed; bytes={bytes}; head=\"  first line\"; tail=\"last line\""),
+                "{control:?}"
+            );
+            assert_eq!(shown(&output), shown(&output.replace(control, " ")));
+        }
     }
 
     /// Middle lines that carry an output past [`WHOLE_OUTPUT_MAX_BYTES`], so its digest shows excerpts.
